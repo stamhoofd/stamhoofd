@@ -55,6 +55,7 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
@@ -139,6 +140,18 @@ const updateCurrentDateInterval = ref<number | null>(null);
 const disableWebVideo = ref(false);
 
 let nativeListener: PluginListenerHandle | null = null;
+// A permission prompt can outlive the view or an intervening camera switch.
+let cameraRequest = 0;
+let ticketCheck: AbortController | undefined;
+
+function resetCameraRequest() {
+    cameraRequest++;
+    readingQR = false;
+    ticketCheck?.abort();
+    ticketCheck = undefined;
+    checkingTicket.value = false;
+    return cameraRequest;
+}
 
 const { isSyncing: isLoading, hasNeverSynced, isCatchingUp, mightMissTickets, progressPercentage } = useTicketSync(() => props.webshopManager);
 
@@ -217,8 +230,11 @@ function switchCamera() {
 
 function toggleFlash() {
     if (AppManager.shared.QRScanner) {
+        const request = cameraRequest;
         AppManager.shared.QRScanner.toggleTorch().then((torch) => {
-            console.log(torch);
+            if (request !== cameraRequest) {
+                return;
+            }
             isFlashOn.value = torch.status;
         }).catch(console.error);
         return;
@@ -234,17 +250,25 @@ function toggleFlash() {
 }
 
 async function updateTickets() {
+    const signal = props.webshopManager.syncSignal;
     try {
-        await props.webshopManager.syncAll();
+        await props.webshopManager.syncAll({ verifyOrderAccess: true });
+        signal.throwIfAborted();
 
         hadNetworkError.value = false;
 
         // Do we still have some missing patches that are not yet synced with the server?
         props.webshopManager.tickets.trySavePatches().catch((e: any) => {
+            if (isSyncCancelled(signal, e)) {
+                return;
+            }
             console.error(e);
             Toast.fromError(e).show();
         });
     } catch (e: any) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         if (Request.isNetworkError(e as Error)) {
             hadNetworkError.value = true;
         } else {
@@ -322,6 +346,8 @@ function pollImage() {
         return;
     }
 
+    const request = cameraRequest;
+    const signal = props.webshopManager.syncSignal;
     readingQR = true;
 
     QrScanner.scanImage(videoRef.value, {
@@ -331,10 +357,16 @@ function pollImage() {
         returnDetailedScanResult: true,
     })
         .then((result) => {
+            if (request !== cameraRequest || signal.aborted) {
+                return;
+            }
             readingQR = false;
             validateQR(result.data);
         })
         .catch((e: unknown) => {
+            if (request !== cameraRequest || signal.aborted) {
+                return;
+            }
             readingQR = false;
             if (e !== QrScanner.NO_QR_CODE_FOUND) {
                 console.error(e);
@@ -356,10 +388,21 @@ function validateQR(result: string) {
     cooldown.value = new Date(new Date().getTime() + 2 * 1000);
     cooldownResult.value = result;
 
-    // Go a QR-code with value: result
+    const signal = props.webshopManager.syncSignal;
+    if (signal.aborted) {
+        return;
+    }
+    const check = new AbortController();
+    const cancel = () => check.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    ticketCheck = check;
     checkingTicket.value = true;
-    checkTicket(result).then(() => {
-        checkingTicket.value = false;
+    checkTicket(result, check.signal).finally(() => {
+        signal.removeEventListener('abort', cancel);
+        if (ticketCheck === check) {
+            checkingTicket.value = false;
+            ticketCheck = undefined;
+        }
     }).catch(reportCaughtException('browser.dashboard.ticket_scanner_view'));
 }
 
@@ -394,6 +437,7 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         clearInterval(pollInterval.value);
         pollInterval.value = null;
     }
+    const request = resetCameraRequest();
     const video = videoRef.value;
     // iOS fix
     video.setAttribute('autoplay', '');
@@ -408,6 +452,12 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         // Not adding `{ audio: true }` since we only want video now
         const mediaStream = await navigator.mediaDevices
             .getUserMedia(constraints);
+        if (request !== cameraRequest || videoRef.value !== video) {
+            for (const track of mediaStream.getTracks()) {
+                track.stop();
+            }
+            return;
+        }
         stream.value = mediaStream;
         video.srcObject = mediaStream;
     }
@@ -415,7 +465,11 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
     pollInterval.value = window.setInterval(() => pollImage(), 300);
 
     // Only request camera's after we got permission
-    cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    if (request !== cameraRequest) {
+        return;
+    }
+    cameras.value = devices.filter(d => d.kind === 'videoinput');
     console.log("Camera's", cameras.value);
 
     try {
@@ -430,7 +484,7 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
     }
 }
 
-async function checkTicket(result: string) {
+async function checkTicket(result: string, signal: AbortSignal) {
     if (!result.startsWith('https://')) {
         // Invalid ticket
         console.error('Not a url');
@@ -458,20 +512,34 @@ async function checkTicket(result: string) {
         return;
     }
 
-    // Fetch ticket from database
+    const manager = props.webshopManager;
     try {
-        const ticket = await getTicket(secret);
-        if (ticket === 'notDownloaded') {
+        await manager.assertCachedOrderAccess(signal);
+        manager.tickets.assertCanScan();
+        const initial = await getTicket(secret, signal);
+        signal.throwIfAborted();
+        if (initial === 'notDownloaded') {
             notYetDownloadedTicket();
             return;
         }
-        if (ticket === 'notChecked') {
+        if (initial === 'notChecked') {
             notCheckedTicket();
             return;
         }
 
-        if (ticket !== 'invalid') {
-            const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline);
+        if (initial !== 'invalid') {
+            const order = await getTicketOrder(manager.orders, initial.orderId, fetchIfOnline, signal);
+            signal.throwIfAborted();
+            // The order lookup can involve a download. Another tab may have
+            // scanned the ticket or a sync may have removed it in the meantime.
+            await manager.assertCachedOrderAccess(signal);
+            const ticket = await manager.tickets.get(secret);
+            signal.throwIfAborted();
+            manager.tickets.assertCanScan();
+            if (!ticket || ticket.id !== initial.id || ticket.orderId !== initial.orderId) {
+                canceledTicket();
+                return;
+            }
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {
@@ -502,6 +570,9 @@ async function checkTicket(result: string) {
             invalidTicket();
         }
     } catch (e) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         console.error(e);
         // database error
         Toast.fromError(e).show();
@@ -515,8 +586,9 @@ async function checkTicket(result: string) {
  * - notDownloaded: not stored, but the download is not complete and the server could not be reached
  * - notChecked: not stored, and the server could not be reached although the device has a connection (e.g. too slow)
  */
-async function getTicket(secret: string): Promise<TicketPrivate | 'invalid' | 'notDownloaded' | 'notChecked'> {
+async function getTicket(secret: string, signal: AbortSignal): Promise<TicketPrivate | 'invalid' | 'notDownloaded' | 'notChecked'> {
     const ticket = await props.webshopManager.tickets.get(secret);
+    signal.throwIfAborted();
     if (ticket) {
         return ticket;
     }
@@ -614,12 +686,13 @@ async function startScanning() {
     }
 
     if (AppManager.shared.QRScanner) {
-        // Make document transparent
-
-        // Start (if still needed)
+        const request = resetCameraRequest();
         try {
             await AppManager.shared.QRScanner.startScanning();
         } catch (e: any) {
+            if (request !== cameraRequest) {
+                return;
+            }
             if (e.message && typeof e.message === 'string' && e.message.includes('Permission')) {
                 new Toast($t('%a1Y'), 'error red').show();
                 return;
@@ -630,6 +703,9 @@ async function startScanning() {
 
         // Delay (wait for transition)
         await sleep(300);
+        if (request !== cameraRequest || !rootRef.value) {
+            return;
+        }
 
         // Use native QRScanner
         disableWebVideo.value = true;
@@ -642,14 +718,23 @@ async function startScanning() {
         document.body.style.overflow = 'hidden';
 
         if (!nativeListener) {
-            nativeListener = await AppManager.shared.QRScanner.addListener('scannedQRCode', (result: { value: string }) => {
-                validateQR(result.value);
+            const listener = await AppManager.shared.QRScanner.addListener('scannedQRCode', (result: { value: string }) => {
+                if (request === cameraRequest) {
+                    validateQR(result.value);
+                }
             });
+            if (request !== cameraRequest) {
+                await listener.remove();
+                return;
+            }
+            nativeListener = listener;
         }
 
         try {
             const torch = await AppManager.shared.QRScanner.getTorch();
-            console.log(torch);
+            if (request !== cameraRequest) {
+                return;
+            }
             isFlashOn.value = torch.status;
             hasFlash.value = true;
         } catch (e) {
@@ -688,7 +773,21 @@ async function startScanning() {
         isFlashOn.value = this.scanner.isFlashOn() */
 }
 
+function stopTimers() {
+    resetCameraRequest();
+    if (pollInterval.value) {
+        clearInterval(pollInterval.value);
+        pollInterval.value = null;
+    }
+
+    if (updateCurrentDateInterval.value) {
+        clearInterval(updateCurrentDateInterval.value);
+        updateCurrentDateInterval.value = null;
+    }
+}
+
 function stopScanning() {
+    stopTimers();
     if (rootRef.value === null) {
         return;
     }
@@ -712,22 +811,13 @@ function stopScanning() {
         return;
     }
 
-    if (pollInterval.value) {
-        clearInterval(pollInterval.value);
-        pollInterval.value = null;
-    }
-
-    if (updateCurrentDateInterval.value) {
-        clearInterval(updateCurrentDateInterval.value);
-        updateCurrentDateInterval.value = null;
-    }
-
     // Kill stream
     stopStream();
     disposeQrEngine();
 }
 
 function pauseScanning() {
+    stopTimers();
     if (AppManager.shared.QRScanner) {
         // remove other listeners
         if (nativeListener) {
@@ -744,16 +834,7 @@ function pauseScanning() {
         return;
     }
 
-    if (pollInterval.value) {
-        clearInterval(pollInterval.value);
-        pollInterval.value = null;
-    }
-    // We keep stream alive to prevent slow start / delays / permission dialogs
-
-    if (updateCurrentDateInterval.value) {
-        clearInterval(updateCurrentDateInterval.value);
-        updateCurrentDateInterval.value = null;
-    }
+    // Keep the stream alive to avoid a new camera permission prompt.
 }
 
 onDeactivated(() => {

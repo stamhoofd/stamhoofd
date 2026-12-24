@@ -10,6 +10,8 @@ import { CountFilteredRequest } from '@stamhoofd/structures';
 export const reportPageFetchFailure = reportCaughtException('browser.table.page_fetch');
 
 export interface ObjectFetcher<O> {
+    /** Check access again when a menu or action can reuse previously loaded rows. */
+    assertActionAccess?(): Promise<void>;
     extendSort?(list: SortList): SortList;
     /** Override the default bulk order when a selection must follow the displayed sort. */
     getBulkSort?(sort: SortList): SortList | undefined;
@@ -22,14 +24,24 @@ export interface ObjectFetcher<O> {
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
      */
-    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal; bulk?: boolean }): Promise<{
+    fetch(data: LimitedFilteredRequest, options?: {
+        shouldRetry?: boolean;
+        signal?: AbortSignal;
+        bulk?: boolean;
+        /** The table can read cached results while a background refresh is in progress. */
+        allowCachedRead?: boolean;
+        /** Validate retained counts before reporting an empty offline first page as a network error. */
+        isFirstPageCurrent?: () => Promise<boolean>;
+    }): Promise<{
         results: O[];
         next?: LimitedFilteredRequest;
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
+        /** Check for row updates during this page read, without invalidating preceding pages. */
+        isPageCurrent?: () => boolean;
     }>;
 
-    fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number>;
+    fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number>;
 
     destroy?(): void;
 
@@ -37,6 +49,10 @@ export interface ObjectFetcher<O> {
      * Returns true if operating in offline mode. Can be used for UI hints
      */
     isOffline?: boolean;
+    /** Allow an explicit offline retry to bypass the delay between automatic syncs. */
+    prepareOnlineRetry?(): void;
+    /** A multi-page download will refresh this table when the final page settles. */
+    isGroupRefreshPending?(loadSignal: AbortSignal): boolean;
 }
 
 export interface FetchLimitSettings {

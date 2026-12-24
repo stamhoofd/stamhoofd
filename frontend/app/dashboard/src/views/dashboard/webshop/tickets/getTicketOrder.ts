@@ -4,10 +4,11 @@ import type { WebshopManager } from '../WebshopManager';
 
 type FetchOrderIfOnline = (fetch: () => Promise<PrivateOrder | undefined>) => Promise<{ result: PrivateOrder | undefined } | 'offline' | 'failed'>;
 
-export async function getTicketOrder(orders: WebshopManager['orders'], id: string, fetchIfOnline: FetchOrderIfOnline) {
+export async function getTicketOrder(orders: WebshopManager['orders'], id: string, fetchIfOnline: FetchOrderIfOnline, signal?: AbortSignal) {
     let stale: StalePaymentError | undefined;
     try {
-        const order = await orders.get(id);
+        const order = await orders.get(id, signal);
+        signal?.throwIfAborted();
         if (order) {
             return order;
         }
@@ -18,7 +19,8 @@ export async function getTicketOrder(orders: WebshopManager['orders'], id: strin
         stale = error;
     }
 
-    const fetched = await fetchIfOnline(() => orders.fetchById(id));
+    signal?.throwIfAborted();
+    const fetched = await fetchIfOnline(() => orders.fetchById(id, undefined, signal));
     if (typeof fetched === 'object') {
         return fetched.result;
     }

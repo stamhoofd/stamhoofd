@@ -1,6 +1,9 @@
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { Request, RequestBag } from '@stamhoofd/common-networking';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest } from '@stamhoofd/structures';
+import { toRaw } from 'vue';
 
 export type SyncProgress = { count: number; total: number };
 
@@ -8,6 +11,78 @@ export type SyncProgress = { count: number; total: number };
  * A scanned ticket waits for a single fetch, so it should fail fast on a bad connection.
  */
 export const SINGLE_FETCH_TIMEOUT_MS = 5_000;
+
+export function isSyncCancelled(signal: AbortSignal, error: unknown) {
+    return signal.aborted || Request.isAbortError(error) || (error instanceof DOMException && error.name === 'AbortError');
+}
+
+export function isSyncAccessDenied(error: unknown): error is SimpleError | SimpleErrors {
+    if (error instanceof SimpleErrors) {
+        return error.errors.some(isSyncAccessDenied);
+    }
+    return error instanceof SimpleError && (error.statusCode === 401 || error.statusCode === 403
+        || error.code === 'permission_denied' || error.code === 'not_authenticated' || error.code === 'invalid_scope');
+}
+
+// A mixed response must never hide a permission error behind a temporary failure.
+export function syncFailureKind(error: unknown) {
+    if (error instanceof SimpleErrors) {
+        if (error.errors.length && error.errors.every(item => Request.isNetworkError(item))) {
+            return 'network';
+        }
+        // JSON errors omit the HTTP status. Only accept the server's transient codes.
+        if (error.errors.length && error.errors.every(item => item.code === 'internal_error' || item.code === 'SHUTDOWN')) {
+            return 'temporary';
+        }
+    } else if (Request.isNetworkError(error)) {
+        return 'network';
+    } else if (error instanceof SimpleError && (
+        error.code === 'loading_failed'
+        || (error.code === 'http_status_error' && error.statusCode !== undefined && error.statusCode >= 500 && error.statusCode < 600)
+    )) {
+        return 'temporary';
+    }
+    return 'permanent';
+}
+
+/** Offline fallback is safe only when every failed operation allows it. */
+export async function waitForSync(...operations: Promise<void>[]) {
+    const results = await Promise.allSettled(operations);
+    throwSyncFailures(results.filter(result => result.status === 'rejected').map(result => result.reason as unknown));
+}
+
+export function throwSyncFailures(failures: unknown[]) {
+    if (failures.length) {
+        const failure = failures.find(isSyncAccessDenied)
+            ?? failures.find(error => syncFailureKind(error) === 'permanent')
+            ?? failures.find(error => syncFailureKind(error) === 'temporary')
+            ?? failures[0];
+        throw failure;
+    }
+}
+
+/** The last write is known only after the download stops delivering pages, even on failure. */
+export function finishPageDownload(download: Promise<void>, lastWrite: () => Promise<void>) {
+    return waitForSync(download.then(lastWrite, lastWrite), download);
+}
+
+// Progress counts can outlive the last page, so keep the abort listener until each request settles.
+export async function withSyncRequest<T>(signal: AbortSignal | undefined, request: (bag?: RequestBag) => Promise<T>): Promise<T> {
+    if (!signal) {
+        return request();
+    }
+    signal.throwIfAborted();
+    const bag = new RequestBag();
+    const cancel = () => bag.cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+        const response = await request(bag);
+        signal.throwIfAborted();
+        return response;
+    } finally {
+        signal.removeEventListener('abort', cancel);
+    }
+}
 
 /**
  * Matches the items of a sync that are newer than the last stored item, null if nothing is stored yet.
@@ -21,12 +96,19 @@ export function getNewItemsFilter(webshopId: string, lastStoredUpdatedAt: Date |
  *
  * @param newItemsFilter matches the items of the sync that are not stored yet, null if none are stored
  */
-export async function countSyncItems<T>(fetcher: ObjectFetcher<T>, filter: StamhoofdFilter, newItemsFilter: StamhoofdFilter | null): Promise<number | null> {
-    const [all, newItems] = await Promise.all([
-        fetcher.fetchCount(new CountFilteredRequest({ filter })),
-        newItemsFilter ? fetcher.fetchCount(new CountFilteredRequest({ filter: newItemsFilter })) : null,
-    ]);
-    return newItems === 0 ? null : all;
+export async function countSyncItems<T>(fetcher: ObjectFetcher<T>, filter: StamhoofdFilter, newItemsFilter: StamhoofdFilter | null, signal?: AbortSignal): Promise<number | null> {
+    try {
+        const [all, newItems] = await Promise.all([
+            fetcher.fetchCount(new CountFilteredRequest({ filter })),
+            newItemsFilter ? fetcher.fetchCount(new CountFilteredRequest({ filter: newItemsFilter })) : null,
+        ]);
+        return newItems === 0 ? null : all;
+    } catch (error) {
+        if (signal && isSyncCancelled(signal, error)) {
+            return null;
+        }
+        throw error;
+    }
 }
 
 /**
@@ -106,7 +188,7 @@ export class SharedSync {
                 listener(progress);
             }
         }).finally(() => {
-            if (this.running === running) {
+            if (toRaw(this.running) === running) {
                 this.running = null;
             }
         });

@@ -17,11 +17,13 @@ export enum WebshopSettingsKeys {
     OrdersChangeToken = 'ordersChangeToken',
     /** Ticket filters depend on both downloaded tickets and pending local scans. */
     TicketsChangeToken = 'ticketsChangeToken',
+    /** Latest ticket write, also tracked per ticket to detect overlapping responses from any tab. */
+    TicketPatchRevision = 'ticketPatchRevision',
     /** Latest local payment revision. [OrdersPaymentRevision, orderId] maps payment IDs to their revisions. */
     OrdersPaymentRevision = 'ordersPaymentRevision',
 }
 
-type WebshopSettingsKey = `${WebshopSettingsKeys}`;
+type WebshopSettingsKey = `${WebshopSettingsKeys}` | `orderAccessDenied:${string}`;
 
 /**
  * Offline storage for webshop settings.
@@ -32,26 +34,40 @@ export class WebshopSettingsStore {
     constructor(private readonly database: WebshopDatabase) {
     }
 
-    async set(key: WebshopSettingsKey, value: any) {
-        const db = await this.database.get();
+    async set(key: WebshopSettingsKey, value: any, connection?: IDBDatabase) {
+        const db = connection ?? await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readwrite');
 
-            transaction.oncomplete = () => {
-                resolve();
-            };
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error ?? new Error('Webshop settings write aborted'));
 
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
             const objectStore = transaction.objectStore(WebshopSettingsStore.storeName);
 
             // Unref potential proxies here
             objectStore.put(toRaw(value), key);
+        });
+    }
+
+    /** A slow access check must not remove a more recent denial written by another tab. */
+    async clearDenialIfUnchanged(key: `orderAccessDenied:${string}`, expected: string | boolean) {
+        const db = await this.database.get();
+        return new Promise<boolean>((resolve, reject) => {
+            const transaction = db.transaction([WebshopSettingsStore.storeName], 'readwrite');
+            const store = transaction.objectStore(WebshopSettingsStore.storeName);
+            const request = store.get(key);
+            let allowed = false;
+            request.onsuccess = () => {
+                if (request.result === expected) {
+                    store.delete(key);
+                    allowed = true;
+                } else {
+                    allowed = !request.result;
+                }
+            };
+            transaction.oncomplete = () => resolve(allowed);
+            transaction.onabort = () => reject(transaction.error);
         });
     }
 

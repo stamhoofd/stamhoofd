@@ -1,5 +1,5 @@
 <template>
-    <div ref="root" class="st-view valid-ticket-view" data-testid="valid-ticket-view">
+    <div v-if="canShowTicket" ref="root" class="st-view valid-ticket-view" data-testid="valid-ticket-view">
         <STNavigationBar :title="$t(`%WB`)" :disable-dismiss="canPop" />
 
         <main v-if="!publicTicket.isSingle">
@@ -362,12 +362,12 @@
             <p>{{ $t('%W8') }}</p>
         </main>
 
-        <STToolbar>
+        <STToolbar v-if="webshopManager.tickets.canScan">
             <template #right>
-                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" @click="cancelScan">
+                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" :disabled="savingScan" @click="saveScan(false)">
                     {{ $t('%W9') }}
                 </button>
-                <button class="button primary" type="button" data-testid="scan-button" @click="markScanned">
+                <button class="button primary" type="button" data-testid="scan-button" :disabled="savingScan" @click="saveScan(true)">
                     <span class="icon qr-code" />
                     <span>{{ $t('%WA') }}</span>
                 </button>
@@ -406,6 +406,10 @@ import { OrderActionBuilder } from '../../orders/OrderActionBuilder';
 
 import type { WebshopManager } from '../../WebshopManager';
 import type { OpenTicketHandler } from '../TicketNavigation';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { isSyncCancelled } from '../../repositories/syncProgress';
+import { useTicketAccess } from './useTicketAccess';
 
 const props = defineProps<{
     webshopManager: WebshopManager;
@@ -414,6 +418,7 @@ const props = defineProps<{
     order: PrivateOrder;
 }>();
 
+const { visible: canShowTicket } = useTicketAccess(props.webshopManager);
 const root = ref<HTMLElement | null>(null);
 
 watch(root, (el) => {
@@ -461,7 +466,7 @@ function getName(paymentMethod: PaymentMethod): string {
 }
 
 const actionBuilder = computed(() => new OrderActionBuilder({
-    present: usePresent(),
+    present,
     organizationManager: organizationManager.value,
     webshopManager: props.webshopManager,
     platform: platform.value,
@@ -511,7 +516,7 @@ function markAs(event: Event) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.value.getStatusActions(),
-        // todo: selection
+        selection: actionBuilder.value.getOrderSelection(props.order),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -524,34 +529,41 @@ function changePaymentStatus(event: Event) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.value.getPaymentActions(),
-        // todo: selection
+        selection: actionBuilder.value.getOrderSelection(props.order),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
-async function cancelScan() {
-    if (props.ticket.scannedAt) {
-        await props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-            id: props.ticket.id,
-            secret: props.ticket.secret, // needed for lookups
-            scannedAt: null,
-            scannedBy: null,
-        }));
+const signal = props.webshopManager.syncSignal;
+const savingScan = ref(false);
+async function saveScan(scanned: boolean) {
+    if (signal.aborted || savingScan.value || !canShowTicket.value) {
+        return;
     }
-    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
-}
-
-async function markScanned() {
-    if (!props.ticket.scannedAt) {
-        await props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-            id: props.ticket.id,
-            secret: props.ticket.secret, // needed for lookups
-            scannedAt: new Date(),
-            scannedBy: context.value.user?.firstName ?? null,
-        }));
+    savingScan.value = true;
+    const { ticket, webshopManager } = props;
+    try {
+        if (!!ticket.scannedAt !== scanned) {
+            await webshopManager.tickets.putPatch(TicketPrivate.patch({
+                id: ticket.id,
+                secret: ticket.secret,
+                scannedAt: scanned ? new Date() : null,
+                scannedBy: scanned ? context.value.user?.firstName ?? null : null,
+            }), ticket.scannedAt);
+        }
+    } catch (error) {
+        if (isSyncCancelled(signal, error)) {
+            return;
+        }
+        Toast.fromError(error).show();
+        if (!(error instanceof SimpleError && error.code === 'ticket_scan_changed')) {
+            savingScan.value = false;
+            return;
+        }
     }
-
-    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    if (!signal.aborted && canShowTicket.value) {
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    }
 }
 
 const recordCategories = computed(() => {
@@ -589,7 +601,7 @@ function created() {
     // Listen for patches in payments (a new refund is not in order.payments yet, but its
     // reversingPaymentId references the payment of the order that is being refunded)
     GlobalEventBus.addListener(owner, 'paymentPatch', async (payment) => {
-        if (payment && payment.id && props.order.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
+        if (canShowTicket.value && payment && payment.id && props.order.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
             await props.webshopManager.orders.fetchAllUpdated();
         }
         return Promise.resolve();
@@ -608,7 +620,8 @@ function created() {
 created();
 
 onBeforeUnmount(() => {
-    props.webshopManager.orders.eventBus.removeListener(this);
+    props.webshopManager.orders.eventBus.removeListener(owner);
+    GlobalEventBus.removeListener(owner);
 });
 
 function createPayment() {

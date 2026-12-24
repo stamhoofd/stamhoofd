@@ -90,6 +90,7 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import TicketSyncProgressRing from './TicketSyncProgressRing.vue';
 import { useTicketSync } from './useTicketSync';
 
@@ -106,42 +107,49 @@ const loadErrorBox = ref<ErrorBox | null>(null);
 let didReadDisabledProducts = false;
 const { isCatchingUp, progressPercentage } = useTicketSync(() => props.webshopManager);
 
+function handleSyncError(signal: AbortSignal, error: unknown) {
+    if (!isSyncCancelled(signal, error)) {
+        reportCaughtException('browser.dashboard.ticket_scanner_setup_view')(error);
+    }
+}
+
 function loadWebshop() {
+    const manager = props.webshopManager;
+    const signal = manager.syncSignal;
     loadErrorBox.value = null;
 
-    props.webshopManager.loadWebshopIfNeeded().then(() => {
-        // Load disabled products in database
-        props.webshopManager.settings.get('disabledProducts').then((value) => {
-            didReadDisabledProducts = true;
-            if (value && Array.isArray(value)) {
-                if (ticketProducts.value) {
-                    disabledProducts.value = ticketProducts.value?.filter(p => value.includes(p.id));
-                }
-            }
-        }).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
-    }).catch((e) => {
-        reportCaughtException('browser.dashboard.ticket_scanner_setup_view')(e);
-        loadErrorBox.value = new ErrorBox(e);
+    manager.loadWebshopIfNeeded().then(async () => {
+        signal.throwIfAborted();
+        const value = await manager.settings.get('disabledProducts');
+        if (signal.aborted) {
+            return;
+        }
+        didReadDisabledProducts = true;
+        if (Array.isArray(value)) {
+            disabledProducts.value = ticketProducts.value.filter(p => value.includes(p.id));
+        }
+    }).catch((error) => {
+        handleSyncError(signal, error);
+        loadErrorBox.value = new ErrorBox(error);
     });
 }
 
 function created() {
     loadWebshop();
 
-    // Initialize offline storage: check if everything works okay
+    const manager = props.webshopManager;
+    const signal = manager.syncSignal;
     isChecking.value = true;
-
-    props.webshopManager.database.isSupported().then((isSupported) => {
-        if (!isSupported) {
-            noDatabaseSupport.value = true;
-        }
+    manager.database.isSupported().then(async (isSupported) => {
+        signal.throwIfAborted();
+        noDatabaseSupport.value = !isSupported;
         isChecking.value = false;
 
         if (isSupported) {
             // Start downloading before the scanner opens, so tickets are available sooner
-            props.webshopManager.syncAll().catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
+            await manager.syncAll({ verifyOrderAccess: true });
         }
-    }).catch(console.error);
+    }).catch(error => handleSyncError(signal, error));
 }
 
 created();

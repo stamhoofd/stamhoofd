@@ -32,13 +32,14 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
-import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Order, TicketPublicPrivate } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TicketPrivate, WebshopTicketType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { computed } from 'vue';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import type { OpenTicketHandler } from '../tickets/TicketNavigation';
 import type { WebshopManager } from '../WebshopManager';
 
@@ -50,8 +51,9 @@ const props = defineProps<{
 }>();
 
 const navigation = useNavigationActions();
+const signal = props.webshopManager.syncSignal;
 const context = useContext();
-const organization = useOrganization();
+const emit = defineEmits<{ download: [] }>();
 const webshop = computed(() => props.webshopManager.preview);
 // todo: multiple item support needed!
 const cartItem = computed(() => props.ticket.items[0]);
@@ -75,10 +77,25 @@ const hasWrite = computed(() => {
 
 async function openTicket() {
     if (!hasWrite.value) {
-        await download();
+        emit('download');
         return;
     }
-    await props.openTicketHandler(props.ticket, props.order, navigation);
+    const { webshopManager, ticket, order } = props;
+    try {
+        await webshopManager.assertCachedOrderAccess(signal);
+        // Another tab may have scanned this ticket since the list was opened.
+        const current = await webshopManager.tickets.get(ticket.secret);
+        await webshopManager.assertCachedOrderAccess(signal);
+        if (!current || current.deletedAt || current.id !== ticket.id || current.orderId !== order.id) {
+            new Toast($t('Dit ticket is niet meer beschikbaar. Vernieuw de bestelling.'), 'error red').show();
+            return;
+        }
+        await props.openTicketHandler(current, order, navigation);
+    } catch (error) {
+        if (!isSyncCancelled(signal, error)) {
+            Toast.fromError(error).show();
+        }
+    }
 }
 
 function openMenu(clickEvent: MouseEvent) {
@@ -87,10 +104,7 @@ function openMenu(clickEvent: MouseEvent) {
             new ContextMenuItem({
                 name: $t('%Ob'),
                 disabled: !hasWrite.value,
-                action: () => {
-                    openTicket().catch(reportCaughtException('browser.dashboard.ticket_row'));
-                    return true;
-                },
+                action: openTicket,
             }),
             new ContextMenuItem({
                 name: $t('%1JV'),
@@ -100,7 +114,7 @@ function openMenu(clickEvent: MouseEvent) {
             new ContextMenuItem({
                 name: $t('%1JW'),
                 action: () => {
-                    download().catch(reportCaughtException('browser.dashboard.ticket_row'));
+                    emit('download');
                     return true;
                 },
                 icon: 'download',
@@ -119,34 +133,36 @@ function markAs(event: MouseEvent) {
     contextMenu.show({ button: el, xPlacement: 'left' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
+async function setScanned(scanned: boolean) {
+    if (signal.aborted) {
+        return;
+    }
+    try {
+        await props.webshopManager.tickets.putPatch(TicketPrivate.patch({
+            id: props.ticket.id,
+            secret: props.ticket.secret,
+            scannedAt: scanned ? new Date() : null,
+            scannedBy: scanned ? context.value.user?.firstName ?? null : null,
+        }), props.ticket.scannedAt);
+    } catch (error) {
+        if (!isSyncCancelled(signal, error)) {
+            Toast.fromError(error).show();
+        }
+    }
+}
+
 function getMarkAsMenu() {
     return new ContextMenu([
         [
             new ContextMenuItem({
                 name: $t('%V1'),
                 selected: !!props.ticket.scannedAt,
-                action: () => {
-                    props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-                        id: props.ticket.id,
-                        secret: props.ticket.secret, // needed for lookups
-                        scannedAt: new Date(),
-                        scannedBy: context.value.user?.firstName ?? null,
-                    })).catch(reportCaughtException('browser.dashboard.ticket_row'));
-                    return true;
-                },
+                action: () => setScanned(true),
             }),
             new ContextMenuItem({
                 name: $t('%1MZ'),
                 selected: !props.ticket.scannedAt,
-                action: () => {
-                    props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-                        id: props.ticket.id,
-                        secret: props.ticket.secret, // needed for lookups
-                        scannedAt: null,
-                        scannedBy: null,
-                    })).catch(reportCaughtException('browser.dashboard.ticket_row'));
-                    return true;
-                },
+                action: () => setScanned(false),
             }),
         ],
     ]);
@@ -154,17 +170,6 @@ function getMarkAsMenu() {
 
 const statusName = computed(() => props.ticket.scannedAt ? $t('%V1') : $t('%1MZ'));
 const statusColor = computed(() => props.ticket.scannedAt ? '' : 'gray');
-
-async function download() {
-    const TicketBuilder = (await import(
-        /* webpackChunkName: "TicketBuilder" */
-        /* webpackPrefetch: true */
-        '@stamhoofd/ticket-builder',
-    )).TicketBuilder;
-
-    const builder = new TicketBuilder([props.ticket], webshop.value, organization.value!, props.order ?? undefined);
-    await builder.download();
-}
 </script>
 
 <style lang="scss">

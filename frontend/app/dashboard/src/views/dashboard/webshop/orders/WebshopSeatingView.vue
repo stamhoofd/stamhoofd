@@ -55,6 +55,7 @@ import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
 import type { WebshopManager } from '../WebshopManager';
+import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 
 const props = defineProps<{
@@ -68,6 +69,7 @@ const preview = computed(() => props.webshopManager.preview);
 const webshop = computed(() => props.webshopManager.webshop);
 const loading = ref(false);
 const orders = ref([]) as Ref<PrivateOrderWithTickets[]>;
+const ordersById = computed(() => new Map(orders.value.map(order => [order.id, order])));
 const selectedProductId = ref<string | null>(null);
 const requestOwner = useRequestOwner();
 const isLoadingOrders = ref(true);
@@ -80,10 +82,43 @@ const selectedProduct = computed({
     },
 });
 
-const onNewOrders = async (orders: PrivateOrder[]) => {
-    // Search for the orders and replace / add them
-    for (const order of orders) {
-        putOrder(order);
+const canShowOrders = ref(false);
+
+const onNewOrders = async (updates: PrivateOrder[]) => {
+    if (!canShowOrders.value) {
+        return;
+    }
+    const signal = props.webshopManager.syncSignal;
+    const added: PrivateOrderWithTickets[] = [];
+    const current = ordersById.value;
+    for (const order of updates) {
+        const existing = current.get(order.id);
+        if (existing) {
+            existing.set(order);
+        } else {
+            added.push(PrivateOrderWithTickets.create(order));
+        }
+    }
+    if (added.length) {
+        orders.value.push(...added);
+        if (preview.value.hasTickets) {
+            // The ticket cursor can already be ahead of the order download.
+            const ids = added.map(order => order.id);
+            try {
+                const tickets = await props.webshopManager.tickets.getForOrders(ids, signal);
+                if (signal.aborted) {
+                    return;
+                }
+                for (const [index, id] of ids.entries()) {
+                    ordersById.value.get(id)?.addTickets(tickets[index]);
+                }
+            } catch (error) {
+                if (isSyncCancelled(signal, error)) {
+                    return;
+                }
+                throw error;
+            }
+        }
     }
 
     // If we received new orders, the webshop will also have changed reserved seats for the products
@@ -112,14 +147,31 @@ function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', onNewOrders);
     ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders);
+    const tickets = props.webshopManager.tickets;
+    tickets.eventBus.addListener(requestOwner, 'fetched', async (downloaded) => {
+        const signal = props.webshopManager.syncSignal;
+        const byOrder = ordersById.value;
+        const current = await tickets.withPendingPatches(downloaded.filter(ticket => byOrder.has(ticket.orderId)));
+        if (signal.aborted) {
+            return;
+        }
+        for (const ticket of current) {
+            byOrder.get(ticket.orderId)?.addTickets([ticket]);
+        }
+    });
+    tickets.patchesEventBus.addListener(requestOwner, 'patched', (patches) => {
+        PrivateOrderWithTickets.addTicketPatches(orders.value, patches);
+    });
 
     reload();
     loadOrders().catch(reportCaughtException('browser.dashboard.webshop_seating_view'));
 }
 
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(clearOrders);
 created();
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
     props.webshopManager.orders.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.patchesEventBus.removeListener(requestOwner);
@@ -142,7 +194,7 @@ const sections = computed(() => {
 });
 
 const reservedSeats = computed(() => {
-    return selectedProduct.value?.reservedSeats ?? [];
+    return canShowOrders.value ? selectedProduct.value?.reservedSeats ?? [] : [];
 });
 
 const duplicateSeats = computed(() => {
@@ -217,6 +269,9 @@ function chooseProduct(event: MouseEvent) {
 }
 
 function onClickSeat(seat: ReservedSeat) {
+    if (!canShowOrders.value) {
+        return;
+    }
     for (const order of orders.value) {
         for (const item of order.data.cart.items) {
             if (item.product.id !== selectedProduct.value?.id) {
@@ -259,93 +314,137 @@ function onHoverSeat(seat: ReservedSeat) {
     highlightedSeats.value = [];
 }
 
-/**
-     * Insert or update an order
-     */
-function putOrder(order: PrivateOrder) {
-    for (const _order of orders.value) {
-        if (order.id === _order.id) {
-            // replace data without affecting reference or tickets
-            _order.set(order);
-            return;
-        }
-    }
-    orders.value.push(PrivateOrderWithTickets.create(order));
-}
-
 async function loadOrders() {
+    const signal = props.webshopManager.syncSignal;
     console.log('Loading orders...');
     orders.value = [];
     isLoadingOrders.value = true;
 
-    function showOrders(loadedOrders: PrivateOrderWithTickets[]) {
+    async function showOrders(loadedOrders: PrivateOrderWithTickets[]) {
+        await props.webshopManager.assertCachedOrderAccess(signal);
         orders.value = loadedOrders;
         isLoadingOrders.value = loadedOrders.length === 0;
     }
 
     try {
-        showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
+        await props.webshopManager.checkOrderAccess();
+        signal.throwIfAborted();
+        canShowOrders.value = true;
+    } catch (error) {
+        isLoadingOrders.value = false;
+        if (!isSyncCancelled(signal, error)) {
+            Toast.fromError(error).show();
+        }
+        return;
+    }
+
+    try {
+        await showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
     } catch (e) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
+        if (isSyncAccessDenied(e)) {
+            clearOrders();
+            Toast.fromError(e).show();
+            return;
+        }
         // Database error. We can ignore this and simply move on.
         reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
     }
-    await refresh(false);
+    if (!signal.aborted) {
+        await refresh(signal);
+    }
 }
 
 const hasTickets = computed(() => preview.value.hasTickets);
 
-async function refresh(reset = false) {
-    try {
-        // Initiate a refresh
-        // don't wait
-        isRefreshingOrders.value = true;
-        isLoadingOrders.value = orders.value.length === 0;
-
-        if (reset) {
-            orders.value = [];
-        }
-        await props.webshopManager.orders.fetchAllUpdated({ isFetchAll: reset });
-    } catch (e) {
-        // Fetching failed
-        Toast.fromError(e).show();
-    }
-
-    // And preload the tickets if needed
-    if (hasTickets.value) {
-        try {
-            await props.webshopManager.tickets.fetchAllUpdated();
-        } catch (e) {
-            // Fetching failed
-            Toast.fromError(e).show();
-        }
-
-        // Do we still have some missing patches that are not yet synced with the server?
-        props.webshopManager.tickets.trySavePatches().catch((e: Error) => {
-            reportBrowserException('browser.dashboard.webshop_seating_view', e);
-            console.error(e);
-            Toast.fromError(e).show();
-        });
-    }
-
+function clearOrders() {
+    canShowOrders.value = false;
+    orders.value = [];
+    highlightedSeats.value = [];
     isLoadingOrders.value = false;
-    isRefreshingOrders.value = false;
+}
+
+async function refresh(signal: AbortSignal) {
+    async function stopIfDenied(error: unknown) {
+        if (!isSyncAccessDenied(error)) {
+            return false;
+        }
+        clearOrders();
+        await props.webshopManager.rememberOrderDenial(signal, error);
+        return true;
+    }
+
+    isRefreshingOrders.value = true;
+    isLoadingOrders.value = orders.value.length === 0;
+    try {
+        try {
+            await props.webshopManager.orders.fetchAllUpdated({ signal });
+        } catch (e) {
+            if (isSyncCancelled(signal, e)) {
+                return;
+            }
+            Toast.fromError(e).show();
+            if (await stopIfDenied(e)) {
+                return;
+            }
+        }
+
+        if (!signal.aborted && hasTickets.value) {
+            try {
+                await props.webshopManager.tickets.fetchAllUpdated({ signal });
+            } catch (e) {
+                if (isSyncCancelled(signal, e)) {
+                    return;
+                }
+                Toast.fromError(e).show();
+                if (await stopIfDenied(e)) {
+                    return;
+                }
+            }
+            if (!signal.aborted) {
+                props.webshopManager.tickets.trySavePatches().catch((e: Error) => {
+                    if (!isSyncCancelled(signal, e)) {
+                        reportBrowserException('browser.dashboard.webshop_seating_view', e);
+                        console.error(e);
+                        Toast.fromError(e).show();
+                    }
+                });
+            }
+        }
+        await props.webshopManager.assertCachedOrderAccess(signal);
+    } catch (error) {
+        if (!isSyncCancelled(signal, error)) {
+            if (isSyncAccessDenied(error)) {
+                clearOrders();
+            }
+            Toast.fromError(error).show();
+        }
+    } finally {
+        isLoadingOrders.value = false;
+        isRefreshingOrders.value = false;
+    }
 }
 
 const auth = useAuth();
 const hasFullPermissions = computed(() => auth.canAccessWebshop(props.webshopManager.preview, PermissionLevel.Full));
 
 function reload() {
+    const signal = props.webshopManager.syncSignal;
     loading.value = true;
 
     props.webshopManager.loadWebshopIfNeeded().catch((e) => {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }).finally(() => {
         loading.value = false;
         selectedProduct.value = selectedProduct.value ?? availableProducts.value[0] ?? null;
-        console.log(selectedProduct.value?.reservedSeats);
     });
 }
 

@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view order-tickets-view" data-testid="order-tickets-view">
+    <div v-if="visible" class="st-view order-tickets-view" data-testid="order-tickets-view">
         <STNavigationBar :title="$t(`%j`)" />
         <main>
             <h1 v-if="tickets.length > 1">
@@ -10,13 +10,13 @@
             </h1>
 
             <STList>
-                <TicketRow v-for="ticket in tickets" :key="ticket.id" :ticket="ticket" :webshop-manager="webshopManager" :order="order" :open-ticket-handler="openTicketHandler" data-testid="ticket-row" />
+                <TicketRow v-for="ticket in tickets" :key="ticket.id" :ticket="ticket" :webshop-manager="webshopManager" :order="order" :open-ticket-handler="openTicketHandler" data-testid="ticket-row" @download="download([ticket])" />
             </STList>
         </main>
 
         <STToolbar>
             <template #right>
-                <button class="button primary" type="button" @click="downloadAllTickets">
+                <button class="button primary" type="button" @click="download(tickets)">
                     <span class="icon download" />
                     <span>{{ $t('%2E') }}</span>
                 </button>
@@ -36,6 +36,7 @@ import { TicketPublic } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import type { OpenTicketHandler } from '../tickets/TicketNavigation';
+import { useTicketAccess } from '../tickets/status/useTicketAccess';
 import TicketRow from './TicketRow.vue';
 
 const props = defineProps<{
@@ -44,19 +45,26 @@ const props = defineProps<{
     openTicketHandler: OpenTicketHandler;
 }>();
 
+const { visible, checkAccess } = useTicketAccess(props.webshopManager);
 const organization = useOrganization();
 const webshop = computed(() => props.webshopManager.preview);
 const order = computed(() => props.initialOrder);
 const tickets = computed(() => order.value.tickets.map(t => t.getPublic(order.value)).sort(TicketPublic.sort));
 
-async function downloadAllTickets() {
+async function download(selected: TicketPublic[]) {
+    if (!visible.value) {
+        return;
+    }
     const TicketBuilder = (await import(
         /* webpackChunkName: "TicketBuilder" */
         /* webpackPrefetch: true */
         '@stamhoofd/ticket-builder',
     )).TicketBuilder;
 
-    const builder = new TicketBuilder(tickets.value, webshop.value, organization.value!, order.value);
-    await builder.download();
+    if (!await checkAccess()) {
+        return;
+    }
+    const builder = new TicketBuilder(selected, webshop.value, organization.value!, order.value);
+    await builder.download(checkAccess);
 }
 </script>

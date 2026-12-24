@@ -106,6 +106,10 @@ export function getMethodRanks(key: OrderIndexKey) {
 }
 
 export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined, methodRanks = getMethodRanks(key)): IDBValidKey {
+    // Older records may omit the index key for the same group now stored as ''.
+    if (value === undefined && nullableGroupIndexes.has(key)) {
+        value = '';
+    }
     if (methodRanks && typeof value === 'string') {
         return methodRanks.get(value) ?? value;
     }
@@ -153,12 +157,15 @@ export const compileOrderIdFilter: InMemoryFilterCompiler = (filter, parent, key
     return defaultIdFilter(filter, parent, key);
 };
 
+// For these two group keys only, '' in IndexBox.indexes unambiguously means null on the order.
+export const nullableGroupIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.CheckoutMethod, OrderIndexedDBIndex.TimeSlotTime]);
+
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
-    ...filterableIndexKeys.map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
+    ...[...filterableIndexKeys, ...nullableGroupIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
 ]);
 
 const logicalOperators = ['$and', '$or', '$not'];
@@ -187,24 +194,31 @@ export function getFilterConjuncts(filter: StamhoofdFilter | null): StamhoofdFil
     return [filter];
 }
 
+function isGroupEquality(condition: unknown): condition is { $eq: string | null } {
+    return condition !== null && typeof condition === 'object'
+        && Object.keys(condition).length === 1 && '$eq' in condition
+        && (condition.$eq === null || typeof condition.$eq === 'string');
+}
+
 /**
  * The keys the filter reads, or null if it reads a key that cannot be filtered on the stored index values.
  */
-export function getIndexKeysOfFilter(filter: StamhoofdFilter | null): Set<OrderIndexKey> | null {
+export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupFilters = false): Set<OrderIndexKey> | null {
     const keys = new Set<OrderIndexKey>();
 
-    const collect = (f: StamhoofdFilter | null): boolean => {
+    const collect = (f: StamhoofdFilter | null, allowGroups: boolean): boolean => {
         if (Array.isArray(f)) {
-            return f.every(collect);
+            return f.every(item => collect(item, allowGroups));
         }
         if (f === null || typeof f !== 'object') {
             return false;
         }
         return Object.entries(f).every(([key, value]) => {
             if (logicalOperators.includes(key)) {
-                return collect(value as StamhoofdFilter);
+                return collect(value as StamhoofdFilter, allowGroups && key !== '$or');
             }
-            if (!(filterableIndexKeys as string[]).includes(key)) {
+            const group = allowGroups && nullableGroupIndexes.has(key) && isGroupEquality(value);
+            if (!group && !(filterableIndexKeys as string[]).includes(key)) {
                 return false;
             }
             keys.add(key as OrderIndexKey);
@@ -212,7 +226,7 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null): Set<OrderI
         });
     };
 
-    return collect(filter) && keys.size > 0 ? keys : null;
+    return collect(filter, allowGroupFilters) && keys.size > 0 ? keys : null;
 }
 
 /**
@@ -222,7 +236,7 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null): Set<OrderI
  * @returns indexFilter: an $and of those parts, which every order that matches the filter also matches
  * @returns coversFilter: true if the indexFilter matches exactly the same orders as the filter
  */
-export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null): { indexFilter: StamhoofdFilter | null; coversFilter: boolean } {
+export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean } {
     const ignored = new Set(getFilterConjuncts(alwaysMatching).map(c => JSON.stringify(c)));
     const indexConjuncts: StamhoofdFilter[] = [];
     let coversFilter = true;
@@ -231,7 +245,7 @@ export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching:
         if (ignored.has(JSON.stringify(conjunct))) {
             continue;
         }
-        if (getIndexKeysOfFilter(conjunct)) {
+        if (getIndexKeysOfFilter(conjunct, allowGroupFilters)) {
             indexConjuncts.push(conjunct);
         } else {
             coversFilter = false;
@@ -245,6 +259,27 @@ export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching:
 }
 
 export type OrderIndexLookup = { index: OrderIndexedDBIndex; key: number | string };
+
+/** Match the equality or its complement generated by a group heading. */
+export function getGroupIndexLookup(filter: StamhoofdFilter) {
+    const exclude = filter !== null && typeof filter === 'object' && '$not' in filter;
+    const group = exclude ? filter.$not : filter;
+    if (!group || typeof group !== 'object' || Object.keys(group).length !== 1) {
+        return null;
+    }
+    const [index, condition] = Object.entries(group)[0] as [OrderIndexedDBIndex, unknown];
+    if (!isGroupEquality(condition)) {
+        return null;
+    }
+    const nullable = nullableGroupIndexes.has(index);
+    if (!nullable && index !== OrderIndexedDBIndex.Status && index !== OrderIndexedDBIndex.PaymentMethod) {
+        return null;
+    }
+    if (nullable ? condition.$eq === '' : condition.$eq === null) {
+        return null;
+    }
+    return { index, key: condition.$eq?.toLocaleLowerCase() ?? '', exclude };
+}
 
 /**
  * An e-mail address is left out: equality ignores accents, a lookup of the index key does not.

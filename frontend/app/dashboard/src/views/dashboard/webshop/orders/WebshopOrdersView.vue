@@ -39,11 +39,10 @@ import OrderListRow from '@stamhoofd/components/webshops/OrderListRow.vue';
 import { getOrderRecordColumn } from '@stamhoofd/components/webshops/getOrderRecordColumn';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
-import type { CheckoutMethod, PaymentGeneral, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
-import { CheckoutMethodType, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PrivateOrderWithTickets, SortItemDirection, WebshopNumberingType, WebshopOrderMode, WebshopTimeSlot } from '@stamhoofd/structures';
+import type { CheckoutMethod, PaymentGeneral, PrivateOrder, PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { CheckoutMethodType, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, SortItemDirection, WebshopNumberingType, WebshopOrderMode, WebshopTimeSlot } from '@stamhoofd/structures';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 
-import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
@@ -51,7 +50,7 @@ import { useOrganizationManager } from '@stamhoofd/frontend-application/Organiza
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, shallowReactive, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
-import { filterNeedsTickets } from '../orderTicketFilters';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import { OrderActionBuilder } from './OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
@@ -588,89 +587,37 @@ function openOrder(order: PrivateOrder) {
     }
 }
 
-function onNewOrders(orders: PrivateOrder[]) {
-    if (objectFetcher.isWaitingForInternet) {
-        return;
-    }
-
-    const loaded = new Map(tableObjectFetcher.objects.map(order => [order.id, order]));
-    for (const order of orders) {
-        // Preserve the row reference and its tickets.
-        loaded.get(order.id)?.deepSet(order);
-    }
-
-    tableObjectFetcher.reset(true, true);
-}
-
-function onDeleteOrders(_orders: PrivateOrder[]) {
-    if (objectFetcher.isWaitingForInternet) {
-        return;
-    }
-    tableObjectFetcher.reset(true, true);
-}
-
-function resetForTicketFilter() {
-    if (featureEnabled('table-list-view') && filterNeedsTickets(tableObjectFetcher.filter)) {
-        tableObjectFetcher.reset(false, true);
-        return true;
-    }
-    return false;
-}
-
-function onNewTickets(tickets: TicketPrivate[]) {
-    if (objectFetcher.isWaitingForInternet || resetForTicketFilter()) {
-        return;
-    }
-
-    console.log('Received new tickets from network');
-
-    const ticketsByOrder = new Map<string, TicketPrivate[]>();
-    for (const ticket of tickets) {
-        const orderTickets = ticketsByOrder.get(ticket.orderId);
-        if (orderTickets) {
-            orderTickets.push(ticket);
-        } else {
-            ticketsByOrder.set(ticket.orderId, [ticket]);
-        }
-    }
-
-    for (const order of tableObjectFetcher.objects) {
-        const orderTickets = ticketsByOrder.get(order.id);
-        if (orderTickets) {
-            // also handles deleted tickets
-            order.addTickets(orderTickets);
-        }
-    }
-}
-
-function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-    if (!resetForTicketFilter()) {
-        PrivateOrderWithTickets.addTicketPatches(tableObjectFetcher.objects, patches);
-    }
-    return Promise.resolve();
-}
-
 function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
-    ordersEventBus.addListener(requestOwner, 'fetched', onNewOrders.bind(requestOwner));
-    ordersEventBus.addListener(requestOwner, 'invalidated', () => tableObjectFetcher.reset(true, true));
-    ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders.bind(requestOwner));
+    ordersEventBus.addListener(requestOwner, 'fetched', orders => objectFetcher.onOrdersChanged(tableObjectFetcher, orders));
+    ordersEventBus.addListener(requestOwner, 'deleted', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
+    ordersEventBus.addListener(requestOwner, 'invalidated', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
 
-    props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', onNewTickets.bind(requestOwner));
-    props.webshopManager.tickets.patchesEventBus.addListener(requestOwner, 'patched', onNewTicketPatches.bind(requestOwner));
+    props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', tickets => objectFetcher.onNewTickets(tableObjectFetcher, tickets));
+    props.webshopManager.tickets.patchesEventBus.addListener(requestOwner, 'patched', patches => objectFetcher.onNewTicketPatches(tableObjectFetcher, patches));
 
     // Listen for patches in payments
     GlobalEventBus.addListener(requestOwner, 'paymentPatch', async (payment: PaymentGeneral) => {
         if (payment && payment.id && payment.webshopIds.find(webshopId => webshopId === props.webshopManager.preview.id)) {
-            await props.webshopManager.tickets.fetchAllUpdated();
+            const signal = props.webshopManager.syncSignal;
+            try {
+                await props.webshopManager.tickets.fetchAllUpdated({ signal });
+            } catch (error) {
+                if (!isSyncCancelled(signal, error)) {
+                    throw error;
+                }
+            }
         }
         return Promise.resolve();
     });
 }
 
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(() => objectFetcher.onAccessDenied(tableObjectFetcher));
 created();
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
+    GlobalEventBus.removeListener(requestOwner);
     props.webshopManager.orders.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.patchesEventBus.removeListener(requestOwner);

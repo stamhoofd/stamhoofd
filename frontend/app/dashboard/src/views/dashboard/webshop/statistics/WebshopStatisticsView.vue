@@ -77,7 +77,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Request } from '@stamhoofd/common-networking';
+import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -110,6 +110,7 @@ const hasTickets = computed(() => preview.value.meta.ticketType !== WebshopTicke
 const hasVouchers = computed(() => preview.value.meta.ticketType === WebshopTicketType.Tickets);
 
 async function createGroupedChart(range: DateOption, dataGenerator: (callback: (total: number, date: Date) => void) => Promise<void>): Promise<Graph> {
+    const signal = props.webshopManager.syncSignal;
     // Create range copy so we don't change the reference
     range = new DateOption(range.name, { ...range.range });
 
@@ -201,6 +202,15 @@ async function createGroupedChart(range: DateOption, dataGenerator: (callback: (
         }
     });
 
+    try {
+        await props.webshopManager.assertCachedOrderAccess(signal);
+    } catch (error) {
+        if (isSyncAccessDenied(error)) {
+            clearStatistics();
+        }
+        throw error;
+    }
+
     // Sort by date
 
     // Now add missing dates to data
@@ -234,11 +244,12 @@ async function createGroupedChart(range: DateOption, dataGenerator: (callback: (
 }
 
 async function loadOrderGraph(range: DateOption, type: 'revenue' | 'count'): Promise<Graph> {
-    console.log('Loading ' + type + ' graph');
+    const signal = props.webshopManager.syncSignal;
     const orderIds = new Set<string>();
 
     return await createGroupedChart(range, async (callback) => {
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                 // Check in range
@@ -262,6 +273,7 @@ async function loadOrderGraph(range: DateOption, type: 'revenue' | 'count'): Pro
 }
 
 async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promise<Graph> {
+    const signal = props.webshopManager.syncSignal;
     return await createGroupedChart(range, async (callback) => {
         const orderIds = new Set<string>();
 
@@ -269,6 +281,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
         const voucherItemMap = new Set<string>();
 
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                     orderIds.add(order.id);
@@ -282,6 +295,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
                 }
             } });
 
+        signal.throwIfAborted();
         await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
             if (ticket.scannedAt && orderIds.has(ticket.orderId)) {
                 if (filterVouchers) {
@@ -300,7 +314,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
                 // Only count tickets for not canceled orders
                 return callback(1, ticket.scannedAt);
             }
-        });
+        }, signal);
     });
 }
 
@@ -394,6 +408,17 @@ const ticketStatistics = shallowRef<{
 
 let reviewTimer: ReturnType<typeof setTimeout> | null = null;
 
+function clearStatistics() {
+    statistics.value = undefined;
+    ticketStatistics.value = undefined;
+    if (reviewTimer) {
+        clearTimeout(reviewTimer);
+        reviewTimer = null;
+    }
+}
+
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(clearStatistics);
+
 onMounted(() => {
     reload().catch(reportCaughtException('browser.dashboard.webshop_statistics_view'));
 });
@@ -430,6 +455,7 @@ const totalByCategory = computed(() => {
 });
 
 async function reload() {
+    const signal = props.webshopManager.syncSignal;
     try {
         let totalRevenue = 0;
         let totalTickets = 0;
@@ -448,7 +474,10 @@ async function reload() {
         // Keep a set of ticket ids to prevent duplicate tickets
         const ticketIds = new Set<string>();
 
+        await props.webshopManager.checkOrderAccess();
+        signal.throwIfAborted();
         await props.webshopManager.loadWebshopIfNeeded(false);
+        signal.throwIfAborted();
 
         // Keep track of all the order item ids that are a voucher, so we can count them separately
         const voucherItemMap = new Set<string>();
@@ -457,20 +486,25 @@ async function reload() {
         let syncError: unknown;
         const { orders, tickets, settings } = props.webshopManager;
         const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
+            signal.throwIfAborted();
             // Another tab can finish or clear the cache without updating this manager's sync state.
-            if (Request.isAbortError(error) || !await settings.get<boolean>(key)) {
+            if (isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent' || !await settings.get<boolean>(key)) {
                 throw error;
             }
+            signal.throwIfAborted();
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             syncError ??= error;
         };
-        await orders.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        await orders.fetchAllUpdated({ signal }).catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        signal.throwIfAborted();
         if (!syncError) {
             // An empty incremental sync can leave a payment that another tab recovered in the local queue.
-            await props.webshopManager.orders.refreshInvalidatedCandidates(null);
+            await props.webshopManager.orders.refreshInvalidatedCandidates(null, signal);
         }
 
+        signal.throwIfAborted();
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                     orderIds.add(order.id);
@@ -509,7 +543,10 @@ async function reload() {
                 }
             } });
 
-        if (syncError && await orders.hasUnresolvedPayments()) {
+        signal.throwIfAborted();
+        const unresolved = syncError && await orders.hasUnresolvedPayments(signal);
+        await props.webshopManager.assertCachedOrderAccess(signal);
+        if (syncError && unresolved) {
             Toast.fromError(formDisplayError(syncError)).show();
             return;
         }
@@ -528,8 +565,9 @@ async function reload() {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
 
-            await tickets.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
+            await tickets.fetchAllUpdated({ signal }).catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
 
+            signal.throwIfAborted();
             await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
                 if (!orderIds.has(ticket.orderId)) {
                     return;
@@ -555,9 +593,10 @@ async function reload() {
                     totalScannedTickets += (ticket.scannedAt ? 1 : 0);
                     totalTickets += 1;
                 }
-            });
+            }, signal);
         }
 
+        await props.webshopManager.assertCachedOrderAccess(signal);
         if (totalScannedTickets > 0 || totalScannedVouchers > 0) {
             const group: GraphViewConfiguration[] = [];
             if (totalScannedTickets > 0) {
@@ -591,7 +630,14 @@ async function reload() {
             reviewTimer = setTimeout(() => markReviewMoment(context.value.organization), 5 * 1000);
         }
     } catch (error) {
-        if (!Request.isAbortError(error)) {
+        if (!isSyncCancelled(signal, error)) {
+            if (isSyncAccessDenied(error)) {
+                clearStatistics();
+                await props.webshopManager.rememberOrderDenial(signal, error);
+                if (signal.aborted) {
+                    return;
+                }
+            }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             Toast.fromError(formDisplayError(error)).show();
         }
@@ -599,6 +645,7 @@ async function reload() {
 }
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
     if (reviewTimer) {
         clearTimeout(reviewTimer);
     }

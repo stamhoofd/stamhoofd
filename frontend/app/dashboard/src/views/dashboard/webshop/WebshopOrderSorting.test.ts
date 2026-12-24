@@ -19,6 +19,7 @@ import { createApp, reactive, ref } from 'vue';
 import { IndexBoxDecoder } from './IndexBox';
 import { getTicketOrder } from './tickets/getTicketOrder';
 import { WebshopManager } from './WebshopManager';
+import { pause } from './webshopOrderTestHelpers';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
@@ -37,9 +38,73 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
     });
 
+    it.each(['checkoutMethod', 'timeSlotTime'])('keeps other %s filters on decoded orders', (key) => {
+        const group = { [key]: { $eq: null } };
+        const fallback = { indexFilter: null, coversFilter: false };
+        expect(splitIndexFilter(group, null)).toEqual(fallback);
+        expect(splitIndexFilter({ [key]: { $neq: null } }, null, true)).toEqual(fallback);
+        expect(splitIndexFilter({ $or: [group, excluded] }, null, true)).toEqual(fallback);
+    });
+
+    it.each(['checkoutMethod', 'timeSlotTime'])('counts %s groups on indexes without decoding orders', async (key) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+        try {
+            const orders = ['a', 'b', 'c', 'd'].map((id, i) => PrivateOrder.create({ id, number: i + 1, webshopId: preview.id }));
+            for (const [i, order] of orders.entries()) {
+                order.data.customer.firstName = i === 1 ? 'Jan' : 'Eva';
+                if (i !== 1) {
+                    order.data.customer.phone = '+32 478 12 34 56';
+                }
+                if (i < 3) {
+                    const address = Address.create({});
+                    order.data.checkoutMethod = i === 2 ? WebshopOnSiteMethod.create({ address }) : WebshopTakeoutMethod.create({ address });
+                    order.data.timeSlot = WebshopTimeSlot.create({ date: new Date(), startTime: i === 2 ? 540 : 480 });
+                }
+            }
+            await new OrdersStore({ database: manager.database }).putAll(orders);
+            const value = key === 'checkoutMethod' ? orders[0].data.checkoutMethod!.type : orders[0].data.timeSlot!.timeIndex;
+            const group = { [key]: { $eq: value } };
+            const missing = { [key]: { $eq: null } };
+            const required = OrderRequiredFilterHelper.getDefault(preview.id);
+            let enabled = true;
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => enabled && flag === 'table-list-view');
+            const count = (filter: StamhoofdFilter, search?: string) => fetcher.fetchCount(new CountFilteredRequest({ filter: mergeFilters([required, filter]), search }));
+
+            expect(await count(group)).toBe(2);
+            expect(await count(missing)).toBe(1);
+            expect(await count({ $not: missing })).toBe(3);
+            expect(await count({ [key]: { $eq: '' } })).toBe(0);
+            expect(await count(group, 'Eva')).toBe(1);
+            expect(await count(group, '1')).toBe(1);
+            expect(await count(missing, '1')).toBe(0);
+            expect(await count(group, '0478 12 34 56')).toBe(1);
+            expect(await count(missing, '0478 12 34 56')).toBe(1);
+            expect(await count({ $and: [group, { number: { $eq: 1 } }] })).toBe(1);
+            expect(await count({ $and: [missing, { phone: { $eq: '+32 478 12 34 56' } }] })).toBe(1);
+            expect(decode).not.toHaveBeenCalled();
+
+            // Only orders in this group need decoding to check their tickets.
+            expect(await count({ $and: [group, { ticketScanStatus: { $in: ['all'] } }] })).toBe(0);
+            expect(decode).toHaveBeenCalledTimes(2);
+
+            enabled = false;
+            decode.mockClear();
+            expect(await count(group)).toBe(2);
+            expect(decode).toHaveBeenCalledTimes(4);
+        } finally {
+            decode.mockRestore();
+            await manager.database.delete();
+        }
+    });
+
     it('resumes between two missing number keys and keeps the id order', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         try {
             // The current writer requires a number. Seed records with absent index keys directly.
@@ -73,6 +138,7 @@ describe('Local webshop order sorting', () => {
     it.each(['checkoutMethod', 'paymentMethod', 'timeSlotTime'])('groups by %s with equal row values across pages', async (key) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         try {
@@ -114,6 +180,7 @@ describe('Local webshop order sorting', () => {
     it('resumes after the stored cursor when another store inserts orders between pages', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const order = (id: string) => PrivateOrder.create({ id, webshopId: preview.id, status: OrderStatus.Created, number: 1 });
@@ -142,6 +209,7 @@ describe('Local webshop order sorting', () => {
     ])('keeps the original grouped bulk selection when $id moves to $status between pages', async ({ id, status }) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const order = (id: string, status: OrderStatus, number: number) => PrivateOrder.create({ id, webshopId: preview.id, status, number });
@@ -177,6 +245,7 @@ describe('Local webshop order sorting', () => {
     it('applies the current group direction and filter to explicitly selected orders only in list view', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         try {
@@ -219,6 +288,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(async () => {
             await manager.database.delete();
         });
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
@@ -320,7 +390,10 @@ describe('Local webshop order sorting', () => {
 
     it.each(['grouped', 'columns', 'list'].flatMap(view => ['unchanged', 'irrelevant', 'expired', 'replaced', 'read error', 'irrelevant during check', 'empty before click', 'expired before click', 'replaced before click', 'read error before click', 'explicit', 'explicit irrelevant', 'explicit scan', 'explicit before click', 'row menu', 'row irrelevant', 'row before click'].map(change => ({ view, change }))))('checks ticket matches after the delete dialog and on retry ($view, $change)', async ({ view, change }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager({
+            user: { id: 'scanner' },
+            auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+        } as unknown as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 10 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
         const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
         const column = getOrderListFields([status]).find(field => field.id === 'status')!;
@@ -476,7 +549,10 @@ describe('Local webshop order sorting', () => {
 
     it.each([true, false].flatMap(grouped => [true, false].flatMap(exclude => ['unchanged', 'count unknown', 'count unknown and added', 'first scanned', 'unloaded scanned', 'added', 'replaced and reloaded'].flatMap(change => ['delete', 'status', 'payment'].map(action => ({ grouped, exclude, change, action }))))))('only changes a partly loaded selection that is unchanged since the menu opened (grouped: $grouped, exclude: $exclude, $change, $action)', async ({ grouped, exclude, change, action }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager({
+            user: { id: 'scanner' },
+            auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+        } as unknown as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 2 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
         const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
         const column = getOrderListFields([status]).find(field => field.id === 'status')!;
@@ -562,6 +638,33 @@ describe('Local webshop order sorting', () => {
         request.mockResolvedValue({ data: [] });
         await unpaid.handle({ ...selection(false), isPageCurrent: () => Promise.resolve(false) });
         expect(request).toHaveBeenCalledOnce();
+    });
+
+    it.each(['before', 'during'])('stops an open menu without a message when the webshop closes %s the selection check', async (step) => {
+        const { manager, fetcher, displayed, request, paid, selection, resultToasts } = await usePaymentSelection(true);
+        const menu = selection(false);
+        const page = await fetcher.fetch(menu.filter);
+        const invalidateQuery = vi.fn();
+        const handle = () => step === 'before'
+            ? paid.handle({ ...menu, isPageCurrent: page.isCurrent, invalidateQuery })
+            : paid.handle({
+                    ...menu, markedRows: new Map(), markedRowsAreSelected: false, invalidateQuery,
+                    shownInverseSelection: { loadedIds: [displayed.id], count: null },
+                    isPageCurrent: async () => {
+                        manager.closeDatabase();
+                        return false;
+                    },
+                });
+        if (step === 'before') {
+            manager.closeDatabase();
+        }
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        await expect(handle()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(open).not.toHaveBeenCalled();
+        expect(request).not.toHaveBeenCalled();
+        expect(invalidateQuery).not.toHaveBeenCalled();
+        expect(resultToasts).toHaveLength(0);
     });
 
     it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
@@ -999,7 +1102,7 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
         expect(displayed.openBalance).toBe(0);
 
-        expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         write.mockRestore();
         await unpaid.handle(selection(true));
         expect(recover).toHaveBeenCalledTimes(2);
@@ -1100,7 +1203,7 @@ describe('Local webshop order sorting', () => {
             expect(verify).not.toHaveBeenCalled();
             verify.mockResolvedValueOnce(snapshot.clone());
         } else {
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
         }
         // A reversal on another device can have the same timestamp as the PATCH.
@@ -1108,7 +1211,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived([snapshot.clone()]);
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(displayed.id)).toBeNull();
         const stored = (await manager.orders.get(displayed.id))!;
         expect(stored.payments[0].status).toBe(PaymentStatus.Created);
@@ -1319,7 +1422,7 @@ describe('Local webshop order sorting', () => {
                 expect(stored.openBalance).toBe(100);
                 expect(stored.payments[0].status).toBe(PaymentStatus.Created);
             }
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, last.syncSignal);
         } finally {
             releaseLast();
             second.database.close();
@@ -1368,13 +1471,22 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('keeps both conflicting orders blocked when their verification request fails', async () => {
+    it.each([false, true])('keeps unverified orders blocked after an interrupted verification GET (closed: %s)', async (closed) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const other = displayed.clone();
         other.id = 'b';
         other.payments[0].id = 'other';
         const unpaid = [displayed, other];
+        if (closed) {
+            // The final order belongs to a batch that never starts.
+            for (let i = 2; i < 26; i++) {
+                const order = displayed.clone();
+                order.id = 'extra-' + i;
+                order.payments[0].id = 'payment-' + i;
+                unpaid.push(order);
+            }
+        }
         const paid = unpaid.map((order) => {
             const copy = order.clone();
             copy.payments[0].status = PaymentStatus.Succeeded;
@@ -1388,18 +1500,44 @@ describe('Local webshop order sorting', () => {
             await second.orders.fetchAllUpdated();
             await onResultsReceived(unpaid);
         });
-        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockRejectedValueOnce(new Error('Verification failed'));
+        const invalidated = vi.fn();
+        manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockImplementationOnce(async () => {
+            if (closed) {
+                manager.closeDatabase();
+            }
+            throw new Error('Verification failed');
+        });
         try {
+            if (closed) {
+                const reader = new OrdersStore({ database: second.database });
+                vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+                for (const order of unpaid) {
+                    expect(await reader.paymentInvalidation(order.id)).toBeFalsy();
+                }
+                await expect(manager.orders.fetchAllUpdated({ signal: manager.syncSignal })).rejects.toMatchObject({ name: 'AbortError' });
+                expect(invalidated).not.toHaveBeenCalled();
+                expect(verify).toHaveBeenCalledOnce();
+                for (const order of unpaid) {
+                    expect(await reader.paymentInvalidation(order.id)).toBeTruthy();
+                    await expect(reader.get(order.id)).rejects.toMatchObject({ code: 'loading_failed' });
+                }
+                return;
+            }
             await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification failed');
             expect(verify).toHaveBeenCalledOnce();
+            expect(invalidated).toHaveBeenCalledOnce();
             expect(verify.mock.calls[0][0].slice().sort()).toEqual([displayed.id, other.id]);
             for (const order of unpaid) {
                 await expect(store.get(order.id)).rejects.toMatchObject({ code: 'loading_failed' });
             }
             expect(manager.orders.apiClient.state.syncCursor).toBeNull();
         } finally {
+            manager.orders.eventBus.removeListener(invalidated);
             second.database.close();
-            await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:${other.id}`);
+            for (const order of unpaid) {
+                await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:${order.id}`);
+            }
         }
     });
 
@@ -1538,7 +1676,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.openBalance).toBe(0);
             expect(stored.payments.map(p => p.id)).toEqual(latest.payments.map(p => p.id));
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             // A later, non-overlapping response can legitimately remove the payment.
             verify.mockResolvedValueOnce(earlier.clone());
             expect((await manager.orders.fetchById(displayed.id))!.openBalance).toBe(100);
@@ -1575,7 +1713,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.payments.map(p => p.id)).toEqual([payment.id]);
             expect(stored.balanceItems[0].hasPendingPayment).toBe(false);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1612,7 +1750,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived(orders.slice(50));
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         function checkReads(source: string) {
             const absent = reads.mock.calls.filter(([key]) => key.startsWith(prefix + 'clean-'));
             if (mode === 'browser') {
@@ -1645,7 +1783,7 @@ describe('Local webshop order sorting', () => {
         try {
             await manager.orders.fetchAllUpdated();
             expect((await store.get(displayed.id))?.data.timeSlot?.startTime).toBe(480);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1737,7 +1875,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await second.orders.get(displayed.id))!;
             expect(stored.openBalance).toBe(100);
             expect(stored.payments[0].status).toBe(PaymentStatus.Created);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1831,7 +1969,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived([deleted]);
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.get(displayed.id)).toBeUndefined();
         expect(manager.orders.apiClient.state.syncCursor?.itemUpdatedAt).toEqual(deleted.updatedAt);
         expect(fetched.map(order => order.id)).toEqual([]);
@@ -1861,7 +1999,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await manager.orders.get(displayed.id))!;
             expect(stored.payments[0].status).toBe(status);
             expect(stored.openBalance).toBe(status === PaymentStatus.Created ? 100 : 0);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, second.syncSignal);
             expect(request).toHaveBeenCalledOnce();
         } finally {
             second.database.close();
@@ -1974,7 +2112,7 @@ describe('Local webshop order sorting', () => {
                 expect((await store.get(order.id))!.openBalance).toBe(0);
             }
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('skips verification when a sync already confirmed every payment in a bulk PATCH', async () => {
@@ -2154,7 +2292,7 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
         expect(request.mock.calls[0][0].body.changes).toHaveLength(2);
         if (conflict) {
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             expect.soft(balances).toEqual([]);
             const raw = await manager.database.getItemFromStore({ storeName: OrdersStore.storeName, id: displayed.id });
             expect.soft(raw).toMatchObject({ indexes: { openBalance: paying ? 200 : 0 } });
@@ -2213,7 +2351,7 @@ describe('Local webshop order sorting', () => {
         });
 
         await builder.markPaid(orders);
-        expect(verify).toHaveBeenCalledExactlyOnceWith(other.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(other.id, manager.syncSignal);
         expect((await store.get(displayed.id))!.openBalance).toBe(reversed ? 100 : 0);
         await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
         expect.soft(fetched).toEqual([[displayed.id, reversed ? 100 : 0]]);
@@ -2242,7 +2380,7 @@ describe('Local webshop order sorting', () => {
 
         await paid.handle(selection(true));
         expect(request).toHaveBeenCalledOnce();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         for (const order of [displayed, (await store.get(displayed.id))!]) {
             expect(order.payments[0]).toMatchObject({ method, status: PaymentStatus.Succeeded, updatedAt: payment.updatedAt });
             expect(order.openBalance).toBe(0);
@@ -2270,7 +2408,7 @@ describe('Local webshop order sorting', () => {
             expect(order.payments[0].status).toBe(status);
             expect(order.openBalance).toBe(status === PaymentStatus.Created ? 100 : 0);
         }
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it.each([
@@ -2377,7 +2515,7 @@ describe('Local webshop order sorting', () => {
             expect(fetched).toHaveBeenCalledOnce();
             expect(await store.paymentInvalidation(displayed.id)).toBeFalsy();
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('waits for payment verification when downloading the next page fails', async () => {
@@ -2445,7 +2583,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => manager.orders.eventBus.removeListener(invalidated));
         await expect(manager.orders.putPatches(patches)).resolves.toMatchObject([{ id: draft.id, number: 17 }]);
         expect(submit).toHaveBeenCalledOnce();
-        expect(read).toHaveBeenCalledExactlyOnceWith(draft.id);
+        expect(read).toHaveBeenCalledExactlyOnceWith(draft.id, manager.syncSignal);
         expect(invalidated).toHaveBeenCalledOnce();
         read.mockClear().mockResolvedValueOnce(created.clone());
         if (mode === 'list' || mode === 'count' || mode === 'ungrouped') {
@@ -2455,7 +2593,7 @@ describe('Local webshop order sorting', () => {
                 const page = await fetcher.fetch(new LimitedFilteredRequest({ sort: selection(mode !== 'ungrouped').filter.sort, limit: 10 }));
                 expect(page.results.map(order => order.id)).toEqual([displayed.id, created.id]);
             }
-            expect(read).toHaveBeenCalledExactlyOnceWith(created.id);
+            expect(read).toHaveBeenCalledExactlyOnceWith(created.id, manager.syncSignal);
             return;
         }
         let filter: StamhoofdFilter = null;
@@ -2607,7 +2745,7 @@ describe('Local webshop order sorting', () => {
             }
             expect(invalidated).toHaveBeenCalledTimes(change.startsWith('invalidate') ? 1 : 0);
             expect(verify.mock.calls.map(([id]) => id)).toEqual(aborted ? [] : [displayed.id]);
-            expect(batch.mock.calls).toEqual(aborted ? [[[displayed.id, other.id]]] : []);
+            expect(batch.mock.calls).toEqual(aborted ? [[[displayed.id, other.id], manager.syncSignal]] : []);
         } finally {
             manager.orders.eventBus.removeListener(deleted);
             manager.orders.eventBus.removeListener(invalidated);
@@ -2813,7 +2951,7 @@ describe('Local webshop order sorting', () => {
             expect(request).toHaveBeenCalledOnce();
             expect(reversal.request).toHaveBeenCalledOnce();
             expect(published).not.toContain(PaymentStatus.Succeeded);
-            expect(refresh).toHaveBeenCalledWith(displayed.id);
+            expect(refresh).toHaveBeenCalledWith(displayed.id, manager.syncSignal);
             if (fails) {
                 expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
                 await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
@@ -2874,7 +3012,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.openBalance).toBe(200);
             expect(stored.payments.map(p => p.status)).toEqual([PaymentStatus.Created, PaymentStatus.Created]);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -2923,6 +3061,7 @@ describe('Local webshop order sorting', () => {
             await paid.handle(selection(true));
             expect(displayed.openBalance).toBe(0);
             await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
             vi.spyOn(second, 'syncAll').mockResolvedValue();
             const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
             const selected = { fetcher, markedRows: new Map([[stale.id, stale]]), getLoadedRows: () => [stale] };
@@ -2932,7 +3071,7 @@ describe('Local webshop order sorting', () => {
             expect(reversal.request).not.toHaveBeenCalled();
             reversal.request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
             await reversal.unpaid.handle({ ...selection(false), ...selected });
-            expect(refresh).toHaveBeenCalledWith(displayed.id);
+            expect(refresh).toHaveBeenCalledWith(displayed.id, second.syncSignal);
             expect(reversal.request).toHaveBeenCalledOnce();
             expect((await manager.orders.get(displayed.id))!.openBalance).toBe(100);
         } finally {
@@ -3399,7 +3538,7 @@ describe('Local webshop order sorting', () => {
                 expect(balances).toEqual([0]);
                 expect(await store.paymentInvalidation(displayed.id)).toBeNull();
             }
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, reloaded.syncSignal);
         } finally {
             reloaded.database.close();
         }
@@ -3409,6 +3548,7 @@ describe('Local webshop order sorting', () => {
         const { manager, store, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
@@ -3480,6 +3620,7 @@ describe('Local webshop order sorting', () => {
         const { manager, store, displayed, selection } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
         const orders = ['b', 'c', 'd', 'e'].map((id, index) => {
@@ -3562,6 +3703,7 @@ describe('Local webshop order sorting', () => {
         // Another tab shares IndexedDB and browser storage, but not the first tab's JS memory.
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
         const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
         const reversal = paymentActions(second, platform);
@@ -3792,7 +3934,7 @@ describe('Local webshop order sorting', () => {
         const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
         const items = await action.fetchAll(new LimitedFilteredRequest({ limit: 1, sort: selection(true).filter.sort }), fetcher);
         expect(items.map(item => item.id)).toEqual([other.id, displayed.id]);
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('verifies multiple payment conflicts together when an order sync cleared the rows', async () => {
@@ -4000,6 +4142,116 @@ describe('Local webshop order sorting', () => {
         await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
     });
 
+    it.each([
+        { before: OrderStatus.Created, after: OrderStatus.Canceled },
+        { before: OrderStatus.Created, after: OrderStatus.Deleted },
+        { before: OrderStatus.Canceled, after: OrderStatus.Created },
+    ])('does not reopen the webshop after a confirmed change from $before to $after during close', async ({ before, after }) => {
+        const { manager, displayed, platform } = await usePaymentSelection(true);
+        const { builder } = paymentActions(manager, platform);
+        displayed.status = before;
+        const confirmed = displayed.clone();
+        confirmed.status = after;
+        const reload = vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+        const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            manager.closeDatabase();
+            return [confirmed];
+        });
+        await builder.markAs([displayed], after);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(displayed.status).toBe(after);
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    it.each(['recovery', 'snapshot'])('does not send a payment change after closing during %s', async (step) => {
+        const { manager, displayed, platform, resultToasts } = await usePaymentSelection(true);
+        const { builder, request } = paymentActions(manager, platform);
+        const signal = manager.syncSignal;
+        const delayed = pause();
+        const get = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await delayed.pending;
+            return displayed.clone();
+        });
+        const read = manager.orders.paymentSnapshot.bind(manager.orders);
+        const snapshot = vi.spyOn(manager.orders, 'paymentSnapshot');
+        if (step === 'recovery') {
+            manager.database.setUnsavedPayments(displayed.id, { baseRevision: 0, payments: new Map() });
+        } else {
+            snapshot.mockImplementationOnce(async (...args) => {
+                const state = await read(...args);
+                await delayed.pending;
+                return state;
+            });
+        }
+        const change = builder.markPaid([displayed]);
+        await expect.poll(() => step === 'recovery' ? get.mock.calls.length : snapshot.mock.calls.length).toBe(1);
+        manager.closeDatabase();
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        delayed.resume();
+        await change;
+        expect.soft(request).not.toHaveBeenCalled();
+        expect.soft(open).not.toHaveBeenCalled();
+        expect.soft(resultToasts).toHaveLength(0);
+        if (step === 'recovery') {
+            expect(get).toHaveBeenCalledExactlyOnceWith(displayed.id, signal);
+        }
+    });
+
+    it.each(['PATCH', 'verification'])('keeps the webshop closed after payment confirmation during %s', async (step) => {
+        const { manager, displayed, platform, resultToasts } = await usePaymentSelection(true);
+        const { builder, request } = paymentActions(manager, platform);
+        const signal = manager.syncSignal;
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([displayed.clone()]);
+        });
+        const delayed = pause();
+        const paid = PaymentGeneral.create({ ...displayed.payments[0], status: PaymentStatus.Succeeded });
+        request.mockImplementationOnce(async () => {
+            if (step === 'verification') {
+                await second.orders.fetchAllUpdated();
+            } else {
+                await delayed.pending;
+            }
+            return { data: [paid] };
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await delayed.pending;
+            const verified = displayed.clone();
+            verified.payments[0].status = PaymentStatus.Succeeded;
+            verified.updatePricePaid();
+            return verified;
+        });
+        const publish = vi.fn();
+        manager.orders.eventBus.addListener(publish, 'fetched', publish);
+        GlobalEventBus.addListener(publish, 'paymentPatch', publish);
+        onTestFinished(() => {
+            manager.orders.eventBus.removeListener(publish);
+            GlobalEventBus.removeListener(publish);
+        });
+        const change = builder.markPaid([displayed]);
+        await expect.poll(() => step === 'PATCH' ? request.mock.calls.length : verify.mock.calls.length).toBe(1);
+        manager.closeDatabase();
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        delayed.resume();
+        await change;
+        expect.soft(open).not.toHaveBeenCalled();
+        open.mockRestore();
+        expect.soft(publish).not.toHaveBeenCalled();
+        expect.soft(resultToasts).toHaveLength(0);
+        expect.soft(displayed.openBalance).toBe(100);
+        if (step === 'PATCH') {
+            expect(verify).not.toHaveBeenCalled();
+            expect((await second.orders.get(displayed.id))?.openBalance).toBe(0);
+        } else {
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, signal);
+            await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        }
+    });
+
     it.each([false, true])('acknowledges a saved cancellation when local storage and verification fail (list: %s)', async (enabled) => {
         const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(enabled);
         const { builder } = paymentActions(manager, platform);
@@ -4014,7 +4266,7 @@ describe('Local webshop order sorting', () => {
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
         await builder.markAs([displayed], OrderStatus.Canceled);
         expect(submit).toHaveBeenCalledOnce();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
         expect(displayed.status).toBe(OrderStatus.Canceled);
         expect(reload).toHaveBeenCalledOnce();
@@ -4063,7 +4315,7 @@ describe('Local webshop order sorting', () => {
             const exported = await action.fetchAll(request, fetcher);
             expect(exported.map(order => order.id)).toEqual([displayed.id]);
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
     });
 
@@ -4091,7 +4343,7 @@ describe('Local webshop order sorting', () => {
         };
         const handler = vi.fn();
         await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle(partial);
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(handler).toHaveBeenCalledOnce();
         expect(handler.mock.calls[0][0].map((order: PrivateOrderWithTickets) => order.id)).toEqual([other.id]);
         expect(decode.mock.results.filter(result => result.value instanceof PrivateOrderWithTickets && result.value.id === other.id)).toHaveLength(1);
@@ -4157,6 +4409,7 @@ describe('Local webshop order sorting', () => {
     it('pages by group, row and id only while table-list-view is enabled', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const { Created, Prepared, Collect, Completed, Canceled } = OrderStatus;

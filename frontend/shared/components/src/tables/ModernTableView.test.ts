@@ -4,10 +4,11 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page } from 'vitest/browser';
 import { defineComponent, nextTick, reactive } from 'vue';
@@ -367,6 +368,22 @@ test.each([true, false])('stacks two mobile columns with the correct height (pre
     expect(rows[0].querySelector('.prefix-column')?.textContent).toBe(withPrefix ? 'A' : undefined);
     expect(Array.from(rows[0].querySelectorAll('.columns > div'), cell => cell.textContent)).toEqual(['Item A', withPrefix ? 'Detail A' : 'A']);
     expect(rows[1].style.transform).toBe('translateY(68px)');
+});
+
+test('an action that stops because the table was closed shows no error, other errors do', async () => {
+    const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+    onTestFinished(() => show.mockRestore());
+    const handler = vi.fn()
+        .mockRejectedValueOnce(new DOMException('Closed', 'AbortError'))
+        .mockRejectedValueOnce(new SimpleError({ code: 'failed', message: 'Failed' }));
+    const action = new AsyncTableAction<Item>({ name: 'Test', icon: 'copy', needsSelection: false, handler });
+    await useTestTable(1200, [{ id: 'A' }], { actions: [action] });
+    const button = document.querySelector<HTMLButtonElement>('nav button.copy')!;
+    button.click();
+    await expect.poll(() => handler.mock.settledResults[0]?.type).toBe('rejected');
+    button.click();
+    await expect.poll(() => show.mock.contexts.length).toBe(1);
+    expect((show.mock.contexts[0] as Toast).message).toBe('Failed');
 });
 
 test('switches between a filter dot and pills and remeasures the table when the header changes', async () => {

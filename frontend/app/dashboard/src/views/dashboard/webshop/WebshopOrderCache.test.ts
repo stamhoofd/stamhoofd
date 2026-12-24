@@ -1,4 +1,6 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { Organization, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview } from '@stamhoofd/structures';
@@ -10,11 +12,15 @@ import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { WebshopManager } from './WebshopManager';
+import WebshopOverview from './WebshopOverview.vue';
+import { pause } from './webshopOrderTestHelpers';
 
 async function setupOrders() {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const store = new OrdersStore({ database: manager.database });
     const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({ id, number: i + 1, webshopId: preview.id }));
     const key = manager.database.databaseName + ':payment-refresh:a';
@@ -33,7 +39,7 @@ test('loads both seating orders and only refreshes the marked payment', async ()
     const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[0].clone());
     const loaded = await manager.getAllOrdersWithPatchedTickets();
     expect(loaded.map(row => row.id).sort()).toEqual(['a', 'b']);
-    expect(refresh).toHaveBeenCalledExactlyOnceWith('a');
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('a', manager.syncSignal);
 });
 
 test('shows valid seats with scans before two delayed payment checks finish', async () => {
@@ -118,4 +124,42 @@ test('keeps deletion events intact for listeners after the seating view', async 
     onTestFinished(() => manager.orders.eventBus.removeListener(received));
     await manager.orders.eventBus.sendEvent('deleted', [orders[0]]);
     expect(received).toHaveBeenCalledExactlyOnceWith([orders[0]], 'deleted');
+});
+
+test('closing the webshop overview while loading its first request stays silent', async () => {
+    const context = new SessionContext(Organization.create({}), Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const response = pause();
+    const request = vi.spyOn(WebshopManager.prototype, 'loadWebshopIfNeeded').mockImplementationOnce(async function (this: WebshopManager) {
+        const signal = this.syncSignal;
+        await response.pending;
+        signal.throwIfAborted();
+        return PrivateWebshop.create({ id: preview.id });
+    });
+    const log = vi.spyOn(console, 'error');
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(() => {
+        Toast.removeListener(toasts);
+        request.mockRestore();
+        log.mockRestore();
+    });
+    const view = render(WebshopOverview, {
+        props: { preview },
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOverview, { preview }),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, STList: true, BillingWarningBox: true },
+        },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    await view.unmount();
+    response.resume();
+    await expect(request.mock.results[0].value).rejects.toMatchObject({ name: 'AbortError' });
+    expect(log).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
 });

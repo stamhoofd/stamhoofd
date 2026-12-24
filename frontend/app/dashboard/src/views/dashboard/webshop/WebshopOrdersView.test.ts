@@ -6,10 +6,11 @@ import type { TableAction } from '@stamhoofd/components/tables/classes/TableActi
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import TableDisplaySheetView from '@stamhoofd/components/tables/TableDisplaySheetView.vue';
 import type { TableDisplay } from '@stamhoofd/components/tables/useTableDisplaySheet';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, UserWithMembers, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -213,10 +214,14 @@ test.each([false, true, 'rejected'] as const)('deletes the searched order only a
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);
 });
 
-async function renderPaymentOrder() {
+async function renderPaymentOrder(scanner = false) {
     const platform = Platform.create({});
     platform.config.featureFlags.push('table-list-view');
     const context = new SessionContext(null, platform);
+    if (scanner) {
+        context.user = UserWithMembers.create({ email: 'scanner@example.com' });
+        vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    }
     vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     const preview = WebshopPreview.create({});
     const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
@@ -261,6 +266,18 @@ async function renderPaymentOrder() {
     return { manager, store, order, platform, preview, table, first, payment };
 }
 
+test('ignores a cancelled ticket refresh for a payment in the order list', async () => {
+    const { manager, preview, payment, table } = await renderPaymentOrder();
+    await waitForRows(table, () => table.objects.length, 1);
+    const signal = manager.syncSignal;
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        signal.throwIfAborted();
+    });
+    await GlobalEventBus.sendEvent('paymentPatch', { id: payment.id, webshopIds: [preview.id] });
+    expect(download).toHaveBeenCalledOnce();
+});
+
 async function groupByStatus() {
     const display = await openDisplaySettings();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
@@ -271,7 +288,7 @@ async function groupByStatus() {
 }
 
 test.each(['download', 'local'])('removes the last unscanned row and group after a ticket scan (%s)', async (source) => {
-    const { manager, order, table } = await renderPaymentOrder();
+    const { manager, order, table } = await renderPaymentOrder(source === 'local');
     const store = new WebshopTicketsStore({ database: manager.database });
     const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1 });
     await store.putAll([ticket]);
@@ -358,7 +375,13 @@ test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the 
     expect(invalidated).toHaveBeenCalledOnce();
     await expect.poll(first).toBeNull();
     await expect.poll(() => table.errorState).toBeTruthy();
-    expect(read).toHaveBeenCalledWith(order.id);
+    if (source === 'sync') {
+        expect(read).toHaveBeenCalledWith(order.id, manager.syncSignal);
+    } else if (source === 'quota') {
+        expect(read).toHaveBeenCalledWith(order.id, expect.any(AbortSignal));
+    } else {
+        expect(read).toHaveBeenCalledWith(order.id);
+    }
     expect(store.needsPaymentRefresh(order.id)).toBe(true);
     if (source === 'quota') {
         expect(await store.paymentInvalidation(order.id)).toBeFalsy();

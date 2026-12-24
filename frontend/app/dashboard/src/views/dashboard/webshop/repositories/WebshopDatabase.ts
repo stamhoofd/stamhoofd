@@ -23,15 +23,20 @@ const noUnsavedPayments: UnsavedPayments = new Map();
  */
 export class WebshopDatabase {
     readonly databaseName: string;
+    readonly userId?: string;
     // When IndexedDB itself rejects writes, other connections to this webshop still need to
     // know which orders cannot be used until their payment data has been refreshed.
     private static readonly failedWrites = new Map<string, UnsavedPayments>();
 
     private getPromise: Promise<IDBDatabase> | null = null;
+    private cancelOpen?: () => void;
+    private openError: SimpleError | null = null;
+    private readonly writes = new Map<IDBDatabase, number>();
     private _database: IDBDatabase | null = null;
     private isDeleting = false;
 
-    constructor({ webshopId }: { webshopId: string }) {
+    constructor({ webshopId, userId }: { webshopId: string; userId?: string }) {
+        this.userId = userId;
         this.databaseName = 'webshop-' + webshopId;
     }
 
@@ -70,50 +75,72 @@ export class WebshopDatabase {
             return this._database;
         }
 
+        if (this.openError) {
+            throw this.openError;
+        }
+
         if (this.getPromise) {
             return this.getPromise;
         }
 
         // Open a connection with our database
-        this.getPromise = new Promise<IDBDatabase>((resolve, reject) => {
+        const opening = new Promise<IDBDatabase>((resolve, reject) => {
             const version = Version;
             let resolved = false;
 
             const DBOpenRequest = window.indexedDB.open(this.databaseName, version);
 
-            DBOpenRequest.onsuccess = () => {
-                this._database = DBOpenRequest.result;
+            this.cancelOpen = () => {
+                if (!resolved) {
+                    resolved = true;
+                    reject(new DOMException('Webshop closed', 'AbortError'));
+                }
+            };
 
+            DBOpenRequest.onsuccess = () => {
+                // An open request cannot be cancelled. A late connection must not replace a new one.
                 if (resolved) {
+                    DBOpenRequest.result.close();
                     return;
                 }
                 resolved = true;
+                this._database = DBOpenRequest.result;
                 resolve(DBOpenRequest.result);
             };
 
             DBOpenRequest.onblocked = function (e) {
+                if (resolved) {
+                    return;
+                }
                 console.log('DB open blocked', e);
                 new Toast($t('%PW'), 'error red').setHide(15 * 1000).show();
             };
 
             DBOpenRequest.onerror = (event) => {
-                console.error(event);
-
                 if (resolved) {
                     return;
                 }
+                resolved = true;
+                console.error(event);
+
+                // Keep failing until the webshop is opened again. The sync cursors in memory still describe the deleted
+                // data, so a sync into a new database would mark a partial download as complete.
+                this.openError = new SimpleError({
+                    code: 'not_supported',
+                    message: 'Failed to open the webshop database',
+                    human: $t('%PU'),
+                });
 
                 // Try to delete this database if something goes wrong
                 this.delete().catch(reportCaughtException('browser.dashboard.webshop_database'));
-
-                resolved = true;
-                reject(new SimpleError({
-                    code: 'not_supported',
-                    message: $t('%PU'),
-                }));
+                reject(this.openError);
             };
 
             DBOpenRequest.onupgradeneeded = (event: IDBVersionChangeEvent) => {
+                if (resolved) {
+                    DBOpenRequest.transaction?.abort();
+                    return;
+                }
                 const database: IDBDatabase = DBOpenRequest.result;
 
                 console.info('Database upgrade', event.oldVersion, event.newVersion);
@@ -129,24 +156,27 @@ export class WebshopDatabase {
                     // Abort
                     reject(new SimpleError({
                         code: 'not_supported',
-                        message: $t('%PV'),
+                        message: 'Opening the webshop database timed out',
+                        human: $t('%PV'),
                     }));
                 }
             }, 2000);
         });
 
-        return this.getPromise.then((database) => {
-            this.getPromise = null;
-            return database;
-        });
+        this.getPromise = opening;
+        try {
+            return await opening;
+        } finally {
+            if (this.getPromise === opening) {
+                this.getPromise = null;
+                this.cancelOpen = undefined;
+            }
+        }
     }
 
     async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: string; openTransaction?: IDBTransaction }) {
-        const db = await this.get();
-
+        const transaction = openTransaction ?? (await this.get()).transaction([storeName], 'readonly');
         return new Promise<any | undefined>((resolve, reject) => {
-            const transaction = openTransaction ?? db.transaction([storeName], 'readonly');
-
             // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles
             if (!openTransaction) {
                 transaction.onerror = (event) => {
@@ -172,11 +202,38 @@ export class WebshopDatabase {
         });
     }
 
-    close() {
-        if (this._database) {
-            this._database.close();
-            this._database = null;
+    /** A submitted write must be acknowledged on the same connection even if the view closes. */
+    async withWriteConnection<T>(write: (db: IDBDatabase | null) => Promise<T>): Promise<T> {
+        const db = this._database;
+        if (!db) {
+            // An order can still be submitted online when the local cache is unavailable.
+            return write(null);
         }
+        const writes = this.writes;
+        writes.set(db, (writes.get(db) ?? 0) + 1);
+        try {
+            return await write(db);
+        } finally {
+            const remaining = writes.get(db)! - 1;
+            if (remaining) {
+                writes.set(db, remaining);
+            } else {
+                writes.delete(db);
+                if (this._database !== db) {
+                    db.close();
+                }
+            }
+        }
+    }
+
+    close() {
+        this.cancelOpen?.();
+        this.cancelOpen = undefined;
+        this.getPromise = null;
+        if (this._database && !this.writes.has(this._database)) {
+            this._database.close();
+        }
+        this._database = null;
     }
 
     /**

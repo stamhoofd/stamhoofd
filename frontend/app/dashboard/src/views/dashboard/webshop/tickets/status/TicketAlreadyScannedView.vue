@@ -1,5 +1,5 @@
 <template>
-    <div ref="root" class="st-view ticket-already-scanned-view" data-testid="ticket-already-scanned-view">
+    <div v-if="canShowTicket" ref="root" class="st-view ticket-already-scanned-view" data-testid="ticket-already-scanned-view">
         <STNavigationBar :title="$t(`%Vv`)" :disable-dismiss="canPop" />
 
         <main>
@@ -63,6 +63,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { ref, watch } from 'vue';
 import type { WebshopManager } from '../../WebshopManager';
 import type { OpenTicketHandler } from '../TicketNavigation';
+import { useTicketAccess } from './useTicketAccess';
 
 const props = defineProps<{
     webshopManager: WebshopManager;
@@ -71,6 +72,7 @@ const props = defineProps<{
     order: PrivateOrder;
 }>();
 
+const { visible: canShowTicket } = useTicketAccess(props.webshopManager);
 const root = ref<HTMLElement | null>(null);
 
 watch(root, (root) => {

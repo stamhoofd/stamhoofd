@@ -142,7 +142,9 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
     }
 
     async handle(selection: TableActionSelection<T>) {
-        // todo
+        if (selection.fetcher.assertActionAccess) {
+            await selection.fetcher.assertActionAccess();
+        }
         await this.handler(selection);
     }
 }
@@ -371,9 +373,13 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             const refreshSort = this.getRefreshSort(data);
             const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
             const stillSelected = async (isTableRefreshed = false) => {
+                // The check can read the rows again, so first check that this is still allowed.
+                await data.fetcher.assertActionAccess?.();
                 if (await this.isSelectionUnchanged(data, items)) {
                     return true;
                 }
+                // Losing access or closing the table during the check is not a changed selection.
+                await data.fetcher.assertActionAccess?.();
                 data.stale = true;
                 if (!isTableRefreshed) {
                     data.invalidateQuery?.(true);
@@ -387,6 +393,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             }
             if (this.needsSelection && !items.length && (checkSelection || refreshSort)) {
                 return;
+            }
+            if (data.fetcher.assertActionAccess) {
+                await data.fetcher.assertActionAccess();
             }
             toast.setProgress(1);
             toast.message = $t('%jg');

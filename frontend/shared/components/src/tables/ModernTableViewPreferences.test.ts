@@ -61,7 +61,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         group: {
             sortKey: 'groupIndex',
             getName: key => 'Group ' + key,
-            getFilter: key => ({ extra: key }),
+            getFilter: key => ({ status: key }),
         },
     });
     const listFields = shallowReactive([column, extra]);
@@ -500,11 +500,14 @@ test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and na
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.name;
     let stored = items;
-    table.objectFetcher.fetchCount = async () => stored.length;
     fetch.mockImplementation(async () => ({ results: stored.map(item => ({ ...item })) }));
+    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
-    await expect.poll(headings).toEqual(['Group New', 'Group Completed']);
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2')].map(header => [
+        header.querySelector('.label')?.textContent,
+        header.querySelector('.count')?.textContent,
+    ]);
+    await expect.poll(headings).toEqual([['Group New', '3'], ['Group Completed', '1']]);
 
     const [a, b, c, d] = items;
     if (change === 'added') {
@@ -521,9 +524,11 @@ test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and na
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
     expect(handler).toHaveBeenCalledWith(stored, true);
-    const expected = ['Group New', 'Group Completed'];
+    const expected = change === 'group'
+        ? [['Group New', '2'], ['Group Completed', '2']]
+        : [['Group New', '3'], ['Group Completed', '1']];
     if (change === 'added') {
-        expected.push('Group Shipped');
+        expected.push(['Group Shipped', '1']);
     }
     await expect.poll(headings).toEqual(expected);
     await expect.poll(() => table.totalFilteredCount).toBe(stored.length);
@@ -781,6 +786,7 @@ test('exports filtered orders after unchecking every grouped order individually'
         new InMemoryTableAction<Item>({ name: 'Annuleren', allowAutoSelectAll: false, destructive: true, handler: vi.fn() }),
     ];
     const { stored, more, rows, renderMenu } = await selectAllGroupedOrders(2, actions);
+    await expect.poll(() => document.querySelector('[data-testid=table-list] h2 .count')?.textContent).toBe('2');
     for (const row of rows()) {
         row.querySelector('input')!.click();
     }

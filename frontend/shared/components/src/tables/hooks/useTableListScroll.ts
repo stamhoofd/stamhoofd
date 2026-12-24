@@ -1,12 +1,16 @@
+import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, nextTick, onBeforeUnmount, onMounted, type Ref, shallowRef, watch } from 'vue';
 import type { TableObjectFetcher } from '../classes/TableObjectFetcher';
 import type { TableGrouping } from './useTableViewPreferences';
 import { TableScroll, type TableScrollItem } from '../classes/TableScroll';
 import type { TableListable } from '../useTableSelection';
+import { useTableGroupCounts } from './useTableGroupCounts';
 
 const estimate = 100;
 const overscan = 3;
 const maxRecoveryPages = 5;
+
+type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly };
 
 function headerVariant(color?: string) {
     switch (color) {
@@ -21,7 +25,10 @@ function headerVariant(color?: string) {
 
 type ListItem = TableScrollItem & {
     objectIndex: number;
-    header?: { label: string; icon?: string; variant: ReturnType<typeof headerVariant> };
+    header?: {
+        groupKey: unknown;
+        props: { label: string; icon?: string; variant: ReturnType<typeof headerVariant> };
+    };
 };
 
 export function useTableListScroll<Value extends TableListable>(
@@ -30,6 +37,8 @@ export function useTableListScroll<Value extends TableListable>(
     grouping: () => TableGrouping<Value> | null | undefined,
 ) {
     const scroll = new TableScroll([], 0);
+    const { isNative } = useWebEnvironment();
+    const { groupCounts, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
     const heights = new Map<string, number>();
     const layout = shallowRef({
         indices: [] as { index: number; key: string; item: ListItem }[],
@@ -65,7 +74,10 @@ export function useTableListScroll<Value extends TableListable>(
                     id: uniqueId('header:' + JSON.stringify([column.id, key])),
                     objectIndex,
                     estimatedHeight: 34,
-                    header: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
+                    header: {
+                        groupKey: key,
+                        props: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
+                    },
                 });
             }
             result.push({ id: uniqueId('row:' + object.id), objectIndex, estimatedHeight: estimate });
@@ -74,8 +86,12 @@ export function useTableListScroll<Value extends TableListable>(
     });
 
     let viewport: HTMLElement;
+    const headers: Element[] = [];
+    let tabBar: Element | null = null;
+    let keyboard: VirtualKeyboard | undefined;
     let viewportHeight = 0;
     let observer: ResizeObserver;
+    let intersections: IntersectionObserver | undefined;
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
     const query = computed(() => {
@@ -156,6 +172,133 @@ export function useTableListScroll<Value extends TableListable>(
         });
     }
 
+    function groupViewport() {
+        const visual = window.visualViewport;
+        const tab = tabBar?.getBoundingClientRect();
+        const overlay = keyboard?.boundingRect;
+        // Use the native height only when the keyboard's position is unknown.
+        const nativeHeight = isNative && !overlay?.height ? parseFloat(document.documentElement.style.getPropertyValue('--keyboard-height')) || 0 : 0;
+        return {
+            left: visual?.offsetLeft ?? 0,
+            right: visual ? visual.offsetLeft + visual.width : window.innerWidth,
+            top: Math.max(visual?.offsetTop ?? 0, ...headers.map(header => header.getBoundingClientRect().bottom)),
+            bottom: Math.min(
+                window.innerHeight - nativeHeight,
+                visual ? visual.offsetTop + visual.height : Infinity,
+                tab?.height ? tab.top : Infinity,
+            ),
+            overlay,
+        };
+    }
+
+    function isGroupVisible(rect: DOMRectReadOnly, bounds: ReturnType<typeof groupViewport>) {
+        const left = Math.max(rect.left, bounds.left);
+        const right = Math.min(rect.right, bounds.right);
+        const top = Math.max(rect.top, bounds.top);
+        const bottom = Math.min(rect.bottom, bounds.bottom);
+        if (left >= right || top >= bottom) {
+            return false;
+        }
+        // A floating keyboard can cover just part of the visible heading.
+        const { overlay } = bounds;
+        return !overlay || left < overlay.left || right > overlay.right || top < overlay.top || bottom > overlay.bottom;
+    }
+
+    function heading(element: Element) {
+        return items.value[Number(element.getAttribute('data-scroll-index'))]?.header;
+    }
+
+    function measureGroups() {
+        if (!intersections) {
+            return;
+        }
+        // A recycled element can represent a different group at the same position.
+        // Discard queued entries and request fresh intersections for outstanding headings.
+        intersections.disconnect();
+        intersections.takeRecords();
+        for (const element of observed) {
+            const header = heading(element);
+            if (header && !groupCounts.has(header.groupKey)) {
+                intersections.observe(element);
+            }
+        }
+    }
+
+    function observeGroupViewport(onCleanup: (cleanup: () => void) => void) {
+        intersections = new IntersectionObserver((entries, source) => {
+            if (source !== intersections) {
+                return;
+            }
+            const bounds = groupViewport();
+            for (const { target, intersectionRect } of entries) {
+                if (!target.isConnected || !isGroupVisible(intersectionRect, bounds)) {
+                    continue;
+                }
+                const header = heading(target);
+                if (header) {
+                    source.unobserve(target);
+                    void requestGroupCount(header.groupKey);
+                }
+            }
+        }, {
+            root: document,
+            // Touching the clipping edge can already be reported as intersecting.
+            threshold: [Number.EPSILON, 1],
+        });
+        onCleanup(() => {
+            intersections?.disconnect();
+            intersections = undefined;
+        });
+
+        const controller = new AbortController();
+        const options = { signal: controller.signal, passive: true };
+        onCleanup(() => controller.abort());
+        // An ancestor can move a heading past a fixed overlay without changing its intersection ratio.
+        for (let ancestor = viewport.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            ancestor.addEventListener('scroll', measureGroups, options);
+        }
+        window.addEventListener('resize', measureGroups, options);
+        window.visualViewport?.addEventListener('resize', measureGroups, options);
+        window.visualViewport?.addEventListener('scroll', measureGroups, options);
+        keyboard = (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard;
+        keyboard?.addEventListener('geometrychange', measureGroups, options);
+        if (isNative) {
+            const style = new MutationObserver(measureGroups);
+            style.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+            onCleanup(() => style.disconnect());
+        }
+
+        // TabBarController mounts a fixed footer on small screens and slides it out
+        // when a view takes over the bottom of the screen with its own toolbar.
+        const tabs = viewport.closest('.tab-bar-controller');
+        if (tabs) {
+            function setTabBar(next: Element | null) {
+                if (tabBar === next) {
+                    return;
+                }
+                if (tabBar) {
+                    observer.unobserve(tabBar);
+                    tabBar.removeEventListener('transitionend', measureGroups);
+                }
+                tabBar = next;
+                if (tabBar) {
+                    observer.observe(tabBar, { box: 'border-box' });
+                    tabBar.addEventListener('transitionend', measureGroups, options);
+                }
+            }
+            setTabBar(tabs.querySelector(':scope > footer'));
+            const children = new MutationObserver(() => {
+                setTabBar(tabs.querySelector(':scope > footer'));
+                measureGroups();
+            });
+            children.observe(tabs, { childList: true });
+            onCleanup(() => {
+                children.disconnect();
+                setTabBar(null);
+            });
+        }
+    }
+
     function measure() {
         const measurements = new Map<string, number>();
         for (const element of observed) {
@@ -173,7 +316,9 @@ export function useTableListScroll<Value extends TableListable>(
                 apply = scroll.beginFrame(scroll.totalHeight);
             }
             renderWindow();
+            return;
         }
+        measureGroups();
     }
 
     function onScroll() {
@@ -195,6 +340,9 @@ export function useTableListScroll<Value extends TableListable>(
                 && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
                 && visible.some(item => item.id.startsWith('loading:'));
             renderWindow();
+        } else if (grouping()) {
+            // While the table header scrolls out, listOffset can still be clamped to zero.
+            measureGroups();
         }
     }
 
@@ -259,6 +407,14 @@ export function useTableListScroll<Value extends TableListable>(
     onMounted(() => {
         const root = list.value!.$el;
         viewport = root.parentElement!;
+        // The search controls are inside main. STNavigationBar overlays it from a zero-height sibling.
+        const bar = viewport.previousElementSibling?.querySelector(':scope > .st-navigation-bar');
+        if (bar) {
+            headers.push(bar);
+        }
+        if (root.previousElementSibling) {
+            headers.push(root.previousElementSibling);
+        }
         observer = new ResizeObserver((entries) => {
             if (entries.some(entry => entry.target === viewport) && viewport.clientHeight !== viewportHeight) {
                 viewportHeight = viewport.clientHeight;
@@ -269,6 +425,26 @@ export function useTableListScroll<Value extends TableListable>(
             }
         });
         observer.observe(viewport);
+        watch(grouping, (group, _, onCleanup) => {
+            if (!group) {
+                return;
+            }
+            observeGroupViewport(onCleanup);
+            for (const header of headers) {
+                observer.observe(header, { box: 'border-box' });
+                onCleanup(() => observer.unobserve(header));
+            }
+            // A required filter can change without a reset or any new rows to measure.
+            const stop = watch(() => fetcher().objectFetcher.requiredFilter, () => {
+                clearGroupCounts();
+                void nextTick(() => {
+                    if (list.value) {
+                        measureGroups();
+                    }
+                });
+            }, { deep: true, flush: 'sync' });
+            onCleanup(stop);
+        }, { immediate: true });
         viewport.addEventListener('scroll', onScroll, { passive: true });
         watch(items, reload, { immediate: true });
     });
@@ -278,5 +454,5 @@ export function useTableListScroll<Value extends TableListable>(
         viewport.removeEventListener('scroll', onScroll);
     });
 
-    return { layout, estimate };
+    return { layout, estimate, groupCounts };
 }

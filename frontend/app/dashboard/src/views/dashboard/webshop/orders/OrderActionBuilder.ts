@@ -14,13 +14,14 @@ import type { TableAction, TableActionSelection } from '@stamhoofd/components/ta
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
-import { BalanceItemRelationType, EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import type { WebshopManager } from '../WebshopManager';
 import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
+import { useOrderPopupAccess } from './useOrderAccess';
 
 export class OrderActionBuilder {
     webshopManager: WebshopManager;
@@ -41,6 +42,28 @@ export class OrderActionBuilder {
         this.platform = settings.platform;
     }
 
+    getOrderSelection<T extends PrivateOrder>(current: T): TableActionSelection<T> {
+        const manager = this.webshopManager;
+        const signal = manager.syncSignal;
+        const assertActionAccess = () => manager.assertCachedOrderAccess(signal);
+        return {
+            filter: new LimitedFilteredRequest({ filter: { id: current.id }, limit: 2 }),
+            fetcher: {
+                assertActionAccess,
+                async fetch() {
+                    await assertActionAccess();
+                    return { results: [current] };
+                },
+                async fetchCount() {
+                    await assertActionAccess();
+                    return 1;
+                },
+            },
+            markedRows: new Map([[current.id, current]]),
+            markedRowsAreSelected: true,
+        };
+    }
+
     getStatusActions(): TableAction<PrivateOrder>[] {
         return Object.values(OrderStatus).filter(s => s !== OrderStatus.Deleted).map((status) => {
             return new InMemoryTableAction({
@@ -57,52 +80,30 @@ export class OrderActionBuilder {
     }
 
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
-        return [
-            new InMemoryTableAction({
-                name: $t('%V1'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrderWithTickets[]) => {
-                    const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
-                    for (const order of orders) {
-                        for (const ticket of order.tickets) {
-                            if (ticket.scannedAt) {
-                                continue;
-                            }
-                            patches.push(TicketPrivate.patch({
-                                id: ticket.id,
-                                secret: ticket.secret, // needed for lookups
-                                scannedAt: new Date(),
-                                scannedBy: this.organizationManager.$context.user?.firstName ?? null,
-                            }));
+        return [true, false].map(scan => new InMemoryTableAction<PrivateOrderWithTickets>({
+            name: scan ? $t('%V1') : $t('%1MZ'),
+            needsSelection: true,
+            allowAutoSelectAll: false,
+            handler: async (orders: PrivateOrderWithTickets[]) => {
+                const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
+                const expected = new Map<string, Date | null>();
+                for (const order of orders) {
+                    for (const ticket of order.tickets) {
+                        if ((ticket.scannedAt !== null) === scan) {
+                            continue;
                         }
+                        expected.set(ticket.secret, ticket.scannedAt);
+                        patches.push(TicketPrivate.patch({
+                            id: ticket.id,
+                            secret: ticket.secret,
+                            scannedAt: scan ? new Date() : null,
+                            scannedBy: scan ? this.organizationManager.$context.user?.firstName ?? null : null,
+                        }));
                     }
-                    await this.webshopManager.tickets.putPatches(patches);
-                },
-            }),
-            new InMemoryTableAction({
-                name: $t('%1MZ'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrderWithTickets[]) => {
-                    const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
-                    for (const order of orders) {
-                        for (const ticket of order.tickets) {
-                            if (!ticket.scannedAt) {
-                                continue;
-                            }
-                            patches.push(TicketPrivate.patch({
-                                id: ticket.id,
-                                secret: ticket.secret, // needed for lookups
-                                scannedAt: null,
-                                scannedBy: null,
-                            }));
-                        }
-                    }
-                    await this.webshopManager.tickets.putPatches(patches);
-                },
-            }),
-        ];
+                }
+                await this.webshopManager.tickets.putPatches(patches, expected);
+            },
+        }));
     }
 
     getPaymentActions(): TableAction<PrivateOrder>[] {
@@ -284,6 +285,7 @@ export class OrderActionBuilder {
     async editOrder(order: PrivateOrder, mode?: 'comments') {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "EditOrderView" */ './EditOrderView.vue'), {
             initialOrder: order,
+            orderSignal: this.webshopManager.syncSignal,
             webshopManager: this.webshopManager,
             mode,
         });
@@ -293,6 +295,7 @@ export class OrderActionBuilder {
     async sms(orders: PrivateOrder[]) {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "SMSView" */ '@stamhoofd/components/views/SMSView.vue'), {
             customers: orders.map(o => o.data.customer),
+            useCustomerAccess: useOrderPopupAccess.bind(null, this.webshopManager, this.webshopManager.syncSignal),
         });
         this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
@@ -345,6 +348,8 @@ export class OrderActionBuilder {
     }
 
     async exportToExcel(orders: PrivateOrderWithTickets[]) {
+        const signal = this.webshopManager.syncSignal;
+        const assertAccess = () => this.webshopManager.assertCachedOrderAccess(signal);
         const webshop = this.webshopManager.webshop;
         const organization = this.organizationManager.organization;
         if (!webshop) {
@@ -370,6 +375,7 @@ export class OrderActionBuilder {
         }
 
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
+        await assertAccess();
 
         if (!manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform)) {
             // Export immediately with all columns and sheets, without the settings UI
@@ -382,7 +388,8 @@ export class OrderActionBuilder {
                 sheet.withCategoryRow = false;
             }
 
-            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter() });
+            await assertAccess();
+            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter(), assertAccess });
             return;
         }
 
@@ -394,7 +401,8 @@ export class OrderActionBuilder {
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter });
+                            await assertAccess();
+                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter, assertAccess });
                         },
                     }),
                 }),
@@ -404,6 +412,7 @@ export class OrderActionBuilder {
     }
 
     async markAs(orders: PrivateOrder[], status: OrderStatus) {
+        const signal = this.webshopManager.syncSignal;
         try {
             const wasCanceledOrDeleted = !!orders.find(o => o.status === OrderStatus.Canceled || o.status === OrderStatus.Deleted);
             const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
@@ -429,6 +438,10 @@ export class OrderActionBuilder {
                 originals.get(order.id)?.order.set(order);
             }
 
+            if (signal.aborted) {
+                return;
+            }
+
             if (refreshFailed) {
                 new Toast($t('De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
             } else if (status === OrderStatus.Deleted) {
@@ -444,15 +457,51 @@ export class OrderActionBuilder {
                 this.webshopManager.backgroundReloadWebshop();
             }
         } catch (e) {
-            Toast.fromError(e).show();
+            if (!signal.aborted) {
+                Toast.fromError(e).show();
+            }
+        }
+    }
+
+    private async canContinueAfterConfirmation(signal: AbortSignal, stillSelected?: () => Promise<boolean>) {
+        try {
+            await this.webshopManager.assertCachedOrderAccess(signal);
+        } catch (error) {
+            if (!signal.aborted) {
+                Toast.fromError(error).show();
+            }
+            return false;
+        }
+        if (signal.aborted) {
+            return false;
+        }
+        // Only after the access check: this reads the local database, which must stay closed after closing the webshop.
+        try {
+            return (!stillSelected || await stillSelected()) && !signal.aborted;
+        } catch (error) {
+            if (signal.aborted) {
+                return false;
+            }
+            throw error;
         }
     }
 
     async markPaid(orders: PrivateOrder[], paid = true, stillSelected?: () => Promise<boolean>) {
+        const signal = this.webshopManager.syncSignal;
         const session = this.organizationManager.$context;
         const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
         if (listEnabled) {
-            await this.webshopManager.orders.refreshUnsavedPayments(orders);
+            try {
+                await this.webshopManager.orders.refreshUnsavedPayments(orders, signal);
+            } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
+                throw error;
+            }
+            if (signal.aborted) {
+                return;
+            }
         }
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
@@ -493,65 +542,74 @@ export class OrderActionBuilder {
                 })) {
                     return;
                 }
-                if (stillSelected && !await stillSelected()) {
+                if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
                     return;
                 }
             }
+            if (signal.aborted) {
+                return;
+            }
             try {
                 const snapshot = listEnabled
-                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id))
+                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id), signal)
                     : null;
-                const response = await session.authenticatedServer.request({
-                    method: 'PATCH',
-                    path: '/organization/payments',
-                    body: data,
-                    // TODO: need to confirm response type
-                    decoder: new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>),
-                    shouldRetry: false,
-                });
+                signal.throwIfAborted();
+                const { response, latest, unresolved } = await this.webshopManager.database.withWriteConnection(async (connection) => {
+                    const write = { signal, connection };
+                    const response = await session.authenticatedServer.request({
+                        method: 'PATCH',
+                        path: '/organization/payments',
+                        body: data,
+                        // TODO: need to confirm response type
+                        decoder: new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>),
+                        shouldRetry: false,
+                    });
 
-                const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
-                let unresolved: Set<string> | undefined;
-                if (snapshot) {
-                    // A single payment can cover other orders outside the current selection.
-                    const missingRelations = new Map<string, Set<string>>();
-                    for (const payment of response.data) {
-                        for (const { balanceItem } of payment.balanceItemPayments) {
-                            const id = balanceItem.orderId;
-                            const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
-                            if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
-                                continue;
+                    const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
+                    let unresolved: Set<string> | undefined;
+                    if (snapshot) {
+                        // A single payment can cover other orders outside the current selection.
+                        const missingRelations = new Map<string, Set<string>>();
+                        for (const payment of response.data) {
+                            for (const { balanceItem } of payment.balanceItemPayments) {
+                                const id = balanceItem.orderId;
+                                const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
+                                if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
+                                    continue;
+                                }
+                                const linked = snapshot.byOrder.get(id) ?? [];
+                                if (linked.includes(payment.id)) {
+                                    continue;
+                                }
+                                if (webshopId) {
+                                    linked.push(payment.id);
+                                    snapshot.byOrder.set(id, linked);
+                                } else {
+                                    // An initially free order can gain a balance item without a webshop relation.
+                                    const candidates = missingRelations.get(id) ?? new Set<string>();
+                                    candidates.add(payment.id);
+                                    missingRelations.set(id, candidates);
+                                }
                             }
-                            const linked = snapshot.byOrder.get(id) ?? [];
-                            if (linked.includes(payment.id)) {
-                                continue;
-                            }
-                            if (webshopId) {
-                                linked.push(payment.id);
-                                snapshot.byOrder.set(id, linked);
-                            } else {
-                                // An initially free order can gain a balance item without a webshop relation.
-                                const candidates = missingRelations.get(id) ?? new Set<string>();
-                                candidates.add(payment.id);
-                                missingRelations.set(id, candidates);
+                        }
+                        if (missingRelations.size) {
+                            await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder, write);
+                        }
+                        // Grouping can be enabled after this action, before the next sync.
+                        // A concurrent sync can remove a failed payment from order.payments during the PATCH.
+                        const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
+                        if (ids.length) {
+                            unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot, write);
+                            for (const id of unresolved) {
+                                for (const paymentId of snapshot.byOrder.get(id) ?? []) {
+                                    latest.delete(paymentId);
+                                }
                             }
                         }
                     }
-                    if (missingRelations.size) {
-                        await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder);
-                    }
-                    // Grouping can be enabled after this action, before the next sync.
-                    // A concurrent sync can remove a failed payment from order.payments during the PATCH.
-                    const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
-                    if (ids.length) {
-                        unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
-                        for (const id of unresolved) {
-                            for (const paymentId of snapshot.byOrder.get(id) ?? []) {
-                                latest.delete(paymentId);
-                            }
-                        }
-                    }
-                }
+                    return { response, latest, unresolved };
+                });
+                signal.throwIfAborted();
                 for (const order of orders) {
                     let changed = false;
                     const payments = listEnabled ? order.balanceItems.flatMap(item => item.payments.map(({ payment }) => payment)) : order.payments;
@@ -575,6 +633,7 @@ export class OrderActionBuilder {
                     if (current !== payment) {
                         payment.set(current);
                     }
+                    signal.throwIfAborted();
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                 }
                 if (unresolved?.size) {
@@ -582,7 +641,9 @@ export class OrderActionBuilder {
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
             } catch (e) {
-                Toast.fromError(e).show();
+                if (!signal.aborted) {
+                    Toast.fromError(e).show();
+                }
             }
         } else {
             new Toast(paid ? $t('%Mc') : orders.length === 1 ? $t('%VL') : $t('%VM'), 'error red').setHide(2000).show();
@@ -590,6 +651,7 @@ export class OrderActionBuilder {
     }
 
     async deleteOrders(orders: PrivateOrder[], stillSelected?: () => Promise<boolean>) {
+        const signal = this.webshopManager.syncSignal;
         const confirmText = $t('%CJ');
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
@@ -604,7 +666,7 @@ export class OrderActionBuilder {
             return;
         }
 
-        if (stillSelected && !await stillSelected()) {
+        if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
             return;
         }
         await this.markAs(orders, OrderStatus.Deleted);

@@ -29,6 +29,7 @@
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import Spinner from '#Spinner.vue';
+import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Graph } from '@stamhoofd/structures';
 import type { ChartArea, ChartDataset, ChartOptions } from 'chart.js';
@@ -126,12 +127,14 @@ async function loadData() {
         graphData.value = newGraphData;
         loadGraph(newGraphData);
     } catch (e) {
-        reportBrowserException('browser.components.graph_view', e);
-        console.error(e);
-        Toast.fromError(e).show();
+        if (!Request.isAbortError(e) && !(e instanceof DOMException && e.name === 'AbortError')) {
+            reportBrowserException('browser.components.graph_view', e);
+            console.error(e);
+            Toast.fromError(e).show();
+        }
+    } finally {
+        loading.value = false;
     }
-
-    loading.value = false;
 }
 
 function format(v: number) {

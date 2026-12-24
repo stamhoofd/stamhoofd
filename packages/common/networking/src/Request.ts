@@ -647,6 +647,21 @@ export class Request<T> {
                         err = json;
                     }
                 } catch (e) {
+                    // A proxy may return malformed JSON. Keep access denials distinct from outages.
+                    if (
+                        response.status === 401 ||
+                        response.status === 403 ||
+                        (response.status >= 500 && response.status < 600)
+                    ) {
+                        return await this.retryOrThrowServerError(
+                            response,
+                            new SimpleError({
+                                code: 'http_status_error',
+                                message: response.statusText || 'Invalid JSON response from server',
+                                statusCode: response.status,
+                            }),
+                        );
+                    }
                     return await this.retryOrThrowServerError(response, e as Error);
                 }
 

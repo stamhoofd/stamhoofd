@@ -1,0 +1,2261 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders';
+import { Column } from '@stamhoofd/components/tables/classes/Column';
+import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { useTableViewPreferences } from '@stamhoofd/components/tables/hooks/useTableViewPreferences';
+import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
+import { VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { Address, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import type { MockInstance } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { h, reactive } from 'vue';
+import { WebshopManager } from './WebshopManager';
+import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { createPrivateOrderIndexBox, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from './ordersIndexedDBSorters';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
+import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
+import { waitForRows } from './webshopTableTestHelpers';
+
+vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
+
+it.each(['denied', 'empty'])('remembers lost webshop access after reopening offline (%s)', async (mode) => {
+    const { preview } = await useTicketOrders();
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const userId = crypto.randomUUID();
+    const useOrderReader = (id: string, failure?: SimpleError) => {
+        const request = vi.fn(async ({ path }: { path: string }) => {
+            if (failure) {
+                throw failure;
+            }
+            return { data: { results: path === '/webshops' ? [preview] : [], next: null } };
+        });
+        const context = { user: { id }, auth: { canAccessWebshop: () => true }, authenticatedServer: { request } } as unknown as SessionContext;
+        const manager = new WebshopManager(context, preview);
+        const sync = vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+        const filter = OrderRequiredFilterHelper.getDefault(preview.id);
+        const fetcher = useOrdersObjectFetcher(manager, { requiredFilter: filter }, () => true);
+        const read = () => fetcher.fetchCount(new CountFilteredRequest({ filter }));
+        const close = () => manager.closeDatabase();
+        onTestFinished(close);
+        return { request, read, sync, close };
+    };
+    const first = useOrderReader(userId);
+    if (mode === 'denied') {
+        first.sync.mockRejectedValueOnce(denied);
+    } else {
+        first.request.mockResolvedValueOnce({ data: { results: [], next: null } });
+    }
+    await expect(first.read()).rejects.toMatchObject({ code: denied.code });
+    if (mode === 'empty') {
+        expect(first.request).toHaveBeenCalledWith(expect.objectContaining({
+            path: '/webshops',
+            query: expect.objectContaining({ filter: { id: preview.id }, limit: 1 }),
+        }));
+    }
+    first.close();
+
+    const reopened = useOrderReader(userId, offline);
+    reopened.sync.mockRejectedValue(offline);
+    await expect(reopened.read()).rejects.toMatchObject({ code: denied.code });
+    reopened.close();
+
+    const other = useOrderReader(crypto.randomUUID());
+    await expect(other.read()).resolves.toBe(2);
+    other.close();
+    const stillDenied = useOrderReader(userId, offline);
+    stillDenied.sync.mockRejectedValue(offline);
+    await expect(stillDenied.read()).rejects.toMatchObject({ code: denied.code });
+    stillDenied.close();
+
+    const restored = useOrderReader(userId);
+    await expect(restored.read()).resolves.toBe(2);
+    restored.close();
+    const cached = useOrderReader(userId, offline);
+    cached.sync.mockRejectedValue(offline);
+    await expect(cached.read()).resolves.toBe(2);
+});
+
+it('retries an early failed total for a single page in columns after switching back', async () => {
+    const { table, fetcher, grouping } = await useTicketOrders();
+    const delayed = pause();
+    const fetch = fetcher.fetch.bind(fetcher);
+    vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        await delayed.pending;
+        return fetch(...args);
+    });
+    const failed = new Error('Failed to count');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+    const count = fetcher.fetchCount.bind(fetcher);
+    let fail = true;
+    vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
+        if (!args[0].search && fail) {
+            fail = false;
+            throw failed;
+        }
+        return count(...args);
+    });
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    table.setSort(sort, grouping);
+    table.setSort(sort);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => log.mock.calls.some(args => args[0] === failed)).toBe(true);
+    delayed.resume();
+    await waitForRows(table, () => [table.objects.length, table.totalFilteredCount, table.totalCount], [2, 2, 2]);
+});
+
+it('reuses the sorted filtered IDs for the next column page on a reactive manager', async () => {
+    const { manager } = await useTicketOrders();
+    const orders = reactive(manager).orders;
+    const { ids } = await orders.getCandidateIds({ status: { $eq: OrderStatus.Created } });
+    const sort = { key: OrderIndexedDBIndex.Number, order: SortItemDirection.ASC } as const;
+    expect(await orders.sortIds(ids, sort, null)).toEqual(['1', '2']);
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get');
+    try {
+        expect(await orders.sortIds(ids, sort, [1, '1'])).toEqual(['2']);
+        expect(read.mock.calls.filter(([key]) => typeof key === 'string' && ids.has(key))).toEqual([]);
+    } finally {
+        read.mockRestore();
+    }
+});
+
+it('waits for all ticket pages without restarting the initial filtered load', async () => {
+    const { table, counts, ticket, other, sync, fetcher, setTicketFilter, scan, receiveOrders, order } = await useTicketTable();
+    setTicketFilter('all');
+    const reset = vi.spyOn(table, 'reset');
+    const fetch = vi.spyOn(fetcher, 'fetch');
+    sync.mockImplementationOnce(async () => {
+        await scan(ticket);
+        await receiveOrders([order(3)]);
+        await scan(other);
+    });
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+    expect(sync).toHaveBeenCalledOnce();
+    expect(table.totalCount).toBe(3);
+    expect(reset).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('retries the order download immediately after the first sync received tickets but failed with a non-network error', async () => {
+    const { table, sync, scan, ticket, order, receiveOrders, setTicketFilter } = await useTicketOrders();
+    const error = new SimpleError({ code: 'loading_failed', message: 'Failed to load orders' });
+    sync.mockImplementationOnce(async () => {
+        await scan(ticket);
+        throw error;
+    });
+    setTicketFilter('none');
+    table.currentEndIndex = 9;
+    await expect(table.fetchIfNeeded()).rejects.toBe(error);
+    expect(table.errorState).toMatchObject({ code: 'loading_failed' });
+    expect(table.objects).toEqual([]);
+
+    sync.mockImplementationOnce(() => receiveOrders([order(3)]));
+    table.reset(true, true);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(table.errorState).toBeNull();
+    expect(table.objects.map(item => item.id)).toEqual(['2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    expect(table.totalCount).toBe(3);
+});
+
+it('limits consecutive automatic reconnects from different headings while keeping manual retry available', async () => {
+    const { table, counts, sync, fetcher, grouping } = await useTicketTable(true, OrderStatus.Prepared);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    expect(fetcher.isOffline).toBe(true);
+    sync.mockClear();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => now.mockRestore());
+    await counts.requestGroupCount(OrderStatus.Created);
+    await counts.requestGroupCount(OrderStatus.Prepared);
+    now.mockReturnValue(Date.now() + 4_999);
+    await counts.requestGroupCount(OrderStatus.Completed);
+    expect(sync).toHaveBeenCalledOnce();
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    now.mockReturnValue(Date.now() + 1);
+    await counts.requestGroupCount(OrderStatus.Collect);
+    expect(sync).toHaveBeenCalledTimes(2);
+    fetcher.prepareOnlineRetry!();
+    sync.mockResolvedValueOnce();
+    await counts.requestGroupCount(OrderStatus.Canceled);
+    expect(sync).toHaveBeenCalledTimes(3);
+    expect(fetcher.isOffline).toBe(false);
+});
+
+it('refreshes filtered rows when two visible group counts reconnect after an offline start', async () => {
+    const { table, counts, ticket, sync, fetcher, setTicketFilter, scan } = await useTicketTable(true, OrderStatus.Prepared);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    expect(fetcher.isOffline).toBe(true);
+
+    const countBoth = () => Promise.all([OrderStatus.Created, OrderStatus.Prepared].map(status => counts.requestGroupCount(status)));
+    sync.mockImplementationOnce(async () => {
+        await scan(ticket);
+    });
+    await countBoth();
+
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await countBoth();
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(0);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    expect(table.totalCount).toBe(2);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it('reads pending patches for multiple tickets in one transaction and reuses an open transaction', async () => {
+    const { manager, ticket, other } = await useTicketOrders();
+    const scannedAt = new Date();
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt }));
+    const db = await manager.database.get();
+    const transaction = vi.spyOn(db, 'transaction');
+    onTestFinished(() => transaction.mockRestore());
+    const changes = await manager.tickets.withPendingPatches([ticket, other]);
+    expect(changes.map(item => item.scannedAt)).toEqual([null, scannedAt]);
+    expect(transaction).toHaveBeenCalledExactlyOnceWith([WebshopTicketPatchesStore.storeName], 'readonly');
+
+    const existing = db.transaction([WebshopTicketPatchesStore.storeName], 'readonly');
+    transaction.mockClear();
+    const reversed = await manager.tickets.withPendingPatches([other, ticket], existing);
+    expect(reversed.map(item => item.scannedAt)).toEqual([scannedAt, null]);
+    await manager.tickets.withPendingPatches([]);
+    expect(transaction).not.toHaveBeenCalled();
+});
+
+it('keeps a pending scan when an unfiltered group count reconnects and receives an older ticket', async () => {
+    const { table, counts, ticket, sync, manager, grouping, scan } = await useTicketTable(true, OrderStatus.Prepared);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const first = table.objects[0];
+    await scan(ticket, 'patched');
+    const scannedAt = first.ticketScannedAt;
+    expect(scannedAt).not.toBeNull();
+
+    sync.mockImplementationOnce(async () => {
+        await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    });
+    await counts.requestGroupCount(OrderStatus.Prepared);
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    expect(table.objects[0]).toBe(first);
+    expect(first.ticketScannedAt).toEqual(scannedAt);
+});
+
+it.each([false, true])('shows a cached search while the classic table reconnects (switched back: %s)', async (switchBack) => {
+    const { table, sync, setTicketFilter, disableList, fetcher } = await useTicketOrders(switchBack);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none', switchBack);
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    expect(fetcher.isOffline).toBe(true);
+    const pending = pause();
+    sync.mockImplementationOnce(() => pending.pending);
+    try {
+        disableList();
+        table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+        table.setSearchQuery('Anne');
+        table.delayFetchUntil = null;
+        const read = table.fetchIfNeeded();
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await waitForRows(table, () => table.objects.length, 2);
+        await read;
+        expect(table.totalFilteredCount).toBe(2);
+    } finally {
+        pending.resume();
+    }
+});
+
+it('shows cached rows while clearing an empty offline search with the list flag disabled', async () => {
+    const { table, sync, setTicketFilter } = await useTicketOrders(false);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none', false);
+    table.setSearchQuery('Unknown');
+    table.delayFetchUntil = null;
+    table.currentEndIndex = 9;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    const pending = pause();
+    sync.mockImplementationOnce(() => pending.pending);
+    try {
+        table.setSearchQuery('');
+        table.delayFetchUntil = null;
+        const read = table.fetchIfNeeded();
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await waitForRows(table, () => table.objects.length, 2);
+        await read;
+    } finally {
+        pending.resume();
+    }
+});
+
+it.each([
+    { enabled: false, before: false }, { enabled: true, before: false },
+    { enabled: false, before: true }, { enabled: true, before: true },
+])('refreshes column totals when another tab adds an order (list enabled: $enabled, before search: $before)', async ({ enabled, before }) => {
+    const { table, manager, order, sync } = await useTicketOrders(enabled);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+
+    // A write from another tab changes the database without a local fetched event.
+    const store = new OrdersStore({ database: manager.database });
+    if (before) {
+        await store.putAll([order(3)]);
+    } else {
+        sync.mockImplementationOnce(async () => {
+            await store.putAll([order(3)]);
+        });
+    }
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    await expect.poll(() => table.totalCount).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it.each(['search', 'ticket filter'])('recounts all orders when a %s change reconnects after an offline start', async (change) => {
+    const { table, grouping, order, receiveOrders, sync, fetcher } = await useTicketOrders();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(fetcher.isOffline).toBe(true);
+
+    sync.mockImplementationOnce(() => receiveOrders([order(3)]));
+    if (change === 'search') {
+        table.setSearchQuery('Anne');
+    } else {
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    }
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    await expect.poll(() => table.totalCount).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it('recounts orders outside the search when the second order page fails on reconnect', async () => {
+    const { table, manager, order, sync, grouping } = await useTicketOrders();
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    sync.mockRejectedValueOnce(offline);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    await expect.poll(() => table.totalCount).toBe(2);
+
+    const third = order(3);
+    third.data.customer.firstName = 'Sam';
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementation(async ({ onResultsReceived }) => {
+        await onResultsReceived([third]);
+        throw offline;
+    });
+    sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it.each(['a local scan', 'a search'])('recounts an order deleted outside the ticket filter in another tab before %s', async (change) => {
+    const { table, orders, order, scan, ticket, other, counts, setTicketFilter } = await useTicketTable();
+    await orders.putAll([order(3)]);
+    await scan(other);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '3']);
+    await expect.poll(() => table.totalCount).toBe(3);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+
+    await orders.delete(other.orderId);
+    if (change === 'a local scan') {
+        await scan(ticket, 'patched');
+    } else {
+        table.setSearchQuery('3');
+    }
+    await waitForRows(table, () => table.objects.map(item => item.id), ['3']);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.totalCount).toBe(2);
+});
+
+it.each(['initial load', 'sort change', 'disable grouping'])('recounts the last unscanned order deleted in another tab before an empty offline page (%s)', async (load) => {
+    const { table, manager, orders, sync, scan, other, setTicketFilter, grouping } = await useTicketOrders();
+    await scan(other);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none');
+    const delayed = pause();
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    if (load === 'initial load') {
+        vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementationOnce(async (...args) => {
+            await delayed.pending;
+            return sort(...args);
+        });
+    }
+    table.setVisible(0, 9);
+    await expect.poll(() => [table.totalFilteredCount, table.totalCount]).toEqual([1, 2]);
+    if (load !== 'initial load') {
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
+    }
+    await orders.delete('1');
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        if (load === 'initial load') {
+            delayed.resume();
+        } else {
+            if (load === 'disable grouping') {
+                table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+            } else {
+                table.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping);
+            }
+            await vi.advanceTimersByTimeAsync(150);
+        }
+        await vi.waitFor(() => expect(table.retryCount).toBe(1));
+        await vi.waitFor(() => expect([table.totalFilteredCount, table.totalCount]).toEqual([0, 1]));
+        const attempts = sync.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.waitFor(() => expect(table.retryCount).toBe(2));
+        expect(sync).toHaveBeenCalledTimes(attempts + 1);
+        expect(table.objects).toEqual([]);
+        await vi.waitFor(() => expect([table.totalFilteredCount, table.totalCount]).toEqual([0, 1]));
+        expect(table.objectFetcher.isOffline).toBe(true);
+        expect(table.retryTimer).not.toBeNull();
+
+        // The next sync undoes the scan of the remaining order without changing any orders.
+        sync.mockImplementationOnce(async () => {
+            await new WebshopTicketsStore({ database: manager.database }).putAll([other]);
+            await manager.tickets.eventBus.sendEvent('fetched', [other]);
+        });
+        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.waitFor(() => expect(table.objects.map(item => item.id)).toEqual(['2']));
+        await vi.waitFor(() => expect([table.totalFilteredCount, table.totalCount]).toEqual([1, 1]));
+        expect(sync).toHaveBeenCalledTimes(attempts + 2);
+        expect(table.objectFetcher.isOffline).toBe(false);
+        expect(table.retryTimer).toBeNull();
+    } finally {
+        table.cancelRetry();
+        vi.useRealTimers();
+    }
+});
+
+it('rechecks the first ungrouped retry page when a ticket changes before the count', async () => {
+    const { table, manager, sync, orders, order, ticket, other, scan, fetcher, setTicketFilter } = await useTicketOrders();
+    await scan(ticket);
+    await scan(other);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none');
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.currentEndIndex = 9;
+    const delayed = pause();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(0));
+        sync.mockImplementation(async () => {
+            await orders.putAll(Array.from({ length: 18 }, (_, i) => order(i + 3)));
+            await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+        });
+        const count = fetcher.fetchCount.bind(fetcher);
+        vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
+            await delayed.pending;
+            return count(...args);
+        });
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.waitFor(() => expect(table.objects[0]?.number).toBe(1));
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+        delayed.resume();
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(18));
+        expect(table.objects.map(item => item.number)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    } finally {
+        delayed.resume();
+        vi.useRealTimers();
+    }
+});
+
+it.each(['download', 'independent count', 'version check', 'sorting'])('does not reopen the database after closing the webshop during an offline retry (%s)', async (phase) => {
+    const { table, manager, sync, setTicketFilter, fetcher } = await useTicketOrders();
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const started = pause();
+    const pending = pause();
+    sync.mockRejectedValue(offline);
+    setTicketFilter('all');
+    table.currentEndIndex = 9;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(0));
+        if (phase === 'download' || phase === 'independent count') {
+            sync.mockImplementationOnce(async () => {
+                started.resume();
+                await pending.pending;
+                throw offline;
+            });
+        } else if (phase === 'sorting') {
+            const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+            vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementationOnce(async (...args) => {
+                started.resume();
+                await pending.pending;
+                return sort(...args);
+            });
+        } else {
+            const read = manager.orders.getChangeToken.bind(manager.orders);
+            vi.spyOn(manager.orders, 'getChangeToken')
+                .mockImplementationOnce(read)
+                .mockImplementationOnce(async () => {
+                    const version = await read();
+                    started.resume();
+                    await pending.pending;
+                    return version;
+                });
+        }
+        const retry = vi.spyOn(table, 'fetchIfNeeded');
+        await vi.advanceTimersByTimeAsync(5_000);
+        await started.pending;
+        const count = phase === 'independent count'
+            ? fetcher.fetchCount(new CountFilteredRequest({ filter: fetcher.requiredFilter }))
+            : undefined;
+        table.destroy();
+        manager.closeDatabase();
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        const cancelled = count && expect(count).rejects.toMatchObject({ name: 'AbortError' });
+        pending.resume();
+        await retry.mock.results[0].value;
+        await cancelled;
+        expect(open).not.toHaveBeenCalled();
+        expect(table.retryTimer).toBeNull();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it('shares the status index scan for a simultaneous count and page', async () => {
+    const { orders } = await useTicketOrders(true, OrderStatus.Prepared);
+    const filter = { status: OrderStatus.Created };
+    const [page, count] = await Promise.all([
+        orders.getCandidateIds(filter),
+        orders.getCandidateIds(filter, { count: true, filterLookup: true }),
+    ]);
+    expect(page.ids).toEqual(new Set(['1']));
+    expect(count.ids).toBe(page.ids);
+});
+
+it.each([false, true])('waits for a partial download only when the offline cache is empty (written by another tab: %s)', async (before) => {
+    const { table, sync, setTicketFilter, fetcher, orders, order } = await useTicketOrders(false);
+    await orders.clear();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('all', false);
+    table.currentEndIndex = 9;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    await expect.poll(() => table.totalCount).toBe(0);
+    if (before) {
+        await orders.putAll([order(1), order(2)]);
+    }
+
+    const download = pause();
+    sync.mockImplementationOnce(async () => {
+        await download.pending;
+        if (!before) {
+            await orders.putAll([order(1), order(2)]);
+        }
+        throw new SimpleError({ code: 'http_status_error', statusCode: 503, message: 'Tickets unavailable' });
+    });
+    table.setFilter(null);
+    fetcher.prepareOnlineRetry!();
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded().catch((error: unknown) => error);
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        if (before) {
+            await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+        } else {
+            expect.soft(fetcher.isWaitingForInternet).toBe(true);
+        }
+    } finally {
+        download.resume();
+    }
+    await expect(read).resolves.toBeUndefined();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(table.errorState).toBeNull();
+});
+
+it.each([
+    { code: 'internal_error', grouped: true }, { code: 'SHUTDOWN', grouped: true },
+    { code: 'internal_error', grouped: false }, { code: 'SHUTDOWN', grouped: false },
+    { code: 'internal_error', grouped: false, disabled: true }, { code: 'SHUTDOWN', grouped: false, disabled: true },
+    { code: 'empty_json', grouped: true }, { code: 'empty_json', grouped: false, disabled: true },
+    { code: 'http_status_error', grouped: true }, { code: 'http_status_error', grouped: false, disabled: true },
+    { code: 'http_status_error', grouped: true, before: true }, { code: 'http_status_error', grouped: false, disabled: true, before: true },
+])('shows cached orders on clearing an empty offline filter ($code, grouped: $grouped, disabled: $disabled, stored before retry: $before)', async ({ code, grouped, disabled, before }) => {
+    const { table, sync, setTicketFilter, fetcher, orders, order } = await useTicketOrders(!disabled);
+    const empty = code === 'http_status_error';
+    if (empty) {
+        await orders.clear();
+    }
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('all', !disabled);
+    table.currentEndIndex = 9;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect([table.totalFilteredCount, table.totalCount]).toEqual([0, empty ? 0 : 2]));
+        if (before) {
+            await orders.putAll([order(1), order(2)]);
+        }
+        sync.mockClear().mockImplementation(async () => {
+            if (code === 'empty_json') {
+                throw new SimpleError({ code: 'http_status_error', statusCode: 503, message: 'Invalid JSON response from server' });
+            }
+            if (empty) {
+                if (!before) {
+                    await orders.putAll([order(1), order(2)]);
+                }
+                throw new SimpleError({ code, statusCode: 503, message: 'Tickets unavailable' });
+            }
+            throw new SimpleErrors(new SimpleError({ code, message: 'Unavailable' }));
+        });
+        table.setFilter(null);
+        if (!grouped) {
+            table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+        }
+        fetcher.prepareOnlineRetry!();
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await vi.waitFor(() => expect(table.objects.map(item => item.id)).toEqual(['1', '2']));
+        expect(sync).toHaveBeenCalledOnce();
+        expect(table.errorState).toBeNull();
+        expect(fetcher.isOffline).toBe(true);
+    } finally {
+        table.cancelRetry();
+        vi.useRealTimers();
+    }
+});
+
+it('increases the offline retry delay after partial downloads with no matches after disabling grouping', async () => {
+    const { table, manager, sync, setTicketFilter, order, orders } = await useTicketOrders();
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    sync.mockRejectedValue(offline);
+    setTicketFilter('all');
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.currentEndIndex = 9;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(offline);
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockImplementation(async () => {
+            await orders.putAll([order(sync.mock.calls.length + 1)]);
+        });
+        sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+
+        const schedule = table.scheduleRetry.bind(table);
+        const retry = vi.spyOn(table, 'scheduleRetry');
+        for (const attempt of [1, 2, 3]) {
+            const scheduled = pause();
+            retry.mockImplementationOnce((error) => {
+                schedule(error);
+                scheduled.resume();
+            });
+            await vi.advanceTimersByTimeAsync(attempt * 5_000 - 1);
+            expect(sync).toHaveBeenCalledTimes(attempt);
+            await vi.advanceTimersByTimeAsync(1);
+            await scheduled.pending;
+            expect(sync).toHaveBeenCalledTimes(attempt + 1);
+            expect(table.retryCount).toBe(attempt + 1);
+            expect(table.objects).toEqual([]);
+        }
+        await vi.waitFor(() => expect([table.totalFilteredCount, table.totalCount]).toEqual([0, 5]));
+    } finally {
+        table.cancelRetry();
+        vi.useRealTimers();
+    }
+});
+
+function delayChangeToken(manager: WebshopManager, delay: Promise<void>) {
+    const get = manager.settings.get.bind(manager.settings);
+    return vi.spyOn(manager.settings, 'get').mockImplementationOnce(async (key) => {
+        await delay;
+        return get<string>(key);
+    });
+}
+
+it.each([false, true])('only continues the offline retry after closing during the token read if another caller needs it (independent count: %s)', async (shared) => {
+    const { table, manager, sync, setTicketFilter, fetcher } = await useTicketOrders();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('all');
+    table.currentEndIndex = 9;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(0));
+        expect(sync).toHaveBeenCalledOnce();
+
+        const token = pause();
+        const read = delayChangeToken(manager, token.pending);
+        const retry = vi.spyOn(table, 'fetchIfNeeded');
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(read).toHaveBeenCalledWith(WebshopSettingsKeys.OrdersChangeToken);
+        expect(retry).toHaveBeenCalledOnce();
+        const count = shared ? fetcher.fetchCount(new CountFilteredRequest({ filter: fetcher.requiredFilter })) : undefined;
+        table.destroy();
+        token.resume();
+        await retry.mock.results[0].value;
+        if (count) {
+            expect(await count).toBe(2);
+        }
+        expect(sync).toHaveBeenCalledTimes(shared ? 2 : 1);
+        expect(table.retryTimer).toBeNull();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it.each(['orders', 'tickets'])('retries a failed %s version read for the next group without resetting the table', async (source) => {
+    const { counts, manager, setTicketFilter, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    setTicketFilter('none');
+    await fetcher.fetchCount(new CountFilteredRequest({ filter: fetcher.requiredFilter }));
+    const orderToken = vi.spyOn(manager.orders, 'getChangeToken');
+    const get = manager.settings.get.bind(manager.settings);
+    const ticketToken = vi.spyOn(manager.settings, 'get');
+    const failure = new Error('Change token unavailable');
+    if (source === 'orders') {
+        orderToken.mockRejectedValueOnce(failure);
+    } else {
+        let failed = false;
+        ticketToken.mockImplementation(async (key) => {
+            if (!failed && key === String(WebshopSettingsKeys.TicketsChangeToken)) {
+                failed = true;
+                throw failure;
+            }
+            return get(key);
+        });
+    }
+
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.has(OrderStatus.Created)).toBe(true);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBeUndefined();
+    await counts.requestGroupCount(OrderStatus.Prepared);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+
+    await counts.requestGroupCount(OrderStatus.Completed);
+    expect(counts.groupCounts.get(OrderStatus.Completed)).toBe(0);
+    expect(orderToken).toHaveBeenCalledTimes(2);
+    expect(ticketToken.mock.calls.filter(([key]) => String(key) === String(WebshopSettingsKeys.TicketsChangeToken))).toHaveLength(2);
+});
+
+it.each(['change token', 'sync', 'count version'])('skips cancelled group index reads while another group still needs the shared sync (delayed %s)', async (step) => {
+    const { counts, manager, sync } = await useTicketTable(true, OrderStatus.Prepared);
+    const delay = pause();
+    let paused: MockInstance;
+    if (step === 'change token') {
+        paused = delayChangeToken(manager, delay.pending);
+    } else if (step === 'sync') {
+        paused = sync.mockImplementationOnce(() => delay.pending);
+    } else {
+        const getVersion = manager.orders.getChangeToken.bind(manager.orders);
+        paused = vi.spyOn(manager.orders, 'getChangeToken').mockImplementationOnce(async () => {
+            await delay.pending;
+            return getVersion();
+        });
+    }
+    const candidates = vi.spyOn(manager.orders, 'getCandidateIds');
+    const cancelled = counts.requestGroupCount(OrderStatus.Created);
+    await expect.poll(() => paused).toHaveBeenCalledOnce();
+    counts.clearGroupCounts();
+    const active = counts.requestGroupCount(OrderStatus.Prepared);
+    delay.resume();
+    await Promise.all([cancelled, active]);
+
+    expect(sync).toHaveBeenCalledOnce();
+    expect(counts.groupCounts.has(OrderStatus.Created)).toBe(false);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    expect(candidates).toHaveBeenCalledOnce();
+});
+
+it('reuses filtered candidates and sorted ids on the next page after counting a group', async () => {
+    const { table, manager, grouping, counts } = await useTicketTable(true, OrderStatus.Prepared);
+    const sort = vi.spyOn(manager.orders, 'sortGroupedIds');
+    table.setFilter({ status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.minimumLimit = 1;
+    table.setVisible(0, 0);
+    await waitForRows(table, () => table.objects.map(order => order.id), ['1']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    table.setVisible(0, 1);
+    await waitForRows(table, () => table.objects.map(order => order.id), ['1', '2']);
+    expect(sort.mock.calls[0][0]).toEqual(new Set(['1', '2']));
+    expect(sort.mock.calls[1][0]).toBe(sort.mock.calls[0][0]);
+    expect((await sort.mock.results[1].value).ids).toBe((await sort.mock.results[0].value).ids);
+});
+
+it.each(['close', 'disable grouping'])('skips the index cursor when cancelled during the candidate token read (%s)', async (action) => {
+    const { table, grouping, counts } = await useTicketTable();
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    table.setSort(sort, grouping);
+    const delay = pause();
+    const getToken = OrdersStore.prototype.getChangeToken;
+    const tokens = vi.spyOn(OrdersStore.prototype, 'getChangeToken')
+        .mockImplementationOnce(getToken)
+        .mockImplementationOnce(async function (this: OrdersStore) {
+            await delay.pending;
+            return getToken.call(this);
+        });
+    const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
+    onTestFinished(() => {
+        tokens.mockRestore();
+        cursor.mockRestore();
+    });
+
+    const pending = counts.requestGroupCount(OrderStatus.Created);
+    await expect.poll(() => tokens).toHaveBeenCalledTimes(2);
+    if (action === 'close') {
+        table.destroy();
+    } else {
+        table.setSort(sort);
+    }
+    delay.resume();
+    await pending;
+    expect(counts.groupCounts.size).toBe(0);
+    expect(cursor).not.toHaveBeenCalled();
+});
+
+it.each([false, true, 'search', 'filtered search'] as const)('counts headings without evaluating every order after sorting the groups (filtered: %s)', async (filtered) => {
+    const { manager, table, grouping, orders, order } = await useTicketOrders(true, OrderStatus.Prepared);
+    await orders.putAll(Array.from({ length: 98 }, (_, i) => order(i + 3, OrderStatus.Completed)));
+    const limited = filtered === true || filtered === 'filtered search';
+    if (typeof filtered === 'string') {
+        table.setSearchQuery('Anne');
+    }
+    if (limited) {
+        table.setFilter({ number: { $lt: 100 } });
+    }
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 10);
+    const compile = orderIndexesInMemoryFilterCompilers.get('status');
+    if (typeof compile !== 'function') {
+        throw new Error('Missing status compiler');
+    }
+    const evaluated = vi.fn();
+    orderIndexesInMemoryFilterCompilers.set('status', (...args) => {
+        const matches = compile(...args)!;
+        return (order) => {
+            evaluated();
+            return matches(order);
+        };
+    });
+    onTestFinished(() => {
+        orderIndexesInMemoryFilterCompilers.set('status', compile);
+    });
+    const count = (status: OrderStatus) => table.fetchGroupCount({ status: { $eq: status } }, new AbortController().signal);
+    expect(await count(OrderStatus.Created)).toBe(1);
+    expect(await count(OrderStatus.Prepared)).toBe(1);
+    expect(await count(OrderStatus.Completed)).toBe(limited ? 97 : 98);
+    expect(evaluated).not.toHaveBeenCalled();
+    if (filtered === true) {
+        expect((await reactive(manager).orders.getSortedGroup({
+            $and: [{ number: { $lt: 100 } }, { status: { $eq: OrderStatus.Completed } }],
+        }))?.count).toBe(97);
+        const different = await table.objectFetcher.fetchCount(new CountFilteredRequest({
+            filter: { number: { $lt: 50 }, status: { $eq: OrderStatus.Completed } },
+        }));
+        expect(different).toBe(47);
+    }
+    await new OrdersStore({ database: manager.database }).putAll([order(2, OrderStatus.Created)]);
+    expect(await count(OrderStatus.Created)).toBe(2);
+});
+
+it.each(['timeSlotTime', 'checkoutMethod'] as const)('counts mixed empty and missing %s keys with a ticket filter', async (key) => {
+    const { table, fetcher, order, manager } = await useTicketOrders();
+    const db = await manager.database.get();
+    const transaction = db.transaction(OrdersStore.storeName, 'readwrite');
+    for (const number of [1, 2, 3]) {
+        const item = order(number);
+        if (number === 2) {
+            item.data.timeSlot = WebshopTimeSlot.create({ date: new Date(), startTime: 480 });
+            item.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+        }
+        const box = createPrivateOrderIndexBox(item).encode({ version: Version, medium: EncodeMedium.Database });
+        if (number !== 2) {
+            Object.assign(box.indexes!, { [key]: number === 1 ? '' : null });
+        }
+        transaction.objectStore(OrdersStore.storeName).put(box);
+    }
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([
+        TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1 }),
+    ]);
+    table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+    const sort = fetcher.extendSort!([{ key, order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }]);
+    const page = await fetcher.fetch(new LimitedFilteredRequest({ filter: table.filter, sort, limit: 3 }));
+    expect.soft(page.results.map(item => item.id)).toEqual(['1', '3', '2']);
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    expect(await table.fetchGroupCount({ [key]: { $eq: null } }, new AbortController().signal)).toBe(2);
+    expect(stream.mock.calls.at(-1)![0].ids).toEqual(['1', '3']);
+});
+
+it.each(['timeSlotTime', 'paymentMethod'] as const)('limits candidate checks to each %s group with a ticket filter', async (key) => {
+    const { table, fetcher, orders, order, manager } = await useTicketOrders();
+    const date = new Date();
+    const slots = [480, 540, 600].map(startTime => WebshopTimeSlot.create({ date, startTime }));
+    const methods = [PaymentMethod.Transfer, PaymentMethod.PointOfSale, PaymentMethod.Bancontact];
+    const rows = Array.from({ length: 60 }, (_, i) => {
+        const item = order(i + 1);
+        item.data.timeSlot = slots[i % slots.length];
+        item.data.paymentMethod = methods[i % methods.length];
+        return item;
+    });
+    await orders.putAll(rows);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await tickets.putAll(rows.slice(2).map(item => TicketPrivate.create({
+        orderId: item.id, secret: 'slot-' + item.id, index: 1, total: 1, scannedAt: item.number! > 30 ? new Date() : null,
+    })));
+    table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+    const sort = fetcher.extendSort!([{ key, order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }]);
+    await fetcher.fetch(new LimitedFilteredRequest({ filter: table.filter, sort, limit: 1 }));
+    const candidates = vi.spyOn(manager.orders, 'getCandidateIds');
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    for (const value of key === 'timeSlotTime' ? slots.map(slot => slot.timeIndex) : methods) {
+        const matches = await table.fetchGroupCount({ [key]: { $eq: value } }, new AbortController().signal);
+        expect(matches).toBe(10);
+        expect(stream.mock.calls.at(-1)![0].ids).toHaveLength(20);
+    }
+    expect(candidates).not.toHaveBeenCalled();
+});
+
+it('retries the same cancelled group on a reactive webshop manager', async () => {
+    const { manager } = await useTicketOrders(true, OrderStatus.Prepared);
+    const orders = reactive(manager).orders;
+    const controller = new AbortController();
+    const filter = { status: { $eq: OrderStatus.Created } };
+    const advance = IDBCursor.prototype.continue;
+    const cursor = vi.spyOn(IDBCursor.prototype, 'continue').mockImplementation(function (this: IDBCursor, ...args) {
+        if (this.source instanceof IDBIndex) {
+            controller.abort();
+        }
+        advance.apply(this, args);
+    });
+    try {
+        await expect(orders.getCandidateIds(filter, { signal: controller.signal, count: true })).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+        cursor.mockRestore();
+    }
+    const retried = await orders.getCandidateIds(filter, { signal: new AbortController().signal, count: true });
+    expect(retried.ids).toEqual(new Set(['1']));
+});
+
+it.each(['none', 'same group', 'other group'])('only continues the index cursor after cancellation for an active caller (shared: %s)', async (reader) => {
+    const { table, orders } = await useTicketOrders(true, OrderStatus.Prepared);
+    const controller = new AbortController();
+    const filter = { status: { $eq: OrderStatus.Created } };
+    const compile = orderIndexesInMemoryFilterCompilers.get('status');
+    if (typeof compile !== 'function') {
+        throw new Error('Missing status compiler');
+    }
+    const evaluated = vi.fn();
+    orderIndexesInMemoryFilterCompilers.set('status', (...args) => {
+        const matches = compile(...args)!;
+        return (order) => {
+            evaluated();
+            return matches(order);
+        };
+    });
+    const tokens = vi.spyOn(OrdersStore.prototype, 'getChangeToken').mockResolvedValue(await orders.getChangeToken());
+    const indexRead = pause();
+    const advance = IDBCursor.prototype.continue;
+    const steps = vi.fn();
+    const cursor = vi.spyOn(IDBCursor.prototype, 'continue').mockImplementation(function (this: IDBCursor, ...args) {
+        if (this.source instanceof IDBIndex) {
+            steps();
+            if (!controller.signal.aborted) {
+                this.source.objectStore.transaction.addEventListener('complete', indexRead.resume, { once: true });
+                controller.abort();
+            }
+        }
+        advance.apply(this, args);
+    });
+    onTestFinished(() => {
+        orderIndexesInMemoryFilterCompilers.set('status', compile);
+        tokens.mockRestore();
+        cursor.mockRestore();
+    });
+
+    const other = { status: { $eq: OrderStatus.Prepared } };
+    const cancelled = table.fetchGroupCount(filter, controller.signal);
+    const shared = reader !== 'none';
+    const active = shared ? table.fetchGroupCount(reader === 'same group' ? filter : other, new AbortController().signal) : undefined;
+    const results = await Promise.allSettled([cancelled, active]);
+    await indexRead.pending;
+    expect(steps).toHaveBeenCalledTimes(shared ? 2 : 1);
+    expect(evaluated).toHaveBeenCalledTimes(shared ? 2 : 0);
+    expect(results[0]).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } });
+    if (shared) {
+        expect(results[1]).toEqual({ status: 'fulfilled', value: 1 });
+    } else {
+        // The interrupted cursor must not leave a partial index in the cache.
+        expect(await table.fetchGroupCount(other, new AbortController().signal)).toBe(1);
+        expect(steps).toHaveBeenCalledTimes(3);
+    }
+});
+
+it('reuses the order count when only the tickets changed', async () => {
+    const { table, manager, ticket, setTicketFilter, scan } = await useTicketOrders();
+    const countAll = vi.spyOn(manager.orders, 'countAll');
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    await scan(ticket, 'patched');
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
+    expect(countAll).toHaveBeenCalledOnce();
+});
+
+it.each([
+    { change: 'deletes an order', first: 'page', columns: true },
+    { change: 'scans a ticket', first: 'page', columns: true },
+    { change: 'deletes an order', first: 'count' },
+    { change: 'deletes an order', first: 'page' },
+    { change: 'scans a ticket', first: 'count' },
+    { change: 'scans a ticket', first: 'page' },
+])('rechecks a partial page when another tab $change after the $first finishes first (columns: $columns)', async ({ change, first, columns }) => {
+    const { table, orders, order, counts, setTicketFilter, fetcher, ticket, manager } = await useTicketTable();
+    await orders.putAll(Array.from({ length: 18 }, (_, i) => order(i + 3)));
+    const delayed = pause();
+    if (first === 'count') {
+        const fetch = fetcher.fetch.bind(fetcher);
+        vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+            await delayed.pending;
+            return fetch(...args);
+        });
+    } else {
+        const count = fetcher.fetchCount.bind(fetcher);
+        vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
+            await delayed.pending;
+            return count(...args);
+        });
+    }
+    setTicketFilter('none');
+    if (columns) {
+        table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+        table.delayFetchUntil = null;
+    }
+    table.setVisible(0, 9);
+    if (first === 'count') {
+        await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([20, 20]);
+    } else {
+        await waitForRows(table, () => table.objects.length, 10);
+        expect(table.objects[0].id).toBe('1');
+    }
+    if (change === 'deletes an order') {
+        await orders.delete('1');
+    } else {
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    }
+    delayed.resume();
+
+    await waitForRows(table, () => table.objects.map(item => item.number), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    if (!columns) {
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
+    }
+    await expect.poll(() => table.totalFilteredCount).toBe(19);
+    await expect.poll(() => table.totalCount).toBe(change === 'deletes an order' ? 19 : 20);
+    expect(table.nextRequest).not.toBeNull();
+});
+
+it.each(['reconnect', 'another store'])('recounts a partially loaded ticket filter when sorting after a scan from %s', async (source) => {
+    const { table, orders, order, sync, ticket, scan, grouping, counts, setTicketFilter, manager } = await useTicketTable();
+    await orders.putAll(Array.from({ length: 18 }, (_, i) => order(i + 3)));
+    if (source === 'reconnect') {
+        sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 10);
+    await expect.poll(() => table.totalFilteredCount).toBe(20);
+    expect(table.nextRequest).not.toBeNull();
+
+    if (source === 'reconnect') {
+        sync.mockImplementationOnce(() => scan(ticket));
+    } else {
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    }
+    table.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping);
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await waitForRows(table, () => table.objects.map(item => item.number), [20, 19, 18, 17, 16, 15, 14, 13, 12, 11]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
+    await expect.poll(() => table.totalFilteredCount).toBe(19);
+    expect(table.totalCount).toBe(20);
+    expect(table.nextRequest).not.toBeNull();
+    expect(sync).toHaveBeenCalledTimes(source === 'reconnect' ? 2 : 1);
+});
+
+async function useRenderedOrders({ deletion = false, offline = true, partial = false } = {}) {
+    const setup = await useTicketOrders(true, OrderStatus.Prepared);
+    const { table, orders, preview, sync, scan, grouping, order } = setup;
+    const third = order(3);
+    if (deletion) {
+        await orders.putAll([third]);
+        await scan(TicketPrivate.create({ orderId: third.id, secret: 'ticket-3', index: 1, total: 1 }));
+    }
+    if (partial) {
+        sync.mockImplementationOnce(async () => {
+            await orders.putAll([order(1)]);
+            throw new SimpleError({ code: 'network_error', message: 'Second page offline' });
+        });
+    } else if (offline) {
+        sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const number = new Column<PrivateOrderWithTickets, number | null>({ name: 'number', getValue: item => item.number });
+    const view = render(ModernTableView<PrivateOrderWithTickets>, {
+        props: {
+            title: 'Bestellingen',
+            columnConfigurationId: preview.id,
+            tableObjectFetcher: table,
+            allColumns: [number, grouping.column],
+            listFields: [grouping.column],
+            filterBuilders: getWebshopOrderUIFilterBuilders(preview),
+            defaultFilter: { ticketScanStatus: { $in: ['none'] } },
+        },
+        slots: { 'list-row': ({ row }: { row: PrivateOrderWithTickets }) => [h('div', { style: 'height: 330px' }, row.id)] },
+        global: {
+            provide: {
+                $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
+                navigation_currentComponent: new ComponentWithProperties(ModernTableView<PrivateOrderWithTickets>, {}),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const viewport = view.container.querySelector('main')!;
+    viewport.style.cssText = 'height: 400px; flex: none; overflow: auto';
+    const title = () => viewport.querySelector('.title-suffix')?.textContent?.trim();
+    const headings = () => Array.from(viewport.querySelectorAll('.st-table-group-header'), el => el.querySelector('.count')?.textContent?.trim());
+    const rows = () => Array.from(viewport.querySelectorAll('[data-testid=table-row]'), el => el.textContent?.trim());
+    const fetchGroupCount = vi.spyOn(table, 'fetchGroupCount');
+    await expect.poll(() => !!viewport.querySelector('[data-testid=table-list]')).toBe(true);
+    vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setGrouping(grouping);
+    await waitForRows(table, rows, ['1', '2']);
+    await expect.poll(headings).toEqual(['1', undefined]);
+    await expect.poll(title).toBe(deletion ? '2 van 3' : '2');
+    expect(fetchGroupCount).toHaveBeenCalledOnce();
+    expect(table.nextRequest).toBeNull();
+
+    sync.mockClear();
+    async function scrollToPrepared() {
+        viewport.scrollTop = viewport.scrollHeight;
+        await expect.poll(() => fetchGroupCount.mock.calls[1]?.[0]).toEqual({ status: { $eq: OrderStatus.Prepared } });
+    }
+    return { ...setup, third, viewport, title, rows, headings, scrollToPrepared };
+}
+
+it('reads cached rows after switching to columns during an offline search with the flag enabled', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1100, 800);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { table, sync, viewport, fetcher, orders, third } = await useRenderedOrders();
+    vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
+    await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
+    await waitForRows(table, () => table.objects.length, 2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    await orders.putAll([third]);
+    const pending = pause();
+    sync.mockClear().mockImplementation(() => pending.pending);
+    try {
+        fetcher.prepareOnlineRetry!();
+        table.setFilter(null);
+        table.delayFetchUntil = null;
+        const read = table.fetchIfNeeded();
+        await expect.poll(() => sync.mock.calls.length).toBeGreaterThan(0);
+        await waitForRows(table, () => table.objects.length, 3);
+        await expect.poll(() => table.totalCount).toBe(3);
+        await read;
+    } finally {
+        pending.resume();
+    }
+});
+
+it('reloads a fully loaded list when another store moves the last order out of an uncounted group', async () => {
+    const { table, orders, order, sync, viewport, title, rows, headings, scrollToPrepared } = await useRenderedOrders();
+    // This store shares IndexedDB with the manager but sends no local events.
+    await orders.putAll([order(2, OrderStatus.Created)]);
+    sync.mockResolvedValue();
+    await scrollToPrepared();
+    await waitForRows(table, () => table.objects.map(item => item.status), [OrderStatus.Created, OrderStatus.Created]);
+    viewport.scrollTop = 0;
+    await expect.poll(headings).toEqual(['2']);
+    expect(title()).toBe('2');
+    expect(rows()).toEqual(['1', '2']);
+    expect(table.nextRequest).toBeNull();
+});
+
+it.each(['ticket', 'patch'])('removes the last unscanned order in an uncounted group after another store writes a %s', async (source) => {
+    const { table, manager, other, sync, viewport, title, rows, headings, scrollToPrepared } = await useRenderedOrders();
+    const database = manager.database;
+    const scan = TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: new Date() });
+    if (source === 'ticket') {
+        await new WebshopTicketsStore({ database }).putAll([other.patch(scan)]);
+    } else {
+        await new WebshopTicketPatchesStore({ database }).putAll([scan]);
+    }
+
+    sync.mockResolvedValue();
+    await scrollToPrepared();
+    await waitForRows(table, rows, ['1']);
+    viewport.scrollTop = 0;
+    await expect.poll(headings).toEqual(['1']);
+    await expect.poll(title).toBe('1 van 2');
+    expect(table.nextRequest).toBeNull();
+});
+
+it('retries immediately when clicking the offline icon after a partial first download', async () => {
+    const { table, sync, viewport, receiveOrders, third, title, rows } = await useRenderedOrders({ partial: true });
+    sync.mockImplementationOnce(() => receiveOrders([third]));
+    viewport.querySelector<HTMLButtonElement>('[data-testid=offline-icon]')!.click();
+    await expect.poll(() => sync.mock.calls.length).toBe(1);
+    await expect.poll(title).toBe('3');
+    await waitForRows(table, rows, ['1', '3', '2']);
+    expect(viewport.querySelector('[data-testid=offline-icon]')).toBeNull();
+});
+
+it('recounts a partial download when searching cancels the group count that started the reconnect', async () => {
+    const { manager, sync, table, third, viewport, rows, title, scrollToPrepared } = await useRenderedOrders();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+    onTestFinished(() => now.mockRestore());
+    third.data.customer.firstName = 'Sam';
+    const page = pause();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const download = vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementation(async ({ onResultsReceived }) => {
+        await page.pending;
+        await onResultsReceived([third]);
+        throw new SimpleError({ code: 'network_error', message: 'Second page offline' });
+    });
+    sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+    await scrollToPrepared();
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    now.mockRestore();
+    const search = viewport.querySelector<HTMLInputElement>('[data-testid=search-input]')!;
+    search.value = 'Anne';
+    search.dispatchEvent(new Event('input'));
+    await expect.poll(() => table.searchQuery).toBe('Anne');
+    page.resume();
+    await expect.poll(() => manager.syncState).toBeNull();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await waitForRows(table, rows, ['1', '2']);
+    await expect.poll(title).toBe('2 van 3');
+    expect(download).toHaveBeenCalledOnce();
+});
+
+it.each([
+    { offline: true, slow: false },
+    { offline: false, slow: false },
+    { offline: true, slow: true },
+    { offline: false, slow: true },
+])('limits repeated order pages when the next page fails before any fetched event (offline: $offline, slow: $slow)', async ({ offline, slow }) => {
+    const { manager, sync, table, order, rows, title, viewport, headings, scrollToPrepared } = await useRenderedOrders({ offline });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    if (slow) {
+        const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+        vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementation(async (...args) => {
+            const page = await sort(...args);
+            if (!args[2]) {
+                now.mockReturnValue(Date.now() + 5_001);
+            }
+            return page;
+        });
+    }
+    const api = manager.orders.apiClient;
+    const page = offline ? [order(2, OrderStatus.Completed)] : [order(3, OrderStatus.Prepared)];
+    const fetched = vi.fn();
+    manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
+    onTestFinished(() => manager.orders.eventBus.removeListener(fetched));
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const storage = pause();
+    const putAll = OrdersStore.prototype.putAll;
+    const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockImplementationOnce(async function (this: OrdersStore, ...args) {
+        await storage.pending;
+        await putAll.apply(this, args);
+    });
+    onTestFinished(() => write.mockRestore());
+    const download = vi.spyOn(api, 'getAllUpdated').mockImplementation(async ({ onResultsReceived }) => {
+        // Stop replaying after three attempts even if a replacement heading restarts the sync.
+        if (download.mock.calls.length <= 3) {
+            await onResultsReceived(page);
+        }
+        throw new SimpleError({ code: 'network_error', message: 'Second page offline' });
+    });
+    sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+    await scrollToPrepared();
+    await expect.poll(() => write.mock.calls.length).toBe(1);
+    expect(download.mock.settledResults[0].type).toBe('rejected');
+    if (!offline) {
+        // The group count has already returned from the old cache before the write commits.
+        await expect.poll(() => headings()[1]).toBe('1');
+        expect(title()).toBe('2');
+    }
+    const waitingForStorage = manager.syncState?.orders.isRunning;
+    storage.resume();
+    expect(waitingForStorage).toBe(true);
+    if (offline) {
+        await waitForRows(table, () => table.objects[1]?.status, OrderStatus.Completed);
+    } else {
+        await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([3, 3]);
+        await expect.poll(title).toBe('3');
+    }
+    viewport.scrollTop = 0;
+    await waitForRows(table, rows, offline ? ['1', '2'] : ['1', '2', '3']);
+    viewport.querySelectorAll('.st-table-group-header')[1].scrollIntoView({ block: 'start' });
+    await expect.poll(() => headings()[1]).toBe(offline ? '1' : '2');
+    viewport.scrollTop = 0;
+    await expect.poll(headings).toEqual(['1', offline ? '1' : '2']);
+    expect(rows()).toEqual(offline ? ['1', '2'] : ['1', '2', '3']);
+    expect(title()).toBe(offline ? '2' : '3');
+    expect(table.objectFetcher.isOffline).toBe(true);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(download).toHaveBeenCalledOnce();
+});
+
+it.each([false, true, 'expired', 'reactive'] as const)('refreshes ticket filters once after an external download (partial: %s)', async (partial) => {
+    const { manager, table, ticket, other, request, setTicketFilter, sync, counts, scan } = await useTicketTable();
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const reset = vi.spyOn(table, 'reset');
+    sync.mockClear();
+    if (partial === 'expired') {
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+        onTestFinished(() => now.mockRestore());
+        sync.mockImplementationOnce(async () => scan(other));
+    }
+    const changed = [ticket, other].map((item) => {
+        const scanned = item.clone();
+        scanned.scannedAt = new Date();
+        return scanned;
+    });
+    const pages = vi.fn();
+    manager.tickets.eventBus.addListener(pages, 'fetched', pages);
+    onTestFinished(() => manager.tickets.eventBus.removeListener(pages));
+    request.mockImplementation(async ({ path }) => {
+        if (path.endsWith('/count')) {
+            return { data: { count: 2 } };
+        }
+        const item = changed.shift();
+        if (!item) {
+            if (partial === true) {
+                throw new SimpleError({ code: 'network_error', message: 'Third page offline' });
+            }
+            return { data: { results: [], next: null } };
+        }
+        return { data: { results: [item], next: new LimitedFilteredRequest({ limit: 1, pageFilter: { id: item.orderId } }) } };
+    });
+    const download = partial === 'reactive'
+        ? reactive(manager).tickets.fetchAllUpdated()
+        : manager.tickets.fetchAllUpdated();
+    if (partial === true) {
+        await expect(download).rejects.toThrow('Third page offline');
+    } else {
+        await download;
+    }
+    expect(pages).toHaveBeenCalledTimes(2);
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    expect(table.objects).toEqual([]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(0);
+    expect(sync).not.toHaveBeenCalled();
+    expect(reset).toHaveBeenCalledOnce();
+});
+
+it('clears the offline icon after a local scan starts a successful reconnect without new orders', async () => {
+    const { viewport, rows, sync, scan, ticket, table } = await useRenderedOrders();
+    const icon = () => viewport.querySelector('[data-testid=offline-icon]');
+    expect(icon()).not.toBeNull();
+    const download = pause();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    sync.mockImplementationOnce(async () => download.pending);
+    try {
+        await scan(ticket, 'patched');
+        await waitForRows(table, rows, ['2']);
+        expect(icon()).not.toBeNull();
+    } finally {
+        download.resume();
+    }
+    await expect.poll(() => table.objectFetcher.isOffline).toBe(false);
+    await expect.poll(icon).toBeNull();
+});
+
+it('retries automatically when a scan removes the last local match and reconnecting fails', async () => {
+    const { table, ticket, other, sync, scan, setTicketFilter, order, receiveOrders, manager } = await useTicketOrders();
+    await scan(other);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
+    const download = pause();
+    sync.mockImplementationOnce(async () => {
+        await download.pending;
+        throw new SimpleError({ code: 'network_error', message: 'Still offline' });
+    });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await vi.advanceTimersByTimeAsync(5_001);
+        await scan(ticket, 'patched');
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(0));
+        await vi.waitFor(() => expect(table.fetchingData).toBe(false));
+        expect(table.objects).toEqual([]);
+        expect(table.retryCount).toBe(0);
+        download.resume();
+        await vi.waitFor(() => expect(table.retryCount).toBe(1));
+        sync.mockImplementationOnce(async () => {
+            await new WebshopTicketsStore({ database: manager.database }).putAll([TicketPrivate.create({
+                orderId: '3', secret: 'ticket-3', index: 1, total: 1,
+            })]);
+            await receiveOrders([order(3)]);
+        });
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.waitFor(() => expect(table.objects.map(item => item.id)).toEqual(['3']));
+        expect(table.objectFetcher.isOffline).toBe(false);
+    } finally {
+        download.resume();
+        table.cancelRetry();
+        vi.useRealTimers();
+    }
+});
+
+it.each(['count', 'page'])('waits for one refresh after a filter change during two ticket pages (delayed %s)', async (step) => {
+    const { table, sync, ticket, other, fetcher, scan, grouping, setTicketFilter } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
+    const download = pause();
+    const pauses = [pause(), pause()];
+    const started = vi.fn();
+    const stale = vi.fn();
+    const fetch = fetcher.fetch.bind(fetcher);
+    const count = fetcher.fetchCount.bind(fetcher);
+    const delay = async () => {
+        const current = pauses[started.mock.calls.length];
+        started();
+        await current?.pending;
+    };
+    vi.spyOn(fetcher, 'fetch').mockImplementation(async (...args) => {
+        const page = await fetch(...args);
+        const validate = page.isCurrent!;
+        page.isCurrent = async () => {
+            const valid = await validate();
+            if (!valid) {
+                stale();
+            }
+            return valid;
+        };
+        if (step === 'page') {
+            await delay();
+        }
+        return page;
+    });
+    vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
+        const result = await count(...args);
+        if (step === 'count' && JSON.stringify(args[0].filter)?.includes('ticketScanStatus')) {
+            await delay();
+        }
+        return result;
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    sync.mockImplementationOnce(async () => download.pending);
+    setTicketFilter('none');
+    const reset = vi.spyOn(table, 'reset');
+    try {
+        const page = table.fetchIfNeeded();
+        await expect.poll(() => started.mock.calls.length).toBe(1);
+        if (step === 'count') {
+            await waitForRows(table, () => table.objects.length, 2);
+        }
+        await scan(ticket);
+        pauses[0].resume();
+        await page;
+        await expect.poll(() => stale.mock.calls.length).toBeGreaterThan(0);
+        if (reset.mock.calls.length) {
+            await expect.poll(() => started.mock.calls.length).toBe(2);
+        }
+        await scan(other);
+        pauses[1].resume();
+        if (reset.mock.calls.length) {
+            await expect.poll(() => table.errorState).toBeTruthy();
+        }
+        expect.soft(reset).not.toHaveBeenCalled();
+    } finally {
+        for (const hold of pauses) {
+            hold.resume();
+        }
+        download.resume();
+    }
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    expect(table.objects).toEqual([]);
+    expect(table.errorState).toBeNull();
+    expect(reset).toHaveBeenCalledOnce();
+});
+
+it.each([false, true, 'scan first', 'order update'] as const)('applies a local scan before downloading completes (offline: %s)', async (offline) => {
+    const { table, counts, sync, ticket, scan, fetcher, setTicketFilter, receiveOrders, order } = await useTicketTable(true, OrderStatus.Prepared);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    if (offline) {
+        fetcher.isOffline = true;
+    }
+    const started = pause();
+    const download = pause();
+    sync.mockImplementationOnce(async () => {
+        started.resume();
+        await download.pending;
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    const reconnect = offline === 'scan first' ? undefined : fetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }));
+    try {
+        if (reconnect) {
+            await started.pending;
+        }
+        await scan(ticket, 'patched');
+        await started.pending;
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+        const heading = counts.requestGroupCount(OrderStatus.Prepared);
+        await expect.poll(() => counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+        await heading;
+        if (offline === 'order update') {
+            await receiveOrders([order(2, OrderStatus.Prepared)]);
+            await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+            await counts.requestGroupCount(OrderStatus.Prepared);
+            expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+        }
+        await scan(ticket);
+        expect(table.objects.map(item => item.id)).toEqual(['2']);
+        expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    } finally {
+        download.resume();
+        await reconnect;
+        await expect.poll(() => fetcher.isOffline).toBe(false);
+    }
+});
+
+it('releases pending headings when removing the ticket filter between pages', async () => {
+    const { table, counts, sync, ticket, scan, fetcher, setTicketFilter } = await useTicketTable(true, OrderStatus.Prepared);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const first = pause();
+    const second = pause();
+    sync.mockImplementationOnce(async () => {
+        await scan(ticket);
+        first.resume();
+        await second.pending;
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    await fetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }));
+    await first.pending;
+    try {
+        table.setFilter(null);
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await waitForRows(table, () => table.objects.length, 2);
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    } finally {
+        second.resume();
+    }
+});
+
+it.each(['close', 'failure'])('reports only unexpected errors from a visible group background sync (%s)', async (result) => {
+    const { table, manager, counts, sync, setTicketFilter } = await useTicketTable();
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => {
+        now.mockRestore();
+        log.mockRestore();
+    });
+    const pending = pause();
+    const failure = new Error('Unexpected sync failure');
+    sync.mockImplementationOnce(async () => {
+        await pending.pending;
+        throw failure;
+    });
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+    expect(sync).toHaveBeenCalledTimes(2);
+    if (result === 'close') {
+        table.destroy();
+        manager.closeDatabase();
+    }
+    pending.resume();
+    if (result === 'failure') {
+        await expect.poll(() => log.mock.calls).toContainEqual([failure]);
+    } else {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(log).not.toHaveBeenCalled();
+    }
+});
+
+it.each([false, true])('refreshes only once for multiple ticket pages during a background sync (partial: %s)', async (partial) => {
+    const { table, manager, counts, sync, ticket, other, scan, fetcher, setTicketFilter } = await useTicketTable(true, OrderStatus.Prepared);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const reset = vi.spyOn(table, 'reset');
+    const first = pause();
+    const second = pause();
+    sync.mockImplementationOnce(async () => {
+        await scan(ticket);
+        first.resume();
+        await second.pending;
+        if (partial) {
+            throw new SimpleError({ code: 'network_error', message: 'Second page offline' });
+        }
+        await scan(other);
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    await fetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }));
+    await first.pending;
+    try {
+        const count = vi.spyOn(table, 'fetchGroupCount');
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect.soft(count).not.toHaveBeenCalled();
+        expect.soft(counts.groupCounts.get(OrderStatus.Created)).toBeNull();
+        expect(table.objects.map(item => item.id)).toEqual(['1', '2']);
+        expect(table.totalFilteredCount).toBe(2);
+        expect.soft(reset).not.toHaveBeenCalled();
+    } finally {
+        second.resume();
+    }
+    await expect.poll(() => table.totalFilteredCount).toBe(partial ? 1 : 0);
+    await waitForRows(table, () => table.objects.map(item => item.id), partial ? ['2'] : []);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(0);
+    expect(reset).toHaveBeenCalledOnce();
+    expect(manager.syncSignal.aborted).toBe(false);
+});
+
+it('waits for the ticket write and fetched listeners when the next ticket page fails immediately', async () => {
+    const { table, manager, sync, ticket, request, rows, title, headings, scrollToPrepared } = await useRenderedOrders();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+    onTestFinished(() => now.mockRestore());
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    const storage = pause();
+    const listener = pause();
+    const putAll = WebshopTicketsStore.prototype.putAll;
+    const write = vi.spyOn(WebshopTicketsStore.prototype, 'putAll').mockImplementationOnce(async function (this: WebshopTicketsStore, ...args) {
+        await storage.pending;
+        return putAll.call(this, ...args);
+    });
+    onTestFinished(() => write.mockRestore());
+    const fetched = vi.fn(() => listener.pending);
+    manager.tickets.eventBus.addListener(fetched, 'fetched', fetched);
+    onTestFinished(() => manager.tickets.eventBus.removeListener(fetched));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    const secondPage = vi.fn().mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Second page offline' }));
+    request.mockImplementation(({ path }: { path: string }) => {
+        if (path.endsWith('/count')) {
+            return { data: { count: 2 } };
+        }
+        return write.mock.calls.length ? secondPage() : { data: { results: [scanned], next: new LimitedFilteredRequest({ limit: 1 }) } };
+    });
+    sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+    await scrollToPrepared();
+    await expect.poll(() => secondPage.mock.settledResults[0]?.type).toBe('rejected');
+    const waitingForStorage = manager.syncState?.tickets.isRunning;
+    storage.resume();
+    await expect.poll(() => fetched.mock.calls.length).toBe(1);
+    const waitingForListener = manager.syncState?.tickets.isRunning;
+    listener.resume();
+    await expect.poll(() => manager.syncState).toBeNull();
+    expect(waitingForStorage).toBe(true);
+    expect(waitingForListener).toBe(true);
+    await waitForRows(table, rows, ['2']);
+    await expect.poll(title).toBe('1 van 2');
+    await expect.poll(headings).toEqual(['1']);
+    expect(sync).toHaveBeenCalledOnce();
+});
+
+it.each([
+    { code: 'network_error', offline: true },
+    { code: 'loading_failed', offline: false },
+    { code: 'loading_failed', offline: true },
+    { code: 'loading_failed', offline: true, slow: true },
+    { code: 'http_status_error', offline: true },
+    { code: 'internal_error', offline: true },
+    { code: 'SHUTDOWN', offline: true },
+])('stabilizes after scrolling triggers repeated tickets and failed order downloads ($code, offline: $offline, slow: $slow)', async ({ code, offline, slow }) => {
+    const { manager, sync, ticket, table, title, rows, headings, scrollToPrepared, fetcher } = await useRenderedOrders({ offline });
+    const first = await fetcher.fetch(new LimitedFilteredRequest({
+        filter: table.filter, sort: fetcher.extendSort!([...table.sort]), limit: 1,
+    }));
+    expect(first.results.map(row => row.id)).toEqual(['1']);
+    expect(first.next).toBeDefined();
+    sync.mockClear();
+    const pending = pause();
+    const started = pause();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    if (slow) {
+        const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+        vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementation(async (...args) => {
+            const page = await sort(...args);
+            if (!args[2]) {
+                now.mockReturnValue(Date.now() + 5_001);
+            }
+            return page;
+        });
+    }
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementation(async () => {
+        // Bound the loop in case every replacement heading starts another sync.
+        if (download.mock.calls.length <= 3) {
+            await tickets.putAll([scanned]);
+            await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+        }
+    });
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockImplementation(async () => {
+        started.resume();
+        await pending.pending;
+        if (code === 'internal_error' || code === 'SHUTDOWN') {
+            throw SimpleErrors.decode(new ObjectData({
+                errors: [{ id: crypto.randomUUID(), code, message: 'Temporary server error' }],
+            }, { version: Version, medium: EncodeMedium.Network }));
+        }
+        if (code === 'http_status_error') {
+            throw new SimpleError({ code, statusCode: 503, message: '<html>Service unavailable</html>' });
+        }
+        throw new SimpleError({ code, message: 'Failed to load orders' });
+    });
+    sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+
+    await scrollToPrepared();
+    await started.pending;
+    const continuation = fetcher.fetch(first.next!);
+    pending.resume();
+    await expect.soft(continuation).resolves.toMatchObject({ results: [{ id: '2' }] });
+    await waitForRows(table, rows, ['2']);
+    await expect.poll(title).toBe('1 van 2');
+    await expect.poll(headings).toEqual(['1']);
+    expect(table.errorState).toBeNull();
+    expect(table.objectFetcher.isOffline).toBe(offline);
+    expect(download).toHaveBeenCalledOnce();
+
+    // A later retry can receive the same ticket again and must also settle.
+    now.mockReturnValue(Date.now() + 5_001);
+    table.reset(true, true);
+    await expect.poll(() => download.mock.calls.length).toBe(2);
+    await expect.poll(headings).toEqual(['1']);
+    expect(rows()).toEqual(['2']);
+    expect(title()).toBe('1 van 2');
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(table.errorState).toBeNull();
+});
+
+it.each(['tickets first', 'orders first', 'deletion outside the filter'])('refreshes the displayed orders and totals when scrolling to an uncounted group reconnects (%s)', async (change) => {
+    const deletion = change === 'deletion outside the filter';
+    const { table, sync, manager, ticket, scan, receiveOrders, third, order, scrollToPrepared, viewport, title, rows, headings } = await useRenderedOrders({ deletion });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+    onTestFinished(() => now.mockRestore());
+    sync.mockImplementationOnce(async () => {
+        if (deletion) {
+            await manager.orders.deleteFromDatabase([third]);
+        } else if (change === 'tickets first') {
+            await scan(ticket);
+            await receiveOrders([third, order(4)]);
+        } else {
+            await receiveOrders([third, order(4)]);
+            await scan(ticket);
+        }
+    });
+    await scrollToPrepared();
+    await expect.poll(title).toBe(deletion ? '2' : '3 van 4');
+    await waitForRows(table, rows, deletion ? ['1', '2'] : ['3', '4', '2']);
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => headings()[1]).toBe('1');
+    viewport.scrollTop = 0;
+    await expect.poll(headings).toEqual(deletion ? ['1', '1'] : ['2', '1']);
+});
+
+it.each([false, true])('keeps the selection consistent when a scan changes a partially loaded ticket filter (grouped: %s)', async (grouped) => {
+    const { table, selection, orders, preview, ticket, setTicketFilter, scan } = await useTicketTable();
+    await orders.putAll([PrivateOrder.create({ id: '3', number: 3, status: OrderStatus.Created, webshopId: preview.id })]);
+    setTicketFilter('none', grouped);
+    table.minimumLimit = 1;
+    table.setVisible(0, 0);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    const selected = table.objects[0];
+    const row = new VisibleRow<PrivateOrderWithTickets>();
+    row.currentIndex = 0;
+    row.value = selected;
+    selection.toggleRow(row);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    await scan(ticket);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler, allowAutoSelectAll: false });
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).not.toHaveBeenCalled();
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+});
+
+it.each([
+    { source: 'fetched', enabled: true },
+    { source: 'fetched', enabled: false },
+    { source: 'patched', enabled: true },
+    { source: 'patched', enabled: false },
+] as const)('updates every instance of an order from overlapping pages on a $source scan (list enabled: $enabled)', async ({ source, enabled }) => {
+    const { table, ticket, scan, sync } = await useTicketTable(enabled);
+    if (source === 'patched') {
+        sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const first = table.objects[0];
+    const duplicate = first.clone();
+    table.objects.push(duplicate);
+
+    await scan(ticket, source);
+    expect(table.objects.map(order => order.ticketScanStatus)).toEqual(['all', 'none', 'all']);
+    expect(first.ticketScannedAt).toEqual(duplicate.ticketScannedAt);
+});
+
+it('indexes loaded orders once and updates every overlapping instance before resetting', async () => {
+    const { table, order, fetcher } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const first = table.objects[0];
+    const duplicate = first.clone();
+    table.objects.push(duplicate);
+    const readId = vi.fn(() => '2');
+    Object.defineProperty(table.objects[1], 'id', { get: readId });
+    // The reset builds its own reference cache. Only measure the lookup before it.
+    vi.spyOn(table, 'reset').mockImplementationOnce(() => undefined);
+
+    fetcher.onOrdersChanged(table, [order(3), order(4), order(1, OrderStatus.Completed)]);
+    expect(first.status).toBe(OrderStatus.Completed);
+    expect(duplicate.status).toBe(OrderStatus.Completed);
+    expect(first.tickets).toHaveLength(1);
+    expect(duplicate.tickets).toHaveLength(1);
+    expect(readId).toHaveBeenCalledOnce();
+});
+
+it('indexes a bulk scan once and applies the matching patches to overlapping orders in sequence', async () => {
+    const { table, fetcher, ticket, other } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    table.objects.push(table.objects[0].clone());
+
+    const unrelated = TicketPrivate.patch({ id: 'outside', secret: 'outside', scannedAt: new Date() });
+    const readId = vi.fn(() => 'outside');
+    Object.defineProperty(unrelated, 'id', { get: readId });
+    const scannedAt = new Date();
+    fetcher.onNewTicketPatches(table, [
+        unrelated,
+        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt }),
+        TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt }),
+        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedBy: 'Anne' }),
+    ]);
+
+    expect(table.objects.map(item => item.ticketScannedAt)).toEqual([scannedAt, scannedAt, scannedAt]);
+    expect(table.objects.map(item => item.tickets[0].scannedBy)).toEqual(['Anne', null, 'Anne']);
+    expect(readId).toHaveBeenCalledOnce();
+});
+
+it.each(['fetched', 'patched'] as const)('includes an initially excluded order when a %s scan makes it match', async (source) => {
+    const { table, counts, ticket, other, setTicketFilter, scan } = await useTicketTable();
+    await scan(other);
+    setTicketFilter('all');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+
+    await scan(ticket, source);
+
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    expect(table.totalCount).toBe(2);
+});
+
+it.each(['fetched', 'patched'] as const)('discards an in-flight group count when a %s scan changes the ticket filter results', async (source) => {
+    const { table, counts, ticket, setTicketFilter, scan } = await useTicketTable();
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+
+    // Hold the real result until the replacement count has already arrived.
+    const fetchGroupCount = table.fetchGroupCount.bind(table);
+    let release!: () => void;
+    let beforeScan: number | undefined;
+    vi.spyOn(table, 'fetchGroupCount').mockImplementationOnce(async (filter, signal) => {
+        const count = await fetchGroupCount(filter, signal);
+        beforeScan = count;
+        await new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        return count;
+    });
+    const pending = counts.requestGroupCount(OrderStatus.Created);
+    await expect.poll(() => beforeScan).toBe(2);
+
+    await scan(ticket, source);
+
+    await counts.requestGroupCount(OrderStatus.Created);
+    release();
+    await pending;
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(table.totalCount).toBe(2);
+});
+
+it.each([
+    { source: 'patched', enabled: false, continuation: false },
+    { source: 'fetched', enabled: false, continuation: false },
+    { source: 'patched', enabled: true, continuation: false },
+    { source: 'fetched', enabled: true, continuation: false },
+    { source: 'patched', enabled: true, continuation: true },
+    { source: 'fetched', enabled: false, continuation: true },
+] as const)('shows a $source scan received before publishing an unfiltered page (list enabled: $enabled, continuation: $continuation)', async ({ source, enabled, continuation }) => {
+    const { manager, ticket, other, table, scan } = await useTicketOrders(enabled);
+    table.minimumLimit = 1;
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    if (continuation) {
+        table.setVisible(0, 0);
+        await waitForRows(table, () => table.objects.length, 1);
+    }
+    const first = table.objects[0];
+    const read = pause();
+    const publish = pause();
+    const stream = manager.streamOrdersWithPatchedTickets.bind(manager);
+    vi.spyOn(manager, 'streamOrdersWithPatchedTickets').mockImplementation(async (options) => {
+        const result = await stream(options);
+        if (options.withTickets !== false) {
+            read.resume();
+            await publish.pending;
+        }
+        return result;
+    });
+    table.setVisible(0, 9);
+    try {
+        await read.pending;
+        expect(table.objects).toHaveLength(continuation ? 1 : 0);
+        await scan(continuation ? other : ticket, source);
+    } finally {
+        publish.resume();
+    }
+    await waitForRows(table, () => table.objects.length, 2);
+    expect(table.objects.map(order => order.ticketScanStatus)).toEqual(continuation ? ['none', 'all'] : ['all', 'none']);
+    if (continuation) {
+        expect(table.objects[0]).toBe(first);
+    }
+});
+
+it.each([false, true])('recovers an empty offline page after sorting columns (switched back: %s)', async (switchBack) => {
+    const { table, sync, orders, order, grouping, fetcher } = await useTicketOrders(switchBack);
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    if (switchBack) {
+        table.setSort(sort, grouping);
+    }
+    table.setSort(sort);
+    await orders.clear();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.currentEndIndex = 9;
+    table.delayFetchUntil = null;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    sync.mockImplementationOnce(async () => {
+        await orders.putAll([order(1), order(2)]);
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '1']);
+    expect(sync).toHaveBeenCalledTimes(2);
+    await expect.poll(() => table.totalCount).toBe(2);
+});
+
+it('refreshes the online column total after switching back and searching across tabs', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1100, 800);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { table, viewport, orders, third, title } = await useRenderedOrders({ offline: false });
+    vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
+    await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
+    await waitForRows(table, () => table.objects.length, 2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    await orders.putAll([third]);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await waitForRows(table, () => table.objects.length, 3);
+    await expect.poll(() => table.totalCount).toBe(3);
+    await expect.poll(title).toBe('3');
+});
+
+it.each([false, true])('hides cached orders when a column search loses access (switched back: %s)', async (switchBack) => {
+    const { table, manager, sync, grouping } = await useTicketOrders(switchBack);
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    sync.mockRejectedValueOnce(offline);
+    table.setSort(sort, switchBack ? grouping : null);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+
+    const response = pause();
+    sync.mockImplementationOnce(async () => {
+        await response.pending;
+        throw denied;
+    });
+    table.setSort(sort);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    expect(table.objects).toHaveLength(2);
+    response.resume();
+    await expect.poll(() => table.errorState?.message).toBe(denied.message);
+    expect(table.objects).toEqual([]);
+    expect(table.totalCount).toBeNull();
+
+    const read = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    sync.mockRejectedValueOnce(offline);
+    table.setSearchQuery('');
+    table.delayFetchUntil = null;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: denied.code });
+    expect(read).not.toHaveBeenCalled();
+    table.reset(true, true);
+    await waitForRows(table, () => table.objects.length, 2);
+});
+
+it('retries a slow first page locally when a sync repeatedly returns the same ticket', async () => {
+    const { table, manager, sync, ticket, fetcher } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+    onTestFinished(() => clock.mockRestore());
+    const read = manager.streamOrdersWithPatchedTickets.bind(manager);
+    const release = pause();
+    const ready = pause();
+    const stored = pause();
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets').mockImplementation(async (options) => {
+        const result = await read(options);
+        if (options.withTickets !== false) {
+            ready.resume();
+            await stored.pending;
+        }
+        return result;
+    });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    sync.mockClear().mockImplementation(async () => {
+        await ready.pending;
+        await tickets.putAll([scanned]);
+        await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+        release.resume();
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const pending = table.fetchIfNeeded();
+    await release.pending;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    clock.mockReturnValue(Date.now() + 6_000);
+    stored.resume();
+    await pending;
+    await waitForRows(table, () => table.objects[0]?.ticketScanStatus, 'all');
+    expect(stream.mock.calls.filter(([options]) => options.withTickets !== false)).toHaveLength(2);
+    expect(sync).toHaveBeenCalledOnce();
+});
+
+it('shows a cached grouped search and visible counts while reconnecting', async () => {
+    const { table, counts, fetcher, grouping, sync, order, receiveOrders } = await useTicketTable();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    expect(fetcher.isOffline).toBe(true);
+    const pending = pause();
+    sync.mockImplementationOnce(async () => {
+        await pending.pending;
+        await receiveOrders([order(3)]);
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded();
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+        await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 2]);
+        const count = counts.requestGroupCount(OrderStatus.Created);
+        await expect.poll(() => counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+        await count;
+    } finally {
+        pending.resume();
+        await read;
+    }
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([3, 3]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])('refreshes a cached grouped search after another tab scans during sync (offline start: %s)', async (offline) => {
+    const { manager, table, counts, fetcher, sync, setTicketFilter, ticket } = await useTicketTable();
+    if (offline) {
+        sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await waitForRows(table, () => table.objects.length, 2);
+    expect(fetcher.isOffline).toBe(offline);
+    const pending = pause();
+    sync.mockImplementationOnce(() => pending.pending);
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded();
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+
+        // A separate tab writes the scanned ticket without sending this manager a fetched event.
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    } finally {
+        pending.resume();
+        await read;
+    }
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it('stops a grouped bulk read when the webshop closes during sorting', async () => {
+    const { manager, fetcher } = await useTicketOrders();
+    const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+    const pauseSort = pause();
+    const sorted = pause();
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementationOnce(async (...args) => {
+        const result = await sort(...args);
+        sorted.resume();
+        await pauseSort.pending;
+        return result;
+    });
+    const read = action.fetchAll(new LimitedFilteredRequest({
+        limit: 2,
+        sort: fetcher.extendSort!([{ key: 'status', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }]),
+    }), fetcher);
+    await sorted.pending;
+    manager.closeDatabase();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    pauseSort.resume();
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stream).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+});

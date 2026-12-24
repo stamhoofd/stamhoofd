@@ -57,7 +57,7 @@ export class TicketBuilder {
         return this.webshop.meta.color ?? this.organization.meta.color ?? COLOR_PRIMARY;
     }
 
-    async download() {
+    async download(canSave?: () => Promise<boolean>) {
         console.log('Download tickets...');
 
         const metropolisMedium = await (await fetch(metropolisMediumUrl)).arrayBuffer();
@@ -95,6 +95,10 @@ export class TicketBuilder {
 
         const blob = new Blob([new Uint8Array(buffer)], { type: 'application/pdf' });
 
+        // Access may have changed while the fonts and ticket images loaded.
+        if (canSave && !await canSave()) {
+            return;
+        }
         if (AppManager.shared.downloadFile) {
             await AppManager.shared.downloadFile(blob, fileName);
         } else {

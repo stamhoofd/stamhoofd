@@ -1,4 +1,5 @@
 import { Request } from './Request.js';
+import { Server } from './Server.js';
 
 describe('Request', () => {
     describe('parseHeaders', () => {
@@ -65,5 +66,44 @@ describe('Request', () => {
                 date: 'Fri, 08 Dec 2017 21:04:30 GMT',
             });
         });
+    });
+});
+
+function requestWithJsonError(statusCode: number, body: string) {
+    return new Server('https://example.test').request({
+        method: 'GET',
+        path: '/tickets',
+        shouldRetry: false,
+        overrideXMLHttpRequest: class {
+            readyState = 4;
+            status = statusCode;
+            statusText = 'Request failed';
+            response = body;
+            onreadystatechange!: () => void;
+            open() {}
+
+            setRequestHeader() {}
+
+            getResponseHeader(name: string) {
+                return name === 'Content-Type' ? 'application/json' : null;
+            }
+
+            send() {
+                this.onreadystatechange();
+            }
+        },
+    });
+}
+
+it.each([
+    { status: 401, body: '' },
+    { status: 401, body: '{' },
+    { status: 403, body: '' },
+    { status: 403, body: '{' },
+    { status: 503, body: '' },
+])('retains the HTTP status with invalid JSON ($status, $body)', async ({ status, body }) => {
+    await expect(requestWithJsonError(status, body)).rejects.toMatchObject({
+        code: 'http_status_error',
+        statusCode: status,
     });
 });
