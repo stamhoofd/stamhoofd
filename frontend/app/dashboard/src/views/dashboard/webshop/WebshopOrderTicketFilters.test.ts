@@ -16,7 +16,8 @@ import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { Address, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, reactive } from 'vue';
@@ -35,37 +36,10 @@ import { waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
 
-it.each([false, true])('checks a local scan on an earlier hidden bulk page before patching tickets (undo: %s)', async (undo) => {
-    const { manager, table, grouping, fetcher, selection, scan, ticket, other } = await useTicketTable(true, OrderStatus.Prepared);
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    selection.isAllSelected.value = true;
-    const menu = (await selection.buildMenuSelection())!;
-    menu.selection.filter.limit = 1;
-    const pages: string[][] = [];
-    const fetch = fetcher.fetch.bind(fetcher);
-    vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
-        if (options?.bulk && pages.length === 1) {
-            await scan(ticket, 'patched');
-        }
-        const page = await fetch(request, options);
-        if (options?.bulk) {
-            pages.push(page.results.map(order => order.id));
-        }
-        return page;
-    });
-    const patches = vi.spyOn(manager.tickets, 'putPatches');
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
-    });
-    await builder.getTicketStatusActions()[undo ? 1 : 0].handle(menu.selection);
-    expect(pages.slice(0, 2)).toEqual([['1'], ['2']]);
-    expect(patches.mock.calls.at(-1)![0].map(patch => patch.secret)).toEqual([undo ? ticket.secret : other.secret]);
-    expect(!!(await manager.tickets.get(ticket.secret))?.scannedAt).toBe(!undo);
+// Without a listener a toast keeps retrying, also during the next tests.
+beforeEach(() => {
+    const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+    onTestFinished(() => show.mockRestore());
 });
 
 it.each(['unchanged', 'deleted', 'canceled'])('checks hidden orders before scanning tickets across pages (%s)', async (change) => {
@@ -108,79 +82,9 @@ it.each(['unchanged', 'deleted', 'canceled'])('checks hidden orders before scann
     const builder = new OrderActionBuilder({
         webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
     });
-    const action = builder.getTicketStatusActions()[0].handle(menu.selection);
-    if (change === 'deleted') {
-        await expect(action).rejects.toMatchObject({ code: 'ticket_selection_changed' });
-        expect(patches).not.toHaveBeenCalled();
-    } else {
-        await action;
-        expect(patches.mock.calls.map(([items]) => items.map(patch => patch.secret))).toEqual(change === 'canceled' ? [] : [[ticket.secret, other.secret]]);
-    }
+    await builder.getTicketStatusActions()[0].handle(menu.selection);
+    expect(patches.mock.calls.map(([items]) => items.map(patch => patch.secret))).toEqual(change === 'unchanged' ? [[ticket.secret, other.secret]] : []);
     expect(pages.slice(0, 2)).toEqual([['1'], ['2']]);
-});
-
-it.each(['undo', 'export', 'repeated'])('rechecks hidden scans during a bulk ticket action (%s)', async (mode) => {
-    const { manager, table, grouping, fetcher, selection, ticket, other } = await useTicketTable();
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-    expect(table.objects).toEqual([]);
-    selection.isAllSelected.value = true;
-    const menu = (await selection.buildMenuSelection())!;
-    menu.selection.filter.limit = 1;
-    const scannedAt = new Date();
-    const scan = (item: TicketPrivate, scannedBy: string) => manager.tickets.putPatch(TicketPrivate.patch({
-        id: item.id, secret: item.secret, scannedAt, scannedBy,
-    }));
-    const fetch = fetcher.fetch.bind(fetcher);
-    let pages = 0;
-    vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
-        if (options?.bulk && ++pages === 2) {
-            await scan(ticket, 'Anne');
-        }
-        return fetch(request, options);
-    });
-    const read = manager.tickets.getForOrder.bind(manager.tickets);
-    const reads: string[] = [];
-    vi.spyOn(manager.tickets, 'getForOrder').mockImplementation(async (id, withPatches, transaction) => {
-        const result = await read(id, withPatches, transaction);
-        if (transaction?.objectStoreNames.contains(OrdersStore.storeName)) {
-            return result;
-        }
-        reads.push(id);
-        if (reads.length === 1) {
-            await scan(other, 'Louise');
-        } else if (mode === 'repeated') {
-            await scan(ticket, 'Eva');
-        }
-        return result;
-    });
-
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
-    });
-    const download = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
-    const patches = vi.spyOn(manager.tickets, 'putPatches');
-    if (mode === 'export') {
-        await builder.getActions().find(action => action.icon === 'download')!.handle(menu.selection);
-        expect(download).toHaveBeenCalledOnce();
-        expect(download.mock.calls[0][0].map(order => order.tickets[0])).toMatchObject([
-            { scannedAt, scannedBy: 'Anne' }, { scannedAt, scannedBy: 'Louise' },
-        ]);
-    } else {
-        const undo = builder.getTicketStatusActions()[1];
-        if (mode === 'repeated') {
-            await expect(undo.handle(menu.selection)).rejects.toMatchObject({ code: 'ticket_selection_changed' });
-            expect(patches.mock.calls.flatMap(([items]) => items).some(item => item.scannedAt === null)).toBe(false);
-        } else {
-            await undo.handle(menu.selection);
-            expect(patches.mock.calls.at(-1)![0].map(item => item.secret)).toEqual([ticket.secret, other.secret]);
-        }
-    }
-    expect(reads).toEqual(['1', '2']);
 });
 
 it('rechecks the partial ticket filter before undoing scans on explicit orders', async () => {
@@ -367,56 +271,7 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([[swap ? '3' : '1']]);
 });
 
-it.each(['send', 'sync'].flatMap(action => [false, true].map(explicit => ({ action, explicit }))))('pins $action recipients to the selected IDs while local scans are pending (explicit: $explicit)', async ({ action, explicit }) => {
-    const { manager, table, selection, ticket, other, setTicketFilter } = await useTicketTable();
-    const scanned = other.clone();
-    scanned.scannedAt = new Date();
-    await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
-    await manager.tickets.putPatches([
-        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
-        TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: null }),
-    ]);
-    setTicketFilter('none');
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
-    if (explicit) {
-        selection.isAllSelected.value = true;
-    }
-    const menu = (await selection.buildMenuSelection())!;
-    expect(menu.selection.markedRowsAreSelected).toBe(explicit ? false : null);
-    const filter = await recipientFilter(manager, menu.selection, action);
-    expect(filter).toEqual({ $and: [
-        { webshopId: manager.preview.id, status: { $neq: OrderStatus.Deleted } },
-        { id: { $in: ['2'] } },
-    ] });
-});
-
-it.each(['send', 'sync'])('blocks %s when an order arrives after the hidden orders could not be read', async (action) => {
-    const { manager, table, grouping, selection, orders, order, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await expect.poll(() => table.visibleCount).toBe(0);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-    selection.isAllSelected.value = true;
-    vi.spyOn(fetcher, 'fetchCount').mockRejectedValueOnce(new Error('Read failed'));
-    const menu = (await selection.buildMenuSelection())!;
-    expect(menu.selection.shownInverseSelection?.count).toBeNull();
-    await orders.putAll([order(3)]);
-    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
-    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('mailchimp', 'table-list-view');
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
-    const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
-    await builder.getActions().find(item => item.icon === action)!.handle(menu.selection);
-    expect(recipients).not.toHaveBeenCalled();
-});
-
-it.each(['send', 'sync'])('limits %s to selected hidden orders when another order arrives on the server', async (action) => {
+it.each(['send', 'sync'])('includes collapsed orders but never an excluded order for %s', async (action) => {
     const { manager, table, grouping, selection, order } = await useTicketTable(true, OrderStatus.Prepared);
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
@@ -432,7 +287,7 @@ it.each(['send', 'sync'])('limits %s to selected hidden orders when another orde
     const menu = (await selection.buildMenuSelection())!;
     const filter = await recipientFilter(manager, menu.selection, action);
     const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
-    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1']);
+    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '3']);
 });
 
 it('never acts on an excluded order that leaves the filter, collapses, changes view and comes back', async () => {
@@ -499,7 +354,7 @@ it.each(['send', 'sync'])('collects unfiltered %s recipients without decoding co
     const menu = (await selection.buildMenuSelection())!;
     const filter = await recipientFilter(manager, menu.selection, action);
     const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
-    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2']);
+    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2', '3']);
     expect(decode.mock.results.map(result => (result.value as PrivateOrder).id)).not.toContain('1');
 });
 
@@ -518,8 +373,8 @@ async function recipientFilter(manager: WebshopManager, selection: TableActionSe
     return request.filter;
 }
 
-it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', 'columns', 'after sorting', 'after expanding'].map(layout => ({ action, layout }))))('keeps the same ticket count selection for $action after another tab scans a ticket ($layout)', async ({ action, layout }) => {
-    const { manager, table, grouping, selection, ticket, order } = await useTicketTable(true, OrderStatus.Prepared);
+it.each(['collapsed', 'expanded', 'columns', 'after sorting', 'after expanding'])('keeps the same ticket count selection after another tab scans a ticket (%s)', async (layout) => {
+    const { manager, table, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], layout === 'columns' ? null : grouping);
     const collapsed = layout === 'collapsed' || layout === 'after expanding';
     if (collapsed) {
@@ -552,20 +407,14 @@ it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', '
     vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     await second.tickets.putPatches([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() })]);
     expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeTruthy();
-    if (action === 'status') {
-        const platform = Platform.create({});
-        platform.config.featureFlags.push('table-list-view');
-        const builder = new OrderActionBuilder({
-            webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
-        });
-        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
-        await builder.getStatusActions()[0].handle(menu.selection);
-        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1', '2']]);
-    } else {
-        const filter = await recipientFilter(manager, menu.selection, action);
-        const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
-        expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2']);
-    }
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1', '2']]);
 });
 
 it.each([false, true])('rejects a temporary hidden match while opening the menu (exclude: %s)', async (exclude) => {
@@ -609,7 +458,7 @@ it.each([false, true])('rejects a temporary hidden match while opening the menu 
     expect(menu.selection.shownInverseSelection).toEqual({ loadedIds: ['1'], count: 1 });
 });
 
-it.each(['status', 'send', 'sync'].flatMap(action => [false, true].map(exclude => ({ action, exclude }))))('rejects a temporary hidden match collected for $action before a scan is restored (exclude: $exclude)', async ({ action, exclude }) => {
+it.each([false, true])('rejects a temporary hidden match collected before a scan is restored (exclude: %s)', async (exclude) => {
     const { manager, table, orders, order, setTicketFilter, selection, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const extra = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     await orders.putAll([order(3), order(4)]);
@@ -633,43 +482,23 @@ it.each(['status', 'send', 'sync'].flatMap(action => [false, true].map(exclude =
     const update = (scannedAt: Date | null) => second.tickets.putPatches([TicketPrivate.patch({ id: extra.id, secret: extra.secret, scannedAt })]);
     await update(null);
     const collected: string[] = [];
-    if (action === 'status') {
-        const fetch = fetcher.fetch.bind(fetcher);
-        vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
-            const page = await fetch(...args);
-            collected.push(...page.results.map(item => item.id));
-            await update(new Date());
-            return page;
-        });
-    } else {
-        const count = fetcher.fetchCount.bind(fetcher);
-        vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (query, options) => {
-            const result = await count(query, {
-                ...options,
-                onMatch: (id) => {
-                    collected.push(id);
-                    options?.onMatch?.(id);
-                },
-            });
-            await update(new Date());
-            return result;
-        });
-    }
-    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
-    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('mailchimp', 'table-list-view');
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
+    const fetch = fetcher.fetch.bind(fetcher);
+    vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        const page = await fetch(...args);
+        collected.push(...page.results.map(item => item.id));
+        await update(new Date());
+        return page;
+    });
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
-    const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
-    const command = action === 'status' ? builder.getStatusActions()[0] : builder.getActions().find(item => item.icon === action)!;
-    await command.handle(menu.selection);
+    await builder.getStatusActions()[0].handle(menu.selection);
     expect(collected).toContain('3');
     expect(markAs).not.toHaveBeenCalled();
-    expect(recipients).not.toHaveBeenCalled();
 });
 
-it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
+it.each(['scroll', 'heading'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     await orders.putAll([order(3), order(4, OrderStatus.Prepared), order(5, OrderStatus.Prepared)]);
@@ -689,8 +518,6 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     excluded.value = table.objects[0];
     selection.toggleRow(excluded, false);
     expect(selection.getExpectedSelectionLength()).toBe(3);
-    const recipient = action === 'send' || action === 'sync';
-    const opened = recipient ? await selection.buildMenuSelection() : undefined;
     const original = table.firstPageVersionCheck;
     if (swap) {
         const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
@@ -702,32 +529,24 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
         ]);
     }
 
-    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
-    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('mailchimp', 'table-list-view');
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
-    if (recipient) {
-        const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
-        await builder.getActions().find(item => item.icon === action)!.handle(opened!.selection);
-        expect(recipients).toHaveBeenCalledTimes(swap ? 0 : 1);
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    if (action === 'scroll') {
+        table.setVisible(1, 2);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2', '4', '5']);
     } else {
-        if (action === 'scroll') {
-            table.setVisible(1, 2);
-            await waitForRows(table, () => table.objects.map(item => item.id), ['2', '4', '5']);
-        } else {
-            await table.fetchGroupCount({ status: { $eq: OrderStatus.Created } }, new AbortController().signal);
-        }
-        if (swap) {
-            await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
-        }
-        await expect.poll(() => table.fetchingData).toBe(false);
-        await expect.poll(() => table.totalFilteredCount).toBe(4);
-        const menu = (await selection.buildMenuSelection())!;
-        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
-        await builder.getStatusActions()[0].handle(menu.selection);
-        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([[swap ? '3' : '1', '4', '5']]);
+        await table.fetchGroupCount({ status: { $eq: OrderStatus.Created } }, new AbortController().signal);
     }
+    if (swap) {
+        await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+    }
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    const menu = (await selection.buildMenuSelection())!;
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([[swap ? '3' : '1', '4', '5']]);
 });
 
 it.each([false, true].flatMap(swap => [
@@ -949,61 +768,6 @@ it('blocks retrying a stale selection after a bulk action moves a row into a col
     expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['3', '4']]);
 });
 
-it('keeps the ticket refresh callback off the live column array', async () => {
-    const { manager, table, selection } = await useTicketTable();
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.length, 2);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    const selected = (await selection.buildMenuSelection())!.selection;
-    expect(selected.cachedAllValues).toBe(table.objects);
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('table-list-view');
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
-    });
-    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
-    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
-    expect(exported.mock.calls[0][0]).not.toBe(table.objects);
-    expect(exported.mock.calls[0][0].map(item => item.id)).toEqual(['1', '2']);
-});
-
-it.each([false, true])('blocks a cached ticket action after another tab deletes the hidden order (undo: %s)', async (undo) => {
-    const { manager, table, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
-    if (undo) {
-        const scanned = ticket.clone();
-        scanned.scannedAt = new Date();
-        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
-    }
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    selection.isAllSelected.value = true;
-    const excluded = new VisibleRow<PrivateOrderWithTickets>();
-    excluded.currentIndex = 0;
-    excluded.value = table.objects[0];
-    selection.toggleRow(excluded, false);
-    const detail = (await selection.buildMenuSelection())!.singleSelection!.markedRows.get('1')!;
-    expect(detail.tickets[0].secret).toBe(ticket.secret);
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('table-list-view');
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
-    });
-    const current = builder.getOrderSelection(detail);
-    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    await new OrdersStore({ database: second.database }).delete('1');
-    expect((await manager.tickets.get(ticket.secret))?.orderId).toBe('1');
-    const patches = vi.spyOn(manager.tickets, 'putPatches').mockResolvedValue();
-    await expect(builder.getTicketStatusActions()[undo ? 1 : 0].handle(current)).rejects.toMatchObject({ code: 'ticket_selection_changed' });
-    expect(patches).not.toHaveBeenCalled();
-});
-
 it.each([
     { toggleAgain: false, replace: false },
     { toggleAgain: true, replace: false },
@@ -1095,108 +859,22 @@ it.each([false, true])('stops Excel when another tab loses access during column 
     expect(rows).not.toHaveBeenCalled();
 });
 
-it('refreshes automatic column exports after a scan keeps the same matches', async () => {
-    const { manager, table, selection, ticket } = await useTicketTable();
-    table.setFilter({ ticketCount: { $gt: 0 } });
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+it('exports the orders of a collapsed group when nothing is selected', async () => {
+    const { manager, table, selection, grouping } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
-    const menu = (await selection.buildMenuSelection())!;
-    expect(menu.selection.markedRowsAreSelected).toBeNull();
-    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
-    const scannedAt = new Date();
-    await second.tickets.putPatches([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Anne' })]);
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('table-list-view');
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
-    });
-    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
-    await builder.getActions().find(item => item.icon === 'download')!.handle(menu.selection);
-    expect(exported.mock.calls[0][0][0].tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
-});
-
-it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapsed group', 'status only', 'search only'])('exports the current automatic filter after a swap (%s)', async (timing) => {
-    const { manager, table, selection, ticket, other, setTicketFilter, grouping, order } = await useTicketTable(true, OrderStatus.Prepared);
-    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
-    const collapsed = timing === 'order in collapsed group' || timing === 'status only';
-    const orderOnly = timing.startsWith('order in') || timing.endsWith('only');
-    if (orderOnly) {
-        if (timing === 'search only') {
-            const renamed = order(2, OrderStatus.Prepared);
-            renamed.data.customer.firstName = 'Bob';
-            await new OrdersStore({ database: manager.database }).putAll([renamed]);
-            table.setSearchQuery('Anne');
-        } else if (timing === 'status only') {
-            table.setFilter({ status: { $eq: OrderStatus.Created } });
-        } else {
-            table.setFilter({ ticketScanStatus: { $in: ['none'] }, status: { $eq: OrderStatus.Created } });
-        }
-        table.setSort([{ key: 'number', order: SortItemDirection.ASC }], collapsed ? grouping : null);
-        if (collapsed) {
-            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-        }
-        table.delayFetchUntil = null;
-    } else {
-        other.scannedAt = new Date();
-        await new WebshopTicketsStore({ database: manager.database }).putAll([other]);
-        setTicketFilter('none', false);
-    }
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), collapsed ? [] : [ticket.orderId]);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
-    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
     const selected = (await selection.buildMenuSelection())!.selection;
     expect(selected.markedRowsAreSelected).toBeNull();
-    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
-    const swap = () => second.tickets.putPatches([
-        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
-        TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: null }),
-    ]);
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
-    const present = vi.fn();
-    const context = { organization: Organization.create({}) } as SessionContext;
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
-    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
-    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
-    onTestFinished(() => {
-        rows.mockRestore();
-        close.mockRestore();
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
     });
-    if (timing === 'before') {
-        await swap();
-    }
+    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
     await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
-    expect(present).toHaveBeenCalledOnce();
-    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
-    const dialog: ComponentWithProperties = await root.properties.promise();
-    const workbook: SelectableWorkbook = dialog.properties.workbook;
-    workbook.disableAll();
-    const sheet = workbook.sheets.find(sheet => sheet.id === 'tickets')!;
-    for (const column of sheet.columns) {
-        column.enabled = column.id === 'secret';
-    }
-    if (timing === 'during') {
-        await swap();
-    } else if (timing === 'search only') {
-        const renamed = order(1);
-        renamed.data.customer.firstName = 'Bob';
-        await new OrdersStore({ database: second.database }).putAll([renamed, order(2, OrderStatus.Prepared)]);
-    } else if (orderOnly) {
-        await new OrdersStore({ database: second.database }).putAll([order(1, OrderStatus.Prepared), order(2)]);
-    }
-    await dialog.properties.localExporter(workbook.getFilter());
-    const expected = timing === 'unchanged' ? ticket : other;
-    expect(rows.mock.calls.slice(2).map(([, values]) => values[0].value)).toEqual([expected.secret]);
-    await waitForRows(table, () => table.objects.map(item => item.id), collapsed ? [] : [expected.orderId]);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(exported.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1', '2']]);
 });
 
 it.each([false, true])('verifies explicit select-all before opening a ticket export (swap: %s)', async (swap) => {
@@ -1251,16 +929,11 @@ it.each([
     { source: 'search', exclude: true, swap: false },
     { source: 'status', exclude: false, swap: true },
     { source: 'status', exclude: true, swap: true },
-])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
+])('takes the orders that match for the next status action after a change during column selection ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
-    const variant = order(1);
-    const plain = order(4);
-    const product = Product.create({ name: 'Menu', prices: [ProductPrice.create({ name: 'Groot' }), ProductPrice.create({ name: 'Klein' })] });
-    variant.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0] })];
-    const drink = Product.create({ name: 'Water' });
-    plain.data.cart.items = [CartItem.create({ product: drink, productPrice: drink.prices[0] })];
-    await orders.putAll([variant, order(3, source === 'status' ? OrderStatus.Completed : OrderStatus.Created), plain]);
+    const changed = order(1);
+    await orders.putAll([changed, order(3, source === 'status' ? OrderStatus.Completed : OrderStatus.Created), order(4)]);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const remaining = TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 });
     await new WebshopTicketsStore({ database: manager.database }).putAll([replacement, remaining]);
@@ -1302,9 +975,6 @@ it.each([
     const workbook: SelectableWorkbook = dialog.properties.workbook;
     workbook.disableAll();
     workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns.find(column => column.id === 'secret')!.enabled = true;
-    if (!exclude) {
-        workbook.sheets.find(sheet => sheet.id === 'products')!.columns.find(column => column.id === 'product')!.enabled = true;
-    }
     const changes = [ticket.clone()];
     changes[0].scannedAt = new Date();
     if (swap) {
@@ -1314,7 +984,7 @@ it.each([
     if (source === 'status' || source === 'search') {
         const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
-        const updated = variant.clone();
+        const updated = changed.clone();
         const store = new OrdersStore({ database: second.database });
         if (source === 'status') {
             updated.status = OrderStatus.Completed;
@@ -1337,16 +1007,11 @@ it.each([
     if (source !== 'cancel') {
         await dialog.properties.localExporter(workbook.getFilter());
         expect(close).toHaveBeenCalledOnce();
-        const values = rows.mock.calls.map(([, cells]) => cells[0].value);
-        expect(values.filter(value => String(value).startsWith('ticket-')).sort()).toEqual(exclude ? ['ticket-4'] : ['ticket-2', 'ticket-4']);
-        if (!exclude) {
-            expect(values).toContain('Water');
-            expect(values).not.toContain('Menu');
-        }
+        const secrets = rows.mock.calls.slice(2).map(([, cells]) => cells[0].value);
+        expect(secrets.sort()).toEqual(exclude ? ['ticket-1', 'ticket-4'] : ['ticket-1', 'ticket-2', 'ticket-4']);
     }
-    await expect.poll(() => table.totalFilteredCount).toBe(swap ? 3 : 2);
-    await expect.poll(() => table.fetchingData).toBe(false);
     const next = (await selection.buildMenuSelection())!;
+    await expect.poll(() => table.totalFilteredCount).toBe(swap ? 3 : 2);
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(next.selection);
     expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([[...(exclude ? [] : ['2']), ...(swap ? ['3'] : []), '4']]);
@@ -1497,78 +1162,6 @@ it.each([false, true])('checks all visible search matches after excluding a row 
     expect(menu.selection.shownInverseSelection?.loadedIds.toSorted()).toEqual(['2', swap ? '4' : '1'].sort());
 });
 
-it.each([false, true])('exports the current product and price when another tab replaces a hidden ticket item (before detail export: %s)', async (before) => {
-    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
-    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
-    function ticketOrder(name: string, unitPrice: number) {
-        const item = order(1);
-        const product = Product.create({ name, type: ProductType.Ticket });
-        item.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0], unitPrice })];
-        return item;
-    }
-    const original = ticketOrder('Matinee', 100_000);
-    await orders.putAll([original]);
-    ticket.itemId = original.data.cart.items[0].id;
-    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
-    table.setFilter({ status: { $eq: OrderStatus.Created } });
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
-    await expect.poll(() => table.visibleCount).toBe(0);
-    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-    selection.isAllSelected.value = true;
-    const menu = (await selection.buildMenuSelection())!;
-    const selected = before ? menu.singleSelection! : menu.selection;
-    if (before) {
-        selected.fetcher = {} as typeof selected.fetcher;
-        selected.filter = new LimitedFilteredRequest({ filter: { id: original.id }, limit: 2 });
-        selected.explicitGroupSelection = false;
-    }
-    selected.isRowCollapsed = row => row.status === OrderStatus.Created;
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
-    const present = vi.fn();
-    const context = { organization: Organization.create({}) } as SessionContext;
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
-    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
-    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
-    onTestFinished(() => {
-        rows.mockRestore();
-        close.mockRestore();
-    });
-    async function replaceItem() {
-        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
-        onTestFinished(() => second.closeDatabase());
-        const replacement = ticketOrder('Avond', 250_000);
-        await new OrdersStore({ database: second.database }).putAll([replacement]);
-        const removed = ticket.clone();
-        removed.deletedAt = new Date();
-        await new WebshopTicketsStore({ database: second.database }).putAll([
-            removed,
-            TicketPrivate.create({ orderId: '1', itemId: replacement.data.cart.items[0].id, secret: 'new-ticket', index: 1, total: 1 }),
-        ]);
-    }
-    if (before) {
-        await replaceItem();
-    }
-    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
-    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
-    const dialog: ComponentWithProperties = await root.properties.promise();
-    const workbook: SelectableWorkbook = dialog.properties.workbook;
-    workbook.disableAll();
-    for (const column of workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns) {
-        column.enabled = column.id === 'product' || column.id === 'price';
-    }
-    if (!before) {
-        await replaceItem();
-    }
-    await dialog.properties.localExporter(workbook.getFilter());
-    expect(close).toHaveBeenCalledOnce();
-    expect(rows.mock.calls.slice(2).map(([, cells]) => cells.map(cell => cell.value))).toEqual([['Avond', 25]]);
-});
-
 it.each([false, true])('verifies a single hidden selection after opening its details and syncing orders (swap: %s)', async (swap) => {
     const { manager, table, orders, order, grouping, selection, receiveOrders } = await useTicketTable(true, OrderStatus.Prepared);
     await orders.putAll([order(3, OrderStatus.Prepared)]);
@@ -1655,10 +1248,9 @@ it('omits canceled tickets from Excel without excluding them from the next statu
     await second.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
     await dialog.properties.localExporter(workbook.getFilter());
     expect(close).toHaveBeenCalledOnce();
-    expect(rows.mock.calls.slice(2).map(([, cells]) => cells[0].value)).toEqual(['ticket-2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(rows.mock.calls.slice(2).map(([, cells]) => cells[0].value)).toEqual(['ticket-1', 'ticket-2']);
     const next = (await selection.buildMenuSelection())!;
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(next.selection);
     expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([['2', '3']]);
@@ -1782,200 +1374,6 @@ it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }
     expect(visited + fetched + first.mock.calls.length).toBeLessThanOrEqual(20);
 });
 
-it.each(['mixed batch', 'mixed batch with newer scan', 'external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
-    const filteredLarge = mode === 'external 10,000 unscanned';
-    const { manager, table, grouping, selection, ticket, other, orders, order, request } = await useTicketTable(true, filteredLarge ? OrderStatus.Created : OrderStatus.Prepared);
-    const large = filteredLarge || mode === 'external 10,000';
-    if (large) {
-        table.maxLimit = 500;
-        const extra = Array.from({ length: 9_998 }, (_, i) => order(i + 3));
-        await orders.putAll(extra);
-        await new WebshopTicketsStore({ database: manager.database }).putAll(extra.map(item => TicketPrivate.create({
-            orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1,
-        })));
-    }
-    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
-    const retry = mode.includes('retry');
-    const visibleOnly = mode === 'external visible';
-    const separate = mode.includes(' then ');
-    const partial = mode.endsWith('filtered');
-    if (partial) {
-        await new WebshopTicketsStore({ database: manager.database }).putAll([TicketPrivate.create({
-            orderId: ticket.orderId, secret: 'unscanned', index: 2, total: 2,
-        })]);
-    }
-    if (separate) {
-        table.setFilter({ ticketScanStatus: { $in: ['none', 'all'] } });
-    }
-    if (retry || visibleOnly || filteredLarge) {
-        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
-    }
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await waitForRows(table, () => table.objects.map(item => item.id), filteredLarge ? [] : ['2']);
-    if (filteredLarge) {
-        await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(10_000);
-        await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-        await expect.poll(() => table.visibleCount).toBe(0);
-    } else {
-        await expect.poll(() => table.totalFilteredCount).toBe(large ? 10_000 : 2);
-    }
-    selection.isAllSelected.value = true;
-    const columns = mode === 'external columns';
-    const detail = mode.startsWith('external detail');
-    const before = mode === 'external detail before';
-    if (columns) {
-        const row = new VisibleRow<PrivateOrderWithTickets>();
-        row.currentIndex = 0;
-        row.value = table.objects[0];
-        selection.toggleRow(row, false);
-        table.setCollapsedFilter(null);
-        table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
-        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
-    }
-    const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
-    const present = vi.fn();
-    const context = { organization: Organization.create({}) } as SessionContext;
-    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
-    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
-    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
-    onTestFinished(() => {
-        rows.mockRestore();
-        close.mockRestore();
-    });
-    const selected = retry
-        ? selection.buildSelectionObject((await manager.getAllOrdersWithPatchedTickets()).filter(order => order.id === ticket.orderId), true)
-        : (await selection.buildMenuSelection())!.selection;
-    selected.isRowCollapsed = row => !columns && row.status === OrderStatus.Created;
-    const generation = table.groupCountGeneration;
-    if (detail) {
-        const [hidden] = await manager.getAllOrdersWithPatchedTickets();
-        selected.fetcher = {} as typeof selected.fetcher;
-        selected.filter = new LimitedFilteredRequest({ filter: { id: hidden.id }, limit: 2 });
-        selected.markedRows = new Map([[hidden.id, hidden]]);
-        selected.markedRowsAreSelected = true;
-        selected.explicitGroupSelection = false;
-    }
-    const scannedAt = new Date();
-    const owner = mode.includes('external') ? new WebshopManager(createScannerContext(manager.database.userId), manager.preview) : manager;
-    if (owner !== manager) {
-        vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
-        onTestFinished(() => owner.closeDatabase());
-    }
-    const patches = (visibleOnly || filteredLarge ? [other] : [ticket, other]).map(item => TicketPrivate.patch({
-        id: item.id, secret: item.secret, scannedAt, scannedBy: 'Scanner ' + item.orderId,
-    }));
-    if (before) {
-        await owner.tickets.putPatch(patches[0]);
-    } else if (mode.startsWith('mixed batch')) {
-        await manager.tickets.putPatches(patches);
-        if (mode === 'mixed batch with newer scan') {
-            await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Scanner 3' }));
-        }
-    }
-    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
-    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
-    const dialog: ComponentWithProperties = await root.properties.promise();
-    const workbook: SelectableWorkbook = dialog.properties.workbook;
-    workbook.disableAll();
-    const sheet = workbook.sheets.find(sheet => sheet.id === 'tickets')!;
-    for (const column of sheet.columns) {
-        column.enabled = filteredLarge
-            ? column.id === 'secret'
-            : column.id === 'scannedAt' || column.id === 'scannedBy';
-    }
-    if (mode === 'mixed batch with newer scan') {
-        const db = await manager.database.get();
-        await new WebshopTicketsStore({ database: manager.database }).confirmPartialBatch({ db, patches }, 0, new Set([ticket.id]));
-        const pending = await new WebshopTicketPatchesStore({ database: manager.database }).get(ticket.secret);
-        expect(pending?.scannedBy).toBe('Scanner 3');
-    } else if (mode === 'mixed batch') {
-        const missing = new SimpleErrors(new SimpleError({ code: 'ticket_not_found', field: ticket.id, message: 'Missing ticket' }));
-        request.mockRejectedValueOnce(missing);
-        vi.mocked(manager.tickets.trySavePatches).mockRestore();
-        await expect(manager.tickets.trySavePatches()).rejects.toBe(missing);
-    } else if (separate) {
-        const writers = mode === 'local then external' ? [manager, owner] : [owner, manager];
-        await writers[0].tickets.putPatch(patches[0]);
-        await writers[1].tickets.putPatch(patches[1]);
-    } else if (!before) {
-        await owner.tickets.putPatches(patches);
-    }
-    if (retry) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            await expect(dialog.properties.localExporter(workbook.getFilter())).rejects.toMatchObject({ code: 'ticket_selection_changed' });
-        }
-        expect(close).not.toHaveBeenCalled();
-        return;
-    }
-    if (large) {
-        expect(table.groupCountGeneration).toBe(generation);
-        const reads = [
-            vi.spyOn(IDBIndex.prototype, 'openCursor'), vi.spyOn(IDBIndex.prototype, 'getAll'),
-            vi.spyOn(IDBObjectStore.prototype, 'get'), vi.spyOn(IDBObjectStore.prototype, 'getAll'),
-            vi.spyOn(IDBObjectStore.prototype, 'openCursor'),
-        ];
-        onTestFinished(() => reads.forEach(read => read.mockRestore()));
-        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
-        onTestFinished(() => decode.mockRestore());
-        await dialog.properties.localExporter(workbook.getFilter());
-        if (filteredLarge) {
-            const secrets = rows.mock.calls.slice(2).map(([, values]) => values[0].value);
-            expect(secrets).toHaveLength(9_999);
-            expect(secrets).not.toContain(other.secret);
-            await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(9_999);
-            expect(decode.mock.calls.length).toBe(0);
-            const ticketReads = reads.flatMap(read => read.mock.contexts.map(context => (context as IDBIndex | IDBObjectStore).name))
-                .filter(name => name === 'orderId' || name === WebshopTicketsStore.storeName || name === WebshopTicketPatchesStore.storeName);
-            expect(ticketReads.length).toBeLessThanOrEqual(6);
-            return;
-        }
-        expect(rows.mock.calls).toHaveLength(10_002);
-        expect(rows.mock.calls.slice(2).filter(([, values]) => values[0].value).map(([, values]) => values[1].value).sort()).toEqual(['Scanner 1', 'Scanner 2']);
-        const stores = reads.flatMap(read => read.mock.contexts.map(context => (context as IDBIndex | IDBObjectStore).name));
-        expect(stores.length, stores.slice(0, 20).join(', ')).toBeLessThanOrEqual(10);
-        return;
-    }
-    await dialog.properties.localExporter(workbook.getFilter());
-    expect(close).toHaveBeenCalledOnce();
-    if (mode.startsWith('mixed batch')) {
-        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 2']]);
-        return;
-    }
-    if (columns || detail) {
-        expect.soft(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 1']]);
-        if (before) {
-            await builder.getTicketStatusActions()[0].handle(selected);
-            const stored = await manager.tickets.get(ticket.secret);
-            expect(stored?.scannedBy).toBe('Scanner 1');
-            expect(stored?.scannedAt).toEqual(scannedAt);
-        }
-        return;
-    }
-    if (partial) {
-        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 2']]);
-        await expect.poll(() => table.totalFilteredCount).toBe(1);
-        await waitForRows(table, () => table.objects.map(item => item.id), [other.orderId]);
-        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
-        return;
-    }
-    if (visibleOnly) {
-        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([['', '']]);
-        await expect.poll(() => table.totalFilteredCount).toBe(1);
-        await waitForRows(table, () => table.objects.map(item => item.id), []);
-        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
-        const menu = await selection.buildMenuSelection();
-        expect([...menu!.singleSelection!.markedRows.keys()]).toEqual([ticket.orderId]);
-        return;
-    }
-    expect(rows.mock.calls.slice(-2).map(([, values]) => values.map(cell => cell.value))).toEqual([
-        [scannedAt, 'Scanner 1'], [scannedAt, 'Scanner 2'],
-    ]);
-});
-
 it('refreshes an offline hidden menu after another tab removes its only match', async () => {
     const { manager, table, fetcher, selection, ticket, other, setTicketFilter, sync } = await useTicketTable();
     const scanned = other.clone();
@@ -2009,7 +1407,7 @@ it('refreshes an offline hidden menu after another tab removes its only match', 
     expect(reset).toHaveBeenCalledOnce();
 });
 
-it('refreshes a large export with the pending scans', async () => {
+it('reads the tickets of a large selection with the pending scans', async () => {
     const { manager, ticket, other, orders, order } = await useTicketOrders();
     await orders.putAll(Array.from({ length: 99 }, (_, i) => order(i + 3)));
     const selected = await manager.getAllOrdersWithPatchedTickets();
@@ -2022,7 +1420,7 @@ it('refreshes a large export with the pending scans', async () => {
     expect(selected.find(item => item.id === other.orderId)?.tickets[0].scannedAt).toBeNull();
 });
 
-it('refreshes a sparse selection of 101 orders without reading the whole ticket store', async () => {
+it('reads the tickets of 101 orders without reading the whole ticket store', async () => {
     const { manager, ticket, orders, order } = await useTicketOrders();
     const extra = Array.from({ length: 998 }, (_, i) => order(i + 3));
     await orders.putAll(extra);
@@ -2041,59 +1439,6 @@ it('refreshes a sparse selection of 101 orders without reading the whole ticket 
     await manager.tickets.refreshOrders(selected, await manager.database.get(), manager.syncSignal);
     expect(selected.find(item => item.id === ticket.orderId)?.tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
     expect(reads).not.toHaveBeenCalled();
-});
-
-it('reads local scans together when refreshing a grouped export', async () => {
-    const { manager, grouping, table, selection, ticket, other, orders, order } = await useTicketTable();
-    let checks = 0;
-    const extra = Array.from({ length: 28 }, (_, i) => order(i + 3));
-    await orders.putAll(extra);
-    const tickets = [ticket, other, ...extra.map(item => TicketPrivate.create({ orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1 }))];
-    await new WebshopTicketsStore({ database: manager.database }).putAll(tickets.slice(2));
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
-    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-    table.delayFetchUntil = null;
-    table.setVisible(0, 9);
-    await expect.poll(() => table.totalFilteredCount).toBe(tickets.length);
-    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-    selection.isAllSelected.value = true;
-    const builder = new OrderActionBuilder({
-        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
-    });
-    const read = vi.spyOn(manager.tickets, 'getForOrder');
-    const action = builder.getTicketStatusActions()[1];
-    if (!(action instanceof InMemoryTableAction)) {
-        throw new Error('Expected an in-memory ticket action');
-    }
-    const selected = (await selection.buildMenuSelection())!.selection;
-    const scannedAt = new Date();
-    const result = await action.getSelection(selected, {
-        onResultsReceived: async (page) => {
-            if (page[page.length - 1].id !== '30') {
-                return;
-            }
-            for (const item of tickets) {
-                await manager.tickets.putPatch(TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt }));
-            }
-            for (const order of page) {
-                const secret = order.tickets[0].secret;
-                Object.defineProperty(order.tickets[0], 'secret', {
-                    configurable: true,
-                    get() {
-                        checks++;
-                        return secret;
-                    },
-                });
-            }
-            read.mockClear();
-        },
-    });
-    expect(result.items.map(item => item.tickets[0].scannedAt)).toEqual(tickets.map(() => scannedAt));
-    expect(checks).toBeLessThanOrEqual(3 * tickets.length);
-    expect(read).toHaveBeenCalledTimes(tickets.length);
-    const transactions = new Set(read.mock.calls.map(([, , transaction]) => transaction));
-    expect(transactions.has(undefined)).toBe(false);
-    expect(transactions.size).toBe(1);
 });
 
 it('does not reopen the database for a group without a ticket filter after closing during a version read', async () => {
@@ -3524,7 +2869,7 @@ it('only mails the matching orders when clicking the button before the first tic
     const openMail = vi.spyOn(builder, 'openMail').mockResolvedValue();
     view.container.querySelector<HTMLButtonElement>('button.send')!.click();
     await expect.poll(() => openMail.mock.calls.length).toBe(1);
-    expect(JSON.stringify(openMail.mock.calls[0][0].filter.filter)).toContain(JSON.stringify({ id: { $in: ['1', '2'] } }));
+    expect(openMail.mock.calls[0][0].filter.filter).toEqual(table.filter);
     delayed.resume();
     await waitForRows(table, () => table.objects.length, 2);
 });

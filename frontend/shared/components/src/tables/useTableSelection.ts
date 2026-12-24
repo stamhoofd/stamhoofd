@@ -1,8 +1,9 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
-import { AsyncTableAction, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
+import { AsyncTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
 import { CountFilteredRequest, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -355,7 +356,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             }
 
-            const idFilter = getSelectionIdFilter(customMarkedRows.map(row => row.id), true);
+            const idFilter = getSelectionIdFilter(customMarkedRows);
             const filter = customMarkedRowsSelected
                 ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
                 : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);
@@ -856,4 +857,18 @@ export function useTableSelection<Value extends TableListable>(
         buildSelectionObject, buildMenuSelection, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
+}
+
+// The SQL filter compiler accepts at most 1,000 values per $in.
+function getSelectionIdFilter(rows: TableListable[]): StamhoofdFilter {
+    const ids = rows.map(row => row.id);
+    const limit = 1000;
+    if (ids.length <= limit) {
+        return { id: { $in: ids } };
+    }
+    const parts: StamhoofdFilter[] = [];
+    for (let start = 0; start < ids.length; start += limit) {
+        parts.push({ id: { $in: ids.slice(start, start + limit) } });
+    }
+    return { $or: parts };
 }

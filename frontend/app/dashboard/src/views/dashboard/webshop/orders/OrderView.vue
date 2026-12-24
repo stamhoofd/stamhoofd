@@ -370,8 +370,8 @@ const props = withDefaults(defineProps<{
     initialOrder: PrivateOrderWithTickets;
     webshopManager: WebshopManager;
     openTicketHandler: OpenTicketHandler;
-    getNext?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets | null) | null;
-    getPrevious?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets | null) | null;
+    getNext?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets) | null;
+    getPrevious?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets) | null;
 }>(), {
     getNext: null,
     getPrevious: null,

@@ -855,6 +855,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it.each(['before opening', 'while reading', 'after opening', 'reopen group'].flatMap(step => [false, true].map(exclude => ({ step, exclude }))))('only acts on the orders of the menu when ticket scans swap two collapsed orders ($step, exclude: $exclude)', async ({ step, exclude }) => {
+        const warnings = collectWarnings();
         const { manager, store, fetcher, order } = useGroupedSelection();
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
         onTestFinished(() => table.destroy());
@@ -916,6 +917,7 @@ describe('Local webshop order sorting', () => {
                 await change.handle(opened.singleSelection!);
                 await change.handle(opened.selection);
                 expect(changed()).toEqual([]);
+                expect(warnings).toHaveLength(2);
             }
             expect(reset).toHaveBeenCalled();
         }

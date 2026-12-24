@@ -1,7 +1,8 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, type CountFilteredRequest, createInMemoryFilterCompiler, isEqualFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import STNavigationBar from '@stamhoofd/ui/navigation/STNavigationBar.vue';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
@@ -99,6 +100,12 @@ async function mountList(loaded = 10000, mobile = false, options: { groupingSupp
     await afterScroll();
     return { list, viewport, items, collapsedKeys, onCollapse, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection, actions, unmount: () => result.unmount() };
 }
+
+// Without a listener a toast keeps retrying, also during the next tests.
+beforeEach(() => {
+    const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+    onTestFinished(() => show.mockRestore());
+});
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
     const { viewport, list, items, rows, setVisible, fetcher, find } = await mountList(20);

@@ -9,11 +9,9 @@ import { getOrdersSelectableXlsxTransformerSheets } from './getOrdersSelectableX
  * The available columns depend on the webshop configuration and on the exported orders
  * (e.g. answers for deleted products or records are still included).
  */
-export function getSelectableWorkbook(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization, options?: { includeTickets?: boolean }) {
-    // Keep the chosen columns available even when a scan removes their last matching order.
-    const sheets = getOrdersSelectableXlsxTransformerSheets(webshop, orders, organization, options);
-    const workbook = new SelectableWorkbook({
-        sheets: sheets.map((sheet) => {
+export function getSelectableWorkbook(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization, options?: { includeTickets?: boolean }): SelectableWorkbook {
+    return new SelectableWorkbook({
+        sheets: getOrdersSelectableXlsxTransformerSheets(webshop, orders, organization, options).map((sheet) => {
             return new SelectableSheet({
                 id: sheet.id,
                 name: sheet.name,
@@ -31,5 +29,4 @@ export function getSelectableWorkbook(webshop: Webshop, orders: PrivateOrderWith
             });
         }),
     });
-    return { workbook, sheets };
 }

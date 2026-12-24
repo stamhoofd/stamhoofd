@@ -1,26 +1,12 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { deepSet } from '@stamhoofd/common-encoding';
 
-import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 type ObjectWithId = { id: string };
-
-// The SQL filter compiler accepts at most 1,000 values per $in.
-export function getSelectionIdFilter(ids: string[], splitLargeSelections = false): StamhoofdFilter {
-    const limit = 1000;
-    if (!splitLargeSelections || ids.length <= limit) {
-        return { id: { $in: ids } };
-    }
-    const parts: StamhoofdFilter[] = [];
-    for (let start = 0; start < ids.length; start += limit) {
-        parts.push({ id: { $in: ids.slice(start, start + limit) } });
-    }
-    return { $or: parts };
-}
 
 export interface TableActionSelection<T extends ObjectWithId> {
     /**
@@ -52,18 +38,6 @@ export interface TableActionSelection<T extends ObjectWithId> {
      * When false: all rows are selected, except the marked rows
      */
     markedRowsAreSelected: boolean | null;
-}
-
-/** Whether these are the rows that were selected when the menu opened. Without a count, rows that are not loaded cannot be compared. */
-export function matchesShownSelection<T extends ObjectWithId>(selection: TableActionSelection<T>, ids: ReadonlySet<string>) {
-    const selected = selection.markedRowsAreSelected
-        ? { loadedIds: [...selection.markedRows.keys()], count: selection.markedRows.size }
-        : selection.shownInverseSelection;
-    return !selected || ((selected.count === null || ids.size === selected.count) && selected.loadedIds.every(id => ids.has(id)));
-}
-
-export function showSelectionChanged() {
-    new Toast($t('De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.'), 'warning yellow').setHide(10_000).show();
 }
 
 export abstract class TableAction<T extends { id: string }> {
@@ -344,13 +318,17 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     /** Whether the items are still exactly the rows that were selected when the menu opened. */
     private async isSelectionUnchanged(selection: TableActionSelection<T>, items: T[]) {
         const ids = new Set(items.map(item => item.id));
-        if (!matchesShownSelection(selection, ids)) {
+        const selected = selection.markedRowsAreSelected
+            ? { loadedIds: [...selection.markedRows.keys()], count: selection.markedRows.size }
+            : selection.shownInverseSelection;
+        // Rows on pages that were not loaded yet can only be compared by count.
+        if (selected && ((selected.count !== null && ids.size !== selected.count) || selected.loadedIds.some(id => !ids.has(id)))) {
             return false;
         }
         if (await selection.isPageCurrent?.()) {
             return true;
         }
-        if (selection.shownInverseSelection?.count === null) {
+        if (selected?.count === null) {
             // Without a count there is no way to see whether rows were added or removed on other pages.
             return false;
         }
@@ -366,12 +344,16 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         return true;
     }
 
+    private showSelectionChanged() {
+        new Toast($t('De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.'), 'warning yellow').setHide(10_000).show();
+    }
+
     async handle(data: TableActionSelection<T>) {
         if (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data)) {
             return;
         }
         if (this.needsSelection && data.stale) {
-            showSelectionChanged();
+            this.showSelectionChanged();
             return;
         }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);
@@ -403,7 +385,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 if (!isTableRefreshed) {
                     data.invalidateQuery?.(true);
                 }
-                showSelectionChanged();
+                this.showSelectionChanged();
                 return false;
             };
             // A grouped read already refreshes the table when selected rows disappear.

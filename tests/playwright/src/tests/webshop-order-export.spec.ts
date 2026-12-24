@@ -870,18 +870,16 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(page.getByTestId('offline-icon')).toBeHidden();
     });
 
-    async function prepareHiddenTicket(page: Page, filter: boolean) {
-        const organization = await createWebshopOrganization(filter ? 'OrderListChanged' : 'OrderListScan');
+    async function prepareHiddenTicket(page: Page) {
+        const organization = await createWebshopOrganization('OrderListChanged');
         organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
-        await enableExcelExportUi(organization);
+        await organization.save();
         const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
         const [visible, hidden] = await TestOrders.create(webshop, [
             { number: 1, firstName: 'Anne', lastName: 'Janssens', tickets: [{}] },
             { number: 2, firstName: 'Bob', lastName: 'Peeters', status: OrderStatus.Completed, tickets: [{}] },
         ]);
         const admin = await createAdmin(organization);
-        admin.firstName = 'Sam';
-        await admin.save();
         const second = await page.context().newPage();
         await loginAs({ page: second, user: admin });
         await openWebshopOrders(second, organization, webshop.meta.name);
@@ -894,9 +892,7 @@ test.describe('Webshop order list @table-list-view', () => {
         const list = page.getByTestId('table-list');
         const rows = list.getByTestId('table-row');
         await expect(rows).toHaveCount(2);
-        if (filter) {
-            await table.addChoiceFilter('Ticket scanstatus', ['Niet gescand']);
-        }
+        await table.addChoiceFilter('Ticket scanstatus', ['Niet gescand']);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
         await page.keyboard.press('Escape');
@@ -907,10 +903,8 @@ test.describe('Webshop order list @table-list-view', () => {
         await table.clickAction('Selecteer alles');
         const checkbox = rows.getByRole('checkbox');
         await expect(checkbox).toBeChecked();
-        if (filter) {
-            await checkbox.click();
-            await expect(checkbox).not.toBeChecked();
-        }
+        await checkbox.click();
+        await expect(checkbox).not.toBeChecked();
         async function scan() {
             await new TableHelper(second).clickActions(['Wijzig ticketstatus', 'Gescand']);
             await expect.poll(async () => (await Ticket.getByID(hidden.tickets[0].id))?.scannedAt ?? null, { timeout: 30_000 }).not.toBeNull();
@@ -919,29 +913,9 @@ test.describe('Webshop order list @table-list-view', () => {
         return { table, hidden, visible, scan, completed, checkbox };
     }
 
-    test('exports a hidden ticket after a scan in a second tab during column selection', async ({ page }) => {
-        test.slow();
-        const { table, hidden, visible, scan } = await prepareHiddenTicket(page, false);
-        await table.clickAction('Exporteer naar Excel');
-        const dialog = page.getByTestId('save-view');
-        await dialog.getByRole('tab', { name: 'Tickets' }).click();
-        await scan();
-        const download = page.waitForEvent('download');
-        await dialog.getByTestId('save-button').click();
-        const workbook = await readWorkbook(await download, test.info().outputPath('scanned-hidden-ticket.xlsx'));
-        const { data, headers } = getSheet(workbook, 'Tickets');
-        expect(data).toHaveLength(2);
-        const scanned = data.find(row => row.includes(hidden.tickets[0].secret))!;
-        const untouched = data.find(row => row.includes(visible.tickets[0].secret))!;
-        expect(getCell(headers, scanned, 'Gescand op')).toBeInstanceOf(Date);
-        expect(getCell(headers, scanned, 'Gescand door')).toBe('Sam');
-        expect(getCell(headers, untouched, 'Gescand op')).toBeFalsy();
-        expect(getCell(headers, untouched, 'Gescand door')).toBeFalsy();
-    });
-
     test('changes nothing when a scan in a second tab removes the hidden order of the open menu', async ({ page }) => {
         test.slow();
-        const { table, hidden, visible, scan, completed, checkbox } = await prepareHiddenTicket(page, true);
+        const { table, hidden, visible, scan, completed, checkbox } = await prepareHiddenTicket(page);
         await page.getByTestId('more-button').click();
         const item = (name: string) => page.getByTestId('context-menu-item').filter({ has: page.getByText(name, { exact: true }) });
         await expect(item('Wijzig status')).not.toHaveClass(/\bdisabled\b/);

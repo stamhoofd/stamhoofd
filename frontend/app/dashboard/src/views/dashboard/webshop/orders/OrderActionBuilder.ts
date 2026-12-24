@@ -1,6 +1,5 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { usePresent } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -11,153 +10,19 @@ import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts
 import { isMailchimpReady } from '@stamhoofd/components/mailchimp/useMailchimp.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
-import { AsyncTableAction, getSelectionIdFilter, InMemoryTableAction, matchesShownSelection, MenuTableAction, showSelectionChanged } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
-import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, mergeFilters, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
+import { Formatter } from '@stamhoofd/utility';
 import type { WebshopManager } from '../WebshopManager';
-import { filterNeedsTickets } from '../orderTicketFilters';
-import { compileOrderFilter, StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 import { useOrderPopupAccess } from './useOrderAccess';
-import { getOrderQueryFilter } from './useOrdersObjectFetcher';
-
-type RefreshTickets = () => Promise<PrivateOrderWithTickets[]>;
-// Keep each export dialog tied to its own selection, even when two exports overlap.
-const ticketRefreshers = new WeakMap<PrivateOrderWithTickets[], RefreshTickets>();
-
-function ticketSelectionChanged() {
-    return new SimpleError({
-        code: 'ticket_selection_changed',
-        message: 'Ticket selection changed during the action',
-        human: $t('De tickets zijn gewijzigd. Controleer je selectie en probeer opnieuw.'),
-    });
-}
-
-class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets> {
-    constructor(private readonly builder: OrderActionBuilder, settings: ConstructorParameters<typeof InMemoryTableAction<PrivateOrderWithTickets>>[0]) {
-        super(settings);
-    }
-
-    // Without explicit choices the export follows the filter, including orders that
-    // start matching while the user is choosing columns.
-    private async getFilteredExport(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
-        const { webshopManager } = this.builder;
-        const { orders, tickets, syncSignal } = webshopManager;
-        const readVersion = () => Promise.all([orders.getChangeToken(), tickets.getChangeToken(true)]);
-        let [orderToken, ticketToken] = await readVersion();
-        const current = selection.isPageCurrent && await selection.isPageCurrent();
-        // A page without a ticket filter only checks the order version. Its scans may be stale.
-        let items = current && filterNeedsTickets(selection.filter.filter) ? selection.cachedAllValues?.slice() : undefined;
-        let fetched = false;
-        const refresh = async (progress?: FetchAllOptions<PrivateOrderWithTickets>) => {
-            for (let attempt = 0; attempt <= 2; attempt++) {
-                syncSignal.throwIfAborted();
-                const [nextOrders, nextTickets] = await readVersion();
-                await webshopManager.assertCachedOrderAccess(syncSignal);
-                const changed = orderToken !== nextOrders || ticketToken !== nextTickets;
-                if (items && !changed) {
-                    return items;
-                }
-                if (attempt === 2) {
-                    break;
-                }
-                if (changed || (!fetched && !current)) {
-                    selection.invalidateQuery?.(true);
-                }
-                items = await this.fetchAll(new LimitedFilteredRequest({ ...selection.filter }), selection.fetcher, progress);
-                orderToken = nextOrders;
-                ticketToken = nextTickets;
-                fetched = true;
-            }
-            throw ticketSelectionChanged();
-        };
-        const initial = await refresh(options);
-        ticketRefreshers.set(initial, () => refresh());
-        return { items: initial, wereItemsFetched: fetched };
-    }
-
-    override async getSelection(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
-        const { webshopManager, organizationManager, platform } = this.builder;
-        if (!selection.explicitGroupSelection && !selection.fetcher.getBulkSort?.(selection.filter.sort)
-            && !manualFeatureFlag('table-list-view', organizationManager.$context, platform)) {
-            return super.getSelection(selection, options);
-        }
-
-        if (selection.markedRowsAreSelected === null && this.allowAutoSelectAll) {
-            return this.getFilteredExport(selection, options);
-        }
-
-        const filter = getOrderQueryFilter(selection.filter);
-        const needsTickets = filterNeedsTickets(filter);
-        const matches = filter ? compileOrderFilter(filter) : null;
-        // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
-        const { tickets, syncSignal } = webshopManager;
-        const db = await webshopManager.database.get();
-        let changedOrders = tickets.captureLocalVersion(db);
-        const readVersion = () => Promise.all([
-            tickets.getChangeToken(false),
-            webshopManager.orders.getChangeToken(),
-        ]);
-        let [version, orderVersion] = await readVersion();
-        const result = await super.getSelection(selection, options);
-        // A cached detail can predate both tokens, including the cart referenced by its tickets.
-        let cached = !result.wereItemsFetched;
-        // The live table array can outlast the dialog and retain every later scan through the refresher.
-        let orders = result.items === selection.cachedAllValues ? result.items.slice() : result.items;
-        const refresh: RefreshTickets = async () => {
-            // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
-            for (let attempt = 0; attempt <= 2; attempt++) {
-                syncSignal.throwIfAborted();
-                const [current, currentOrders] = await readVersion();
-                await webshopManager.assertCachedOrderAccess(syncSignal);
-                const orderChanged = currentOrders !== orderVersion;
-                const changed = cached || orderChanged || current !== version ? orders : changedOrders(orders);
-                if (!changed.length) {
-                    // The dialog can retry an export with the original selection.
-                    return matches ? orders.filter(matches) : orders;
-                }
-                if (attempt === 2) {
-                    break;
-                }
-                const next = tickets.captureLocalVersion(db);
-                if (orderChanged || (needsTickets && current !== version)) {
-                    selection.invalidateQuery?.(true);
-                }
-                if (orderChanged || cached) {
-                    // A replacement ticket can refer to a new cart item. Keep the original IDs and order.
-                    const refreshed: PrivateOrderWithTickets[] = [];
-                    await webshopManager.streamOrdersWithPatchedTickets({
-                        ids: orders.map(order => order.id),
-                        signal: syncSignal,
-                        withTickets: false,
-                        callback: order => refreshed.push(order),
-                    });
-                    if (refreshed.length !== orders.length || refreshed.some(order => order.status === OrderStatus.Deleted)) {
-                        throw ticketSelectionChanged();
-                    }
-                    await tickets.refreshOrders(refreshed, db, syncSignal);
-                    orders = refreshed;
-                } else {
-                    await tickets.refreshOrders(changed, db, syncSignal);
-                }
-                changedOrders = next;
-                cached = false;
-                version = current;
-                orderVersion = currentOrders;
-            }
-            throw ticketSelectionChanged();
-        };
-        result.items = await refresh();
-        ticketRefreshers.set(result.items, refresh);
-        return result;
-    }
-}
 
 export class OrderActionBuilder {
     webshopManager: WebshopManager;
@@ -216,7 +81,7 @@ export class OrderActionBuilder {
     }
 
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
-        return [true, false].map(scan => new TicketSelectionAction(this, {
+        return [true, false].map(scan => new InMemoryTableAction<PrivateOrderWithTickets>({
             name: scan ? $t('%V1') : $t('%1MZ'),
             requireUnchangedSelection: true,
             needsSelection: true,
@@ -335,10 +200,7 @@ export class OrderActionBuilder {
                 priority: 10,
                 groupIndex: 3,
                 handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                    const recipients = await this.getRecipients(selection);
-                    if (recipients) {
-                        await this.openMail(recipients);
-                    }
+                    await this.openMail(selection);
                 },
             }),
 
@@ -356,7 +218,7 @@ export class OrderActionBuilder {
                     })]
                 : []),
 
-            new TicketSelectionAction(this, {
+            new InMemoryTableAction({
                 name: $t('%V8'),
                 requireUnchangedSelection: true,
                 enabled: () => this.webshopManager.hasRead,
@@ -375,10 +237,7 @@ export class OrderActionBuilder {
                         priority: 7,
                         groupIndex: 3,
                         handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                            const recipients = await this.getRecipients(selection);
-                            if (recipients) {
-                                await this.syncWithMailchimp(recipients);
-                            }
+                            await this.syncWithMailchimp(selection);
                         },
                     })]
                 : []),
@@ -398,33 +257,6 @@ export class OrderActionBuilder {
                 },
             }),
         ];
-    }
-
-    private async getRecipients(selection: TableActionSelection<PrivateOrder>) {
-        const pin = selection.markedRowsAreSelected === false || filterNeedsTickets(selection.filter.filter);
-        if (selection.fetcher.preserveExplicitSelection !== 'local' || !pin) {
-            return selection;
-        }
-        // The server may have new orders or still be waiting for local scans.
-        const ids = new Set<string>();
-        const signal = this.webshopManager.syncSignal;
-        await selection.fetcher.fetchCount(selection.filter, {
-            signal, versionSignal: new AbortController().signal, uncollapsedQuery: selection.filter,
-            onMatch: id => ids.add(id),
-        });
-        signal.throwIfAborted();
-        // Without a count, rows could have been added since the menu opened.
-        const isComplete = selection.shownInverseSelection?.count !== null || await selection.isPageCurrent?.();
-        if (selection.markedRowsAreSelected !== null && (!isComplete || !matchesShownSelection(selection, ids))) {
-            showSelectionChanged();
-            selection.invalidateQuery?.(true);
-            return;
-        }
-        if (!ids.size) {
-            return;
-        }
-        const filter = mergeFilters([OrderRequiredFilterHelper.getDefault(this.webshopManager.preview.id), getSelectionIdFilter([...ids], true)]);
-        return { ...selection, filter: new LimitedFilteredRequest({ filter, limit: selection.filter.limit }) };
     }
 
     async syncWithMailchimp(selection: TableActionSelection<PrivateOrder>) {
@@ -528,13 +360,11 @@ export class OrderActionBuilder {
             return;
         }
 
-        const refresh = ticketRefreshers.get(orders);
-        let excludeCanceled = false;
         const hasCanceledOrders = !!orders.find(o => o.status === OrderStatus.Canceled);
         const hasNotCanceled = !!orders.find(o => o.status !== OrderStatus.Canceled);
         if (hasCanceledOrders && hasNotCanceled) {
             const confirmText = $t('%VD');
-            excludeCanceled = await CenteredMessage.confirm({
+            const excludeCanceled = await CenteredMessage.confirm({
                 title: $t('%VC'),
                 confirmText,
                 description: $t('%VE'),
@@ -542,29 +372,19 @@ export class OrderActionBuilder {
                 destructive: true,
                 availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
             });
-        }
-
-        // Refresh the complete selection even when the workbook omits canceled orders.
-        const workbookOrders = (selected: PrivateOrderWithTickets[]) => excludeCanceled
-            ? selected.filter(order => order.status !== OrderStatus.Canceled)
-            : selected;
-        const currentOrders = async () => {
-            const current = workbookOrders(refresh ? await refresh() : orders);
-            if (orders.length && !current.length) {
-                throw ticketSelectionChanged();
+            if (excludeCanceled) {
+                orders = orders.filter(o => o.status !== OrderStatus.Canceled);
             }
-            return current;
-        };
+        }
 
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
         await assertAccess();
 
-        const chooseColumns = manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform);
-        const { workbook, sheets } = getSelectableWorkbook(webshop, workbookOrders(orders), organization, { includeTickets: chooseColumns });
-        if (!chooseColumns) {
+        if (!manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform)) {
             // Export immediately with all columns and sheets, without the settings UI
             // (same behaviour as before the settings UI existed, so without the tickets sheet)
             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
+            const workbook = getSelectableWorkbook(webshop, orders, organization, { includeTickets: false });
 
             // Keep the file as it was before the categories existed: only the header row
             for (const sheet of workbook.sheets) {
@@ -572,7 +392,7 @@ export class OrderActionBuilder {
             }
 
             await assertAccess();
-            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbook.getFilter(), assertAccess });
+            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter(), assertAccess });
             return;
         }
 
@@ -580,12 +400,12 @@ export class OrderActionBuilder {
             components: [
                 new ComponentWithProperties(NavigationController, {
                     root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
-                        workbook,
+                        workbook: getSelectableWorkbook(webshop, orders, organization),
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
                             await assertAccess();
-                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbookFilter, assertAccess });
+                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter, assertAccess });
                         },
                     }),
                 }),
@@ -839,7 +659,7 @@ export class OrderActionBuilder {
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
                 ? $t('%VN', { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
-                : $t('%1Ng'),
+                : $t('{count} bestellingen verwijderen?', { count: Formatter.integer(orders.length) }),
             confirmText,
             description: $t('%1Fc'),
             destructive: true,

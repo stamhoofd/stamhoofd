@@ -69,7 +69,7 @@ function searchToFilter(search: string | null): StamhoofdFilter | null {
     return getOrderSearchFilter(search, parsePhoneNumber);
 }
 
-export function getOrderQueryFilter(data: CountFilteredRequest) {
+function getOrderQueryFilter(data: CountFilteredRequest) {
     return mergeFilters([data.filter, searchToFilter(data.search)]);
 }
 

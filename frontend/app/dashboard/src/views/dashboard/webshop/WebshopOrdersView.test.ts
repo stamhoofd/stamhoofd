@@ -450,10 +450,10 @@ test('does not navigate to the first row when opening an unloaded selection from
     await open.handle(singleSelection ?? selection);
     const detail = vi.mocked(AsyncComponent).mock.calls.at(-1)![1] as {
         initialOrder: PrivateOrder;
-        getNext: (order: PrivateOrder) => PrivateOrder | null;
-        getPrevious: (order: PrivateOrder) => PrivateOrder | null;
+        getNext: (order: PrivateOrder) => PrivateOrder | undefined;
+        getPrevious: (order: PrivateOrder) => PrivateOrder | undefined;
     };
     expect(detail.initialOrder.number).toBe(120);
-    expect(detail.getPrevious(detail.initialOrder)).toBeNull();
-    expect(detail.getNext(detail.initialOrder)).toBeNull();
+    expect(detail.getPrevious(detail.initialOrder)).toBeUndefined();
+    expect(detail.getNext(detail.initialOrder)).toBeUndefined();
 });
