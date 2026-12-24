@@ -72,6 +72,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STButtonBar.vue`                     | `.style-button-bar` on a `p`, `div` or `footer`: a row of `STButton`s; `align="right"` replaces `right-align`; `size="small"` in list rows   |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STTabBar.vue`                    | the `footer` of `TabBarController`: main navigation at the bottom; glass capsule on iOS, Material 3 navigation bar on Android                |
 | `layout/STCard.vue`                          | moved from `@stamhoofd/components`; `align="center"` replaces the `center` class; `size="small"` for a card in a list row                    |
 | `layout/STCardGroup.vue`                     | moved from `@stamhoofd/components`                                                                                                           |
 | `layout/STGrid.vue`, `layout/STGridItem.vue` | moved from `@stamhoofd/components`                                                                                                           |

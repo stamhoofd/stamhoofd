@@ -25,17 +25,7 @@
             <FramedComponent v-if="root" :key="root.key" :root="root" />
         </div>
 
-        <footer v-if="showBottomBar" :class="{hidden: shouldHideBottomBar}">
-            <button v-for="(item, index) in tabs" :key="index" class="button item" :class="{ selected: item.isSelected(selectedItem) }" type="button" data-testid="tab-button" :data-tab-id="item.isGroup ? 'more' : ('id' in item ? item.id : 'more')" @click="(event) => selectTab(event, item)">
-                <div class="button text small column" :class="{ selected: item.isSelected(selectedItem) }">
-                    <span :class="'icon '+item.icon" />
-                    <span>
-                        {{ item.name }}
-                    </span>
-                    <span v-if="unref(item.badge)" class="bubble">{{ unref(item.badge) }}</span>
-                </div>
-            </button>
-        </footer>
+        <STTabBar v-if="showBottomBar" :items="bottomBarItems" :selected="selectedBottomBarItem" :hidden="shouldHideBottomBar" @select="selectBottomBarItem" />
     </div>
 </template>
 
@@ -70,6 +60,8 @@ import { Formatter } from '@stamhoofd/utility';
 import type { ComponentPublicInstance, Ref } from 'vue';
 import { computed, getCurrentInstance, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, toRaw, unref } from 'vue';
 
+import type { STTabBarItem } from '@stamhoofd/ui/navigation/STTabBar.vue';
+import STTabBar from '@stamhoofd/ui/navigation/STTabBar.vue';
 import InheritComponent from './InheritComponent.vue';
 import { TabBarItem, TabBarItemGroup } from './TabBarItem';
 
@@ -347,6 +339,25 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
     });
 };
 
+const bottomBarItems = computed<STTabBarItem[]>(() => tabs.value.map(tab => ({
+    id: 'id' in tab ? tab.id : 'more',
+    label: tab.name,
+    icon: tab.icon,
+    badge: unref(tab.badge) || undefined,
+})));
+
+const selectedBottomBarItem = computed(() => {
+    const tab = tabs.value.find(tab => tab.isSelected(selectedItem.value));
+    return tab && 'id' in tab ? tab.id : null;
+});
+
+async function selectBottomBarItem(id: string, event: MouseEvent) {
+    const tab = tabs.value.find(tab => 'id' in tab && tab.id === id);
+    if (tab) {
+        await selectTab(event, tab);
+    }
+}
+
 const selectTabById = async (id: string) => {
     const item = flatTabs.value.find(tab => tab.id === id);
     if (item) {
@@ -432,6 +443,12 @@ defineExpose({
 
 .tab-bar-controller {
     --tab-bar-header-height: 80px;
+    --tab-bar-footer-height: 80px;
+
+    // The navigation bar of Material 3 is lower, and keeps at least 8px below its labels
+    body.web-android &, body.native-android & {
+        --tab-bar-footer-height: calc(64px + max(0px, 8px - var(--st-safe-area-bottom, 0px)));
+    }
     height: calc(var(--vh, 1vh) * 100);
     max-height: 100vh;
     max-height: 100dvh;
@@ -499,7 +516,8 @@ defineExpose({
         }
 
         &.showBottomBar {
-            --st-safe-area-bottom: calc(var(--saved-st-safe-area-bottom) + var(--tab-bar-header-height)); // Handled by footer
+            // The room that STTabBar takes
+            --st-safe-area-bottom: calc(var(--saved-st-safe-area-bottom) + var(--tab-bar-footer-height));
 
             &.shouldHideBottomBar {
                 --st-safe-area-bottom: var(--saved-st-safe-area-bottom);
@@ -511,44 +529,6 @@ defineExpose({
         // No scrolling here allowed. Child components should manage this
         overflow: hidden;
         overflow: clip; // More modern + disables scrolling
-    }
-
-    > footer {
-        height: var(--tab-bar-header-height);
-        //border-top: $border-width-thin solid $color-border;
-        background: $color-background;
-        background: color-mix(in srgb, $color-background 70%, transparent);
-        padding-bottom: var(--st-safe-area-bottom, 0px);
-        user-select: none;
-
-        backdrop-filter: blur(10px);
-
-        transition: transform 0.2s, opacity 0.2s;
-
-        body.web-android &, body.native-android & {
-            background: $color-background-shade;
-            backdrop-filter: none;
-            border-top: 0;
-        }
-
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 1000;
-
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-
-        > button {
-            min-width: 0;
-            overflow: hidden;
-        }
-
-        &.hidden {
-            opacity: 0;
-            transform: translateY(100%);
-        }
     }
 }
 
