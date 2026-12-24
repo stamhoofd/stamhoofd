@@ -178,11 +178,7 @@
                         <STList>
                             <STListItem v-if="!event.group && !event.webshopId && canWriteEvent" :selectable="true" class="left-center" @click="createGroup">
                                 <template #left>
-                                    <IconContainer icon="group" class="success">
-                                        <template #aside>
-                                            <span class="icon success stroke small" />
-                                        </template>
-                                    </IconContainer>
+                                    <STThumbnail size="large" icon="group" variant="success" badge="success" badge-variant="success" badge-size="medium" badge-outlined />
                                 </template>
                                 <h2 class="style-title-list">
                                     {{ $t('%1Aj') }}
@@ -197,11 +193,7 @@
 
                             <STListItem v-if="!event.group && !event.webshopId && canWriteEvent" :selectable="true" class="left-center" @click="linkWebshop">
                                 <template #left>
-                                    <IconContainer icon="basket" class="success">
-                                        <template #aside>
-                                            <span class="icon success stroke small" />
-                                        </template>
-                                    </IconContainer>
+                                    <STThumbnail size="large" icon="basket" variant="success" badge="success" badge-variant="success" badge-size="medium" badge-outlined />
                                 </template>
                                 <h2 class="style-title-list">
                                     {{ $t('%1Ak') }}
@@ -216,11 +208,7 @@
 
                             <STListItem v-if="event.group && auth.canRegisterMembersInGroup(event.group, groupOrganization)" :selectable="true" class="left-center" @click="addMembers">
                                 <template #left>
-                                    <IconContainer icon="group">
-                                        <template #aside>
-                                            <span class="icon add small stroke" />
-                                        </template>
-                                    </IconContainer>
+                                    <STThumbnail size="large" icon="group" badge="add" badge-size="medium" badge-outlined />
                                 </template>
                                 <h2 class="style-title-list">
                                     {{ $t('%b0') }}
@@ -241,7 +229,7 @@
 
                             <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent().catch(reportCaughtException('browser.events.duplicate'))">
                                 <template #left>
-                                    <IconContainer icon="copy" />
+                                    <STThumbnail size="large" icon="copy" />
                                 </template>
                                 <h2 class="style-title-list">
                                     {{ $t('%1Ka') }}
@@ -256,7 +244,7 @@
 
                             <STListItem v-if="event.meta.visible" v-copyable="link" :selectable="true" class="left-center">
                                 <template #left>
-                                    <IconContainer icon="link" />
+                                    <STThumbnail size="large" icon="link" />
                                 </template>
                                 <h2 class="style-title-list">
                                     {{ $t('%az') }}
@@ -313,7 +301,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseOrganizationMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
 import RegistrationCountSpan from '#members/components/RegistrationCountSpan.vue';
-import IconContainer from '../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequiredRegistrationsFilter.ts';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
