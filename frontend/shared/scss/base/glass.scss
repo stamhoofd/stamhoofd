@@ -23,7 +23,8 @@ $ios-glass-pressed: color-mix(
         0 3px 10px 0 rgba(0, 0, 0, 0.05);
 }
 
-@mixin ios-glass {
+// $opacity: how much of the content below is hidden. Bars at the bottom lie over text, so they pass more than a button.
+@mixin ios-glass($opacity: 78%) {
     // A little darker than the page in light mode, so the white rim shows, and a little lighter in dark mode
     background: color-mix(
         in srgb,
@@ -33,7 +34,7 @@ $ios-glass-pressed: color-mix(
                     calc(1.5% + var(--is-dark-mode, 0) * 9%),
                 #{$color-background}
             )
-            78%,
+            #{$opacity},
         transparent
     );
     -webkit-backdrop-filter: blur(12px) saturate(180%);

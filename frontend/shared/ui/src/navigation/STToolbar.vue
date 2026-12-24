@@ -416,7 +416,7 @@ function updateSize() {
             height: 48px;
             border-radius: 24px;
             color: $ios-glass-label;
-            @include ios-glass;
+            @include ios-glass(92%);
         }
 
         .st-toolbar-secondary {
@@ -431,7 +431,7 @@ function updateSize() {
             color: $ios-glass-label;
             font-size: 17px;
             font-weight: $font-weight-medium;
-            @include ios-glass;
+            @include ios-glass(92%);
             transition:
                 background-color 0.2s,
                 color 0.2s,
