@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
+    <SaveView :title="title" :loading="isSubmitting" :disabled="!hasSomeChanges" @save="save">
         <template #buttons>
             <button v-tooltip="$t('%A1')" class="button icon add" type="button" @click="addResponsibility" />
         </template>
@@ -7,11 +7,21 @@
         <h1 class="larger">
             {{ title }}
         </h1>
-        <p>{{ $t('%1dj') }}</p>
+        <p v-if="isReview">
+            {{ $t('Overloop alle functies hieronder en kijk na waartoe ze toegang geven. Klik op een functie om de toegangsrechten te bekijken of aan te passen.') }}
+        </p>
+        <p v-else>
+            {{ $t('%1dj') }}
+        </p>
 
         <p class="info-box icon trial">
             {{ $t('%Zml') }}
         </p>
+
+        <div v-if="review" class="container">
+            <ReviewCheckbox :data="review.reviewCheckboxData.value" />
+            <hr v-if="!inheritedResponsibilitiesWithGroup.length">
+        </div>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -21,7 +31,7 @@
             <p>{{ $t('%A2') }}</p>
 
             <STList>
-                <InheritedResponsibilityRow v-for="{group, responsibility, role} of inheritedResponsibilitiesWithGroup" :key="responsibility.id" :responsibility="responsibility" :group="group" :role="role" @click="editInheritedResponsibility(responsibility, group, role)" />
+                <InheritedResponsibilityRow v-for="{group, responsibility, role} of inheritedResponsibilitiesWithGroup" :key="responsibility.id + (group?.id ?? '')" :responsibility="responsibility" :group="group" :role="role" @click="editInheritedResponsibility(responsibility, group, role)" />
             </STList>
         </template>
 
@@ -76,8 +86,11 @@
 import { useAuth } from '#hooks/useAuth.ts';
 import { useDraggableArray } from '#hooks/useDraggableArray.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import { useSetupStepTranslations } from '#hooks/useSetupStepTranslations.ts';
 import ArrayInput from '#inputs/ArrayInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
+import ReviewCheckbox from '#ReviewCheckbox.vue';
+import { useReview } from '#useReview.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
@@ -85,13 +98,20 @@ import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { Group } from '@stamhoofd/structures/Group.js';
 import type { PermissionRoleForResponsibility } from '@stamhoofd/structures';
-import { MemberResponsibility, Platform, PlatformConfig } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { MemberResponsibility, Organization, Platform, PlatformConfig, SetupStepType } from '@stamhoofd/structures';
+import { computed, ref } from 'vue';
 
 import { useLoadAdmins } from '../admins/hooks/useLoadAdmins';
 import { usePatchRoles } from '../admins/hooks/useRoles';
 import InheritedResponsibilityRow from './components/InheritedResponsibilityRow.vue';
 import ResponsibilityRow from './components/ResponsibilityRow.vue';
+
+const props = withDefaults(defineProps<{
+    /** Shows the checkbox to confirm the setup step. Needs an organization. */
+    isReview?: boolean;
+}>(), {
+    isReview: false,
+});
 
 const pop = usePop();
 const present = usePresent();
@@ -101,7 +121,11 @@ const { load } = useLoadAdmins();
 
 const auth = useAuth();
 
-const { saving, errors, save: rawSave, hasChanges, createInheritedResponsibilityRolePatchArray, responsibilities, inheritedResponsibilitiesWithGroup, patchResponsibilities, patchInheritedResponsibilityRoles, platformPatch, patchedPlatform } = usePatchRoles();
+const { errors, save: rawSave, hasChanges, createInheritedResponsibilityRolePatchArray, responsibilities, inheritedResponsibilitiesWithGroup, patchResponsibilities, patchInheritedResponsibilityRoles, organizationPatch, platformPatch, patchedPlatform } = usePatchRoles();
+
+const review = props.isReview ? useReview(SetupStepType.ResponsibilityPermissions) : null;
+const isSubmitting = ref(false);
+const hasSomeChanges = computed(() => hasChanges.value || (review?.hasChanges.value ?? false));
 
 const responsibilityEmailDomains = computed({
     get: () => patchedPlatform.value.config.responsibilityEmailDomains,
@@ -155,7 +179,7 @@ const groupedDraggableResponsibilites = computed(() => {
     });
 });
 
-const title = $t('%3p');
+const title = props.isReview ? useSetupStepTranslations().getReviewTitle(SetupStepType.ResponsibilityPermissions) : $t('%3p');
 
 async function addResponsibility() {
     const arr: PatchableArrayAutoEncoder<MemberResponsibility> = new PatchableArray();
@@ -238,15 +262,49 @@ async function editInheritedResponsibility(responsibility: MemberResponsibility,
 }
 
 async function save() {
-    await rawSave(async () => {
-        await load();
-        new Toast($t('%HA'), 'success green').show();
-        await pop({ force: true });
-    });
+    if (isSubmitting.value) {
+        return;
+    }
+    isSubmitting.value = true;
+
+    try {
+        if (review && !await review.confirm()) {
+            return;
+        }
+
+        if (!hasChanges.value) {
+            if (await saveReview()) {
+                await close();
+            }
+            return;
+        }
+
+        await rawSave(async () => {
+            // The view stays open when saving the review fails: don't send these changes again on retry
+            organizationPatch.value = Organization.patch({});
+            if (!await saveReview()) {
+                return;
+            }
+            // Closes the view itself when it fails, so it has to come after saving the review
+            await load();
+            await close();
+        });
+    } finally {
+        isSubmitting.value = false;
+    }
+}
+
+async function saveReview() {
+    return !review || await review.saveConfirmed();
+}
+
+async function close() {
+    new Toast($t('%HA'), 'success green').show();
+    await pop({ force: true });
 }
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasSomeChanges.value) {
         return true;
     }
     return await CenteredMessage.confirm({

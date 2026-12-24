@@ -17,7 +17,13 @@ import type {
     Platform as PlatformStruct,
     SetupSteps,
 } from '@stamhoofd/structures';
-import { AuditLogSource, GroupType, RecordCategory, SetupStepType } from '@stamhoofd/structures';
+import {
+    AuditLogSource,
+    GroupType,
+    RecordCategory,
+    responsibilityPermissionsStepFeatureFlag,
+    SetupStepType,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { AuditLogService } from '../services/AuditLogService.js';
 import { GroupedThrottledQueue } from './GroupedThrottledQueue.js';
@@ -158,6 +164,7 @@ export class SetupStepUpdater {
 
     private static readonly STEP_TYPE_OPERATIONS: Record<SetupStepType, SetupStepOperation> = {
         [SetupStepType.Responsibilities]: this.updateStepResponsibilities,
+        [SetupStepType.ResponsibilityPermissions]: this.updateStepResponsibilityPermissions,
         [SetupStepType.Companies]: this.updateStepCompanies,
         [SetupStepType.Groups]: this.updateStepGroups,
         [SetupStepType.Premises]: this.updateStepPremises,
@@ -580,6 +587,22 @@ export class SetupStepUpdater {
         setupSteps.update(SetupStepType.Responsibilities, {
             totalSteps,
             finishedSteps,
+        });
+    }
+
+    private static updateStepResponsibilityPermissions(
+        setupSteps: SetupSteps,
+        _organization: Organization,
+        platform: PlatformStruct,
+    ) {
+        if (!platform.config.featureFlags.includes(responsibilityPermissionsStepFeatureFlag)) {
+            setupSteps.remove(SetupStepType.ResponsibilityPermissions);
+            return;
+        }
+
+        setupSteps.update(SetupStepType.ResponsibilityPermissions, {
+            totalSteps: 0,
+            finishedSteps: 0,
         });
     }
 

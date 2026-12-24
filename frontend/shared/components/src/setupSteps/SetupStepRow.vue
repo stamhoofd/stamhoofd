@@ -82,6 +82,7 @@ const icons: Record<SetupStepType, string> = {
     [SetupStepType.Premises]: 'home',
     [SetupStepType.Groups]: 'group',
     [SetupStepType.Responsibilities]: 'star',
+    [SetupStepType.ResponsibilityPermissions]: 'key',
     [SetupStepType.Companies]: 'flag',
     [SetupStepType.Emails]: 'email',
     [SetupStepType.Payment]: 'bank',

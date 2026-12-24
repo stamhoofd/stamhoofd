@@ -19,6 +19,7 @@ import {
     PlatformConfig,
     PlatformPrivateConfig,
     Platform as PlatformStruct,
+    responsibilityPermissionsStepFeatureFlag,
     Version,
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -29,6 +30,7 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { PatchPlatformEndpoint } from './PatchPlatformEnpoint.js';
 
 describe('Endpoint.PatchPlatform', () => {
@@ -123,6 +125,44 @@ describe('Endpoint.PatchPlatform', () => {
         } finally {
             // The platform row is shared by every test file
             await setPlatformRequiresTwoFactor(false);
+        }
+    });
+
+    test('Recalculates the setup steps when the responsibility permissions step is turned on or off', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+        const updateSteps = vi
+            .spyOn(SetupStepUpdater, 'updateSetupStepsForAllOrganizationsInCurrentPeriod')
+            .mockResolvedValue();
+
+        const setFeatureFlags = async (featureFlags: string[]) => {
+            await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({ featureFlags: featureFlags as any }),
+                }),
+                organization,
+                token,
+            });
+        };
+
+        try {
+            await setFeatureFlags([responsibilityPermissionsStepFeatureFlag]);
+            expect(updateSteps).toHaveBeenCalledTimes(1);
+
+            await setFeatureFlags([responsibilityPermissionsStepFeatureFlag, 'other']);
+            expect(updateSteps).toHaveBeenCalledTimes(1);
+
+            await setFeatureFlags([]);
+            expect(updateSteps).toHaveBeenCalledTimes(2);
+        } finally {
+            updateSteps.mockRestore();
+            // The platform row is shared by every test file
+            const platform = await Platform.getForEditing();
+            platform.config.featureFlags = [];
+            await platform.save();
         }
     });
 

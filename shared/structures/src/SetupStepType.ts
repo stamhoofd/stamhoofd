@@ -1,5 +1,6 @@
 export enum SetupStepType {
     Responsibilities = 'Functions',
+    ResponsibilityPermissions = 'ResponsibilityPermissions',
     Companies = 'Companies',
     Groups = 'Groups',
     Premises = 'Premises',
@@ -8,10 +9,17 @@ export enum SetupStepType {
     Registrations = 'Registrations',
 }
 
+/**
+ * The platform decides when its organizations get the step to review the permissions of their responsibilities.
+ */
+export const responsibilityPermissionsStepFeatureFlag = 'responsibility-permissions-setup-step';
+
 export function getSetupStepName(step: SetupStepType) {
     switch (step) {
         case SetupStepType.Responsibilities:
             return $t('%14U');
+        case SetupStepType.ResponsibilityPermissions:
+            return $t('toegangsrechten van functies');
         case SetupStepType.Companies:
             return $t('%14V');
         case SetupStepType.Groups:
