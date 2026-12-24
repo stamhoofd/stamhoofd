@@ -492,6 +492,7 @@ import PaymentAccountWarningBox from '@stamhoofd/components/payments/PaymentAcco
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
+import { createWebshopDuplicate } from './createWebshopDuplicate';
 import { WebshopManager } from './WebshopManager';
 import { isSyncCancelled } from './repositories/syncProgress';
 
@@ -682,18 +683,7 @@ defineRoute({
     defaultProperties: async () => {
         // Make sure we have an up to date webshop
         const webshop = await webshopManager.value.loadWebshopIfNeeded(false);
-        const duplicate = PrivateWebshop.create({
-            ...webshop.clone(),
-            id: undefined,
-        }).patch({
-            meta: WebshopMetaData.patch({
-                status: WebshopStatus.Open,
-                noServiceFees: false,
-            }),
-        });
-
-        // Set usedStock to 0
-        duplicate.clearStock();
+        const duplicate = createWebshopDuplicate(webshop);
 
         const response = await context.value.authenticatedServer.request({
             method: 'GET',
