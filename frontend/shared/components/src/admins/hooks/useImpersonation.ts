@@ -3,7 +3,6 @@ import type { User } from '@stamhoofd/structures';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAuth } from '#hooks/useAuth.ts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useUser } from '#hooks/useUser.ts';
 
 /**
@@ -18,13 +17,8 @@ export function useImpersonation() {
     const present = usePresent();
     const auth = useAuth();
     const me = useUser();
-    const hasFeatureFlag = useFeatureFlag();
 
     function canImpersonate(user: User): boolean {
-        if (!hasFeatureFlag('impersonation')) {
-            return false;
-        }
-
         if (user.id === me.value?.id) {
             return false;
         }
