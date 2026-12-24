@@ -47,8 +47,13 @@ export class MemberFinancialSupportStep implements EditMemberStep {
             return true;
         }
 
+        if (details.requiresFinancialSupport.value && getFinancialSupportSettingsOrDefault(member.platform, member.organizations[0]).preventSelfAssignment) {
+            // Assigned by an administrator: members are not allowed to confirm it themselves
+            return false;
+        }
+
         if (this.options.outdatedTime) {
-            if (details.requiresFinancialSupport.value === false && details.requiresFinancialSupport.isOutdated(Math.max(this.options.outdatedTime, minOutdatedTime))) {
+            if (details.requiresFinancialSupport.isOutdated(Math.max(this.options.outdatedTime, minOutdatedTime))) {
                 return true;
             }
         }

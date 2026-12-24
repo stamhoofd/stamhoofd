@@ -1,4 +1,5 @@
 import type { AppType } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import Checkbox from '#inputs/Checkbox.vue';
@@ -12,8 +13,8 @@ const NOW = new Date('2026-06-15T12:00:00.000Z');
 const TWO_YEARS_AGO = new Date('2024-06-15T12:00:00.000Z');
 
 /** Renders the box for the first member of a family, and saves it without changing the answer */
-async function save(answers: FinancialSupportAnswer[], options: { app?: AppType; willMarkReviewed?: boolean } = {}) {
-    const { platform, members } = createFinancialSupportFamily(answers);
+async function save(answers: FinancialSupportAnswer[], options: { app?: AppType; willMarkReviewed?: boolean; preventSelfAssignment?: boolean } = {}) {
+    const { platform, members } = createFinancialSupportFamily(answers, { preventSelfAssignment: options.preventSelfAssignment });
     const validator = new Validator();
 
     render(EditMemberFinancialSupportBox, {
@@ -56,6 +57,7 @@ describe('EditMemberFinancialSupportBox', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
+        TestUtils.setEnvironment('userMode', 'platform');
     });
 
     afterEach(() => {
@@ -71,23 +73,31 @@ describe('EditMemberFinancialSupportBox', () => {
         });
 
         // Otherwise an outdated answer stays outdated, and the question is repeated at every registration
-        test('increases the date of an unchanged answer without financial support', async () => {
-            const [answer] = await save([{ value: false, date: TWO_YEARS_AGO }]);
+        test.each([false, true])('increases the date of the unchanged answer %s', async (value) => {
+            const [answer] = await save([{ value, date: TWO_YEARS_AGO }]);
 
-            expect(answer?.value).toBe(false);
+            expect(answer?.value).toBe(value);
             expect(answer?.date).toEqual(NOW);
         });
 
-        test('also increases the date of family members with the same answer', async () => {
-            const [, sibling] = await save([{ value: false, date: TWO_YEARS_AGO }, { value: false, date: TWO_YEARS_AGO }]);
+        test.each([false, true])('also increases the date of family members with the same answer %s', async (value) => {
+            const [, sibling] = await save([{ value, date: TWO_YEARS_AGO }, { value, date: TWO_YEARS_AGO }]);
 
-            expect(sibling?.value).toBe(false);
+            expect(sibling?.value).toBe(value);
             expect(sibling?.date).toEqual(NOW);
         });
 
-        // Members might not be allowed to assign financial support themselves, so it is not saved again
-        test('keeps an answer with financial support untouched', async () => {
-            const [answer, sibling] = await save([{ value: true, date: TWO_YEARS_AGO }, { value: true, date: TWO_YEARS_AGO }]);
+        test('uses a confirmed answer with financial support for the whole family', async () => {
+            const [answer, sibling] = await save([{ value: true, date: TWO_YEARS_AGO }, { value: false, date: TWO_YEARS_AGO }]);
+
+            expect(answer?.date).toEqual(NOW);
+            expect(sibling?.value).toBe(true);
+            expect(sibling?.date).toEqual(NOW);
+        });
+
+        // The backend rejects saving it
+        test('keeps an answer with financial support untouched when self assignment is prevented', async () => {
+            const [answer, sibling] = await save([{ value: true, date: TWO_YEARS_AGO }, { value: true, date: TWO_YEARS_AGO }], { preventSelfAssignment: true });
 
             expect(answer?.value).toBe(true);
             expect(answer?.date).toEqual(TWO_YEARS_AGO);
