@@ -519,7 +519,9 @@ test.describe('Payment accounts', () => {
                 await goNext(page, 'Wie is de vertegenwoordiger?');
                 await page.getByTestId('stripe-representative').filter({ hasText: 'Sam Demo' }).getByRole('radio').click();
                 await alex.getByRole('radio').click();
-                await expect(page.getByTestId('phone-input')).toHaveValue(/470/);
+                // Everything that was filled in is kept, also the phone number
+                await expect(page.getByTestId('phone-input')).toHaveCount(0);
+                await expect(page.getByTestId('complete-person')).toHaveCount(0);
                 await goNext(page, 'Waar wil je het geld ontvangen?');
             });
             await fillBankAccount(page);
