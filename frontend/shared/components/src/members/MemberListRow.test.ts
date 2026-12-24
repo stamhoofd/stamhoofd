@@ -22,7 +22,11 @@ import { getRegistrationColumns } from './helpers/getRegistrationColumns';
 import MemberListRow from './MemberListRow.vue';
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    // Some tests make the page narrower
+    document.body.style.width = '';
+});
 
 function createRows() {
     const platform = Platform.create({});

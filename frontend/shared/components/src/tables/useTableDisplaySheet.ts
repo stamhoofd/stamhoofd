@@ -6,7 +6,7 @@ import type { Column } from '#tables/classes/Column.ts';
 import type { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { SortItemDirection } from '@stamhoofd/structures';
-import { usePositionableSheet } from './usePositionableSheet.ts';
+import { returnFocusOnClose, usePositionableSheet } from './usePositionableSheet.ts';
 
 /** What the display settings of a table show and change. */
 export interface TableDisplay<T> {
@@ -37,8 +37,10 @@ export function useTableDisplaySheet() {
             root: AsyncComponent(() => import('./TableDisplaySheetView.vue'), { display, sortHandler, title }),
         });
         if (deviceWidth.value < filterBottomSheetWidth) {
+            const sheet = createSheet($t('%1Zb'));
+            returnFocusOnClose(sheet, event.currentTarget as HTMLElement);
             // The bottom sheet slides up at the height of its first view, so load that view first
-            await presentLoaded({ components: [createSheet($t('%1Zb'))], modalDisplayStyle: 'bottom-sheet' });
+            await presentLoaded({ components: [sheet], modalDisplayStyle: 'bottom-sheet' });
             return;
         }
         await presentPositionableSheet(event, { components: [createSheet()] }, { width: displaySheetWidth });

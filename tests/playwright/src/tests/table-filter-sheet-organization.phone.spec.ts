@@ -92,7 +92,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
 
-    test('drags the display menu by touch without moving it when scrolling the fields @extra-webkit', async ({ page, browserName }) => {
+    test('scrolls the fields of the display menu and closes it by dragging @extra-webkit', async ({ page, browserName }) => {
         test.setTimeout(90_000);
         const platform = await Platform.getForEditing();
         const flags = platform.config.featureFlags;

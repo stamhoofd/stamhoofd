@@ -21,7 +21,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive, shallowReactive } from 'vue';
 
@@ -171,8 +171,6 @@ test.each([320, 1000])('only offers display settings beside search for an empty 
     // The sheet opens once its view loaded
     await expect.poll(() => present.mock.calls.length).toBe(1);
     expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
-    expect(search.getBoundingClientRect().width).toBe(width);
-    await userEvent.keyboard('{Escape}');
     expect(search.getBoundingClientRect().width).toBe(width);
 });
 

@@ -38,8 +38,7 @@ test('returns focus after opening without focusing the display button', async ()
     const button = trigger.element() as HTMLButtonElement;
     button.blur();
     button.click();
-    await expect.element(menu).toBeVisible();
-    await expect.element(page.getByRole('radio', { name: 'Lijst' })).toHaveFocus();
+    await expect.element(menu).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
@@ -49,10 +48,11 @@ test('opens above the mobile list without focusing a field and restores focus on
     const { trigger, menu } = await showMenu(true);
     await expect.element(page.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
     expect(page.getByRole('radiogroup').query()).toBeNull();
-    expect(document.activeElement).not.toBeInstanceOf(HTMLSelectElement);
+    await expect.element(menu).toHaveFocus();
     const status = page.getByRole('option', { name: 'Status' });
     await status.click();
     await expect.element(status).toHaveAttribute('aria-checked', 'false');
+    (page.getByRole('combobox', { name: 'Sorteren op' }).element() as HTMLElement).focus();
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();

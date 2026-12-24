@@ -5,7 +5,6 @@
         icon="sliders"
         :active="!!preferences.grouping.value"
         :active-description="$t('Groepering actief')"
-        aria-haspopup="dialog"
         @click="show"
     />
 </template>

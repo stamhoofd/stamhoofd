@@ -1,7 +1,7 @@
 <template>
-    <STMenu :title="title" :label="$t('%1Zb')">
+    <STMenu ref="menu" :title="title" :label="$t('%1Zb')">
         <template #prefix>
-            <div ref="settings" class="display-settings">
+            <div class="display-settings">
                 <STSegmentedControl
                     v-if="!display.mobile && display.hasListRow"
                     size="small"
@@ -87,7 +87,7 @@ const props = defineProps<{
     title?: string;
 }>();
 
-const settings = useTemplateRef('settings');
+const menu = useTemplateRef('menu');
 const list = computed(() => props.display.hasListRow && props.display.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.display.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.display.listFields ?? props.display.columns.filter(column => column.id !== 'name') : ordered.value);
@@ -149,9 +149,9 @@ function fieldLabel(column: Field) {
     return number ? numberedLabel(column.name, number) : column.name;
 }
 
-// The keys work in the sheet as soon as it opens, like in the search field of the filters
+// The keys work in the list as soon as it opens. STMenu only does this itself without settings above its list.
 onMounted(() => {
-    settings.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+    (menu.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>('[role="listbox"]')?.focus({ preventScroll: true });
 });
 
 function toggle(column: Field) {
