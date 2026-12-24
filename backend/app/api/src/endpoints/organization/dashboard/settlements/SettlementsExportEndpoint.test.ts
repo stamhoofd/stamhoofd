@@ -27,6 +27,9 @@ describe('Endpoint.SettlementsExport', () => {
 
     beforeAll(async () => {
         membershipOrganization = await initMembershipOrganization();
+        membershipOrganization.privateMeta.featureFlags = ['settlements'];
+        await membershipOrganization.save();
+
         ({ admin, adminToken } = await initPlatformAdmin());
     });
 
@@ -134,6 +137,9 @@ describe('Endpoint.SettlementsExport', () => {
 
     test('A finance admin exports the settlements of their own organization', async () => {
         const { organization } = await createSettledPayment();
+        organization.privateMeta.featureFlags = ['settlements'];
+        await organization.save();
+
         const { user, token } = await createFinanceAdmin(organization);
 
         const response = await post(organization, token);
@@ -162,6 +168,8 @@ describe('Endpoint.SettlementsExport', () => {
             expect(response.status).toBe(200);
 
             const { organization } = await createSettledPayment();
+            organization.privateMeta.featureFlags = ['settlements'];
+            await organization.save();
             const { token } = await createFinanceAdmin(organization);
             await post(organization, token);
 
@@ -171,6 +179,15 @@ describe('Endpoint.SettlementsExport', () => {
         }
 
         expect(captured).toEqual([true, false]);
+    });
+
+    test('Without the feature flag the export is not available', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const { token } = await createFinanceAdmin(organization);
+
+        await expect(post(organization, token)).rejects.toThrow(
+            STExpect.simpleError({ code: 'not_available' }),
+        );
     });
 
     test('An unbounded range is rejected', async () => {

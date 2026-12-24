@@ -94,7 +94,7 @@
                 <PaymentRow v-for="payment of invoice.payments" :key="payment.id" :payment="payment" :payments="invoice.payments" :price="payment.isFailed ? 0 : payment.price" />
             </STList>
 
-            <template v-if="invoiceSettlements.length > 0">
+            <template v-if="hasSettlementsFlag && invoiceSettlements.length > 0">
                 <hr>
                 <h2>{{ $t('%Zj6') }}</h2>
                 <p class="style-description">
@@ -135,6 +135,7 @@ import InvoiceItemsBox from './InvoiceItemsBox.vue';
 import PaymentRow from '#payments/components/PaymentRow.vue';
 import { useDownloadInvoice } from './hooks/useDownloadInvoice.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js';
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
@@ -154,6 +155,7 @@ const props = withDefaults(
 );
 
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('invoice', props);
+const hasSettlementsFlag = useFeatureFlagComputed('settlements');
 
 // How much of this invoice's payments each payout contained
 const invoiceSettlements = computed(() => {

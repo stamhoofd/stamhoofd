@@ -21,11 +21,11 @@ export class InvoicesExcelExport {
     /**
      * List of all products for every order
      *
-     * The payout columns come from the stored settlement rows: one row per payout a payment was
-     * part of, with the amount that payout contained of the payment. Payments without stored rows
-     * fall back to the legacy blob, which shows one payout per payment at most.
+     * With `useStoredSettlements` the payout columns come from the stored settlement rows: one row
+     * per payout a payment was part of, with the amount that payout contained of the payment. The
+     * legacy blob shows one payout per payment at most.
      */
-    static createSheet(invoices: InvoiceStruct[]): XLSX.WorkSheet {
+    static createSheet(invoices: InvoiceStruct[], { useStoredSettlements = false }: { useStoredSettlements?: boolean } = {}): XLSX.WorkSheet {
         /// Should we repeat all the duplicate fields for multiple lines in an order?
 
         // Columns
@@ -42,7 +42,7 @@ export class InvoicesExcelExport {
                 'BTW',
                 'Afrondingsverschil',
                 'Totaal',
-                'Uitbetaald?',
+                ...(useStoredSettlements ? ['Uitbetaald?'] : []),
                 'Betaling',
                 'Betaalmethode',
                 'Uitbetalingsdatum',
@@ -76,7 +76,7 @@ export class InvoicesExcelExport {
                     value: invoice.totalWithVAT / 100_00,
                     format: '€0.00',
                 },
-                this.getPayoutCheck(invoice),
+                ...(useStoredSettlements ? [this.getPayoutCheck(invoice)] : []),
             ];
             const emptyInvoiceColumns: RowValue[] = invoiceColumns.map(() => '');
 
@@ -102,7 +102,7 @@ export class InvoicesExcelExport {
                 ];
                 const isTransfer = payment.method === PaymentMethod.Transfer && !payment.provider;
 
-                if (!isTransfer && payment.settlements.length > 0) {
+                if (useStoredSettlements && !isTransfer && payment.settlements.length > 0) {
                     for (const [lineIndex, line] of payment.settlements.entries()) {
                         wsData.push([
                             ...(index === 0 && lineIndex === 0 ? invoiceColumns : emptyInvoiceColumns),
@@ -180,10 +180,10 @@ export class InvoicesExcelExport {
         return payment.settlements.reduce((total, line) => total + line.amount, 0);
     }
 
-    static export(invoices: InvoiceStruct[]) {
+    static export(invoices: InvoiceStruct[], options: { useStoredSettlements?: boolean } = {}) {
         const wb = XLSX.utils.book_new();
         /* Add the worksheet to the workbook */
-        XLSX.utils.book_append_sheet(wb, this.createSheet(invoices), 'Facturen');
+        XLSX.utils.book_append_sheet(wb, this.createSheet(invoices, options), 'Facturen');
         return XLSX.write(wb, { type: 'array' }) as Promise<ArrayBuffer>;
     }
 }

@@ -14,6 +14,7 @@ import type { UIFilterBuilders } from '../UIFilter';
 import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizations';
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { getPaymentMethodVisual, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
 
 export class PaymentFilterBuilders {
@@ -166,6 +167,7 @@ export function usePaymentsUIFilterBuilders() {
     const getRelationFilterBuilders = useBalanceItemRelationFilterBuilders();
     const organizationsRelationFetcher = useOrganizationsRelationFetcher();
     const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
+    const hasSettlementsFlag = useFeatureFlag()('settlements');
 
     const balanceItemRegistrationWrapper: WrapperFilter = {
         balanceItem: {
@@ -214,7 +216,9 @@ export function usePaymentsUIFilterBuilders() {
         statusBuilders.push(PaymentFilterBuilders.invoiced);
     }
 
-    statusBuilders.push(PaymentFilterBuilders.settlements);
+    if (hasSettlementsFlag) {
+        statusBuilders.push(PaymentFilterBuilders.settlements);
+    }
 
     const relations: UIFilterBuilders = [
         getCustomerUIFilterBuilder(),

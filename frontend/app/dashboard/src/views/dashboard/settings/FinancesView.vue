@@ -268,6 +268,7 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -494,15 +495,18 @@ const isMembershipOrganizationAdmin = computed(() => {
         && auth.hasPlatformFullAccess();
 });
 
-// Any finance admin can export their own organization's stored settlements
+const getFeatureFlag = useFeatureFlag();
+
+// Any finance admin can export their own organization's stored settlements, behind the labs
+// feature flag
 const canExportSettlements = computed(() => {
     // The route only exists outside platform mode
-    return !isPlatform && canManageFinances.value;
+    return !isPlatform && getFeatureFlag('settlements') && canManageFinances.value;
 });
 
 // Syncing is platform tooling: only for full platform admins on the membership organization
 const canSyncSettlements = computed(() => {
-    return isMembershipOrganizationAdmin.value;
+    return isMembershipOrganizationAdmin.value && getFeatureFlag('settlements');
 });
 
 const canViewReceivableBalances = computed(() => !!organization.value?.meta.packages.useMembers && canManageFinances.value);

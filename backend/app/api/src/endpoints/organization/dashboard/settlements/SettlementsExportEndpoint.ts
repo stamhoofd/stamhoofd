@@ -67,6 +67,17 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
         }
 
         const platform = await Platform.getSharedStruct();
+        const enabled =
+            platform.config.featureFlags.includes('settlements') ||
+            organization.privateMeta.featureFlags.includes('settlements');
+
+        if (!enabled) {
+            throw new SimpleError({
+                code: 'not_available',
+                message: 'Settlements are not enabled for this organization',
+                statusCode: 400,
+            });
+        }
 
         return { organization, user, platform };
     }
