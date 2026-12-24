@@ -6,7 +6,7 @@
             </div>
             <div class="middle">
                 <template v-if="tabs.length > 1">
-                    <button v-for="(item, index) in tabs" :key="index" class="button item" :class="{ selected: item.isSelected(selectedItem) }" type="button" data-testid="tab-button" :data-tab-id="item.isGroup ? 'more' : ('id' in item ? item.id : 'more')" @click="(event) => selectTab(event, item)">
+                    <button v-for="(item, index) in tabs" :key="index" class="button item" :class="{ selected: item.isSelected(selectedItem) }" type="button" data-testid="tab-button" :data-tab-id="getTabId(item)" @click="(event) => selectTab(event, item)">
                         <div class="button text" :class="{ selected: item.isSelected(selectedItem) }">
                             <span :class="'icon '+item.icon" />
                             <span>{{ item.name }}</span>
@@ -327,8 +327,13 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
     });
 };
 
+// A group has no id of its own. The apps have at most one group, so 'more' is unique.
+function getTabId(tab: TabBarItem | TabBarItemGroup) {
+    return 'id' in tab ? tab.id : 'more';
+}
+
 const bottomBarItems = computed<STTabBarItem[]>(() => tabs.value.map(tab => ({
-    id: 'id' in tab ? tab.id : 'more',
+    id: getTabId(tab),
     label: tab.name,
     icon: tab.icon,
     badge: unref(tab.badge) || undefined,
@@ -336,11 +341,11 @@ const bottomBarItems = computed<STTabBarItem[]>(() => tabs.value.map(tab => ({
 
 const selectedBottomBarItem = computed(() => {
     const tab = tabs.value.find(tab => tab.isSelected(selectedItem.value));
-    return tab && 'id' in tab ? tab.id : null;
+    return tab ? getTabId(tab) : null;
 });
 
 async function selectBottomBarItem(id: string, event: MouseEvent) {
-    const tab = tabs.value.find(tab => 'id' in tab && tab.id === id);
+    const tab = tabs.value.find(tab => getTabId(tab) === id);
     if (tab) {
         await selectTab(event, tab);
     }
