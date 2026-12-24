@@ -168,11 +168,19 @@ function onSelectionClick(event: MouseEvent) {
         border-bottom-width: 0;
     }
 
-    &:not(.selected, .contextual, :hover) + &:not(.selected, .contextual, :hover)::before {
+    &:not(.selected, .contextual) + &:not(.selected, .contextual)::before {
         content: '';
         position: absolute;
         inset: 0 10px auto max(10px, var(--action-start));
         border-top: $border-width-thin solid $color-border;
+    }
+
+    // The hover background replaces the line. A phone has no such background, but a tapped row there keeps :hover.
+    @media (hover: hover) {
+        &:not(.selected, .contextual):hover + &::before,
+        & + &:not(.selected, .contextual):hover::before {
+            content: none;
+        }
     }
 }
 
