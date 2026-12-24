@@ -28,10 +28,10 @@
                     {{ file }}
                 </h2>
                 <p class="style-description">
-                    {{ rowCount }} rijen, {{ columnCount }} {{ $t('%19v') }}
+                    {{ sizeDescription }}
                 </p>
             </div>
-            <input type="file" multiple style="display: none;" accept=".xlsx, .xls, .csv, application/vnd.ms-excel, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="changedFile">
+            <input type="file" style="display: none;" accept=".xlsx, .xls, .csv, application/vnd.ms-excel, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="changedFile">
             <span v-if="file" class="icon sync gray" />
         </label>
 
@@ -92,7 +92,6 @@
             <p v-if="file && columns.length > 0 && !includesContactInfo" class="warning-box">
                 {{ $t('%Zv7') }}
             </p>
-            <STErrorsDefault :error-box="errors.errorBox" />
             <hr>
             <STInputBox :title="$t('%19z')" error-fields="period" :error-box="errors.errorBox">
                 <RegistrationPeriodSelector v-model="period" :should-disable-locked-periods="true" />
@@ -119,8 +118,10 @@ import { useMembersObjectFetcher } from '@stamhoofd/components/fetchers/useMembe
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Address, OrganizationRegistrationPeriod, StamhoofdFilter } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, RecordAddressAnswer, RecordDateAnswer, RecordTextAnswer, RecordType } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import XLSX from 'xlsx';
@@ -148,7 +149,6 @@ const saving = ref(false);
 const file = ref<null | string>(null);
 const organization = useRequiredOrganization();
 const rowCount = ref(0);
-const columnCount = ref(0);
 const columns = ref<MatchedColumn[]>([]);
 const sheets = ref(new Map<string, XLSX.WorkSheet>());
 const sheetSelectionList = computed(() => Array.from(sheets.value.keys()));
@@ -249,7 +249,6 @@ const sheetKey = computed({
             internalSheetKey.value = null;
             columns.value = [];
             rowCount.value = 0;
-            columnCount.value = 0;
             return;
         }
 
@@ -258,18 +257,27 @@ const sheetKey = computed({
             return;
         }
 
-        if (!sheet['!ref']) {
-            throw new Error('Missing ref in sheet');
-        }
-        const range = XLSX.utils.decode_range(sheet['!ref']); // get the range
-        rowCount.value = range.e.r + 1;
-        columnCount.value = range.e.c + 1;
         internalSheetKey.value = key;
-
         columns.value = [];
-        columns.value = readColumns(columns.value);
+        rowCount.value = 0;
+
+        if (sheet['!ref']) {
+            const range = XLSX.utils.decode_range(sheet['!ref']); // get the range
+            // The first row contains the column names
+            rowCount.value = range.e.r - range.s.r;
+            columns.value = readColumns(columns.value);
+        }
+
+        if (columns.value.length === 0 || rowCount.value === 0) {
+            new CenteredMessage($t('We vonden geen leden in dit werkblad'), $t('Zet de kolomnamen op de eerste rij en elk lid op een rij eronder.')).addCloseButton().show();
+        }
     },
 });
+
+const sizeDescription = computed(() => $t('{rows}, {columns}', {
+    rows: Formatter.pluralText(rowCount.value, $t('rij'), $t('rijen')),
+    columns: Formatter.pluralText(columns.value.length, $t('kolom'), $t('%19v')),
+}));
 
 const sheet = computed(() => {
     if (!sheetKey.value) {
@@ -312,6 +320,8 @@ function changedFile(event: any) {
     }
 
     file.value = null;
+    sheets.value = new Map();
+    sheetKey.value = null;
 
     const files = event.target.files as FileList;
     const newFile = files[0];
@@ -324,7 +334,14 @@ function changedFile(event: any) {
         }
 
         const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: 'array', raw: true });
+        let workbook: XLSX.WorkBook;
+        try {
+            workbook = XLSX.read(data, { type: 'array', raw: true });
+        } catch (error) {
+            console.error(error);
+            new CenteredMessage($t('%1A2')).addCloseButton().show();
+            return;
+        }
 
         /* DO SOMETHING WITH workbook HERE */
         const keys = Object.keys(workbook.Sheets);
@@ -336,6 +353,9 @@ function changedFile(event: any) {
         sheets.value = new Map(Object.entries(workbook.Sheets));
         file.value = newFile.name;
         sheetKey.value = keys[0];
+    };
+    reader.onerror = () => {
+        new CenteredMessage($t('%1A2')).addCloseButton().show();
     };
 
     reader.readAsArrayBuffer(newFile);
@@ -652,9 +672,9 @@ async function goNext() {
                             console.error('sheet is null');
                             return;
                         }
-                        startImport(sheet.value, columns.value, results, show).catch(e => new ErrorBox(e));
+                        startImport(sheet.value, columns.value, results, show).catch(e => Toast.fromError(e).show());
                     },
-                })).catch(e => new ErrorBox(e));
+                })).catch(e => Toast.fromError(e).show());
                 saving.value = false;
                 return;
             }

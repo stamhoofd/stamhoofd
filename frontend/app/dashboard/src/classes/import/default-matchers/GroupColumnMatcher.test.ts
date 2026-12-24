@@ -41,10 +41,30 @@ test('does not guess when two groups have the same name', () => {
     expect(() => match(groups, 'Groep 1')).toThrow();
 });
 
-test('never matches a waiting list', () => {
-    const groups = [createGroup('Wachtlijst', GroupType.WaitingList)];
+test('matches a waiting list with the exact name', () => {
+    const groups = [createGroup('Kapoenen'), createGroup('Wachtlijst kapoenen', GroupType.WaitingList)];
 
-    expect(() => match(groups, 'Wachtlijst')).toThrow();
+    expect(match(groups, ' wachtlijst Kapoenen ')).toBe(groups[1]);
+});
+
+test('picks the registration group when a waiting list has the same name', () => {
+    const groups = [createGroup('Kapoenen', GroupType.WaitingList), createGroup('Kapoenen')];
+
+    expect(match(groups, 'Kapoenen')).toBe(groups[1]);
+});
+
+test('a typo never selects a waiting list', () => {
+    const waitingList = createGroup('Wachtlijst', GroupType.WaitingList);
+
+    expect(() => match([waitingList], 'Wachtlijts')).toThrow();
+    // The typo matching between registration groups ignores the waiting list
+    const groups = [createGroup('Kapoenen', GroupType.WaitingList), createGroup('Kapoenen 1')];
+    expect(match(groups, 'Kapoenn 1')).toBe(groups[1]);
+});
+
+test('does not guess between names that are used twice', () => {
+    expect(() => match([createGroup('Wachtlijst', GroupType.WaitingList), createGroup('Wachtlijst', GroupType.WaitingList)], 'Wachtlijst')).toThrow();
+    expect(() => match([createGroup('Kapoenen'), createGroup('Kapoenen'), createGroup('Kapoenen', GroupType.WaitingList)], 'Kapoenen')).toThrow();
 });
 
 test('matches a numeric cell with a group that has a number as name', () => {

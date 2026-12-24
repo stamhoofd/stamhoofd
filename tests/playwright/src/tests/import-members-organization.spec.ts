@@ -8,9 +8,9 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Group, Organization, User } from '@stamhoofd/models';
-import { GroupFactory, Member, MemberFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Registration, RegistrationPeriod, RegistrationFactory, Token, UserFactory } from '@stamhoofd/models';
+import { BalanceItemPayment, BalanceItem, GroupFactory, Member, MemberFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Registration, RegistrationPeriod, RegistrationFactory, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { appToUri, GroupCategory, GroupCategorySettings, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, GroupCategory, GroupCategorySettings, GroupType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { randomUUID } from 'node:crypto';
 import { WorkerData } from '../helpers/index.js';
@@ -200,6 +200,64 @@ test.describe('Import members with an ID column (organization mode) @import-memb
             const registrations = await Registration.select().where('memberId', member.id).fetch();
             expect(registrations).toHaveLength(0);
         }
+    });
+
+    test('members are registered on a waiting list when the file names it', async ({ page }) => {
+        test.setTimeout(90_000);
+        const scenario = await seedScenario('waiting-list');
+        const { organization, group } = scenario;
+
+        const waitingList = await new GroupFactory({
+            organization,
+            name: new TranslatedString('Wachtlijst kapoenen'),
+            type: GroupType.WaitingList,
+        }).create();
+        group.waitingListId = waitingList.id;
+        await group.save();
+
+        const memberOnWaitingList = await new MemberFactory({
+            organization,
+            firstName: 'Jan',
+            lastName: 'Wachtend',
+        }).create();
+        await new RegistrationFactory({ member: memberOnWaitingList, group: waitingList }).create();
+
+        const csv = [
+            'ID,Voornaam,Achternaam,Groep,Betaald',
+            ',Eva,Ingeschreven,Kapoenen,ja',
+            ',Lies,Wachtend,Wachtlijst kapoenen,ja',
+            `${memberOnWaitingList.id},Jan,Wachtend,Wachtlijst kapoenen,ja`,
+        ].join('\n');
+
+        await openImportViewAndUpload({ page, scenario, csv });
+
+        await expect(page.getByRole('heading', { name: 'Importeer instellingen' })).toBeVisible();
+        await page.getByRole('button', { name: 'Importeer 3 leden' }).click();
+        await expect(page.getByText('Importeren voltooid')).toBeVisible({ timeout: 30_000 });
+
+        const members = await Member.select().where('organizationId', organization.id).fetch();
+        const getRegistrations = async (firstName: string) => {
+            const member = members.find(m => m.details.firstName === firstName)!;
+            return await Registration.select().where('memberId', member.id).fetch();
+        };
+        const getPayments = async (registration: Registration) => {
+            const balanceItems = await BalanceItem.where({ registrationId: registration.id });
+            return (await Promise.all(balanceItems.map(b => BalanceItemPayment.where({ balanceItemId: b.id })))).flat();
+        };
+
+        const [registration, ...otherRegistrations] = await getRegistrations('Eva');
+        expect(otherRegistrations).toHaveLength(0);
+        expect(registration.groupId).toBe(group.id);
+        expect(await getPayments(registration)).toHaveLength(1);
+
+        const [waitingRegistration, ...otherWaitingRegistrations] = await getRegistrations('Lies');
+        expect(otherWaitingRegistrations).toHaveLength(0);
+        expect(waitingRegistration.groupId).toBe(waitingList.id);
+        expect(waitingRegistration.registeredAt).not.toBeNull();
+        expect(await getPayments(waitingRegistration)).toHaveLength(0);
+
+        // Was already on the waiting list
+        expect((await getRegistrations('Jan')).map(r => r.groupId)).toEqual([waitingList.id]);
     });
 
     test('an unknown id is a hard error and blocks the import', async ({ page }) => {

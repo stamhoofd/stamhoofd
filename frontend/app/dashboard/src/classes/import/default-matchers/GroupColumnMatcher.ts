@@ -37,6 +37,11 @@ export class GroupColumnMatcher implements ColumnMatcher {
         return value.replace(/\D/g, '');
     }
 
+    private getExactMatches(groups: Group[], value: string): Group[] {
+        const cleaned = value.trim().toLowerCase();
+        return groups.filter(group => group.settings.name.toString().trim().toLowerCase() === cleaned);
+    }
+
     setValue(cell: XLSX.CellObject | undefined, importResult: ImportMemberResult) {
         if (!cell) {
             throw new SimpleError({
@@ -55,15 +60,18 @@ export class GroupColumnMatcher implements ColumnMatcher {
             });
         }
 
-        // A group column never selects a waiting list
         const groups = this.getGroups().filter(group => group.type === GroupType.Membership);
-        const cleaned = value.trim().toLowerCase();
-        const exactMatches = groups.filter(group => group.settings.name.toString().trim().toLowerCase() === cleaned);
+        const waitingLists = this.getGroups().filter(group => group.type === GroupType.WaitingList);
+        const exactMatches = this.getExactMatches(groups, value);
+        const exactWaitingLists = this.getExactMatches(waitingLists, value);
         let matchedGroup: Group | null = null;
 
         if (exactMatches.length === 1) {
             matchedGroup = exactMatches[0];
+        } else if (exactMatches.length === 0 && exactWaitingLists.length === 1) {
+            matchedGroup = exactWaitingLists[0];
         } else if (exactMatches.length === 0) {
+            // A typo never selects a waiting list
             const digits = this.getDigits(value);
             let minError = 2;
             let ambiguous = false;
