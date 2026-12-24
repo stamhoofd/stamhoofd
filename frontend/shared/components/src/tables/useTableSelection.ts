@@ -519,10 +519,10 @@ export function useTableSelection<Value extends TableListable>(
      */
     function buildMenuSelection(): MenuSelection | Promise<MenuSelection | undefined> {
         openingMenu?.abort();
-        if (pendingCheck.value) {
+        const { totalFilteredCount, objectFetcher, errorState } = props.tableObjectFetcher;
+        if (pendingCheck.value && !errorState) {
             return readMenuSelection();
         }
-        const { totalFilteredCount, objectFetcher } = props.tableObjectFetcher;
         const isVersioned = grouped.value || selectedInGroup.value || objectFetcher.preserveExplicitSelection === 'local';
         if (!showSelection.value || !isVersioned || partialSelectionCount.value === 'blocked' || partialSelectionCount.value === 0) {
             return { selection: buildSelectionObject() };
@@ -557,7 +557,8 @@ export function useTableSelection<Value extends TableListable>(
         const check = pendingCheck.value;
         if (check) {
             await new Promise<void>((resolve) => {
-                watch(pendingCheck, () => {
+                // The check can need the total of the table, which never arrives after an error.
+                watch([pendingCheck, () => props.tableObjectFetcher.errorState], () => {
                     if (!check.controller.signal.aborted && openingMenu === controller) {
                         // The check itself can clear the marks. Only a new choice of the user closes the menu.
                         openingMenu = undefined;
@@ -624,16 +625,15 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
 
-        isRightClicking.value = true;
         const filteredActions = props.actions.filter(a => a.needsSelection);
         const useSelection = row.cachedSelectionValue && showSelection.value;
         openingMenu?.abort();
         const result = useSelection ? buildMenuSelection() : { selection: buildSelectionObject([row.value], true) };
         const menuSelection = result instanceof Promise ? await result : result;
         if (!menuSelection) {
-            isRightClicking.value = false;
             return;
         }
+        isRightClicking.value = true;
 
         if (useSelection) {
             filteredActions.push(new AsyncTableAction({
@@ -783,11 +783,11 @@ export function useTableSelection<Value extends TableListable>(
         const fetcher = props.tableObjectFetcher.objectFetcher;
         try {
             // A deleted exclusion makes the previous total unreliable. Count the remaining matches directly.
-            const remaining = await fetcher.fetchCount(remainingRequest, { signal });
+            const remaining = await fetcher.fetchCount(remainingRequest, { signal, allowCachedRead: true });
             if (signal.aborted) {
                 return;
             }
-            const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal });
+            const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal, allowCachedRead: true });
             check.counts = { remaining, excluded };
             await finishExclusionCheck(check);
         } catch (error) {

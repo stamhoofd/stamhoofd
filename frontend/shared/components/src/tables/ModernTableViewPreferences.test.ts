@@ -1107,6 +1107,32 @@ test('opens one menu for a double click while the hidden orders are read', async
     expect([...menuProps().selection.markedRows.keys()]).toEqual(['Order A']);
 });
 
+test('keeps the highlight of a second right-click while the first menu is still reading', async () => {
+    const { present, finish } = await useSearchWithCollapsedSelection('Order', true);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')];
+    const rightClick = (row: HTMLElement) => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    // The second row is selected, the first one was excluded.
+    rightClick(rows()[1]);
+    rightClick(rows()[0]);
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    finish();
+    await flushPromises();
+    const selection = vi.mocked(useTableSelection).mock.results.at(-1)!.value;
+    const row = new VisibleRow<Item>();
+    row.value = { id: 'Order A' };
+    expect(selection.isRowFocused(row)).toBe(true);
+    expect(present).toHaveBeenCalledOnce();
+});
+
+test('runs an action without a selection while the hidden orders are read', async () => {
+    const { finish, exportOrders, handler } = await useSearchWithCollapsedSelection('Order', true);
+    exportOrders.needsSelection = false;
+    document.querySelector<HTMLButtonElement>('nav button.download')!.click();
+    await flushPromises();
+    await expect.poll(() => handler.mock.calls.length).toBe(1);
+    finish();
+});
+
 test.each(['total', 'exclusions'])('waits for both counts before exporting a collapsed order (%s first)', async (first) => {
     let finishTotal!: () => void;
     const total = new Promise<void>(resolve => finishTotal = resolve);
@@ -1127,7 +1153,7 @@ test.each(['total', 'exclusions'])('waits for both counts before exporting a col
     finish();
     finishTotal();
     await expect.poll(() => handler.mock.calls).toEqual([[[items[1]], true]]);
-    expect(check.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(check).toHaveBeenCalledTimes(2);
 });
 
 test.each(['download', 'email', 'changed search'])('waits for collapsed choices before running a toolbar action (%s)', async (entry) => {

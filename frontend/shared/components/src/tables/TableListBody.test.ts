@@ -2890,6 +2890,23 @@ test.each([
     expect(exported).toHaveBeenCalledExactlyOnceWith([b], true);
 });
 
+test('opens an empty menu instead of waiting when the total cannot load', async () => {
+    const { fetcher, selection, find, collapseSecondGroup } = await mountOrderGroups(3);
+    selection.isAllSelected.value = true;
+    await nextTick();
+    find('0')!.querySelector('input')!.click();
+    await collapseSecondGroup();
+    fetcher.totalFilteredCount = null;
+    find('4')!.querySelector('input')!.click();
+    const pending = Promise.resolve(selection.buildMenuSelection());
+    await afterScroll();
+    fetcher.errorState = new Error('Count unavailable');
+    for (const menu of [await pending, await selection.buildMenuSelection()]) {
+        expect(menu!.selection.markedRowsAreSelected).toBe(true);
+        expect(menu!.selection.markedRows.size).toBe(0);
+    }
+});
+
 test('exports all matching orders after collapsing an exclusion and unchecking the last order', async () => {
     const { orders, selection, find, collapseSecondGroup } = await mountOrderGroups();
     selection.isAllSelected.value = true;

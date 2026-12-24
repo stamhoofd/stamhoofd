@@ -638,7 +638,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     }
 
     const el = event.currentTarget as HTMLElement;
-    const result = buildMenuSelection();
+    const result = action.needsSelection || action.hasChildActions ? buildMenuSelection() : { selection: selection.buildSelectionObject() };
     const menuSelection = result instanceof Promise ? await result : result;
     if (!menuSelection) {
         return;

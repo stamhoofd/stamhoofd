@@ -392,6 +392,30 @@ it.each(['send', 'sync'].flatMap(action => [false, true].map(explicit => ({ acti
     ] });
 });
 
+it.each(['send', 'sync'])('blocks %s when an order arrives after the hidden orders could not be read', async (action) => {
+    const { manager, table, grouping, selection, orders, order, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.visibleCount).toBe(0);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+    selection.isAllSelected.value = true;
+    vi.spyOn(fetcher, 'fetchCount').mockRejectedValueOnce(new Error('Read failed'));
+    const menu = (await selection.buildMenuSelection())!;
+    expect(menu.selection.shownInverseSelection?.count).toBeNull();
+    await orders.putAll([order(3)]);
+    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
+    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('mailchimp', 'table-list-view');
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
+    const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
+    await builder.getActions().find(item => item.icon === action)!.handle(menu.selection);
+    expect(recipients).not.toHaveBeenCalled();
+});
+
 it.each(['send', 'sync'])('limits %s to selected hidden orders when another order arrives on the server', async (action) => {
     const { manager, table, grouping, selection, order } = await useTicketTable(true, OrderStatus.Prepared);
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);

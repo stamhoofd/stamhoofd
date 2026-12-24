@@ -100,10 +100,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const { tickets, syncSignal } = webshopManager;
         const db = await webshopManager.database.get();
         let changedOrders = tickets.captureLocalVersion(db);
-        // A local undo can add a match outside the original set, even if none of its tickets changed.
-        const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
         const readVersion = () => Promise.all([
-            tickets.getChangeToken(checkMembership && needsTickets),
+            tickets.getChangeToken(false),
             webshopManager.orders.getChangeToken(),
         ]);
         let [version, orderVersion] = await readVersion();
@@ -415,7 +413,9 @@ export class OrderActionBuilder {
             onMatch: id => ids.add(id),
         });
         signal.throwIfAborted();
-        if (selection.markedRowsAreSelected !== null && !matchesShownSelection(selection, ids)) {
+        // Without a count, rows could have been added since the menu opened.
+        const isComplete = selection.shownInverseSelection?.count !== null || await selection.isPageCurrent?.();
+        if (selection.markedRowsAreSelected !== null && (!isComplete || !matchesShownSelection(selection, ids))) {
             showSelectionChanged();
             selection.invalidateQuery?.(true);
             return;

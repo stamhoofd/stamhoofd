@@ -641,6 +641,8 @@ test.describe('Webshop order list @table-list-view', () => {
         const hiddenOrder = page.getByTestId('order-view');
         await expect(hiddenOrder).toContainText('Bob Peeters');
         await expect(hiddenOrder.locator('button.arrow-down, button.arrow-up')).toHaveCount(0);
+        // A menu that is still closing would handle Escape itself.
+        await expect(page.locator('.context-menu')).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(hiddenOrder).toHaveCount(0);
         await expect(completed).toHaveAttribute('aria-expanded', 'false');
@@ -922,7 +924,7 @@ test.describe('Webshop order list @table-list-view', () => {
         const { table, hidden, visible, scan } = await prepareHiddenTicket(page, false);
         await table.clickAction('Exporteer naar Excel');
         const dialog = page.getByTestId('save-view');
-        await dialog.getByRole('button', { name: 'Tickets' }).click();
+        await dialog.getByRole('tab', { name: 'Tickets' }).click();
         await scan();
         const download = page.waitForEvent('download');
         await dialog.getByTestId('save-button').click();
