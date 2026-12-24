@@ -5,8 +5,8 @@
                 <button v-if="invoice.xml && invoice.pdf" v-tooltip="'Download PDF in plaats van XML (niet officieel)'" type="button" class="button icon color-pdf file-pdf" @click="downloadInvoicePdf(invoice)" />
                 <button v-if="invoice.xml || invoice.pdf" type="button" class="button icon download gray" @click="downloadInvoice(invoice)" />
 
-                <button v-if="hasPrevious || hasNext" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" v-tooltip="$t('%hB')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%hB')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
         </STNavigationBar>
 
@@ -154,7 +154,7 @@ const props = withDefaults(
     },
 );
 
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward('invoice', props);
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('invoice', props);
 const hasSettlementsFlag = useFeatureFlagComputed('settlements');
 
 // How much of this invoice's payments each payout contained

@@ -2,8 +2,8 @@
     <div class="st-view">
         <STNavigationBar :title="title">
             <template #right>
-                <button v-if="hasPrevious || hasNext" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
         </STNavigationBar>
 
@@ -171,7 +171,7 @@ const props = defineProps<{
     getPrevious: ((current: UserAccount) => UserAccount | null) | null;
 }>();
 
-const { goBack, goForward, hasNext, hasPrevious } = useBackForward('userAccount', props);
+const { goBack, goForward, hasNext, hasPrevious, showBackForward } = useBackForward('userAccount', props);
 
 const context = useContext();
 const owner = useRequestOwner();

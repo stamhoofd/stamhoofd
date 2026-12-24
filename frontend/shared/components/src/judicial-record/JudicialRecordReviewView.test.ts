@@ -137,7 +137,7 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
     savedHandler?: ((navigate: unknown) => Promise<void>) | null;
 } = {}) {
     const request = createRequest({ reviewView, document });
-    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const pop = vi.fn().mockResolvedValue(undefined);
     const present = vi.fn().mockResolvedValue(undefined);
     const show = vi.fn().mockResolvedValue(undefined);
 
@@ -147,8 +147,8 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
         global: {
             provide: {
                 $context: { authenticatedServer: { request } },
-                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
-                reactive_navigation_dismiss: dismiss,
+                reactive_navigation_pop: pop,
+                reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_present: present,
                 reactive_navigation_show: show,
                 reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
@@ -168,7 +168,7 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
         },
     });
 
-    return { view, request, dismiss, present, show };
+    return { view, request, pop, present, show };
 }
 
 function byTestId(testId: string) {
@@ -226,7 +226,7 @@ test('offers the three outcomes a reviewer can give, and nothing else', async ()
 test.each([
     JudicialRecordReviewDecision.TemporarilyRejected,
 ])('asks for the comment %s rests on, and records it trimmed', async (outcome) => {
-    const { request, present, dismiss } = renderView();
+    const { request, present, pop } = renderView();
     await waitForDecision();
 
     pick(outcome);
@@ -237,7 +237,7 @@ test.each([
     await sheet.saveHandler('  Onleesbaar.  ');
 
     await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: 'Onleesbaar.' });
-    await expect.poll(() => dismiss).toHaveBeenCalled();
+    await expect.poll(() => pop).toHaveBeenCalled();
 });
 
 test.each([
@@ -261,7 +261,7 @@ test.each([
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
 
     try {
-        const { request, present, dismiss } = renderView();
+        const { request, present, pop } = renderView();
         await waitForDecision();
 
         pick(outcome);
@@ -271,7 +271,7 @@ test.each([
         // No sheet: these two carry nothing for the member to read
         expect(present).not.toHaveBeenCalled();
         expect(confirm).toHaveBeenCalled();
-        await expect.poll(() => dismiss).toHaveBeenCalled();
+        await expect.poll(() => pop).toHaveBeenCalled();
     } finally {
         confirm.mockRestore();
     }
@@ -298,13 +298,13 @@ test('hands over to the caller instead of leaving, so a list can open the next m
     const savedHandler = vi.fn().mockResolvedValue(undefined);
 
     try {
-        const { dismiss } = renderView({ savedHandler });
+        const { pop } = renderView({ savedHandler });
         await waitForDecision();
 
         pick(JudicialRecordReviewDecision.Ok);
 
         await expect.poll(() => savedHandler).toHaveBeenCalled();
-        expect(dismiss).not.toHaveBeenCalled();
+        expect(pop).not.toHaveBeenCalled();
     } finally {
         confirm.mockRestore();
     }
@@ -315,7 +315,7 @@ test('opens the next extract of the list once this one is decided', async () => 
     const other = createMember();
 
     try {
-        const { request, dismiss, show } = renderView({ getPrevious: () => null, getNext: () => other });
+        const { request, pop, show } = renderView({ getPrevious: () => null, getNext: () => other });
         await waitForDecision();
 
         pick(JudicialRecordReviewDecision.Ok);
@@ -323,7 +323,7 @@ test('opens the next extract of the list once this one is decided', async () => 
         await expect.poll(() => show).toHaveBeenCalled();
         expect(postedBody(request)).toEqual({ reviewDecision: JudicialRecordReviewDecision.Ok, comment: null });
         expect(show.mock.calls[0][0].components[0].properties.member).toBe(other);
-        expect(dismiss).not.toHaveBeenCalled();
+        expect(pop).not.toHaveBeenCalled();
     } finally {
         confirm.mockRestore();
     }

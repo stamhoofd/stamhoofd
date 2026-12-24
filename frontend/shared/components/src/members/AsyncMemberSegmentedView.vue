@@ -6,7 +6,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
-import { useDismiss } from '@stamhoofd/browser-navigation';
+import { usePop } from '@stamhoofd/browser-navigation';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { PlatformFamily } from '@stamhoofd/structures';
 import { shallowRef } from 'vue';
@@ -23,7 +23,7 @@ const props = defineProps<{
 
 const member = shallowRef<PlatformMember | null>(null);
 const loadFamilyFromId = useLoadFamilyFromId();
-const dismiss = useDismiss();
+const pop = usePop();
 
 const platform = usePlatform();
 const organization = useOrganization();
@@ -43,6 +43,6 @@ fetchMember(props.memberId)
         reportBrowserException('browser.components.async_member_segmented_view', error);
         console.error(error);
         Toast.error($t('%1U7')).show();
-        dismiss().catch(reportCaughtException('browser.navigation.dismiss'));
+        pop()?.catch(reportCaughtException('browser.navigation.pop'));
     });
 </script>

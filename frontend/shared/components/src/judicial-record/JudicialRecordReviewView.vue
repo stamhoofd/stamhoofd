@@ -3,8 +3,8 @@
         <div class="st-view judicial-record-review-view">
             <STNavigationBar :title="decided ? $t('%aEX') : $t('%aBA')">
                 <template #right>
-                    <button v-if="hasPrevious || hasNext" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" data-testid="judicial-record-previous" @click="goBack" />
-                    <button v-if="hasNext || hasPrevious" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" data-testid="judicial-record-next" @click="goForward" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" data-testid="judicial-record-previous" @click="goBack" />
+                    <button v-if="showBackForward" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" data-testid="judicial-record-next" @click="goForward" />
                 </template>
             </STNavigationBar>
 
@@ -146,7 +146,7 @@ const props = withDefaults(defineProps<{
     getNext: null,
 });
 
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward('member', props);
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('member', props);
 
 const navigate = useNavigationActions();
 const present = usePresent();
@@ -411,7 +411,7 @@ async function submit(outcome: JudicialRecordReviewDecision, comment: string | n
             return;
         }
 
-        await navigate.dismiss({ force: true });
+        await navigate.pop({ force: true });
     } catch (error) {
         errors.errorBox = new ErrorBox(error);
         throw error;

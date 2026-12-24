@@ -515,7 +515,9 @@ onDeactivated(() => {
                 gap: 25px;
 
                 body.web-iOS &, body.native-iOS & {
-                    gap: 10px;
+                    // Buttons next to each other use the gap to merge into one pill
+                    --st-navigation-bar-gap: 10px;
+                    gap: var(--st-navigation-bar-gap);
                 }
 
                 body.web-android &, body.native-android & {
@@ -547,7 +549,8 @@ onDeactivated(() => {
                 gap: 16px;
 
                 body.web-iOS &, body.native-iOS & {
-                    gap: 12px;
+                    --st-navigation-bar-gap: 12px;
+                    gap: var(--st-navigation-bar-gap);
                 }
             }
         }

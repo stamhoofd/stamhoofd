@@ -1,6 +1,7 @@
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import type { Ref } from 'vue';
 import { computed, getCurrentInstance } from 'vue';
+import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import { useArrowUpDown } from './useArrowUpDown';
 
 export function useBackForward<T extends { id: string }, Name extends string, Props>(name: Name, props: Props & {
@@ -12,6 +13,7 @@ export function useBackForward<T extends { id: string }, Name extends string, Pr
         down: goForward,
     });
     const show = useShow();
+    const isMobile = useIsMobile();
 
     const hasPrevious = computed(() => {
         if (!props.getPrevious) {
@@ -58,7 +60,11 @@ export function useBackForward<T extends { id: string }, Name extends string, Pr
         await seek(false);
     }
 
+    // The buttons take too much room in the navigation bar of a small window
+    const showBackForward = computed(() => !isMobile && (hasPrevious.value || hasNext.value));
+
     return {
+        showBackForward,
         hasNext,
         hasPrevious,
         goBack,

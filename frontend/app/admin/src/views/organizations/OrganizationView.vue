@@ -3,8 +3,8 @@
         <STNavigationBar :title="title">
             <template #right>
                 <button v-if="hasWrite" v-tooltip="$t(`%Go`)" class="button icon edit" type="button" @click="editOrganization" />
-                <button v-if="hasPrevious || hasNext" v-tooltip="$t('%Gk')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" v-tooltip="$t('%Gl')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%Gk')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%Gl')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
         </STNavigationBar>
 
@@ -299,7 +299,7 @@ const owner = useRequestOwner();
 const pop = usePop();
 const platform = usePlatform();
 const present = usePresent();
-const { goBack, goForward, hasNext, hasPrevious } = useBackForward('organization', props);
+const { goBack, goForward, hasNext, hasPrevious, showBackForward } = useBackForward('organization', props);
 
 const memberCountFilter: StamhoofdFilter = {
     registrations: {

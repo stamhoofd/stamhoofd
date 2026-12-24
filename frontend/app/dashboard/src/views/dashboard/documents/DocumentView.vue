@@ -2,8 +2,8 @@
     <div class="st-view document-view">
         <STNavigationBar :title="$t(`%1U`)">
             <template #right>
-                <button v-if="hasPrevious || hasNext" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%Ko')" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%Kp')" @click="goForward" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%Ko')" @click="goBack" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%Kp')" @click="goForward" />
                 <button v-long-press="(e: MouseEvent) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
@@ -113,7 +113,7 @@ const props = withDefaults(defineProps<{
     addDocument: null,
 });
 
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward('document', props);
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('document', props);
 const context = useContext();
 const navigationActions = useNavigationActions();
 const { present } = navigationActions;
