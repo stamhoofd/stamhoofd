@@ -104,9 +104,6 @@ describe('Endpoint.ConnectMailchimp', () => {
 
     test('the platform has its own connection', async () => {
         TestUtils.setEnvironment('userMode', 'platform');
-        const platform = await Platform.getForEditing();
-        await platform.save();
-
         try {
             const { adminToken } = await initPlatformAdmin();
             const response = await mailchimpRequest<MailchimpSettings>(
@@ -141,5 +138,24 @@ describe('Endpoint.ConnectMailchimp', () => {
             await editing.save();
             await (await MailchimpCredential.getFor(null))?.delete();
         }
+    });
+
+    test('there is no platform connection in organization mode', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { adminToken } = await initPlatformAdmin();
+
+        await expect(
+            mailchimpRequest(
+                endpoint,
+                'POST',
+                '/mailchimp/connect',
+                STAMHOOFD.domains.api,
+                adminToken,
+                {
+                    apiKey: mailchimp.apiKey,
+                },
+            ),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'not_available' }));
+        expect(await MailchimpCredential.getFor(null)).toBeFalsy();
     });
 });

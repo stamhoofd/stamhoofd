@@ -67,6 +67,15 @@ export class MailchimpService {
         const organization = await Context.setOptionalOrganizationScope();
         const { user } = await Context.authenticate();
 
+        // Without an organization this is the connection of the platform itself
+        if (!organization && STAMHOOFD.userMode !== 'platform') {
+            throw new SimpleError({
+                code: 'not_available',
+                message: 'Mailchimp is only available for an organization',
+                statusCode: 400,
+            });
+        }
+
         const allowed = organization
             ? await Context.auth.hasFullAccess(organization.id)
             : Context.auth.hasPlatformFullAccess();

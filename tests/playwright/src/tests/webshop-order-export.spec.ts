@@ -469,6 +469,19 @@ test.describe('Webshop order list @table-list-view', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
+    test('an admin outside Stamhoofd cannot enable list view in Experiments', async ({ page }) => {
+        const organization = await createWebshopOrganization('NoListView');
+        const { webshop } = await TestWebshops.create({ organization });
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        await selectTab(page, 'settings');
+        await page.getByText('Experimenten', { exact: true }).first().click();
+
+        const labs = page.locator('div.popup.focused').last().getByTestId('save-view');
+        await expect(labs).toBeVisible();
+        await expect(labs.getByTestId('table-list-view-checkbox')).toHaveCount(0);
+    });
+
     test('a Stamhoofd admin enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
         test.slow();
         // Leave enough space below the third order to test pointer placement without viewport clamping.

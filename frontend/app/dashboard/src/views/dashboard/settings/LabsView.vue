@@ -94,32 +94,34 @@
             </STListItem>
         </STList>
 
-        <hr>
-        <h2>{{ $t('%NR') }}</h2>
+        <template v-if="!!STAMHOOFD.domains.webshop || !$isPlatform">
+            <hr>
+            <h2>{{ $t('%NR') }}</h2>
 
-        <STList>
-            <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('webshop-advanced-settings')" @update:model-value="setFeatureFlag('webshop-advanced-settings', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%15o') }}
-                </h3>
-            </STListItem>
+            <STList>
+                <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label">
+                    <template #left>
+                        <Checkbox :model-value="getFeatureFlag('webshop-advanced-settings')" @update:model-value="setFeatureFlag('webshop-advanced-settings', !!$event)" />
+                    </template>
+                    <h3 class="style-title-list">
+                        {{ $t('%15o') }}
+                    </h3>
+                </STListItem>
 
-            <STListItem v-if="!$isPlatform" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox v-model="disableCalendar" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%ZZi') }}
-                </h3>
+                <STListItem v-if="!$isPlatform" :selectable="true" element-name="label">
+                    <template #left>
+                        <Checkbox v-model="disableCalendar" />
+                    </template>
+                    <h3 class="style-title-list">
+                        {{ $t('%ZZi') }}
+                    </h3>
 
-                <p class="style-description-small">
-                    {{ $t('%ZZt') }}
-                </p>
-            </STListItem>
-        </STList>
+                    <p class="style-description-small">
+                        {{ $t('%ZZt') }}
+                    </p>
+                </STListItem>
+            </STList>
+        </template>
 
         <STList>
             <STListItem v-if="STAMHOOFD.userMode === 'organization'" :selectable="true" element-name="label">

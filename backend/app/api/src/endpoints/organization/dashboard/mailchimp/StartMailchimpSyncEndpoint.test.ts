@@ -699,9 +699,6 @@ describe('Endpoint.StartMailchimpSync', () => {
 
         test('the platform cannot sync orders', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
-            const platform = await Platform.getForEditing();
-            await platform.save();
-
             try {
                 const { adminToken } = await initPlatformAdmin();
                 const context = {

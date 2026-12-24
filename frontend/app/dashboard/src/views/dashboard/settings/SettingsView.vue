@@ -224,7 +224,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="uitpasFeature" :selectable="true" class="left-center" @click="$navigate(Routes.Uitpas)">
+                <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" class="left-center" @click="$navigate(Routes.Uitpas)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/uitpas.svg">
                     </template>
@@ -364,7 +364,6 @@ const $organizationManager = useOrganizationManager();
 const platform = usePlatform();
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
-const uitpasFeature = !!STAMHOOFD.domains.webshop;
 
 defineRoutes([
     {

@@ -35,11 +35,7 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
 
     const organizationId = user.organizationId;
     await page.addInitScript(({ organizationId, tokenString }) => {
-        window.localStorage.removeItem('platform');
-        window.localStorage.removeItem('user-platform');
-
         if (organizationId) {
-            window.localStorage.removeItem('user-' + organizationId);
             window.localStorage.setItem('token-' + organizationId, tokenString);
         } else {
             window.localStorage.setItem('token-platform', tokenString);
