@@ -20,17 +20,8 @@
                             </option>
                         </STDropdown>
                     </STInputBox>
-                    <STInputBox v-slot="{ id }" :label="$t('Volgorde groepen')" width="full">
-                        <STDropdown :id="id" width="full" :disabled="!grouping" :model-value="grouping?.direction ?? ''" @update:model-value="setGroupDirection">
-                            <template v-if="grouping">
-                                <option v-for="(label, direction) in groupDirections(grouping.column)" :key="direction" :value="direction">
-                                    {{ label }}
-                                </option>
-                            </template>
-                            <option v-else value="">
-                                –
-                            </option>
-                        </STDropdown>
+                    <STInputBox v-if="grouping" v-slot="{ id }" :label="$t('Volgorde groepen')" width="full">
+                        <STDropdown :id="id" width="full" :label="$t('Volgorde groepen')" :options="directionOptions(groupDirections(grouping.column))" :model-value="grouping.direction" @update:model-value="setGroupDirection" />
                     </STInputBox>
                 </div>
                 <div v-if="sortable.length" class="display-fields">
@@ -42,11 +33,7 @@
                         </STDropdown>
                     </STInputBox>
                     <STInputBox v-if="display.sortBy" v-slot="{ id }" :label="$t('%aF5')" width="full">
-                        <STDropdown :id="id" width="full" :model-value="display.sortDirection" @update:model-value="setSortDirection">
-                            <option v-for="(label, direction) in directions(display.sortBy)" :key="direction" :value="direction">
-                                {{ label }}
-                            </option>
-                        </STDropdown>
+                        <STDropdown :id="id" width="full" :label="$t('%aF5')" :options="directionOptions(directions(display.sortBy))" :model-value="display.sortDirection" @update:model-value="setSortDirection" />
                     </STInputBox>
                 </div>
             </div>
@@ -70,6 +57,7 @@
 <script lang="ts" setup generic="T">
 import type { Column } from '#tables/classes/Column';
 import { SortItemDirection } from '@stamhoofd/structures';
+import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STSegmentedControl from '@stamhoofd/ui/inputs/STSegmentedControl.vue';
@@ -186,6 +174,13 @@ function groupDirections(column: Field) {
     return column.group?.getDirectionLabels?.() ?? directions(column);
 }
 
+function directionOptions(labels: { ASC: string; DESC: string }): DropdownOption<SortItemDirection>[] {
+    return [
+        { value: SortItemDirection.ASC, label: labels.ASC, icon: 'priority-reverse' },
+        { value: SortItemDirection.DESC, label: labels.DESC, icon: 'priority' },
+    ];
+}
+
 function setSort(id: string) {
     const column = sortable.value.find(field => field.id === id);
     if (column) {
@@ -245,9 +240,10 @@ function directions(column: Field) {
     column-gap: 10px;
 
     > * {
-        flex: 1 1 max-content;
         // Two fit in the desktop menu, with room for a border that browser zoom rounds up.
-        min-width: min(100%, 178px);
+        // They share the row equally, but a field with a long choice gets its own row.
+        flex: 1 1 178px;
+        min-width: fit-content;
     }
 }
 </style>

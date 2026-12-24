@@ -146,7 +146,8 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
     const cols: Column<PrivateOrderWithTickets, any>[] = [
         new Column<PrivateOrder, number>({
             id: 'number',
-            name: '#',
+            name: $t('%xA'),
+            headerName: '#',
             getValue: order => order.number ?? 0,
             compare: (a, b) => Sorter.byNumberValue(b, a),
             minimumWidth: 50,

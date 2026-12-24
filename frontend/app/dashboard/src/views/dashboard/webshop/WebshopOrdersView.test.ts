@@ -427,7 +427,7 @@ test('does not navigate to the first row when opening an unloaded selection from
     await expect.poll(() => first()?.textContent ?? '').toContain('#120');
     first()!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
     const display = await openDisplaySettings();
-    const direction = page.getByRole('combobox', { name: 'Volgorde rijen' });
+    const direction = page.getByRole('button', { name: /^Volgorde rijen/ });
     // Keep the last page pending while opening the selection, even if the table prefetches it.
     const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results.at(-1)!.value;
     const fetch = fetcher.fetch.bind(fetcher);
@@ -441,7 +441,8 @@ test('does not navigate to the first row when opening an unloaded selection from
         }
         return fetch(request, options);
     });
-    await direction.selectOptions('ASC');
+    await direction.click();
+    await page.getByRole('option', { name: 'Laagste eerst', exact: true }).click();
     await display.close();
     await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
     present.mockClear();

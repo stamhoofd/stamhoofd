@@ -18,7 +18,7 @@ import { orderStatusGroup } from '#webshops/orderListMetadata';
 export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview) {
     const builders: UIFilterBuilders = [
         new NumberFilterBuilder({
-            name: '#',
+            name: $t('%xA'),
             icon: 'ol',
             key: 'number',
         }),

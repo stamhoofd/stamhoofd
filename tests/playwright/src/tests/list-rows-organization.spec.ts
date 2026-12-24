@@ -169,7 +169,8 @@ for (const mobile of [false, true]) {
             await closeDisplay(page, mobile);
             await expect(headers).toHaveText([/^Standaard\s*1$/, /^Verminderd\s*1$/]);
             await openDisplay(page, mobile);
-            await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
+            await page.getByRole('button', { name: /^Volgorde groepen/ }).click();
+            await page.getByRole('option', { name: 'Aflopend', exact: true }).click();
             await closeDisplay(page, mobile);
             await expect(headers).toHaveText([/^Verminderd\s*1$/, /^Standaard\s*1$/]);
             const rows = list.getByTestId('table-row');

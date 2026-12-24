@@ -153,6 +153,20 @@ export const WithImages: Story = {
     render: WithOptions.render,
 };
 
+/** The order of a list: `priority` for descending, `priority-reverse` for ascending. */
+export const WithIcons: Story = {
+    args: {
+        modelValue: 'DESC',
+        label: 'Volgorde rijen',
+        width: 'full',
+        options: [
+            { value: 'ASC', label: 'Laagste eerst', icon: 'priority-reverse' },
+            { value: 'DESC', label: 'Hoogste eerst', icon: 'priority' },
+        ],
+    },
+    render: WithOptions.render,
+};
+
 /** A search field above a long list. On a touch screen it only gets the focus when you tap it, so the keyboard does not cover the list. */
 export const Searchable: Story = {
     args: {

@@ -607,7 +607,8 @@ test.describe('Webshop order list @table-list-view', () => {
         await table.search('');
         await expect(headers).toHaveText([/^Nieuw\s*2$/, /^Voltooid\s*1$/]);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
-        await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
+        await page.getByRole('button', { name: /^Volgorde groepen/ }).click();
+        await page.getByRole('option', { name: 'Geannuleerd eerst', exact: true }).click();
         await page.keyboard.press('Escape');
         await expect(headers).toHaveText([/^Voltooid\s*1$/, /^Nieuw\s*2$/]);
         await expect(list.getByTestId('table-row')).toContainText(['Bob Peeters', 'Jane Janssens']);
@@ -1102,7 +1103,7 @@ test.describe('Webshop order list @table-list-view', () => {
             const display = page.getByRole('dialog');
             await expect(display.getByRole('heading', { name: 'Weergave' })).toBeVisible();
             await expect(display.getByRole('button', { name: 'Terug' })).toHaveCount(0);
-            const number = display.getByRole('listbox').getByRole('option', { name: 'Nummer', exact: true });
+            const number = display.getByRole('listbox').getByRole('option', { name: 'Bestelnummer', exact: true });
             await number.tap();
             await expect(number).toHaveAttribute('aria-checked', 'false');
             await expect(display.getByRole('button', { name: 'Klaar' })).toHaveCount(0);

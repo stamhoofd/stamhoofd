@@ -3213,7 +3213,8 @@ test('keeps the last heading in place when no rows follow it and removes the ext
     expect(list.clientHeight).toBe(10 * 234 + 400 - 190);
     viewport.scrollTop -= 250;
     await afterScroll();
-    expect(list.clientHeight).toBe(10 * 234 + 34);
+    // The collapsed heading has 6 px of space below it
+    expect(list.clientHeight).toBe(10 * 234 + 40);
 });
 
 test('keeps the only heading in place when the table header is partially scrolled away', async () => {
@@ -3236,7 +3237,7 @@ test('keeps the only heading in place when the table header is partially scrolle
     expect(top()).toBe(25);
     viewport.scrollTop = 0;
     await afterScroll();
-    expect(list.clientHeight).toBe(34);
+    expect(list.clientHeight).toBe(40);
 });
 
 test('updates a positive collapsed count without rebuilding the list', async () => {

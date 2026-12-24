@@ -38,7 +38,7 @@ test.describe('Orders list @webshop-orders-list', () => {
 
         // Everything, sorted on number (the default sort)
         await table.expectCount(orders.length);
-        await table.sortOn('#', 'DESC');
+        await table.sortOn('Bestelnummer', 'DESC');
         expect(await table.readNames(allNames)).toEqual(names(sortOrders(orders, o => o.seed.number, 'DESC')));
         expect(await backend.getNumbers({ webshopId: shop.webshop.id })).toEqual(numbers(sortOrders(orders, o => o.seed.number, 'DESC')));
 
@@ -67,7 +67,7 @@ test.describe('Orders list @webshop-orders-list', () => {
         expect(await table.readNames(allNames)).toEqual(names(sortOrders(searched, o => o.name, 'DESC')));
 
         // The backend sorts on number too
-        await table.sortOn('#', 'ASC');
+        await table.sortOn('Bestelnummer', 'ASC');
         const backendNumbers = await backend.getNumbers({ webshopId: shop.webshop.id, filter: backendFilter, search: 'anna', sort: [{ key: 'number', order: SortItemDirection.ASC }] });
         expect((await table.readNames(allNames))).toEqual(names(sortOrders(searched, o => o.seed.number, 'ASC')));
         expect(backendNumbers).toEqual(numbers(sortOrders(searched, o => o.seed.number, 'ASC')));

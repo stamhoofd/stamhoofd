@@ -787,7 +787,7 @@ function registerWebshopOrderTests() {
 
         // Every sortable column needs a sorter (ordersIndexedDBSorters) *and* an in-memory filter
         // compiler (privateOrderFilterCompilers). Add a column here to cover that pair.
-        const columnNames = ['Betaalmethode', 'Naam', 'E-mailadres', '#'];
+        const columnNames = ['Betaalmethode', 'Naam', 'E-mailadres', 'Bestelnummer'];
 
         for (const columnName of columnNames) {
             await table.scrollToTop();

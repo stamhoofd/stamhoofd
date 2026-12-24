@@ -25,7 +25,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
     const allColumns: (Column<ObjectType, any> | null)[] = [
         new Column<ObjectType, string>({
             id: 'member.memberNumber',
-            name: '#',
+            name: $t('%19j'),
+            headerName: '#',
             getValue: registration => registration.member.member.details.memberNumber ?? '',
             getStyle: val => val ? '' : 'gray',
             format: val => val ? val : $t('%1FW'),
