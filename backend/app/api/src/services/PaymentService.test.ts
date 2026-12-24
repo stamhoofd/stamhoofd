@@ -3,19 +3,22 @@ import {
     BalanceItem,
     BalanceItemFactory,
     BalanceItemPayment,
+    GroupFactory,
     MemberFactory,
     OrderFactory,
     OrganizationFactory,
     Payment,
+    RegistrationFactory,
     Webshop,
     WebshopFactory,
 } from '@stamhoofd/models';
-import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
+import { BalanceItemType, PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { sleep } from '@stamhoofd/utility';
 
 import { BalanceItemService } from './BalanceItemService.js';
 import { PaymentService } from './PaymentService.js';
+import { RegistrationService } from './RegistrationService.js';
 
 describe('PaymentService.isManualExpired', () => {
     afterEach(() => {
@@ -354,5 +357,47 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
         effects.release();
         await Promise.all([firstPayment, secondPayment]);
         expect(effects.started).toEqual([first.id, second.id]);
+    });
+
+    test('The side effects of an activated registration run without holding up other payments of the organization', async () => {
+        const group = await new GroupFactory({ organization }).create();
+        const member = await new MemberFactory({ organization }).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+        registration.registeredAt = null;
+        await registration.save();
+
+        const first = await createBalanceItem();
+        first.type = BalanceItemType.Registration;
+        first.registrationId = registration.id;
+        await first.save();
+        const second = await createBalanceItem();
+
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const effects = vi
+            .spyOn(RegistrationService, 'runActivationEffects')
+            .mockImplementation(() => released);
+
+        let firstFinished = false;
+        const firstPayment = markPaid(await createPayment([first])).then(() => {
+            firstFinished = true;
+        });
+        await vi.waitFor(() => expect(effects).toHaveBeenCalledTimes(1));
+
+        const secondFinished = await Promise.race([
+            markPaid(await createPayment([second])).then(() => true),
+            sleep(2000).then(() => false),
+        ]);
+        expect(secondFinished).toBe(true);
+
+        // Everything that needs the lock is saved, and the payment waits for the side effects
+        await registration.refresh();
+        await first.refresh();
+        expect(registration.registeredAt).not.toBeNull();
+        expect(first.paidAt).not.toBeNull();
+        expect(firstFinished).toBe(false);
+
+        release();
+        await firstPayment;
     });
 });

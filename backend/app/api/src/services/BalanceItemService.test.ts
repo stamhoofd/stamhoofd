@@ -10,6 +10,7 @@ import { Database } from '@stamhoofd/node-database';
 import { BalanceItemStatus } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 
+import { runAfterUnlock } from '../helpers/AfterUnlock.js';
 import { BalanceItemService } from './BalanceItemService.js';
 
 const emit = vi.fn<(record: LogRecord) => void>();
@@ -125,6 +126,108 @@ describe('BalanceItemService.runLocked', () => {
         ]);
 
         expect(description).toBe('Changed');
+    });
+
+    describe('runAfterUnlock', () => {
+        test('Runs after the locks are released, and the call waits for it', async () => {
+            const balanceItem = await createBalanceItem();
+            const events: string[] = [];
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+
+            const first = BalanceItemService.runLocked([balanceItem.id], async () => {
+                await runAfterUnlock(async () => {
+                    events.push('effect started');
+                    await released;
+                    events.push('effect finished');
+                });
+                events.push('handler finished');
+            }).then(() => events.push('call finished'));
+
+            await vi.waitFor(() => expect(events).toEqual(['handler finished', 'effect started']));
+
+            // Would wait forever if the effect still held the locks
+            await BalanceItemService.runLocked([balanceItem.id], async () => {
+                events.push('next call');
+            });
+            release();
+            await first;
+
+            expect(events).toEqual([
+                'handler finished',
+                'effect started',
+                'next call',
+                'effect finished',
+                'call finished',
+            ]);
+        });
+
+        test('Waits until the outermost locks are released', async () => {
+            const first = await createBalanceItem();
+            const second = await createBalanceItem();
+            const events: string[] = [];
+
+            await BalanceItemService.runLocked([first.id], async () => {
+                await BalanceItemService.runLocked([second.id], async () => {
+                    await runAfterUnlock(async () => {
+                        events.push('effect');
+                    });
+                });
+                events.push('outer handler');
+            });
+
+            expect(events).toEqual(['outer handler', 'effect']);
+        });
+
+        test('Runs right away without locks', async () => {
+            const effect = vi.fn(async () => {});
+            await runAfterUnlock(effect);
+            expect(effect).toHaveBeenCalledTimes(1);
+        });
+
+        test('Runs right away in work that outlives the locks it was started in', async () => {
+            const balanceItem = await createBalanceItem();
+            const effect = vi.fn(async () => {});
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            let background!: Promise<void>;
+
+            await BalanceItemService.runLocked([balanceItem.id], async () => {
+                background = released.then(() => runAfterUnlock(effect));
+            });
+            release();
+            await background;
+
+            expect(effect).toHaveBeenCalledTimes(1);
+        });
+
+        test('An effect that fails does not fail the call or stop the next effects', async () => {
+            const balanceItem = await createBalanceItem();
+            const effect = vi.fn(async () => {});
+
+            const result = await BalanceItemService.runLocked([balanceItem.id], async () => {
+                await runAfterUnlock(() => Promise.reject(new Error('Effect failed')));
+                await runAfterUnlock(effect);
+                return 'done';
+            });
+
+            expect(result).toBe('done');
+            expect(effect).toHaveBeenCalledTimes(1);
+        });
+
+        test('Still runs when the handler fails afterwards', async () => {
+            const balanceItem = await createBalanceItem();
+            const effect = vi.fn(async () => {});
+            const error = new Error('Handler failed');
+
+            await expect(
+                BalanceItemService.runLocked([balanceItem.id], async () => {
+                    await runAfterUnlock(effect);
+                    throw error;
+                }),
+            ).rejects.toBe(error);
+            expect(effect).toHaveBeenCalledTimes(1);
+        });
     });
 });
 

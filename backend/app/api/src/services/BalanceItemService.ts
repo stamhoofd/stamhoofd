@@ -24,6 +24,7 @@ import {
     ReceivableBalanceType,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { withAfterUnlock } from '../helpers/AfterUnlock.js';
 import { GroupedThrottledQueue } from '../helpers/GroupedThrottledQueue.js';
 import { ThrottledQueue } from '../helpers/ThrottledQueue.js';
 import { AuditLogService } from './AuditLogService.js';
@@ -307,6 +308,9 @@ export class BalanceItemService {
      *
      * Never wait for the balance updates (flushCaches, flushAll) inside the handler: the reallocation
      * they run takes these locks too.
+     *
+     * Use runAfterUnlock inside the handler for side effects that don't need the locks. They run, and
+     * are awaited, after the locks are released.
      */
     static async runLocked<T>(
         balanceItemIds: string[],
@@ -314,18 +318,22 @@ export class BalanceItemService {
     ): Promise<T> {
         const ids = Formatter.uniqueArray(balanceItemIds).sort();
 
-        return await this.runInQueues(
-            ids.map((id) => 'item/' + id),
-            async () => {
-                const balanceItems = await BalanceItem.getByIDs(...ids);
-                const queues = balanceItems.map((item) =>
-                    item.orderId ? 'order/' + item.orderId : 'organization/' + item.organizationId,
-                );
+        return await withAfterUnlock(() =>
+            this.runInQueues(
+                ids.map((id) => 'item/' + id),
+                async () => {
+                    const balanceItems = await BalanceItem.getByIDs(...ids);
+                    const queues = balanceItems.map((item) =>
+                        item.orderId
+                            ? 'order/' + item.orderId
+                            : 'organization/' + item.organizationId,
+                    );
 
-                return await this.runInQueues(Formatter.uniqueArray(queues).sort(), () =>
-                    handler(balanceItems),
-                );
-            },
+                    return await this.runInQueues(Formatter.uniqueArray(queues).sort(), () =>
+                        handler(balanceItems),
+                    );
+                },
+            ),
         );
     }
 
