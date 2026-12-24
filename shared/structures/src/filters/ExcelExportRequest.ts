@@ -16,6 +16,7 @@ export enum ExcelExportType {
     BalanceItemPayments = 'balance-item-payments',
     PlatformMemberships = 'platform-memberships',
     WebshopDiscountCodes = 'webshop-discount-codes',
+    Settlements = 'settlements',
 }
 
 export class ExcelSheetColumnFilter extends AutoEncoder {

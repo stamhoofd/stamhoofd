@@ -15,7 +15,9 @@ import { SettlementChargeType } from '@stamhoofd/structures/settlements/Settleme
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { WorkerData } from '../helpers/index.js';
+import { readFile } from 'node:fs/promises';
+import XLSX from 'xlsx';
+import { TableHelper, WorkerData } from '../helpers/index.js';
 
 test.describe('Payouts of an organization @settlements', () => {
     test.beforeAll(() => {
@@ -190,6 +192,31 @@ test.describe('Payouts of an organization @settlements', () => {
         await expect(page.getByTestId('filter-pill')).toHaveText([/Betaalprovider\s*is\s*Stripe/]);
         await expect(rows(page)).toHaveCount(1);
         await expect(rows(page)).toContainText('STAMHOOFD');
+    });
+
+    test('exports the selected payouts to Excel', async ({ page }) => {
+        await openFinances(page, await seed());
+        await page.getByTestId('settlements-button').click();
+
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        await table.toggleSelectRow('STAMHOOFD');
+        await table.clickAction('Exporteer naar Excel');
+
+        const exportView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Exporteren naar Excel' }) });
+        await exportView.getByTestId('save-button').click();
+
+        // The file is prepared on the server and offered in a toast
+        const downloadPromise = page.waitForEvent('download');
+        await page.locator('.toast-view').filter({ hasText: 'Downloaden' }).click();
+        const path = test.info().outputPath('payouts.xlsx');
+        await (await downloadPromise).saveAs(path);
+
+        const workbook = XLSX.read(await readFile(path));
+        expect(workbook.SheetNames).toEqual(['Uitbetalingen']);
+        const [headers, ...data] = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets['Uitbetalingen'], { header: 1 });
+        expect(headers).toEqual(['Datum', 'Mededeling', 'Betaalprovider', 'Bedrag', 'Status']);
+        expect(data.map(row => row.slice(1))).toEqual([['STAMHOOFD', 'Stripe', 10, 'Uitbetaald']]);
     });
 
     test('is not available without the feature flag', async ({ page }) => {

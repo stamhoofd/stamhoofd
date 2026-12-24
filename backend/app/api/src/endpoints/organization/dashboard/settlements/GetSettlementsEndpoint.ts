@@ -43,7 +43,7 @@ export class GetSettlementsEndpoint extends Endpoint<Params, Query, Body, Respon
     }
 
     static async buildQuery(q: CountFilteredRequest | LimitedFilteredRequest) {
-        const { organization } = await SettlementsExportEndpoint.authenticate();
+        const { organization } = await SettlementsExportEndpoint.checkAccess();
 
         const query = SQL.select()
             .setMaxExecutionTime(15 * 1000)
@@ -73,7 +73,20 @@ export class GetSettlementsEndpoint extends Endpoint<Params, Query, Body, Respon
         return query;
     }
 
+    static async buildData(
+        requestQuery: LimitedFilteredRequest,
+    ): Promise<PaginatedResponse<SettlementStruct[], LimitedFilteredRequest>> {
+        const query = await GetSettlementsEndpoint.buildQuery(requestQuery);
+        const settlements = Settlement.fromRows(await query.fetch(), Settlement.table);
+
+        return new PaginatedResponse<SettlementStruct[], LimitedFilteredRequest>({
+            results: settlements.map((settlement) => SettlementStruct.create(settlement)),
+            next: getNextPageRequest(settlements, requestQuery, sorters),
+        });
+    }
+
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        await SettlementsExportEndpoint.authenticate();
         const requestQuery = request.query;
 
         if (requestQuery.limit > MAXIMUM_LIMIT) {
@@ -92,14 +105,6 @@ export class GetSettlementsEndpoint extends Endpoint<Params, Query, Body, Respon
             });
         }
 
-        const query = await GetSettlementsEndpoint.buildQuery(requestQuery);
-        const settlements = Settlement.fromRows(await query.fetch(), Settlement.table);
-
-        return new Response(
-            new PaginatedResponse<SettlementStruct[], LimitedFilteredRequest>({
-                results: settlements.map((settlement) => SettlementStruct.create(settlement)),
-                next: getNextPageRequest(settlements, requestQuery, sorters),
-            }),
-        );
+        return new Response(await GetSettlementsEndpoint.buildData(requestQuery));
     }
 }
