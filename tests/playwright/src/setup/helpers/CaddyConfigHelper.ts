@@ -402,6 +402,9 @@ export class CaddyConfigHelper {
                     },
                 },
                 tls: {
+                    // The cleanup at startup can delete the folder of a certificate that is being created.
+                    // Caddy then only retries after 60 seconds, and until then that domain gives a TLS error.
+                    disable_storage_clean: true,
                     automation: {
                         policies: [
                             {
