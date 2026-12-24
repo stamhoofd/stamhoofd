@@ -18,6 +18,7 @@ import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true });
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
@@ -154,9 +155,9 @@ test.each([false, true, 'rejected'] as const)('deletes the searched order only a
         },
     });
     const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await page.getByRole('searchbox').fill('Louise');
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual([orders[0].id]);
+    await waitForRows(table, () => table.objects.map(item => item.id), [orders[0].id]);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     await expect.poll(() => table.totalCount).toBe(2);
     const deleted = vi.fn();
@@ -186,7 +187,7 @@ test.each([false, true, 'rejected'] as const)('deletes the searched order only a
     }
     expect(deleted).toHaveBeenCalledOnce();
     expect(await store.get(removed.id)).toBeUndefined();
-    await expect.poll(() => table.objects.length).toBe(0);
+    await waitForRows(table, () => table.objects.length, 0);
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);
 });
 
@@ -255,7 +256,7 @@ test.each(['download', 'local'])('removes the last unscanned row and group after
     const heading = await groupByStatus();
     table.objectFetcher.requiredFilter = mergeFilters([table.objectFetcher.requiredFilter ?? null, { ticketScanStatus: { $in: ['none'] } }]);
     table.reset(true, true);
-    await expect.poll(() => [table.totalFilteredCount, table.objects[0]?.tickets.length]).toEqual([1, 1]);
+    await waitForRows(table, () => [table.totalFilteredCount, table.objects[0]?.tickets.length], [1, 1]);
     expect(filterNeedsTickets(table.filter)).toBe(true);
     const scan = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
     if (source === 'download') {
@@ -266,7 +267,7 @@ test.each(['download', 'local'])('removes the last unscanned row and group after
         vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
         await manager.tickets.putPatch(scan);
     }
-    await expect.poll(() => [table.totalFilteredCount, table.objects.length, heading()]).toEqual([0, 0, undefined]);
+    await waitForRows(table, () => [table.totalFilteredCount, table.objects.length, heading()], [0, 0, undefined]);
 });
 
 test.each([OrderStatus.Canceled, OrderStatus.Deleted])('updates the group after another tab changes the order during a PATCH (%s)', async (status) => {
@@ -284,7 +285,7 @@ test.each([OrderStatus.Canceled, OrderStatus.Deleted])('updates the group after 
         const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) });
         await manager.orders.updatePayments([order.id], new Map([[paid.id, paid]]), snapshot);
         if (status === OrderStatus.Deleted) {
-            await expect.poll(() => [table.totalCount, table.objects.length, heading()]).toEqual([0, 0, undefined]);
+            await waitForRows(table, () => [table.totalCount, table.objects.length, heading()], [0, 0, undefined]);
         } else {
             await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Canceled));
             expect(table.objects[0].status).toBe(OrderStatus.Canceled);

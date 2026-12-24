@@ -26,6 +26,7 @@ import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { OrdersStore, StalePaymentError } from './repositories/WebshopOrdersRepo';
+import { waitForRows } from './webshopTableTestHelpers';
 
 const { ASC, DESC } = SortItemDirection;
 
@@ -256,7 +257,7 @@ describe('Local webshop order sorting', () => {
         table.setSort([{ key: 'number', order: ASC }], { column, direction: ASC });
         table.delayFetchUntil = null;
         table.setVisible(0, 100);
-        await expect.poll(() => table.objects.length).toBe(101);
+        await waitForRows(table, () => table.objects.length, 101);
         await expect.poll(() => table.totalFilteredCount).toBe(101);
         const selection = createApp({}).runWithContext(() => useTableSelection(
             { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(true),
@@ -304,12 +305,12 @@ describe('Local webshop order sorting', () => {
 
         if (canceled) {
             await expect.poll(() => table.totalFilteredCount).toBe(100);
-            await expect.poll(() => table.objects.length).toBe(100);
+            await waitForRows(table, () => table.objects.length, 100);
             await command.handle(selected);
             expect(acted()).toEqual([]);
             expect(warnings).toHaveLength(2);
             await expect.poll(() => table.totalFilteredCount).toBe(100);
-            await expect.poll(() => table.objects.length).toBe(100);
+            await waitForRows(table, () => table.objects.length, 100);
             const reopened = selection.buildMenuSelection().selection;
             expect([...reopened.markedRows.keys()]).toEqual(ids.slice(1));
             await command.handle(reopened);
@@ -346,7 +347,7 @@ describe('Local webshop order sorting', () => {
         table.delayFetchUntil = null;
         table.setVisible(0, 9);
         await expect.poll(() => table.totalFilteredCount).toBe(2);
-        await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(['1', '2']);
+        await waitForRows(table, () => table.objects.map(item => item.id).sort(), ['1', '2']);
         selection.setShowSelection(true);
         const rowMenu = change.startsWith('row');
         const irrelevant = change.includes('irrelevant');
@@ -397,7 +398,7 @@ describe('Local webshop order sorting', () => {
             await trash.handle(selected);
             expect(confirm).not.toHaveBeenCalled();
             expect(writes).not.toHaveBeenCalled();
-            await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(change === 'empty before click' ? [] : replaced ? ['2', '3'] : ['2']);
+            await waitForRows(table, () => table.objects.map(item => item.id).sort(), change === 'empty before click' ? [] : replaced ? ['2', '3'] : ['2']);
             expect(reset).toHaveBeenCalledOnce();
             expect(warnings).toHaveLength(rowMenu ? 4 : 2);
             return;
@@ -464,7 +465,7 @@ describe('Local webshop order sorting', () => {
         expect(warnings).toHaveLength(!changed ? 0 : change === 'read error' ? 1 : 2);
         if (changed) {
             const expected = change === 'expired' || rowMenu || explicit ? ['2'] : ['2', '3'];
-            await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(expected);
+            await waitForRows(table, () => table.objects.map(item => item.id).sort(), expected);
             const fresh = rowMenu
                 ? selection.buildSelectionObject([table.objects[0]], true)
                 : selection.buildMenuSelection().selection;
@@ -506,7 +507,7 @@ describe('Local webshop order sorting', () => {
         table.delayFetchUntil = null;
         table.setVisible(0, 0);
         await expect.poll(() => table.totalFilteredCount).toBe(7);
-        await expect.poll(() => table.objects.length).toBeGreaterThan(0);
+        await waitForRows(table, () => table.objects.length > 0, true);
         await expect.poll(() => table.fetchingData).toBe(false);
         expect(table.objects.length).toBeLessThan(7);
         selection.setShowSelection(true);
@@ -531,7 +532,7 @@ describe('Local webshop order sorting', () => {
         } else if (change === 'replaced and reloaded') {
             await second.tickets.putPatches([scan('2', new Date()), scan('8', null)]);
             table.reset(true, true);
-            await expect.poll(() => table.objects.map(item => item.id)).toContain('3');
+            await waitForRows(table, () => table.objects.some(item => item.id === '3'), true);
             await expect.poll(() => table.totalFilteredCount).toBe(7);
         }
         const platform = Platform.create({});
@@ -693,7 +694,7 @@ describe('Local webshop order sorting', () => {
             selection.toggleRow(row, false);
             table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
             table.reset();
-            await expect.poll(() => table.objects.map(value => value.id)).toEqual(['1']);
+            await waitForRows(table, () => table.objects.map(value => value.id), ['1']);
         }
         const count = fetcher.fetchCount.bind(fetcher);
         const check = vi.fn(table.firstPageVersionCheck!);
@@ -719,7 +720,7 @@ describe('Local webshop order sorting', () => {
         if (filtered) {
             table.currentEndIndex = 0;
             table.setFilter(filter);
-            await expect.poll(() => table.objects.map(value => value.id)).toEqual(['2']);
+            await waitForRows(table, () => table.objects.map(value => value.id), ['2']);
             await expect.poll(() => swapped && delayed.mock.settledResults.at(-1)?.type).toBe('fulfilled');
         } else {
             row.value = table.objects[0];
@@ -745,14 +746,14 @@ describe('Local webshop order sorting', () => {
         table.setSort([{ key: 'number', order: ASC }], { column, direction: ASC });
         table.delayFetchUntil = null;
         table.setVisible(0, 9);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(initial.slice(0, 10).map(item => item.id));
+        await waitForRows(table, () => table.objects.map(item => item.id), initial.slice(0, 10).map(item => item.id));
         await expect.poll(() => table.totalFilteredCount).toBe(20);
 
         await store.putAll([order('20', OrderStatus.Created, 0), order('21', OrderStatus.Created, 21)]);
         table.setVisible(0, 19);
         await expect.poll(() => table.totalFilteredCount).toBe(21);
         table.setVisible(0, 20);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['20', ...initial.slice(0, 19).map(item => item.id), '21']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['20', ...initial.slice(0, 19).map(item => item.id), '21']);
         expect(table.errorState).toBeNull();
     });
 
@@ -914,7 +915,7 @@ describe('Local webshop order sorting', () => {
         }
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
         await paid.handle(selection.buildSelectionObject([table.objects[0]], true));
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['b']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['b']);
         await expect.poll(() => table.fetchingData).toBe(false);
 
         const opened: string[] = [];
