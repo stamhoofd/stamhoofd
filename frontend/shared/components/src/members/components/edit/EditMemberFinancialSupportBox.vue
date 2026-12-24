@@ -112,6 +112,18 @@ useValidation(props.validator, async () => {
                     continue;
                 }
 
+                if (onlyAdminsCanAssign.value) {
+                    if (expectedValue.value) {
+                        continue;
+                    }
+
+                    // The member can't restore financial support, so only remove it when it was also removed here
+                    const didRemove = props.member.member.details.requiresFinancialSupport?.value === true;
+                    if (member.patchedMember.details.requiresFinancialSupport?.value && !didRemove) {
+                        continue;
+                    }
+                }
+
                 if (expectedValue.value !== (member.patchedMember.details.requiresFinancialSupport?.value ?? null)) {
                     member.addDetailsPatch({
                         requiresFinancialSupport: expectedValue,
@@ -132,6 +144,14 @@ useValidation(props.validator, async () => {
 const requiresFinancialSupport = computed({
     get: () => props.member.patchedMember.details.requiresFinancialSupport?.value ?? false,
     set: (requiresFinancialSupport) => {
+        const stored = props.member.member.details.requiresFinancialSupport;
+        if (onlyAdminsCanAssign.value && requiresFinancialSupport && stored?.value) {
+            // Ticked again: keep the answer of the administrator instead of assigning it again
+            return props.member.addDetailsPatch({
+                requiresFinancialSupport: stored,
+            });
+        }
+
         if (requiresFinancialSupport === (props.member.member.details.requiresFinancialSupport?.value ?? false) && !props.willMarkReviewed) {
             return props.member.addDetailsPatch({
                 requiresFinancialSupport: props.member.member.details.requiresFinancialSupport ?? BooleanStatus.create({
@@ -152,6 +172,7 @@ const hasKansenTarief = computed(() => props.member.patchedMember.details.uitpas
 const dataPermissionsChangeDate = computed(() => props.member.patchedMember.details.requiresFinancialSupport?.date ?? null);
 
 const { financialSupportSettings } = useFinancialSupportSettings();
+const onlyAdminsCanAssign = computed(() => !isAdmin && financialSupportSettings.value.preventSelfAssignment);
 
 const title = computed(() => financialSupportSettings.value.title);
 const description = computed(() => financialSupportSettings.value.description);
