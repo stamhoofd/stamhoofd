@@ -173,10 +173,6 @@ export class InvoicesExcelExport {
         if (DIRECTLY_RECEIVED_METHODS.includes(payment.method)) {
             return payment.status === PaymentStatus.Succeeded ? payment.price : 0;
         }
-        if (payment.settlements.length === 0) {
-            // Older payments only have the payout that is stored on the payment itself
-            return payment.settlement?.amount ?? 0;
-        }
         return payment.settlements.reduce((total, line) => total + line.amount, 0);
     }
 
