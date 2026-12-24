@@ -495,6 +495,7 @@ import { Country } from '@stamhoofd/types/Country';
 import type { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import useUitpasAvailable from '../../../../../composables/useUitpasAvailable.ts';
 import CustomerSettingsBox from '../CustomerSettingsBox.vue';
 import { createParticipantRecordEditorSettings, getParticipantSettingsPatch } from './participantSettings';
 import WebshopFieldsBox from '../fields/WebshopFieldsBox.vue';
@@ -510,6 +511,7 @@ import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
  * The settings of a product, without its own save button (see EditProductView)
  */
 const organization = useRequiredOrganization();
+const uitpasAvailable = useUitpasAvailable();
 
 const props = withDefaults(defineProps<{
     /**
@@ -976,7 +978,7 @@ const productPricesAvailableForUitpasBaseProductPrice = computed(() => {
 });
 
 const uitpasBaseProductPriceAvailable = computed(() => {
-    return productPricesAvailableForUitpasBaseProductPrice.value.length !== 0;
+    return uitpasAvailable.value && productPricesAvailableForUitpasBaseProductPrice.value.length !== 0;
 });
 
 async function addProductPrice(enableUitpasSocialTariff: boolean = false) {

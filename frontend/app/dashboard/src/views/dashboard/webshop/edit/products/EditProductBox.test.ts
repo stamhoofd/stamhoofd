@@ -2,7 +2,8 @@ import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
 import type { OptionMenu } from '@stamhoofd/structures';
-import { Organization, PrivateWebshop, Product } from '@stamhoofd/structures';
+import { Address, Organization, PrivateWebshop, Product } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { App } from 'vue';
@@ -43,4 +44,34 @@ test('a new choice menu starts without a name for the menu and its first option'
 
     expect(optionMenu.name).toBe('');
     expect(optionMenu.options.map(o => o.name)).toEqual(['']);
+});
+
+test.each([
+    { country: Country.Belgium, offered: true },
+    { country: Country.Netherlands, offered: false },
+])('offers the UiTPAS social tariff only to Belgian organizations ($country)', async ({ country, offered }) => {
+    render(EditProductBox, {
+        props: {
+            product: Product.create({ name: 'Ticket' }),
+            webshop: PrivateWebshop.create({}),
+            isNew: true,
+            errorBox: null,
+            validator: new Validator(),
+        },
+        global: {
+            plugins: [{ install: (app: App<Element>) => VueGlobalHelper.setup(app) }],
+            provide: {
+                $context: { platform: { config: { featureFlags: [] } }, organization: Organization.create({ address: Address.create({ country }) }) },
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+        },
+    });
+
+    // The view is rendered: the button to add a choice menu is always there
+    await vi.waitFor(() => expect([...document.querySelectorAll('button')].some(b => b.textContent?.includes($t('%Tb')))).toBe(true));
+    expect([...document.querySelectorAll('button')].some(b => b.textContent?.includes($t('%1AJ')))).toBe(offered);
 });
