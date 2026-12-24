@@ -27,11 +27,7 @@
                     <STList>
                         <STListItem class="left-center" data-testid="judicial-record-decision">
                             <template #left>
-                                <IconContainer icon="file-qr-filled" :class="getOutcomeAppearance(decided.reviewDecision).color">
-                                    <template #aside>
-                                        <span :class="'icon small ' + getOutcomeAppearance(decided.reviewDecision).badge" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="file-qr-filled" :variant="getOutcomeAppearance(decided.reviewDecision).color" :badge="getOutcomeAppearance(decided.reviewDecision).badge" :badge-variant="getOutcomeAppearance(decided.reviewDecision).color" badge-size="medium" />
                             </template>
 
                             <h3 class="style-title-list">
@@ -77,11 +73,7 @@
                     <STList>
                         <STListItem v-for="outcome of judicialRecordReviewOutcomes" :key="outcome" :selectable="!saving" :disabled="saving" element-name="button" :data-testid="'judicial-record-outcome-' + outcome" @click="decide(outcome)">
                             <template #left>
-                                <IconContainer icon="file-qr-filled" :class="getOutcomeAppearance(outcome).color">
-                                    <template #aside>
-                                        <span :class="'icon small ' + getOutcomeAppearance(outcome).badge" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="file-qr-filled" :variant="getOutcomeAppearance(outcome).color" :badge="getOutcomeAppearance(outcome).badge" :badge-variant="getOutcomeAppearance(outcome).color" badge-size="medium" />
                             </template>
 
                             <h3 class="style-title-list">
@@ -125,7 +117,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useErrors } from '../errors/useErrors';
-import IconContainer from '../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import PreviewPanel from '../layout/PreviewPanel.vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
@@ -183,12 +175,12 @@ const viewerFailed = ref(false);
 const loadFailed = ref(false);
 
 /** The colour and badge of each outcome, so the three read apart before they are read at all. */
-function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: string; badge: string } {
+function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
             return { color: 'success', badge: 'success' };
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return { color: 'secundary', badge: 'clock' };
+            return { color: 'secondary', badge: 'clock' };
         case JudicialRecordReviewDecision.PermanentlyRejected:
             return { color: 'error', badge: 'canceled' };
         case JudicialRecordReviewDecision.UnderReview:

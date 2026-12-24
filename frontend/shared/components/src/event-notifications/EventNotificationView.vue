@@ -97,11 +97,7 @@
                 <STList>
                     <STListItem v-for="category of recordCategories" :key="category.id" :selectable="isEnabled(category)" :disabled="!isEnabled(category)" @click="editRecordCategory(category)">
                         <template #left>
-                            <IconContainer :icon="'file-filled'" :class="getRecordCategoryProgress(category) === 1 ? 'success' : 'gray'">
-                                <template #aside>
-                                    <ProgressIcon :icon="getRecordCategoryProgress(category) === 1 ? 'success' : undefined" :progress="getRecordCategoryProgress(category)" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="file-filled" :variant="getRecordCategoryProgress(category) === 1 ? 'success' : 'gray'" :badge="getRecordCategoryProgress(category) === 1 ? 'success' : undefined" badge-variant="success" :progress="getRecordCategoryProgress(category)" />
                         </template>
                         <h3 class="style-title-list">
                             {{ category.name }}
@@ -138,11 +134,7 @@
                 <STList>
                     <STListItem :selectable="true" element-name="button" @click="doAccept">
                         <template #left>
-                            <IconContainer icon="notification" class="success">
-                                <template #aside>
-                                    <span class="icon success small" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="notification" variant="success" badge="success" badge-variant="success" badge-size="medium" />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%am') }}
@@ -158,11 +150,7 @@
 
                     <STListItem :selectable="true" element-name="button" @click="doAcceptPartially">
                         <template #left>
-                            <IconContainer icon="notification" class="secundary">
-                                <template #aside>
-                                    <span class="icon partially small" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="notification" variant="secondary" badge="partially" badge-variant="secondary" badge-size="medium" />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%ao') }}
@@ -178,11 +166,7 @@
 
                     <STListItem :selectable="true" element-name="button" @click="doReject">
                         <template #left>
-                            <IconContainer icon="notification" class="error">
-                                <template #aside>
-                                    <span class="icon canceled small" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="notification" variant="error" badge="canceled" badge-variant="error" badge-size="medium" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -230,8 +214,7 @@ import PatchListText from '#audit-logs/components/PatchListText.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import ViewRecordCategoryAnswersBox from '#records/components/ViewRecordCategoryAnswersBox.vue';
-import IconContainer from '#icons/IconContainer.vue';
-import ProgressIcon from '#icons/ProgressIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { ObjectDiffer } from '@stamhoofd/object-differ';
 import type { Event } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';

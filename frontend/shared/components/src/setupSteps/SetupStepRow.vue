@@ -1,11 +1,7 @@
 <template>
     <STListItem class="left-center right-stack" :selectable="isSelectable">
         <template #left>
-            <IconContainer :class="color" :icon="icon">
-                <template #aside>
-                    <ProgressIcon v-if="$secondaryIcon || $progress" :icon="$secondaryIcon" :progress="$progress" />
-                </template>
-            </IconContainer>
+            <STThumbnail size="large" :icon="icon" :variant="color" :badge="$secondaryIcon" badge-variant="success" :progress="$progress" />
         </template>
         <h2 class="style-title-list">
             {{ title }}
@@ -26,8 +22,7 @@
 <script setup lang="ts">
 import { useSetupStepReviewDescription } from '#composables/useSetupStepReviewDescription.ts';
 import { useSetupStepTranslations } from '#hooks/useSetupStepTranslations.ts';
-import IconContainer from '#icons/IconContainer.vue';
-import ProgressIcon from '#icons/ProgressIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STListItem from '#layout/STListItem.vue';
 import type { SetupStep } from '@stamhoofd/structures';
 import { SetupStepType } from '@stamhoofd/structures';

@@ -280,7 +280,7 @@
                 <STList>
                     <STListItem v-for="balance in receivableBalances" :key="balance.objectType + '/' + balance.objectId" :selectable="true" @click="openReceivableBalance(balance)">
                         <template #left>
-                            <IconContainer :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" />
+                            <STThumbnail size="large" :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" />
                         </template>
                         <h3 class="style-title-list">
                             {{ balance.name }}
@@ -334,7 +334,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import OrganizationThumbnail from '../thumbnails/OrganizationThumbnail.vue';
 
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import type { ActionButton } from './components/ActionButtonsBox.vue';
 import ActionButtonsBox from './components/ActionButtonsBox.vue';
 import PaymentItemsBox from './PaymentItemsBox.vue';

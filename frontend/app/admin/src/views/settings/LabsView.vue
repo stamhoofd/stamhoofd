@@ -58,7 +58,7 @@
 
             <STListItem :selectable="true" data-testid="mfa-sign-out-admins" @click.prevent="signOutAdmins">
                 <template #left>
-                    <IconContainer icon="logout" aside-icon="power" class="error" />
+                    <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
                 </template>
                 <h3 class="style-title-list">
                     {{ $t('%ZhR') }}
@@ -160,7 +160,7 @@ import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';

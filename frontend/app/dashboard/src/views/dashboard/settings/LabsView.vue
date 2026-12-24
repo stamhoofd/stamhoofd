@@ -33,7 +33,7 @@
 
                 <STListItem :selectable="true" data-testid="sign-out-admins" @click.prevent="signOutAdmins">
                     <template #left>
-                        <IconContainer icon="logout" aside-icon="power" class="error" />
+                        <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%Zi4') }}
@@ -383,7 +383,7 @@ import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';

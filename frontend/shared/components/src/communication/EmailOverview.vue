@@ -191,11 +191,7 @@
                 <STList>
                     <STListItem v-if="email.status === EmailStatus.Failed" :selectable="true" element-name="button" @click="retrySending">
                         <template #left>
-                            <IconContainer icon="email" class="secundary">
-                                <template #aside>
-                                    <span class="icon retry small stroke" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="email" variant="secondary" badge="retry" badge-variant="secondary" badge-size="medium" badge-outlined />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%1EU') }}
@@ -212,12 +208,8 @@
 
                     <STListItem :selectable="true" element-name="button" @click="editEmail">
                         <template #left>
-                            <IconContainer v-if="email.status !== EmailStatus.Draft" icon="email" class="primary">
-                                <template #aside>
-                                    <span class="icon edit stroke small" />
-                                </template>
-                            </IconContainer>
-                            <IconContainer v-else icon="send" class="primary" />
+                            <STThumbnail v-if="email.status !== EmailStatus.Draft" size="large" icon="email" badge="edit" badge-size="medium" badge-outlined />
+                            <STThumbnail v-else size="large" icon="send" />
                         </template>
                         <h3 v-if="email.status !== EmailStatus.Draft" class="style-title-list">
                             {{ $t('%1Em') }}
@@ -236,7 +228,7 @@
 
                     <STListItem v-if="email.status !== EmailStatus.Draft && email.recipientFilter.canShowInMemberPortal" :selectable="true" element-name="button" @click="editSendSettings">
                         <template #left>
-                            <IconContainer icon="eye-off" class="primary" />
+                            <STThumbnail size="large" icon="eye-off" />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%1Ep') }}
@@ -252,11 +244,7 @@
 
                     <STListItem v-if="auth.canAccessEmail(email, PermissionLevel.Full)" :selectable="true" element-name="button" @click="doDelete">
                         <template #left>
-                            <IconContainer icon="email" class="error">
-                                <template #aside>
-                                    <span class="icon trash small stroke" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail size="large" icon="email" variant="error" badge="trash" badge-variant="error" badge-size="medium" badge-outlined />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%CJ') }}
@@ -281,7 +269,7 @@ import { ComponentWithProperties, defineRoutes, NavigationController, useNavigat
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import ProgressRing from '#icons/ProgressRing.vue';
 import Spinner from '#Spinner.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
