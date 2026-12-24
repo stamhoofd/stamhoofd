@@ -7,6 +7,13 @@ import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
 import { expect, it } from 'vitest';
 import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 
+it.each(['api', 'renderer', 'stats'] as const)(
+    'replaces the nodemon shell with the %s supervisor',
+    (app) => {
+        expect(backendDevCommand('/repo', app)).toMatch(/--exec \S*exec node /);
+    },
+);
+
 it('compiles, restarts and shuts down a backend using the CLI-owned watch command', async () => {
     const root = resolve(import.meta.dirname, '../../../..');
     const fixture = await mkdtemp(join(root, '.development/dev-watch-'));
