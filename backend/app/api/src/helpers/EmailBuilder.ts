@@ -421,6 +421,29 @@ async function getReplacementAttachments(
 /**
  * @param organization defines replacements and unsubsribe behaviour
  */
+/**
+ * The unsubscribe page of the dashboard, where the recipient confirms unsubscribing.
+ */
+export function getDashboardUnsubscribeUrl(data: {
+    id: string;
+    token: string;
+    type: 'all' | 'marketing';
+    locale: string | null;
+}) {
+    return (
+        'https://' +
+        STAMHOOFD.domains.dashboard +
+        '/' +
+        (data.locale ? data.locale + '/' : '') +
+        'unsubscribe?id=' +
+        encodeURIComponent(data.id) +
+        '&token=' +
+        encodeURIComponent(data.token) +
+        '&type=' +
+        encodeURIComponent(data.type)
+    );
+}
+
 export async function getEmailBuilder(
     organization: Organization | null,
     email: EmailBuilderOptions,
@@ -494,17 +517,12 @@ export async function getEmailBuilder(
             const unsubscribeLocale = organization
                 ? (await getRecipientI18n(recipient, organization)).locale
                 : null;
-            const unsubscribeUrl =
-                'https://' +
-                STAMHOOFD.domains.dashboard +
-                '/' +
-                (unsubscribeLocale ? unsubscribeLocale + '/' : '') +
-                'unsubscribe?id=' +
-                encodeURIComponent(unsubscribe.id) +
-                '&token=' +
-                encodeURIComponent(unsubscribe.token) +
-                '&type=' +
-                encodeURIComponent(email.unsubscribeType ?? 'all');
+            const unsubscribeUrl = getDashboardUnsubscribeUrl({
+                id: unsubscribe.id,
+                token: unsubscribe.token,
+                type: email.unsubscribeType ?? 'all',
+                locale: unsubscribeLocale,
+            });
             recipient.replacements.push(
                 Replacement.create({
                     // eslint-disable-next-line secure-coding/no-hardcoded-credentials -- Template placeholder name; the actual URL is generated separately above.
@@ -512,6 +530,15 @@ export async function getEmailBuilder(
                     value: unsubscribeUrl,
                 }),
             );
+
+            // One-click unsubscribe (RFC 8058) needs an url that accepts a POST: the unsubscribe page of the dashboard doesn't
+            const oneClickUrl = new URL('https://' + STAMHOOFD.domains.api + '/email/unsubscribe');
+            oneClickUrl.searchParams.set('id', unsubscribe.id);
+            oneClickUrl.searchParams.set('token', unsubscribe.token);
+            oneClickUrl.searchParams.set('type', email.unsubscribeType ?? 'all');
+            if (unsubscribeLocale) {
+                oneClickUrl.searchParams.set('locale', unsubscribeLocale);
+            }
 
             // Override headers
             recipient.headers = new Map([
@@ -523,8 +550,8 @@ export async function getEmailBuilder(
                           unsubscribe.id +
                           '@' +
                           STAMHOOFD.domains.defaultBroadcastEmail![''] +
-                          `>, <${unsubscribeUrl}>`
-                        : `<${unsubscribeUrl}>`,
+                          `>, <${oneClickUrl.toString()}>`
+                        : `<${oneClickUrl.toString()}>`,
                 ],
                 ['List-Unsubscribe-Post', 'List-Unsubscribe=One-Click'],
             ]);

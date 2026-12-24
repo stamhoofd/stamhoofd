@@ -1,7 +1,8 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import { vi } from 'vitest';
-import { Email as MailTransport, EmailMocker } from '@stamhoofd/email';
+import { EmailAddress, Email as MailTransport, EmailMocker } from '@stamhoofd/email';
+import { Request } from '@stamhoofd/node-endpoints';
 import {
     EmailContent,
     EmailTemplateType,
@@ -23,6 +24,8 @@ import {
     WebshopFactory,
 } from '@stamhoofd/models';
 import { FileSignService } from '../services/FileSignService.js';
+import { OneClickUnsubscribeEndpoint } from '../endpoints/global/email/OneClickUnsubscribeEndpoint.js';
+import { testServer } from '../../tests/helpers/TestServer.js';
 import type { EmailBuilderOptions } from './EmailBuilder.js';
 import {
     getEmailBuilder,
@@ -453,6 +456,43 @@ describe('Email.getCombinedHtml', () => {
         expect(usingCombinedHtml).toContain('signInUrl');
         expect(usingCombinedHtml).toContain('balanceTable');
         expect(usingCombinedHtml).not.toContain('outstandingBalance');
+    });
+});
+
+describe('getEmailBuilder List-Unsubscribe header', () => {
+    const from = { email: 'sender@example.com' };
+
+    test('[Regression] the https link in List-Unsubscribe unsubscribes with a one-click POST', async () => {
+        TestUtils.setEnvironment('WHITELISTED_EMAIL_DESTINATIONS', ['*@example.com']);
+        const address = 'one-click-header@example.com';
+        const builder = await getEmailBuilder(null, {
+            recipients: [Recipient.create({ email: address })],
+            from,
+            subject: 'Subject',
+            html: '<p>Content</p>',
+            unsubscribeType: 'marketing',
+        });
+        const email = builder()!;
+
+        const header = email.headers!.get('List-Unsubscribe')!;
+        const httpsLink = header.match(/<(https:[^>]+)>/)![1];
+        const url = new URL(httpsLink);
+        expect(url.host).toBe(STAMHOOFD.domains.api);
+
+        await testServer.test(
+            new OneClickUnsubscribeEndpoint(),
+            Request.post({
+                path: url.pathname,
+                host: url.host,
+                query: Object.fromEntries(url.searchParams),
+                headers: { 'content-type': 'application/x-www-form-urlencoded' },
+                body: 'List-Unsubscribe=One-Click',
+            }),
+        );
+
+        const [emailAddress] = await EmailAddress.getByEmails([address], null);
+        expect(emailAddress.unsubscribedMarketing).toBe(true);
+        expect(emailAddress.unsubscribedAll).toBe(false);
     });
 });
 
