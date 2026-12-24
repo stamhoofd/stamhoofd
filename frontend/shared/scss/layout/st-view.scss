@@ -293,9 +293,9 @@ body.modern.web-iOS {
             flex-grow: var(--st-view-toolbar-main-grow, 1);
         }
 
-        // A floating toolbar (iOS and Android) lies over the end of main. Main fills the view and keeps room for it, so
-        // the last content scrolls above the buttons. 88px is the height of a floating STToolbar or STButtonToolbar.
-        &:has(+ :is(.st-toolbar, .st-button-toolbar).floating) {
+        // A floating icon toolbar (iOS and Android) lies over the end of main. Main fills the view and keeps room for it, so
+        // the last content scrolls above the buttons. 88px is the height of a floating STButtonToolbar.
+        &:has(+ .st-button-toolbar.floating) {
             flex-grow: 1;
             padding-bottom: calc(
                 88px +
@@ -308,12 +308,12 @@ body.modern.web-iOS {
         }
 
         // Nothing to keep white below the buttons while the keyboard moves them
-        & ~ :is(.st-toolbar, .st-button-toolbar).floating {
+        & ~ .st-button-toolbar.floating {
             margin-bottom: 0;
         }
 
         // Only the first toolbar lies over main: a second one follows it
-        & + :is(.st-toolbar, .st-button-toolbar).floating {
+        & + .st-button-toolbar.floating {
             margin-top: calc(-88px - var(--st-safe-area-bottom, 0px));
         }
 

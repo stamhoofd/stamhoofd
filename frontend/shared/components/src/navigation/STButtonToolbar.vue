@@ -109,7 +109,7 @@ const floating = isIOS || isAndroid;
     justify-content: space-between;
     gap: 8px;
     padding: 0 var(--st-horizontal-padding, 20px) calc(var(--st-safe-area-bottom, 0px) + 16px);
-    // The same height as a floating STToolbar
+    // The height that a view keeps free for it
     min-height: calc(88px + var(--st-safe-area-bottom, 0px));
 
     > div {

@@ -298,11 +298,12 @@ const isAndroid = useIsAndroid();
     }
 
     // Label medium. The label of the selected item keeps its color: only the icon and the indicator change.
-    // Our font is wider than the font of Material 3, so the labels are a little smaller to keep room between them.
+    // Our font is wider than the font of Material 3, so the letters are closer together to keep room between the labels.
     .st-tab-bar-item-label {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: $font-weight-medium;
         line-height: 16px;
+        letter-spacing: -0.3px;
     }
 
     .st-tab-bar-item-badge {
