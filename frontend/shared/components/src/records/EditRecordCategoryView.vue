@@ -53,8 +53,8 @@
         </div>
 
         <template #navigation-buttons>
-            <button v-if="$isMobile || $isPhone" v-tooltip="$t('%SN')" class="button icon add" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)" />
-            <button v-else class="button text" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)">
+            <STButton v-if="$isMobile || $isPhone" v-tooltip="$t('%SN')" variant="icon" icon="add" :label="$t('%SN')" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)" />
+            <button v-else class="button text only-icon-smartphone" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)">
                 <span class="icon add" />
                 <span>{{ $t('%SN') }}</span>
             </button>
@@ -68,6 +68,7 @@ import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { ObjectWithRecords, PatchAnswers } from '@stamhoofd/structures';
 import { PropertyFilter, RecordCategory, TranslatedString } from '@stamhoofd/structures';

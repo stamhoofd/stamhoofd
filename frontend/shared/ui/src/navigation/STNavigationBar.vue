@@ -180,8 +180,8 @@ function flattenVnodes(vnodes: unknown[], path = ''): VNode[] {
 
 /**
  * An icon button that is not filled: on iOS these are glass, and share a group when they are next to each other. Only
- * knows STButton and plain elements: an icon button rendered by another component (STBackButton, a loading button)
- * stays apart.
+ * knows STButton, plain elements and a component that passes one of them through its default slot: an icon button
+ * that another component renders itself (STBackButton) stays apart.
  */
 function isGlassIconButton(vnode: VNode): boolean {
     if (vnode.type === STButton) {
@@ -199,7 +199,7 @@ function isGlassIconButton(vnode: VNode): boolean {
 
 /**
  * A component that only wraps one glass icon button in its default slot, such as a loading button around a delete
- * button, counts as that button.
+ * button, counts as that button. This assumes the component renders its slot in place.
  */
 function isGlassIconButtonWrapper(vnode: VNode): boolean {
     const slots = vnode.children;

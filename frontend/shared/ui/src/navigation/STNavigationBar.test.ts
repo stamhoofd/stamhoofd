@@ -68,6 +68,31 @@ test('groups an icon button inside a wrapper on iOS, and leaves a wrapped filled
     expect(right.querySelector(':scope > .wrapper > .success')).not.toBeNull();
 });
 
+test('regroups when a wrapped button becomes filled, and leaves a wrapper apart when its slot needs properties', async () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const filled = ref(false);
+    const Wrapper = defineComponent({
+        setup: (_, { slots }) => () => h('div', { class: 'wrapper' }, slots.default?.({ icon: 'trash' })),
+    });
+    const { container } = render(STNavigationBar, {
+        props: { title: 'Vragenlijst' },
+        slots: {
+            right: () => [
+                h(Wrapper, null, { default: () => [h('button', { class: ['button icon edit', { highlight: filled.value }], type: 'button' })] }),
+                h(Wrapper, null, { default: ({ icon }: { icon: string }) => [h('button', { class: ['button icon', icon], type: 'button' })] }),
+            ],
+        },
+    });
+
+    const right = container.querySelector('.st-navigation-bar .right')!;
+    expect([...right.children].map(child => child.className)).toEqual(['st-navigation-bar-button-group', 'wrapper']);
+    expect(right.querySelector(':scope > .wrapper > .trash')).not.toBeNull();
+
+    filled.value = true;
+    await nextTick();
+    expect([...right.children].map(child => child.className)).toEqual(['wrapper', 'wrapper']);
+});
+
 test.each(['web', 'android'] as const)('does not group buttons on %s', (platform) => {
     setTestDevice({ platform, phone: true });
     const { container } = renderBar();
