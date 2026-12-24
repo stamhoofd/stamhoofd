@@ -74,14 +74,6 @@ export class MailchimpService {
             throw Context.auth.error();
         }
 
-        if (!(await Context.checkFeatureFlag('mailchimp'))) {
-            throw new SimpleError({
-                code: 'not_available',
-                message: 'Mailchimp is not enabled',
-                human: $t('%ZwQ'),
-                statusCode: 400,
-            });
-        }
         return { organization, user };
     }
 

@@ -161,7 +161,6 @@ describe('Endpoint.PreviewMailchimpSync', () => {
     test('is not available for a platform, because it would load every member in one request', async () => {
         TestUtils.setEnvironment('userMode', 'platform');
         const platform = await Platform.getForEditing();
-        platform.config.featureFlags = [...platform.config.featureFlags, 'mailchimp'];
         await platform.save();
 
         try {
@@ -183,9 +182,6 @@ describe('Endpoint.PreviewMailchimpSync', () => {
             );
         } finally {
             const editing = await Platform.getForEditing();
-            editing.config.featureFlags = editing.config.featureFlags.filter(
-                (f) => f !== 'mailchimp',
-            );
             await editing.save();
         }
     });

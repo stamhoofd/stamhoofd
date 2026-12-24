@@ -65,8 +65,6 @@ test.describe('Mailchimp @mailchimp', () => {
         const organization = await new OrganizationFactory({ packages: [STPackageBundle.Members] }).create();
         await STPackageService.updateOrganizationPackages(organization.id);
         await organization.refresh();
-        organization.privateMeta.featureFlags = ['mailchimp'];
-        await organization.save();
 
         const admin = await new UserFactory({
             organization,

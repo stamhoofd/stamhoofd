@@ -107,18 +107,6 @@
                 </h3>
             </STListItem>
 
-            <STListItem :selectable="true" element-name="label" data-testid="mailchimp-feature-checkbox">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mailchimp')" @update:model-value="setFeatureFlag('mailchimp', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zui') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZxR') }}
-                </p>
-            </STListItem>
-
             <STListItem v-if="!$isPlatform" :selectable="true" element-name="label">
                 <template #left>
                     <Checkbox v-model="disableCalendar" />

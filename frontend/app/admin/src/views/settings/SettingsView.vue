@@ -260,26 +260,24 @@
                 </STList>
             </template>
 
-            <template v-if="$feature('mailchimp')">
-                <hr>
-                <h2>{{ $t('%ZvE') }}</h2>
-                <STList class="illustration-list">
-                    <STListItem :selectable="true" class="left-center" data-testid="open-mailchimp-settings" @click="$navigate(Routes.Mailchimp)">
-                        <template #left>
-                            <img src="@stamhoofd/assets/images/partners/mailchimp/mailchimp.svg">
-                        </template>
-                        <h2 class="style-title-list">
-                            {{ $t('%Zuo') }}
-                        </h2>
-                        <p class="style-description-small">
-                            {{ $t('%Zvc') }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </template>
+            <hr>
+            <h2>{{ $t('%ZvE') }}</h2>
+            <STList class="illustration-list">
+                <STListItem :selectable="true" class="left-center" data-testid="open-mailchimp-settings" @click="$navigate(Routes.Mailchimp)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/partners/mailchimp/mailchimp.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('%Zuo') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('%Zvc') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+            </STList>
 
             <hr>
             <h2>{{ $t("%HQ") }}</h2>

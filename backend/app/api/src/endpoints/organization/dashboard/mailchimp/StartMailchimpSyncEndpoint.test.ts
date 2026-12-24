@@ -449,7 +449,6 @@ describe('Endpoint.StartMailchimpSync', () => {
                 leiding,
                 groepsleiding,
             ];
-            platform.config.featureFlags = [...platform.config.featureFlags, 'mailchimp'];
             platform.config.name = 'Ravot';
             await platform.save();
 
@@ -607,9 +606,6 @@ describe('Endpoint.StartMailchimpSync', () => {
                 ).toEqual([]);
             } finally {
                 const editing = await Platform.getForEditing();
-                editing.config.featureFlags = editing.config.featureFlags.filter(
-                    (f) => f !== 'mailchimp',
-                );
                 editing.config.name = original.name;
                 editing.config.defaultAgeGroups = original.defaultAgeGroups;
                 editing.config.responsibilities = original.responsibilities;
@@ -704,7 +700,6 @@ describe('Endpoint.StartMailchimpSync', () => {
         test('the platform cannot sync orders', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const platform = await Platform.getForEditing();
-            platform.config.featureFlags = [...platform.config.featureFlags, 'mailchimp'];
             await platform.save();
 
             try {
@@ -727,9 +722,6 @@ describe('Endpoint.StartMailchimpSync', () => {
                 ).rejects.toThrow(STExpect.simpleError({ code: 'not_available' }));
             } finally {
                 const editing = await Platform.getForEditing();
-                editing.config.featureFlags = editing.config.featureFlags.filter(
-                    (f) => f !== 'mailchimp',
-                );
                 editing.privateConfig.mailchimp = null;
                 await editing.save();
                 await (await MailchimpCredential.getFor(null))?.delete();

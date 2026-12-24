@@ -95,10 +95,6 @@
             {{ $t('%Zta') }}
         </Checkbox>
 
-        <Checkbox :model-value="getFeatureFlag('mailchimp')" @update:model-value="setFeatureFlag('mailchimp', !!$event)">
-            {{ $t('%Zui') }}
-        </Checkbox>
-
         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)">
             {{ $t('%aEG') }}
         </Checkbox>

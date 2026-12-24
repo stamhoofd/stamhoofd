@@ -394,7 +394,7 @@ async function recipientFilter(manager: WebshopManager, selection: TableActionSe
     const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
     const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
     const platform = Platform.create({});
-    platform.config.featureFlags.push('mailchimp', 'table-list-view');
+    platform.config.featureFlags.push('table-list-view');
     const present = vi.fn();
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
     await builder.getActions().find(item => item.icon === action)!.handle(selection);
