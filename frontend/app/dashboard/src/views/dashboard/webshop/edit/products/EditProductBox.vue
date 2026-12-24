@@ -4,14 +4,14 @@
             {{ seatingWarning }}
         </p>
 
-        <button v-if="!patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok" type="button" class="warning-box with-button selectable" @click="openUitpasEventSearch()">
+        <button v-if="!patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && organization.meta.uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok" type="button" class="warning-box with-button selectable" @click="openUitpasEventSearch()">
             {{ $t('%1Bx') }}
 
             <span class="button text">
                 {{ $t('%1By') }}
             </span>
         </button>
-        <button v-else-if="patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus !== UitpasClientCredentialsStatus.Ok" type="button" class="error-box with-button selectable" @click="openUitpasSettings()">
+        <button v-else-if="patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && organization.meta.uitpasClientCredentialsStatus !== UitpasClientCredentialsStatus.Ok" type="button" class="error-box with-button selectable" @click="openUitpasSettings()">
             {{ UitpasClientCredentialsStatusHelper.getName(organization.meta.uitpasClientCredentialsStatus) }}
 
             <span class="button text">
@@ -74,7 +74,7 @@
             <ProductDateRangeInput v-model="dateRange" :validator="validator" />
         </template>
 
-        <template v-if="uitpasFeature && patchedProduct.uitpasEvent">
+        <template v-if="patchedProduct.uitpasEvent">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%1Bp') }}</div>
@@ -157,7 +157,7 @@
 
         <hr>
         <STList>
-            <STListItem v-if="uitpasFeature && !patchedProduct.prices.some(p => p.uitpasBaseProductPriceId !== null) && uitpasBaseProductPriceAvailable" :selectable="true" element-name="button" @click="addProductPrice(true)">
+            <STListItem v-if="!patchedProduct.prices.some(p => p.uitpasBaseProductPriceId !== null) && uitpasBaseProductPriceAvailable" :selectable="true" element-name="button" @click="addProductPrice(true)">
                 <template #left>
                     <span class="icon add gray" />
                 </template>
@@ -540,7 +540,6 @@ const emit = defineEmits<{
 }>();
 
 const present = usePresent();
-const uitpasFeature = useFeatureFlagComputed('uitpas');
 
 // The product as it was when editing started: to restore earlier values and to keep showing settings that were in use
 const initialProduct = props.product;

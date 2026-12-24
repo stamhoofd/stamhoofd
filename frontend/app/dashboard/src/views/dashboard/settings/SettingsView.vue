@@ -367,7 +367,7 @@ const $organizationManager = useOrganizationManager();
 const platform = usePlatform();
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
-const uitpasFeature = useFeatureFlagComputed('uitpas');
+const uitpasFeature = !!STAMHOOFD.domains.webshop;
 const mailchimpFeature = useFeatureFlagComputed('mailchimp');
 
 defineRoutes([
