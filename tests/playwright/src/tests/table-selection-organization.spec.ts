@@ -50,7 +50,9 @@ test.describe('Unchecked rows stay out of actions after a search @table-selectio
         await page.addInitScript(({ organizationId, tokenString }) => {
             window.localStorage.setItem('token-' + organizationId, tokenString);
         }, { organizationId: organization.id, tokenString });
-        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+        await page.getByTestId('members-menu').locator('button.menu-button', { hasText: 'Meer' }).click();
+        await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
 
         const table = new TableHelper(page);
         await expect(table.getResultCount()).toHaveText('8');
