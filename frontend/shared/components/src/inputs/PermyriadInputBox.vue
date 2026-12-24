@@ -1,5 +1,5 @@
 <template>
-    <FloatInputBox v-bind="props" v-model="model" suffix="%">
+    <FloatInputBox v-bind="props" v-model="model" suffix="%" percentage>
         <template #default>
             <slot />
         </template>

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -46,12 +46,136 @@ test('stores euros in 1/10,000 euro, like Formatter.price', async () => {
     expect(value.value).toBe(-3_2500);
 });
 
+test('reads a dot before three digits as thousands separator', async () => {
+    const { value, input } = renderPriceInput();
+
+    await type(input, '1.250');
+    expect(value.value).toBe(1250_0000);
+    await expect.element(input).toHaveValue('1250');
+
+    await type(input, '1.250,50');
+    expect(value.value).toBe(1250_5000);
+
+    await type(input, '12.50');
+    expect(value.value).toBe(12_5000);
+});
+
+describe('typing an amount key by key', () => {
+    const cases: { text: string; whileTyping: number[]; afterBlur: number; textAfterBlur: string }[] = [
+        {
+            text: '1.25',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500],
+            afterBlur: 1_2500,
+            textAfterBlur: `1${decimalSeparator}25`,
+        },
+        {
+            text: '1.250',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            text: '1.2500',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1_2500],
+            afterBlur: 1_2500,
+            textAfterBlur: `1${decimalSeparator}25`,
+        },
+        {
+            text: '1.250,50',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_5000, 1250_5000],
+            afterBlur: 1250_5000,
+            textAfterBlur: `1250${decimalSeparator}50`,
+        },
+        {
+            // From the second dot on, only the last dot can be a decimal separator
+            text: '1.250.50',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_5000, 1250_5000],
+            afterBlur: 1250_5000,
+            textAfterBlur: `1250${decimalSeparator}50`,
+        },
+        {
+            text: '1.250.',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            text: '1.250.0',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            // "1.250.", "1.250.0" and "1.250.00" keep reading as 1250 until the last group is complete
+            text: '1.250.000',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_0000, 1250_0000, 1_250_000_0000],
+            afterBlur: 1_250_000_0000,
+            textAfterBlur: '1250000',
+        },
+    ];
+
+    test.each(cases)('$text', async ({ text, whileTyping, afterBlur, textAfterBlur }) => {
+        const { value, input } = renderPriceInput();
+        await userEvent.click(input);
+
+        const steps: { text: string; value: number | null }[] = [];
+        for (const key of text) {
+            await userEvent.keyboard(key);
+            steps.push({ text: (input.element() as HTMLInputElement).value, value: value.value });
+        }
+        expect(steps).toEqual(whileTyping.map((expected, index) => ({ text: text.slice(0, index + 1), value: expected })));
+
+        await userEvent.click(document.body);
+        expect(value.value).toBe(afterBlur);
+        await expect.element(input).toHaveValue(textAfterBlur);
+    });
+});
+
+test('reads a pasted amount with a trailing space', async () => {
+    const { value, input } = renderPriceInput();
+
+    await userEvent.click(input);
+    await userEvent.fill(input, '1.250 ');
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1250_0000);
+});
+
+test('does not read a stored amount with three decimals as thousands', async () => {
+    const { value, input } = renderPriceInput({}, 1_2340);
+
+    await expect.element(input).toHaveValue(`1${decimalSeparator}23`);
+    expect(value.value).toBe(1_2300);
+
+    await userEvent.click(input);
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1_2300);
+});
+
+test('keeps the decimals in a browser with another decimal separator than a dot or a comma', async () => {
+    const toLocaleString = vi.spyOn(Number.prototype, 'toLocaleString').mockReturnValue('۱٫۱');
+    try {
+        const { value, input } = renderPriceInput({}, 1250_5000);
+        await expect.element(input).toHaveValue('1250,50');
+        expect(value.value).toBe(1250_5000);
+    } finally {
+        toLocaleString.mockRestore();
+    }
+});
+
 test('rounds to cents', async () => {
     const { value, input } = renderPriceInput();
 
     await type(input, '15,555');
     expect(value.value).toBe(15_5600);
     await expect.element(input).toHaveValue(`15${decimalSeparator}56`);
+});
+
+test('applies a maximum below 1250 euro to 1.250, like to 1250', async () => {
+    const { value, input } = renderPriceInput({ max: 1000_0000 });
+
+    await type(input, '1.250');
+    expect(value.value).toBe(1000_0000);
+    await expect.element(input).toHaveValue('1000');
 });
 
 test('keeps an amount within min and max', async () => {
