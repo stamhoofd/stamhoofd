@@ -1,6 +1,6 @@
 <template>
-    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :prefer-large-button="true" :title="$t(`%uD`)" @save="goNext">
-        <h1>{{ $t('%uD') }}</h1>
+    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :prefer-large-button="true" :title="title" @save="goNext">
+        <h1>{{ title }}</h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -56,6 +56,22 @@ const webshopManager = useWebshopManager();
 const checkoutManager = useCheckoutManager();
 const webshop = computed(() => webshopManager.webshop);
 const checkoutMethods = computed(() => webshop.value.meta.checkoutMethods);
+const title = computed(() => {
+    const types = new Set(checkoutMethods.value.map(method => method.type));
+    if (types.size === 1) {
+        if (types.has(CheckoutMethodType.Delivery)) {
+            return $t('Kies je leveringsmethode');
+        }
+        if (types.has(CheckoutMethodType.OnSite)) {
+            return $t('Kies je locatie');
+        }
+        return $t('%uD');
+    }
+    if (types.has(CheckoutMethodType.OnSite)) {
+        return $t('Kies hoe je je bestelling wil ontvangen');
+    }
+    return $t('Kies een afhaal- of leveringsmethode');
+});
 const availableMethods = computed(() => checkoutMethods.value.filter(method => !isFull(method)));
 const selectedMethod = computed({
     get: () => {
