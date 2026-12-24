@@ -1,8 +1,9 @@
 <template>
-    <nav class="st-view">
-        <STNavigationBar v-if="!popup" :title="group.name" />
+    <nav class="st-view" :style="bottomSheetStyle">
+        <!-- Swiping a bottom sheet away or tapping next to it closes it, so no close button there -->
+        <STNavigationBar v-if="!popup" :title="group.name" :disable-dismiss="!!bottomSheet" />
 
-        <main ref="box">
+        <main>
             <h1 v-if="!popup">
                 {{ group.name }}
             </h1>
@@ -23,11 +24,10 @@
 </template>
 
 <script setup lang="ts">
-import type { PushOptions } from '@stamhoofd/browser-navigation';
-import { defineRoutes, useDismiss, useNavigate, usePopup, useShow } from '@stamhoofd/browser-navigation';
-import { Formatter } from '@stamhoofd/utility';
+import { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
+import { useBottomSheet, useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import type { ComponentPublicInstance } from 'vue';
-import { computed, getCurrentInstance, ref, unref } from 'vue';
+import { getCurrentInstance, unref } from 'vue';
 
 import type { TabBarItem, TabBarItemGroup } from './TabBarItem';
 
@@ -36,39 +36,17 @@ const props = defineProps<{
     selectedItem: TabBarItem | null;
     selectItem: (item: TabBarItem) => void;
 }>();
-type TabBarItemWithComponent = TabBarItem & Required<Pick<TabBarItem, 'component'>>;
-const flatTabs = computed<TabBarItemWithComponent[]>(() => props.group.items.flatMap(t => t.items as TabBarItemWithComponent[]).filter(t => !!t.component));
 
 const dismiss = useDismiss();
-const box = ref<HTMLElement | null>(null);
 const popup = usePopup();
-const $navigate = useNavigate();
-const show = useShow();
+const bottomSheet = useBottomSheet();
+const bottomSheetStyle = useBottomSheetViewStyle();
 const instance = getCurrentInstance();
-
-defineRoutes(flatTabs.value.map((tab) => {
-    return {
-        name: tab.name,
-        url: Formatter.slug(tab.name),
-        handler: async (options) => {
-            if (options.checkRoutes) {
-                tab.component.setCheckRoutes();
-            }
-            await show({
-                ...(options as any as PushOptions),
-                components: [tab.component],
-            });
-        },
-    };
-}));
 
 const selectTab = async (item: TabBarItem) => {
     if (item.action) {
         await item.action.call(instance!.proxy as ComponentPublicInstance);
-        return;
-    }
-    if (!unref(popup)) {
-        await $navigate(item.name);
+        await dismiss({ force: true });
         return;
     }
     await dismiss({ force: true });

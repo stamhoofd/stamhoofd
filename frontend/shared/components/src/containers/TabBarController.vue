@@ -65,13 +65,17 @@ export { useHideTabBar } from '@stamhoofd/ui/navigation/useHideTabBar.ts';
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
+import { filterBottomSheetWidth } from '#filters/components/useFilterListSheet.ts';
+import { returnFocusOnClose, usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, defineRoutes, FramedComponent, HistoryManager, NavigationController, ReactiveUrl, usePresent, useUrl } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
 import type { ComponentPublicInstance, Ref } from 'vue';
 import { computed, getCurrentInstance, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, toRaw, unref } from 'vue';
 
 import InheritComponent from './InheritComponent.vue';
-import { TabBarItem, TabBarItemGroup } from './TabBarItem';
+import type { TabBarItemGroup } from './TabBarItem';
+import { TabBarItem } from './TabBarItem';
 
 const props = defineProps<{
     /** Reusable tab items; switching preserves mounted state and internal scroll positions. Reselecting can scroll to top or reset the tab. */
@@ -83,32 +87,7 @@ defineOptions({
 });
 
 type TabBarItemWithComponent = TabBarItem & Required<Pick<TabBarItem, 'component'>>;
-const tabs = computed(() => {
-    const base = unref(props.tabs);
-
-    if (!showTopBar.value) {
-        // Replace groups with tabs
-        return base.flatMap((t) => {
-            if (t instanceof TabBarItemGroup) {
-                return [
-                    new TabBarItem({
-                        ...t,
-                        component: new ComponentWithProperties(NavigationController, {
-                            root: AsyncComponent(() => import('./TabBarDropdownView.vue'), {
-                                group: t,
-                                selectedItem: selectedItem,
-                                selectItem: selectItem,
-                            }),
-                        }),
-                    }),
-                ];
-            }
-            return [t];
-        });
-    }
-
-    return base;
-});
+const tabs = computed(() => unref(props.tabs));
 
 const flatTabs = computed<TabBarItemWithComponent[]>(() => unref(props.tabs).flatMap(t => t.items as TabBarItemWithComponent[]).filter(t => !!t.component));
 const injectedComponents = inject('reactive_components') as Ref<Map<string, ComponentWithProperties | null> | undefined> | undefined;
@@ -150,6 +129,8 @@ const root: Ref<ComponentWithProperties | null> = ref(null) as any as Ref<Compon
 const mainElement = ref<HTMLElement | null>(null);
 const urlHelpers = useUrl();
 const present = usePresent();
+const presentLoaded = usePresentLoaded();
+const { presentPositionableSheet } = usePositionableSheet();
 
 console.log('Created TabBarController');
 
@@ -300,8 +281,27 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
         return selectItem(tab);
     }
 
+    const dropdown = new ComponentWithProperties(NavigationController, {
+        root: AsyncComponent(() => import('./TabBarDropdownView.vue'), {
+            group: tab,
+            selectedItem: selectedItem,
+            selectItem: selectItem,
+        }),
+    }, {
+        provide: {
+            reactive_navigation_disable_url: true,
+        },
+    });
+
     if (!showTopBar.value) {
-        // Treat as a normal tab
+        if (deviceWidth.value <= filterBottomSheetWidth) {
+            returnFocusOnClose(dropdown, event.currentTarget as HTMLElement);
+            // The bottom sheet slides up at the height of its first view, so load that view first
+            await presentLoaded({ components: [dropdown], modalDisplayStyle: 'bottom-sheet' });
+            return;
+        }
+        // The tab bar is at the bottom, so the sheet opens above the button
+        await presentPositionableSheet(event, { components: [dropdown] });
         return;
     }
 
@@ -328,19 +328,7 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
 
     // Open dropdown menu
     await present({
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./TabBarDropdownView.vue'), {
-                    group: tab,
-                    selectedItem: selectedItem,
-                    selectItem: selectItem,
-                }),
-            }, {
-                provide: {
-                    reactive_navigation_disable_url: true,
-                },
-            }),
-        ],
+        components: [dropdown],
         modalDisplayStyle: 'popup',
         modalClass: 'positionable-sheet',
         modalCssStyle: '--sheet-position-left: ' + left.toFixed(1) + 'px; --sheet-position-top: 65px; --sheet-vertical-padding: 15px; --st-popup-width: ' + width.toFixed(1) + 'px; ',
