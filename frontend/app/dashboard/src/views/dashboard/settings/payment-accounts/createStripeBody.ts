@@ -1,9 +1,9 @@
 import type { Company, Organization, UserWithMembers } from '@stamhoofd/structures';
-import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
+import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Formatter } from '@stamhoofd/utility';
-import { createCurrentStripePerson } from './getStripePersonSuggestions';
+import { createCurrentStripePerson, isStripeStakeholder } from './getStripePersonSuggestions';
 import { guessMerchantCategory } from './guessMerchantCategory';
 
 /** Longer lists don't tell Stripe more. */
@@ -40,30 +40,23 @@ function getProductDescription(organization: Organization): string {
 
 /** We only know the person of a one-person business. The administrator adds the directors and owners. */
 export function getInitialPersons(organization: Organization, company: Company, user: UserWithMembers | null): StripePerson[] {
-    const stakeholders = company.resolvedLegalForm && CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
-    if (!stakeholders) {
-        return [];
-    }
-    if (stakeholders !== 'one-person') {
+    const legalForm = company.resolvedLegalForm;
+    if (!legalForm || CompanyLegalFormHelper.getStakeholders(legalForm) !== 'one-person') {
         return [];
     }
     const person = createCurrentStripePerson(user, organization) ?? StripePerson.create({});
     return [person.patch({ isRepresentative: true })];
 }
 
-/** The persons who are still right after the legal form of the company changed. */
-export function getPersonsForLegalForm({ persons, previousLegalForm, organization, company, user }: { persons: StripePerson[]; previousLegalForm: CompanyLegalForm | null; organization: Organization; company: Company; user: UserWithMembers | null }): StripePerson[] {
-    const legalForm = company.resolvedLegalForm;
-    const previous = previousLegalForm && CompanyLegalFormHelper.getStakeholders(previousLegalForm);
-    const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
-    if (previous === stakeholders) {
+/** Only what Stripe needs for this legal form. The draft keeps everybody, because the legal form can still be corrected. */
+export function getPersonsForStripe(persons: StripePerson[], stakeholders: CompanyStakeholders | null): StripePerson[] {
+    if (!stakeholders) {
+        return [];
+    }
+    if (stakeholders === 'one-person') {
         return persons;
     }
-    if (previous === 'directors' && stakeholders === 'directors-and-owners') {
-        return persons;
-    }
-    if (previous === 'directors-and-owners' && stakeholders === 'directors') {
-        return persons.filter(p => p.title !== null || p.isRepresentative).map(p => p.patch({ isOwner: false }));
-    }
-    return getInitialPersons(organization, company, user);
+    return persons
+        .filter(p => p.isRepresentative || isStripeStakeholder(p, stakeholders))
+        .map(p => stakeholders === 'directors' ? p.patch({ isOwner: false }) : p);
 }

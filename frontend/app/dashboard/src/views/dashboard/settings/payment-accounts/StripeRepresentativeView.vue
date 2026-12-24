@@ -45,18 +45,20 @@ import { useUser } from '@stamhoofd/components/hooks/useUser';
 import PhoneInput from '@stamhoofd/components/inputs/PhoneInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Address } from '@stamhoofd/structures';
+import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { getStripeRepresentativeWithoutTitle, guessStripeRepresentative, hasStripePersonDetails, isStripeStakeholder } from './getStripePersonSuggestions';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
+    stakeholders: CompanyStakeholders;
     organizationAddresses: Address[];
     nextHandler: () => Promise<void>;
 }>();
@@ -69,9 +71,13 @@ const present = usePresent();
 const saving = ref(false);
 
 /** The current user continues at Stripe, so can also represent the organization without being a director. */
-const currentPerson = shallowRef(getStripeRepresentativeWithoutTitle(props.draft.persons, user.value, organization.value));
-const directors = props.draft.persons.filter(p => p.title !== null);
-const options = computed(() => currentPerson.value ? [currentPerson.value, ...directors] : directors);
+const outsider = getStripeRepresentativeWithoutTitle({ persons: props.draft.persons, stakeholders: props.stakeholders, user: user.value, organization: organization.value });
+if (outsider && !props.draft.persons.some(p => p.id === outsider.id)) {
+    const { draft } = props;
+    draft.persons = [...draft.persons, outsider];
+}
+const optionIds = [...(outsider ? [outsider.id] : []), ...props.draft.persons.filter(p => p.title !== null).map(p => p.id)];
+const options = computed(() => optionIds.flatMap(id => props.draft.persons.find(p => p.id === id) ?? []));
 /** Decided once, so the field doesn't disappear while typing. */
 const withoutPhone = new Set(options.value.filter(p => !p.phone).map(p => p.id));
 
@@ -80,7 +86,7 @@ const representativeId = ref(representative?.id);
 const phone = ref<string | null>(representative?.phone ?? null);
 
 watch(representativeId, (id) => {
-    phone.value = [...props.draft.persons, ...options.value].find(p => p.id === id)?.phone ?? null;
+    phone.value = options.value.find(p => p.id === id)?.phone ?? null;
 });
 watch([representativeId, phone], updateDraft);
 
@@ -91,7 +97,7 @@ const canContinue = computed(() => {
 
 function getDescription(person: StripePerson) {
     const role = person.title ?? [
-        person.isOwner ? $t('Eigenaar') : $t('Geen bestuurder'),
+        isStripeStakeholder(person, props.stakeholders) ? $t('Eigenaar') : $t('Geen bestuurder'),
         $t('Stripe kan een volmacht van het bestuur vragen.'),
     ].join('. ');
     return [role, person.email].filter(Boolean).join('\n');
@@ -107,9 +113,9 @@ async function editPerson(person: StripePerson) {
                 stakeholders: 'one-person',
                 organizationAddresses: props.organizationAddresses,
                 saveHandler: (saved: StripePerson) => {
-                    currentPerson.value = saved;
+                    const { draft } = props;
+                    draft.persons = draft.persons.map(p => p.id === saved.id ? saved : p);
                     phone.value = saved.phone;
-                    updateDraft();
                 },
                 deleteHandler: null,
             }),
@@ -120,11 +126,7 @@ async function editPerson(person: StripePerson) {
 
 function updateDraft() {
     const { draft } = props;
-    const persons = draft.persons.filter(isStripeStakeholder);
-    if (currentPerson.value && !isStripeStakeholder(currentPerson.value) && currentPerson.value.id === representativeId.value) {
-        persons.push(currentPerson.value);
-    }
-    draft.persons = persons.map((person) => {
+    draft.persons = draft.persons.map((person) => {
         const isRepresentative = person.id === representativeId.value;
         return person.patch(isRepresentative ? { isRepresentative, phone: phone.value } : { isRepresentative });
     });

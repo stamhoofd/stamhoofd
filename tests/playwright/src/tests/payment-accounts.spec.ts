@@ -517,7 +517,9 @@ test.describe('Payment accounts', () => {
                 await goBack(page, 'Bestuur');
                 await expect(page.getByTestId('stripe-person')).toHaveCount(1);
                 await goNext(page, 'Wie is de vertegenwoordiger?');
-                await expect(alex.getByRole('radio')).toBeChecked();
+                await page.getByTestId('stripe-representative').filter({ hasText: 'Sam Demo' }).getByRole('radio').click();
+                await alex.getByRole('radio').click();
+                await expect(page.getByTestId('phone-input')).toHaveValue(/470/);
                 await goNext(page, 'Waar wil je het geld ontvangen?');
             });
             await fillBankAccount(page);
@@ -563,6 +565,7 @@ test.describe('Payment accounts', () => {
                 await expect(page.getByTestId('stripe-company')).toContainText('Besloten vennootschap');
                 await continueToPersons('Wie zijn de bestuurders en eigenaars?');
                 await expect(page.getByTestId('stripe-person')).toContainText('Sam Demo');
+                await expect(page.getByTestId('missing-owner')).toBeVisible();
             });
 
             await test.step('a company needs a director', async () => {

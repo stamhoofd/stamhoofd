@@ -88,10 +88,9 @@ import OrganizationCompanyInputBox from '@stamhoofd/components/organizations/com
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
 import type { PaymentMethod, PlatformMember, User } from '@stamhoofd/structures';
 import { Company, LimitedFilteredRequest, Organization, OrganizationMetaData } from '@stamhoofd/structures';
-import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
-import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
+import { CompanyLegalForm, CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
-import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripePaymentMethodHelper } from '@stamhoofd/structures/StripePaymentMethod.js';
 import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -102,7 +101,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { createStripeBody, getInitialPersons, getPersonsForLegalForm } from './createStripeBody';
+import { createStripeBody, getInitialPersons, getPersonsForStripe } from './createStripeBody';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
 import { loadStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
@@ -399,6 +398,10 @@ async function goNext() {
     }
 }
 
+function isOnePerson(legalForm: CompanyLegalForm | null) {
+    return legalForm === CompanyLegalForm.SoleProprietorship;
+}
+
 async function showWebsite(companyId: string) {
     // Read again: the legal form can just have been saved
     const company = companies.value.find(c => c.id === companyId);
@@ -411,14 +414,9 @@ async function showWebsite(companyId: string) {
     const legalForm = company.resolvedLegalForm;
 
     if (draft.value?.body.companyId === company.id) {
-        if (hasPersonsAndBankAccount) {
-            draft.value.body.persons = getPersonsForLegalForm({
-                persons: draft.value.body.persons,
-                previousLegalForm: draft.value.legalForm,
-                organization: organization.value,
-                company,
-                user: user.value,
-            });
+        // The other legal forms have the same kind of persons
+        if (hasPersonsAndBankAccount && isOnePerson(draft.value.legalForm) !== isOnePerson(legalForm)) {
+            draft.value.body.persons = getInitialPersons(organization.value, company, user.value);
         }
         draft.value.legalForm = legalForm;
     } else {
@@ -439,6 +437,7 @@ async function showWebsite(companyId: string) {
     const currentDraft = draft.value;
     const currentBody = currentDraft.body;
     const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
+    const create = (body: ConnectStripeBody) => createAccount(ConnectStripeBody.create({ ...body, persons: getPersonsForStripe(body.persons, stakeholders) }));
 
     const showBankAccount = () => show({
         components: [
@@ -451,7 +450,7 @@ async function showWebsite(companyId: string) {
                     mollieAccount: props.mollieAccount,
                     mandates: mandates.value ?? [],
                 }),
-                createHandler: createAccount,
+                createHandler: create,
             }),
         ],
     });
@@ -459,6 +458,7 @@ async function showWebsite(companyId: string) {
         components: [
             AsyncComponent(() => import('./StripeRepresentativeView.vue'), {
                 draft: currentBody,
+                stakeholders,
                 organizationAddresses: [organization.value.address, company.address].filter(a => a !== null),
                 nextHandler: showBankAccount,
             }),
@@ -486,7 +486,7 @@ async function showWebsite(companyId: string) {
                 draft: currentDraft,
                 company,
                 isLastStep: !hasPersonsAndBankAccount,
-                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => createAccount(currentBody),
+                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => create(currentBody),
             }),
         ],
     });

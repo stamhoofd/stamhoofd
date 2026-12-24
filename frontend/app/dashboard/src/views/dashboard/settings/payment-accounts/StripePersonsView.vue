@@ -30,6 +30,10 @@
             {{ $t('Voeg minstens één bestuurder toe.') }}
         </STMessageBox>
 
+        <STMessageBox v-else-if="persons.length && !hasOwner" data-testid="missing-owner">
+            {{ $t('Bezit iemand minstens 25% van het bedrijf? Duid die persoon dan aan als eigenaar.') }}
+        </STMessageBox>
+
         <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
             <STList>
                 <STListItem v-for="person of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
@@ -89,9 +93,12 @@ const errors = useErrors();
 const saving = ref(false);
 const organization = useRequiredOrganization();
 const organizationAddresses = [organization.value.address, props.company.address].filter(a => a !== null);
-/** The next step can add a representative who isn't a director or an owner. */
-const persons = computed(() => props.stakeholders === 'one-person' ? props.draft.persons : props.draft.persons.filter(isStripeStakeholder));
-const visibleSuggestions = computed(() => props.suggestions.filter(s => !persons.value.some(p => p.id === s.id)));
+/** The draft also has a representative who isn't a director, and the owners from before a change of the legal form. */
+const persons = computed(() => props.draft.persons.filter(p => isStripeStakeholder(p, props.stakeholders)));
+const visibleSuggestions = computed(() => props.suggestions
+    .filter(s => !persons.value.some(p => p.id === s.id))
+    // Keep what was already filled in for a representative
+    .map(s => props.draft.persons.find(p => p.id === s.id)?.patch({ title: s.title }) ?? s));
 
 const privacy = $t('We geven deze gegevens enkel door aan Stripe. Tot je account aangemaakt is, onthoudt enkel deze browser wat je invult.');
 const { title, description } = {
@@ -110,7 +117,7 @@ const { title, description } = {
 }[props.stakeholders];
 
 function getDescription(person: StripePerson) {
-    const roles = props.stakeholders === 'one-person' ? [] : [person.title, person.isOwner ? $t('Eigenaar') : null];
+    const roles = props.stakeholders === 'one-person' ? [] : [person.title, props.stakeholders === 'directors-and-owners' && person.isOwner ? $t('Eigenaar') : null];
     return [roles.filter(Boolean).join(' · '), person.email].filter(Boolean).join('\n');
 }
 
@@ -120,6 +127,8 @@ function isComplete(person: StripePerson) {
 }
 
 const hasDirector = computed(() => props.stakeholders === 'one-person' || persons.value.some(p => p.title !== null));
+/** A company doesn't always have an owner of 25%, so this doesn't block. */
+const hasOwner = computed(() => props.stakeholders !== 'directors-and-owners' || persons.value.some(p => p.isOwner));
 const canContinue = computed(() => persons.value.length > 0 && hasDirector.value && persons.value.every(isComplete));
 
 async function addSuggestion(person: StripePerson) {

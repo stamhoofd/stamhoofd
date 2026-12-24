@@ -1,4 +1,5 @@
 import type { MemberDetails, Organization, User, UserWithMembers } from '@stamhoofd/structures';
+import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Sorter } from '@stamhoofd/utility';
@@ -36,38 +37,50 @@ export function createCurrentStripePerson(user: UserWithMembers | null, organiza
     return user && getPermissions(user, organization) ? createStripePerson(user, user.members.members) : null;
 }
 
-/** The current user most often also completes the registration at Stripe. */
+/**
+ * The current user most often also completes the registration at Stripe. The name or email address can be typed by hand,
+ * so don't compare the id.
+ */
 export function guessStripeRepresentative(persons: StripePerson[], user: UserWithMembers | null): StripePerson | null {
+    const email = user?.email.toLowerCase();
     return persons.find(p => p.isRepresentative)
-        ?? findStripePerson(persons, user)
+        ?? persons.find(p => user && (isSameName(p, user) || p.email?.toLowerCase() === email))
         ?? persons[0]
         ?? null;
 }
 
-/** The name or email address can be typed by hand, so don't compare the id. */
-function findStripePerson(persons: StripePerson[], user: UserWithMembers | null): StripePerson | null {
-    const email = user?.email.toLowerCase();
-    return persons.find(p => user && (isSameName(p, user) || p.email?.toLowerCase() === email)) ?? null;
-}
+/**
+ * The current user, or who they changed it to, when that isn't one of the directors. Null when it is, or for an employee
+ * of the platform.
+ */
+export function getStripeRepresentativeWithoutTitle({ persons, stakeholders, user, organization }: { persons: StripePerson[]; stakeholders: CompanyStakeholders; user: UserWithMembers | null; organization: Organization }): StripePerson | null {
+    // Not the email address: a director can share the one of the organization with the user
+    const isUser = (person: StripePerson) => !!user && isSameName(person, user);
+    const chosen = persons.find(p => p.title === null && !p.isOwner) ?? null;
 
-/** Null when the current user is one of the directors, or an employee of the platform. */
-export function getStripeRepresentativeWithoutTitle(persons: StripePerson[], user: UserWithMembers | null, organization: Organization): StripePerson | null {
-    const known = findStripePerson(persons.filter(isStripeStakeholder), user);
-    if (known) {
-        return known.title === null ? known : null;
+    const known = persons.find(p => isStripeStakeholder(p, stakeholders) && isUser(p));
+    if (known?.title === null) {
+        return known;
     }
-    const chosen = persons.find(p => !isStripeStakeholder(p));
+    if (known) {
+        return chosen && !isUser(chosen) ? chosen : null;
+    }
     if (chosen) {
         return chosen;
     }
-    const person = createCurrentStripePerson(user, organization);
-    // Another id, because the person with the id of the user can be changed to somebody else
-    return person && StripePerson.create({ ...person, id: person.id + '-representative', title: null });
+    // An owner of a company that became an association
+    const hidden = persons.find(isUser);
+    if (hidden) {
+        return hidden;
+    }
+    const person = createCurrentStripePerson(user, organization)?.patch({ title: null }) ?? null;
+    // The person with the id of the user can be changed to somebody else
+    return person && persons.some(p => p.id === person.id) ? person.patch({ id: person.id + '-representative' }) : person;
 }
 
-/** A director or an owner, and not somebody who only represents the organization. */
-export function isStripeStakeholder(person: StripePerson) {
-    return person.title !== null || person.isOwner;
+/** A director or an owner of this kind of organization, and not somebody who only represents it. */
+export function isStripeStakeholder(person: StripePerson, stakeholders: CompanyStakeholders) {
+    return stakeholders === 'one-person' || person.title !== null || (stakeholders === 'directors-and-owners' && person.isOwner);
 }
 
 /** Without the phone number, which Stripe only needs of the representative. */

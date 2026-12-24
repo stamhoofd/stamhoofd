@@ -1,8 +1,9 @@
 import { Address, MemberDetails, Organization, Parent, Permissions, User, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { getStripePersonSuggestions, getStripeRepresentativeWithoutTitle, guessStripeRepresentative } from './getStripePersonSuggestions';
 
 const address = Address.create({ street: 'Demostraat', number: '12', postalCode: '9000', city: 'Gent', country: Country.Belgium });
@@ -65,22 +66,42 @@ test('the current choice stays the representative', () => {
     expect(guessStripeRepresentative([], null)).toBeNull();
 });
 
-test('the current user can represent the organization without being a director', () => {
+describe('representing the organization without being a director', () => {
     const user = UserWithMembers.create({ ...createAdmin('Alex') });
     const sam = StripePerson.create({ firstName: 'Sam', lastName: 'Demo', title: 'Voorzitter' });
-
-    const representative = getStripeRepresentativeWithoutTitle([sam], user, organization)!;
-    expect(representative).toMatchObject({ firstName: 'Alex', title: null, isOwner: false });
-
-    // Stays the same person when returning to the step
-    const chosen = representative.patch({ isRepresentative: true, phone: '+32 470 12 34 56' });
-    expect(getStripeRepresentativeWithoutTitle([sam, chosen], user, organization)).toBe(chosen);
-
-    // Is one of the directors after all
     const director = StripePerson.create({ firstName: 'alex', lastName: 'Demo', title: 'Bestuurder' });
-    expect(getStripeRepresentativeWithoutTitle([sam, chosen, director], user, organization)).toBeNull();
+    const owner = StripePerson.create({ firstName: 'Alex', lastName: 'Demo', isOwner: true });
+    const chosen = StripePerson.create({ id: user.id, firstName: 'Alex', lastName: 'Demo', phone: '+32 470 12 34 56' });
+    const employee = StripePerson.create({ firstName: 'Kim', lastName: 'Demo' });
 
-    // An employee of the platform
-    user.permissions = null;
-    expect(getStripeRepresentativeWithoutTitle([sam], user, organization)).toBeNull();
+    function find(persons: StripePerson[], stakeholders: CompanyStakeholders = 'directors', currentUser: UserWithMembers | null = user) {
+        return getStripeRepresentativeWithoutTitle({ persons, stakeholders, user: currentUser, organization });
+    }
+
+    test('the current user can, unless they are a director or an employee of the platform', () => {
+        expect(find([sam])).toMatchObject({ id: user.id, firstName: 'Alex', title: null, isOwner: false });
+        expect(find([sam, director])).toBeNull();
+        expect(find([sam], 'directors', UserWithMembers.create({ ...user, permissions: null }))).toBeNull();
+    });
+
+    test('a director with the same email address is somebody else', () => {
+        expect(find([sam.patch({ email: user.email })])).toMatchObject({ firstName: 'Alex' });
+    });
+
+    test('what was filled in before is kept', () => {
+        expect(find([sam, chosen])).toBe(chosen);
+        expect(find([sam, chosen, director])).toBeNull();
+        // Changed to somebody else
+        expect(find([sam, employee, director])).toBe(employee);
+    });
+
+    test('an owner is not added twice, also when the company became an association', () => {
+        expect(find([sam, owner], 'directors-and-owners')).toBe(owner);
+        expect(find([sam, owner], 'directors')).toBe(owner);
+    });
+
+    test('the id of the user can already belong to somebody else', () => {
+        const renamed = sam.patch({ id: user.id });
+        expect(find([renamed])!.id).not.toBe(user.id);
+    });
 });
