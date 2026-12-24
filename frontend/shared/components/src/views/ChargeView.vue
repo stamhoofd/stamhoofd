@@ -1,10 +1,18 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" :save-text="$t('%6m')" save-icon="calculator" @save="save">
+    <SaveView :title="title" :loading="saving" :disabled="!hasChanges || !selectionCount" :save-text="$t('%6m')" save-icon="calculator" @save="save">
         <h1 class="larger">
             {{ title }}
         </h1>
 
-        <p class="style-description">
+        <STMessageBox v-if="countFailed" variant="error" data-testid="charge-count-error">
+            {{ $t('We konden het aantal in je selectie niet laden. Zonder dat aantal kan je niets aanrekenen.') }}
+            <template #button>
+                <STButton variant="outline" size="small" icon="retry" @click="loadCount">
+                    {{ $t('%1EU') }}
+                </STButton>
+            </template>
+        </STMessageBox>
+        <p v-else class="style-description">
             <span v-if="selectionCount === null" class="style-placeholder-skeleton" />
             <span v-else>{{ chargeViewDescription }}</span>
         </p>
@@ -58,7 +66,6 @@
 </template>
 
 <script lang="ts" setup>
-import { reportCaughtException } from '#errors/reportCaughtException';
 import { useAppContext } from '#context/appContext.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
@@ -74,11 +81,14 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import VATIncludedToggle from '#payments/components/VATIncludedToggle.vue';
 import VATPercentageInput from '#payments/components/VATPercentageInput.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { ObjectData } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import type { Organization, StamhoofdFilter, VATExcemptReason } from '@stamhoofd/structures';
-import { BalanceItem, ChargeRequest } from '@stamhoofd/structures';
+import type { CountFilteredRequest, Organization, VATExcemptReason } from '@stamhoofd/structures';
+import { BalanceItem, ChargeRequest, CountResponse, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
@@ -87,11 +97,11 @@ import OrganizationSelect from '../organizations/components/OrganizationSelect.v
 import { useChargeCount } from './hooks/useChargeCount';
 
 const props = withDefaults(defineProps<{
-    filter: StamhoofdFilter;
+    selection: CountFilteredRequest;
     countEndpointPath: string;
     chargeEndpointPath: string;
     getDescription: (args: { count: number }) => string;
-    getConfirmationText: (args: { total: string; count: number | null }) => string;
+    getConfirmationText: (args: { total: string; count: number }) => string;
 }>(), {
 });
 
@@ -101,20 +111,15 @@ const pop = usePop();
 const owner = useRequestOwner();
 const context = useContext();
 const platform = usePlatform();
-const { count } = useChargeCount(props.countEndpointPath);
 const app = useAppContext();
 
-count(props.filter)
-    .then((result: number | null) => {
-        if (result !== null) {
-            selectionCount.value = result;
-        }
-    })
-    .catch(reportCaughtException('browser.components.charge_view'));
-
-const selectionCount = ref<number | null>(null);
 const organization = useOrganization();
 const selectedOrganization = ref<Organization | null>(organization.value) as Ref<Organization | null>;
+const { count: selectionCount, failed: countFailed, loadCount } = useChargeCount(props.countEndpointPath, props.selection, getServer);
+watch(() => selectedOrganization.value?.id, async () => {
+    errors.errorBox = null;
+    await loadCount();
+}, { immediate: true });
 const name = ref('');
 const description = ref('');
 const price = ref(0);
@@ -194,8 +199,13 @@ useValidation(errors.validator, () => {
     return true;
 });
 
+function getServer() {
+    return selectedOrganization.value ? context.value.getAuthenticatedServerForOrganization(selectedOrganization.value.id) : context.value.authenticatedServer;
+}
+
 async function save() {
-    if (saving.value || !hasChanges.value) {
+    const expectedCount = selectionCount.value;
+    if (saving.value || !hasChanges.value || !expectedCount) {
         return;
     }
     saving.value = true;
@@ -207,7 +217,7 @@ async function save() {
     }
 
     const isConfirm = await CenteredMessage.confirm({
-        title: props.getConfirmationText({ total: Formatter.price(total.value), count: selectionCount.value }),
+        title: props.getConfirmationText({ total: Formatter.price(total.value), count: expectedCount }),
         confirmText: $t('%6m'),
     });
 
@@ -215,6 +225,8 @@ async function save() {
         saving.value = false;
         return;
     }
+
+    const chargingOrganizationId = selectedOrganization.value?.id;
 
     try {
         const body = ChargeRequest.create({
@@ -227,10 +239,12 @@ async function save() {
             VATExcempt: VATExcempt.value,
             dueAt: dueAt.value,
             createdAt: createdAt.value,
-            filter: props.filter,
+            filter: props.selection.filter,
+            search: props.selection.search,
+            expectedCount,
         });
 
-        await (selectedOrganization.value ? context.value.getAuthenticatedServerForOrganization(selectedOrganization.value.id) : context.value.authenticatedServer).request({
+        await getServer().request({
             method: 'POST',
             path: props.chargeEndpointPath,
             shouldRetry: false,
@@ -242,6 +256,11 @@ async function save() {
 
         await pop({ force: true });
     } catch (error: any) {
+        const countChanged = isSimpleError(error) || isSimpleErrors(error) ? error.getCode('charge_count_changed') : undefined;
+        if (countChanged && selectedOrganization.value?.id === chargingOrganizationId) {
+            // Show the number that the server can charge, so the user confirms that one
+            selectionCount.value = CountResponse.decode(new ObjectData(countChanged.meta, { version: Version })).count;
+        }
         errors.errorBox = new ErrorBox(error);
     }
 

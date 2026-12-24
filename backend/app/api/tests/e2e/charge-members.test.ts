@@ -1,6 +1,7 @@
 import { Request, Response } from '@stamhoofd/node-endpoints';
 import type { Organization, RegistrationPeriod, Token } from '@stamhoofd/models';
 import {
+    BalanceItem,
     GroupFactory,
     MemberFactory,
     OrganizationFactory,
@@ -14,7 +15,6 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     ChargeRequest,
-    LimitedFilteredRequest,
     PermissionRoleDetailed,
     Permissions,
     PermissionsResourceKey,
@@ -38,23 +38,13 @@ describe('E2E.ChargeMembers', () => {
     let financialDirectorRole: PermissionRoleDetailed;
     let financialDirectorRoleOfOtherOrganization: PermissionRoleDetailed;
 
-    const postCharge = async (
-        filter: StamhoofdFilter,
-        organization: Organization,
-        body: ChargeRequest,
-        token: Token,
-    ) => {
+    const postCharge = async (organization: Organization, body: ChargeRequest, token: Token) => {
         const request = Request.buildJson(
             'POST',
             `/v${Version}/admin/charge-members`,
             organization.getApiHost(),
             body,
         );
-        const filterRequest = new LimitedFilteredRequest({
-            filter,
-            limit: 100,
-        });
-        request.query = filterRequest.encode({ version: Version }) as any;
         request.headers.authorization = 'Bearer ' + token.accessToken;
         return await testServer.test(chargeMembersEndpoint, request);
     };
@@ -164,6 +154,8 @@ describe('E2E.ChargeMembers', () => {
             amount: 4,
             dueAt: new Date(2023, 0, 10),
             createdAt: new Date(2023, 0, 4),
+            filter,
+            expectedCount: 2,
         });
 
         const testUserFactories: UserFactory[] = [
@@ -213,7 +205,7 @@ describe('E2E.ChargeMembers', () => {
 
             const token = await SessionService.createSession(user);
 
-            await expect(postCharge(filter, organization, body, token)).rejects.toThrow(
+            await expect(postCharge(organization, body, token)).rejects.toThrow(
                 STExpect.errorWithCode('permission_denied'),
             );
         }
@@ -227,6 +219,8 @@ describe('E2E.ChargeMembers', () => {
 
         await new RegistrationFactory({ member: member1, organization }).create();
         await new RegistrationFactory({ member: member2, organization }).create();
+        const otherMember = await new MemberFactory({}).create();
+        await new RegistrationFactory({ member: otherMember, organization }).create();
 
         const filter: StamhoofdFilter = {
             id: {
@@ -241,9 +235,11 @@ describe('E2E.ChargeMembers', () => {
             amount: 4,
             dueAt: new Date(2023, 0, 10),
             createdAt: new Date(2023, 0, 4),
+            filter,
+            expectedCount: 2,
         });
 
-        const result = await postCharge(filter, organization, body, financialDirectorToken);
+        const result = await postCharge(organization, body, financialDirectorToken);
         expect(result).toBeDefined();
         expect(result.body).toBeUndefined();
 
@@ -265,6 +261,7 @@ describe('E2E.ChargeMembers', () => {
 
         testBalanceResponse(await getBalance(member1.id, organization, financialDirectorToken));
         testBalanceResponse(await getBalance(member2.id, organization, financialDirectorToken));
+        expect(await getBalance(otherMember.id, organization, financialDirectorToken)).toEqual([]);
     });
 
     test('Should store VAT settings on created balance items', async () => {
@@ -282,9 +279,11 @@ describe('E2E.ChargeMembers', () => {
             VATPercentage: 21,
             VATIncluded: false,
             VATExcempt: VATExcemptReason.IntraCommunityServices,
+            filter,
+            expectedCount: 1,
         });
 
-        await postCharge(filter, organization, body, financialDirectorToken);
+        await postCharge(organization, body, financialDirectorToken);
 
         const response = await getBalance(member.id, organization, financialDirectorToken);
         expect(response.length).toBe(1);
@@ -348,10 +347,12 @@ describe('E2E.ChargeMembers', () => {
             amount: 4,
             dueAt: new Date(2023, 0, 10),
             createdAt: new Date(2023, 0, 4),
+            filter,
+            expectedCount: 0,
         });
 
         // act and assert
-        const result = await postCharge(filter, organization, body, financialDirectorToken);
+        const result = await postCharge(organization, body, financialDirectorToken);
         expect(result).toBeDefined();
         expect(result.body).toBeUndefined();
 
@@ -392,6 +393,8 @@ describe('E2E.ChargeMembers', () => {
                     amount: 4,
                     dueAt: new Date(2023, 0, 10),
                     createdAt: new Date(2023, 0, 4),
+                    filter,
+                    expectedCount: 2,
                 }),
                 'Invalid name',
             ],
@@ -404,6 +407,8 @@ describe('E2E.ChargeMembers', () => {
                     amount: 4,
                     dueAt: new Date(2023, 0, 10),
                     createdAt: new Date(2023, 0, 4),
+                    filter,
+                    expectedCount: 2,
                 }),
                 'Invalid price',
             ],
@@ -416,6 +421,8 @@ describe('E2E.ChargeMembers', () => {
                     amount: 0,
                     dueAt: new Date(2023, 0, 10),
                     createdAt: new Date(2023, 0, 4),
+                    filter,
+                    expectedCount: 2,
                 }),
                 'Invalid amount',
             ],
@@ -423,10 +430,144 @@ describe('E2E.ChargeMembers', () => {
 
         // act and assert
         for (const [body, expectedErrorMessage] of testCases) {
-            await expect(
-                postCharge(filter, organization, body, financialDirectorToken),
-            ).rejects.toThrow(expectedErrorMessage);
+            await expect(postCharge(organization, body, financialDirectorToken)).rejects.toThrow(
+                expectedErrorMessage,
+            );
         }
+    });
+
+    describe('Only the confirmed selection is charged', () => {
+        const init = async () => {
+            const group = await new GroupFactory({ organization, period }).create();
+            const create = async (firstName: string, lastName: string) => {
+                const member = await new MemberFactory({ firstName, lastName }).create();
+                await new RegistrationFactory({ member, group }).create();
+                return member;
+            };
+            return {
+                filter: {
+                    registrations: { $elemMatch: { groupId: group.id } },
+                } satisfies StamhoofdFilter,
+                anna: await create('Anna', 'Kampmans'),
+                bram: await create('Bram', 'Kampmans'),
+                dirk: await create('Dirk', 'Peeters'),
+            };
+        };
+
+        const createBody = (
+            data: Pick<ChargeRequest, 'filter'> &
+                Partial<Pick<ChargeRequest, 'search' | 'expectedCount'>>,
+        ) => ChargeRequest.create({ name: 'Kampgeld', price: 50_00, amount: 1, ...data });
+
+        const getChargedIds = async (...members: { id: string }[]) => {
+            const items = await BalanceItem.select()
+                .where(
+                    'memberId',
+                    members.map((m) => m.id),
+                )
+                .fetch();
+            return items.map((item) => item.memberId).sort();
+        };
+
+        test('Members outside the search are not charged', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await postCharge(
+                organization,
+                createBody({ filter, search: 'Kampmans', expectedCount: 2 }),
+                financialDirectorToken,
+            );
+
+            expect(await getChargedIds(anna, bram, dirk)).toEqual([anna.id, bram.id].sort());
+        });
+
+        test('Members excluded from the search results are not charged', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await postCharge(
+                organization,
+                createBody({
+                    filter: { $and: [filter, { $not: { id: { $in: [anna.id] } } }] },
+                    search: 'Kampmans',
+                    expectedCount: 1,
+                }),
+                financialDirectorToken,
+            );
+
+            expect(await getChargedIds(anna, bram, dirk)).toEqual([bram.id]);
+        });
+
+        test.each([1, 3])(
+            'Nobody is charged when the confirmed count is %s instead of 2',
+            async (expectedCount) => {
+                const { filter, anna, bram, dirk } = await init();
+
+                await expect(
+                    postCharge(
+                        organization,
+                        createBody({ filter, search: 'Kampmans', expectedCount }),
+                        financialDirectorToken,
+                    ),
+                ).rejects.toThrow(
+                    expect.objectContaining({ code: 'charge_count_changed', meta: { count: 2 } }),
+                );
+
+                expect(await getChargedIds(anna, bram, dirk)).toEqual([]);
+            },
+        );
+
+        test('Nobody is charged by a client that does not send the confirmed count', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await expect(
+                postCharge(
+                    organization,
+                    createBody({ filter, search: 'Kampmans' }),
+                    financialDirectorToken,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('client_update_required'));
+
+            expect(await getChargedIds(anna, bram, dirk)).toEqual([]);
+        });
+
+        test('Nobody is charged when the user only has write access to a part of the selection', async () => {
+            const role = PermissionRoleDetailed.create({
+                name: 'financial director',
+                accessRights: [AccessRight.OrganizationFinanceDirector],
+            });
+            const resources = new Map();
+            const { organization, token, user } = await createUserData(
+                Permissions.create({ level: PermissionLevel.None, roles: [role], resources }),
+                [role],
+            );
+            const writeGroup = await new GroupFactory({ organization, period }).create();
+            const readGroup = await new GroupFactory({ organization, period }).create();
+            resources.set(
+                PermissionsResourceType.Groups,
+                new Map([
+                    [writeGroup.id, ResourcePermissions.create({ level: PermissionLevel.Write })],
+                    [readGroup.id, ResourcePermissions.create({ level: PermissionLevel.Read })],
+                ]),
+            );
+            await user.save();
+
+            const writable = await new MemberFactory({}).create();
+            const readable = await new MemberFactory({}).create();
+            await new RegistrationFactory({ member: writable, group: writeGroup }).create();
+            await new RegistrationFactory({ member: readable, group: readGroup }).create();
+            const filter = { id: { $in: [writable.id, readable.id] } };
+
+            await expect(
+                postCharge(organization, createBody({ filter, expectedCount: 2 }), token),
+            ).rejects.toThrow(
+                expect.objectContaining({ code: 'charge_count_changed', meta: { count: 1 } }),
+            );
+            expect(await getChargedIds(writable, readable)).toEqual([]);
+
+            // Confirming the new count charges only the member the user can write to
+            await postCharge(organization, createBody({ filter, expectedCount: 1 }), token);
+            expect(await getChargedIds(writable, readable)).toEqual([writable.id]);
+        });
     });
 
     describe('Access for single group', () => {
@@ -485,9 +626,11 @@ describe('E2E.ChargeMembers', () => {
                 amount: 4,
                 dueAt: new Date(2023, 0, 10),
                 createdAt: new Date(2023, 0, 4),
+                filter,
+                expectedCount: 2,
             });
 
-            const result = await postCharge(filter, organization, body, token);
+            const result = await postCharge(organization, body, token);
             expect(result).toBeDefined();
             expect(result.body).toBeUndefined();
 
@@ -564,9 +707,11 @@ describe('E2E.ChargeMembers', () => {
                 amount: 4,
                 dueAt: new Date(2023, 0, 10),
                 createdAt: new Date(2023, 0, 4),
+                filter,
+                expectedCount: 2,
             });
 
-            await expect(postCharge(filter, organization, body, token)).rejects.toThrow(
+            await expect(postCharge(organization, body, token)).rejects.toThrow(
                 STExpect.errorWithCode('permission_denied'),
             );
         });

@@ -18,7 +18,7 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Group, GroupCategoryTree, Organization, OrganizationRegistrationPeriod, Platform, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { EmailRecipientSubfilter, ExcelExportType, GroupType, mergeFilters, RegistrationWithPlatformMember } from '@stamhoofd/structures';
+import { CountFilteredRequest, EmailRecipientSubfilter, ExcelExportType, GroupType, mergeFilters, RegistrationWithPlatformMember } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { Formatter } from '@stamhoofd/utility';
 import { RegistrationsActionBuilder } from '../../members/classes/RegistrationsActionBuilder';
@@ -370,12 +370,16 @@ export class RegistrationActionBuilder {
             icon: 'calculator',
             priority: 13,
             groupIndex: 4,
+            allowAutoSelectAll: false,
             handler: async (selection: TableActionSelection<PlatformRegistration>) => {
                 await this.present({
                     modalDisplayStyle: 'popup',
                     components: [
                         AsyncComponent(() => import('../ChargeRegistrationsView.vue'), {
-                            filter: selection.filter.filter,
+                            selection: new CountFilteredRequest({
+                                filter: selection.filter.filter,
+                                search: selection.filter.search,
+                            }),
                         }),
                     ],
                 });

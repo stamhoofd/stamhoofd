@@ -28,9 +28,13 @@ export class GetRegistrationsCountEndpoint extends Endpoint<Params, Query, Body,
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return await GetRegistrationsCountEndpoint.respond(request.query);
+    }
+
+    static async respond(queryData: Query) {
         await Context.setOptionalOrganizationScope();
         await Context.authenticate();
-        const query = await GetRegistrationsEndpoint.buildQuery(request.query);
+        const query = await GetRegistrationsEndpoint.buildQuery(queryData);
 
         const count = await query.count();
 

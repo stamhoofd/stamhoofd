@@ -28,9 +28,13 @@ export class GetMembersCountEndpoint extends Endpoint<Params, Query, Body, Respo
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return await GetMembersCountEndpoint.respond(request.query);
+    }
+
+    static async respond(queryData: Query) {
         await Context.setOptionalOrganizationScope();
         await Context.authenticate();
-        const query = await GetMembersEndpoint.buildQuery(request.query);
+        const query = await GetMembersEndpoint.buildQuery(queryData);
 
         const count = await query.count();
 

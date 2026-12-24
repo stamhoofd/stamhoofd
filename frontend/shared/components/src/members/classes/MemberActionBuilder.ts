@@ -22,7 +22,7 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Group, GroupCategoryTree, Organization, OrganizationRegistrationPeriod, Platform, PlatformMember } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { EmailRecipientSubfilter, ExcelExportType, GroupType, MemberDetails, MemberWithRegistrationsBlob, RegistrationInvitation, RegistrationInvitationRequest, RegistrationWithPlatformMember, mergeFilters } from '@stamhoofd/structures';
+import { CountFilteredRequest, EmailRecipientSubfilter, ExcelExportType, GroupType, MemberDetails, MemberWithRegistrationsBlob, RegistrationInvitation, RegistrationInvitationRequest, RegistrationWithPlatformMember, mergeFilters } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { Formatter } from '@stamhoofd/utility';
@@ -522,12 +522,16 @@ export class MemberActionBuilder {
             icon: 'calculator',
             priority: 13,
             groupIndex: 4,
+            allowAutoSelectAll: false,
             handler: async (selection: TableActionSelection<PlatformMember>) => {
                 await this.present({
                     modalDisplayStyle: 'popup',
                     components: [
                         AsyncComponent(() => import('../../members/ChargeMembersView.vue'), {
-                            filter: selection.filter.filter,
+                            selection: new CountFilteredRequest({
+                                filter: selection.filter.filter,
+                                search: selection.filter.search,
+                            }),
                         }),
                     ],
                 });

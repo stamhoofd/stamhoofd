@@ -2,6 +2,7 @@ import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, RegistrationPeriod, Token } from '@stamhoofd/models';
 import {
     BalanceItem,
+    GroupFactory,
     MemberFactory,
     OrganizationFactory,
     RegistrationFactory,
@@ -20,7 +21,7 @@ import {
     VATExcemptReason,
     Version,
 } from '@stamhoofd/structures';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { ChargeRegistrationsEndpoint } from '../../src/endpoints/admin/registrations/ChargeRegistrationsEndpoint.js';
 import { SessionService } from '../../src/services/SessionService.js';
 import { testServer } from '../helpers/TestServer.js';
@@ -31,14 +32,18 @@ describe('E2E.ChargeRegistrations', () => {
     let organization: Organization;
     let financialDirectorToken: Token;
 
-    const postCharge = async (body: ChargeRequest) => {
+    const postCharge = async (
+        body: ChargeRequest,
+        chargingOrganization = organization,
+        token = financialDirectorToken,
+    ) => {
         const request = Request.buildJson(
             'POST',
             `/v${Version}/admin/charge-registrations`,
-            organization.getApiHost(),
+            chargingOrganization.getApiHost(),
             body,
         );
-        request.headers.authorization = 'Bearer ' + financialDirectorToken.accessToken;
+        request.headers.authorization = 'Bearer ' + token.accessToken;
         return await testServer.test(endpoint, request);
     };
 
@@ -112,6 +117,7 @@ describe('E2E.ChargeRegistrations', () => {
             VATIncluded: false,
             VATExcempt: VATExcemptReason.IntraCommunityServices,
             filter: { id: { $in: [registration1a.id, registration1b.id, registration2.id] } },
+            expectedCount: 3,
         });
 
         await postCharge(body);
@@ -131,5 +137,131 @@ describe('E2E.ChargeRegistrations', () => {
         }
 
         expect(await getBalanceItems(otherMember.id)).toHaveLength(0);
+    });
+
+    describe('Only the confirmed selection is charged', () => {
+        const init = async () => {
+            const group = await new GroupFactory({ organization, period }).create();
+            const create = async (firstName: string, lastName: string) => {
+                const member = await new MemberFactory({ firstName, lastName }).create();
+                const registration = await new RegistrationFactory({ member, group }).create();
+                return { member, registration };
+            };
+            return {
+                filter: { groupId: group.id },
+                anna: await create('Anna', 'Kampmans'),
+                bram: await create('Bram', 'Kampmans'),
+                dirk: await create('Dirk', 'Peeters'),
+            };
+        };
+
+        const createBody = (
+            data: Pick<ChargeRequest, 'filter'> &
+                Partial<Pick<ChargeRequest, 'search' | 'expectedCount'>>,
+        ) => ChargeRequest.create({ name: 'Kampgeld', price: 50_00, amount: 1, ...data });
+
+        const countItems = async (...rows: { member: { id: string } }[]) =>
+            await Promise.all(rows.map(async (r) => (await getBalanceItems(r.member.id)).length));
+
+        test('Registrations outside the search are not charged', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await postCharge(createBody({ filter, search: 'Kampmans', expectedCount: 2 }));
+
+            expect(await countItems(anna, bram, dirk)).toEqual([1, 1, 0]);
+        });
+
+        test('Registrations excluded from the search results are not charged', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await postCharge(
+                createBody({
+                    filter: { $and: [filter, { $not: { id: { $in: [anna.registration.id] } } }] },
+                    search: 'Kampmans',
+                    expectedCount: 1,
+                }),
+            );
+
+            expect(await countItems(anna, bram, dirk)).toEqual([0, 1, 0]);
+        });
+
+        test.each([1, 3])(
+            'Nobody is charged when the confirmed count is %s instead of 2',
+            async (expectedCount) => {
+                const { filter, anna, bram, dirk } = await init();
+
+                await expect(
+                    postCharge(createBody({ filter, search: 'Kampmans', expectedCount })),
+                ).rejects.toThrow(
+                    expect.objectContaining({ code: 'charge_count_changed', meta: { count: 2 } }),
+                );
+
+                expect(await countItems(anna, bram, dirk)).toEqual([0, 0, 0]);
+            },
+        );
+
+        test('Nobody is charged by a client that does not send the confirmed count', async () => {
+            const { filter, anna, bram, dirk } = await init();
+
+            await expect(postCharge(createBody({ filter, search: 'Kampmans' }))).rejects.toThrow(
+                STExpect.errorWithCode('client_update_required'),
+            );
+
+            expect(await countItems(anna, bram, dirk)).toEqual([0, 0, 0]);
+        });
+
+        test('Nobody is charged when the user only has write access to a part of the selection', async () => {
+            const role = PermissionRoleDetailed.create({
+                name: 'financial director',
+                accessRights: [AccessRight.OrganizationFinanceDirector],
+            });
+            const organization = await new OrganizationFactory({ period, roles: [role] }).create();
+            const writeGroup = await new GroupFactory({ organization, period }).create();
+            const readGroup = await new GroupFactory({ organization, period }).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.None,
+                    roles: [role],
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Groups,
+                            new Map([
+                                [
+                                    writeGroup.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Write }),
+                                ],
+                                [
+                                    readGroup.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Read }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const token = await SessionService.createSession(user);
+            const writable = await new MemberFactory({}).create();
+            const readable = await new MemberFactory({}).create();
+            const registrations = [
+                await new RegistrationFactory({ member: writable, group: writeGroup }).create(),
+                await new RegistrationFactory({ member: readable, group: readGroup }).create(),
+            ];
+
+            await expect(
+                postCharge(
+                    createBody({
+                        filter: { id: { $in: registrations.map((r) => r.id) } },
+                        expectedCount: 2,
+                    }),
+                    organization,
+                    token,
+                ),
+            ).rejects.toThrow(
+                expect.objectContaining({ code: 'charge_count_changed', meta: { count: 1 } }),
+            );
+
+            expect(await countItems({ member: writable }, { member: readable })).toEqual([0, 0]);
+        });
     });
 });

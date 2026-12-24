@@ -1,6 +1,6 @@
 <template>
     <ChargeView
-        :filter="filter"
+        :selection="selection"
         count-endpoint-path="/admin/organizations/count"
         charge-endpoint-path="/admin/charge-organizations"
         :get-description="getDescription"
@@ -10,10 +10,10 @@
 
 <script lang="ts" setup>
 import ChargeView from '@stamhoofd/components/views/ChargeView.vue';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
+import type { CountFilteredRequest } from '@stamhoofd/structures';
 
 defineProps<{
-    filter: StamhoofdFilter;
+    selection: CountFilteredRequest;
 }>();
 
 function getDescription({ count }: { count: number }) {
@@ -24,7 +24,7 @@ function getDescription({ count }: { count: number }) {
     return $t('%6k', { count: count.toString() });
 }
 
-function getConfirmationText({ total, count }: { total: string; count: number | null }) {
-    return $t('%2h', { total, count: count === null ? '?' : count.toString() });
+function getConfirmationText({ total, count }: { total: string; count: number }) {
+    return $t('%2h', { total, count: count.toString() });
 }
 </script>

@@ -1,0 +1,27 @@
+import type { Decoder } from '@stamhoofd/common-encoding';
+import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
+import { Endpoint } from '@stamhoofd/node-endpoints';
+import type { CountResponse } from '@stamhoofd/structures';
+import { CountFilteredRequest } from '@stamhoofd/structures';
+import { GetMembersCountEndpoint } from './GetMembersCountEndpoint.js';
+
+type Params = Record<string, never>;
+type Body = CountFilteredRequest;
+type ResponseBody = CountResponse;
+
+/** Read-only equivalent of GET /members/count for filters too large to fit in a URL. */
+export class PostMembersCountEndpoint extends Endpoint<Params, undefined, Body, ResponseBody> {
+    bodyDecoder = CountFilteredRequest as Decoder<Body>;
+
+    protected doesMatch(request: Request): [true, Params] | [false] {
+        if (request.method !== 'POST') {
+            return [false];
+        }
+        const params = Endpoint.parseParameters(request.url, '/members/count', {});
+        return params ? [true, params as Params] : [false];
+    }
+
+    async handle(request: DecodedRequest<Params, undefined, Body>) {
+        return await GetMembersCountEndpoint.respond(request.body);
+    }
+}
