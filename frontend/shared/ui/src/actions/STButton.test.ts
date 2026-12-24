@@ -252,7 +252,7 @@ test('keeps the loading spinner centered on the icon with an uneven touch area',
     });
 });
 
-test.each(['primary', 'secondary', 'destructive'] as const)('renders a %s button as high as an outline button of the same size', async (variant) => {
+test.each(['primary', 'secondary', 'destructive'] as const)('renders a %s button 28, 36 or 40 px high, with a smaller icon in the small and medium size', async (variant) => {
     for (const [size, height, iconSize] of [['small', 28, 16], ['medium', 36, 20], ['large', 40, undefined]] as const) {
         const { container, unmount } = render(STButton, { props: { variant, size, icon: 'external' }, slots: { default: () => 'Oplossen' } });
 

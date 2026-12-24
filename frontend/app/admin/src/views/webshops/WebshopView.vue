@@ -2,8 +2,8 @@
     <div class="st-view">
         <STNavigationBar :title="title">
             <template #right>
-                <button v-if="hasPrevious || hasNext" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1O5')" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%19q')" @click="goForward" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1O5')" @click="goBack" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%19q')" @click="goForward" />
             </template>
         </STNavigationBar>
 
@@ -103,7 +103,7 @@ const props = defineProps<{
     getPrevious: ((current: WebshopWithOrganization) => WebshopWithOrganization | null) | null;
 }>();
 
-const { goBack, goForward, hasNext, hasPrevious } = useBackForward('webshopWithOrganization', props);
+const { goBack, goForward, hasNext, hasPrevious, showBackForward } = useBackForward('webshopWithOrganization', props);
 
 const title = computed(() => props.webshopWithOrganization.webshop.meta.name);
 

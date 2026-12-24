@@ -2,8 +2,8 @@
     <div v-if="canShowOrder" class="st-view order-view" data-testid="order-view">
         <STNavigationBar :title="$t(`%x3`) + order.number">
             <template #right>
-                <button v-if="hasPrevious || hasNext" v-tooltip="$t('%VO')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" v-tooltip="$t('%VP')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%VO')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%VP')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 <button v-long-press="(e: MouseEvent) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
@@ -382,7 +382,7 @@ const pop = usePop();
 const organizationManager = useOrganizationManager();
 const platform = usePlatform();
 
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward('initialOrder', props);
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('initialOrder', props);
 
 const webshop = computed(() => props.webshopManager.webshop);
 const auth = useAuth();

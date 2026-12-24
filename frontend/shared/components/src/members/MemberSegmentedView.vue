@@ -3,8 +3,8 @@
         <STNavigationBar :title="member.member.details.name">
             <template #right>
                 <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="editThisMember" />
-                <button v-if="hasPrevious || hasNext" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
-                <button v-if="hasNext || hasPrevious" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
+                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
                 <button v-long-press="(e: any) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
@@ -31,7 +31,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
-import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -74,7 +74,8 @@ const member = computed(() => {
     throw new Error('Either member or registration prop must be provided');
 }); ;
 const auth = useAuth();
-const dismiss = useDismiss();
+// Pop: the view is shown from a table on a small window, and presented in a popup otherwise
+const pop = usePop();
 const present = usePresent();
 const editMember = useEditMember();
 const organization = useOrganization();
@@ -113,7 +114,7 @@ const hasWrite = computed(() => {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward<PlatformMember | PlatformRegistration, 'member' | 'registration', PropType>('member' in props && props.member ? 'member' : 'registration', props as unknown as any, computed(() => {
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward<PlatformMember | PlatformRegistration, 'member' | 'registration', PropType>('member' in props && props.member ? 'member' : 'registration', props as unknown as any, computed(() => {
     return { initialTab: tabIndex.value };
 }));
 
@@ -163,7 +164,7 @@ useGlobalEventListener('members-deleted', async (members) => {
     if (Array.isArray(members)) {
         for (const deletedMember of members) {
             if (deletedMember !== null && typeof deletedMember === 'object' && deletedMember.id === member.value.id) {
-                await dismiss({ force: true });
+                await pop({ force: true });
                 return;
             }
         }

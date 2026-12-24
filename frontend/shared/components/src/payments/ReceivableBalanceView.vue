@@ -5,8 +5,8 @@
                 <template #right>
                     <a v-tooltip="$t('%Zpw')" :href="LocalizedDomains.getDocs('boekhoudingsmodule')" class="icon button help" target="_blank" />
 
-                    <button v-if="hasPrevious || hasNext" v-tooltip="$t('%hg')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
-                    <button v-if="hasNext || hasPrevious" v-tooltip="$t('%hh')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
+                    <button v-if="showBackForward" v-tooltip="$t('%hg')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                    <button v-if="showBackForward" v-tooltip="$t('%hh')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
             </STNavigationBar>
 
@@ -95,7 +95,7 @@ const props = withDefaults(
         member: null,
     });
 
-const { goBack, goForward, hasNext, hasPrevious } = useBackForward('item', props);
+const { goBack, goForward, hasNext, hasPrevious, showBackForward } = useBackForward('item', props);
 const present = usePresent();
 const memberFetcher = useMembersObjectFetcher();
 const payingOrganizationId = computed(() => {

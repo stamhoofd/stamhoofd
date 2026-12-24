@@ -99,9 +99,9 @@ export const Sizes: Story = {
                 <STButton :variant="variant" size="large" icon="plus">Large</STButton>
             </div>
             <div style="display: flex; gap: 30px; align-items: center; flex-wrap: wrap;">
-                <STButton variant="text" icon="add">Medium</STButton>
+                <STButton variant="text" icon="add">Default</STButton>
                 <STButton variant="text" size="small" icon="add">Small</STButton>
-                <STButton variant="icon" icon="add" label="Medium" />
+                <STButton variant="icon" icon="add" label="Default" />
                 <STButton variant="icon" size="small" icon="add" label="Small" />
             </div>
             <p style="margin: 30px 0 0; font-size: 13px; line-height: 20px;">

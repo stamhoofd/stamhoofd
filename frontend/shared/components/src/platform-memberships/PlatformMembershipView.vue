@@ -3,8 +3,8 @@
         <div class="st-view">
             <STNavigationBar :title="title">
                 <template #right>
-                    <button v-if="hasPrevious || hasNext" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1Pc')" @click="goBack" />
-                    <button v-if="hasNext || hasPrevious" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%1Pb')" @click="goForward" />
+                    <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1Pc')" @click="goBack" />
+                    <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%1Pb')" @click="goForward" />
                 </template>
             </STNavigationBar>
 
@@ -54,7 +54,7 @@ const props = withDefaults(
         getPrevious: null,
     },
 );
-const { hasNext, hasPrevious, goBack, goForward } = useBackForward('platformMembership', props);
+const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('platformMembership', props);
 
 const title = $t('%1Ny');
 

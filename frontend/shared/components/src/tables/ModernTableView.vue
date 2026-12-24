@@ -227,7 +227,7 @@ enum Routes {
     Object = 'Object',
 }
 
-const isMobileDevice = useIsMobile();
+const isSmallWindow = useIsMobile();
 
 function getPropertiesForRoute(object: Value) {
     return {
@@ -246,8 +246,8 @@ if (props.route) {
         params: {
             id: String,
         },
-        // On a phone the object is pushed, so it gets a back button
-        ...(isMobileDevice ? { show: true as const } : { present: 'popup' as const }),
+        // In a small window the object is pushed, so it gets a back button
+        ...(isSmallWindow ? { show: true as const } : { present: 'popup' as const }),
         paramsToProps: async (params) => {
             // Fetch event
             const objects = await props.tableObjectFetcher.objectFetcher.fetch(

@@ -681,18 +681,6 @@ $ios-glass-pressed: color-mix(
             bottom: -5px;
         }
 
-        // The ring of the secondary button, around the text. Only for keyboards, like the other buttons.
-        @media (any-hover: hover) and (any-pointer: fine) {
-            &:focus-visible:not(.enabled):after {
-                top: 2px;
-                bottom: 2px;
-                left: -6px;
-                right: -6px;
-                border-radius: $border-radius - 2px;
-                box-shadow: 0 0 0 2px $color-primary;
-            }
-        }
-
         &.increase-click-area:after {
             // Increase touch area by 15pixels
             content: '';
@@ -709,6 +697,18 @@ $ios-glass-pressed: color-mix(
 
         &.navigation:first-child:after {
             left: -20px;
+        }
+
+        // The ring of the secondary button, around the text. Only for keyboards, like the other buttons.
+        @media (any-hover: hover) and (any-pointer: fine) {
+            &:focus-visible:not(.enabled):after {
+                top: 2px;
+                bottom: 2px;
+                left: -6px;
+                right: -6px;
+                border-radius: $border-radius - 2px;
+                box-shadow: 0 0 0 2px $color-primary;
+            }
         }
 
         &.small {
@@ -1371,9 +1371,9 @@ body.web-android .st-navigation-bar .button.navigation:not(.icon, .highlight) {
     }
 }
 
-// Text buttons are a little larger on Android than on the other platforms
-body.native-android .button:is(.text, .navigation):not(.small, .icon),
-body.web-android .button:is(.text, .navigation):not(.small, .icon) {
+// Text buttons in an Android app bar are a little larger than on the other platforms
+body.native-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .icon),
+body.web-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .icon) {
     font-size: 15px;
 
     @media (max-width: 450px) {
@@ -1381,10 +1381,10 @@ body.web-android .button:is(.text, .navigation):not(.small, .icon) {
     }
 }
 
-// On iOS, icon buttons next to each other in a navigation bar merge into one pill. Text buttons and a filled
-// (highlight) button stay apart.
-body.native-iOS .st-navigation-bar .button.icon:not(.highlight),
-body.web-iOS .st-navigation-bar .button.icon:not(.highlight) {
+// On iOS, icon buttons next to each other in the left or right group of a navigation bar merge into one pill.
+// Text buttons and a filled (highlight) button stay apart.
+body.native-iOS .st-navigation-bar .header > :is(.left, .right) > .button.icon:not(.highlight),
+body.web-iOS .st-navigation-bar .header > :is(.left, .right) > .button.icon:not(.highlight) {
     // Followed by another glass button: no round end, rim or shadow on the right
     &:has(+ .button.icon:not(.highlight)) {
         border-top-right-radius: 0;
