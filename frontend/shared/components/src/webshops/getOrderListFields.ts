@@ -1,5 +1,6 @@
-import { CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatus, type PaymentMethod, PaymentMethodHelper, type PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { type CheckoutMethod, CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatus, type PaymentMethod, PaymentMethodHelper, type PrivateOrderWithTickets, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
+import { computed } from 'vue';
 import { Column } from '#tables/classes/Column';
 import { compareCheckoutMethods, comparePaymentMethods, orderStatusGroup } from './orderListMetadata';
 
@@ -96,7 +97,22 @@ function groupedField(column: OrderColumn): OrderColumn {
     return column;
 }
 
-export function getOrderListFields(columns: readonly OrderColumn[], checkoutMethods?: readonly { type: CheckoutMethodType }[]): OrderColumn[] {
+// The table column adapts its date to the column width. A tag has no room for the long date.
+function orderedAt({ id, name, icon, enabled }: OrderColumn) {
+    return new Column<PrivateOrderWithTickets, Date | null>({
+        id, name, icon, enabled,
+        getValue: order => order.validAt,
+        format: date => date ? Formatter.dateWithDayShort(date) : '',
+    });
+}
+
+/**
+ * @param checkoutMethods All checkout methods of the webshop, to leave out the hours of a time slot if the day says enough
+ * and to group on method only if there is more than one type
+ */
+export function getOrderListFields(columns: readonly OrderColumn[], checkoutMethods?: () => readonly CheckoutMethod[]): OrderColumn[] {
+    // The settings of the webshop can still be refreshed while the list is open
+    const needsTimeRange = computed(() => WebshopTimeSlot.needsTimeRange((checkoutMethods?.() ?? []).flatMap(checkoutMethod => checkoutMethod.timeSlots.timeSlots)));
     const replaced = ['name', 'number', 'openBalance', 'totalPrice', 'status', 'timeSlotDate', 'timeSlotTime', 'checkoutMethod', 'location'];
     return [
         new Column<PrivateOrderWithTickets, number | null>({
@@ -124,12 +140,18 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
                         getFilter: key => ({ timeSlotTime: { $eq: key } }),
                     }
                 : undefined,
-        }, order => order.data.timeSlot?.toString() ?? ''),
+        }, ({ data: { timeSlot } }) => {
+            if (!timeSlot) {
+                return '';
+            }
+            const date = Formatter.dateWithDayShort(timeSlot.date);
+            return needsTimeRange.value(timeSlot) ? date + ', ' + Formatter.minutesRangeShort(timeSlot.startTime, timeSlot.endTime) : date;
+        }),
         new GroupedOrderField<CheckoutMethodType | null>({
             id: 'checkoutMethod', name: $t('%Zop'), icon: 'location',
             getValue: order => order.data.checkoutMethod?.type ?? null,
             compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
-            group: columns.some(column => column.id === 'checkoutMethod') && (!checkoutMethods || new Set(checkoutMethods.map(method => method.type)).size > 1)
+            group: columns.some(column => column.id === 'checkoutMethod') && (!checkoutMethods || new Set(checkoutMethods().map(method => method.type)).size > 1)
                 ? {
                         getDirectionLabels: alphabeticalDirections,
                         getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
@@ -137,6 +159,6 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
                     }
                 : undefined,
         }, method),
-        ...columns.filter(column => !replaced.includes(column.id)).map(groupedField),
+        ...columns.filter(column => !replaced.includes(column.id)).map(column => column.id === 'validAt' ? orderedAt(column) : groupedField(column)),
     ];
 }

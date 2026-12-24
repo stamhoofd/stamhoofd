@@ -10,6 +10,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -93,19 +94,23 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     await display.close();
 
     const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
-    const rows = slots.map(slot => expect.stringContaining(slot.toString()));
+    const rows = (hours: boolean) => slots.map((slot, i) => {
+        const time = hours || i === 2 ? ', ' + Formatter.minutesRangeShort(slot.startTime, slot.endTime) : '(?!,)';
+        return expect.stringMatching(new RegExp(`#${i + 1}\\b.*${Formatter.dateWithDayShort(slot.date)}${time}`, 's'));
+    });
     await expect.poll(contents).toEqual([
-        slots[0].timeRangeString(), rows[1], rows[0],
-        slots[2].timeRangeString(), rows[2],
+        slots[0].timeRangeString(), rows(true)[1], rows(true)[0],
+        slots[2].timeRangeString(), rows(true)[2],
     ]);
     const rowSort = [{ key: 'number', order: SortItemDirection.DESC }, { key: 'id', order: SortItemDirection.DESC }];
     expect(fetch.mock.lastCall![0].sort).toEqual([{ key: 'timeSlotTime', order: SortItemDirection.ASC }, ...rowSort]);
 
     const refreshed = preview.clone();
+    // Without the second time on 2 December, only the order with the removed time still needs its hours.
     refreshed.meta.checkoutMethods[1].timeSlots.timeSlots = [];
     manager.preview.deepSet(refreshed.clone());
     await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
-    await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
+    await expect.poll(contents).toEqual(rows(false).reverse());
     display = await openDisplaySettings();
     await expect.element(grouping).toHaveValue('');
     expect(options()).not.toContain('timeSlot');
@@ -128,7 +133,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         expect(manager.preview.meta.checkoutMethods).toHaveLength(2);
         expect(manager.preview.meta.paymentConfiguration.paymentMethods.length).toBeLessThan(2);
         await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
-        await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
+        await expect.poll(contents).toEqual(rows(false).reverse());
         display = await openDisplaySettings();
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);

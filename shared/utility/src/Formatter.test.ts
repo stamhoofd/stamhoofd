@@ -114,3 +114,63 @@ describe('Formatter.dateRangeShort', () => {
         ).toBe('1 jan 2027');
     });
 });
+
+describe('short dates and times for small labels', () => {
+    const translate = (translations: Record<string, string> = {}) => {
+        vi.stubGlobal('$t', (key: string, replace: Record<string, string> = {}) =>
+            Object.entries(replace).reduce(
+                (text, [name, value]) => text.replace(`{${name}}`, value),
+                translations[key] ?? key,
+            ),
+        );
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00Z') });
+        translate();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    test('only shows the year if the day and month are more than half a year away', () => {
+        expect(Formatter.dateWithDayShort(new Date('2027-02-13T11:00:00Z'))).toBe('za 13 feb');
+        expect(Formatter.dateWithDayShort(new Date('2026-10-04T11:00:00Z'))).toBe('zo 4 okt');
+        expect(Formatter.dateWithDayShort(new Date('2027-07-05T11:00:00Z'))).toBe('ma 5 jul 2027');
+        expect(Formatter.dateWithDayShort(new Date('2026-02-13T11:00:00Z'))).toBe('vr 13 feb 2026');
+        expect(Formatter.dateWithDayShort(new Date('2027-02-13T11:00:00Z'), true)).toBe(
+            'za 13 feb 2027',
+        );
+    });
+
+    test('uses the day in Brussels', () => {
+        expect(Formatter.dateWithDayShort(new Date('2027-02-12T23:30:00Z'))).toBe('za 13 feb');
+    });
+
+    test('shortens whole hours and keeps minutes in both times', () => {
+        expect(Formatter.minutesRangeShort(14 * 60, 16 * 60)).toBe('14-16u');
+        expect(Formatter.minutesRangeShort(14 * 60 + 30, 16 * 60)).toBe('14:30 - 16:00');
+        expect(Formatter.minutesRangeShort(14 * 60, 16 * 60 + 15)).toBe('14:00 - 16:15');
+    });
+
+    test('ends at or after midnight', () => {
+        expect(Formatter.minutesRangeShort(20 * 60, 24 * 60)).toBe('20-24u');
+        expect(Formatter.minutesRangeShort(20 * 60, 0)).toBe('20-24u');
+        expect(Formatter.minutesRangeShort(20 * 60, 26 * 60)).toBe('20-2u');
+        expect(Formatter.minutesRangeShort(20 * 60 + 30, 0)).toBe('20:30 - 24:00');
+        expect(Formatter.minutesRangeShort(0, 24 * 60)).toBe('0-24u');
+    });
+
+    test('shows equal times once', () => {
+        expect(Formatter.minutesRangeShort(14 * 60, 14 * 60)).toBe('14u');
+        expect(Formatter.minutesRangeShort(14 * 60 + 30, 14 * 60 + 30)).toBe('14:30');
+    });
+
+    test('follows the language', () => {
+        translate({ za: 'sam', feb: 'févr', '{start}-{end}u': '{start}-{end}h' });
+        expect(Formatter.dateWithDayShort(new Date('2027-02-13T11:00:00Z'))).toBe('sam 13 févr');
+        expect(Formatter.minutesRangeShort(14 * 60, 16 * 60)).toBe('14-16h');
+    });
+});

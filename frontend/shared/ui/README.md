@@ -362,7 +362,7 @@ where clicking the text should toggle the checkbox.
 - `STTableRowFooter` wraps tags. Omit it when there are no tags.
 - For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
   Supply formatted visible columns in display order. The first is the title, the rest stack below it.
-- `STTableRowSkeleton` replaces a whole row while loading. Put `aria-busy` on the collection.
+- `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox. Put `aria-busy` on the collection.
 
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
   Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.

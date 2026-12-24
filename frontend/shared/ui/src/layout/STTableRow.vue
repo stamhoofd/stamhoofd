@@ -1,5 +1,5 @@
 <template>
-    <STListItem v-if="!label && !selectionLabel" :class="{ contextual }" @contextmenu="$emit('contextmenu', $event)">
+    <STListItem v-if="!label && !selectionLabel && !loading" :class="{ contextual }" @contextmenu="$emit('contextmenu', $event)">
         <template v-if="$slots.left" #left>
             <slot name="left" />
         </template>
@@ -10,7 +10,7 @@
     <article
         v-else
         class="st-table-row"
-        :class="{ selected, contextual, selectable: selectionLabel }"
+        :class="{ selected, contextual, loading, selectable: selectionLabel || loading === 'selectable' }"
         @contextmenu="$emit('contextmenu', $event)"
     >
         <div v-if="selectionLabel" class="selection" @click="onSelectionClick">
@@ -40,6 +40,8 @@ defineProps<{
     selectionLabel?: string;
     /** Highlight this row while its context menu is open. */
     contextual?: boolean;
+    /** Keep the layout of a row with an action, without its controls. Use selectable to also leave room for the checkbox. */
+    loading?: boolean | 'selectable';
 }>();
 
 const selected = defineModel<boolean>('selected', { default: false });
@@ -92,6 +94,15 @@ function onSelectionClick(event: MouseEvent) {
     &.selectable {
         grid-template-columns: 32px minmax(0, 1fr);
         --action-start: 42px;
+    }
+
+    // Also the last column when a loading row has no checkbox before it
+    > .content {
+        grid-column: -2;
+    }
+
+    &.loading {
+        pointer-events: none;
     }
 
     .selection {

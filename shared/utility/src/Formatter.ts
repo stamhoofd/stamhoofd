@@ -203,6 +203,14 @@ export class Formatter {
     }
 
     /**
+     * ma, di, ...
+     */
+    static weekDayShort(date: Date): string {
+        const dayNames = [$t('ma'), $t('di'), $t('wo'), $t('do'), $t('vr'), $t('za'), $t('zo')];
+        return dayNames[this.luxon(date).weekday - 1];
+    }
+
+    /**
      * 1 januari (2020). Year only in different year and in the future, if withYear is null (default)
      */
     static date(
@@ -348,6 +356,15 @@ export class Formatter {
             return '?';
         }
         return this.weekDay(date) + ', ' + this.date(date, withYear);
+    }
+
+    /**
+     * ma 1 jan (2020), for small labels. By default, the year is only added more than half a year from now: closer, the day and month can only be one date
+     */
+    static dateWithDayShort(date: Date, withYear: boolean | null = null): string {
+        const datetime = this.luxon(date);
+        const showYear = withYear ?? Math.abs(datetime.diff(this.luxon(), 'months').months) >= 6;
+        return `${this.weekDayShort(date)} ${datetime.day} ${this.monthShort(datetime.month)}${showYear ? ' ' + datetime.year : ''}`;
     }
 
     /**
@@ -753,6 +770,30 @@ export class Formatter {
         const h = Math.floor(minutes / 60);
         const m = minutes - h * 60;
         return h + ':' + (m + '').padStart(2, '0');
+    }
+
+    /**
+     * Range between two times in minutes since midnight, for small labels: 14-16u, or 14:30 - 16:00 if one of them is not a whole hour.
+     * Equal times are shown once: 14u or 14:30
+     */
+    static minutesRangeShort(start: number, end: number): string {
+        const day = 24 * 60;
+        // The end can be after midnight (26:00 is 2:00). Midnight itself is 24:00, the end of the day
+        const endOfRange = end % day || day;
+
+        if (start % 60 === 0 && end % 60 === 0) {
+            if (start === end) {
+                return $t('{hour}u', { hour: (start / 60).toString() });
+            }
+            return $t('{start}-{end}u', {
+                start: (start / 60).toString(),
+                end: (endOfRange / 60).toString(),
+            });
+        }
+        if (start === end) {
+            return this.minutes(start);
+        }
+        return this.minutes(start) + ' - ' + this.minutes(endOfRange);
     }
 
     static escapeHtml(unsafe: string): string {

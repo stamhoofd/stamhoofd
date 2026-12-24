@@ -81,10 +81,10 @@ test('does not group two pickup locations as distinct checkout methods', () => {
     const address = Address.create({});
     const methods = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ address, name }));
     const column = new Column<PrivateOrderWithTickets, string>({ name: 'checkoutMethod', getValue: () => '' });
-    const field = getOrderListFields([column], methods).find(item => item.id === 'checkoutMethod')!;
+    const field = getOrderListFields([column], () => methods).find(item => item.id === 'checkoutMethod')!;
     expect(field.group).toBeUndefined();
     const mixed = [methods[0], WebshopOnSiteMethod.create({ address })];
-    expect(getOrderListFields([column], mixed).find(item => item.id === 'checkoutMethod')?.group).toBeDefined();
+    expect(getOrderListFields([column], () => mixed).find(item => item.id === 'checkoutMethod')?.group).toBeDefined();
 });
 
 test('preserves row details and visibility independently of the group key', () => {
