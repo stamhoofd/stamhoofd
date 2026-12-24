@@ -16,7 +16,8 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import EditResponsibilitiesView from './EditResponsibilitiesView.vue';
 
 // The view presents the editor of a role lazily: keep its properties, so a test can save a role without opening it
-vi.mock('#containers/AsyncComponent.ts', () => ({
+vi.mock('#containers/AsyncComponent.ts', async importOriginal => ({
+    ...await importOriginal<typeof import('#containers/AsyncComponent.ts')>(),
     AsyncComponent: (_loader: unknown, properties: unknown) => ({ properties }),
 }));
 

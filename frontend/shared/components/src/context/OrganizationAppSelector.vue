@@ -1,6 +1,7 @@
 <template>
-    <nav class="st-view organization-app-switcher">
-        <STNavigationBar v-if="!popup" :title="$t(`%a4`)" />
+    <nav class="st-view organization-app-switcher" :style="bottomSheetStyle">
+        <!-- Swiping a bottom sheet away or tapping next to it closes it, so no close button there -->
+        <STNavigationBar v-if="!popup" :title="$t(`%a4`)" :disable-dismiss="!!bottomSheet" />
 
         <main>
             <h1 v-if="!popup">
@@ -83,10 +84,13 @@ import { useAppData } from './appContext';
 import ContextLogo from './ContextLogo.vue';
 import type { Option } from './hooks/useContextOptions';
 import { useContextOptions } from './hooks/useContextOptions';
+import { useBottomSheet, useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useUser } from '../hooks/useUser.ts';
 
 const popup = usePopup();
+const bottomSheet = useBottomSheet();
+const bottomSheetStyle = useBottomSheetViewStyle();
 const appNavigate = useAppNavigate();
 const user = useUser();
 

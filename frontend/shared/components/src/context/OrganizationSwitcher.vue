@@ -21,7 +21,10 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 
 import { useOrganization } from '#hooks/useOrganization';
-import { usePositionableSheet } from '#tables/usePositionableSheet';
+import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
+import { filterBottomSheetWidth } from '#filters/components/useFilterListSheet.ts';
+import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
+import { returnFocusOnClose, usePositionableSheet } from '#tables/usePositionableSheet';
 import { useAppContext, useAppData } from './appContext';
 import ContextLogo from './ContextLogo.vue';
 import { useContextOptions } from './hooks/useContextOptions';
@@ -33,6 +36,8 @@ import PlatformLogo from './PlatformLogo.vue';
 const organization = useOrganization();
 const app = useAppContext();
 const { presentPositionableSheet } = usePositionableSheet();
+const presentLoaded = usePresentLoaded();
+const deviceWidth = useDeviceWidth();
 const { getAppTitle, getAppDescription } = useAppData();
 const { hasAdminOption, getDefaultOptions } = useContextOptions();
 
@@ -67,17 +72,21 @@ const open = async (event: MouseEvent) => {
         return;
     }
 
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./OrganizationAppSelector.vue'), {}),
-            }, {
-                provide: {
-                    reactive_navigation_disable_url: true,
-                },
-            }),
-        ],
-    }, { padding: 25 });
+    const selector = new ComponentWithProperties(NavigationController, {
+        root: AsyncComponent(() => import('./OrganizationAppSelector.vue'), {}),
+    }, {
+        provide: {
+            reactive_navigation_disable_url: true,
+        },
+    });
+
+    if (deviceWidth.value <= filterBottomSheetWidth) {
+        returnFocusOnClose(selector, event.currentTarget as HTMLElement);
+        // The bottom sheet slides up at the height of its first view, so load that view first
+        await presentLoaded({ components: [selector], modalDisplayStyle: 'bottom-sheet' });
+        return;
+    }
+    await presentPositionableSheet(event, { components: [selector] }, { padding: 25 });
 };
 </script>
 
