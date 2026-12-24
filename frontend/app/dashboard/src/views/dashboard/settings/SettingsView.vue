@@ -224,7 +224,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" class="left-center" @click="$navigate(Routes.Uitpas)">
+                <STListItem v-if="uitpasAvailable" :selectable="true" class="left-center" @click="$navigate(Routes.Uitpas)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/uitpas.svg">
                     </template>
@@ -331,6 +331,7 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import type { LoginMethodConfig } from '@stamhoofd/structures';
 import { DataPermissionsSettings, DetailedPayableBalance, EmailTemplate, EmailTemplateType, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, LoginMethod, LoginProviderType, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import { computed } from 'vue';
+import useUitpasAvailable from '../../../composables/useUitpasAvailable.ts';
 
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization.ts';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
@@ -364,6 +365,7 @@ const $organizationManager = useOrganizationManager();
 const platform = usePlatform();
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
+const uitpasAvailable = useUitpasAvailable();
 
 defineRoutes([
     {

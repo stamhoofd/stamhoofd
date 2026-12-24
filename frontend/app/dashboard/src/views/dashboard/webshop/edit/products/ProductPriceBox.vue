@@ -79,7 +79,7 @@
                 </div>
             </STListItem>
 
-            <STListItem v-if="(!isSingle || enableUitpasSocialTariff) && !allowCustomPrice" :selectable="true" element-name="label" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0">
+            <STListItem v-if="((uitpasAvailable && !isSingle) || enableUitpasSocialTariff) && !allowCustomPrice" :selectable="true" element-name="label" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0">
                 <template #left>
                     <Checkbox v-model="enableUitpasSocialTariff" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0" />
                 </template>
@@ -128,6 +128,7 @@ import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/u
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
 import { Product, ProductPrice } from '@stamhoofd/structures';
 import { computed, onMounted, ref, watch } from 'vue';
+import useUitpasAvailable from '../../../../../composables/useUitpasAvailable.ts';
 
 const { getOfficialUitpasSocialTariff } = useGetOfficialUitpasSocialTariff();
 
@@ -253,6 +254,7 @@ function addPricePatch(patch: AutoEncoderPatchType<ProductPrice>) {
 }
 
 const isSingle = computed(() => patchedProduct.value.prices.length <= 1);
+const uitpasAvailable = useUitpasAvailable();
 
 const uitpasBaseProductPriceId = computed({
     get: () => patchedProductPrice.value.uitpasBaseProductPriceId,
