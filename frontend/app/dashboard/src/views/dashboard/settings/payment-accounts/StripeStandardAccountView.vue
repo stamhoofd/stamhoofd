@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :save-text="$t('Doorgaan naar Stripe')" save-icon-right="arrow-right" prefer-large-button @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Je beheert dit account zelf in je Stripe Dashboard. Werk je al met Stripe? Log dan in met je bestaande login: Stripe voegt daar een nieuw account aan toe.') }}</p>
+        <p>{{ $t('We maken een nieuw account aan, dat je zelf beheert in je Stripe Dashboard. Werk je al met Stripe? Log dan in met je bestaande login: het nieuwe account komt daar als subaccount bij.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -14,7 +14,7 @@
             </template>
         </STMessageBox>
         <STMessageBox class="separate-account" variant="warning" data-testid="separate-account-warning">
-            {{ $t('Maak altijd een nieuw account voor elk platform, bijvoorbeeld een subaccount van je bestaande Stripe-account. Komen er ook betalingen van buiten Stamhoofd op dit account, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.') }}
+            {{ $t('Gebruik het nieuwe account enkel voor Stamhoofd. Komen er ook andere betalingen op, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.') }}
         </STMessageBox>
 
         <STSeparator />
