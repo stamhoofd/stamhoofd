@@ -8,8 +8,6 @@ import { RegistrationCreatedNotificationPayload } from '@stamhoofd/structures/no
 import { AdminPermissionChecker } from '../helpers/AdminPermissionChecker.js';
 import { NotificationService } from './NotificationService.js';
 
-const featureFlag = 'notifications';
-
 export class RegistrationNotificationService {
     /**
      * Notifies the administrators that can read the group, when a registration the member started themselves became valid
@@ -21,11 +19,7 @@ export class RegistrationNotificationService {
 
         const organization = await Organization.getByID(registration.organizationId);
         const platform = await Platform.getSharedPrivateStruct();
-        if (
-            !organization ||
-            (!platform.config.featureFlags.includes(featureFlag) &&
-                !organization.privateMeta.featureFlags.includes(featureFlag))
-        ) {
+        if (!organization) {
             return;
         }
 

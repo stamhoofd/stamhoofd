@@ -64,11 +64,9 @@ describe('RegistrationNotificationService', () => {
         return Permissions.create({}).patch(patch);
     }
 
-    async function init({ featureFlag = true }: { featureFlag?: boolean } = {}) {
+    async function init() {
         const organization = await new OrganizationFactory({ period }).create();
         await new OrganizationRegistrationPeriodFactory({ organization, period }).create();
-        organization.privateMeta.featureFlags = featureFlag ? ['notifications'] : [];
-        await organization.save();
 
         const group = await new GroupFactory({
             organization,
@@ -201,26 +199,13 @@ describe('RegistrationNotificationService', () => {
         ).toMatchObject({ id: group.id, name: 'Kapoenen' });
     });
 
-    test('no notification for a manual registration by an administrator, or without the feature flag', async () => {
+    test('no notification for a manual registration by an administrator', async () => {
         const { organization, group, otherGroup, fullAdmin } = await init();
         const member = await new MemberFactory({ organization }).create();
         // Gives the administrators of the organization access to the member
         await new RegistrationFactory({ member, group: otherGroup }).create();
 
         await register({ organization, group, member, user: fullAdmin, asOrganization: true });
-
-        const withoutFlag = await init({ featureFlag: false });
-        const user = await new UserFactory({ organization: withoutFlag.organization }).create();
-        const otherMember = await new MemberFactory({
-            organization: withoutFlag.organization,
-            user,
-        }).create();
-        await register({
-            organization: withoutFlag.organization,
-            group: withoutFlag.group,
-            member: otherMember,
-            user,
-        });
 
         expect(await getNotifications()).toEqual([]);
     });

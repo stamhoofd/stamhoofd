@@ -323,18 +323,6 @@
                     </p>
                 </STListItem>
 
-                <STListItem :selectable="true" element-name="label" data-testid="notifications-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('notifications')" @update:model-value="setFeatureFlag('notifications', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%1FR') }}
-                    </h3>
-                    <p class="style-description-small">
-                        {{ $t('%ZtR') }}
-                    </p>
-                </STListItem>
-
                 <STListItem v-if="!platform.config.featureFlags.includes('impersonation')" :selectable="true" element-name="label" data-testid="impersonation-checkbox">
                     <template #left>
                         <Checkbox :model-value="getFeatureFlag('impersonation')" @update:model-value="setFeatureFlag('impersonation', !!$event)" />

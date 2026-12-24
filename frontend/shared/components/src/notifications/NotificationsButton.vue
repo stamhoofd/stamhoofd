@@ -7,20 +7,21 @@
 <script setup lang="ts">
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import { NotificationTypeHelper } from '@stamhoofd/structures/notifications/NotificationType.js';
 import { computed, watch } from 'vue';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { useUnreadNotificationsCount } from './useUnreadNotificationsCount';
 
 const user = useUser();
-const hasFeatureFlag = useFeatureFlag();
+const platform = usePlatform();
 const { presentPositionableSheet } = usePositionableSheet();
 const { count: unreadCount, refresh } = useUnreadNotificationsCount();
 
-const enabled = computed(() => !!user.value && hasFeatureFlag('notifications'));
+const enabled = computed(() => !!user.value && NotificationTypeHelper.getRelevantTypes(user.value, platform.value).length > 0);
 const refreshInterval = 15 * 1000;
 
 async function refreshCount(options: { minimumInterval?: number } = {}) {

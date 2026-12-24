@@ -7,9 +7,9 @@ export class NotificationChannelHelper {
     static getName(channel: NotificationChannel): string {
         switch (channel) {
             case NotificationChannel.InApp:
-                return $t('%ZtL');
+                return $t('In #platform');
             case NotificationChannel.Push:
-                return $t('%ZtN');
+                return $t('Gsm');
         }
     }
 

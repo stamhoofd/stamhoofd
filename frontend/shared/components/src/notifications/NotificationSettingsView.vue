@@ -11,11 +11,14 @@
                     {{ $t('%Ztc') }}
                 </p>
                 <STList v-else>
-                    <STListItem class="right-stack">
+                    <STListItem class="right-stack notification-settings-header">
+                        <STSecondaryText :label="$t('%wr')" />
+
                         <template #right>
-                            <span v-for="channel of channels" :key="channel" class="notification-settings-column style-description-small">
-                                {{ NotificationChannelHelper.getName(channel) }}
-                            </span>
+                            <div v-for="channel of channels" :key="channel" class="notification-settings-column">
+                                <STIcon :name="channelIcons[channel]" size="medium" />
+                                <STSecondaryText :label="NotificationChannelHelper.getName(channel)" />
+                            </div>
                         </template>
                     </STListItem>
 
@@ -53,7 +56,9 @@ import Checkbox from '#inputs/Checkbox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import { useNotificationActions } from './useNotificationActions';
 
 const user = useUser();
@@ -62,6 +67,10 @@ const errors = useErrors();
 const { fetchPreferences, setPreferences } = useNotificationActions();
 
 const channels = Object.values(NotificationChannel);
+const channelIcons: Record<NotificationChannel, string> = {
+    [NotificationChannel.InApp]: 'notification',
+    [NotificationChannel.Push]: 'smartphone',
+};
 const preferences = ref(null) as Ref<NotificationPreference[] | null>;
 
 const types = computed(() => {
@@ -83,6 +92,25 @@ async function loadPreferences() {
     }
 }
 
+let pushToast: Toast | null = null;
+
+/**
+ * Push does not exist yet, so its checkboxes can't be enabled. Where people can give feedback, they can vote for it.
+ */
+function showPushToast() {
+    pushToast?.hide();
+
+    if (STAMHOOFD.NOLT_URL) {
+        pushToast = new Toast($t('Wil je ook een pushmelding op je gsm? Stem dan op deze functie, zodat wij hier prioriteit aan kunnen geven.'), 'info')
+            .setButton(new ToastButton($t('Stemmen'), () => {
+                window.open('https://feedback.stamhoofd.app/5', '_blank');
+            }));
+    } else {
+        pushToast = new Toast($t('We maken het binnenkort mogelijk om ook pushmeldingen op jouw gsm te ontvangen!'), 'info');
+    }
+    pushToast.setTestId('push-toast').show();
+}
+
 function getKey(type: NotificationType, channel: NotificationChannel) {
     return type + '/' + channel;
 }
@@ -94,6 +122,9 @@ const pending = ref(new Map<string, NotificationPreference>());
 let isSaving = false;
 
 function isEnabled(type: NotificationType, channel: NotificationChannel) {
+    if (channel === NotificationChannel.Push) {
+        return false;
+    }
     const pendingPreference = pending.value.get(getKey(type, channel));
     if (pendingPreference) {
         return pendingPreference.enabled;
@@ -102,6 +133,10 @@ function isEnabled(type: NotificationType, channel: NotificationChannel) {
 }
 
 function setEnabled(type: NotificationType, channel: NotificationChannel, enabled: boolean) {
+    if (channel === NotificationChannel.Push) {
+        showPushToast();
+        return;
+    }
     pending.value.set(getKey(type, channel), NotificationPreference.create({ type, channel, enabled }));
     save().catch(reportCaughtException('browser.components.notification_settings_view'));
 }
@@ -134,10 +169,23 @@ async function save() {
 </script>
 
 <style lang="scss">
+@use "@stamhoofd/scss/base/variables" as *;
+
 .notification-settings-column {
-    width: 70px;
+    width: 90px;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
     text-align: center;
+    color: $color-gray-text;
+
+    &:last-child {
+        width: 60px;
+    }
+}
+
+.notification-settings-header > .main > div {
+    align-items: flex-end;
 }
 </style>
