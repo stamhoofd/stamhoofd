@@ -74,7 +74,7 @@
                     </h3>
                 </STListItem>
 
-                <STListItem v-if="(twoFactorEnabled || $user?.hasTwoFactor) && canEditAccount" :selectable="true" data-testid="open-mfa-settings" @click.prevent="openMFASettings">
+                <STListItem v-if="canEditAccount" :selectable="true" data-testid="open-mfa-settings" @click.prevent="openMFASettings">
                     <template #left>
                         <STThumbnail size="large" icon="privacy" />
                     </template>
@@ -231,7 +231,6 @@ import { useFreshAction } from '#auth/useFreshAction.ts';
 import { useLoginMethod, useLoginMethodEnabled } from '#hooks/useLoginMethods.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import { useTwoFactorEnabled } from '#hooks/useTwoFactorEnabled.ts';
 import { useUser } from '#hooks/useUser.ts';
 import EmailInput from '#inputs/EmailInput.vue';
 import STInputBox from '#inputs/STInputBox.vue';
@@ -273,7 +272,6 @@ const email = computed({
 const passwordEnabled = useLoginMethodEnabled(email, LoginMethod.Password);
 const ssoEnabled = useLoginMethodEnabled(email, LoginMethod.SSO);
 const googleEnabled = useLoginMethodEnabled(email, LoginMethod.Google);
-const twoFactorEnabled = useTwoFactorEnabled();
 const { hasLanguages, switchLanguage } = useSwitchLanguage();
 
 const ssoConfig = useLoginMethod(LoginMethod.SSO);

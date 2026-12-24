@@ -8,39 +8,37 @@
 
         <STErrorsDefault :error-box="errorBox" />
 
-        <template v-if="twoFactorEnabled || requireTwoFactor">
-            <hr>
-            <h2>{{ $t('%Zhg') }}</h2>
+        <hr>
+        <h2>{{ $t('%Zhg') }}</h2>
 
-            <STList>
-                <STListItem :selectable="true" element-name="label">
-                    <template #left>
-                        <Checkbox v-model="requireTwoFactor" data-testid="require-two-factor" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%Zgu') }}
-                    </h3>
-                    <p class="style-description-small">
-                        <I18nComponent :t="$t('%ZiX')">
-                            <template #button="{content}">
-                                <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
-                                    {{ content }}
-                                </a>
-                            </template>
-                        </I18nComponent>
-                    </p>
-                </STListItem>
+        <STList>
+            <STListItem :selectable="true" element-name="label">
+                <template #left>
+                    <Checkbox v-model="requireTwoFactor" data-testid="require-two-factor" />
+                </template>
+                <h3 class="style-title-list">
+                    {{ $t('%Zgu') }}
+                </h3>
+                <p class="style-description-small">
+                    <I18nComponent :t="$t('%ZiX')">
+                        <template #button="{content}">
+                            <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
+                                {{ content }}
+                            </a>
+                        </template>
+                    </I18nComponent>
+                </p>
+            </STListItem>
 
-                <STListItem :selectable="true" data-testid="sign-out-admins" @click.prevent="signOutAdmins">
-                    <template #left>
-                        <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%Zi4') }}
-                    </h3>
-                </STListItem>
-            </STList>
-        </template>
+            <STListItem :selectable="true" data-testid="sign-out-admins" @click.prevent="signOutAdmins">
+                <template #left>
+                    <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
+                </template>
+                <h3 class="style-title-list">
+                    {{ $t('%Zi4') }}
+                </h3>
+            </STListItem>
+        </STList>
 
         <hr>
         <h2>{{ $t('%NN') }}</h2>
@@ -345,7 +343,6 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
@@ -363,7 +360,6 @@ const show = useShow();
 const present = usePresent();
 const dismiss = useDismiss();
 const requestOwner = {};
-const twoFactorEnabled = useTwoFactorEnabled();
 
 const errorBox = ref<ErrorBox | null>(null);
 const validator = new Validator();

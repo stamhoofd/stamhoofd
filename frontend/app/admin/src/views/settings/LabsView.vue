@@ -14,31 +14,7 @@
         <p>{{ $t('%Zgl') }}</p>
 
         <STList>
-            <STListItem :selectable="true" element-name="label" data-testid="mfa-enabled">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mfa')" @update:model-value="setFeatureFlag('mfa', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zgo') }}
-                </h3>
-                <p v-if="!getFeatureFlag('mfa')" class="style-description-small">
-                    {{ $t('%Zgq') }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="!getFeatureFlag('mfa')" :selectable="true" element-name="label" data-testid="mfa-admins-enabled">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mfa-admins')" @update:model-value="setFeatureFlag('mfa-admins', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%ZhD') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZgH') }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="getFeatureFlag('mfa') || requireTwoFactor || getFeatureFlag('mfa-admins')" :selectable="true" element-name="label" data-testid="mfa-required">
+            <STListItem :selectable="true" element-name="label" data-testid="mfa-required">
                 <template #left>
                     <Checkbox v-model="requireTwoFactor" />
                 </template>
