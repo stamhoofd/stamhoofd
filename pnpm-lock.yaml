@@ -616,8 +616,8 @@ importers:
         specifier: 3.0.5
         version: 3.0.5
       mollie-api-typescript:
-        specifier: 1.13.5
-        version: 1.13.5
+        specifier: 1.13.6
+        version: 1.13.6
       mysql2:
         specifier: 3.27.0
         version: 3.27.0(@types/node@22.20.4)
@@ -12715,8 +12715,8 @@ packages:
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
 
-  mollie-api-typescript@1.13.5:
-    resolution: {integrity: sha512-aoI22h7mh3cBTuZQDKq41pt7BD7xPecT9lqLt3aOMzS2X/peA9ZKyftsYZUwk2r5tmXSqSgAiFLILjNH3/Ggbw==}
+  mollie-api-typescript@1.13.6:
+    resolution: {integrity: sha512-naUcU93uK4S8bLnnpptPSooSo8Xlnasltq1BUQA73d+CTIM3DIe9E4vv33+dsgV5aZBt+IG7+ZN9YqixwiXJxw==}
 
   motion-dom@14.14.0:
     resolution: {integrity: sha512-IAxcKhYkuQA2W0Tlx1AvVgImfqEoF3/t3IovbPQJlYkefmGsmrXjn967lMII5VmFmLpQEab4+ZkHo/ijJ4Esig==}
@@ -25612,7 +25612,7 @@ snapshots:
 
   module-details-from-path@1.0.4: {}
 
-  mollie-api-typescript@1.13.5:
+  mollie-api-typescript@1.13.6:
     dependencies:
       zod: 4.6.7
 
