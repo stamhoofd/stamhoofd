@@ -68,12 +68,10 @@ defineExpose({
         align-items: center;
         gap: 20px;
 
-        &:has(> button ~ button) {
-            padding-left: 20px;
-
-            @media (max-width: 360px) {
-                padding-left: 16px;
-            }
+        // Only filter buttons
+        &:not(:has(> :not([data-filter-button]))) {
+            gap: 10px;
+            --st-filter-button-inner-edge: -5px;
         }
     }
 }

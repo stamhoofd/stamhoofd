@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/components/inputs.scss';
 import { Column } from '#tables/classes/Column';
 import { getOrderListFields } from '#webshops/getOrderListFields';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
@@ -34,9 +35,9 @@ test('keeps list fields independent of column visibility when switching and reop
     const sheet = document.querySelector('.positionable-sheet > div:first-child')!.getBoundingClientRect();
     const control = page.getByRole('radiogroup').element().getBoundingClientRect();
     const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
-    expect(control.height).toBe(28);
-    expect.soft(control.top - sheet.top).toBeCloseTo(control.left - sheet.left);
-    expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(12);
+    expect.soft(control.height).toBe(38);
+    expect.soft(control.top - sheet.top).toBeGreaterThanOrEqual(20);
+    expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(20);
     expect(page.getByTestId('sheet-handle').query()).toBeNull();
     expect(field('Naam').query()).toBeNull();
     expect(dropdown('Groeperen op').query()).toBeNull();
@@ -156,6 +157,46 @@ test('counts a question and a built-in column with the same id separately', asyn
     await expect.element(field('Nummer')).toHaveAttribute('aria-checked', 'false');
     await expect.element(field('number')).toHaveAttribute('aria-checked', 'true');
     await expect.element(field('number')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('spaces the two rows of labelled display fields and leaves room for their values', async () => {
+    await showMenu(false, [], true);
+    const group = dropdown('Groeperen op').element().getBoundingClientRect();
+    const sort = dropdown('Sorteren op').element().getBoundingClientRect();
+    const sortLabel = page.getByText('Sorteren op', { exact: true }).element();
+    expect.soft(sortLabel.getBoundingClientRect().top - group.bottom).toBeGreaterThanOrEqual(20);
+    expect.soft(group.width).toBeCloseTo(sort.width);
+    for (const [left, label] of [[group, 'Volgorde groepen'], [sort, 'Volgorde rijen']] as const) {
+        const right = dropdown(label).element().getBoundingClientRect();
+        expect.soft(right.top).toBeCloseTo(left.top);
+        expect.soft(right.left).toBeGreaterThan(left.right);
+    }
+    for (const label of ['Groeperen op', 'Volgorde groepen', 'Sorteren op', 'Volgorde rijen']) {
+        const select = dropdown(label);
+        await expect.element(select).toHaveAccessibleName(label);
+        const title = page.getByText(label, { exact: true }).element() as HTMLLabelElement;
+        expect(title.control).toBe(select.element());
+        expect.soft(select.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(165);
+    }
+});
+
+test('keeps the field list reachable below long sort options in a short desktop window', async () => {
+    const column = new Column<string, string>({ name: 'Oorspronkelijke betaalmethode', getValue: row => row });
+    await showMenu(false, [column], true);
+    await page.viewport(1024, 320);
+    const sort = dropdown('Sorteren op');
+    await sort.selectOptions(column.id);
+    const select = sort.element() as HTMLSelectElement;
+    expect(select.selectedOptions[0].text).toBe(column.name);
+    const style = getComputedStyle(select);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = style.font;
+    const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(context.measureText(column.name).width).toBeLessThanOrEqual(available);
+    const list = page.getByRole('listbox').element();
+    expect(list.parentElement!.clientHeight).toBeGreaterThan(40);
+    await field('Status').click();
+    await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
 });
 
 test('keeps grouping independent of visible fields and row order, only in list mode', async () => {

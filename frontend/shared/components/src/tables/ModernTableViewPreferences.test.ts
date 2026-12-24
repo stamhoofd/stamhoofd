@@ -1,7 +1,9 @@
+import '@stamhoofd/scss/base/reset.scss';
 import '@stamhoofd/scss/base/responsive-helpers.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/inputs.scss';
 import '@stamhoofd/scss/layout/st-view.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import PromiseView from '#containers/PromiseView.vue';
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
@@ -146,8 +148,12 @@ test.each([320, 390, 510, 2561])('aligns the full list and spaces the search act
     expect.soft(content.right).toBeCloseTo(bounds.right);
     const main = bar.closest('main')!;
     expect.soft(main.scrollWidth).toBe(main.clientWidth);
-    expect.soft(filter.left - search.right).toBeGreaterThanOrEqual(15);
-    expect.soft(display.left - filter.right).toBeGreaterThanOrEqual(20);
+    expect.soft(filter.left - search.right).toBeCloseTo(10);
+    expect.soft(display.left - filter.right).toBeCloseTo(10);
+    const middle = filter.top + filter.height / 2;
+    const buttonsAt = (x: number) => document.elementsFromPoint(x, middle).filter(element => element instanceof HTMLButtonElement);
+    expect.soft(buttonsAt(filter.right + 4)).toEqual([buttons[0]]);
+    expect.soft(buttonsAt(display.left - 4)).toEqual([buttons[1]]);
     expect(display.right).toBeLessThanOrEqual(bounds.right + 1);
     expect(search.width).toBeGreaterThan(100);
 
@@ -317,6 +323,8 @@ test('groups by a hidden field and removes the group sort outside the active lis
     await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
     const header = page.getByRole('button', { name: 'Group extra existing row' });
     await expect.element(header).toBeVisible();
+    const search = page.getByTestId('search-input').element().getBoundingClientRect();
+    expect(header.element().getBoundingClientRect().top - search.bottom).toBeGreaterThanOrEqual(10);
     expect(preferences.listColumns.value).toEqual([column]);
     preferences.setMode('columns');
     await expect.poll(() => tableObjectFetcher.sort).toEqual(rowSort);

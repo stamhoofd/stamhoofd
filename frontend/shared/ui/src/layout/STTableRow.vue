@@ -76,9 +76,12 @@ function onSelectionClick(event: MouseEvent) {
 .content {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
     min-width: 0;
     text-align: left;
+
+    > :deep(* + :not(button, [data-secondary-text] + [data-secondary-text])) {
+        margin-block-start: 5px;
+    }
 }
 
 .st-table-row {

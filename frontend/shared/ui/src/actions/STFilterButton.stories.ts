@@ -19,6 +19,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const Small: Story = {
+    args: { size: 'small' },
+};
+
 export const Active: Story = {
     args: {
         active: true,
@@ -26,5 +30,5 @@ export const Active: Story = {
 };
 
 export const Weergave: Story = {
-    args: { label: 'Weergave', size: 'small', icon: 'sliders', active: true, activeDescription: 'Groepering actief' },
+    args: { label: 'Weergave', icon: 'sliders', active: true, activeDescription: 'Groepering actief' },
 };
