@@ -68,6 +68,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
 | `layout/STSeparator.vue`                     | `<hr>` and `<hr class="style-hr">` between the sections of a view                                                                            |
+| `layout/STColumns.vue`                       | New: blocks of information next to each other that stack when they do not fit                                                                |
 | `layout/STSplitInputs.vue`                   | `<div class="split-inputs">`: form fields next to each other that stack on phones                                                            |
 | `layout/STButtonBar.vue`                     | `.style-button-bar` on a `p`, `div` or `footer`: a row of `STButton`s; `align="right"` replaces `right-align`; `size="small"` in list rows   |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
@@ -366,7 +367,8 @@ where clicking the text should toggle the checkbox.
 </STTableRow>
 ```
 
-- `STTableRowTitle` keeps the suffix next to the title and the value on the right.
+- `STTableRowTitle` keeps the suffix next to the title and the value on the right. For a compact row of two lines, put
+  the secondary text in `#description` and the tags in `#right` instead of below the title.
 - `STSecondaryText` preserves line breaks and supports a decorative icon. Use `loading` to show a small spinner instead of the icon. It also works in filters.
 - `STTableRowFooter` wraps tags. Omit it when there are no tags.
 - For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.

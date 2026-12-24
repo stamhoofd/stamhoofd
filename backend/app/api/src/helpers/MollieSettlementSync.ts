@@ -3,7 +3,7 @@ import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { MollieToken } from '@stamhoofd/models';
 import { MolliePayment, Payment } from '@stamhoofd/models';
 import { PaymentSettlement } from '@stamhoofd/models/models/PaymentSettlement.js';
-import type { Settlement } from '@stamhoofd/models/models/Settlement.js';
+import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import type { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementChargeType } from '@stamhoofd/structures/settlements/SettlementChargeType.js';
@@ -56,12 +56,50 @@ type MollieBalanceTransaction = {
     deductionDetails?: {
         fees?: MollieAmount | null;
     } | null;
+
+    /**
+     * What the movement added to (positive) or took from (negative) the balance.
+     */
+    resultAmount?: MollieAmount | null;
     context?: {
         paymentId?: string;
         refundId?: string;
         chargebackId?: string;
+
+        /**
+         * On an outgoing transfer, or one that was undone: the settlement it paid out.
+         */
+        settlementId?: string;
+
+        /**
+         * On a managed fee: which fee it is.
+         */
+        feeType?: string;
     } | null;
 };
+
+/**
+ * The balance transactions that pay the account a partner commission. Mollie's documentation only
+ * names the fee type, so both spellings are accepted: a transaction of that type, and a managed fee
+ * with that fee type.
+ */
+const PARTNER_COMMISSION = 'partner-commission';
+const MANAGED_FEE_TYPES = ['managed-fee', 'returned-managed-fee'];
+
+/**
+ * A payout that didn't reach the bank account: its amount is back on the balance.
+ */
+const UNDONE_TRANSFER_TYPES = ['canceled-outgoing-transfer', 'returned-transfer'];
+
+function isPartnerCommission(transaction: MollieBalanceTransaction): boolean {
+    if (transaction.type === PARTNER_COMMISSION) {
+        return true;
+    }
+    return (
+        MANAGED_FEE_TYPES.includes(transaction.type) &&
+        transaction.context?.feeType === PARTNER_COMMISSION
+    );
+}
 
 /**
  * A transaction is paid out in the first settlement that closes after its funds became available,
@@ -325,8 +363,8 @@ export class MollieSettlementSync {
     }
 
     /**
-     * Stores the fee of every settled payment, refund and chargeback, then recounts the
-     * settlements that gained charges: their finishSync ran before the fees existed.
+     * Stores the fee of every settled payment, refund and chargeback and the partner commissions,
+     * then recounts the settlements that gained charges: their finishSync ran before they existed.
      */
     async #syncTransactionFees({
         range,
@@ -373,6 +411,15 @@ export class MollieSettlementSync {
         let url: string | null =
             'https://api.mollie.com/v2/balances/primary/transactions?limit=250';
 
+        // The payout of the last transfer the walk passed. The list is newest-first, so a commission
+        // that follows was on the balance when that transfer emptied it: unlike payments, commissions
+        // have no payout delay
+        let payout: Settlement | null = null;
+
+        // Payouts of which the money came back on the balance, with the payout that paid it out again.
+        // A commission already stored on such a payout only moves when a walk still reaches it
+        const undonePayouts = new Map<string, Settlement | null>();
+
         while (url) {
             abort?.throwIfAborted();
 
@@ -402,6 +449,22 @@ export class MollieSettlementSync {
                     continue;
                 }
 
+                const transferredSettlementId = transaction.context?.settlementId;
+
+                if (UNDONE_TRANSFER_TYPES.includes(transaction.type) && transferredSettlementId) {
+                    undonePayouts.set(transferredSettlementId, payout);
+                    continue;
+                }
+
+                if (transaction.type === 'outgoing-transfer') {
+                    const paidOutAgainIn = undonePayouts.get(transferredSettlementId ?? '');
+                    payout =
+                        paidOutAgainIn === undefined
+                            ? await this.#getStoredSettlement(transferredSettlementId)
+                            : paidOutAgainIn;
+                    continue;
+                }
+
                 if (createdAt.getTime() > range.newestSettledAt.getTime()) {
                     continue;
                 }
@@ -411,12 +474,69 @@ export class MollieSettlementSync {
                     return;
                 }
 
+                if (isPartnerCommission(transaction)) {
+                    await this.#storePartnerCommission(
+                        transaction,
+                        createdAt,
+                        payout,
+                        touchedSettlementIds,
+                    );
+                    continue;
+                }
+
                 await this.#storeTransactionFee(transaction, createdAt, touchedSettlementIds);
             }
 
             const next: string | undefined = request.data._links?.next?.href;
             url = transactions.length > 0 && next ? next : null;
         }
+    }
+
+    /**
+     * The stored payout of this account with this Mollie id. Null when it isn't stored: it settled
+     * outside the walked window.
+     */
+    async #getStoredSettlement(externalId: string | undefined): Promise<Settlement | null> {
+        if (!externalId) {
+            return null;
+        }
+        return await Settlement.select()
+            .where('provider', PaymentProvider.Mollie)
+            .where('externalId', externalId)
+            .where('organizationId', this.token.organizationId)
+            .first(false);
+    }
+
+    /**
+     * Store a commission Mollie paid this account as a charge on the payout it was paid out in. It
+     * was earned on payments of other accounts, so it is not linked to a payment here.
+     */
+    async #storePartnerCommission(
+        transaction: MollieBalanceTransaction,
+        createdAt: Date,
+        payout: Settlement | null,
+        touchedSettlementIds: Set<string>,
+    ) {
+        // No payout: the commission is still on the balance, or its payout isn't stored yet and a
+        // later walk revisits this transaction
+        if (!payout) {
+            return;
+        }
+
+        const amount = mollieAmountToUnits(transaction.resultAmount?.value ?? '0');
+        if (amount === 0) {
+            return;
+        }
+
+        await SettlementService.upsertCharge({
+            type: SettlementChargeType.PartnerCommission,
+            externalId: transaction.id,
+            amount,
+            settlementId: payout.id,
+            organizationId: payout.organizationId,
+            occurredAt: createdAt,
+        });
+        touchedSettlementIds.add(payout.id);
     }
 
     /**

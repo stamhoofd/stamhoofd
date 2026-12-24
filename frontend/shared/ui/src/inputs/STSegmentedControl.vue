@@ -21,6 +21,10 @@
             @click="selectItem(index)"
         >
             <span v-if="icons" class="icon small" :class="icons[index]" />
+            <span v-else-if="counts" class="counted">
+                <span class="text" :data-text="labels ? labels[index] : item" />
+                <span class="count">{{ counts[index] }}</span>
+            </span>
             <div v-else :data-text="labels ? labels[index] : item" />
         </div>
         <div
@@ -53,14 +57,20 @@ const props = withDefaults(defineProps<{
     labels?: string[] | null;
     /** Shown instead of the labels, which become the tooltips */
     icons?: string[] | null;
+    /** A smaller gray number after each label, such as how many rows the item shows. Already formatted. Ignored with icons. */
+    counts?: string[] | null;
 }>(), {
     size: 'medium',
     disabledItems: () => [],
     labels: null,
     icons: null,
+    counts: null,
 });
 
-const names = computed(() => props.items.map((item, index) => props.labels?.[index] ?? String(item)));
+const names = computed(() => props.items.map((item, index) => {
+    const label = props.labels?.[index] ?? String(item);
+    return props.counts && !props.icons ? `${label} (${props.counts[index]})` : label;
+}));
 const selectedIndex = computed(() => props.items.indexOf(model.value));
 
 const enabledIndices = computed(() => props.items.map((_, index) => index).filter(index => !props.disabledItems.includes(props.items[index])));
@@ -144,6 +154,10 @@ $inner-radius: calc(var(--segmented-control-radius) - $segmented-control-border-
         --segmented-control-radius: 8px;
         margin-bottom: 0;
         font-size: 13px;
+
+        & > .item > .counted > .count {
+            font-size: 12px;
+        }
     }
 
     & > .item {
@@ -234,6 +248,58 @@ $inner-radius: calc(var(--segmented-control-radius) - $segmented-control-border-
             }
         }
 
+        & > .counted {
+            // Out of the flow like the other labels, so every item keeps the same width
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 0;
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 5px;
+            height: $segmented-control-inner-height;
+            line-height: $segmented-control-inner-height;
+            white-space: nowrap;
+
+            & > .text {
+                display: grid;
+                min-width: 0;
+
+                // Both weights share one cell, so the number does not move when the weight changes
+                &::before,
+                &::after {
+                    content: attr(data-text);
+                    grid-area: 1 / 1;
+                    overflow: hidden;
+                    text-align: center;
+                    text-overflow: ellipsis;
+                    transition: opacity 0.2s;
+                    will-change: opacity;
+                }
+
+                &::after {
+                    font-weight: 600;
+                    opacity: 0;
+                }
+            }
+
+            & > .count {
+                flex: none;
+                color: $color-gray-text;
+                font-size: 13px;
+            }
+        }
+
+        &.selected > .counted > .text {
+            &::before {
+                opacity: 0;
+            }
+            &::after {
+                opacity: 1;
+            }
+        }
+
         & > .icon {
             display: flex;
             height: $segmented-control-inner-height;
@@ -246,7 +312,7 @@ $inner-radius: calc(var(--segmented-control-radius) - $segmented-control-border-
             color: $color-dark;
         }
 
-        &:active > div, &:active > .icon {
+        &:active > div, &:active > .counted, &:active > .icon {
             opacity: 0.4;
         }
 

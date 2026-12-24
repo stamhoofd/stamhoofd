@@ -115,3 +115,12 @@ test('moves from a focused option that becomes disabled', async () => {
     expect(selection.value).toBe('Maand');
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Maand' }).element());
 });
+
+test('shows a count smaller than the text of its option', () => {
+    const screen = render(STSegmentedControl, {
+        props: { items: ['Opbrengsten', 'Kosten'], counts: ['12', '3'], modelValue: 'Opbrengsten' },
+    });
+    const option = screen.getByRole('radio', { name: /Opbrengsten/ }).element();
+    const count = [...option.querySelectorAll('*')].find(element => !element.childElementCount && element.textContent?.trim() === '12')!;
+    expect(parseFloat(getComputedStyle(count).fontSize)).toBeLessThan(parseFloat(getComputedStyle(option.querySelector('[data-text]')!).fontSize));
+});

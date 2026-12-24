@@ -31,6 +31,10 @@ export const Icons: Story = {
     args: { items: ['laptop', 'smartphone'], icons: ['laptop', 'smartphone'], labels: ['Computer', 'Telefoon'] },
 };
 
+export const Counts: Story = {
+    args: { items: ['Opbrengsten', 'Kosten'], counts: ['7', '4'] },
+};
+
 export const LongLabels: Story = {
     args: { items: ['Alle inschrijvingen van dit werkjaar', 'Inschrijvingen op de wachtlijst'] },
 };
