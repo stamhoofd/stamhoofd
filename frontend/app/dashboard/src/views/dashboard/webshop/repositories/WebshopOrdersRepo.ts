@@ -8,11 +8,11 @@ import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts'
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, PrivateOrderWithTickets, privateOrderWithTicketsFilterCompilers, PrivatePayment, RecordChooseOneAnswer, RecordMultipleChoiceAnswer, SortItemDirection, Version } from '@stamhoofd/structures';
 import { toRaw } from 'vue';
 import { IndexBoxDecoder } from '../IndexBox';
-import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableGroupIndexes, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import type { OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getOrderIdFilter, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableDateIndexes, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
@@ -23,6 +23,41 @@ import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
 
 const orderFilterCompilers = new Map(privateOrderWithTicketsFilterCompilers);
 orderFilterCompilers.set('id', compileOrderIdFilter);
+
+// Keep only the nested values used by privateOrderFilterCompilers. An IndexedDB
+// key cursor cannot project fields from arrays or preserve their $elemMatch grouping.
+function orderFilterDetails(order: PrivateOrder) {
+    const data = order.data;
+    const idOnly = (value: { id: string } | null) => value ? { id: value.id } : null;
+    return {
+        id: order.id,
+        data: {
+            checkoutMethod: idOnly(data.checkoutMethod),
+            discountCodes: data.discountCodes.map(({ code }) => ({ code })),
+            cart: {
+                items: data.cart.items.map(item => ({
+                    amount: item.amount,
+                    product: idOnly(item.product),
+                    productPrice: idOnly(item.productPrice),
+                    options: item.options.map(({ option, optionMenu }) => ({ option: idOnly(option), optionMenu: idOnly(optionMenu) })),
+                    fieldAnswers: item.fieldAnswers.map(({ field, answer }) => ({ field: idOnly(field), answer })),
+                })),
+            },
+            recordAnswers: new Map([...data.recordAnswers].map(([key, answer]) => [key, {
+                selected: 'selected' in answer ? answer.selected : undefined,
+                selectedChoice: answer instanceof RecordChooseOneAnswer ? idOnly(answer.selectedChoice) : undefined,
+                selectedChoices: answer instanceof RecordChooseOneAnswer || answer instanceof RecordMultipleChoiceAnswer ? answer.selectedChoices.map(idOnly) : undefined,
+                value: 'value' in answer ? answer.value : undefined,
+                dateValue: 'dateValue' in answer ? answer.dateValue : undefined,
+            }])),
+        },
+        payments: order.payments.map(({ paidAt, method, price, transferDescription }) => ({ paidAt, method, price, transferDescription })),
+    };
+}
+
+function detailRange() {
+    return IDBKeyRange.bound([WebshopSettingsKeys.OrderFilterDetails], [WebshopSettingsKeys.OrderFilterDetails, []]);
+}
 
 class CompilerFilterError extends Error {}
 class CallbackError extends Error {}
@@ -866,6 +901,40 @@ export class WebshopOrdersRepo {
         return this.store.getSortedGroup(filter);
     }
 
+    countGroup(group: GroupLookup, ids: Set<string> | null, signal: AbortSignal) {
+        return this.store.countGroup(group, ids, signal);
+    }
+
+    /** Evaluate ticket predicates without loading the orders, including orders without tickets. */
+    async getTicketMatches(indexFilter: StamhoofdFilter | null, ticketFilter: StamhoofdFilter, signal: AbortSignal, candidateIds?: Iterable<string>) {
+        signal.throwIfAborted();
+        const lifetime = this.getSyncSignal();
+        lifetime.throwIfAborted();
+        const ids = candidateIds ?? (indexFilter
+            ? (await this.getCandidateIds(indexFilter, { signal, count: true, allowGroupFilters: true })).ids
+            : await this.store.getIndexedOrderIds(signal));
+        signal.throwIfAborted();
+        lifetime.throwIfAborted();
+        const rows: Pick<PrivateOrderWithTickets, 'id' | 'tickets'>[] = Array.from(ids, id => ({ id, tickets: [] }));
+        const matches = new Set<string>();
+        if (!rows.length) {
+            return matches;
+        }
+        await this.tickets.refreshOrders(rows, await this.database.get(), signal);
+        signal.throwIfAborted();
+        lifetime.throwIfAborted();
+        const lookupIds = ids instanceof Set ? ids : new Set(rows.map(row => row.id));
+        const test = await this.store.compileStoredFilter(ticketFilter, { allowGroupFilters: true, signals: new Set([signal]), withTickets: true, lookupIds });
+        signal.throwIfAborted();
+        lifetime.throwIfAborted();
+        for (const row of rows) {
+            if (test(row.id, row.tickets)) {
+                matches.add(row.id);
+            }
+        }
+        return matches;
+    }
+
     async getCandidateIds(indexFilter: StamhoofdFilter, options?: CandidateOptions) {
         return this.store.getCandidateIds(indexFilter, options);
     }
@@ -880,6 +949,10 @@ export class WebshopOrdersRepo {
 
     async countAll() {
         return await this.store.countAll();
+    }
+
+    getIndexedOrderIds(signal?: AbortSignal) {
+        return this.store.getIndexedOrderIds(signal);
     }
 }
 
@@ -920,22 +993,41 @@ function setIndexValue(values: Map<string, IDBValidKey>, id: string, value: unkn
  * Up to this many orders are sorted by reading their own stored index values, if the values of the whole sort index are not cached yet.
  */
 const maxIdsToSortWithoutIndexValues = 100;
+const statusKeys = new Set(Object.values(OrderStatus).map(status => status.toLocaleLowerCase()));
+
+function getStatusList(filter: StamhoofdFilter) {
+    if (!filter || typeof filter !== 'object' || !('status' in filter)) {
+        return null;
+    }
+    const condition = filter.status;
+    if (!condition || typeof condition !== 'object' || !('$in' in condition) || Object.keys(condition).length !== 1) {
+        return null;
+    }
+    const statuses: unknown = condition.$in;
+    if (!Array.isArray(statuses) || !statuses.every((status): status is string => typeof status === 'string' && statusKeys.has(status.toLocaleLowerCase()))) {
+        return null;
+    }
+    return new Set(statuses.map(status => status.toLocaleLowerCase()));
+}
 
 type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
 type OrderCandidates = { ids: Set<string>; exact: boolean };
-type CandidateOptions = { signal?: AbortSignal; count?: boolean; filterLookup?: boolean };
+type CandidateOptions = { signal?: AbortSignal; count?: boolean; allowGroupFilters?: boolean };
 type CandidateRead = {
     indexFilter: string;
+    filter: StamhoofdFilter;
     token: string;
     signals: Set<AbortSignal | undefined>;
     result: Promise<OrderCandidates>;
 };
 type IndexReader = ReadonlySet<AbortSignal | undefined> | undefined;
-type IndexRead = {
+type GroupLookup = NonNullable<ReturnType<typeof getGroupIndexLookup>>;
+type FilterDetails = ReturnType<typeof orderFilterDetails>;
+type IndexRead<Value = IDBValidKey> = {
     readers: IndexReader[];
-    result: Promise<Map<string, IDBValidKey>>;
+    result: Promise<Map<string, Value>>;
 };
 type StoredOrder = { value: { id: string }; syncRevision?: unknown };
 type PaymentWrite = { connection: IDBDatabase | null; signal: AbortSignal };
@@ -1050,11 +1142,13 @@ export class OrdersStore {
      */
     private readonly indexValues = new Map<OrderIndexKey, Map<string, IDBValidKey>>();
     private indexValuesToken: string | null = null;
+    private filterDetails?: IndexRead<FilterDetails> & { token: string };
     private readonly indexReads = new Map<OrderIndexKey, IndexRead>();
 
     // Group headings use different filters. Keep the page's set identity for the cached sort.
     private pageCandidates: CandidateRead | null = null;
     private countCandidates: CandidateRead | null = null;
+    private groupCounts?: { index: OrderIndexedDBIndex; ids: Set<string>; token: string; counts: Map<string, number> };
 
     /**
      * The last candidate ids that sortIds sorted, so the next pages of the same sort only need to find where they start.
@@ -1069,10 +1163,12 @@ export class OrdersStore {
     private clearIndexValues() {
         this.indexValues.clear();
         this.indexValuesToken = null;
+        this.filterDetails = undefined;
         this.pageCandidates = null;
         this.countCandidates = null;
         this.lastSorted = null;
         this.lastGrouped = null;
+        this.groupCounts = undefined;
     }
 
     reset() {
@@ -1123,6 +1219,7 @@ export class OrdersStore {
             previousToken = request.result as string | undefined;
         };
         settings.put(newToken, WebshopSettingsKeys.OrdersChangeToken);
+        settings.put(newToken, WebshopSettingsKeys.OrderFilterDetailsToken);
 
         transaction.addEventListener('complete', () => {
             if (this.indexValuesToken === null || previousToken !== this.indexValuesToken) {
@@ -1140,12 +1237,9 @@ export class OrdersStore {
      *
      * exact is false if the ids can also contain orders that do not match.
      */
-    async getCandidateIds(indexFilter: StamhoofdFilter, { signal, count, filterLookup = false }: CandidateOptions = {}): Promise<OrderCandidates> {
+    async getCandidateIds(indexFilter: StamhoofdFilter, { signal, count, allowGroupFilters = false }: CandidateOptions = {}): Promise<OrderCandidates> {
         signal?.throwIfAborted();
-        // Counts can narrow an exact lookup by additional predicates. Other filters share the page scan.
-        const conjuncts = filterLookup ? getFilterConjuncts(indexFilter) : [];
-        const narrowLookup = conjuncts.length > 1 && conjuncts.some(filter => getExactIndexLookup(filter) !== null);
-        const key = JSON.stringify([narrowLookup, indexFilter]);
+        const key = JSON.stringify([allowGroupFilters, indexFilter]);
         const token = await this.getChangeToken();
         signal?.throwIfAborted();
 
@@ -1153,7 +1247,7 @@ export class OrdersStore {
         let read = [this.pageCandidates, this.countCandidates].find(entry => entry?.indexFilter === key && entry.token === token);
         if (!read) {
             const signals = new Set([signal]);
-            read = { indexFilter: key, token, signals, result: this.readCandidateIds(indexFilter, token, signals, narrowLookup) };
+            read = { indexFilter: key, filter: indexFilter, token, signals, result: this.readCandidateIds(indexFilter, token, signals, allowGroupFilters) };
         } else {
             read.signals.add(signal);
         }
@@ -1181,7 +1275,7 @@ export class OrdersStore {
         return result;
     }
 
-    private async readCandidateIds(indexFilter: StamhoofdFilter, token: string, signals: ReadonlySet<AbortSignal | undefined>, filterLookup: boolean): Promise<OrderCandidates> {
+    private async readCandidateIds(indexFilter: StamhoofdFilter, token: string, signals: ReadonlySet<AbortSignal | undefined>, allowGroupFilters: boolean): Promise<OrderCandidates> {
         const conjuncts = getFilterConjuncts(indexFilter);
         let lookupIds: Set<string> | null = null;
         for (const conjunct of conjuncts) {
@@ -1190,46 +1284,274 @@ export class OrdersStore {
                 continue;
             }
             lookupIds = await this.lookupIds(lookup);
-            if (!filterLookup || conjuncts.length === 1 || !lookupIds.size) {
+            if (!allowGroupFilters || conjuncts.length === 1 || !lookupIds.size) {
                 return { ids: lookupIds, exact: conjuncts.length === 1 || !lookupIds.size };
             }
-            if (!isActiveReader(signals)) {
-                throw new DOMException('Order candidate read cancelled', 'AbortError');
+
+            // Intersect primary keys before sorting. Reading the stored sort values
+            // of a small lookup would otherwise load hidden orders in full.
+            const remaining: StamhoofdFilter[] = [];
+            const statusCached = this.indexValuesToken === token && this.indexValues.has(OrderIndexedDBIndex.Status);
+            // Resolve specific groups before checking older indexes for missing keys.
+            const filters = conjuncts.filter(other => other !== conjunct).map(other => ({ other, group: getGroupIndexLookup(other) }));
+            filters.sort((a, b) => Number(a.group?.key === '') - Number(b.group?.key === ''));
+            for (const { other, group } of filters) {
+                const intersection = group ?? getExactIndexLookup(other, true);
+                const statuses = !statusCached && lookupIds.size <= maxIdsToSortWithoutIndexValues ? getStatusList(other) : null;
+                if (!intersection && !statuses) {
+                    remaining.push(other);
+                    continue;
+                }
+                const members = intersection ? await this.lookupGroupMembers(intersection, lookupIds, signals) : await this.lookupStatuses(statuses!, lookupIds, signals);
+                if (group?.key === '' && nullableGroupIndexes.has(group.index) && members.size < lookupIds.size) {
+                    await this.includeMissingGroupKeys(group.index, lookupIds, members, token, signals);
+                }
+                for (const id of lookupIds) {
+                    if (members.has(id) === (group?.exclude ?? false)) {
+                        lookupIds.delete(id);
+                    }
+                }
+                if (!lookupIds.size) {
+                    break;
+                }
             }
-            // The lookup already satisfied the search. Only evaluate the remaining keys for these ids.
-            indexFilter = { $and: conjuncts.filter(other => other !== conjunct) };
+            if (!remaining.length || !lookupIds.size) {
+                return { ids: lookupIds, exact: true };
+            }
+            indexFilter = { $and: remaining };
             break;
         }
 
-        const keys = getIndexKeysOfFilter(indexFilter, true);
-        if (!keys) {
-            throw new Error('The index filter reads keys without stored index values');
+        if (allowGroupFilters && getIndexKeysOfFilter(indexFilter, true)?.has('details')) {
+            // Recover missing details only for orders matching all independent index conditions.
+            // Keep mixed alternatives together, since the details can satisfy the entire $or.
+            const indexed: StamhoofdFilter[] = [];
+            const details: StamhoofdFilter[] = [];
+            for (const part of getFilterConjuncts(indexFilter)) {
+                const keys = getIndexKeysOfFilter(part, true);
+                if (keys && !keys.has('details')) {
+                    indexed.push(part);
+                } else {
+                    details.push(part);
+                }
+            }
+            if (indexed.length) {
+                const [ids, matches] = await Promise.all([
+                    lookupIds ?? this.getIndexValues('id', token, signals),
+                    this.compileStoredFilter({ $and: indexed }, { allowGroupFilters, signals, token, lookupIds }),
+                ]);
+                const matching = new Set<string>();
+                for (const id of ids.keys()) {
+                    if (matches(id)) {
+                        matching.add(id);
+                    }
+                }
+                if (!matching.size) {
+                    return { ids: matching, exact: true };
+                }
+                // A full read can still share the page's detail index with the headings.
+                if (lookupIds || matching.size !== ids.size) {
+                    lookupIds = matching;
+                }
+                indexFilter = { $and: details };
+            }
         }
 
-        const compiledIndexFilter = compileToInMemoryFilter(indexFilter, orderIndexesInMemoryFilterCompilers);
-        const indexKeys = [...keys].filter(key => key !== 'id');
-        const [ids, keyValues] = await Promise.all([
+        const [ids, test] = await Promise.all([
             lookupIds ?? this.getIndexValues('id', token, signals),
-            this.getIndexValuesForIds(indexKeys, lookupIds, token, signals),
+            this.compileStoredFilter(indexFilter, { allowGroupFilters, signals, token, lookupIds }),
         ]);
-
         if (!isActiveReader(signals)) {
             throw new DOMException('Order candidate read cancelled', 'AbortError');
         }
-
         const candidates = new Set<string>();
-        const indexes: Record<string, unknown> = {};
         for (const id of ids.keys()) {
-            indexes.id = id;
-            for (const [i, key] of indexKeys.entries()) {
-                const value = keyValues[i].get(id);
-                indexes[key] = value === '' && nullableGroupIndexes.has(key) ? null : value ?? null;
-            }
-            if (compiledIndexFilter(indexes)) {
+            if (test(id)) {
                 candidates.add(id);
             }
         }
         return { ids: candidates, exact: true };
+    }
+
+    private async filterDetailsVersion(settings: IDBObjectStore) {
+        // Older tabs only advance the order token. In that case even existing details may be stale.
+        const [token, detailsToken] = await Promise.all([
+            requestResult<string | undefined>(settings.get(WebshopSettingsKeys.OrdersChangeToken)),
+            requestResult<string | undefined>(settings.get(WebshopSettingsKeys.OrderFilterDetailsToken)),
+        ]);
+        return { token, current: token !== undefined && token === detailsToken };
+    }
+
+    private async getFilterDetails(token: string, signals: IndexReader, lookupIds: Set<string> | null) {
+        // Pages and headings use different filters but the same underlying details.
+        const cached = this.filterDetails;
+        if (cached?.token === token) {
+            if (cached.readers.length) {
+                cached.readers.push(signals);
+            }
+            return cached.result;
+        }
+        const readers = [signals];
+        const result = this.readFilterDetails(readers, lookupIds);
+        if (lookupIds) {
+            return result;
+        }
+        this.filterDetails = { token, readers, result };
+        try {
+            return await result;
+        } catch (error) {
+            if (this.filterDetails?.result === result) {
+                this.filterDetails = undefined;
+            }
+            throw error;
+        } finally {
+            readers.length = 0;
+        }
+    }
+
+    private async readFilterDetails(readers: IndexReader[], lookupIds: Set<string> | null) {
+        const db = await this.database.get();
+        const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readonly');
+        const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+        const orders = transaction.objectStore(OrdersStore.storeName);
+        const byId = new Map<string, FilterDetails>();
+        const missing: string[] = [];
+        const { token, current } = await this.filterDetailsVersion(settings);
+        if (!current) {
+            const ids = lookupIds ?? await requestResult<string[]>(orders.getAllKeys());
+            for (const id of ids) {
+                missing.push(id);
+            }
+        } else if (lookupIds && (lookupIds.size <= maxIdsToSortWithoutIndexValues || lookupIds.size * 2 < await requestResult<number>(orders.count()))) {
+            // Like ticket refreshes, avoid a full read when fewer than half the orders can match.
+            await Promise.all([...lookupIds].map(async (id) => {
+                const details = await requestResult<FilterDetails | undefined>(settings.get([WebshopSettingsKeys.OrderFilterDetails, id]));
+                if (details) {
+                    byId.set(id, details);
+                } else {
+                    missing.push(id);
+                }
+            }));
+        } else {
+            const [details, ids] = await Promise.all([
+                requestResult<FilterDetails[]>(settings.getAll(detailRange())),
+                lookupIds ?? requestResult<string[]>(orders.getAllKeys()),
+            ]);
+            for (const detail of details) {
+                byId.set(detail.id, detail);
+            }
+            for (const id of ids) {
+                if (!byId.has(id)) {
+                    missing.push(id);
+                }
+            }
+        }
+        if (missing.length) {
+            if (!readers.some(isActiveReader)) {
+                throw new DOMException('Order detail read cancelled', 'AbortError');
+            }
+            await Promise.all(missing.map(async (id) => {
+                const stored = await this.readOrder(id, transaction);
+                if (stored) {
+                    byId.set(id, orderFilterDetails(stored.order));
+                }
+            }));
+            if (token) {
+                await this.storeRecoveredDetails(db, token, missing, byId).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+            }
+        }
+        return byId;
+    }
+
+    private async storeRecoveredDetails(db: IDBDatabase, token: string, missing: string[], byId: Map<string, FilterDetails>) {
+        // A write in another tab may have replaced or deleted the orders since the read.
+        const transaction = db.transaction(WebshopSettingsStore.storeName, 'readwrite');
+        const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+        const version = await this.filterDetailsVersion(settings);
+        if (version.token !== token) {
+            return;
+        }
+        if (!version.current) {
+            settings.delete(detailRange());
+            settings.put(token, WebshopSettingsKeys.OrderFilterDetailsToken);
+        }
+        for (const id of missing) {
+            const details = byId.get(id);
+            if (details) {
+                settings.put(details, [WebshopSettingsKeys.OrderFilterDetails, id]);
+            }
+        }
+        await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    async compileStoredFilter(filter: StamhoofdFilter, { allowGroupFilters, signals, token, lookupIds = null, withTickets = false }: {
+        allowGroupFilters: boolean;
+        signals: IndexReader;
+        token?: string;
+        lookupIds?: Set<string> | null;
+        withTickets?: boolean;
+    }) {
+        const keys = getIndexKeysOfFilter(filter, allowGroupFilters, withTickets);
+        if (!keys) {
+            throw new Error('The index filter reads keys without stored index values');
+        }
+        const test = compileToInMemoryFilter(filter, orderIndexesInMemoryFilterCompilers);
+        const indexKeys = [...keys].filter(key => key !== 'id' && key !== 'details' && key !== 'tickets');
+        if (!token && (indexKeys.length || keys.has('details'))) {
+            token = await this.getChangeToken();
+        }
+        const [keyValues, details] = await Promise.all([
+            indexKeys.length ? this.getIndexValuesForIds(indexKeys, allowGroupFilters ? null : lookupIds, token!, signals) : [],
+            keys.has('details') ? this.getFilterDetails(token!, signals, lookupIds) : undefined,
+        ]);
+        const indexes: Record<string, unknown> = {};
+        const ticketOrder = withTickets ? PrivateOrderWithTickets.create({}) : undefined;
+        return (id: string, tickets?: PrivateOrderWithTickets['tickets']) => {
+            indexes.id = id;
+            if (details) {
+                const detail = details.get(id);
+                if (!detail) {
+                    return false;
+                }
+                indexes.data = detail.data;
+                indexes.payments = detail.payments;
+            }
+            if (ticketOrder && tickets) {
+                ticketOrder.tickets = tickets;
+                indexes.tickets = tickets;
+                indexes.ticketScanStatus = ticketOrder.ticketScanStatus;
+                indexes.ticketScannedAt = ticketOrder.ticketScannedAt;
+            }
+            for (const [i, key] of indexKeys.entries()) {
+                const value = keyValues[i].get(id);
+                // Older records may omit a key that the index encoder now stores with its default value.
+                const missing = (value === '' && nullableGroupIndexes.has(key)) || (value === 0 && nullableDateIndexes.has(key));
+                indexes[key] = missing ? null : value ?? null;
+            }
+            return test(indexes);
+        };
+    }
+
+    private async includeMissingGroupKeys(index: OrderIndexedDBIndex, candidates: Set<string>, members: Set<string>, token: string, signals: IndexReader) {
+        let values = this.indexValuesToken === token ? this.indexValues.get(index) : undefined;
+        if (!values) {
+            // Each order has at most one key. Only older stores can omit a key instead of storing ''.
+            const db = await this.database.get();
+            const store = db.transaction(OrdersStore.storeName, 'readonly').objectStore(OrdersStore.storeName);
+            const [total, indexed] = await Promise.all([requestResult(store.count()), requestResult(store.index(index).count())]);
+            if (total === indexed) {
+                return;
+            }
+            values = await this.getIndexValues(index, token, signals);
+        }
+        for (const id of candidates) {
+            if (!values.has(id)) {
+                members.add(id);
+            }
+        }
     }
 
     private async lookupIds(lookup: OrderIndexLookup): Promise<Set<string>> {
@@ -1238,6 +1560,77 @@ export class OrdersStore {
             const request = db.transaction([OrdersStore.storeName], 'readonly').objectStore(OrdersStore.storeName).index(lookup.index).getAllKeys(IDBKeyRange.only(lookup.key));
             request.onsuccess = () => resolve(new Set(request.result as string[]));
             request.onerror = () => reject(request.error);
+        });
+    }
+
+    private async lookupStatuses(statuses: Set<string>, candidates: Set<string>, signals: IndexReader) {
+        const matches = new Set<string>();
+        for (const key of statuses) {
+            const members = await this.lookupGroupMembers({ index: OrderIndexedDBIndex.Status, key }, candidates, signals);
+            for (const id of members) {
+                matches.add(id);
+            }
+            if (matches.size === candidates.size) {
+                break;
+            }
+        }
+        return matches;
+    }
+
+    /** Seek directly to each candidate within one group, without reading its orders or enumerating all its keys. */
+    private async lookupGroupMembers(group: OrderIndexLookup, candidates: Set<string>, signals: IndexReader): Promise<Set<string>> {
+        if (!isActiveReader(signals)) {
+            throw new DOMException('Order group read cancelled', 'AbortError');
+        }
+        const ids = [...candidates].sort();
+        const members = new Set<string>();
+        const db = await this.database.get();
+        if (!isActiveReader(signals)) {
+            throw new DOMException('Order group read cancelled', 'AbortError');
+        }
+        const index = db.transaction([OrdersStore.storeName], 'readonly').objectStore(OrdersStore.storeName).index(group.index);
+        if (ids.length === 1) {
+            // A single match at or before the first key needs no cursor.
+            const first = await requestResult<string | undefined>(index.getKey(group.key));
+            if (first === undefined || first > ids[0]) {
+                return members;
+            }
+            if (first === ids[0]) {
+                members.add(first);
+                return members;
+            }
+        }
+        return new Promise((resolve, reject) => {
+            if (!isActiveReader(signals)) {
+                reject(new DOMException('Order group read cancelled', 'AbortError'));
+                return;
+            }
+            const request = index.openKeyCursor(IDBKeyRange.only(group.key));
+            let i = 0;
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+                if (!isActiveReader(signals)) {
+                    reject(new DOMException('Order group read cancelled', 'AbortError'));
+                    return;
+                }
+                const cursor = request.result;
+                if (cursor) {
+                    // A seek can land beyond several ids that are not in this group.
+                    const id = cursor.primaryKey as string;
+                    while (i < ids.length && ids[i] < id) {
+                        i++;
+                    }
+                    if (ids[i] === id) {
+                        members.add(id);
+                        i++;
+                    }
+                    if (i < ids.length) {
+                        cursor.continuePrimaryKey(group.key, ids[i]);
+                        return;
+                    }
+                }
+                resolve(members);
+            };
         });
     }
 
@@ -1283,11 +1676,49 @@ export class OrdersStore {
     }
 
     private async getIndexValuesForIds(keys: OrderIndexKey[], ids: Set<string> | null, token: string, signals?: IndexReader) {
+        if (!keys.length) {
+            return [];
+        }
         const cached = this.indexValuesToken === token && keys.every(key => this.indexValues.has(key));
         if (ids && ids.size <= maxIdsToSortWithoutIndexValues && !cached && !keys.includes('id')) {
             return this.readStoredIndexValues(ids, keys);
         }
         return Promise.all(keys.map(key => this.getIndexValues(key, token, signals)));
+    }
+
+    async countGroup(group: GroupLookup, ids: Set<string> | null, signal: AbortSignal) {
+        signal.throwIfAborted();
+        if (!ids) {
+            const db = await this.database.get();
+            signal.throwIfAborted();
+            const store = db.transaction(OrdersStore.storeName, 'readonly').objectStore(OrdersStore.storeName);
+            const index = store.index(group.index);
+            const count = requestResult<number>(index.count(group.key));
+            if (group.key === '' && nullableGroupIndexes.has(group.index)) {
+                // Older orders can omit the empty key altogether.
+                const [empty, total, indexed] = await Promise.all([count, requestResult<number>(store.count()), requestResult<number>(index.count())]);
+                return empty + total - indexed;
+            }
+            return count;
+        }
+
+        const token = await this.getChangeToken();
+        const values = await this.getIndexValues(group.index, token, new Set([signal]));
+        signal.throwIfAborted();
+        // Candidate sets are shared by all headings of the same filter and order version.
+        const cached = this.groupCounts;
+        if (cached?.token === token && cached.index === group.index && toRaw(cached.ids) === toRaw(ids)) {
+            return cached.counts.get(group.key) ?? 0;
+        }
+        const counts = new Map<string, number>();
+        for (const id of ids) {
+            const value = values.get(id) ?? '';
+            if (typeof value === 'string') {
+                counts.set(value, (counts.get(value) ?? 0) + 1);
+            }
+        }
+        this.groupCounts = { index: group.index, token, ids, counts };
+        return counts.get(group.key) ?? 0;
     }
 
     /** Reuse a sorted page only if the count adds exactly one heading to its filter. */
@@ -1308,8 +1739,16 @@ export class OrdersStore {
         const lookup = getGroupIndexLookup(parts.splice(position, 1)[0])!;
         if (sorted.ids) {
             const page = this.pageCandidates;
-            const base = parts.length === 1 ? parts[0] : { $and: parts };
-            if (!page || page.token !== sorted.token || page.indexFilter !== JSON.stringify([false, base])) {
+            if (!page || page.token !== sorted.token) {
+                return;
+            }
+            // Collapsing other groups leaves the requested range intact. A collapsed
+            // heading itself still needs its uncollapsed count.
+            const relevant = getFilterConjuncts(page.filter).filter((part) => {
+                const excluded = getGroupIndexLookup(part);
+                return !excluded?.exclude || excluded.index !== lookup.index || excluded.key === lookup.key;
+            });
+            if (JSON.stringify(relevant) !== JSON.stringify(parts)) {
                 return;
             }
             const candidates = await page.result;
@@ -2171,7 +2610,13 @@ export class OrdersStore {
         const transaction = paymentTransaction ?? (connection ?? await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const settings = transaction.objectStore(WebshopSettingsStore.storeName);
         const key = WebshopSettingsKeys.OrdersPaymentRevision;
-        const revision = await requestResult<number | undefined>(settings.get(key));
+        const [revision, detailsVersion] = await Promise.all([
+            requestResult<number | undefined>(settings.get(key)),
+            this.filterDetailsVersion(settings),
+        ]);
+        if (!detailsVersion.current) {
+            settings.delete(detailRange());
+        }
         const nextRevision = (revision ?? 0) + 1;
         const overlap = !!snapshot && snapshot.revision < (revision ?? 0);
         const unsaved = this.pendingPayments(orders.map(order => order.id));
@@ -2284,12 +2729,14 @@ export class OrdersStore {
             for (const order of orders) {
                 if (order.status === OrderStatus.Deleted) {
                     settings.put(nextRevision, deletionKey(order.id));
+                    settings.delete([WebshopSettingsKeys.OrderFilterDetails, order.id]);
                     objectStore.delete(order.id);
                 } else {
                     const indexBox = createPrivateOrderIndexBox(order);
                     const record = indexBox.encode({ version: Version, medium: EncodeMedium.Database });
                     // A payment-only write must preserve observations of the other payments.
                     const syncRevision = snapshot ? nextRevision : syncRevisions?.get(order.id);
+                    settings.put(orderFilterDetails(order), [WebshopSettingsKeys.OrderFilterDetails, order.id]);
                     objectStore.put(syncRevision ? { ...record, syncRevision } : record);
                 }
             }
@@ -2598,6 +3045,7 @@ export class OrdersStore {
             transaction.onabort = () => reject(transaction.error);
             state?.clearInTransaction(transaction.objectStore(WebshopSettingsStore.storeName));
             transaction.oncomplete = () => resolve();
+            transaction.objectStore(WebshopSettingsStore.storeName).delete(detailRange());
             transaction.objectStore(OrdersStore.storeName).clear();
             this.replaceChangeToken(transaction, () => {
                 for (const values of this.indexValues.values()) {

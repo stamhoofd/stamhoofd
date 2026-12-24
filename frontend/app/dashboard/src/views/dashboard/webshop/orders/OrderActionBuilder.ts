@@ -18,6 +18,7 @@ import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredReques
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
+import { Formatter } from '@stamhoofd/utility';
 import type { WebshopManager } from '../WebshopManager';
 import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
@@ -82,6 +83,7 @@ export class OrderActionBuilder {
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
         return [true, false].map(scan => new InMemoryTableAction<PrivateOrderWithTickets>({
             name: scan ? $t('%V1') : $t('%1MZ'),
+            requireUnchangedSelection: true,
             needsSelection: true,
             allowAutoSelectAll: false,
             handler: async (orders: PrivateOrderWithTickets[]) => {
@@ -218,6 +220,7 @@ export class OrderActionBuilder {
 
             new InMemoryTableAction({
                 name: $t('%V8'),
+                requireUnchangedSelection: true,
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'download',
                 priority: 8,
@@ -656,7 +659,7 @@ export class OrderActionBuilder {
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
                 ? $t('%VN', { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
-                : $t('%1Ng'),
+                : $t('{count} bestellingen verwijderen?', { count: Formatter.integer(orders.length) }),
             confirmText,
             description: $t('%1Fc'),
             destructive: true,

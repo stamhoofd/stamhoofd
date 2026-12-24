@@ -21,11 +21,13 @@ export interface TableActionSelection<T extends ObjectWithId> {
     explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
     getFilteredCount?: () => number | null;
+    hasLoadedAllRows?: () => boolean;
+    isRowCollapsed?(row: T): boolean;
     isPageCurrent?: () => Promise<boolean>;
     invalidateQuery?: (membershipChanged: boolean) => void;
     /** A retry on a stale menu must not pick up a different set of rows. */
     stale?: boolean;
-    /** What 'select all' contained when the menu opened, without a count while that is still loading. The table can load other rows while the menu stays open. */
+    /** What 'select all' contained when the menu opened, including rows in collapsed groups. Without a count only the loaded rows are known. The table can load other rows while the menu stays open. */
     shownInverseSelection?: { loadedIds: string[]; count: number | null };
 
     // Manually selected rows that are already in memory
@@ -277,13 +279,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 const total = selection.getFilteredCount?.();
                 if (!selection.markedRowsAreSelected) {
                     // A new group can precede every loaded row. Only selected rows appear in the export.
-                    let index = 0;
-                    for (const row of loaded) {
-                        if (!selection.markedRows.has(row.id) && row.id !== fetched[index++]?.id) {
-                            membershipChanged = true;
-                            break;
-                        }
-                    }
+                    const displayed = loaded.filter(row => !selection.markedRows.has(row.id));
+                    const visible = fetched.filter(row => !selection.isRowCollapsed?.(row));
+                    membershipChanged ||= displayed.some((row, index) => row.id !== visible[index]?.id)
+                        || (!!selection.hasLoadedAllRows?.() && displayed.length !== visible.length);
                     if (!selection.markedRows.size && total !== null && total !== undefined) {
                         membershipChanged ||= total !== fetched.length;
                     }
@@ -371,7 +370,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     }))
                 : { items: [], wereItemsFetched: false };
             const refreshSort = this.getRefreshSort(data);
-            const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
+            // An export without a selection follows the filter.
+            const isAutomatic = data.markedRowsAreSelected === null && this.allowAutoSelectAll;
+            const checkSelection = this.requireUnchangedSelection && !isAutomatic && data.fetcher.preserveExplicitSelection === 'local';
             const stillSelected = async (isTableRefreshed = false) => {
                 // The check can read the rows again, so first check that this is still allowed.
                 await data.fetcher.assertActionAccess?.();

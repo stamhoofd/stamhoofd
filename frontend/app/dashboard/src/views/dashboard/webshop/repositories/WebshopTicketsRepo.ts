@@ -7,11 +7,12 @@ import { EventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { CountFilteredRequest, SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import type { CountFilteredRequest, PrivateOrderWithTickets, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountResponse, LimitedFilteredRequest, PaginatedResponseDecoder, SortItemDirection, TicketPrivate, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
+import { OrdersStore } from './WebshopOrdersRepo';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
 import { countSyncItems, finishPageDownload, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS } from './syncProgress';
@@ -80,6 +81,43 @@ export class WebshopTicketsRepo {
 
     reset() {
         this.apiClient.reset();
+    }
+
+    /** Unfiltered rows already receive local scans in place. Ticket filters also depend on local writes. */
+    async getChangeToken(includeLocal: boolean) {
+        if (includeLocal) {
+            return this.settingsStore.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+        }
+        // The webshop can close while the token is being read. Only compare with writes on this connection.
+        const db = await this.database.get();
+        const token = await this.settingsStore.get<string>(WebshopSettingsKeys.TicketsChangeToken, db);
+        if (!token) {
+            return token;
+        }
+        const local = localTicketWrites.get(db);
+        return local?.token === token ? local.external : token;
+    }
+
+    /** Local events cannot update rows that have been read but are not yet in the table. */
+    captureLocalVersion(db: IDBDatabase) {
+        const version: LocalTicketVersion = localTicketWrites.get(db) ?? {};
+        localTicketWrites.set(db, version);
+        return (orders: readonly PrivateOrderWithTickets[]) => {
+            if (!version.next) {
+                return [];
+            }
+            const orderIds = new Set<string>();
+            const secrets = new Set<string>();
+            for (let change: LocalTicketVersion['next'] = version.next; change; change = change.version.next) {
+                for (const id of change.orderIds ?? []) {
+                    orderIds.add(id);
+                }
+                for (const secret of change.secrets) {
+                    secrets.add(secret);
+                }
+            }
+            return orders.filter(order => orderIds.has(order.id) || order.tickets.some(ticket => secrets.has(ticket.secret)));
+        };
     }
 
     /**
@@ -212,16 +250,54 @@ export class WebshopTicketsRepo {
         return patchedTickets.filter(t => !t.deletedAt);
     }
 
-    async getForOrders(ids: string[], signal: AbortSignal) {
+    async getForOrders(ids: string[], signal: AbortSignal, connection?: IDBDatabase) {
         signal.throwIfAborted();
-        const transaction = await this.ticketReadTransaction();
+        const transaction = await this.ticketReadTransaction(connection);
         signal.throwIfAborted();
         return Promise.all(ids.map(id => this.getForOrder(id, true, transaction)));
     }
 
-    private async ticketReadTransaction() {
-        const db = await this.database.get();
+    private async ticketReadTransaction(connection?: IDBDatabase) {
+        const db = connection ?? await this.database.get();
         return db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
+    }
+
+    /** Refresh a selection from one snapshot, including pending scans in other tabs. */
+    async refreshOrders(orders: Pick<PrivateOrderWithTickets, 'id' | 'tickets'>[], db: IDBDatabase, signal: AbortSignal) {
+        signal.throwIfAborted();
+        // Reserve full-store reads for selections covering at least half the webshop.
+        if (orders.length <= 100 || orders.length * 2 < await this.database.countStore(OrdersStore.storeName)) {
+            const updated = await this.getForOrders(orders.map(order => order.id), signal, db);
+            signal.throwIfAborted();
+            for (const [index, order] of orders.entries()) {
+                order.tickets = updated[index];
+            }
+            return;
+        }
+
+        signal.throwIfAborted();
+        const transaction = await this.ticketReadTransaction(db);
+        const tickets = transaction.objectStore(WebshopTicketsStore.storeName).getAll();
+        const patches = await this.patchesStore.getAll(transaction);
+        signal.throwIfAborted();
+        const byOrder = new Map(orders.map(order => [order.id, [] as TicketPrivate[]]));
+        const pending = new Map(patches.map(patch => [patch.secret, patch]));
+        for (const raw of tickets.result) {
+            const orderId: unknown = raw.orderId;
+            const list = typeof orderId === 'string' ? byOrder.get(orderId) : undefined;
+            if (!list) {
+                continue;
+            }
+            const ticket = TicketPrivate.decode(new ObjectData(raw, { version: Version }));
+            const patch = pending.get(ticket.secret);
+            const current = patch ? ticket.patch(patch) : ticket;
+            if (!current.deletedAt) {
+                list.push(current);
+            }
+        }
+        for (const order of orders) {
+            order.tickets = byOrder.get(order.id)!;
+        }
     }
 
     /** Keep deletions in the result so listeners can remove those tickets from loaded orders. */
@@ -410,10 +486,32 @@ export class WebshopTicketsRepo {
     }
 }
 
-// Other tabs must see a new version in the same transaction as the scan or undo.
-function ticketWriteTransaction(db: IDBDatabase, ...stores: WebshopStoreName[]) {
+// Full tickets can introduce a new ticket for an order. Patches only identify an existing ticket.
+type TicketChanges = { orderIds?: Set<string>; secrets: Set<string> };
+type LocalTicketVersion = {
+    token?: string;
+    external?: string;
+    // Only pending pages hold older versions. The latest one retains no history.
+    next?: TicketChanges & { version: LocalTicketVersion };
+};
+const localTicketWrites = new WeakMap<IDBDatabase, LocalTicketVersion>();
+
+function ticketWriteTransaction(db: IDBDatabase, changes: TicketChanges, ...stores: WebshopStoreName[]) {
     const transaction = db.transaction([...stores, WebshopSettingsStore.storeName], 'readwrite');
-    transaction.objectStore(WebshopSettingsStore.storeName).put(uuidv4(), WebshopSettingsKeys.TicketsChangeToken);
+    const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+    const previous = settings.get(WebshopSettingsKeys.TicketsChangeToken);
+    const token = uuidv4();
+    settings.put(token, WebshopSettingsKeys.TicketsChangeToken);
+    transaction.addEventListener('complete', () => {
+        // Keep the last external version across consecutive writes on this connection.
+        const local = localTicketWrites.get(db);
+        const external = local && local.token === previous.result ? local.external : previous.result;
+        const version = { token, external };
+        if (local) {
+            local.next = { ...changes, version };
+        }
+        localTicketWrites.set(db, version);
+    });
     return transaction;
 }
 
@@ -492,8 +590,9 @@ export class WebshopTicketsStore {
      * conservative local scan state until concurrent downloads can be verified. */
     async confirmPartialBatch({ db, patches }: ScanConfirmation, revision: number, missing: ReadonlySet<string | null | undefined>) {
         return new Promise<{ accepted: TicketPrivate[]; conflicts: Map<string, string | undefined> }>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName);
-            WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches);
+            const secrets = new Set<string>();
+            const transaction = ticketWriteTransaction(db, { secrets }, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName);
+            WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches, secrets);
             const tickets = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const accepted: TicketPrivate[] = [];
@@ -522,6 +621,7 @@ export class WebshopTicketsStore {
                         }
                         if (rejected) {
                             tickets.delete(ticket.secret);
+                            secrets.add(ticket.secret);
                             settings.put(next, [key, ticket.id]);
                             ticket.deletedAt = new Date();
                             accepted.push(ticket);
@@ -540,6 +640,7 @@ export class WebshopTicketsStore {
                         }
                         tickets.put(encoded);
                         settings.put(next, [key, updated.id]);
+                        secrets.add(ticket.secret);
                         accepted.push(updated);
                     };
                 }
@@ -556,11 +657,13 @@ export class WebshopTicketsStore {
         const db = confirmation?.db ?? await this.database.get();
 
         return new Promise<TicketPrivate[]>((resolve, reject) => {
+            const orderIds = new Set<string>();
+            const secrets = new Set<string>();
             const transaction = confirmation
-                ? ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName)
-                : ticketWriteTransaction(db, WebshopTicketsStore.storeName);
+                ? ticketWriteTransaction(db, { orderIds, secrets }, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName)
+                : ticketWriteTransaction(db, { orderIds, secrets }, WebshopTicketsStore.storeName);
             if (confirmation) {
-                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches);
+                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches, secrets);
             }
             const store = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
@@ -575,6 +678,8 @@ export class WebshopTicketsStore {
             latest.onsuccess = () => {
                 const revision: number = latest.result ?? 0;
                 const save = (ticket: TicketPrivate) => {
+                    orderIds.add(ticket.orderId);
+                    secrets.add(ticket.secret);
                     if (ticket.deletedAt) {
                         store.delete(ticket.secret);
                     } else {
@@ -657,7 +762,7 @@ export class WebshopTicketPatchesStore {
     /**
      * Delete the patches, except the ones that were replaced in the meantime.
      */
-    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[]) {
+    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[], secrets: Set<string>) {
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         const encode = (patch: AutoEncoderPatchType<TicketPrivate>) => JSON.stringify(patch.encode({ version: Version }));
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
@@ -669,6 +774,7 @@ export class WebshopTicketPatchesStore {
                 }
                 const current = decoder.decode(new ObjectData(request.result, { version: Version }));
                 if (encode(current) === encode(patch)) {
+                    secrets.add(patch.secret!);
                     store.delete(patch.secret!);
                 }
             };
@@ -694,9 +800,8 @@ export class WebshopTicketPatchesStore {
         return undefined;
     }
 
-    async getAll(): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
-        const db = await this.database.get();
-        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+    async getAll(openTransaction?: IDBTransaction): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
+        const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketPatchesStore.storeName], 'readonly');
         const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
         await new Promise<void>((resolve, reject) => {
             transaction.oncomplete = () => resolve();
@@ -733,7 +838,8 @@ export class WebshopTicketPatchesStore {
         const db = await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName, WebshopTicketsStore.storeName);
+            const secrets = new Set(patches.map(patch => patch.secret!));
+            const transaction = ticketWriteTransaction(db, { secrets }, WebshopTicketPatchesStore.storeName, WebshopTicketsStore.storeName);
 
             let conflict: unknown;
             transaction.oncomplete = () => resolve();

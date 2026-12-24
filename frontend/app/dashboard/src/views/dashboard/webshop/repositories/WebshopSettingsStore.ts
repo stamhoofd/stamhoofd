@@ -15,6 +15,9 @@ export enum WebshopSettingsKeys {
      * Replaced by a new random value on every write to the orders store.
      */
     OrdersChangeToken = 'ordersChangeToken',
+    /** [OrderFilterDetails, orderId] holds the nested fields used by local filters. */
+    OrderFilterDetails = 'orderFilterDetails',
+    OrderFilterDetailsToken = 'orderFilterDetailsToken',
     /** Ticket filters depend on both downloaded tickets and pending local scans. */
     TicketsChangeToken = 'ticketsChangeToken',
     /** Latest ticket write, also tracked per ticket to detect overlapping responses from any tab. */
@@ -71,8 +74,8 @@ export class WebshopSettingsStore {
         });
     }
 
-    async get<T = any>(key: WebshopSettingsKey): Promise<T | undefined> {
-        const db = await this.database.get();
+    async get<T = any>(key: WebshopSettingsKey, connection?: IDBDatabase): Promise<T | undefined> {
+        const db = connection ?? await this.database.get();
 
         return new Promise<T | undefined>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readonly');

@@ -23,7 +23,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, reactive, shallowReactive } from 'vue';
+import { defineComponent, h, reactive, ref, shallowReactive, toRaw } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 vi.mock('#tables/useTableSelection', { spy: true });
@@ -46,13 +46,19 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     await expect.poll(() => width.value).toBe(initialWidth);
     const flags = reactive<string[]>(enabled ? ['table-list-view'] : []);
     const present = vi.fn();
+    const focused = ref(true);
     const row = vi.fn(({ row, columns }: { row: Item; columns: readonly Column<Item, any>[] }) => [h('span', columns.map(c => c.getFormattedValue(row)).join(', '))]);
     const open = vi.fn();
-    const fetch = vi.fn(async (request: LimitedFilteredRequest) => ({
-        results: request.sort[0]?.order === SortItemDirection.DESC ? [...items].reverse() : items,
-    }));
+    function matching(filter: StamhoofdFilter | null) {
+        const matches = compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers);
+        return items.filter(item => matches(item));
+    }
+    const fetch = vi.fn(async (request: LimitedFilteredRequest) => {
+        const results = matching(request.filter);
+        return { results: request.sort[0]?.order === SortItemDirection.DESC ? results.reverse() : results };
+    });
     const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
-        objectFetcher: { fetch, fetchCount: async () => items.length },
+        objectFetcher: { fetch, fetchCount: async request => matching(request.filter).length },
     })) as unknown as TableObjectFetcher<Item>;
     const column = new Column<Item, string>({ name: 'name', getValue: item => item.id });
     const extra = new Column<Item, string>({
@@ -61,7 +67,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         group: {
             sortKey: 'groupIndex',
             getName: key => 'Group ' + key,
-            getFilter: key => ({ status: key }),
+            getFilter: (key): StamhoofdFilter => key.startsWith('extra ') ? { id: { $eq: key.slice('extra '.length) } } : { status: key },
         },
     });
     const listFields = shallowReactive([column, extra]);
@@ -82,6 +88,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
                 ...(context ? { $context: { platform: { config: { featureFlags: flags } }, organization: null } } : {}),
                 navigation_currentComponent: new ComponentWithProperties(ModernTableView<Item>, {}),
                 reactive_navigation_present: present,
+                reactive_navigation_focused: focused,
             },
             config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
             directives: { 'tooltip': {}, 'long-press': {} },
@@ -112,7 +119,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         expect(document.querySelector('[data-testid="table-list"]')).toBeNull();
     }
 
-    return { flags, table, column, extra, listFields, expectColumnBody, open, present, tableObjectFetcher, fetch };
+    return { flags, table, column, extra, listFields, expectColumnBody, open, present, focused, tableObjectFetcher, fetch };
 }
 
 function mountedPreferences() {
@@ -308,7 +315,7 @@ test('groups by a hidden field and removes the group sort outside the active lis
     const preferences = mountedPreferences();
     preferences.setGrouping({ column: extra, direction: SortItemDirection.DESC });
     await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
-    const header = page.getByRole('heading', { name: 'Group extra existing row' });
+    const header = page.getByRole('button', { name: 'Group extra existing row' });
     await expect.element(header).toBeVisible();
     expect(preferences.listColumns.value).toEqual([column]);
     preferences.setMode('columns');
@@ -328,7 +335,7 @@ test('keeps the Shift range when a different grouping field becomes available', 
     const items = ['A', 'B', 'C'].map(id => ({ id, status: 'New' }));
     const { extra, listFields } = await useTable(true, { enabled: true, dynamicFields: true, items });
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Group New' })).toBeVisible();
     const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')];
     rows()[0].querySelector('input')!.click();
     listFields.push(new Column<Item, string>({
@@ -339,6 +346,40 @@ test('keeps the Shift range when a different grouping field becomes available', 
     await flushPromises();
     rows()[2].querySelector('button')!.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
     await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent)).toEqual(['A', 'B', 'C']);
+});
+
+test.each([false, true])('keeps earlier exclusions after reversing ungrouped rows during a Shift range (columns: %s)', async (columns) => {
+    if (columns) {
+        await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    }
+    const items = ['A', 'B', 'C', 'D', 'E'].map(id => ({ id }));
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ name: 'Wijzigen', needsSelection: true, handler });
+    const { tableObjectFetcher: table, column, present } = await useTable(true, { enabled: true, items, actions: [action] });
+    const more = page.getByTestId('more-button');
+    await more.click();
+    const all = present.mock.calls.at(-1)![0].components[0].properties;
+    await all.actions.find((item: TableAction<Item>) => item.name === $t('%eH')).handle(all.selection);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')].filter(row => row.checkVisibility());
+    const selected = () => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent?.trim());
+    const shiftClick = (index: number) => {
+        rows()[index].querySelector(columns ? '.columns' : 'button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    };
+    await expect.poll(selected).toEqual(['A', 'B', 'C', 'D', 'E']);
+    rows()[3].querySelector('input')!.click();
+    rows()[0].querySelector('input')!.click();
+    shiftClick(1);
+    await expect.poll(selected).toEqual(['C', 'E']);
+    const sorting = all.actions.find((item: TableAction<Item>) => item.name === $t('%129')).childMenu.properties;
+    sorting.setSort(column, SortItemDirection.DESC);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['E', 'D', 'C', 'B', 'A']);
+    await expect.poll(selected).toEqual(['E', 'C']);
+    shiftClick(0);
+    await expect.poll(selected).toEqual(['C']);
+    await more.click();
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    await action.handle(menu.selection);
+    expect(handler.mock.calls[0][0]).toEqual([items[2]]);
 });
 
 test('starts a new Shift range after reversing groups and keeps the selected IDs', async () => {
@@ -352,7 +393,7 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     }
 
     preferences.setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.element(page.getByRole('heading', { name: 'Group extra A' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Group extra A' })).toBeVisible();
     rows()[0].querySelector('input')!.click();
     shiftClick(1);
     await expect.poll(selected).toEqual(['A', 'B']);
@@ -370,14 +411,20 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     let stored = items;
-    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    table.objectFetcher.fetchCount = async (request, options) => {
+        const matches = stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+        for (const row of matches) {
+            options?.onMatch?.(row.id);
+        }
+        return matches.length;
+    };
     const firstPage = { isCurrent: async () => stored === items, results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
     fetch.mockResolvedValueOnce(firstPage);
     fetch.mockImplementation(async request => ({
         results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
     }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.element(page.getByRole('heading', { name: 'Group Prepared' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /Group Prepared/ })).toHaveAttribute('aria-expanded', 'true');
     expect(table.objects).toHaveLength(100);
     expect(table.totalFilteredCount).toBe(121);
     const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
@@ -402,14 +449,16 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
         }
     }
     stored = [{ id: 'early', status: 'Created' }, ...items];
+    present.mockClear();
     more.click();
-    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const { selection } = present.mock.calls[0][0].components[0].properties;
     present.mockClear();
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
     const excluded = new Set(items.slice(0, exclude === 'first page' ? 100 : Number(exclude)).map(item => item.id));
     expect(handler).toHaveBeenCalledExactlyOnceWith(stored.filter(row => !excluded.has(row.id)), true);
-    await expect.element(page.getByRole('heading', { name: 'Group Created' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /Group Created/ })).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(() => table.totalFilteredCount).toBe(122);
     await expectDetailNavigation(present, stored);
 });
@@ -434,7 +483,7 @@ test.each([false, true])('removes a group scanned in another tab during export (
         return { results: [{ ...items[1], name: 'Scanned' }] };
     };
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const completed = page.getByRole('heading', { name: 'Group Completed' });
+    const completed = page.getByRole('button', { name: 'Group Completed' });
     await expect.element(completed).toBeVisible();
     if (explicit) {
         const rows = document.querySelectorAll<HTMLInputElement>('[data-testid=table-row] input');
@@ -457,7 +506,7 @@ test('keeps headings unique while a grouped export waits for its second page', a
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.id;
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] button[aria-expanded] .label')].map(label => label.textContent);
     const expected = ['Group New', 'Group Completed'];
     await expect.poll(headings).toEqual(expected);
 
@@ -503,7 +552,7 @@ test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and na
     fetch.mockImplementation(async () => ({ results: stored.map(item => ({ ...item })) }));
     table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2')].map(header => [
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] button[aria-expanded]')].map(header => [
         header.querySelector('.label')?.textContent,
         header.querySelector('.count')?.textContent,
     ]);
@@ -558,7 +607,7 @@ test.each([
     table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')].filter(row => row.checkVisibility());
-    await expect.element(page.getByRole('heading', { name: 'Group Prepared' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /Group Prepared/ })).toBeVisible();
     const [a, b, c] = items;
     if (change === 'filtered out') {
         stored = [a, { ...b, status: 'Canceled' }, c];
@@ -589,7 +638,7 @@ test.each([
     const expected = stored.filter(order => order.status !== 'Canceled');
     await expect.poll(() => rows().map(row => row.textContent?.trim())).toEqual(expected.map(order => order.id));
     if (!columns) {
-        expect([...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent)).toEqual(expected.map(order => 'Group ' + order.status));
+        expect([...document.querySelectorAll('[data-testid=table-list] button[aria-expanded] .label')].map(label => label.textContent)).toEqual(expected.map(order => 'Group ' + order.status));
     }
     expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
     await expectDetailNavigation(present, expected);
@@ -624,12 +673,16 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
     const delayed = new Promise<void>(resolve => release = resolve);
     const checking = vi.fn();
     let delayExclusions = false;
-    table.objectFetcher.fetchCount = async (request) => {
+    table.objectFetcher.fetchCount = async (request, options) => {
         if (delayExclusions && request.filter && typeof request.filter === 'object' && '$not' in request.filter) {
             checking();
             await delayed;
         }
-        return matches(request.filter, request.search).length;
+        const results = matches(request.filter, request.search);
+        for (const row of results) {
+            options?.onMatch?.(row.id);
+        }
+        return results.length;
     };
     fetch.mockImplementation(async (request) => {
         const results = matches(request.filter, request.search);
@@ -663,8 +716,10 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
         release();
         await expect.poll(() => checked('238')).toBe(true);
     }
+    present.mockClear();
     await more.click();
-    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const menu = present.mock.calls[0][0].components[0].properties;
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
     expect(handler.mock.calls[0][0]).toEqual(items.slice(change === 'row checked again' ? 169 : 170));
 });
@@ -689,11 +744,17 @@ test('applies the menu action only to 120 search matches of 500 explicit column 
     viewport.scrollTop = 0;
     const matches = (filter: StamhoofdFilter | null, search: string | null) => items.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers))
         .filter(row => !search || row.name.includes(search));
-    table.objectFetcher.fetchCount = async request => matches(request.filter, request.search).length;
+    table.objectFetcher.fetchCount = async (request, options) => {
+        const results = matches(request.filter, request.search);
+        for (const row of results) {
+            options?.onMatch?.(row.id);
+        }
+        return results.length;
+    };
     const pages = new Map<LimitedFilteredRequest, number>();
     fetch.mockImplementation(async (request) => {
         const results = matches(request.filter, request.search);
-        const first = pages.get(request) ?? 0;
+        const first = pages.get(toRaw(request)) ?? 0;
         const end = first + Math.min(request.limit, 50);
         const next = end < results.length ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results[end - 1].id } }) : undefined;
         if (next) {
@@ -728,7 +789,7 @@ async function selectAllGroupedOrders(count: number, actions: TableAction<Item>[
         results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).map(item => ({ ...item })),
     }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Group New' })).toBeVisible();
     const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
     const menuProps = () => present.mock.calls.at(-1)![0].components[0].properties;
     more.click();
@@ -786,7 +847,7 @@ test('exports filtered orders after unchecking every grouped order individually'
         new InMemoryTableAction<Item>({ name: 'Annuleren', allowAutoSelectAll: false, destructive: true, handler: vi.fn() }),
     ];
     const { stored, more, rows, renderMenu } = await selectAllGroupedOrders(2, actions);
-    await expect.poll(() => document.querySelector('[data-testid=table-list] h2 .count')?.textContent).toBe('2');
+    await expect.poll(() => document.querySelector('[data-testid=table-list] button[aria-expanded] .count')?.textContent).toBe('2');
     for (const row of rows()) {
         row.querySelector('input')!.click();
     }
@@ -903,13 +964,259 @@ test.each([
     }
 });
 
+async function useSearchWithCollapsedSelection(query: string, inverse: boolean, delayedTotal?: Promise<void>, delayedPage?: Promise<void>, isCurrent?: () => Promise<boolean>) {
+    const items = ['Order A', 'Order B1', 'Order B2'].map(id => ({ id }));
+    const handler = vi.fn();
+    const exportOrders = new InMemoryTableAction<Item>({ name: 'Excel', icon: 'download', handler });
+    const mail = new InMemoryTableAction<Item>({ name: 'Mail', icon: 'email', childActions: [exportOrders], handler: vi.fn() });
+    const { extra, present, focused, open, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, items, actions: [exportOrders, mail] });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    const matches = (filter: StamhoofdFilter | null, search: string | null) => items.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers))
+        .filter(item => !search || item.id.includes(search));
+    fetch.mockImplementation(async request => ({ results: matches(request.filter, request.search), isCurrent }));
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => finish = resolve);
+    const check = vi.fn(() => delayed);
+    table.objectFetcher.fetchCount = async (request, options) => {
+        const filter = request.filter;
+        const excluded = filter && typeof filter === 'object' && '$not' in filter ? filter.$not : filter;
+        const usesSelection = excluded && typeof excluded === 'object' && 'id' in excluded && JSON.stringify(excluded.id).includes('$in');
+        // The export also counts these IDs for progress, without the table's abort signal.
+        if (options?.signal && request.search && usesSelection) {
+            await check();
+        } else if (request.search && !filter && delayedTotal) {
+            await delayedTotal;
+        }
+        const results = matches(filter, request.search);
+        for (const row of results) {
+            options?.onMatch?.(row.id);
+        }
+        return results.length;
+    };
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const group = page.getByRole('button', { name: 'Group extra Order B1' });
+    await expect.element(group).toBeVisible();
+    const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
+    const menuProps = () => present.mock.calls.at(-1)![0].components[0].properties;
+    const boxes = document.querySelectorAll<HTMLInputElement>('[data-testid=table-row] input');
+    if (inverse) {
+        more.click();
+        const { actions, selection } = menuProps();
+        await actions.find((a: TableAction<Item>) => a.name === $t('%eH')).handle(selection);
+        present.mockClear();
+    } else {
+        boxes[1].click();
+    }
+    boxes[0].click();
+    await group.click();
+    await expect.poll(() => table.objects.map(row => row.id)).toEqual(['Order A', 'Order B2']);
+    const search = page.getByRole('searchbox');
+    if (delayedPage) {
+        fetch.mockImplementationOnce(async (request) => {
+            await delayedPage;
+            return { results: matches(request.filter, request.search), isCurrent: async () => true };
+        });
+    }
+    await search.fill(query);
+    if (!delayedTotal && !delayedPage) {
+        await expect.poll(() => check.mock.calls.length).toBe(1);
+    }
+    if (delayedTotal) {
+        await expect.poll(() => table.fetchingFilteredCount).toBe(true);
+    } else {
+        await expect.poll(() => table.totalFilteredCount).toBe(items.filter(item => item.id.includes(query)).length);
+    }
+    return { items, handler, present, more, menuProps, search, finish, check, focused, open, table, fetch, exportOrders };
+}
+
+test('refreshes the table and uses the current hidden rows for a toolbar action on a changed page', async () => {
+    let current = true;
+    const { items, handler, present, finish, table } = await useSearchWithCollapsedSelection('B1', true, undefined, undefined, async () => current);
+    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+    await expect.poll(() => document.querySelector('[data-testid=table-list] button[aria-expanded=false] .count')?.textContent).toBe('1');
+    const changed = vi.spyOn(table, 'reset');
+    current = false;
+    finish();
+    await flushPromises();
+    const button = document.querySelector<HTMLButtonElement>('nav button.download')!;
+    expect(button.disabled).toBe(false);
+    button.click();
+    await expect.poll(() => handler.mock.calls).toEqual([[[items[1]], true]]);
+    expect(changed).toHaveBeenCalled();
+    expect(present).not.toHaveBeenCalled();
+});
+
+test('rechecks hidden matches when the exclusion count finishes before the first page', async () => {
+    let release!: () => void;
+    const delayedPage = new Promise<void>(resolve => release = resolve);
+    onTestFinished(() => release());
+    const { table, finish, more, menuProps, present } = await useSearchWithCollapsedSelection('B1', true, undefined, delayedPage);
+    finish();
+    await flushPromises();
+    expect(table.fetchingData).toBe(true);
+    expect(table.firstPageVersionCheck).toBeUndefined();
+    release();
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.firstPageVersionCheck).toBeDefined();
+    expect(table.objects).toEqual([]);
+    more.click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const names = menuProps().actions.map((action: TableAction<Item>) => action.name);
+    expect(names).toContain($t('%126'));
+    expect(names).not.toContain($t('%eH'));
+});
+
+test.each(['opening another order', 'losing focus'])('discards the delayed menu for a collapsed order after %s', async (change) => {
+    const { items, present, more, finish, focused, open, fetch, table } = await useSearchWithCollapsedSelection('Order', true);
+    finish();
+    await expect.poll(() => table.objects.map(row => row.id)).toEqual(['Order A', 'Order B2']);
+    document.querySelectorAll<HTMLInputElement>('[data-testid=table-row] input')[1].click();
+    await flushPromises();
+    let release!: () => void;
+    const lookup = new Promise<void>(resolve => release = resolve);
+    fetch.mockClear().mockImplementationOnce(async () => {
+        await lookup;
+        return { results: [items[1]] };
+    });
+    more.click();
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
+    expect(present).not.toHaveBeenCalled();
+    if (change === 'opening another order') {
+        document.querySelector<HTMLButtonElement>('[data-testid=table-row] button')!.click();
+        expect(open).toHaveBeenCalledExactlyOnceWith(items[0]);
+    } else {
+        focused.value = false;
+        focused.value = true;
+    }
+    release();
+    await flushPromises();
+    expect(present).not.toHaveBeenCalled();
+});
+
+test('opens one menu for a double click while the hidden orders are read', async () => {
+    const { present, more, finish, menuProps } = await useSearchWithCollapsedSelection('Order', true);
+    more.click();
+    more.click();
+    document.querySelectorAll<HTMLElement>('[data-testid=table-row]')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(present).not.toHaveBeenCalled();
+    finish();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    await flushPromises();
+    expect(present).toHaveBeenCalledOnce();
+    expect([...menuProps().selection.markedRows.keys()]).toEqual(['Order A']);
+});
+
+test('keeps the highlight of a second right-click while the first menu is still reading', async () => {
+    const { present, finish } = await useSearchWithCollapsedSelection('Order', true);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')];
+    const rightClick = (row: HTMLElement) => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    // The second row is selected, the first one was excluded.
+    rightClick(rows()[1]);
+    rightClick(rows()[0]);
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    finish();
+    await flushPromises();
+    const selection = vi.mocked(useTableSelection).mock.results.at(-1)!.value;
+    const row = new VisibleRow<Item>();
+    row.value = { id: 'Order A' };
+    expect(selection.isRowFocused(row)).toBe(true);
+    expect(present).toHaveBeenCalledOnce();
+});
+
+test('runs an action without a selection while the hidden orders are read', async () => {
+    const { finish, exportOrders, handler, more, present } = await useSearchWithCollapsedSelection('Order', true);
+    exportOrders.needsSelection = false;
+    more.click();
+    document.querySelector<HTMLButtonElement>('nav button.download')!.click();
+    await flushPromises();
+    await expect.poll(() => handler.mock.calls.length).toBe(1);
+    finish();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    // The button replaced the menu that was still opening.
+    expect(present).not.toHaveBeenCalled();
+});
+
+test.each(['total', 'exclusions'])('waits for both counts before exporting a collapsed order (%s first)', async (first) => {
+    let finishTotal!: () => void;
+    const total = new Promise<void>(resolve => finishTotal = resolve);
+    const { items, handler, finish, table, check } = await useSearchWithCollapsedSelection('B1', true, total);
+    if (first === 'total') {
+        finishTotal();
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+    } else {
+        finish();
+        await flushPromises();
+        expect(table.totalFilteredCount).toBeNull();
+    }
+    document.querySelector<HTMLButtonElement>('nav button.download')!.click();
+    await flushPromises();
+    if (first === 'total') {
+        expect(handler).not.toHaveBeenCalled();
+    }
+    finish();
+    finishTotal();
+    await expect.poll(() => handler.mock.calls).toEqual([[[items[1]], true]]);
+    expect(check).toHaveBeenCalledTimes(2);
+});
+
+test.each(['download', 'email', 'changed search'])('waits for collapsed choices before running a toolbar action (%s)', async (entry) => {
+    const { items, handler, present, menuProps, search, finish, check } = await useSearchWithCollapsedSelection('Order', false);
+    document.querySelector<HTMLButtonElement>(entry === 'email' ? 'nav button.email' : 'nav button.download')!.click();
+    await flushPromises();
+    expect(handler).not.toHaveBeenCalled();
+    expect(present).not.toHaveBeenCalled();
+    if (entry === 'changed search') {
+        await search.fill('B2');
+    }
+    finish();
+    await flushPromises();
+    if (entry === 'changed search') {
+        expect(handler).not.toHaveBeenCalled();
+        return;
+    }
+    if (entry === 'email') {
+        await expect.poll(() => present.mock.calls.length).toBe(1);
+        const { actions, selection } = menuProps();
+        await actions[0].handle(selection);
+    }
+    await expect.poll(() => handler.mock.calls).toEqual([[items.slice(0, 2), true]]);
+    // Once for the checkboxes and once when the action starts.
+    expect(check).toHaveBeenCalledTimes(2);
+});
+
+test.each(['B1', 'B', 'changed search'])('builds the menu after checking collapsed exclusions (%s)', async (query) => {
+    const { items, handler, present, more, menuProps, search, finish } = await useSearchWithCollapsedSelection(query === 'changed search' ? 'B1' : query, true);
+    more.click();
+    await flushPromises();
+    expect(present).not.toHaveBeenCalled();
+    if (query === 'changed search') {
+        await search.fill('A');
+    }
+    finish();
+    await flushPromises();
+    if (query === 'changed search') {
+        expect(present).not.toHaveBeenCalled();
+        return;
+    }
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const { actions, selection } = menuProps();
+    expect(selection.markedRowsAreSelected).toBe(false);
+    expect([...selection.markedRows.keys()]).toEqual(['Order A']);
+    const names = actions.map((action: TableAction<Item>) => action.name);
+    expect(names).toContain($t('%126'));
+    expect(names).not.toContain($t('%eH'));
+    await actions.find((action: TableAction<Item>) => action.name === 'Excel').handle(selection);
+    expect(handler).toHaveBeenCalledExactlyOnceWith(items.filter(item => item.id.includes(query)), true);
+});
+
 test.each([false, true])('offers deselect all when filtering hides the only exclusion (columns: %s)', async (columns) => {
     const items = ['A', 'B', 'C'].map(id => ({ id }));
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, items });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     const preferences = mountedPreferences();
     preferences.setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.element(page.getByRole('heading', { name: 'Group extra C' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /Group extra C/ })).toBeVisible();
     async function toggleAll(name: string) {
         document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
         const { actions, selection } = present.mock.calls.at(-1)![0].components[0].properties;
@@ -972,7 +1279,7 @@ test('navigates through grouped orders in both directions without opening headin
     const items = [{ id: 'A' }, { id: 'B' }];
     const { extra, present } = await useTable(true, { enabled: true, routed: true, items });
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.DESC });
-    await expect.poll(() => document.querySelectorAll('[data-testid=table-list] h2').length).toBe(2);
+    await expect.poll(() => document.querySelectorAll('[data-testid=table-list] button[aria-expanded]').length).toBe(2);
     document.querySelector<HTMLButtonElement>('[data-testid=table-list] [data-testid=table-row] button')!.click();
     await expect.poll(() => present.mock.calls.length).toBe(1);
     const root = present.mock.calls[0][0].components[0].properties.root;
@@ -983,4 +1290,120 @@ test('navigates through grouped orders in both directions without opening headin
     expect(next).toEqual(items[0]);
     expect(properties.getPrevious(next)).toEqual(items[1]);
     expect(properties.getNext(next)).toBeNull();
+});
+
+test('keeps the heading at row 10,000 in place during both delayed page requests without loading earlier rows again', async () => {
+    const items = [{ id: '00000' }];
+    const { extra, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
+    const list = document.querySelector<HTMLElement>('[data-testid=table-list]')!;
+    const viewport = list.parentElement!;
+    viewport.style.height = '500px';
+    const prefix = 10000;
+    const tail = 20;
+    for (let i = 1; i < prefix + tail; i++) {
+        items.push({ id: String(i).padStart(5, '0') });
+    }
+
+    let delay: Promise<void> | undefined;
+    const pages: { after?: string; results: Item[] }[] = [];
+    // Like the orders fetcher, associate the stored sort key with the exact request.
+    const cursors = new WeakMap<LimitedFilteredRequest, string>();
+    table.objectFetcher.fetch = async (request) => {
+        const after = cursors.get(toRaw(request));
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        const results = items.filter(item => (!after || item.id > after) && matches(item)).slice(0, request.limit);
+        pages.push({ after, results });
+        await delay;
+        if (results.length < request.limit) {
+            return { results };
+        }
+        const last = results.at(-1)!.id;
+        const next = new LimitedFilteredRequest({ limit: request.limit, pageFilter: { id: { $gt: last } } });
+        cursors.set(next, last);
+        return { results, next };
+    };
+    table.limit = 497; // The group starts inside a page.
+    table.fetchMargin = items.length;
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    table.reset(true, true);
+    await expect.poll(() => table.objects.length, { timeout: 10000 }).toBe(items.length);
+    table.fetchMargin = 0;
+    expect(pages.length).toBeGreaterThan(20);
+    const first = table.objects[0];
+    const heading = () => list.querySelector('[title="Group extra 10000"]')?.closest('button');
+    const top = () => (heading()?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
+    const estimatedGroupHeight = 34 + 100;
+    viewport.scrollTop = list.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top - tail * estimatedGroupHeight - 90;
+    await expect.poll(top).toBeGreaterThan(0);
+    const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await afterPaint();
+    const originalTop = top();
+    table.limit = 5;
+    table.minimumLimit = 5;
+    table.fetchMargin = tail;
+
+    for (const expanded of [false, true]) {
+        pages.length = 0;
+        let release!: () => void;
+        delay = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        heading()!.click();
+        await expect.poll(() => pages.length).toBe(1);
+        await afterPaint();
+        expect(top()).toBe(originalTop);
+        expect(heading()?.getAttribute('aria-expanded')).toBe(String(expanded));
+        expect(table.objects).toHaveLength(prefix);
+        expect(table.objects[0]).toBe(first);
+        expect(pages[0].after).toBe('09939');
+        release();
+        const expected = items.slice(expanded ? prefix : prefix + 1);
+        await expect.poll(() => table.objects.slice(prefix)).toEqual(expected);
+        expect(pages.flatMap(p => p.results)).toEqual(expected);
+        await afterPaint();
+        expect(top()).toBe(originalTop);
+    }
+});
+
+test('keeps collapsed groups ordered, including the last and only groups, across reloads and filters', async () => {
+    const items = ['A', 'B', 'C'].map(id => ({ id }));
+    const { extra, flags, tableObjectFetcher } = await useTable(true, { enabled: true, items });
+    const preferences = mountedPreferences();
+    preferences.setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const header = (name: string) => page.getByRole('button', { name: 'Group extra ' + name });
+    const order = () => [...document.querySelectorAll('[data-testid=table-list] .label')].map(element => element.textContent);
+    const rows = () => tableObjectFetcher.objects.map(item => item.id);
+    const asc = ['Group extra A', 'Group extra B', 'Group extra C'];
+    await expect.poll(order).toEqual(asc);
+    await header('C').click();
+    await expect.poll(rows).toEqual(['A', 'B']);
+    await expect.element(header('C')).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(header('C')).toHaveTextContent('1');
+    await header('A').click();
+    await expect.poll(rows).toEqual(['B']);
+    await expect.poll(order).toEqual(asc);
+    preferences.setGrouping({ column: extra, direction: SortItemDirection.DESC });
+    await expect.poll(order).toEqual([...asc].reverse());
+    await header('B').click();
+    await expect.poll(() => tableObjectFetcher.visibleCount).toBe(0);
+    expect(tableObjectFetcher.totalFilteredCount).toBe(3);
+    await expect.poll(order).toEqual([...asc].reverse());
+
+    tableObjectFetcher.objectFetcher.requiredFilter = { id: { $eq: 'B' } };
+    tableObjectFetcher.reset(true, true);
+    await expect.poll(order).toEqual(['Group extra B']);
+    await expect.element(header('B')).toHaveTextContent('1');
+    expect(tableObjectFetcher.totalFilteredCount).toBe(1);
+    tableObjectFetcher.objectFetcher.requiredFilter = null;
+    tableObjectFetcher.reset(true, true);
+    await expect.element(header('B')).toHaveTextContent('1');
+    await expect.poll(order).toEqual([...asc].reverse());
+    await header('B').click();
+    await expect.poll(rows).toEqual(['B']);
+    flags.pop();
+    await expect.poll(rows).toEqual(['A', 'B', 'C']);
+    expect(header('B').query()).toBeNull();
+    flags.push('table-list-view');
+    await expect.poll(rows).toEqual(['B']);
+    expect(tableObjectFetcher.filter).toBeNull();
 });

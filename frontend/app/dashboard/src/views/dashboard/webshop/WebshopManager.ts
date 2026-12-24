@@ -24,7 +24,7 @@ const logger = logs.getLogger('@stamhoofd/dashboard');
 export type SyncPart = { isRunning: boolean; progress: SyncProgress | null };
 
 type OrderStreamOptions = {
-    callback: (data: PrivateOrderWithTickets) => void;
+    callback: (data: PrivateOrderWithTickets, db: IDBDatabase) => void;
     filter?: StamhoofdFilter;
     withTickets?: boolean;
     limit?: number;
@@ -635,7 +635,7 @@ export class WebshopManager {
                     order.tickets = await this.tickets.getForOrder(order.id, true, openTransaction);
                 }
 
-                options.callback(order);
+                options.callback(order, openTransaction.db);
             },
         });
     }

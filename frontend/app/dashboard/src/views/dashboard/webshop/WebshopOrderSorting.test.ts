@@ -38,6 +38,17 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
     });
 
+    it('combines tickets and indexed alternatives but leaves unsupported predicates on the order', () => {
+        const scanned = { ticketScanStatus: { $in: ['all'] } };
+        const hasTickets = { ticketCount: { $gt: 0 } };
+        const tickets = { $or: [scanned, { $not: hasTickets }] };
+        expect(splitIndexFilter(tickets, null, true).ticketFilter).toEqual({ $and: [tickets] });
+        expect(splitIndexFilter(tickets, null).ticketFilter).toBeUndefined();
+        const mixed = { $or: [scanned, excluded] };
+        expect(splitIndexFilter(mixed, null, true).ticketFilter).toEqual({ $and: [mixed] });
+        expect(splitIndexFilter({ $or: [scanned, { unknown: 1 }] }, null, true).ticketFilter).toBeUndefined();
+    });
+
     it.each(['checkoutMethod', 'timeSlotTime'])('keeps other %s filters on decoded orders', (key) => {
         const group = { [key]: { $eq: null } };
         const fallback = { indexFilter: null, coversFilter: false };
@@ -46,7 +57,7 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter({ $or: [group, excluded] }, null, true)).toEqual(fallback);
     });
 
-    it.each(['checkoutMethod', 'timeSlotTime'])('counts %s groups on indexes without decoding orders', async (key) => {
+    it.each(['checkoutMethod', 'timeSlotTime'])('counts %s groups on indexes and decodes only visible rows across pages', async (key) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
         vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
@@ -85,20 +96,112 @@ describe('Local webshop order sorting', () => {
             expect(await count(missing, '0478 12 34 56')).toBe(1);
             expect(await count({ $and: [group, { number: { $eq: 1 } }] })).toBe(1);
             expect(await count({ $and: [missing, { phone: { $eq: '+32 478 12 34 56' } }] })).toBe(1);
+            expect(await count(group, '3')).toBe(0);
+            expect(await count({ $not: group })).toBe(2);
+            expect(decode).toHaveBeenCalledTimes(0);
+
+            const refresh = vi.spyOn(manager.tickets, 'refreshOrders');
+            expect(await count({ $and: [group, { ticketScanStatus: { $in: ['all'] } }] })).toBe(0);
+            expect(refresh.mock.calls[0][0].map(row => row.id).sort()).toEqual(['a', 'b']);
             expect(decode).not.toHaveBeenCalled();
 
-            // Only orders in this group need decoding to check their tickets.
-            expect(await count({ $and: [group, { ticketScanStatus: { $in: ['all'] } }] })).toBe(0);
+            const sort = fetcher.extendSort!([{ key, order: ASC }, { key: 'number', order: ASC }]);
+            const first = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort, filter: mergeFilters([required, { $not: group }]) }));
+            const next = await fetcher.fetch(first.next!);
+            expect([...first.results, ...next.results].map(order => order.id)).toEqual(['d', 'c']);
+            expect((await fetcher.fetch(next.next!)).results).toEqual([]);
             expect(decode).toHaveBeenCalledTimes(2);
 
             enabled = false;
             decode.mockClear();
-            expect(await count(group)).toBe(2);
+            expect(await count({ $not: group })).toBe(2);
             expect(decode).toHaveBeenCalledTimes(4);
         } finally {
             decode.mockRestore();
             await manager.database.delete();
         }
+    });
+
+    it.each(['status', 'paymentMethod', 'checkoutMethod', 'timeSlotTime'])('intersects exact lookups with %s groups before decoding', async (key) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+        try {
+            const order = PrivateOrder.create({ id: 'a', number: 12, status: OrderStatus.Created, webshopId: preview.id });
+            order.data.customer.phone = '+32470123456';
+            order.data.paymentMethod = PaymentMethod.Transfer;
+            await new OrdersStore({ database: manager.database }).putAll([order]);
+            const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+            onTestFinished(() => reads.mockRestore());
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const value = key === 'status' ? order.status : key === 'paymentMethod' ? order.data.paymentMethod : null;
+            const group = { [key]: { $eq: value } };
+            const required = OrderRequiredFilterHelper.getDefault(preview.id);
+            const sort = fetcher.extendSort!([{ key, order: ASC }, { key: 'number', order: ASC }]);
+            const lookups: StamhoofdFilter[] = [{ number: { $eq: order.number } }, { phone: { $eq: order.data.customer.phone } }];
+            for (const lookup of lookups) {
+                const filter = mergeFilters([required, lookup, { $not: group }]);
+                expect(await fetcher.fetchCount(new CountFilteredRequest({ filter }))).toBe(0);
+                expect((await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort, filter }))).results).toEqual([]);
+                expect(await fetcher.fetchCount(new CountFilteredRequest({ filter: mergeFilters([required, lookup, group]) }))).toBe(1);
+            }
+            expect(decode).not.toHaveBeenCalled();
+            expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
+        } finally {
+            decode.mockRestore();
+            await manager.database.delete();
+        }
+    });
+
+    it.each(['+32470123456', '1'])('counts exact matches for %s with a status list without reading hidden orders', async (search) => {
+        const { store, fetcher, order } = useGroupedSelection();
+        const orders = [order('hidden', OrderStatus.Created, 1), order('visible', OrderStatus.Prepared, 2), order('excluded', OrderStatus.Completed, 3)];
+        for (const match of orders) {
+            match.data.customer.phone = '+32 470 12 34 56';
+        }
+        await store.putAll(orders);
+        const table = new TableObjectFetcher({ objectFetcher: fetcher });
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        onTestFinished(() => {
+            reads.mockRestore();
+            table.destroy();
+        });
+        const group = { status: { $eq: OrderStatus.Created } };
+        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
+        table.baseFilter = { status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } };
+        table.searchQuery = search;
+        table.setCollapsedFilter({ $not: group });
+        table.currentEndIndex = 2;
+        await table.fetchIfNeeded();
+
+        const visible = search === '1' ? [] : ['visible'];
+        await expect.poll(() => table.totalFilteredCount).toBe(visible.length + 1);
+        expect(table.objects.map(item => item.id)).toEqual(visible);
+        expect(await table.fetchGroupCount(group, new AbortController().signal)).toBe(1);
+        const ids = reads.mock.calls.flatMap(([id], i) => (reads.mock.contexts[i] as IDBObjectStore).name === OrdersStore.storeName ? [id] : []);
+        expect(new Set(ids)).toEqual(new Set(visible));
+    });
+
+    it('reuses the cached status index for an exact search with a status list', async () => {
+        const { store, order } = useGroupedSelection();
+        await store.putAll([order('a', OrderStatus.Created, 1)]);
+        const status = { $in: [OrderStatus.Created, OrderStatus.Prepared] };
+        await store.getCandidateIds({ status }, { allowGroupFilters: true });
+        const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
+        const key = vi.spyOn(IDBIndex.prototype, 'getKey');
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        onTestFinished(() => {
+            cursor.mockRestore();
+            key.mockRestore();
+            reads.mockRestore();
+        });
+        const result = await store.getCandidateIds({ status, number: { $eq: 1 } }, { allowGroupFilters: true });
+        expect([...result.ids]).toEqual(['a']);
+        expect(cursor).not.toHaveBeenCalled();
+        expect(key).not.toHaveBeenCalled();
+        expect(reads).not.toHaveBeenCalledWith('a');
     });
 
     it('resumes between two missing number keys and keeps the id order', async () => {
@@ -341,7 +444,7 @@ describe('Local webshop order sorting', () => {
         if (change === 'reloading') {
             table.reset(true, true);
         }
-        const selected = selection.buildMenuSelection().selection;
+        const selected = (await selection.buildMenuSelection())!.selection;
         expect(selected.markedRowsAreSelected).toBe(true);
         expect(selected.markedRows.size).toBe(101);
         expect(await selected.isPageCurrent?.()).toBe(change === 'reloading' ? undefined : true);
@@ -381,7 +484,7 @@ describe('Local webshop order sorting', () => {
             expect(warnings).toHaveLength(2);
             await expect.poll(() => table.totalFilteredCount).toBe(100);
             await waitForRows(table, () => table.objects.length, 100);
-            const reopened = selection.buildMenuSelection().selection;
+            const reopened = (await selection.buildMenuSelection())!.selection;
             expect([...reopened.markedRows.keys()]).toEqual(ids.slice(1));
             await command.handle(reopened);
             expect(acted()).toEqual([ids.slice(1)]);
@@ -437,7 +540,7 @@ describe('Local webshop order sorting', () => {
         }
         const selected = rowMenu
             ? selection.buildSelectionObject([table.objects.find(item => item.id === '1')!], true)
-            : selection.buildMenuSelection().selection;
+            : (await selection.buildMenuSelection())!.selection;
         expect(selected.markedRowsAreSelected).toBe(explicit || rowMenu);
         const platform = Platform.create({});
         platform.config.featureFlags.push('table-list-view');
@@ -541,7 +644,7 @@ describe('Local webshop order sorting', () => {
             await waitForRows(table, () => table.objects.map(item => item.id).sort(), expected);
             const fresh = rowMenu
                 ? selection.buildSelectionObject([table.objects[0]], true)
-                : selection.buildMenuSelection().selection;
+                : (await selection.buildMenuSelection())!.selection;
             await trash.handle(fresh);
             expect(ids()).toEqual([expected]);
         }
@@ -598,7 +701,7 @@ describe('Local webshop order sorting', () => {
         if (change.startsWith('count unknown')) {
             table.totalFilteredCount = null;
         }
-        const selected = selection.buildMenuSelection().selection;
+        const selected = (await selection.buildMenuSelection())!.selection;
         if (change === 'first scanned') {
             await second.tickets.putPatches([scan('1', new Date())]);
         } else if (change === 'unloaded scanned') {
@@ -749,6 +852,81 @@ describe('Local webshop order sorting', () => {
         await store.putAll([order('new', OrderStatus.Created, 1)]);
         expect(await fetcher.fetchCount(new CountFilteredRequest({ filter }))).toBe(12);
         expect(await check?.()).toBe(false);
+    });
+
+    it.each(['before opening', 'while reading', 'after opening', 'reopen group'].flatMap(step => [false, true].map(exclude => ({ step, exclude }))))('only acts on the orders of the menu when ticket scans swap two collapsed orders ($step, exclude: $exclude)', async ({ step, exclude }) => {
+        const warnings = collectWarnings();
+        const { manager, store, fetcher, order } = useGroupedSelection();
+        const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
+        onTestFinished(() => table.destroy());
+        const orders = [order('a', OrderStatus.Prepared, 1), order('b', OrderStatus.Prepared, 2), order('c', OrderStatus.Created, 3)];
+        await store.putAll(orders);
+        const tickets = new WebshopTicketsStore({ database: manager.database });
+        const initial = orders.map(item => TicketPrivate.create({
+            orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1, scannedAt: item.id === 'a' ? null : new Date(),
+        }));
+        await tickets.putAll(initial);
+        const swap = () => tickets.putAll(initial.slice(0, 2).map(item => item.patch(TicketPrivate.patch({
+            id: item.id, secret: item.secret, scannedAt: item.scannedAt ? null : new Date(),
+        }))));
+        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
+        table.objects = orders;
+        table.totalFilteredCount = orders.length;
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+        ));
+        selection.isAllSelected.value = true;
+        if (exclude) {
+            const row = new VisibleRow<PrivateOrderWithTickets>();
+            row.currentIndex = 2;
+            row.value = orders[2];
+            selection.toggleRow(row, false);
+        }
+        table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Prepared, OrderStatus.Created] } } });
+        table.currentEndIndex = 0;
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.visibleCount).toBe(0);
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+
+        const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, requireUnchangedSelection: true, handler: vi.fn() });
+        const changed = () => vi.mocked(change.handler).mock.calls.map(([items]) => items.map(item => item.id));
+        const reset = vi.spyOn(table, 'reset');
+        if (step === 'before opening') {
+            await swap();
+        } else if (step === 'reopen group') {
+            await swap();
+            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } }, { key: OrderStatus.Prepared, start: 0 });
+            await waitForRows(table, () => table.objects.map(item => item.id), ['b']);
+        } else {
+            if (step === 'while reading') {
+                const count = fetcher.fetchCount.bind(fetcher);
+                vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (request, options) => {
+                    const result = await count(request, options);
+                    await swap();
+                    return result;
+                });
+            }
+            const opened = (await selection.buildMenuSelection())!;
+            const id = step === 'while reading' ? 'b' : 'a';
+            expect(opened.selection.shownInverseSelection).toEqual({ loadedIds: [id], count: 1 });
+            expect([...opened.singleSelection!.markedRows.keys()]).toEqual([id]);
+            if (step === 'after opening') {
+                await swap();
+                await change.handle(opened.singleSelection!);
+                await change.handle(opened.selection);
+                expect(changed()).toEqual([]);
+                expect(warnings).toHaveLength(2);
+            }
+            expect(reset).toHaveBeenCalled();
+        }
+        await expect.poll(() => table.fetchingData).toBe(false);
+        const menu = (await selection.buildMenuSelection())!;
+        expect([...menu.singleSelection!.markedRows.keys()]).toEqual(['b']);
+        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+        await change.handle(menu.selection);
+        expect(changed()).toEqual([['b']]);
     });
 
     it.each(['download', 'local patches', 'after filter change'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {

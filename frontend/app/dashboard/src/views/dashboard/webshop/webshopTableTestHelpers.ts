@@ -24,3 +24,14 @@ export async function waitForRows(table: TableObjectFetcher<PrivateOrderWithTick
         throw error;
     }
 }
+
+/**
+ * Stores many items in small transactions. The test files run at the same time and share the storage of the browser,
+ * so one transaction with thousands of items makes the other tests wait.
+ */
+export async function putInBatches<T>(store: { putAll: (items: T[]) => Promise<unknown> }, items: T[]) {
+    const size = 250;
+    for (let start = 0; start < items.length; start += size) {
+        await store.putAll(items.slice(start, start + size));
+    }
+}

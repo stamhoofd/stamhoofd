@@ -18,6 +18,7 @@ const status = new Column<Row, number>({
     getValue: row => row.status,
     compare: (a, b) => b - a,
     group: {
+        isValidKey: key => typeof key === 'number',
         getName: key => String(key),
         getFilter: key => ({ status: { $eq: key } }),
         getStyle: key => ({ icon: key === 1 ? 'new' : 'clock', color: 'success' }),
@@ -30,7 +31,8 @@ afterAll(() => scope.stop());
 const modeKey = 'table-view-mode-test-a';
 const columnsKey = 'table-list-columns-test-a';
 const legacyKey = 'column-configuration-test-a';
-const keys = [modeKey, columnsKey, legacyKey, 'table-view-mode-test-b', 'table-list-columns-test-b'];
+const collapsedKey = 'table-collapsed-' + JSON.stringify(['test-a', 'status']);
+const keys = [collapsedKey, 'table-collapsed-' + JSON.stringify(['test-a', 'other']), modeKey, columnsKey, legacyKey, 'table-view-mode-test-b', 'table-list-columns-test-b'];
 
 afterEach(async () => {
     vi.restoreAllMocks();
@@ -62,6 +64,25 @@ test('clears unavailable grouping when refreshed fields no longer support it', a
     expect(view.grouping.value).toBeNull();
     view.setGrouping({ column: status, direction: SortItemDirection.ASC });
     expect(view.grouping.value?.column).toBe(status);
+});
+
+test.each(['paymentMethod', 'checkoutMethod'])('restores collapsed keys when %s becomes groupable after a configuration refresh', async (id) => {
+    const key = 'table-collapsed-' + JSON.stringify(['test-a', id]);
+    await Storage.keyValue.setItem(key, '[1,1,"bad"]');
+    try {
+        const fields = shallowReactive([status, new Column<Row, number>({ name: id, getValue: row => row.status })]);
+        const view = useTestTableView(true, 'test-a', true, fields);
+        await flushPromises();
+        const read = vi.spyOn(Storage.keyValue, 'getItem');
+        const method = new Column<Row, number>({ name: id, getValue: row => row.status, group: status.group!, compare: status.compare! });
+        fields.splice(1, 1, method);
+        await flushPromises();
+        view.setGrouping({ column: method, direction: SortItemDirection.ASC });
+        expect(view.collapsedKeys.value).toEqual([1]);
+        expect(read).toHaveBeenCalledExactlyOnceWith(key);
+    } finally {
+        await Storage.keyValue.removeItem(key);
+    }
 });
 
 test('group keys use the same ordering as rows', () => {
@@ -454,4 +475,45 @@ test('a late read from a previous activation cannot replace newer choices', asyn
     release(JSON.stringify('list'));
     await flushPromises();
     expect(view.mode.value).toBe('columns');
+});
+
+test('restores validated collapsed keys per table and grouping, independent of direction and visibility', async () => {
+    const other = new Column<Row, number>({ name: 'other', getValue: row => row.status, group: status.group!, compare: status.compare! });
+    const view = useTestTableView(true, 'test-a', true, [status, other]);
+    await flushPromises();
+    view.setGrouping({ column: status, direction: SortItemDirection.ASC });
+    view.setCollapsed(0, true);
+    view.setCollapsed(1, true);
+    view.setGrouping({ column: other, direction: SortItemDirection.ASC });
+    expect(view.collapsedKeys.value).toEqual([]);
+    view.setCollapsed(2, true);
+    view.setMode('columns');
+    expect(view.collapsedKeys.value).toEqual([]);
+    view.setMode('list');
+    expect(view.collapsedKeys.value).toEqual([2]);
+    view.flags.pop();
+    view.setCollapsed(2, false);
+    expect(view.collapsedKeys.value).toEqual([]);
+    view.flags.push(flag);
+    expect(view.collapsedKeys.value).toEqual([2]);
+
+    const restored = useTestTableView(true, 'test-a', true);
+    const separate = useTestTableView(true, 'test-b', true);
+    await flushPromises();
+    for (const table of [restored, separate]) {
+        table.setGrouping({ column: status, direction: SortItemDirection.DESC });
+    }
+    expect(separate.collapsedKeys.value).toEqual([]);
+    expect(restored.collapsedKeys.value).toEqual([0, 1]);
+    restored.setCollapsed(0, false);
+    await flushPromises();
+    expect(await Storage.keyValue.getItem(collapsedKey)).toBe('[1]');
+});
+
+test('rejects invalid and duplicate keys from old collapsed preferences', async () => {
+    await Storage.keyValue.setItem(collapsedKey, '[1,1,"bad",null,{}]');
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    view.setGrouping({ column: status, direction: SortItemDirection.ASC });
+    expect(view.collapsedKeys.value).toEqual([1]);
 });

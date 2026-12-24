@@ -94,7 +94,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     await grouping.selectOptions('timeSlot');
     await display.close();
 
-    const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
+    const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(button[aria-expanded] .label, [data-testid=table-row])')].map(item => item.textContent);
     const rows = (hours: boolean) => slots.map((slot, i) => {
         const time = hours || i === 2 ? ', ' + Formatter.minutesRangeShort(slot.startTime, slot.endTime) : '(?!,)';
         return expect.stringMatching(new RegExp(`#${i + 1}\\b.*${Formatter.dateWithDayShort(slot.date)}${time}`, 's'));
@@ -282,7 +282,7 @@ async function groupByStatus() {
     const display = await openDisplaySettings();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
     await display.close();
-    const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
+    const heading = () => document.querySelector('[data-testid=table-list] button[aria-expanded] .label')?.textContent;
     await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
     return heading;
 }
@@ -444,7 +444,10 @@ test('does not navigate to the first row when opening an unloaded selection from
     await direction.selectOptions('ASC');
     await display.close();
     await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
+    present.mockClear();
     await page.getByTestId('more-button').click();
+    // The menu first checks whether the order that is not loaded still matches.
+    await expect.poll(() => present.mock.lastCall).toBeDefined();
     const { actions, selection, singleSelection } = present.mock.calls.at(-1)![0].components[0].properties;
     const open = actions.find((action: TableAction<PrivateOrderWithTickets>) => action.icon === 'eye');
     await open.handle(singleSelection ?? selection);

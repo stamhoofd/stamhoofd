@@ -1,4 +1,4 @@
-import { type CheckoutMethod, CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatus, type PaymentMethod, PaymentMethodHelper, type PrivateOrderWithTickets, WebshopTimeSlot } from '@stamhoofd/structures';
+import { type CheckoutMethod, CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatus, PaymentMethod, PaymentMethodHelper, type PrivateOrderWithTickets, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { Column } from '#tables/classes/Column';
@@ -76,6 +76,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             group: {
                 ...orderStatusGroup,
                 getDirectionLabels: () => ({ ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') }),
+                isValidKey: key => Object.values(OrderStatus).some(value => value === key),
                 getFilter: status => ({ status: { $eq: status } }),
             },
         }, order => column.getFormattedValue(order));
@@ -89,6 +90,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             group: {
                 menuLabel: $t('Oorspronkelijke betaalmethode'),
                 getDirectionLabels: alphabeticalDirections,
+                isValidKey: key => Object.values(PaymentMethod).some(value => value === key),
                 getName: key => PaymentMethodHelper.getNameCapitalized(key),
                 getFilter: key => ({ paymentMethod: { $eq: key } }),
             },
@@ -136,6 +138,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
             group: columns.some(column => column.id === 'timeSlotTime')
                 ? {
                         sortKey: 'timeSlotTime',
+                        isValidKey: key => key === null || (typeof key === 'string' && /^\d{8}$/.test(key)),
                         getName: timeRange,
                         getFilter: key => ({ timeSlotTime: { $eq: key } }),
                     }
@@ -154,6 +157,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
             group: columns.some(column => column.id === 'checkoutMethod') && (!checkoutMethods || new Set(checkoutMethods().map(method => method.type)).size > 1)
                 ? {
                         getDirectionLabels: alphabeticalDirections,
+                        isValidKey: key => key === null || Object.values(CheckoutMethodType).some(value => value === key),
                         getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
                         getFilter: key => ({ checkoutMethod: { $eq: key } }),
                     }

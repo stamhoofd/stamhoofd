@@ -10,7 +10,7 @@ import { reactive, toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getOrderIdFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
@@ -30,6 +30,7 @@ const resumeStates = new WeakMap<LimitedFilteredRequest, {
 }>();
 
 type ObjectType = PrivateOrderWithTickets;
+type CountOptions = NonNullable<Parameters<ObjectFetcher<ObjectType>['fetchCount']>[1]>;
 
 function groupedSort(list: SortList): OrderSortItem[] {
     const [group, row, id] = list;
@@ -68,6 +69,10 @@ function searchToFilter(search: string | null): StamhoofdFilter | null {
     return getOrderSearchFilter(search, parsePhoneNumber);
 }
 
+function getOrderQueryFilter(data: CountFilteredRequest) {
+    return mergeFilters([data.filter, searchToFilter(data.search)]);
+}
+
 /**
  * The key of the order in the sort index, as OrdersStore.sortIds expects it.
  */
@@ -91,16 +96,13 @@ type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): OrdersObjectFetcher {
     // A verified change can bring an order into a status filter. Only the ID selection is stable.
     async function refreshBeforeFiltering(indexFilter: StamhoofdFilter | null, signal?: AbortSignal) {
-        const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
-            const keys = getIndexKeysOfFilter(part);
-            return keys?.size === 1 && keys.has('id');
-        }));
-        await manager.orders.refreshBeforeFiltering(selection, signal);
+        await manager.orders.refreshBeforeFiltering(getOrderIdFilter(indexFilter), signal);
     }
 
     // Both counts and all pages share a signal until the table resets. Start tracking each
     // store before the first read that depends on it, including the unfiltered count.
     const versions = new WeakMap<AbortSignal, { orders: Promise<string>; tickets?: Promise<string | undefined> }>();
+    const ticketMatches = new WeakMap<AbortSignal, { key: string; result: Promise<Set<string>> }>();
     let total: { orders?: string; count: number } | undefined;
 
     async function readVersion(signal: AbortSignal | undefined, needsTickets: boolean) {
@@ -112,7 +114,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
         }
         if (needsTickets) {
-            version.tickets ??= manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+            version.tickets ??= manager.tickets.getChangeToken(true);
         }
         try {
             const [orders, tickets] = await Promise.all([version.orders, version.tickets]);
@@ -121,6 +123,30 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // Later headings share the same signal and must be able to retry a failed read.
             if (signal && versions.get(signal) === version) {
                 versions.delete(signal);
+            }
+            throw error;
+        }
+    }
+
+    async function getTicketMatches(base: CountFilteredRequest, ticketFilter: StamhoofdFilter, versionSignal: AbortSignal, signal?: AbortSignal) {
+        const filter = getOrderQueryFilter(base);
+        const { indexFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), true);
+        const key = JSON.stringify([indexFilter, ticketFilter]);
+        let shared = ticketMatches.get(versionSignal);
+        if (!shared || shared.key !== key) {
+            const result = manager.orders.getTicketMatches(indexFilter, ticketFilter, versionSignal);
+            shared = { key, result };
+            ticketMatches.set(versionSignal, shared);
+        }
+        try {
+            return await shared.result;
+        } catch (error) {
+            if (ticketMatches.get(versionSignal) === shared) {
+                ticketMatches.delete(versionSignal);
+            }
+            // Toggling another group replaces the page, but keeps pending headings.
+            if (versionSignal.aborted && signal && !signal.aborted) {
+                return manager.orders.getTicketMatches(indexFilter, ticketFilter, signal);
             }
             throw error;
         }
@@ -258,7 +284,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             ticketRevision++;
             receivedUpdates = true;
             const listEnabled = featureEnabled('table-list-view');
-            // Sorting reloads the rows but can reuse a filtered count from before the scan.
+            // A full reload reads the synced tickets itself. Retained rows and
+            // reused counts still need the update when a group is toggled offline.
             if (this.isWaitingForInternet && (!listEnabled || (!table.objects.length && table.totalFilteredCount === null))) {
                 if (listEnabled && waitingForRows && filterNeedsTickets(table.filter)) {
                     syncReloads.add(waitingForRows);
@@ -634,9 +661,16 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const resume = resumeStates.get(data);
             const indexKeyToResumeAfter = resume?.indexKeyToResumeAfter ?? null;
 
-            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
+            const { indexFilter, coversFilter, ticketFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), listEnabled);
+            let trackLocalTickets = false;
+            let canAppend: (() => boolean) | undefined;
             const pageOptions = {
-                callback: (order: PrivateOrderWithTickets) => {
+                callback: (order: PrivateOrderWithTickets, db: IDBDatabase) => {
+                    // The read transaction already includes scans that completed during sorting.
+                    if (trackLocalTickets && !canAppend) {
+                        const changedOrders = manager.tickets.captureLocalVersion(db);
+                        canAppend = () => changedOrders(results).length === 0;
+                    }
                     results.push(order);
                 },
                 limit: data.limit,
@@ -647,7 +681,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // A selection made in a group can still be active on the first page in columns.
             const versionedColumns = listEnabled && !grouped && !data.pageFilter;
             let isCurrent: (() => Promise<boolean>) | undefined;
-            if (!options?.bulk && (grouped || versionedColumns)) {
+            if (!options?.bulk && versionedColumns) {
                 const needsTickets = filterNeedsTickets(filter);
                 const version = await readVersion(options?.signal, needsTickets);
                 signal.throwIfAborted();
@@ -678,9 +712,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
-                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal }) : null;
+                    const candidates = indexFilter && !ticketFilter ? await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled }) : null;
                     let ids = candidates?.ids ?? null;
-                    if (!coversFilter || candidates?.exact === false) {
+                    if (ticketFilter) {
+                        ids = await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal);
+                    } else if (!coversFilter || candidates?.exact === false) {
                         const matches = new Set<string>();
                         await manager.streamOrdersWithPatchedTickets({
                             callback: (order) => {
@@ -700,8 +736,18 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 const visited = await manager.streamOrdersWithPatchedTickets({ ...pageOptions, ...bulk });
                 bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
             } else if (indexFilter || grouped) {
+                if (grouped) {
+                    const needsTickets = filterNeedsTickets(filter);
+                    const version = await readVersion(options?.signal, needsTickets);
+                    options?.signal?.throwIfAborted();
+                    const tickets = needsTickets ? version.tickets : await manager.tickets.getChangeToken(false);
+                    trackLocalTickets = !needsTickets;
+                    options?.signal?.throwIfAborted();
+                    isCurrent = async () => version.orders === await manager.orders.getChangeToken() && !destroyed
+                        && tickets === await manager.tickets.getChangeToken(needsTickets);
+                }
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal }) : null;
+                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled }) : null;
                 const ids = candidates?.ids ?? null;
                 const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null, signal)
@@ -762,10 +808,15 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 if (validate && !await validate()) {
                     return { results, next: undefined, isCurrent: validate };
                 }
-                throw new SimpleError({
-                    code: 'network_error',
-                    message: 'No internet connection',
-                });
+                // Retry offline unless collapsing groups hid the last cached match.
+                const hiddenMatch = grouped && options?.uncollapsedQuery && !options.bulk
+                    && await this.countCachedOrders(options.uncollapsedQuery, { signal: options.signal, uncollapsedQuery: options.uncollapsedQuery }, 1) > 0;
+                if (!hiddenMatch) {
+                    throw new SimpleError({
+                        code: 'network_error',
+                        message: 'No internet connection',
+                    });
+                }
             }
 
             if (next) {
@@ -782,16 +833,16 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     this.nextInternetAttempt = Date.now() + syncDelay;
                 }
             }
-            return { results, next, isCurrent, isPageCurrent };
+            return { results, next, isCurrent, isPageCurrent: trackLocalTickets ? canAppend : isPageCurrent };
         },
-        async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number> {
+        async fetchCount(data: CountFilteredRequest, options?: CountOptions): Promise<number> {
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetchCount', data);
 
             const lifetime = actionSignal;
             lifetime.throwIfAborted();
             const signal = options?.signal;
-            const countTotal = !data.search && data.filter !== null && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
+            const countTotal = !options?.onMatch && !data.search && data.filter !== null && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
             if (countTotal && signal) {
                 waitingForTotal.add(signal);
             }
@@ -806,24 +857,35 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             await this.assertCachedAccess(lifetime);
             signal?.throwIfAborted();
 
-            const count = await this.countCachedOrders(data, countTotal, signal);
+            const count = await this.countCachedOrders(data, options);
             await this.assertCachedAccess(lifetime);
             signal?.throwIfAborted();
             return count;
         },
-        async countCachedOrders(data: CountFilteredRequest, countTotal: boolean, loadSignal?: AbortSignal): Promise<number> {
+        async countCachedOrders(data: CountFilteredRequest, { signal: loadSignal, onMatch, versionSignal = loadSignal, uncollapsedQuery, groupFilter }: CountOptions = {}, limit?: number) {
             // Only a table load can share a version. Standalone counts still stop on close.
             const signal = loadSignal ?? actionSignal;
             const listEnabled = featureEnabled('table-list-view');
+            const countTotal = (!onMatch || listEnabled) && !data.search && data.filter && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
             if (listEnabled && countTotal) {
                 await refreshBeforeFiltering(null, signal);
                 signal.throwIfAborted();
             }
-            const version = loadSignal && listEnabled
-                ? await readVersion(loadSignal, filterNeedsTickets(data.filter))
+            const version = versionSignal && listEnabled
+                ? await readVersion(versionSignal, filterNeedsTickets(data.filter))
                 : undefined;
             signal.throwIfAborted();
             if (countTotal) {
+                if (onMatch) {
+                    const ids = await manager.orders.getIndexedOrderIds(signal);
+                    signal.throwIfAborted();
+                    let count = 0;
+                    for (const id of ids) {
+                        onMatch(id);
+                        count++;
+                    }
+                    return count;
+                }
                 if (version && total?.orders === version.orders) {
                     return total.count;
                 }
@@ -834,39 +896,81 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return count;
             }
 
-            let count = 0;
-
-            const filters = [data.filter];
-
-            const searchFilter = searchToFilter(data.search);
-            if (searchFilter !== null) {
-                filters.push(searchFilter);
-            }
-
-            const filter = mergeFilters(filters, '$and');
-            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), listEnabled);
+            const filter = getOrderQueryFilter(data);
+            const required = OrderRequiredFilterHelper.getDefault(manager.preview.id);
+            const { indexFilter, coversFilter, ticketFilter } = splitIndexFilter(filter, required, listEnabled);
             if (listEnabled) {
                 await refreshBeforeFiltering(indexFilter, signal);
             }
             const sorted = listEnabled && indexFilter ? await manager.orders.getSortedGroup(indexFilter) : undefined;
             signal.throwIfAborted();
             if (sorted && coversFilter) {
+                if (onMatch) {
+                    for (const id of sorted.ids()) {
+                        onMatch(id);
+                    }
+                }
                 return sorted.count;
+            }
+            // The sorted page omits collapsed headings. Count them against the common query.
+            if (listEnabled && !sorted && groupFilter && uncollapsedQuery && versionSignal && !onMatch && (coversFilter || ticketFilter)) {
+                const group = getGroupIndexLookup(groupFilter);
+                const base = splitIndexFilter(getOrderQueryFilter(uncollapsedQuery), required, true).indexFilter;
+                // Exact searches already seek directly to each candidate in the group index.
+                if (group && !group.exclude && !getFilterConjuncts(base).some(part => getExactIndexLookup(part))) {
+                    let ids: Set<string> | null = null;
+                    if (ticketFilter) {
+                        ids = await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal);
+                    } else if (base) {
+                        ids = (await manager.orders.getCandidateIds(base, { signal, count: true, allowGroupFilters: true })).ids;
+                    }
+                    return manager.orders.countGroup(group, ids, signal);
+                }
             }
             const candidates = !sorted && indexFilter
                 ? await manager.orders.getCandidateIds(indexFilter, {
                         signal,
                         count: true,
-                        filterLookup: listEnabled,
+                        allowGroupFilters: listEnabled,
                     })
                 : null;
 
             if (candidates && candidates.exact && coversFilter) {
+                if (onMatch) {
+                    for (const id of candidates.ids) {
+                        onMatch(id);
+                    }
+                }
                 return candidates.ids.size;
             }
 
+            let count = 0;
+            if (ticketFilter && (!candidates || candidates.exact)) {
+                // Headings share the page's matches. A standalone progress count needs a fresh read.
+                const ids = sorted?.ids() ?? candidates?.ids;
+                const matches = uncollapsedQuery && versionSignal
+                    ? await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal)
+                    : await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal, ids);
+                signal.throwIfAborted();
+                if (!uncollapsedQuery && loadSignal && versionSignal === loadSignal && !onMatch && !limit) {
+                    ticketMatches.set(loadSignal, {
+                        key: JSON.stringify([indexFilter, ticketFilter]), result: Promise.resolve(matches),
+                    });
+                }
+                for (const id of ids ?? matches) {
+                    if (matches.has(id)) {
+                        onMatch?.(id);
+                        count++;
+                        if (limit && count >= limit) {
+                            break;
+                        }
+                    }
+                }
+                return count;
+            }
             await manager.streamOrdersWithPatchedTickets({
-                callback: () => {
+                callback: (order) => {
+                    onMatch?.(order.id);
                     count++;
                 },
                 filter,
@@ -874,6 +978,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 // Counting never looks at an order, let alone at its tickets
                 withTickets: false,
                 signal,
+                limit,
             });
             console.log('[Done] Orders(IndexedDb).fetchCount', data, count);
 

@@ -101,6 +101,33 @@ describe('TableScroll', () => {
         expect(scroll.visible[0].height).toBe(30);
     });
 
+    test('reserves only the space needed by an explicit last heading and releases it on scroll or expansion', () => {
+        const scroll = setup();
+        const collapse = scroll.beginFrame(scroll.scrollTop, '4');
+        collapse({ items: rows(5) });
+        expect(positions(scroll).at(-1)).toEqual(['4', 40]);
+        expect(scroll.totalHeight).toBe(240);
+        collapse({ measurements: new Map([['4', 30]]) });
+        expect(scroll.totalHeight).toBe(240);
+        const scrollUp = scroll.beginFrame(100);
+        scrollUp({ measurements: new Map([['2', 40]]) });
+        expect(scroll.scrollTop).toBe(100);
+        expect(scroll.totalHeight).toBe(220);
+        scroll.beginFrame(50);
+        expect(scroll.totalHeight).toBe(190);
+
+        scroll.beginFrame(50, '4')({ items: rows() });
+        expect(scroll.totalHeight).toBe(390);
+        scroll.beginFrame(120, '4')({ items: rows(5) });
+        expect(scroll.totalHeight).toBe(240);
+        scroll.beginFrame(scroll.scrollTop, '4')({ items: rows() });
+        expect(scroll.totalHeight).toBe(390);
+        expect(positions(scroll)[1]).toEqual(['4', 40]);
+        scroll.update({ items: rows(4) });
+        expect(scroll.totalHeight).toBe(160);
+        expect(scroll.hasPinnedItem).toBe(false);
+    });
+
     test('clamps both ends, including empty and short lists', () => {
         const scroll = setup();
         scroll.beginFrame(-10);

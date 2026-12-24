@@ -34,6 +34,7 @@ export class TableScroll {
     private byId = new Map<string, PositionedItem>();
     private viewportHeight = 0;
     private offset = 0;
+    private pinnedId?: string;
 
     constructor(items: readonly TableScrollItem[], viewportHeight: number) {
         this.update({ items, viewportHeight });
@@ -43,13 +44,19 @@ export class TableScroll {
         return this.offset;
     }
 
-    get totalHeight() {
+    get hasPinnedItem() {
+        return this.pinnedId !== undefined;
+    }
+
+    private get contentHeight() {
         const last = this.items.at(-1);
         return last ? last.top + last.height : 0;
     }
 
-    private clamp(top: number) {
-        return Math.max(0, Math.min(top, this.totalHeight - this.viewportHeight));
+    get totalHeight() {
+        // A pinned heading can leave space below the last row. Scrolling up
+        // or adding more rows consumes that space without a second jump.
+        return this.offset > 0 ? Math.max(this.contentHeight, this.offset + this.viewportHeight) : this.contentHeight;
     }
 
     private firstIndex(top: number) {
@@ -91,15 +98,20 @@ export class TableScroll {
      * the viewport, so correcting estimates above it doesn't add to the scroll.
      * A jump uses the destination row. At zero we respect the start boundary.
      */
-    beginFrame(scrollTop = this.offset) {
+    beginFrame(scrollTop = this.offset, anchorId?: string) {
         if (!Number.isFinite(scrollTop)) {
             throw new RangeError('Invalid scroll position');
         }
         const previous = this.items[this.firstIndex(this.offset)];
-        const target = this.clamp(scrollTop);
-        const anchor = target > 0 && target < this.offset && previous && previous.top < target + this.viewportHeight
-            ? previous
-            : this.items[this.firstIndex(target)];
+        const target = Math.max(0, Math.min(scrollTop, this.totalHeight - this.viewportHeight));
+        // Counts and rows can arrive in separate layout passes after the click.
+        const needsTrailingSpace = target > 0 && target + this.viewportHeight > this.contentHeight;
+        if (anchorId !== undefined || (target !== this.offset && !needsTrailingSpace)) {
+            this.pinnedId = anchorId;
+        }
+        const pinned = this.pinnedId !== undefined ? this.byId.get(this.pinnedId) : undefined;
+        const keepPrevious = target > 0 && target < this.offset && previous && previous.top < target + this.viewportHeight;
+        const anchor = pinned ?? (keepPrevious ? previous : this.items[this.firstIndex(target)]);
         this.offset = target;
         const initial = this.byId;
         let pending = new Map<string, number | null>();
@@ -119,7 +131,11 @@ export class TableScroll {
             }
             this.viewportHeight = viewportHeight;
             const current = anchor && this.byId.get(anchor.id);
-            this.offset = this.clamp(current ? current.top + (target - anchor.top) : target);
+            if (!current) {
+                this.pinnedId = undefined;
+            }
+            const desired = current ? current.top + (target - anchor.top) : target;
+            this.offset = Math.max(0, pinned && current ? desired : Math.min(desired, this.contentHeight - viewportHeight));
         };
     }
 

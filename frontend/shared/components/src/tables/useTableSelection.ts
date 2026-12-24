@@ -4,8 +4,8 @@ import type { TableAction, TableActionSelection } from '#tables/classes/TableAct
 import { AsyncTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
-import { LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
+import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
+import { CountFilteredRequest, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
@@ -41,8 +41,10 @@ export function useTableSelection<Value extends TableListable>(
     hasClickListener: Ref<boolean>,
     openRow: (value: Value) => Promise<void>,
     supportsGrouping?: Ref<boolean>,
+    isRowCollapsed?: (row: Value) => boolean,
 ) {
     const present = usePresent();
+    const focused = useFocused();
     const isIOS = useIsIOS();
     const showSelection = ref(!wrapColumns.value);
     const selectsOnClick = computed(() => !hasClickListener.value || (wrapColumns.value && showSelection.value));
@@ -75,11 +77,11 @@ export function useTableSelection<Value extends TableListable>(
         total: number | null;
         counts?: { remaining: number; excluded: number };
     };
-    let pendingCheck: ExclusionCheck | undefined;
+    const pendingCheck = shallowRef<ExclusionCheck>();
     watch([() => markedRows.size, markedRowsAreSelected], ([size, explicit], [previousSize]) => {
         hiddenMatches.value = null;
-        pendingCheck?.controller.abort();
-        pendingCheck = undefined;
+        pendingCheck.value?.controller.abort();
+        pendingCheck.value = undefined;
         // Toggled rows match the current query, even when other exclusions are on unloaded pages.
         // Leave the last deselection to checkLastExclusion.
         const count = partialSelectionCount.value;
@@ -92,18 +94,18 @@ export function useTableSelection<Value extends TableListable>(
     ], () => {
         hiddenMatches.value = null;
         // Only a new selection can supersede the last manual exclusion in the original query.
-        if (pendingCheck) {
-            if (!pendingCheck.queryChanged) {
-                pendingCheck.queryChanged = true;
-                if (pendingCheck.total === null) {
-                    void finishExclusionCheck(pendingCheck);
+        if (pendingCheck.value) {
+            if (!pendingCheck.value.queryChanged) {
+                pendingCheck.value.queryChanged = true;
+                if (pendingCheck.value.total === null) {
+                    void finishExclusionCheck(pendingCheck.value);
                 }
             }
         } else if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
         }
     }, { flush: 'sync' });
-    onScopeDispose(() => pendingCheck?.controller.abort());
+    onScopeDispose(() => pendingCheck.value?.controller.abort());
 
     // Choices made before grouping must still respect the filter after returning to columns.
     watch(grouped, (active) => {
@@ -138,18 +140,18 @@ export function useTableSelection<Value extends TableListable>(
     watch(() => props.tableObjectFetcher.totalFilteredCount, (total) => {
         if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
-        } else if (pendingCheck && !pendingCheck.queryChanged && pendingCheck.total === null && total !== null
-            && (!pendingCheck.loadSignal.aborted || pendingCheck.isCurrent)) {
+        } else if (pendingCheck.value && !pendingCheck.value.queryChanged && pendingCheck.value.total === null && total !== null
+            && (!pendingCheck.value.loadSignal.aborted || pendingCheck.value.isCurrent)) {
             // A sort replaces the request. finishExclusionCheck still validates the original page version.
-            pendingCheck.total = total;
-            void finishExclusionCheck(pendingCheck);
+            pendingCheck.value.total = total;
+            void finishExclusionCheck(pendingCheck.value);
         }
     }, { flush: 'sync' });
 
     // Appending pages keeps the same load signal. A version change resets it even when the total stays the same.
     const partialLoad = computed(() => {
-        const { totalFilteredCount: total, objects, loadSignal } = props.tableObjectFetcher;
-        return total !== null && objects.length > 0 && objects.length < total ? loadSignal : null;
+        const { totalFilteredCount: total, visibleCount, objects, loadSignal } = props.tableObjectFetcher;
+        return total !== null && objects.length < total && (objects.length > 0 || visibleCount === 0) ? loadSignal : null;
     });
     watch([
         partialLoad, markedRows.map, markedRowsAreSelected, grouped, selectedInGroup, partialSelectionCount,
@@ -171,18 +173,9 @@ export function useTableSelection<Value extends TableListable>(
                 if (!hidden.length) {
                     return;
                 }
-                const selection = buildSelectionObject(hidden, true);
-                const ids = new Set<string>();
-                let request: LimitedFilteredRequest | undefined = selection.filter;
-                while (request) {
-                    const page: Awaited<ReturnType<typeof selection.fetcher.fetch>> = await selection.fetcher.fetch(request, { bulk: true, signal: controller.signal });
-                    if (controller.signal.aborted || loadSignal.aborted) {
-                        return;
-                    }
-                    for (const row of page.results) {
-                        ids.add(row.id);
-                    }
-                    request = page.next;
+                const ids = await readMatchingIds(buildSelectionObject(hidden, true), controller.signal);
+                if (controller.signal.aborted || loadSignal.aborted) {
+                    return;
                 }
                 hiddenMatches.value = ids;
                 return;
@@ -274,6 +267,7 @@ export function useTableSelection<Value extends TableListable>(
             markedRowsAreSelected.value = !selected;
             selectedInGroup.value = selected && (grouped.value || !!supportsGrouping?.value);
             markedRows.clear();
+            resetRange();
 
             for (const visibleRow of visibleRows.value) {
                 visibleRow.cachedSelectionValue = selected;
@@ -309,7 +303,11 @@ export function useTableSelection<Value extends TableListable>(
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
         const getFilteredCount = () => props.tableObjectFetcher.totalFilteredCount;
-        const localSelection = fetcher.preserveExplicitSelection === 'local' && (customMarkedRows !== undefined || !markedRowsAreSelected.value);
+        const localSelection = fetcher.preserveExplicitSelection === 'local';
+        const hasLoadedAllRows = () => {
+            const { nextRequest, fetchingData, visibleCount, objects } = props.tableObjectFetcher;
+            return !nextRequest && !fetchingData && (visibleCount === null || objects.length === visibleCount);
+        };
         const canUseCache = !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
         const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? markedRowsAreSelected.value);
         const isPageCurrent = grouped.value || localSelection || explicitGroupSelection ? props.tableObjectFetcher.firstPageVersionCheck : undefined;
@@ -374,6 +372,8 @@ export function useTableSelection<Value extends TableListable>(
                 explicitGroupSelection,
                 getLoadedRows,
                 getFilteredCount,
+                hasLoadedAllRows,
+                isRowCollapsed,
                 isPageCurrent,
                 invalidateQuery,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
@@ -392,6 +392,8 @@ export function useTableSelection<Value extends TableListable>(
             fetcher,
             getLoadedRows,
             getFilteredCount,
+            hasLoadedAllRows,
+            isRowCollapsed,
             isPageCurrent,
             invalidateQuery,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
@@ -415,7 +417,6 @@ export function useTableSelection<Value extends TableListable>(
     watch(() => props.tableObjectFetcher.selectionReset, () => {
         isAllSelected.value = false;
         customFocusedRows.value = null;
-        resetRange();
     }, { flush: 'sync' });
 
     function toggleRow(row: VisibleRow<Value>, setValue: boolean | null = null) {
@@ -446,7 +447,7 @@ export function useTableSelection<Value extends TableListable>(
             const startIndex = Math.min(s, e);
             const endIndex = Math.max(s, e);
 
-            // Revert all shiftstack items
+            // Only undo changes made by the previous range, keeping earlier individual choices.
             for (const index of shiftStack) {
                 const r = visibleRows.value.find(r => r.currentIndex === index);
                 if (r) {
@@ -460,18 +461,19 @@ export function useTableSelection<Value extends TableListable>(
             }
 
             shiftStack = [];
+            const preserveChoices = supportsGrouping?.value || grouped.value;
             for (let i = startIndex; i <= endIndex; i++) {
                 const r = visibleRows.value.find(r => r.currentIndex === i);
+                const value = r ? r.value : values.value[i];
+                if (!value || (preserveChoices && isValueSelected(value) === shiftMode)) {
+                    continue;
+                }
                 if (r) {
                     setSelectionValue(r, shiftMode, true);
-                    shiftStack.push(i);
                 } else {
-                    const v = values.value[i] ?? null;
-                    if (v) {
-                        setInvisibleSelectionValue(v, shiftMode, true);
-                        shiftStack.push(i);
-                    }
+                    setInvisibleSelectionValue(value, shiftMode, true);
                 }
+                shiftStack.push(i);
             }
             if (!shiftMode && !markedRowsAreSelected.value && shiftStack.length) {
                 checkDeselection();
@@ -486,59 +488,129 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         if (row.value) {
+            cancelOpeningMenu();
             await openRow(row.value);
         }
     }
 
-    // Both menus are built synchronously. Resolve a lone selection beyond the loaded
-    // page as soon as the count is confirmed, without changing the bulk exclusions.
-    const needsHiddenSingle = computed(() => !markedRowsAreSelected.value && partialSelectionCount.value === 1
-        && (grouped.value || selectedInGroup.value) && values.value.length > 0
-        && values.value.every(row => markedRows.value.has(row.id)));
-    const hiddenSingleQuery = computed(() => needsHiddenSingle.value ? buildSelectionObject([...markedRows.value.values()], false) : null);
-    const hiddenSingle = shallowRef<{ query: TableActionSelection<Value>; row: Value } | null>(null);
-    watch(hiddenSingleQuery, async (query, _, onCleanup) => {
-        hiddenSingle.value = null;
-        if (!query) {
-            return;
+    /** Read which rows match the selection, without loading the rows of collapsed groups or later pages. */
+    async function readMatchingIds({ filter: { filter, search }, fetcher }: TableActionSelection<Value>, signal: AbortSignal, reuseLoadedVersion = false) {
+        const table = props.tableObjectFetcher;
+        const ids = new Set<string>();
+        const count = await fetcher.fetchCount(new CountFilteredRequest({ filter, search }), {
+            signal, allowCachedRead: true, onMatch: id => ids.add(id),
+            ...(reuseLoadedVersion ? { versionSignal: table.loadSignal, uncollapsedQuery: new CountFilteredRequest({ filter: table.filter, search: table.searchQuery }) } : {}),
+        });
+        return ids.size === count ? ids : null;
+    }
+
+    let openingMenu: AbortController | undefined;
+    const cancelOpeningMenu = () => openingMenu?.abort();
+    onScopeDispose(cancelOpeningMenu);
+    watch([
+        focused, showSelection, markedRows.map, markedRowsAreSelected,
+        () => props.tableObjectFetcher.filter,
+        () => props.tableObjectFetcher.searchQuery,
+    ], cancelOpeningMenu, { flush: 'sync' });
+
+    type MenuSelection = { selection: TableActionSelection<Value>; singleSelection?: TableActionSelection<Value> };
+
+    /**
+     * The selection of a menu or action, with the rows in collapsed groups and on pages that are not loaded.
+     * Returns directly when no rows have to be read, so the menu opens at once. The promise resolves to undefined when the user changed the selection or opened something else in the meantime.
+     */
+    function buildMenuSelection(): MenuSelection | Promise<MenuSelection | undefined> {
+        cancelOpeningMenu();
+        const { totalFilteredCount, objectFetcher, errorState } = props.tableObjectFetcher;
+        if (pendingCheck.value && !errorState) {
+            return readMenuSelection();
         }
+        const isVersioned = grouped.value || selectedInGroup.value || objectFetcher.preserveExplicitSelection === 'local';
+        if (!showSelection.value || !isVersioned || partialSelectionCount.value === 'blocked' || partialSelectionCount.value === 0) {
+            return { selection: buildSelectionObject() };
+        }
+        const loaded = new Set(values.value.map(row => row.id));
+        const isEverythingLoaded = loaded.size === totalFilteredCount;
+        if (markedRowsAreSelected.value) {
+            const isKnown = isEverythingLoaded || !!matchingMarkedRows.value || [...markedRows.value.keys()].every(id => loaded.has(id));
+            return isKnown ? { selection: buildSelectionObject() } : readMenuSelection();
+        }
+        if (!isEverythingLoaded) {
+            return readMenuSelection();
+        }
+        const remaining = values.value.filter(row => !markedRows.value.has(row.id));
+        return selectAllMenu(remaining.map(row => row.id), remaining[0]);
+    }
+
+    /** Pin single-row actions to the last remaining row, while bulk actions keep the inverse filter. */
+    function selectAllMenu(ids: string[], single?: Value): MenuSelection {
+        if (!ids.length) {
+            return { selection: buildSelectionObject([], true) };
+        }
+        const selection = buildSelectionObject([...markedRows.value.values()], false);
+        selection.shownInverseSelection = { loadedIds: ids, count: ids.length };
+        return { selection, singleSelection: ids.length === 1 && single ? buildSelectionObject([single], true) : undefined };
+    }
+
+    async function readMenuSelection(): Promise<MenuSelection | undefined> {
         const controller = new AbortController();
-        onCleanup(() => controller.abort());
+        openingMenu = controller;
         const { signal } = controller;
+        const check = pendingCheck.value;
+        if (check) {
+            await new Promise<void>((resolve) => {
+                // The check can need the total of the table, which never arrives after an error.
+                watch([pendingCheck, () => props.tableObjectFetcher.errorState], () => {
+                    if (!check.controller.signal.aborted && openingMenu === controller) {
+                        // The check itself can clear the marks. Only a new choice of the user closes the menu.
+                        openingMenu = undefined;
+                    }
+                    resolve();
+                }, { once: true, flush: 'sync' });
+                signal.addEventListener('abort', () => resolve(), { once: true });
+            });
+            return signal.aborted ? undefined : buildMenuSelection();
+        }
+        const explicit = markedRowsAreSelected.value;
+        const marked = [...markedRows.value.values()];
+        const selection = buildSelectionObject(marked, explicit);
         try {
-            const request = new LimitedFilteredRequest({ ...query.filter, limit: 2 });
-            const { results, next } = await query.fetcher.fetch(request, { bulk: true, signal });
-            if (!signal.aborted && !next && results.length === 1) {
-                hiddenSingle.value = { query, row: results[0] };
+            // Reuse what the table already read, but check afterwards that nothing changed since then.
+            let ids = await readMatchingIds(selection, signal, !!selection.isPageCurrent);
+            if (!signal.aborted && selection.isPageCurrent && !await selection.isPageCurrent()) {
+                selection.invalidateQuery?.(true);
+                ids = await readMatchingIds(selection, signal);
+            }
+            if (signal.aborted) {
+                return;
+            }
+            if (ids && explicit) {
+                hiddenMatches.value = ids;
+                return { selection: buildSelectionObject(marked.filter(row => ids.has(row.id)), true) };
+            }
+            if (ids) {
+                // Show the same number as the rows that the menu acts on.
+                partialSelectionCount.value = ids.size;
+                let single = ids.size === 1 ? values.value.find(row => ids.has(row.id)) : undefined;
+                if (ids.size === 1 && !single) {
+                    const filter = mergeFilters([selection.filter.filter, { id: { $in: [...ids] } }]);
+                    const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, filter, limit: 1 }), { bulk: true, signal });
+                    if (signal.aborted) {
+                        return;
+                    }
+                    single = page.results[0];
+                }
+                return selectAllMenu([...ids], single);
             }
         } catch (error) {
-            if (!signal.aborted) {
-                reportCaughtException('browser.table.hidden_selection')(error);
+            if (signal.aborted) {
+                return;
             }
+            reportCaughtException('browser.table.menu_selection')(error);
         }
-    });
-
-    function buildMenuSelection() {
-        const selection = buildSelectionObject();
-        if (selection.markedRowsAreSelected === false && selection.fetcher.preserveExplicitSelection === 'local') {
-            const loadedIds = values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id);
-            const total = props.tableObjectFetcher.totalFilteredCount;
-            const unloaded = total === null ? null : total - values.value.length;
-            const allMarksLoaded = values.value.length - loadedIds.length === markedRows.size;
-            // An excluded row on a page that is not loaded only counts once partialSelectionCount is known.
-            const count = unloaded !== null && (unloaded === 0 || allMarksLoaded) ? loadedIds.length + unloaded : partialSelectionCount.value;
-            selection.shownInverseSelection = { loadedIds, count: typeof count === 'number' ? count : null };
-        }
-        // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
-        if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && groupedSelectionCount.value === 1 && (matchingMarkedRows.value || partialSelectionCount.value === 1)) {
-            const remaining = values.value.filter(row => !selection.markedRows.has(row.id));
-            if (remaining.length === 1) {
-                return { selection, singleSelection: buildSelectionObject(remaining, true) };
-            }
-            const single = hiddenSingle.value;
-            if (!remaining.length && single && single.query === hiddenSingleQuery.value) {
-                return { selection, singleSelection: buildSelectionObject([single.row], true) };
-            }
+        if (!explicit) {
+            // Without the hidden rows an action only continues when nothing changed since the page was loaded.
+            selection.shownInverseSelection = { loadedIds: values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id), count: null };
         }
         return { selection };
     }
@@ -555,10 +627,15 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
 
-        isRightClicking.value = true;
         const filteredActions = props.actions.filter(a => a.needsSelection);
         const useSelection = row.cachedSelectionValue && showSelection.value;
-        const menuSelection = useSelection ? buildMenuSelection() : { selection: buildSelectionObject([row.value], true) };
+        cancelOpeningMenu();
+        const result = useSelection ? buildMenuSelection() : { selection: buildSelectionObject([row.value], true) };
+        const menuSelection = result instanceof Promise ? await result : result;
+        if (!menuSelection) {
+            return;
+        }
+        isRightClicking.value = true;
 
         if (useSelection) {
             filteredActions.push(new AsyncTableAction({
@@ -646,7 +723,7 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     async function finishExclusionCheck(check: ExclusionCheck) {
-        if (pendingCheck !== check || check.controller.signal.aborted || !check.counts) {
+        if (pendingCheck.value !== check || check.controller.signal.aborted || !check.counts) {
             return;
         }
         const { remaining, excluded } = check.counts;
@@ -657,7 +734,7 @@ export function useTableSelection<Value extends TableListable>(
         }
         // If every original match was excluded, the remaining orders arrived during the check.
         if (remaining === 0 || (check.total !== null && excluded >= check.total)) {
-            pendingCheck = undefined;
+            pendingCheck.value = undefined;
             isAllSelected.value = false;
             return;
         }
@@ -671,25 +748,22 @@ export function useTableSelection<Value extends TableListable>(
                     reportCaughtException('browser.table.selection_count')(error);
                 }
             }
-            if (pendingCheck !== check || check.controller.signal.aborted) {
+            if (pendingCheck.value !== check || check.controller.signal.aborted) {
                 return;
             }
             if (!current) {
-                pendingCheck = undefined;
+                pendingCheck.value = undefined;
                 return;
             }
         }
-        pendingCheck = undefined;
+        pendingCheck.value = undefined;
         partialSelectionCount.value = check.queryChanged ? null : remaining;
     }
 
     // The column view may have recycled rows while a check blocked the selection.
-    // A new choice ends that check too, so refresh the check marks for every outcome.
-    watch(partialSelectionCount, (_, previous) => {
-        if (previous === 'blocked') {
-            for (const row of visibleRows.value) {
-                row.cachedSelectionValue = getSelectionValue(row);
-            }
+    watch(pendingCheck, () => {
+        for (const row of visibleRows.value) {
+            row.cachedSelectionValue = getSelectionValue(row);
         }
     });
 
@@ -701,7 +775,7 @@ export function useTableSelection<Value extends TableListable>(
             queryChanged: false,
             total,
         };
-        pendingCheck = check;
+        pendingCheck.value = check;
         const { signal } = check.controller;
         // Pending and failed checks must never select rows revealed by widening the filter.
         partialSelectionCount.value = 'blocked';
@@ -711,19 +785,19 @@ export function useTableSelection<Value extends TableListable>(
         const fetcher = props.tableObjectFetcher.objectFetcher;
         try {
             // A deleted exclusion makes the previous total unreliable. Count the remaining matches directly.
-            const remaining = await fetcher.fetchCount(remainingRequest, { signal });
+            const remaining = await fetcher.fetchCount(remainingRequest, { signal, allowCachedRead: true });
             if (signal.aborted) {
                 return;
             }
-            const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal });
+            const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal, allowCachedRead: true });
             check.counts = { remaining, excluded };
             await finishExclusionCheck(check);
         } catch (error) {
             if (!signal.aborted) {
                 reportCaughtException('browser.table.selection_count')(error);
             }
-            if (pendingCheck === check) {
-                pendingCheck = undefined;
+            if (pendingCheck.value === check) {
+                pendingCheck.value = undefined;
             }
         }
     }
@@ -743,7 +817,7 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
-        if (partialSelectionCount.value === 'blocked' && (!pendingCheck || pendingCheck.queryChanged || !markedRows.value.has(value.id))) {
+        if (partialSelectionCount.value === 'blocked' && (!pendingCheck.value || pendingCheck.value.queryChanged || !markedRows.value.has(value.id))) {
             // Start a fresh explicit selection instead of reviving an unconfirmed inverse selection.
             isAllSelected.value = false;
         }
@@ -781,7 +855,7 @@ export function useTableSelection<Value extends TableListable>(
 
     return {
         showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
-        buildSelectionObject, buildMenuSelection, getExpectedSelectionLength,
+        buildSelectionObject, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
 }

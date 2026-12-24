@@ -10,6 +10,8 @@ export function useTableGroupCounts<Value extends { id: string }>(
     // Keep numbers (including zero) available when a heading leaves the virtual window.
     // null means pending, undefined after a failure avoids retrying on every scroll.
     const groupCounts = shallowReactive(new Map<unknown, number | null | undefined>());
+    // Only zero counts change the layout of collapsed headings.
+    const emptyGroups = shallowReactive(new Set<unknown>());
     const report = reportCaughtException('browser.table.group_count');
     let controller = new AbortController();
 
@@ -17,9 +19,10 @@ export function useTableGroupCounts<Value extends { id: string }>(
         controller.abort();
         controller = new AbortController();
         groupCounts.clear();
+        emptyGroups.clear();
     }
 
-    watch([fetcher, grouping, () => fetcher()._clearIndex], clearGroupCounts, { flush: 'sync' });
+    watch([fetcher, grouping, () => fetcher().groupCountGeneration], clearGroupCounts, { flush: 'sync' });
     onBeforeUnmount(() => controller.abort());
 
     async function requestGroupCount(key: unknown) {
@@ -38,6 +41,9 @@ export function useTableGroupCounts<Value extends { id: string }>(
             // A partial download can already change a count while the old rows are
             // still visible. The final refresh clears pending headings with the rows.
             if (!signal.aborted && !table.objectFetcher.isGroupRefreshPending?.(table.loadSignal)) {
+                if (count === 0) {
+                    emptyGroups.add(key);
+                }
                 groupCounts.set(key, count);
             }
         } catch (error) {
@@ -48,5 +54,5 @@ export function useTableGroupCounts<Value extends { id: string }>(
         }
     }
 
-    return { groupCounts, requestGroupCount, clearGroupCounts };
+    return { groupCounts, emptyGroups, requestGroupCount, clearGroupCounts };
 }

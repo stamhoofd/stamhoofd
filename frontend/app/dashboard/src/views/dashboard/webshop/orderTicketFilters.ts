@@ -7,6 +7,10 @@ import { privateOrderFilterCompilers, privateOrderWithTicketsFilterCompilers } f
  */
 const ticketFilterKeys = [...privateOrderWithTicketsFilterCompilers.keys()].filter(key => !privateOrderFilterCompilers.has(key));
 
+export function isTicketFilterKey(key: string) {
+    return ticketFilterKeys.includes(key);
+}
+
 /**
  * Whether the filter reads one of those keys, at any depth: also inside $and, $or, $not and arrays.
  *

@@ -1,15 +1,17 @@
 import { AutoEncoder, field, NumberDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import { compareCheckoutMethods, comparePaymentMethods } from '@stamhoofd/components/webshops/orderListMetadata';
-import { CheckoutMethodType, PaymentMethod } from '@stamhoofd/structures';
+import { CheckoutMethodType, mergeFilters, PaymentMethod } from '@stamhoofd/structures';
 import type { InMemoryFilterCompiler, InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import { StringCompare } from '@stamhoofd/utility';
 import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/Sorters';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
 import type { SortItem } from '@stamhoofd/common-filters/SortList';
 import { OrderStatus, type PrivateOrder } from '@stamhoofd/structures/webshops/Order.js';
-import { baseInMemoryFilterCompilers, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { privateOrderWithTicketsFilterCompilers } from '@stamhoofd/structures/filters/inMemoryFilterDefinitions.js';
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
+import { isTicketFilterKey } from './orderTicketFilters';
 
 export enum OrderIndexedDBIndex {
     Number = 'number',
@@ -159,13 +161,42 @@ export const compileOrderIdFilter: InMemoryFilterCompiler = (filter, parent, key
 
 // For these two group keys only, '' in IndexBox.indexes unambiguously means null on the order.
 export const nullableGroupIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.CheckoutMethod, OrderIndexedDBIndex.TimeSlotTime]);
+export const nullableDateIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.ValidAt, OrderIndexedDBIndex.TimeSlotDate]);
+
+const compileAmountToPay: InMemoryFilterCompiler = (filter) => {
+    const matches = compileToInMemoryFilter(filter, baseInMemoryFilterCompilers);
+    return (order: { status: string; openBalance: number; totalPrice: number }) => {
+        // Canceled and deleted orders have a zero totalToPay, but amountToPay still uses the original price.
+        const canceled = order.status === OrderStatus.Canceled.toLowerCase() || order.status === OrderStatus.Deleted.toLowerCase();
+        return matches(canceled ? order.openBalance + order.totalPrice : order.openBalance);
+    };
+};
+
+// WebshopTimeSlot.timeIndex concatenates the two HHMM values, including hours after midnight.
+function compileSlotMinutes(offset: number): InMemoryFilterCompiler {
+    return (filter) => {
+        const matches = compileToInMemoryFilter(filter, baseInMemoryFilterCompilers);
+        return (order: { timeSlotTime?: string | null }) => {
+            const time = order.timeSlotTime;
+            const minutes = time ? Number(time.slice(offset, offset + 2)) * 60 + Number(time.slice(offset + 2, offset + 4)) : null;
+            return matches(minutes);
+        };
+    };
+}
+
+// These nested fields have a separate, compact index, stored by order ID.
+const detailKeys = new Set(['checkoutMethodId', 'items', 'payments', 'discountCodes', 'recordAnswers']);
 
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
-    ...[...filterableIndexKeys, ...nullableGroupIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
+    ...[...privateOrderWithTicketsFilterCompilers].filter(([key]) => detailKeys.has(key) || isTicketFilterKey(key)),
+    ['amountToPay', compileAmountToPay],
+    ['timeSlotStartTime', compileSlotMinutes(0)],
+    ['timeSlotEndTime', compileSlotMinutes(4)],
+    ...[...filterableIndexKeys, ...nullableGroupIndexes, ...nullableDateIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
 ]);
 
 const logicalOperators = ['$and', '$or', '$not'];
@@ -194,6 +225,14 @@ export function getFilterConjuncts(filter: StamhoofdFilter | null): StamhoofdFil
     return [filter];
 }
 
+/** Only independent ID constraints can narrow the candidates before evaluating the rest of the filter. */
+export function getOrderIdFilter(filter: StamhoofdFilter | null) {
+    return mergeFilters(getFilterConjuncts(filter).filter((part) => {
+        const keys = getIndexKeysOfFilter(part);
+        return keys?.size === 1 && keys.has('id');
+    }));
+}
+
 function isGroupEquality(condition: unknown): condition is { $eq: string | null } {
     return condition !== null && typeof condition === 'object'
         && Object.keys(condition).length === 1 && '$eq' in condition
@@ -203,8 +242,8 @@ function isGroupEquality(condition: unknown): condition is { $eq: string | null 
 /**
  * The keys the filter reads, or null if it reads a key that cannot be filtered on the stored index values.
  */
-export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupFilters = false): Set<OrderIndexKey> | null {
-    const keys = new Set<OrderIndexKey>();
+export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupFilters = false, allowTickets = false) {
+    const keys = new Set<OrderIndexKey | 'details' | 'tickets'>();
 
     const collect = (f: StamhoofdFilter | null, allowGroups: boolean): boolean => {
         if (Array.isArray(f)) {
@@ -217,8 +256,27 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
             if (logicalOperators.includes(key)) {
                 return collect(value as StamhoofdFilter, allowGroups && key !== '$or');
             }
+            if (allowTickets && isTicketFilterKey(key)) {
+                keys.add('tickets');
+                return true;
+            }
+            if (allowGroupFilters && detailKeys.has(key)) {
+                keys.add('details');
+                return true;
+            }
+            if (allowGroupFilters && key === 'amountToPay') {
+                keys.add(OrderIndexedDBIndex.Status);
+                keys.add(OrderIndexedDBIndex.OpenBalance);
+                keys.add(OrderIndexedDBIndex.TotalPrice);
+                return true;
+            }
+            if (allowGroupFilters && (key === 'timeSlotStartTime' || key === 'timeSlotEndTime')) {
+                keys.add(OrderIndexedDBIndex.TimeSlotTime);
+                return true;
+            }
             const group = allowGroups && nullableGroupIndexes.has(key) && isGroupEquality(value);
-            if (!group && !(filterableIndexKeys as string[]).includes(key)) {
+            const date = allowGroupFilters && nullableDateIndexes.has(key);
+            if (!group && !date && !(filterableIndexKeys as string[]).includes(key)) {
                 return false;
             }
             keys.add(key as OrderIndexKey);
@@ -235,11 +293,12 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
  * @param alwaysMatching parts that every stored order matches, which can be left out of both
  * @returns indexFilter: an $and of those parts, which every order that matches the filter also matches
  * @returns coversFilter: true if the indexFilter matches exactly the same orders as the filter
+ * @returns ticketFilter: when present, evaluate this expression on tickets and indexed values after applying the indexFilter
  */
-export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean } {
+export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean; ticketFilter?: StamhoofdFilter } {
     const ignored = new Set(getFilterConjuncts(alwaysMatching).map(c => JSON.stringify(c)));
     const indexConjuncts: StamhoofdFilter[] = [];
-    let coversFilter = true;
+    const remaining: StamhoofdFilter[] = [];
 
     for (const conjunct of getFilterConjuncts(filter)) {
         if (ignored.has(JSON.stringify(conjunct))) {
@@ -248,14 +307,16 @@ export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching:
         if (getIndexKeysOfFilter(conjunct, allowGroupFilters)) {
             indexConjuncts.push(conjunct);
         } else {
-            coversFilter = false;
+            remaining.push(conjunct);
         }
     }
 
-    return {
-        indexFilter: indexConjuncts.length === 0 ? null : (indexConjuncts.length === 1 ? indexConjuncts[0] : { $and: indexConjuncts }),
-        coversFilter,
-    };
+    const indexFilter = indexConjuncts.length === 0 ? null : (indexConjuncts.length === 1 ? indexConjuncts[0] : { $and: indexConjuncts });
+    // Leave mixed alternatives intact. Splitting them into conjuncts would discard valid matches.
+    if (allowGroupFilters && remaining.length && remaining.every(part => getIndexKeysOfFilter(part, true, true)?.has('tickets'))) {
+        return { indexFilter, coversFilter: false, ticketFilter: { $and: remaining } };
+    }
+    return { indexFilter, coversFilter: remaining.length === 0 };
 }
 
 export type OrderIndexLookup = { index: OrderIndexedDBIndex; key: number | string };
@@ -285,18 +346,21 @@ export function getGroupIndexLookup(filter: StamhoofdFilter) {
  * An e-mail address is left out: equality ignores accents, a lookup of the index key does not.
  */
 const exactLookupIndexes: OrderIndexedDBIndex[] = [OrderIndexedDBIndex.Number, OrderIndexedDBIndex.Phone];
+// These values can match many orders. Seek only within an existing set of candidate IDs.
+const intersectionIndexes = [...exactLookupIndexes, OrderIndexedDBIndex.TotalPrice, OrderIndexedDBIndex.Amount, OrderIndexedDBIndex.CreatedAt];
 
 /**
  * Returns the index key to look up if the filter only matches orders with one exact value for an index,
  * e.g. { number: { $eq: 12 } }, so the index can return just those orders.
  */
-export function getExactIndexLookup(filter: StamhoofdFilter | null): OrderIndexLookup | null {
+export function getExactIndexLookup(filter: StamhoofdFilter | null, intersect = false): OrderIndexLookup | null {
     if (filter === null || typeof filter !== 'object' || Array.isArray(filter)) {
         return null;
     }
 
     const entries = Object.entries(filter);
-    if (entries.length !== 1 || !(exactLookupIndexes as string[]).includes(entries[0][0])) {
+    const indexes = intersect ? intersectionIndexes : exactLookupIndexes;
+    if (entries.length !== 1 || !(indexes as string[]).includes(entries[0][0])) {
         return null;
     }
     const [index, condition] = entries[0] as [OrderIndexedDBIndex, unknown];
