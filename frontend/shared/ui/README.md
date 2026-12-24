@@ -377,7 +377,8 @@ where clicking the text should toggle the checkbox.
   `variant="pill"` looks like an `STFilterPill` and is as wide as the selected option, for a choice inside a list row.
   The native select lies invisibly on top, so phones open their own picker. It takes `option` elements, not `options`.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width. For a short menu, `height="content"` makes it only as high as its content there, and `align="start"` lines it up with the left edge of the anchor.
-- In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
+- In an `STInputBox`, pass the `id` of its slot to `STDropdown`, so the visible label names the select. With `options`, also pass `label`.
+- **Inputs/STSearchBar → With Filter And Display** shows the two table buttons. To try the menu and the table, enable **Lijstweergave voor tabellen** in **Experimenten** and open **Weergave** in a webshop’s orders.
 
 ### Table selection and context actions
 

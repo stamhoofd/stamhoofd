@@ -33,3 +33,16 @@ export const WithFilterButton: Story = {
             </STSearchBar>`,
     }),
 };
+
+/** The table and its menus live in ModernTableView in the app. */
+export const WithFilterAndDisplay: Story = {
+    render: args => ({
+        components: { STSearchBar, STFilterButton },
+        setup: () => ({ args, query: ref('') }),
+        template: `
+            <STSearchBar v-bind="args" v-model="query">
+                <STFilterButton />
+                <STFilterButton label="Weergave" icon="sliders" active active-description="Groepering actief" />
+            </STSearchBar>`,
+    }),
+};

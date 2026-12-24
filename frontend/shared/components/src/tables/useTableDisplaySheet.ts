@@ -20,8 +20,6 @@ export interface TableDisplay<T> {
     sortDirection: SortItemDirection;
 }
 
-const displaySheetWidth = 320;
-
 /**
  * Opens the display settings of a table: in a bottom sheet on a phone, otherwise below the button that was clicked.
  * The same sheets as the active filters (see useFilterListSheet).
@@ -43,7 +41,7 @@ export function useTableDisplaySheet() {
             await presentLoaded({ components: [sheet], modalDisplayStyle: 'bottom-sheet' });
             return;
         }
-        await presentPositionableSheet(event, { components: [createSheet()] }, { width: displaySheetWidth });
+        await presentPositionableSheet(event, { components: [createSheet()] });
     }
 
     return { presentTableDisplay };

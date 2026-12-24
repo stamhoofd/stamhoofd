@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STListItem from '../layout/STListItem.vue';
 import STDropdown from './STDropdown.vue';
+import STInputBox from './STInputBox.vue';
 
 function renderDropdown(props: Record<string, unknown> = {}) {
     const value = ref('everyone');
@@ -136,6 +137,18 @@ test('the field only loses the focus when the user leaves it, not when the menu 
 
     (trigger.element() as HTMLElement).blur();
     expect(onBlur).toHaveBeenCalledOnce();
+});
+
+test.each([
+    ['combobox', {}],
+    ['combobox', { variant: 'pill' as const }],
+    ['button', { options }],
+])('the visible label of an input box belongs to the %s with %o', (role, props) => {
+    const screen = render(() => h(STInputBox, { label: 'Profiel' }, {
+        default: ({ id }: { id: string }) => h(STDropdown, { ...props, id, label: 'Profiel', modelValue: 'main' }, () => h('option', { value: 'main' }, 'Demovereniging')),
+    }));
+    const title = screen.container.querySelector('label')!;
+    expect(title.control).toBe(screen.getByRole(role).element());
 });
 
 test('a disabled dropdown with options does not open', () => {

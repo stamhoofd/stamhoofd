@@ -2,13 +2,14 @@
     <span v-if="variant === 'pill'" class="st-dropdown-pill" :data-size="size" :data-disabled="disabled ? '' : undefined">
         <span class="pill-text" aria-hidden="true">{{ selectedText }}</span>
         <STIcon class="pill-icon" name="arrow-down-small" />
-        <select ref="select" v-model="mappedValue" class="pill-select" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @change="onPillChange" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
+        <select :id="id" ref="select" v-model="mappedValue" class="pill-select" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @change="onPillChange" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
             <slot />
         </select>
     </span>
     <span v-else class="input-icon-container right icon arrow-down-small gray" :data-size="size" :data-width="width">
         <template v-if="options">
             <button
+                :id="id"
                 ref="trigger"
                 type="button"
                 class="input trigger"
@@ -54,7 +55,7 @@
                 </STSheet>
             </Teleport>
         </template>
-        <select v-else v-model="mappedValue" class="input" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
+        <select v-else :id="id" v-model="mappedValue" class="input" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
             <slot />
         </select>
     </span>
@@ -77,6 +78,8 @@ const model = defineModel<any>();
 const props = withDefaults(defineProps<{
     autocomplete?: string;
     name?: string;
+    /** Goes to the select, so the label of an `STInputBox` names it. With `options`, also pass `label`. */
+    id?: string;
     disabled?: boolean;
     /** Accessible name for a dropdown without a visible label, such as in the right slot of a list item. */
     label?: string;
@@ -108,6 +111,7 @@ const props = withDefaults(defineProps<{
 }>(), {
     autocomplete: undefined,
     name: undefined,
+    id: undefined,
     disabled: false,
     label: undefined,
     size: 'medium',

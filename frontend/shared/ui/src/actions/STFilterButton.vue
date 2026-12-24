@@ -1,5 +1,5 @@
 <template>
-    <button type="button" class="button text st-filter-button" :class="{ small: size === 'small' }" :aria-label="caption" :aria-description="description">
+    <button type="button" class="button text st-filter-button" data-filter-button :class="{ small: size === 'small' }" :aria-label="caption" :aria-description="description">
         <STIcon :name="icon" :size="size" />
         <span class="hide-small">{{ caption }}</span>
         <STIcon v-if="active" name="dot" variant="primary" :size="size" data-testid="filter-active" />
@@ -34,6 +34,15 @@ const description = computed(() => props.active ? props.activeDescription ?? $t(
 </script>
 
 <style lang="scss" scoped>
+// Split the space between adjacent buttons without overlapping their touch areas.
+.st-filter-button:has(+ .st-filter-button)::after {
+    right: var(--st-filter-button-inner-edge, -10px);
+}
+
+.st-filter-button + .st-filter-button::after {
+    left: var(--st-filter-button-inner-edge, -10px);
+}
+
 // Without the text (the breakpoint of .hide-small) the dot sits on the top right corner of the icon, instead of next to it.
 // It moves back by its own width (20 px, 16 px in a small button), so it overlaps the 7 px margin and the right of the icon.
 @media (max-width: 600px) {

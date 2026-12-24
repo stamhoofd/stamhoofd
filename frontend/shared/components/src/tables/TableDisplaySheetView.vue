@@ -4,45 +4,50 @@
             <div class="display-settings">
                 <STSegmentedControl
                     v-if="!display.mobile && display.hasListRow"
-                    size="small"
                     :items="['columns', 'list']"
                     :labels="[$t('%Zv9'), $t('%aG2')]"
                     :model-value="display.preferences.mode.value"
                     @update:model-value="display.preferences.setMode"
                 />
-                <div class="display-fields">
-                    <template v-if="groupable.length">
-                        <label class="display-field">
-                            <span>{{ $t('Groeperen op') }}</span>
-                            <STDropdown :label="$t('Groeperen op')" width="full" :disabled="!list" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
-                                <option value="">{{ $t('Niet groeperen') }}</option>
-                                <option v-for="column in groupable" :key="column.id" :value="column.id">{{ column.group?.menuLabel ?? column.name }}</option>
-                            </STDropdown>
-                        </label>
-                        <label class="display-field">
-                            <span>{{ $t('Volgorde groepen') }}</span>
-                            <STDropdown :label="$t('Volgorde groepen')" width="full" :disabled="!grouping" :model-value="grouping?.direction ?? ''" @update:model-value="setGroupDirection">
-                                <template v-if="grouping">
-                                    <option v-for="(label, direction) in groupDirections(grouping.column)" :key="direction" :value="direction">{{ label }}</option>
-                                </template>
-                                <option v-else value="">–</option>
-                            </STDropdown>
-                        </label>
-                    </template>
-                    <template v-if="sortable.length">
-                        <label class="display-field">
-                            <span>{{ $t('%aEv') }}</span>
-                            <STDropdown :label="$t('%aEv')" width="full" :model-value="display.sortBy?.id" @update:model-value="setSort">
-                                <option v-for="column in sortable" :key="column.id" :value="column.id">{{ column.name }}</option>
-                            </STDropdown>
-                        </label>
-                        <label v-if="display.sortBy" class="display-field">
-                            <span>{{ $t('%aF5') }}</span>
-                            <STDropdown :label="$t('%aF5')" width="full" :model-value="display.sortDirection" @update:model-value="setSortDirection">
-                                <option v-for="(label, direction) in directions(display.sortBy)" :key="direction" :value="direction">{{ label }}</option>
-                            </STDropdown>
-                        </label>
-                    </template>
+                <div v-if="groupable.length" class="display-fields">
+                    <STInputBox v-slot="{ id }" :label="$t('Groeperen op')" width="full">
+                        <STDropdown :id="id" width="full" :disabled="!list" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
+                            <option value="">
+                                {{ $t('Niet groeperen') }}
+                            </option>
+                            <option v-for="column in groupable" :key="column.id" :value="column.id">
+                                {{ column.group?.menuLabel ?? column.name }}
+                            </option>
+                        </STDropdown>
+                    </STInputBox>
+                    <STInputBox v-slot="{ id }" :label="$t('Volgorde groepen')" width="full">
+                        <STDropdown :id="id" width="full" :disabled="!grouping" :model-value="grouping?.direction ?? ''" @update:model-value="setGroupDirection">
+                            <template v-if="grouping">
+                                <option v-for="(label, direction) in groupDirections(grouping.column)" :key="direction" :value="direction">
+                                    {{ label }}
+                                </option>
+                            </template>
+                            <option v-else value="">
+                                –
+                            </option>
+                        </STDropdown>
+                    </STInputBox>
+                </div>
+                <div v-if="sortable.length" class="display-fields">
+                    <STInputBox v-slot="{ id }" :label="$t('%aEv')" width="full">
+                        <STDropdown :id="id" width="full" :model-value="display.sortBy?.id" @update:model-value="setSort">
+                            <option v-for="column in sortable" :key="column.id" :value="column.id">
+                                {{ column.name }}
+                            </option>
+                        </STDropdown>
+                    </STInputBox>
+                    <STInputBox v-if="display.sortBy" v-slot="{ id }" :label="$t('%aF5')" width="full">
+                        <STDropdown :id="id" width="full" :model-value="display.sortDirection" @update:model-value="setSortDirection">
+                            <option v-for="(label, direction) in directions(display.sortBy)" :key="direction" :value="direction">
+                                {{ label }}
+                            </option>
+                        </STDropdown>
+                    </STInputBox>
                 </div>
             </div>
         </template>
@@ -66,6 +71,7 @@
 import type { Column } from '#tables/classes/Column';
 import { SortItemDirection } from '@stamhoofd/structures';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STSegmentedControl from '@stamhoofd/ui/inputs/STSegmentedControl.vue';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
@@ -221,33 +227,27 @@ function directions(column: Field) {
 @use '@stamhoofd/scss/base/variables' as *;
 
 .display-settings {
-    display: grid;
-    gap: 12px;
+    // Keep the list of visible fields reachable when long choices wrap onto separate rows.
+    max-height: calc(60 * var(--vh, 1vh));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 8px 14px;
     border-bottom: $border-width-thin solid $color-border-lighter;
 
     &:has(> [role='radiogroup']) {
-        padding-top: 14px;
-    }
-
-    .display-fields {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-    }
-
-    .display-field {
-        min-width: 0;
-
-        > span:first-child {
-            display: block;
-            margin-bottom: 2px;
-            color: $color-gray-1;
-            font-size: 12px;
-            font-weight: $font-weight-medium;
-            line-height: 16px;
-        }
+        padding-top: 20px;
     }
 }
 
+.display-fields {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+
+    > * {
+        flex: 1 1 max-content;
+        // Two fit in the desktop menu, with room for a border that browser zoom rounds up.
+        min-width: min(100%, 178px);
+    }
+}
 </style>

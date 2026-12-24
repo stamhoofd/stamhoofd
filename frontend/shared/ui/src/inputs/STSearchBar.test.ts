@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from './STSearchBar.vue';
 
@@ -30,6 +31,21 @@ test('shows buttons next to the search field', () => {
 
     expect(screen.container.querySelector('.input-with-buttons > div:last-child .st-filter-button')).not.toBeNull();
     expect(screen.getByTestId('filter-active').query()).not.toBeNull();
+});
+
+test.each([false, true])('keeps the normal gap for mixed search actions (link: %s)', (link) => {
+    const screen = render(STSearchBar, {
+        slots: {
+            default: () => [
+                h(STFilterButton),
+                h(STFilterButton, { label: 'Weergave', icon: 'sliders' }),
+                h(STButton, { variant: 'icon', icon: 'add', label: 'Toevoegen', href: link ? '/add' : undefined }),
+            ],
+        },
+    });
+    const display = screen.getByRole('button', { name: 'Weergave' }).element();
+    const add = screen.getByRole(link ? 'link' : 'button', { name: 'Toevoegen' }).element();
+    expect(add.getBoundingClientRect().left - display.getBoundingClientRect().right).toBeCloseTo(20);
 });
 
 test('hides the active dot when no filter is applied', () => {
