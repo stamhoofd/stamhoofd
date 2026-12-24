@@ -5,7 +5,7 @@
                 <slot name="left" />
             </div>
             <div ref="rightElement">
-                <FloatingButtons v-if="floating" />
+                <FloatingButtons v-if="floating" :nodes="slots.right?.() ?? []" />
                 <slot v-else name="right" />
             </div>
         </div>
@@ -52,8 +52,9 @@ function flattenButtons(nodes: VNode[]): VNode[] {
 }
 
 // The last button is the main action and floats on its own. The buttons before it share one group.
-const FloatingButtons: FunctionalComponent = () => {
-    const buttons = flattenButtons(slots.right?.() ?? []);
+// The parent passes the slot content, so the buttons follow every update of the toolbar.
+const FloatingButtons: FunctionalComponent<{ nodes: VNode[] }> = (props) => {
+    const buttons = flattenButtons(props.nodes);
     const main = buttons.pop();
     return [
         buttons.length ? h('div', { class: 'st-toolbar-secondary' }, buttons) : null,
@@ -371,12 +372,19 @@ function updateSize() {
         pointer-events: auto;
     }
 
+    // No empty group when all its buttons are hidden on small phones
+    @media (max-width: 550px) {
+        .st-toolbar-secondary:not(:has(> :not(.hide-smartphone))) {
+            display: none;
+        }
+    }
+
     .loading-button {
         flex-shrink: 0;
         pointer-events: auto;
     }
 
-    .button {
+    .button:not(.icon) {
         position: relative;
         flex-shrink: 0;
         margin: 0;
@@ -390,7 +398,7 @@ function updateSize() {
     }
 
     // The buttons before the main action shrink when they do not fit
-    .st-toolbar-secondary .button {
+    .st-toolbar-secondary .button:not(.icon) {
         flex-shrink: 1;
         min-width: 0;
     }
@@ -398,18 +406,11 @@ function updateSize() {
     // iOS: glass pills at the bottom left, and the main action at the bottom right
     &.ios {
         // The content fades out behind the buttons
-        &:before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            z-index: -1;
-            background: linear-gradient(
-                to bottom,
-                transparent,
-                color-mix(in srgb, var(--color-current-background, #{$color-background}) 80%, transparent)
-            );
-            pointer-events: none;
-        }
+        background: linear-gradient(
+            to bottom,
+            transparent,
+            color-mix(in srgb, var(--color-current-background, #{$color-background}) 80%, transparent)
+        );
 
         > div > div:first-child {
             height: 48px;
@@ -423,7 +424,7 @@ function updateSize() {
             margin-right: auto;
         }
 
-        .button {
+        .button:not(.icon) {
             height: 48px;
             padding: 0 20px;
             border-radius: 24px;
@@ -477,8 +478,8 @@ function updateSize() {
     }
 
     // A destructive main action is filled too
-    &.ios > div > div:last-child > .button.destructive,
-    &.ios > div > div:last-child > .loading-button .button.destructive {
+    &.ios > div > div:last-child > .button.destructive:not(.icon),
+    &.ios > div > div:last-child > .loading-button .button.destructive:not(.icon) {
         --st-toolbar-fill: #{$color-error};
         background: var(--st-toolbar-fill);
         color: white;
@@ -488,11 +489,12 @@ function updateSize() {
             --glass-rim: calc(0.4 - var(--is-dark-mode, 0) * 0.1);
         }
 
-        &:active:not(:disabled) {
+        &:active:not(:disabled, .disabled) {
             background: color-mix(in srgb, var(--st-toolbar-fill), white 14%);
         }
 
-        &:disabled {
+        &:disabled,
+        &.disabled {
             background: $color-gray-3;
             color: $color-gray-1;
         }
@@ -521,7 +523,7 @@ function updateSize() {
             gap: 4px;
         }
 
-        .button {
+        .button:not(.icon) {
             box-shadow: none;
             font-size: 15px;
             font-weight: $font-weight-medium;
@@ -531,7 +533,7 @@ function updateSize() {
         }
 
         // Text buttons inside the toolbar, with a background while pressed
-        .st-toolbar-secondary .button {
+        .st-toolbar-secondary .button:not(.icon) {
             height: 48px;
             padding: 0 16px;
             border-radius: 24px;
@@ -557,8 +559,8 @@ function updateSize() {
         }
 
         // The (extended) floating action button
-        > div > div:last-child > .button,
-        > div > div:last-child > .loading-button .button {
+        > div > div:last-child > .button:not(.icon),
+        > div > div:last-child > .loading-button .button:not(.icon) {
             --st-toolbar-fill: #{$color-primary};
             --st-toolbar-fill-contrast: #{$color-primary-contrast};
             height: 56px;

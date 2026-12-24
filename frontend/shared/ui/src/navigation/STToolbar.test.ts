@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { createCommentVNode, Fragment, h } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STToolbar from './STToolbar.vue';
 
@@ -46,4 +46,23 @@ test('a single floating button has no group before it', () => {
     const screen = render(STToolbar, { slots });
     expect(screen.container.querySelector('.st-toolbar-secondary')).toBeNull();
     expect(screen.getByRole('button', { name: 'Opslaan' }).element()).toBeTruthy();
+});
+
+test('finds the buttons inside the fragments of v-for and skips the comments of v-if', () => {
+    setTestDevice({ platform: 'android', phone: true });
+    const screen = render(STToolbar, {
+        slots: {
+            right: () => [
+                h(Fragment, [
+                    h('button', { type: 'button', class: 'button secundary' }, 'Annuleren'),
+                    h('button', { type: 'button', class: 'button secundary' }, 'Concept'),
+                ]),
+                h('button', { type: 'button', class: 'button primary' }, 'Opslaan'),
+                createCommentVNode('v-if'),
+            ],
+        },
+    });
+    const secondary = screen.container.querySelector('.st-toolbar-secondary')!;
+    expect(secondary.textContent).toBe('AnnulerenConcept');
+    expect(secondary.nextElementSibling?.textContent).toBe('Opslaan');
 });

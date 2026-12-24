@@ -1,5 +1,5 @@
 <template>
-    <nav class="st-tab-bar" :class="{ hidden, ios: isIOS, android: isAndroid }" :aria-label="label">
+    <nav class="st-tab-bar" :class="{ hidden, ios: isIOS, android: isAndroid }" :aria-label="label" :inert="hidden">
         <div class="st-tab-bar-container">
             <button
                 v-for="item in items"
@@ -65,8 +65,8 @@ const isAndroid = useIsAndroid();
 @use '@stamhoofd/scss/base/variables.scss' as *;
 @use '@stamhoofd/scss/base/glass.scss' as *;
 
-// The bar is fixed to the bottom of the window. It takes 80px above the safe area, and 64px on Android in a window
-// of 600px or wider: the parent keeps that room free.
+// The bar is fixed to the bottom of the window. It takes 80px above the safe area, and 64px on Android: the parent
+// keeps that room free.
 .st-tab-bar {
     position: fixed;
     left: 0;
@@ -253,18 +253,16 @@ const isAndroid = useIsAndroid();
     }
 }
 
-// Android: the navigation bar of Material 3
+// Android: the navigation bar of Material 3 (Expressive), with the sizes of its design tokens
 .st-tab-bar.android {
+    height: 64px;
     background: $color-background-shade;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 
+    // On surface variant
     .st-tab-bar-item {
         color: $color-gray-4;
-
-        &.selected {
-            color: $color-dark;
-        }
 
         &:focus-visible {
             outline: none;
@@ -275,7 +273,7 @@ const isAndroid = useIsAndroid();
         gap: 4px;
     }
 
-    // The active indicator: a pill behind the icon
+    // The active indicator: a pill of 56 by 32px around the icon of 24px
     .st-tab-bar-item-icon {
         width: 56px;
         height: 32px;
@@ -288,11 +286,13 @@ const isAndroid = useIsAndroid();
         background: color-mix(in srgb, #{$color-dark} 10%, transparent);
     }
 
+    // Secondary container, with the icon in on secondary container
     .st-tab-bar-item.selected .st-tab-bar-item-icon {
         background: $color-primary-light;
-        color: $color-primary;
+        color: $color-primary-dark;
     }
 
+    // Label medium: the selected label only changes color
     .st-tab-bar-item-label {
         font-size: 12px;
         font-weight: $font-weight-medium;
@@ -300,7 +300,7 @@ const isAndroid = useIsAndroid();
     }
 
     .st-tab-bar-item.selected .st-tab-bar-item-label {
-        font-weight: $font-weight-bold;
+        color: $color-primary;
     }
 
     .st-tab-bar-item-badge {
@@ -309,17 +309,24 @@ const isAndroid = useIsAndroid();
         transform: translate(2px, 0);
     }
 
-    // Medium windows and wider: a lower bar, with the label next to the icon and the indicator around both
+    // Medium windows and wider: the label next to the icon, and the indicator of 40px high around both
     @media (min-width: 600px) {
-        height: 64px;
-
+        // The items are centered: 3 items take at least 60% of the bar, and every extra item 10% more. An item with a
+        // long label grows, up to its share of the whole bar.
         .st-tab-bar-container {
             display: flex;
             justify-content: center;
+
+            @for $count from 1 through 6 {
+                &:has(> :nth-child(#{$count}):last-child) > .st-tab-bar-item {
+                    min-width: calc(10% * #{$count + 3} / #{$count});
+                    max-width: calc(100% / #{$count});
+                }
+            }
         }
 
         .st-tab-bar-item {
-            flex: 0 1 168px;
+            flex: 0 0 auto;
         }
 
         .st-tab-bar-item-content {
@@ -347,7 +354,11 @@ const isAndroid = useIsAndroid();
 
         .st-tab-bar-item.selected .st-tab-bar-item-content {
             background: $color-primary-light;
-            color: $color-primary;
+            color: $color-primary-dark;
+        }
+
+        .st-tab-bar-item.selected .st-tab-bar-item-label {
+            color: inherit;
         }
 
         .st-tab-bar-item-badge {

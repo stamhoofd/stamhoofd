@@ -65,7 +65,7 @@ export const AndroidCompact: Story = {
     },
 };
 
-/** A window of 600px or wider: a lower bar, with the label next to the icon and the active indicator around both. */
+/** A window of 600px or wider: centered items, with the label next to the icon and the active indicator around both. */
 export const AndroidMedium: Story = {
     globals: {
         platform: 'android',
