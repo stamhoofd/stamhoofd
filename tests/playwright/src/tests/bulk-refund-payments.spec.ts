@@ -53,14 +53,11 @@ test.describe('Bulk refund payments @bulk-refund-payments', () => {
         mollieMocker = undefined;
     });
 
-    async function createOrganization(name: string, { hasBulkRefund = true, hasMollie = true }: { hasBulkRefund?: boolean; hasMollie?: boolean } = {}): Promise<Organization> {
+    async function createOrganization(name: string, { hasMollie = true }: { hasMollie?: boolean } = {}): Promise<Organization> {
         const organization = await new OrganizationFactory({
             name,
             packages: [STPackageBundle.Members],
         }).create();
-
-        // The bulk refund is hidden behind a feature flag by default
-        organization.privateMeta.featureFlags = hasBulkRefund ? ['bulk-refund-payments'] : [];
 
         // A connected Mollie account: mollieOnboarding stays null without one
         organization.privateMeta.mollieOnboarding = hasMollie
@@ -263,21 +260,6 @@ test.describe('Bulk refund payments @bulk-refund-payments', () => {
         await expect.poll(() => mollieMocker?.refunds.length).toBe(1);
         expect(mollieMocker!.refunds[0].amount.value).toBe('25.00');
         expect(await Payment.select().where('reversingPaymentId', refunded.id).fetch()).toHaveLength(0);
-    });
-
-    test('without the feature flag the action is not offered', async ({ page }) => {
-        const organization = await createOrganization(`NoBulkRefund${WorkerData.id}`, { hasBulkRefund: false });
-
-        mollieMocker = new MollieMocker();
-        mollieMocker.start();
-        await mollieMocker.setupToken(organization);
-
-        await createPaidPayment({ organization, description: 'Kamp Eva', price: 40_0000, method: PaymentMethod.Bancontact, provider: PaymentProvider.Mollie });
-
-        await loginAs({ page, user: await createAdmin(organization) });
-        await openPayments(page, organization);
-
-        await expectNoRefundAction(page);
     });
 
     test('without a Mollie account the action is not offered', async ({ page }) => {

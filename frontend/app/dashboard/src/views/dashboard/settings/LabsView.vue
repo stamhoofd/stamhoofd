@@ -236,18 +236,6 @@
                     </h3>
                 </STListItem>
 
-                <STListItem :selectable="true" element-name="label" data-testid="bulk-refund-payments-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('bulk-refund-payments')" @update:model-value="setFeatureFlag('bulk-refund-payments', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%ZlD') }}
-                    </h3>
-                    <p class="style-description-small">
-                        {{ $t('%Zl0') }}
-                    </p>
-                </STListItem>
-
                 <template v-if="STAMHOOFD.environment === 'development' || STAMHOOFD.environment === 'staging'">
                     <STListItem :selectable="true" element-name="label" data-testid="fiscal-document-no-timelimit">
                         <template #left>
