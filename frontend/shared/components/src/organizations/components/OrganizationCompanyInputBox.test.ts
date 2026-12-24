@@ -357,15 +357,20 @@ describe('Looking up a company number', () => {
         expect(await input.value!.confirmDifferences()).toBe(true);
     });
 
-    test.each([true, false])('saving different data has to be confirmed: %s', async (isConfirmed) => {
-        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(isConfirmed);
-        const { input } = renderCompany('Maanreis VZW');
+    test.each([
+        { choice: 'keep', isConfirmed: true, name: 'Maanreis VZW' },
+        { choice: 'use-register', isConfirmed: true, name: 'Ruimtereis' },
+        { choice: 'cancel', isConfirmed: false, name: 'Maanreis VZW' },
+    ])('the user chooses which data is right when it is different: $choice', async ({ choice, isConfirmed, name }) => {
+        const show = vi.spyOn(CenteredMessage, 'show').mockResolvedValue(choice);
+        const { input, company } = renderCompany('Maanreis VZW');
 
         expect(await input.value!.confirmDifferences()).toBe(isConfirmed);
-        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+        expect(show).toHaveBeenCalledWith(expect.objectContaining({
             diff: expect.objectContaining({ items: [expect.objectContaining({ before: 'Maanreis VZW', after: 'Ruimtereis VZW' })] }),
         }));
-        confirm.mockRestore();
+        expect(company.value.name).toBe(name);
+        show.mockRestore();
     });
 
     test('an unincorporated association has no number', async () => {

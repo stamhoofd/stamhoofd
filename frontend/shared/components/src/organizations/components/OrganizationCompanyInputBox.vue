@@ -295,7 +295,8 @@ useValidation(props.validator, () => {
 });
 
 /**
- * Ask whether the data is right when the company register (KBO) says something else. Call it when everything is valid.
+ * Ask which data is right when the company register (KBO) says something else. Call it when everything is valid.
+ * The user can choose the data of the register, so read the company again afterwards.
  */
 async function confirmDifferences(): Promise<boolean> {
     const previousCount = prefillCount;
@@ -306,15 +307,24 @@ async function confirmDifferences(): Promise<boolean> {
         // The user first has to see what we just filled in, or is still changing the number
         return false;
     }
-    if (differences.value.length === 0) {
+    const registered = registeredCompany.value;
+    if (!registered || differences.value.length === 0) {
         return true;
     }
-    return await CenteredMessage.confirm({
-        title: $t('Ben je zeker dat de gegevens in de KBO niet kloppen?'),
+    const choice = await CenteredMessage.show({
+        title: $t('Je gegevens verschillen van de KBO'),
         description: $t('Kijk na of je het juiste ondernemingsnummer hebt ingevuld.'),
         diff: { beforeLabel: $t('Ingevuld'), afterLabel: $t('In de KBO'), items: differences.value },
-        confirmText: $t('Toch opslaan'),
+        buttons: [
+            { text: $t('KBO-gegevens overnemen'), value: 'use-register' },
+            { text: $t('Toch opslaan'), value: 'keep', type: 'destructive' },
+            { text: $t('%1Lh'), value: 'cancel', type: 'secundary' },
+        ],
     });
+    if (choice === 'use-register') {
+        fillIn(registered);
+    }
+    return choice !== 'cancel';
 }
 
 defineExpose({ confirmDifferences, isBlocked });

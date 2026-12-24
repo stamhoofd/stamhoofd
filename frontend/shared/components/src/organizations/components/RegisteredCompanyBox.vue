@@ -1,6 +1,6 @@
 <template>
     <STMessageBox v-if="registeredCompany === null" variant="warning" size="small">
-        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na.') }}
+        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na. Pas opgericht? Probeer het dan over enkele dagen opnieuw.') }}
     </STMessageBox>
     <STMessageBox v-else-if="!registeredCompany.isActive" variant="warning" size="small">
         {{ $t('{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.', { name: registeredCompany.fullName || registeredCompany.companyNumber }) }}

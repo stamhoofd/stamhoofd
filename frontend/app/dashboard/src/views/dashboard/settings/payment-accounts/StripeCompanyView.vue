@@ -34,7 +34,7 @@
                         </template>
                     </STMessageBox>
                     <STMessageBox v-else-if="registeredCompany === null" variant="warning" size="small">
-                        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na.') }}
+                        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na. Pas opgericht? Probeer het dan over enkele dagen opnieuw.') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" @click="editCompany(company)">
                                 {{ $t('Aanpassen') }}
