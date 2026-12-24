@@ -89,8 +89,11 @@ useValidation(props.validator, async () => {
         }
     }
 
-    if (props.willMarkReviewed && !props.member.patchedMember.details.requiresFinancialSupport) {
-        // Make sure we save an answer
+    // The backend rejects members who save financial support when self assignment is prevented, even if it didn't change
+    const shouldIncreaseDate = props.willMarkReviewed && !(requiresFinancialSupport.value && financialSupportSettings.value.preventSelfAssignment);
+
+    if (shouldIncreaseDate) {
+        // Force saving: increase saved date + make sure it is not null
         requiresFinancialSupport.value = requiresFinancialSupport.value as any;
         await nextTick();
     }
@@ -105,7 +108,16 @@ useValidation(props.validator, async () => {
             if (member.id !== props.member.patchedMember.id) {
                 const expectedValue = member.isPropertyEnabled('financialSupport') ? (props.member.patchedMember.details.requiresFinancialSupport ?? null) : null;
 
-                if (expectedValue !== null && expectedValue.value !== (member.patchedMember.details.requiresFinancialSupport?.value ?? null)) {
+                if (expectedValue === null) {
+                    continue;
+                }
+
+                if (expectedValue.value !== (member.patchedMember.details.requiresFinancialSupport?.value ?? null)) {
+                    member.addDetailsPatch({
+                        requiresFinancialSupport: expectedValue,
+                    });
+                } else if (shouldIncreaseDate) {
+                    // Same answer: also increase the saved date, so the question is not repeated for this member
                     member.addDetailsPatch({
                         requiresFinancialSupport: expectedValue,
                     });

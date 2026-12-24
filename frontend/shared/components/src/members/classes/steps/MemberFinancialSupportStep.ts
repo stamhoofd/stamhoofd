@@ -8,6 +8,9 @@ import EditMemberFinancialSupportBox from '../../components/edit/EditMemberFinan
 import type { EditMemberStep, MemberStepManager } from '../MemberStepManager';
 import type { MemberSharedStepOptions } from './MemberSharedStepOptions';
 
+// Asked again less often than the other steps
+const minOutdatedTime = 60 * 1000 * 60 * 24 * 365; // 1 year
+
 export class MemberFinancialSupportStep implements EditMemberStep {
     options: MemberSharedStepOptions;
 
@@ -44,8 +47,13 @@ export class MemberFinancialSupportStep implements EditMemberStep {
             return true;
         }
 
+        if (details.requiresFinancialSupport.value && getFinancialSupportSettingsOrDefault(member.platform, member.organizations[0]).preventSelfAssignment) {
+            // Assigned by an administrator: members are not allowed to confirm it themselves
+            return false;
+        }
+
         if (this.options.outdatedTime) {
-            if (details.requiresFinancialSupport.value === false && details.requiresFinancialSupport.isOutdated(this.options.outdatedTime)) {
+            if (details.requiresFinancialSupport.isOutdated(Math.max(this.options.outdatedTime, minOutdatedTime))) {
                 return true;
             }
         }
