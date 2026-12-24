@@ -1,6 +1,8 @@
+import { useContext } from '#hooks/useContext';
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
-import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
+import TableDisplayButton from '#tables/TableDisplayButton.vue';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { GenericBalance, Group, GroupOption, GroupOptionMenu, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
@@ -14,12 +16,17 @@ import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { defineComponent, h, ref } from 'vue';
+import { renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { getMemberColumns } from './helpers/getMemberColumns';
 import { getRegistrationColumns } from './helpers/getRegistrationColumns';
 import MemberListRow from './MemberListRow.vue';
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    // Some tests make the page narrower
+    document.body.style.width = '';
+});
 
 function createRows() {
     const platform = Platform.create({});
@@ -248,26 +255,25 @@ test('updates the registration row through Weergave without offering the title o
     const { registration, settings } = createRows();
     const columns = getRegistrationColumns(settings);
     const listFields = columns.filter(column => column.id !== 'member.name');
-    const wrapper = mount(defineComponent({
+    const Table = defineComponent({
         setup() {
+            useContext().value.platform.config.featureFlags.push('table-list-view');
             const preferences = useTableViewPreferences('registration-list-test', listFields, ref(false), { 'list-row': () => [] });
             return () => [
-                h(TableDisplayMenu<PlatformRegistration>, {
+                h(TableDisplayButton<PlatformRegistration>, {
                     columns, listFields, preferences, mobile: false, hasListRow: true,
                     sortBy: columns.find(column => column.id === 'registeredAt'), sortDirection: SortItemDirection.DESC,
                 }),
                 h(MemberListRow<PlatformRegistration>, { row: registration, columns: preferences.listColumns.value }),
             ];
         },
-    }), {
-        attachTo: document.body,
-        global: {
-            provide: { $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null } },
-            config: { globalProperties: { $t, $isPhone: false } as any },
-        },
     });
+    await renderInModalStack(new ComponentWithProperties(Table));
+    const group = page.getByText('Welpen');
+    await expect.element(group).toBeVisible();
     await page.getByRole('button', { name: 'Weergave' }).click();
     const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
+    await expect.element(page.getByRole('listbox', { name: 'Weergave' })).toBeVisible();
     expect(field('Naam').query()).toBeNull();
     expect(field('Te betalen').query()).toBeNull();
     expect(field('Taal').query()).not.toBeNull();
@@ -275,8 +281,8 @@ test('updates the registration row through Weergave without offering the title o
     expect(sort.getByRole('option', { name: 'Leeftijd' }).query()).not.toBeNull();
     expect(sort.getByRole('option', { name: 'Taal' }).query()).toBeNull();
     await field('Inschrijvingsgroep').click();
-    expect(wrapper.text()).not.toContain('Welpen');
-    expect(wrapper.getComponent(STTableRowTitle).text()).toBe('Anne Peeters');
+    await expect.element(group).not.toBeInTheDocument();
+    expect(document.querySelector('.st-table-row-title')?.textContent.trim()).toBe('Anne Peeters');
     await field('Inschrijvingsgroep').click();
-    expect(wrapper.text()).toContain('Welpen');
+    await expect.element(group).toBeVisible();
 });

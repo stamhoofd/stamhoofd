@@ -21,7 +21,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive, shallowReactive } from 'vue';
 
@@ -161,16 +161,16 @@ test.each([320, 390, 510, 2561])('aligns the full list and spaces the search act
 });
 
 test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
-    await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
+    const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
     const display = page.getByRole('button', { name: 'Weergave' });
     await expect.element(display).toBeVisible();
     expect(page.getByRole('button', { name: 'Filter' }).query()).toBeNull();
     const search = page.getByTestId('search-input').element();
     const width = search.getBoundingClientRect().width;
     await display.click();
-    await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
-    expect(search.getBoundingClientRect().width).toBe(width);
-    await userEvent.keyboard('{Escape}');
+    // The sheet opens once its view loaded
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
     expect(search.getBoundingClientRect().width).toBe(width);
 });
 
@@ -302,18 +302,14 @@ test('only tracks nested order changes for column widths while columns are visib
 });
 
 test('groups by a hidden field and removes the group sort outside the active list', async () => {
-    const { flags, tableObjectFetcher, column } = await useTable(true, { enabled: true });
+    const { flags, tableObjectFetcher, column, extra } = await useTable(true, { enabled: true });
     const rowSort = [{ key: 'name', order: SortItemDirection.ASC }];
     const groupSort = [{ key: 'groupIndex', order: SortItemDirection.DESC }, ...rowSort];
-    const trigger = page.getByRole('button', { name: 'Weergave' });
-    await trigger.click();
-    await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('extra');
-    await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOptions('DESC');
-    await userEvent.keyboard('{Escape}');
+    const preferences = mountedPreferences();
+    preferences.setGrouping({ column: extra, direction: SortItemDirection.DESC });
     await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
     const header = page.getByRole('heading', { name: 'Group extra existing row' });
     await expect.element(header).toBeVisible();
-    const preferences = mountedPreferences();
     expect(preferences.listColumns.value).toEqual([column]);
     preferences.setMode('columns');
     await expect.poll(() => tableObjectFetcher.sort).toEqual(rowSort);

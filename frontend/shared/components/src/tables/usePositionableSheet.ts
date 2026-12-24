@@ -106,7 +106,7 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
  * Once the sheet is gone, the focus goes back to the button or pill that opened it. Not when something else got the
  * focus in the meantime, such as a field that was clicked outside the sheet.
  */
-function returnFocusOnClose(component: ComponentWithProperties, opener: HTMLElement) {
+export function returnFocusOnClose(component: ComponentWithProperties, opener: HTMLElement) {
     const previous = component.properties.onVnodeUnmounted as ((vnode: VNode) => void) | undefined;
     component.properties.onVnodeUnmounted = (vnode: VNode) => {
         previous?.(vnode);

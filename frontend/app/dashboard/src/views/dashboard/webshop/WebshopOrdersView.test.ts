@@ -1,14 +1,17 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import type { Column } from '@stamhoofd/components/tables/classes/Column';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import TableDisplaySheetView from '@stamhoofd/components/tables/TableDisplaySheetView.vue';
+import type { TableDisplay } from '@stamhoofd/components/tables/useTableDisplaySheet';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
@@ -23,6 +26,21 @@ import { waitForRows } from './webshopTableTestHelpers';
 vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true });
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
 vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
+
+/** Clicks Weergave and renders the view that it presents, because these tests have no modal stack. */
+async function openDisplaySettings() {
+    vi.mocked(AsyncComponent).mockClear();
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    const { display, sortHandler } = vi.mocked(AsyncComponent).mock.lastCall![1] as {
+        display: TableDisplay<PrivateOrderWithTickets>;
+        sortHandler: (column: Column<PrivateOrderWithTickets, any>, direction: SortItemDirection) => void;
+    };
+    const { unmount } = render(TableDisplaySheetView<PrivateOrderWithTickets>, {
+        props: { display, sortHandler },
+        global: { config: { globalProperties: { $t: (globalThis as any).$t } as any } },
+    });
+    return { close: unmount };
+}
 
 test('updates grouping for distinct time ranges, checkout types and payment methods as the webshop changes', async () => {
     const platform = Platform.create({});
@@ -66,14 +84,13 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     });
     const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results[0].value;
     const fetch = vi.spyOn(fetcher, 'fetch');
-    const display = page.getByRole('button', { name: 'Weergave' });
     const grouping = page.getByRole('combobox', { name: 'Groeperen op' });
     const options = () => [...(grouping.element() as HTMLSelectElement).options].map(option => option.value);
-    await display.click();
+    let display = await openDisplaySettings();
     await expect.element(grouping).toBeVisible();
     expect(options()).not.toContain('checkoutMethod');
     await grouping.selectOptions('timeSlot');
-    await userEvent.keyboard('{Escape}');
+    await display.close();
 
     const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
     const rows = slots.map(slot => expect.stringContaining(slot.toString()));
@@ -89,7 +106,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     manager.preview.deepSet(refreshed.clone());
     await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
     await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
-    await display.click();
+    display = await openDisplaySettings();
     await expect.element(grouping).toHaveValue('');
     expect(options()).not.toContain('timeSlot');
 
@@ -104,7 +121,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         manager.preview.deepSet(expanded);
         await expect.poll(options).toContain(field);
         await grouping.selectOptions(field);
-        await userEvent.keyboard('{Escape}');
+        await display.close();
         await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual([{ key: field, order: SortItemDirection.ASC }, ...rowSort]);
 
         manager.preview.deepSet(refreshed.clone());
@@ -112,7 +129,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         expect(manager.preview.meta.paymentConfiguration.paymentMethods.length).toBeLessThan(2);
         await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
         await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
-        await display.click();
+        display = await openDisplaySettings();
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);
     }
@@ -240,9 +257,9 @@ async function renderPaymentOrder() {
 }
 
 async function groupByStatus() {
-    await page.getByRole('button', { name: 'Weergave' }).click();
+    const display = await openDisplaySettings();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
-    await userEvent.keyboard('{Escape}');
+    await display.close();
     const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
     await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
     return heading;
@@ -381,7 +398,7 @@ test('does not navigate to the first row when opening an unloaded selection from
     const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
     await expect.poll(() => first()?.textContent ?? '').toContain('#120');
     first()!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
-    await page.getByRole('button', { name: 'Weergave' }).click();
+    const display = await openDisplaySettings();
     const direction = page.getByRole('combobox', { name: 'Volgorde rijen' });
     // Keep the last page pending while opening the selection, even if the table prefetches it.
     const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results.at(-1)!.value;
@@ -397,7 +414,7 @@ test('does not navigate to the first row when opening an unloaded selection from
         return fetch(request, options);
     });
     await direction.selectOptions('ASC');
-    await userEvent.keyboard('{Escape}');
+    await display.close();
     await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
     await page.getByTestId('more-button').click();
     const { actions, selection, singleSelection } = present.mock.calls.at(-1)![0].components[0].properties;

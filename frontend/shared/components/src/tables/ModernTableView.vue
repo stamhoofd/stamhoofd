@@ -51,7 +51,7 @@
                             :active="filterButtonActive"
                             @click="editFilter"
                         />
-                        <TableDisplayMenu
+                        <TableDisplayButton
                             v-if="displayPreferences"
                             :preferences="displayPreferences" :columns="reactiveColumns" :mobile="isMobile"
                             :has-list-row="!!slots['list-row']" :list-fields="listFields"
@@ -168,7 +168,7 @@ import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from './ColumnSortingContextMenu.vue';
 import TableActionsContextMenu from './TableActionsContextMenu.vue';
 import TableColumnsBody from './TableColumnsBody.vue';
-import TableDisplayMenu from './TableDisplayMenu.vue';
+import TableDisplayButton from './TableDisplayButton.vue';
 import TableListBody from './TableListBody.vue';
 import { type TableListable, useTableSelection } from './useTableSelection';
 
