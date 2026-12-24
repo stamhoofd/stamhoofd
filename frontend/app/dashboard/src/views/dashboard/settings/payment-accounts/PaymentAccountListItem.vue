@@ -4,7 +4,13 @@
             <STThumbnail :src="logo" :fit="isLogoTransparent ? 'contain' : 'cover'" :variant="isLogoTransparent ? 'white' : 'primary'" icon="card" size="large" :badge="badge.icon" :badge-variant="badge.variant" role="img" :aria-label="`${provider}: ${status.text}`" />
         </template>
 
-        <STListItemTitle :title="title" :suffix="suffix" bold />
+        <STListItemTitle :title="title" :suffix="suffix" bold>
+            <template v-if="tag || accountId" #suffix>
+                <STTag v-if="tag" v-bind="tag" />
+                <!-- Copyable takes over the text style around it -->
+                <span v-else class="title-suffix account-id"><Copyable>{{ accountId }}</Copyable></span>
+            </template>
+        </STListItemTitle>
         <STSecondaryText v-if="description" :label="description" />
         <slot />
 
@@ -19,10 +25,12 @@
 </template>
 
 <script lang="ts" setup>
+import Copyable from '@stamhoofd/components/typography/Copyable.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge';
 import { computed } from 'vue';
@@ -37,6 +45,10 @@ const props = defineProps<{
     status: PaymentAccountStatus;
     title: string;
     suffix?: string;
+    /** The id at the provider, which can be copied. Replaces the suffix. */
+    accountId?: string;
+    /** Marks an account that works differently from the others. Replaces the id. */
+    tag?: { label: string; icon: string };
     description?: string;
 }>();
 
@@ -59,3 +71,9 @@ const badges: Record<PaymentAccountStatus['type'], ThumbnailBadge> = {
 };
 const badge = computed(() => badges[props.status.type]);
 </script>
+
+<style lang="scss" scoped>
+.account-id {
+    white-space: nowrap;
+}
+</style>

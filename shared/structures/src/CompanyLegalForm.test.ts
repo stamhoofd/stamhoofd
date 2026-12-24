@@ -73,6 +73,18 @@ describe('CompanyLegalForm', () => {
         expect(company.fullName).toBe(expected);
     });
 
+    test.each([
+        [CompanyLegalForm.SoleProprietorship, 'one-person', false],
+        [CompanyLegalForm.Association, 'directors', true],
+        [CompanyLegalForm.UnincorporatedAssociation, 'directors', true],
+        [CompanyLegalForm.Foundation, 'directors', false],
+        [CompanyLegalForm.PrivateLimitedCompany, 'directors-and-owners', false],
+        [CompanyLegalForm.PublicBody, null, false],
+    ])('who is behind a %s', (form, stakeholders, areDirectorsOwners) => {
+        expect(CompanyLegalFormHelper.getStakeholders(form)).toBe(stakeholders);
+        expect(CompanyLegalFormHelper.areDirectorsOwners(form)).toBe(areDirectorsOwners);
+    });
+
     test('a kerkgenootschap only exists in the Netherlands', () => {
         const form = CompanyLegalForm.ReligiousOrganization;
         expect(CompanyLegalFormHelper.getAll(Country.Netherlands)).toContain(form);

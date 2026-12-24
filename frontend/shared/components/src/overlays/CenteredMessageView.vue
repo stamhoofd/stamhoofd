@@ -2,7 +2,7 @@
     <form class="centered-message-container" @submit.prevent @mousedown="onClickOutside" @touchdown="onClickOutside">
         <div class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
             <div class="header">
-                <Spinner v-if="centeredMessage.type === 'loading'" class="" />
+                <Spinner v-if="centeredMessage.type === 'loading'" class="loading-spinner" />
                 <img v-else-if="centeredMessage.type === 'clock'" class="center" src="@stamhoofd/assets/images/illustrations/clock.svg">
                 <img v-else-if="centeredMessage.type === 'health'" class="center" src="@stamhoofd/assets/images/illustrations/health-data.svg">
                 <img v-else-if="centeredMessage.type === 'sync'" class="center" src="@stamhoofd/assets/images/illustrations/sync.svg">
@@ -19,7 +19,7 @@
                 <STDiff v-for="item of centeredMessage.diff.items" :key="item.label" v-bind="item" :before-label="centeredMessage.diff.beforeLabel" :after-label="centeredMessage.diff.afterLabel" />
             </div>
 
-            <div v-if="input" class="input-container">
+            <div v-if="input" class="input-container" data-disable-enter-focus>
                 <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
             </div>
 
@@ -332,6 +332,10 @@ function onKey(event: KeyboardEvent) {
     max-height: 100vh;
     overflow: auto;
     overflow-x: hidden;
+
+    .loading-spinner {
+        margin-bottom: 12px;
+    }
 
     .checkbox-container {
         padding-top: 15px;

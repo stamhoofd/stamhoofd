@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts" :title="$t(`%40`)" @save="save">
+    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || checkingStripeReturn" :title="$t(`%40`)" @save="save">
         <h1>
             {{ $t('%40') }}
         </h1>
@@ -32,37 +32,38 @@
             </template>
         </STMessageBox>
 
-        <template v-if="hasAccounts">
-            <STSeparator />
-            <STList>
-                <StripeAccountListItem
-                    v-for="account in stripeAccounts"
-                    :key="account.id"
-                    :account="account"
-                    :balance="stripeBalances.get(account.id)?.response"
-                    :disabled="creatingStripeAccount"
-                    data-testid="stripe-account"
-                    @complete="openStripeForm(account.id)"
-                    @dashboard="openStripeDashboard(account.id)"
-                    @edit="editStripeAccount(account)"
-                    @delete="deleteStripeAccount(account)"
-                />
-                <MollieAccountListItem
-                    v-if="mollieOnboarding"
-                    v-model:selected-profile="selectedMollieProfile"
-                    :onboarding="mollieOnboarding"
-                    :account="mollieAccount"
-                    :profiles="mollieProfiles"
-                    :error-box="errors.errorBox"
-                    :loading="loadingMollie"
-                    data-testid="mollie-account"
-                    @dashboard="mollieDashboard"
-                    @reconnect="linkMollie(true)"
-                    @disconnect="disconnectMollie"
-                />
-                <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
-            </STList>
-        </template>
+        <STList v-if="hasAccounts">
+            <StripeAccountListItem
+                v-for="account in stripeAccounts"
+                :key="account.id"
+                :account="account"
+                :balance="stripeBalances.get(account.id)?.response"
+                :disabled="creatingStripeAccount"
+                :can-add-account="canCreateMultipleStripeAccounts"
+                data-testid="stripe-account"
+                @complete="openStripeForm(account)"
+                @dashboard="openStripeDashboard(account.id)"
+                @rename="renameStripeAccount(account)"
+                @payment-methods="editStripePaymentMethods(account)"
+                @duplicate="confirmDuplicateStripeAccount(account)"
+                @delete="deleteStripeAccount(account)"
+            />
+            <MollieAccountListItem
+                v-if="mollieOnboarding"
+                v-model:selected-profile="selectedMollieProfile"
+                :onboarding="mollieOnboarding"
+                :account="mollieAccount"
+                :profiles="mollieProfiles"
+                :error-box="errors.errorBox"
+                :loading="loadingMollie"
+                :loading-details="loadingMollieAccount"
+                data-testid="mollie-account"
+                @dashboard="mollieDashboard"
+                @reconnect="linkMollie(true)"
+                @disconnect="disconnectMollie"
+            />
+            <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
+        </STList>
         <STMessageBox v-else-if="stripeAccountsLoaded">
             {{ $t('%1PK') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%No') }}</a>
         </STMessageBox>
@@ -146,7 +147,6 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
-import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import bancontactPayLogo from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import mollieLogo from '@stamhoofd/assets/images/partners/icons/mollie-square.png';
 import stripeLogo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
@@ -154,12 +154,13 @@ import { GetMollieDashboardResponse } from '@stamhoofd/structures/endpoints/GetM
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import useIsStamhoofd from '../../../composables/useIsStamhoofd';
 import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue';
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
 import StripeAccountListItem from './payment-accounts/StripeAccountListItem.vue';
 import { useStripeAccounts } from './payment-accounts/useStripeAccounts';
+import { useStripeReturn } from './payment-accounts/useStripeReturn';
 
 const errors = useErrors();
 const saving = ref(false);
@@ -167,6 +168,8 @@ const loadingMollie = ref(false);
 const retryingStripeAccounts = ref(false);
 const mollieProfiles = ref<MollieProfile[]>([]);
 const mollieAccount = ref<MollieAccount | null>(null);
+/** Only the first time, because the name and profiles change the layout. */
+const loadingMollieAccount = ref(false);
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
@@ -182,15 +185,29 @@ const {
     isLoaded: stripeAccountsLoaded,
     isCreating: creatingStripeAccount,
     load: loadStripeAccounts,
+    reload: reloadStripeAccount,
     create: createStripeAccount,
     openForm: openStripeForm,
+    requestFormUrl: requestStripeFormUrl,
     openDashboard: openStripeDashboard,
+    duplicate: duplicateStripeAccount,
+    rename: saveStripeAccountName,
+    createStandard: createStandardStripeAccount,
+    setPaymentMethods: saveStripePaymentMethods,
     remove: removeStripeAccount,
-} = useStripeAccounts(() => {
+} = useStripeAccounts((accountId) => {
     const helper = new UrlHelper();
     // Override domain (required for native app)
     helper.setDomain(patchedOrganization.value.dashboardDomain);
+    if (accountId) {
+        helper.setPath(helper.path.replace(/\/$/, '') + '/stripe/' + accountId);
+    }
     return helper.getFullHref();
+});
+
+const { isChecking: checkingStripeReturn, handleReturn: handleStripeReturn } = useStripeReturn({
+    reload: reloadStripeAccount,
+    requestFormUrl: requestStripeFormUrl,
 });
 
 const { patched: patchedOrganization, patch: organizationPatch, hasChanges, addPatch, reset: resetPatch } = usePatch(organization);
@@ -458,8 +475,15 @@ onMounted(() => {
         }
     } else {
         if (patchedOrganization.value.privateMeta && patchedOrganization.value.privateMeta.mollieOnboarding) {
-            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+            loadingMollieAccount.value = true;
+            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view')).finally(() => {
+                loadingMollieAccount.value = false;
+            });
         }
+    }
+    const stripeMatch = url.match<{ accountId: string }>('/stripe/@accountId', { accountId: String });
+    if (stripeMatch) {
+        handleStripeReturn(stripeMatch.params.accountId).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
     }
     doRefresh();
     refreshOnReturn();
@@ -492,7 +516,7 @@ function refreshOnReturn() {
 
 const hasDuplicateNames = computed(() => {
     for (const account of stripeAccounts.value) {
-        if (stripeAccounts.value.find(a => a.id !== account.id && a.meta.settings.dashboard.display_name === account.meta.settings.dashboard.display_name)) {
+        if (stripeAccounts.value.find(a => a.id !== account.id && a.name === account.name)) {
             return true;
         }
     }
@@ -505,7 +529,7 @@ function showAddMenu(event: MouseEvent) {
     if (!canCreateMultipleStripeAccounts.value) {
         stripeDescription = $t('Vervolledig of verwijder eerst je bestaande Stripe-account.');
     } else if (stripeAccounts.value.length) {
-        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening');
+        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening.');
     }
     const items = [
         new ContextMenuItem({
@@ -596,26 +620,84 @@ async function deletePayconiqAccount() {
     }
 }
 
-function editStripeAccount(account: StripeAccount) {
-    new CenteredMessage($t('%1b1'), $t('%1XG'))
-        .addButton(
-            new CenteredMessageButton($t('%Ob'), {
-                action: async () => {
-                    await openStripeDashboard(account.id);
+function renameStripeAccount(account: StripeAccount) {
+    CenteredMessage.prompt({
+        title: $t('Weergavenaam wijzigen'),
+        description: $t('Met deze naam herken je het account in Stamhoofd en Stripe.'),
+        confirmText: $t('%1Op'),
+        input: {
+            label: $t('Weergavenaam'),
+            value: account.name,
+        },
+        action: async (name) => {
+            await saveStripeAccountName(account, name);
+            Toast.success($t('%HA')).show();
+        },
+    });
+}
+
+async function editStripePaymentMethods(account: StripeAccount) {
+    await present({
+        components: [
+            AsyncComponent(() => import('./payment-accounts/EditStripePaymentMethodsView.vue'), {
+                account,
+                saveHandler: async (paymentMethods: PaymentMethod[]) => {
+                    const hasNewMethod = paymentMethods.some(m => !account.requestedPaymentMethods.includes(m));
+                    const updated = await saveStripePaymentMethods(account, paymentMethods);
+                    if (hasNewMethod && updated.canCompleteData && updated.meta.details_submitted) {
+                        askToCompleteStripe(updated);
+                    } else {
+                        Toast.success($t('%HA')).show();
+                    }
                 },
             }),
-        )
-        .addCloseButton()
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
+
+function askToCompleteStripe(account: StripeAccount) {
+    new CenteredMessage($t('Nog één stap bij Stripe'), $t('Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.'))
+        .addButton(reactive(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
+            action: () => openStripeForm(account),
+        })))
+        .addCloseButton($t('Later'))
+        .show();
+}
+
+function confirmDuplicateStripeAccount(account: StripeAccount) {
+    const steps = [
+        $t('We maken een nieuw account aan en openen Stripe.'),
+        $t('Log bij Stripe in met hetzelfde e-mailadres als bij dit account.'),
+        $t('Kies de vereniging of het bedrijf waarvan je de gegevens wilt overnemen.'),
+        $t('Vul de website en activiteit van het nieuwe account in.'),
+    ];
+    const description = [
+        $t('Zo neem je de gegevens over die Stripe al heeft nagekeken:'),
+        steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+    ].join('\n\n');
+
+    new CenteredMessage($t('Account dupliceren'), description)
+        // Reactive, so the dialog follows the loading state
+        .addButton(reactive(new CenteredMessageButton($t('%1Pj'), {
+            action: () => duplicateStripeAccount(account.id),
+        })))
+        .addCloseButton($t('%1Lh'))
         .show();
 }
 
 async function addStripeAccount() {
     await present({
         components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
-                    createHandler: createStripeAccount,
-                    patchOrganizationHandler: saveOrganization,
+            AsyncComponent(() => import('./payment-accounts/StripeOnboardingView.vue'), {
+                root: new ComponentWithProperties(NavigationController, {
+                    root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
+                        createHandler: createStripeAccount,
+                        patchOrganizationHandler: saveOrganization,
+                        // Otherwise every account is already a standard account
+                        createStandardHandler: STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? createStandardStripeAccount : null,
+                        mollieAccount: mollieAccount.value,
+                    }),
                 }),
             }),
         ],

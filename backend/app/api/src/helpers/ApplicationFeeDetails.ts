@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 /**
  * The service/transfer split of one or more application fees. `fromStripe` is the single source of
  * the split rule: the serviceFee metadata on the originating charge (in cents) is the service part,
- * the remainder of the fee is the transfer part.
+ * the remainder of the fee is the transfer part. The fee of a direct charge is only a service fee.
  */
 export class ApplicationFeeDetails {
     transferFee = 0;
@@ -35,16 +35,22 @@ export class ApplicationFeeDetails {
     ) {
         const source = transaction.source as Stripe.ApplicationFee;
 
-        // Only a destination charge has an originating transaction on our own account. A direct
-        // charge (Standard accounts) keeps it on the connected account, where this walk can't read
-        // the metadata that splits the fee
         const originatingTransaction = source.originating_transaction;
-        if (!originatingTransaction || typeof originatingTransaction === 'string') {
+        if (typeof originatingTransaction === 'string') {
             throw new Error(
-                'Application fee ' +
-                    source.id +
-                    ' has no expanded originating transaction, which is not supported for direct charges',
+                'Application fee ' + source.id + ' has no expanded originating transaction',
             );
+        }
+
+        if (!originatingTransaction) {
+            // A direct charge (Standard accounts): the organization pays the transaction costs to Stripe
+            return new ApplicationFeeDetails({
+                count: 1,
+                serviceFee: transaction.amount * 100,
+                transferFee: 0,
+                minimumDate: new Date(transaction.created * 1000),
+                maximumDate: new Date(transaction.created * 1000),
+            });
         }
 
         const metadata = (originatingTransaction as Stripe.Charge).metadata;

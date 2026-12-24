@@ -50,7 +50,7 @@ test.describe('Payment accounts', () => {
     });
 
     async function login(page: Page, permissions: Permissions) {
-        const user = await new UserFactory({ organization, permissions }).create();
+        const user = await new UserFactory({ organization, permissions, firstName: 'Alex', lastName: 'Demo' }).create();
         const token = new TokenStruct(await SessionService.createSession(user));
         await page.addInitScript(
             (tokenString) => {
@@ -166,7 +166,7 @@ test.describe('Payment accounts', () => {
 
         await expect(page.getByText(/40 wordt uitbetaald op/)).toBeVisible();
         await expect(page.getByText(/12,50 in wacht, wordt uitbetaald als de problemen opgelost zijn/)).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Breng in orde om uitbetalingen te ontvangen' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Niet in orde' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Bankrekening', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Later aan te vullen' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Ondernemingsnummer of KVK-nummer' })).toBeVisible();
@@ -178,7 +178,12 @@ test.describe('Payment accounts', () => {
         await openPaymentAccounts(page);
         await page.getByTestId('add-payment-account').click();
         await page.getByTestId('context-menu-item').filter({ hasText: 'Stripe' }).click();
-        await expect(page.getByRole('heading', { name: 'Voor wie is dit account?' }).last()).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+    }
+
+    async function goNext(page: Page, title: string) {
+        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+        await expect(page.getByRole('heading', { name: title }).last()).toBeVisible();
     }
 
     async function continueToStripe(page: Page) {
@@ -222,42 +227,61 @@ test.describe('Payment accounts', () => {
         await expect(page.getByTestId('stripe-website')).toContainText(['Je eigen website', 'Ledenportaal', 'Webshop Wafelverkoop', 'Andere website']);
         await expect(page.getByTestId('stripe-website').first().getByRole('radio')).toBeChecked();
         await page.getByTestId('stripe-website').filter({ hasText: 'Ledenportaal' }).getByRole('radio').click();
+        await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+        await page.getByRole('checkbox', { name: 'Bancontact' }).click();
+        await goNext(page, 'Wat organiseer of verkoop je?');
+        await page.getByTestId('stripe-description').fill('Kampen en weekends');
         const data = await continueToStripe(page);
         expect(data.company).toMatchObject({ name: 'Ruimtereis', structure: 'incorporated_non_profit' });
         expect(data.business_profile.url).toContain(organization.uri + '.');
         expect(data.business_profile.url).toMatch(/\/leden$/);
+        expect(Object.keys(data.capabilities as object).sort()).toEqual(['card_payments', 'transfers']);
+        expect(data.business_profile.product_description).toBe('Kampen en weekends');
+        // Stripe asks for the persons and the bank account
+        expect(data.external_account).toBeUndefined();
+        expect(stripeMocker.createdPersons).toEqual([]);
     });
 
     test('A Stripe account can be added for a new association with its own website', async ({ page }) => {
         organization.website = 'www.ruimtereis.be/';
         await organization.save();
         await addStripeAccount(page);
-        await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
-
-        await page.getByTestId('add-company').click();
+        // Without billing details, the form is part of the first step
+        await expect(page.getByTestId('add-company')).toHaveCount(0);
         await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
         await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
-        await page.getByRole('button', { name: 'Opslaan' }).click();
-        await expect(page.getByTestId('stripe-company').getByRole('radio')).toBeChecked();
-        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+        await test.step('closing the form asks for a confirmation', async () => {
+            await page.locator('[data-testid="close-button"]:visible').last().click();
+            const dialog = page.getByTestId('centered-message');
+            await dialog.getByRole('button', { name: 'Annuleren' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(page.getByTestId('stripe-steps')).toBeVisible();
+        });
+        await goNext(page, 'Wat is je website?');
 
         await test.step('a refused website shows an error', async () => {
             stripeMocker.refuseAccount = () => ({ param: 'business_profile[url]', message: 'Not a valid URL' });
             await page.getByTestId('stripe-website').filter({ hasText: 'Andere website' }).getByRole('radio').click();
             await page.getByRole('textbox', { name: 'Website' }).fill('https://www.example.com');
+            await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+            await goNext(page, 'Wat organiseer of verkoop je?');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
             await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await expect(page.getByRole('textbox', { name: 'Website' })).toHaveValue('https://www.example.com');
             expect(stripeMocker.createdAccounts[0].business_profile.url).toBe('https://www.example.com');
             stripeMocker.refuseAccount = () => undefined;
             stripeMocker.createdAccounts = [];
         });
 
         await page.getByTestId('stripe-website').filter({ hasText: 'Je eigen website' }).getByRole('radio').click();
+        await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+        await goNext(page, 'Wat organiseer of verkoop je?');
         // Closing the steps while the account is created would hide an error
         await page.route('**/stripe/connect', async (route) => {
             await page.getByTestId('close-button').last().click();
             await page.waitForTimeout(500);
-            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Wat organiseer of verkoop je?' }).last()).toBeVisible();
             await route.continue();
         }, { times: 1 });
         const data = await continueToStripe(page);
@@ -328,7 +352,20 @@ test.describe('Payment accounts', () => {
         await organization.save();
         await addStripeAccount(page);
         await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
+
+        // Nothing else can be opened or closed while the first step is saving
+        let save!: () => void;
+        const isAllowed = new Promise<void>(resolve => save = resolve);
+        await page.route('**/organization', async (route) => {
+            await isAllowed;
+            await route.continue();
+        });
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+        await expect(page.getByTestId('add-company')).toBeDisabled();
+        await page.locator('[data-testid="close-button"]:visible').last().click();
+        await page.waitForTimeout(500);
+        await expect(page.getByTestId('stripe-steps')).toBeVisible();
+        save();
 
         await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
         await organization.refresh();
@@ -363,6 +400,449 @@ test.describe('Payment accounts', () => {
         await organization.refresh();
         expect(organization.meta.companies[1]).toMatchObject({ name: 'Maanreis', companyNumber: '0411905847', legalForm: CompanyLegalForm.Association });
         expect(organization.meta.companies[1].address?.street).toBe('Demostraat');
+    });
+
+    test.describe('Persons and bank account', () => {
+        test.beforeEach(() => {
+            organization.privateMeta.featureFlags = ['stripe-kyc'];
+        });
+
+        async function startWithCompany(page: Page, legalForm: CompanyLegalForm) {
+            organization.website = 'https://www.ruimtereis.be';
+            organization.meta.companies = [Company.create({ name: 'Ruimtereis', companyNumber: '0411905847', legalForm, address: organization.address })];
+            await organization.save();
+            await addStripeAccount(page);
+            await goNext(page, 'Wat is je website?');
+            await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+            await goNext(page, 'Wat organiseer of verkoop je?');
+            await page.getByTestId('stripe-description').fill('Kampen en weekends');
+        }
+
+        async function completePerson(page: Page) {
+            await page.getByTestId('day-select').selectOption('28');
+            await page.getByTestId('month-select').selectOption('2');
+            await page.getByTestId('year-select').selectOption('1990');
+            await page.getByPlaceholder('Straat en nummer').fill('Demostraat 12');
+            await page.getByPlaceholder('Postcode').fill('9000');
+            await page.getByPlaceholder('Gemeente').fill('Gent');
+        }
+
+        async function addSam(page: Page) {
+            await page.getByTestId('add-person').click();
+            await page.getByTestId('first-name').fill('Sam');
+            await page.getByTestId('last-name').fill('Demo');
+            await page.getByTestId('email-input').fill('sam@example.com');
+            await completePerson(page);
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await expect(page.getByTestId('stripe-person').filter({ hasText: 'Sam Demo' })).toBeVisible();
+        }
+
+        async function goBack(page: Page, step: string) {
+            await page.getByTestId('steps-compact').click();
+            await page.getByTestId('steps-menu').getByRole('button', { name: step }).click();
+        }
+
+        async function fillBankAccount(page: Page) {
+            await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
+            await expect(page.getByTestId('bank-account-holder')).toHaveValue('Ruimtereis');
+        }
+
+        test('The board and bank account of an association are filled in, also after closing the steps', async ({ page }) => {
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+
+            await test.step('the current administrator is only a suggestion', async () => {
+                await expect(page.getByTestId('stripe-person')).toHaveCount(0);
+                await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
+                await page.getByTestId('stripe-person-suggestion').filter({ hasText: 'Alex Demo' }).getByRole('button', { name: 'Toevoegen' }).click();
+                await completePerson(page);
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('stripe-person')).toContainText('Alex Demo');
+            });
+
+            await test.step('another director is added', async () => {
+                await addSam(page);
+                await expect(page.getByTestId('stripe-person')).toHaveCount(2);
+            });
+
+            await test.step('nothing is lost after closing the steps', async () => {
+                await page.locator('[data-testid="close-button"]:visible').last().click();
+                await expect(page.getByTestId('stripe-steps')).toHaveCount(0);
+                await page.getByTestId('add-payment-account').click();
+                await page.getByTestId('context-menu-item').filter({ hasText: 'Stripe' }).click();
+                await goNext(page, 'Wat is je website?');
+                await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+                await goNext(page, 'Wat organiseer of verkoop je?');
+                await expect(page.getByTestId('stripe-description')).toHaveValue('Kampen en weekends');
+                await goNext(page, 'Wie zit er in het bestuur?');
+                await expect(page.getByTestId('stripe-person')).toHaveCount(2);
+            });
+
+            await goNext(page, 'Wie is de vertegenwoordiger?');
+            await expect(page.getByTestId('stripe-representative').filter({ hasText: 'Alex Demo' }).getByRole('radio')).toBeChecked();
+            await page.getByTestId('phone-input').fill('0470 12 34 56');
+            await goNext(page, 'Waar wil je het geld ontvangen?');
+            await fillBankAccount(page);
+
+            const data = await continueToStripe(page);
+            expect(data).toMatchObject({
+                company: { name: 'Ruimtereis', structure: 'incorporated_non_profit', phone: '+32470123456' },
+                external_account: { account_number: 'BE62510007547061', account_holder_name: 'Ruimtereis' },
+            });
+            expect(stripeMocker.createdPersons).toMatchObject([
+                { first_name: 'Alex', dob: { day: 28, month: 2, year: 1990 }, phone: '+32470123456', relationship: { representative: true, director: true } },
+                { first_name: 'Sam', email: 'sam@example.com', relationship: { representative: false, director: true } },
+            ]);
+            // Contains personal data that is not needed anymore
+            expect(await page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
+        });
+
+        test('An administrator who is not in the board can represent the association', async ({ page }) => {
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await addSam(page);
+            await goNext(page, 'Wie is de vertegenwoordiger?');
+
+            const alex = page.getByTestId('stripe-representative').filter({ hasText: 'Alex Demo' });
+            await expect(alex).toContainText('Geen bestuurder');
+            await expect(alex.getByRole('radio')).toBeChecked();
+            await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
+            await page.getByTestId('complete-person').click();
+            await completePerson(page);
+            await page.getByTestId('phone-input').fill('0470 12 34 56');
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await goNext(page, 'Waar wil je het geld ontvangen?');
+
+            await test.step('the representative is not listed as a director', async () => {
+                await goBack(page, 'Bestuur');
+                await expect(page.getByTestId('stripe-person')).toHaveCount(1);
+                await goNext(page, 'Wie is de vertegenwoordiger?');
+                await page.getByTestId('stripe-representative').filter({ hasText: 'Sam Demo' }).getByRole('radio').click();
+                await alex.getByRole('radio').click();
+                // Everything that was filled in is kept, also the phone number
+                await expect(page.getByTestId('phone-input')).toHaveCount(0);
+                await expect(page.getByTestId('complete-person')).toHaveCount(0);
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+            });
+            await fillBankAccount(page);
+
+            await test.step('a refused website opens its step again', async () => {
+                stripeMocker.refuseAccount = () => ({ param: 'business_profile[url]', message: 'Not a valid URL' });
+                await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
+                stripeMocker.refuseAccount = () => undefined;
+                stripeMocker.createdAccounts = [];
+                for (const title of ['Welke betaalmethodes wil je aanbieden?', 'Wat organiseer of verkoop je?', 'Wie zit er in het bestuur?', 'Wie is de vertegenwoordiger?', 'Waar wil je het geld ontvangen?']) {
+                    await goNext(page, title);
+                }
+            });
+
+            await continueToStripe(page);
+            expect(stripeMocker.createdPersons).toMatchObject([
+                { first_name: 'Sam', relationship: { representative: false, director: true, owner: true } },
+                { first_name: 'Alex', phone: '+32470123456', relationship: { representative: true, director: false, owner: false } },
+            ]);
+        });
+
+        test('Correcting the legal form keeps what is filled in, another company starts again', async ({ page }) => {
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await addSam(page);
+
+            const continueToPersons = async (title: string) => {
+                await goNext(page, 'Wat is je website?');
+                await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+                await goNext(page, 'Wat organiseer of verkoop je?');
+                await expect(page.getByTestId('stripe-description')).toHaveValue('Kampen en weekends');
+                await goNext(page, title);
+            };
+
+            await test.step('the directors of a company are the same persons', async () => {
+                await goBack(page, 'Gegevens');
+                await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
+                await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
+                await page.getByRole('option', { name: 'Besloten vennootschap' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('stripe-company')).toContainText('Besloten vennootschap');
+                await continueToPersons('Wie zijn de bestuurders en eigenaars?');
+                await expect(page.getByTestId('stripe-person')).toContainText('Sam Demo');
+                await expect(page.getByTestId('missing-owner')).toBeVisible();
+            });
+
+            await test.step('a company needs a director', async () => {
+                await expect(page.getByTestId('missing-director')).toHaveCount(0);
+                await page.getByTestId('stripe-person').getByRole('button', { name: 'Persoon bewerken' }).click();
+                await page.getByTestId('job-title').click();
+                await page.getByRole('option', { name: 'Geen bestuurder' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('missing-director')).toBeVisible();
+                await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
+            });
+
+            await test.step('another company asks for a confirmation', async () => {
+                await goBack(page, 'Gegevens');
+                await page.getByTestId('add-company').click();
+                await page.getByRole('button', { name: /^Rechtsvorm: / }).last().click();
+                await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
+                await page.getByPlaceholder('bv. Ruimtereis').fill('Maanreis');
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
+                const company = page.getByTestId('stripe-company').filter({ hasText: 'Maanreis' });
+                await expect(company.getByRole('radio')).toBeChecked();
+
+                const dialog = page.getByTestId('centered-message');
+                await page.getByRole('button', { name: /^Doorgaan/ }).click();
+                await expect(dialog).toContainText('Opnieuw beginnen voor Maanreis?');
+                await dialog.getByRole('button', { name: 'Annuleren' }).click();
+                await expect(dialog).toHaveCount(0);
+                await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+
+                await page.getByRole('button', { name: /^Doorgaan/ }).click();
+                await dialog.getByRole('button', { name: 'Opnieuw beginnen' }).click();
+                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+                await goNext(page, 'Wat organiseer of verkoop je?');
+                await expect(page.getByTestId('stripe-description')).not.toHaveValue('Kampen en weekends');
+                await goNext(page, 'Wie zit er in het bestuur?');
+                await expect(page.getByTestId('stripe-person')).toHaveCount(0);
+            });
+        });
+
+        test('Going back is not possible while the next step loads', async ({ page }) => {
+            let load!: () => void;
+            const isAllowed = new Promise<void>(resolve => load = resolve);
+            await page.route('**/organization/admins*', async (route) => {
+                await isAllowed;
+                await route.continue();
+            });
+            const goBackToPaymentMethods = async () => {
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Betaalmethodes' }).click();
+            };
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await page.getByRole('button', { name: /^Doorgaan/ }).click();
+            await goBackToPaymentMethods();
+            await expect(page.getByRole('heading', { name: 'Wat organiseer of verkoop je?' }).last()).toBeVisible();
+
+            load();
+            await expect(page.getByRole('heading', { name: 'Wie zit er in het bestuur?' }).last()).toBeVisible();
+            await goBackToPaymentMethods();
+            await expect(page.getByRole('heading', { name: 'Welke betaalmethodes wil je aanbieden?' }).last()).toBeVisible();
+        });
+
+        test('A sole proprietor only fills in their own data', async ({ page }) => {
+            organization.meta.registrationPaymentConfiguration.transferSettings.iban = 'BE56 5871 2795 2688';
+            await startWithCompany(page, CompanyLegalForm.SoleProprietorship);
+            await goNext(page, 'Wie ben je?');
+            await expect(page.getByTestId('add-person')).toHaveCount(0);
+            await page.getByTestId('complete-person').click();
+            await completePerson(page);
+            await page.getByTestId('phone-input').fill('0470 12 34 56');
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await goNext(page, 'Waar wil je het geld ontvangen?');
+
+            await test.step('another bank account than the suggested one is kept while going back', async () => {
+                const other = page.getByTestId('stripe-bank-account').filter({ hasText: 'Andere rekening' }).getByRole('radio');
+                await expect(page.getByTestId('stripe-bank-account').first().getByRole('radio')).toBeChecked();
+                await other.click();
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+                await expect(other).toBeChecked();
+            });
+
+            await test.step('the account holder is kept while going back', async () => {
+                await page.getByTestId('bank-account-holder').fill('Alex Demo');
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+                await expect(page.getByTestId('bank-account-holder')).toHaveValue('Alex Demo');
+            });
+
+            await test.step('the account holder follows a corrected company name', async () => {
+                await page.getByTestId('bank-account-holder').fill('Ruimtereis');
+                await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Gegevens' }).click();
+                await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
+                await page.getByPlaceholder('bv. Ruimtereis').fill('Maanreis');
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('stripe-company')).toContainText('Maanreis');
+                for (const title of ['Wat is je website?', 'Welke betaalmethodes wil je aanbieden?', 'Wat organiseer of verkoop je?', 'Wie ben je?', 'Waar wil je het geld ontvangen?']) {
+                    await goNext(page, title);
+                }
+                await expect(page.getByPlaceholder('BE71 6316 1793 1960')).toHaveValue('BE62 5100 0754 7061');
+                await expect(page.getByTestId('bank-account-holder')).toHaveValue('Maanreis');
+                await page.getByTestId('bank-account-holder').fill('Alex Demo');
+            });
+
+            const popupPromise = page.waitForEvent('popup');
+            await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).dblclick();
+            await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+            await expect(page.getByTestId('stripe-account')).toHaveCount(1);
+            expect(stripeMocker.createdAccounts).toHaveLength(1);
+            expect(stripeMocker.createdAccounts[0]).toMatchObject({
+                business_type: 'individual',
+                individual: { first_name: 'Alex', last_name: 'Demo', phone: '+32470123456' },
+                external_account: { account_holder_type: 'individual', account_holder_name: 'Alex Demo' },
+            });
+            expect(stripeMocker.createdPersons).toEqual([]);
+        });
+    });
+
+    test.describe('Coming back from Stripe', () => {
+        const document = 'person_123.verification.document';
+
+        /** Opens the form of Stripe, and then the page to which Stripe returns. */
+        async function returnFromStripe(page: Page, account: StripeAccount, changes: Record<string, unknown>) {
+            await page.context().route('https://connect.stripe.com/**', route => route.fulfill({ body: 'Stripe' }));
+            stripeMocker.accountChanges.set(account.accountId, { details_submitted: false, charges_enabled: false, payouts_enabled: false, requirements: { currently_due: ['company.name'] } });
+            await openPaymentAccounts(page);
+            const popupPromise = page.waitForEvent('popup');
+            await page.getByRole('button', { name: 'Vervolledig gegevens' }).click();
+            await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+
+            stripeMocker.accountChanges.set(account.accountId, changes);
+            await page.goto(page.url().replace(/\/$/, '') + '/stripe/' + account.id);
+        }
+
+        test('Stripe opens again when it asks for something new', async ({ page }) => {
+            const account = await stripeMocker.createStripeAccount(organization.id);
+            await returnFromStripe(page, account, { details_submitted: true, requirements: { currently_due: [document] } });
+
+            await expect(page.getByTestId('centered-message')).toContainText('Stripe vraagt nog');
+            await page.waitForURL('https://connect.stripe.com/setup/test');
+        });
+
+        test('Stripe does not open by itself after the message about the check closed', async ({ page }) => {
+            const account = await stripeMocker.createStripeAccount(organization.id);
+            await returnFromStripe(page, account, { charges_enabled: false, requirements: { pending_verification: [document] } });
+            const message = page.getByTestId('centered-message');
+            await expect(message).toContainText('Stripe kijkt je gegevens na');
+            await expect(message).toHaveCount(0, { timeout: 10_000 });
+
+            stripeMocker.accountChanges.set(account.accountId, { details_submitted: true, requirements: { currently_due: [document] } });
+            await expect(message).toContainText('Stripe vraagt nog');
+            // Longer than the time to read the message
+            await page.waitForTimeout(5_000);
+            await expect(message).toBeVisible();
+            await message.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+            await page.waitForURL('https://connect.stripe.com/setup/test');
+        });
+    });
+
+    test.describe('Express accounts', () => {
+        test.beforeEach(() => {
+            TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', 'express');
+        });
+
+        test.afterEach(() => {
+            TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', undefined);
+        });
+
+        async function openMenuItem(page: Page, name: string) {
+            await page.getByTestId('stripe-account').first().getByRole('button', { name: /^Opties/ }).click();
+            await page.getByTestId('context-menu-item').filter({ hasText: name }).click();
+        }
+
+        test('An account can be renamed, get other payment methods and be duplicated', async ({ page }) => {
+            await page.context().route('https://connect.stripe.com/**', route => route.fulfill({ body: 'Stripe' }));
+            await stripeMocker.createStripeAccount(organization.id);
+            await openPaymentAccounts(page);
+            const accounts = page.getByTestId('stripe-account');
+            const dialog = page.getByTestId('centered-message');
+
+            await test.step('rename', async () => {
+                await openMenuItem(page, 'Weergavenaam wijzigen');
+                await expect(dialog.getByRole('textbox')).toHaveValue('Stamhoofd');
+                await dialog.getByRole('textbox').fill('Kampwinkel');
+                await dialog.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(accounts).toContainText('Kampwinkel');
+                expect(stripeMocker.sentDisplayNames).toEqual(['Kampwinkel']);
+            });
+
+            await test.step('payment methods', async () => {
+                await openMenuItem(page, 'Betaalmethodes wijzigen');
+                await page.getByRole('checkbox', { name: 'iDEAL' }).click();
+                // Closing it while saving would hide the error
+                await page.route('**/stripe/accounts/*', async (route) => {
+                    await page.locator('[data-testid="close-button"]:visible').last().click();
+                    await page.waitForTimeout(500);
+                    await route.fulfill({ status: 500, body: '' });
+                }, { times: 1 });
+                await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.locator('.error-box')).toBeVisible();
+                await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByRole('heading', { name: 'Betaalmethodes wijzigen' })).toHaveCount(0);
+                expect(stripeMocker.updatedAccounts).toEqual([{ capabilities: { ideal_payments: { requested: false } } }]);
+            });
+
+            await test.step('Stripe needs more data for a new payment method', async () => {
+                const [{ accountId }] = await StripeAccount.where({ organizationId: organization.id });
+                stripeMocker.accountChanges.set(accountId, { ...stripeMocker.accountChanges.get(accountId), requirements: { currently_due: ['company.tax_id'] } });
+                await openMenuItem(page, 'Betaalmethodes wijzigen');
+                await page.getByRole('checkbox', { name: 'iDEAL' }).click();
+                await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
+                await expect(dialog).toContainText('Nog één stap bij Stripe');
+
+                const popupPromise = page.waitForEvent('popup');
+                const linkRequest = page.waitForRequest('**/stripe/account-link');
+                await dialog.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+                await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+                const { accountId: id, returnUrl } = (await linkRequest).postDataJSON() as { accountId: string; returnUrl: string };
+                expect(new URL(returnUrl).pathname).toMatch(new RegExp(`/stripe/${id}$`));
+                await expect(dialog).toHaveCount(0);
+            });
+
+            await test.step('duplicate', async () => {
+                await openMenuItem(page, 'Account dupliceren');
+                const popupPromise = page.waitForEvent('popup');
+                await dialog.getByRole('button', { name: 'Aanmaken' }).click();
+                await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+                await expect(accounts).toHaveCount(2);
+                expect(stripeMocker.createdAccounts).toHaveLength(1);
+            });
+        });
+
+        test('An organization can choose for an account that it manages itself', async ({ page }) => {
+            await addStripeAccount(page);
+            await page.getByTestId('standard-stripe-account').click();
+            await expect(page.getByTestId('separate-account-warning')).toBeVisible();
+
+            await test.step('the new tab tells what we are doing, and closes when it fails', async () => {
+                stripeMocker.refuseAccount = () => ({ message: 'Not possible' });
+                let answer!: () => void;
+                const isAllowed = new Promise<void>(resolve => answer = resolve);
+                await page.route('**/stripe/connect/standard', async (route) => {
+                    await isAllowed;
+                    await route.continue();
+                }, { times: 1 });
+                const popupPromise = page.waitForEvent('popup');
+                await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+                const popup = await popupPromise;
+                await expect(popup.getByTestId('stripe-waiting-page')).toContainText('We maken je Stripe-account aan');
+
+                const closed = popup.waitForEvent('close');
+                answer();
+                await closed;
+                await expect(page.locator('.error-box')).toBeVisible();
+                stripeMocker.refuseAccount = () => undefined;
+                stripeMocker.createdAccounts = [];
+            });
+
+            const data = await continueToStripe(page);
+            expect(data.type).toBe('standard');
+            expect(data.company).toBeUndefined();
+            await expect(page.getByTestId('stripe-account')).toContainText('Eigen beheer');
+        });
+    });
+
+    test('Data for Stripe that can not be used anymore is removed when the dashboard opens', async ({ page }) => {
+        await page.addInitScript(() => window.localStorage.setItem('stripe-draft', '{}'));
+        const dashboard = new DashboardPage(page);
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await page.goto(dashboard.getOrganizationDashboardUrl(organization.uri));
+        await expect.poll(() => page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
     });
 
     test('A failed load does not look like an organization without accounts', async ({ page }) => {
@@ -456,8 +936,8 @@ test.describe('Payment accounts', () => {
 
         await expect(page.getByText('Stripe heeft dit account geweigerd.')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Stripe Dashboard' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: /Breng in orde/ })).toHaveCount(0);
-        await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: /Niet in orde|Ontbreekt nog/ })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /Problemen oplossen|Vervolledig gegevens/ })).toHaveCount(0);
     });
 
     test('A Mollie account shows its details, and can change profile and be disconnected', async ({ page }) => {
@@ -572,8 +1052,8 @@ test.describe('Payment accounts', () => {
 
         setStatus(true);
         await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-        await expect(account.getByRole('button', { name: 'Mollie Dashboard' })).toBeVisible();
         await expect(account).not.toContainText('Je kan nog geen betalingen verwerken');
+        await expect(account.getByRole('button', { name: 'Vervolledig gegevens' })).toHaveCount(0);
     });
 
     test.describe('Checks of Mollie that overlap with something else', () => {
@@ -600,6 +1080,17 @@ test.describe('Payment accounts', () => {
             organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.Completed, canReceivePayments: true });
             await organization.save();
             await mollieMocker.setupToken(organization);
+        });
+
+        test('The other accounts are visible while Mollie answers slowly', async ({ page }) => {
+            await stripeMocker.createStripeAccount(organization.id);
+            const answer = await holdCheck(page, Buffer.from('{}'));
+            await openPaymentAccounts(page);
+            await expect(page.getByTestId('stripe-account')).toBeVisible();
+            await expect(page.getByTestId('mollie-account')).toContainText('Gegevens van Mollie ophalen');
+
+            await answer();
+            await expect(page.getByTestId('mollie-account')).not.toContainText('Gegevens van Mollie ophalen');
         });
 
         test('A failed check on return shows no error', async ({ page }) => {
@@ -654,6 +1145,8 @@ test.describe('Payment accounts', () => {
         });
 
         test('Billing details for Stripe that were added during the check are kept', async ({ page }) => {
+            organization.meta.companies = [Company.create({ name: 'Ruimtereis', address: organization.address })];
+            await organization.save();
             const firstCheck = page.waitForResponse('**/mollie/check');
             await addStripeAccount(page);
             const body = await (await firstCheck).body();
@@ -666,11 +1159,11 @@ test.describe('Payment accounts', () => {
             await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
             await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
             await page.getByRole('button', { name: 'Opslaan' }).click();
-            await expect(page.getByTestId('stripe-company')).toBeVisible();
+            await expect(page.getByTestId('stripe-company')).toHaveCount(2);
 
             await answer();
             await page.waitForTimeout(500);
-            await expect(page.getByTestId('stripe-company')).toBeVisible();
+            await expect(page.getByTestId('stripe-company')).toHaveCount(2);
         });
     });
 

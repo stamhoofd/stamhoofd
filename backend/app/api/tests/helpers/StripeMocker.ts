@@ -36,6 +36,25 @@ export class StripeMocker {
     /** Refuses a new account when it returns an error, in the format of Stripe. */
     refuseAccount: (data: Record<string, any>) => Record<string, unknown> | undefined = () =>
         undefined;
+    /** What we sent to Stripe for every person of an account, also when Stripe refused it. */
+    createdPersons: Record<string, any>[] = [];
+    /** Refuses a person when it returns an error, in the format of Stripe. */
+    refusePerson: (data: Record<string, any>) => Record<string, unknown> | undefined = () =>
+        undefined;
+    /** Stripe answers with an unexpected error from this person on. */
+    failingPerson: number | null = null;
+    /** Refuses a change of an account when it returns an error, in the format of Stripe. */
+    refuseUpdate: () => Record<string, unknown> | undefined = () => undefined;
+    /** What we sent to Stripe for every change of an existing account. */
+    updatedAccounts: Record<string, any>[] = [];
+    /** Every name we sent to Stripe, also when Stripe refused it. */
+    sentDisplayNames: string[] = [];
+    /** The status that Stripe refuses a new name with, such as 404 for an account that was just created. */
+    refuseDisplayName: number | null = null;
+    /** The ids of application fees that another platform charged. */
+    otherApplicationFees = new Set<string>();
+    /** The charges of an account that disconnected our platform can't be loaded anymore. */
+    disconnectedAccounts = new Set<string>();
     #forceFailure = false;
 
     // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
@@ -56,6 +75,15 @@ export class StripeMocker {
         this.balances.clear();
         this.createdAccounts = [];
         this.refuseAccount = () => undefined;
+        this.createdPersons = [];
+        this.refusePerson = () => undefined;
+        this.failingPerson = null;
+        this.refuseUpdate = () => undefined;
+        this.updatedAccounts = [];
+        this.sentDisplayNames = [];
+        this.refuseDisplayName = null;
+        this.disconnectedAccounts.clear();
+        this.otherApplicationFees.clear();
         this.#forceFailure = false;
     }
 
@@ -137,11 +165,33 @@ export class StripeMocker {
                     // A new account has no data yet
                     const id = this.createId('acct');
                     this.accountChanges.set(id, {
+                        type: data.type,
                         details_submitted: false,
                         charges_enabled: false,
                         payouts_enabled: false,
                     });
                     return [200, { ...defaultBlobData, id, ...this.accountChanges.get(id) }];
+                }
+
+                if (resource === 'accounts' && uri.endsWith('/persons')) {
+                    const data = this.decodeBody(body) as Record<string, any>;
+                    this.createdPersons.push(data);
+                    if (
+                        this.failingPerson !== null &&
+                        this.createdPersons.length >= this.failingPerson
+                    ) {
+                        return [500, { error: { type: 'api_error' } }];
+                    }
+                    const error = this.refusePerson(data);
+                    if (error) {
+                        return [400, { error: { type: 'invalid_request_error', ...error } }];
+                    }
+                    return [200, { object: 'person', id: this.createId('person') }];
+                }
+
+                const accountId = uri.match(/\/v1\/accounts\/(\w+)$/)?.[1];
+                if (accountId) {
+                    return this.#updateAccount(accountId, body);
                 }
 
                 if (resource === 'account_links') {
@@ -155,6 +205,24 @@ export class StripeMocker {
                 }
 
                 return [500];
+            });
+
+        nock('https://api.stripe.com')
+            .persist()
+            .post(/^\/v2\/core\/accounts\/\w+$/)
+            .delay(latencyMs)
+            .reply((uri, body) => {
+                const { display_name } = body as { display_name: string };
+                this.sentDisplayNames.push(display_name);
+                if (this.refuseDisplayName) {
+                    return [this.refuseDisplayName, { error: { code: 'refused' } }];
+                }
+                const id = uri.split('/').at(-1)!;
+                this.accountChanges.set(id, {
+                    ...this.accountChanges.get(id),
+                    settings: { dashboard: { display_name } },
+                });
+                return [200, { object: 'v2.core.account', id, display_name }];
             });
 
         nock('https://api.stripe.com')
@@ -191,8 +259,14 @@ export class StripeMocker {
             return this.#getPaymentIntent(id);
         }
 
+        if (resource === 'application_fees') {
+            return this.otherApplicationFees.has(id)
+                ? [404, { error: { type: 'invalid_request_error', code: 'resource_missing' } }]
+                : [200, { id, object: 'application_fee' }];
+        }
+
         if (resource === 'charges') {
-            return this.#getCharge(id);
+            return this.#getCharge(id, stripeAccount);
         }
 
         if (resource === 'accounts' && id === 'capabilities') {
@@ -229,7 +303,7 @@ export class StripeMocker {
         }
 
         if (resource === 'checkout' && id === 'sessions') {
-            return this.#listCheckoutSessions(query);
+            return this.#listCheckoutSessions(query, stripeAccount);
         }
 
         return [500];
@@ -293,8 +367,8 @@ export class StripeMocker {
         return this.#list(data, '/v1/balance_transactions', query);
     }
 
-    #listCheckoutSessions(query: Record<string, any>) {
-        let data = this.checkoutSessions;
+    #listCheckoutSessions(query: Record<string, any>, stripeAccount: string | null) {
+        let data = this.checkoutSessions.filter((s) => (s.stripeAccount ?? null) === stripeAccount);
 
         if (query.payment_intent) {
             data = data.filter((s) => s.payment_intent === query.payment_intent);
@@ -324,6 +398,7 @@ export class StripeMocker {
             reconciliation_status: 'completed',
             automatic: true,
             currency: 'eur',
+            created: Math.floor(arrivalDate.getTime() / 1000),
             arrival_date: Math.floor(arrivalDate.getTime() / 1000),
             statement_descriptor: statementDescriptor ?? 'STAMHOOFD',
             stripeAccount: stripeAccount ?? null,
@@ -417,6 +492,32 @@ export class StripeMocker {
         return session;
     }
 
+    /**
+     * Stripe only lists the capabilities that are requested. It activates new ones later.
+     */
+    #updateAccount(id: string, body: string) {
+        const data = this.decodeBody(body) as {
+            capabilities?: Record<string, { requested: boolean }>;
+        };
+        this.updatedAccounts.push(data);
+        const error = this.refuseUpdate();
+        if (error) {
+            return [400, { error: { type: 'invalid_request_error', ...error } }];
+        }
+        const { capabilities = {} } = data;
+        const account = { ...defaultBlobData, id, ...this.accountChanges.get(id) };
+        const updated: Record<string, string> = { ...account.capabilities };
+        for (const [capability, { requested }] of Object.entries(capabilities)) {
+            if (requested) {
+                updated[capability] ??= 'inactive';
+            } else {
+                delete updated[capability];
+            }
+        }
+        this.accountChanges.set(id, { ...this.accountChanges.get(id), capabilities: updated });
+        return [200, { ...account, capabilities: updated }];
+    }
+
     #getPaymentIntent(id: string) {
         const intent = this.#paymentIntentsById.get(id);
         if (!intent) {
@@ -425,12 +526,15 @@ export class StripeMocker {
         return [200, intent];
     }
 
-    #getCharge(id: string) {
-        const intent = this.#chargesById.get(id);
-        if (!intent) {
-            return [404];
+    #getCharge(id: string, stripeAccount: string | null) {
+        if (stripeAccount && this.disconnectedAccounts.has(stripeAccount)) {
+            return [403, { error: { type: 'invalid_request_error', code: 'account_invalid' } }];
         }
-        return [200, intent];
+        const charge = this.#chargesById.get(id);
+        if (!charge || (charge.stripeAccount ?? null) !== stripeAccount) {
+            return [404, { error: { type: 'invalid_request_error', code: 'resource_missing' } }];
+        }
+        return [200, charge];
     }
 
     #createPaymentIntent(body: string) {

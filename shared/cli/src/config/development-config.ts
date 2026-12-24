@@ -207,6 +207,7 @@ function buildAppEnvironment(
             PORT: frontendPort(service.frontend, ports),
             VERSION: '',
             MOLLIE_CLIENT_ID: '',
+            STRIPE_CONNECT_METHOD: preset.stripeConnectMethod,
             CHANGELOG_URL: {
                 '': 'https://www.stamhoofd.be/changelog',
             },

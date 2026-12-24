@@ -10,6 +10,7 @@ import { AuditLogSource } from '@stamhoofd/structures';
 import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
+import { StripeAccountService } from '../../../../services/StripeAccountService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -68,17 +69,36 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         const isChangingAtStripe = !isOlderThan(model.sentToStripeAt, sentToStripeWindow);
 
         if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
-            const updating = model;
+            const pendingName = model.meta.pendingDisplayName;
+            const nameResult =
+                pendingName !== null
+                    ? await StripeHelper.sendDisplayName(model, pendingName)
+                    : null;
+
             const stripe = StripeHelper.getInstance();
             const account = await stripe.accounts.retrieve(model.accountId);
+            const { id } = model;
 
             model = await AuditLogService.setContext(
                 { userId: null, source: AuditLogSource.System },
                 async () => {
-                    updating.setMetaFromStripeAccount(account);
-                    updating.refreshedAt = new Date();
-                    await updating.save();
-                    return await this.updateCapabilityProblems(updating);
+                    const updated = await StripeAccountService.change(id, (updating) => {
+                        updating.setMetaFromStripeAccount(account);
+                        // The account can be renamed during the requests to Stripe
+                        if (
+                            pendingName !== null &&
+                            updating.meta.pendingDisplayName === pendingName
+                        ) {
+                            if (nameResult === 'sent') {
+                                updating.setDisplayName(pendingName);
+                            } else if (nameResult === 'refused') {
+                                // Show the name that the account has at Stripe
+                                updating.meta.pendingDisplayName = null;
+                            }
+                        }
+                        updating.refreshedAt = new Date();
+                    });
+                    return await this.updateCapabilityProblems(updated);
                 },
             );
         }
@@ -109,11 +129,9 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
             const stripe = StripeHelper.getInstance();
             const { data } = await stripe.accounts.listCapabilities(model.accountId);
 
-            // A webhook can change the account during the request to Stripe
-            const updated = (await StripeAccount.getByID(model.id)) ?? model;
-            updated.setCapabilityProblems(data);
-            await updated.save();
-            return updated;
+            return await StripeAccountService.change(model.id, (updated) =>
+                updated.setCapabilityProblems(data),
+            );
         } catch (e) {
             // Only used to explain the status, so the account itself should still be updated
             void reportException({

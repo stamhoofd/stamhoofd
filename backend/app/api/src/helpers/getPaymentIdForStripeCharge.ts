@@ -10,11 +10,18 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * matches: the caller decides whether that is an error.
  *
  * The `stripePlatform` client must not be account-scoped: checkout sessions live on the platform
- * account.
+ * account, except those of a direct charge.
  */
 export async function getPaymentIdForStripeCharge(
     charge: Stripe.Charge,
-    { stripePlatform }: { stripePlatform: Stripe },
+    {
+        stripePlatform,
+        directChargeAccount,
+    }: {
+        stripePlatform: Stripe;
+        /** The connected account that has the payment intent and checkout session of a direct charge. */
+        directChargeAccount?: string;
+    },
 ): Promise<string | null> {
     // A destination charge shows up twice: as the platform charge (the application fee's
     // originating transaction) and as the charge on the connected account. Both point to the same
@@ -61,9 +68,10 @@ export async function getPaymentIdForStripeCharge(
         }
 
         // Probably a card payment: search for the checkout session
-        const checkoutSessions = await stripePlatform.checkout.sessions.list({
-            payment_intent: paymentIntentId,
-        });
+        const checkoutSessions = await stripePlatform.checkout.sessions.list(
+            { payment_intent: paymentIntentId },
+            { stripeAccount: directChargeAccount },
+        );
 
         if (checkoutSessions.data.length !== 1) {
             logger.emit({

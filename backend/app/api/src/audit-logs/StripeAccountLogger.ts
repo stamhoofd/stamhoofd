@@ -1,10 +1,5 @@
 import { StripeAccount } from '@stamhoofd/models';
-import {
-    AuditLogReplacement,
-    AuditLogReplacementType,
-    AuditLogSource,
-    AuditLogType,
-} from '@stamhoofd/structures';
+import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@stamhoofd/structures';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
 
 const defaultGenerator = getDefaultGenerator({
@@ -21,6 +16,9 @@ export const StripeAccountLogger = new ModelLogger(StripeAccount, {
         'meta.blob',
         // Explanations of a status that is already logged
         'meta.capability_problems',
+        // Follows from the status
+        'meta.hadChargesEnabled',
+        'meta.hadPayoutsEnabled',
         'meta.requirements.errors',
         'meta.future_requirements.errors',
     ],
@@ -55,16 +53,5 @@ export const StripeAccountLogger = new ModelLogger(StripeAccount, {
                 }),
             ],
         ]);
-    },
-
-    postProcess: (event, _options, log) => {
-        if (log.type === AuditLogType.StripeAccountEdited) {
-            // Never caused by a user
-            log.userId = null;
-
-            if (log.source === AuditLogSource.User) {
-                log.source = AuditLogSource.System;
-            }
-        }
     },
 });

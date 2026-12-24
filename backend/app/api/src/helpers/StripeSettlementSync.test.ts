@@ -1,6 +1,6 @@
 import { EmailMocker } from '@stamhoofd/email';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
-import { OrganizationFactory, Payment, Platform } from '@stamhoofd/models';
+import { OrganizationFactory, Payment, Platform, StripeCheckoutSession } from '@stamhoofd/models';
 import { ApplicationFee } from '@stamhoofd/models/models/ApplicationFee.js';
 import { BalanceItem } from '@stamhoofd/models/models/BalanceItem.js';
 import { BalanceItemPayment } from '@stamhoofd/models/models/BalanceItemPayment.js';
@@ -20,7 +20,7 @@ import {
 import { ApplicationFeeType } from '@stamhoofd/structures/settlements/ApplicationFeeType.js';
 import { SettlementChargeType } from '@stamhoofd/structures/settlements/SettlementChargeType.js';
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
-import { STExpect } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { vi } from 'vitest';
 
@@ -241,6 +241,63 @@ describe('StripeSettlementSync', () => {
         // platform walk it stays untouched (the connected walk writes it)
         const updated = await Payment.getByID(payment.id);
         expect(updated!.settlement).toBeNull();
+    });
+
+    test('the fee of a direct charge is a service fee', async () => {
+        const payment = await createPayment({ price: 100_00_00 });
+        const account = await stripeMocker.createStripeAccount(organization.id, 'standard');
+        const disconnected = await stripeMocker.createStripeAccount(organization.id, 'standard');
+        stripeMocker.disconnectedAccounts.add(disconnected.accountId);
+        const createFee = (
+            metadata: Record<string, string>,
+            { accountId } = account,
+            payment_intent?: string,
+        ) => {
+            const charge = stripeMocker.createChargeObject({
+                metadata,
+                payment_intent,
+                stripeAccount: accountId,
+            });
+            const source = stripeMocker.createApplicationFee({ amount: 30, account: accountId });
+            source.charge = charge.id;
+            stripeMocker.createBalanceTransaction({
+                type: 'application_fee',
+                amount: 30,
+                created,
+                source,
+            });
+            return source;
+        };
+        const fee = createFee({ payment: payment.id });
+        // The organization can remove our metadata in its own Stripe Dashboard
+        const unknown = createFee({ payment: uuidv4() });
+        const paymentIntent = stripeMocker.createId('pi');
+        const session = new StripeCheckoutSession();
+        session.paymentId = payment.id;
+        session.stripeSessionId = stripeMocker.createCheckoutSession({
+            paymentIntent,
+            stripeAccount: account.accountId,
+        }).id;
+        await session.save();
+        const removed = createFee({}, account, paymentIntent);
+        // The organization can remove our access, but the fee is still ours
+        const unreachable = createFee({ payment: payment.id }, disconnected);
+
+        await createSync().syncFees({ start, end: arrivalDate });
+
+        const get = (id: string) => ApplicationFee.select().where('externalId', id).fetch();
+        const expected = {
+            type: ApplicationFeeType.Service,
+            amount: 30_00,
+            payingOrganizationId: organization.id,
+            payingStripeAccountId: account.id,
+        };
+        expect(await get(fee.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
+        expect(await get(removed.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
+        expect(await get(unknown.id)).toMatchObject([{ ...expected, payingPaymentId: null }]);
+        expect(await get(unreachable.id)).toMatchObject([
+            { ...expected, payingStripeAccountId: disconnected.id, payingPaymentId: null },
+        ]);
     });
 
     test('a refund is stored on the reversing payment', async () => {
@@ -1333,6 +1390,252 @@ describe('StripeSettlementSync', () => {
                 }).syncConnectedPayouts({ start }),
             ).toMatchObject({ synced: 1, failed: 0 });
             expect((await Payment.getByID(payment.id))!.transferFee).toBe(2_50_00);
+        });
+
+        describe('An account that the organization manages itself', () => {
+            let account: StripeAccount;
+
+            beforeEach(async () => {
+                account = await stripeMocker.createStripeAccount(organization.id, 'standard');
+            });
+
+            const createDirectCharge = (payout: StripeObject, data: Record<string, unknown>) => {
+                const fee = stripeMocker.createApplicationFee({
+                    amount: 30,
+                    account: account.accountId,
+                });
+                return stripeMocker.createBalanceTransaction({
+                    type: 'charge',
+                    amount: 10000,
+                    fee: 55,
+                    fee_details: [
+                        { type: 'application_fee', amount: 30, description: 'Application fee' },
+                        { type: 'stripe_fee', amount: 25, description: 'Stripe processing fees' },
+                    ],
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: stripeMocker.createChargeObject({ application_fee: fee, ...data }),
+                });
+            };
+
+            const sync = async () =>
+                await new StripeSettlementSync({
+                    secretKey: STAMHOOFD.STRIPE_SECRET_KEY!,
+                    stripeAccount: account,
+                }).syncPayouts({ start });
+
+            test('the transaction costs are what Stripe charges, also when we charge a service fee', async () => {
+                const payment = await createPayment();
+                payment.stripeAccountId = account.id;
+                payment.serviceFeePayout = 30_00;
+                payment.transferFee = 25_00;
+                await payment.save();
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: { payment: payment.id } });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                expect((await Payment.getByID(payment.id))!.transferFee).toBe(25_00);
+                expect((await getSettlement(payout)).unexplainedAmount).toBe(0);
+            });
+
+            const addFeeOfOtherPlatform = ({ source }: StripeObject) => {
+                stripeMocker.otherApplicationFees.add(
+                    (source as { application_fee: StripeObject }).application_fee.id,
+                );
+            };
+
+            test('payments and refunds that are not ours do not fail the payout', async () => {
+                const other = await createPayment();
+                const payout = stripeMocker.createPayout({
+                    amount: 12830,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                addFeeOfOtherPlatform(createDirectCharge(payout, { metadata: {} }));
+                // The organization can write anything in the metadata
+                addFeeOfOtherPlatform(
+                    createDirectCharge(payout, { metadata: { payment: other.id } }),
+                );
+                stripeMocker.createBalanceTransaction({
+                    type: 'refund',
+                    amount: -300,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: { object: 'refund', id: stripeMocker.createId('re'), charge: null },
+                });
+                // The organization can have its own platform
+                const earnedFee = stripeMocker.createApplicationFee({
+                    amount: 40,
+                    account: stripeMocker.createId('acct'),
+                });
+                stripeMocker.createBalanceTransaction({
+                    type: 'application_fee',
+                    amount: 40,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: earnedFee,
+                });
+                stripeMocker.createBalanceTransaction({
+                    type: 'transfer',
+                    amount: -600,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: null,
+                });
+                stripeMocker.createBalanceTransaction({
+                    type: 'refund',
+                    amount: -5000,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: {
+                        object: 'refund',
+                        id: stripeMocker.createId('re'),
+                        charge: stripeMocker.createChargeObject({ metadata: {} }),
+                    },
+                });
+                stripeMocker.createBalanceTransaction({
+                    type: 'adjustment',
+                    amount: -1000,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: {
+                        object: 'dispute',
+                        id: stripeMocker.createId('dp'),
+                        charge: stripeMocker.createChargeObject({
+                            metadata: { payment: other.id },
+                        }),
+                    },
+                });
+                stripeMocker.createBalanceTransaction({
+                    type: 'climate_order_purchase',
+                    amount: -200,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: null,
+                });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                const settlement = await getSettlement(payout);
+                expect(settlement.unexplainedAmount).toBe(0);
+                expect(
+                    await PaymentSettlement.select().where('settlementId', settlement.id).count(),
+                ).toBe(0);
+                const charges = await SettlementCharge.select()
+                    .where('settlementId', settlement.id)
+                    .fetch();
+                expect(charges.map((c) => c.paymentId)).toEqual(charges.map(() => null));
+                const getAmounts = (type: SettlementChargeType) =>
+                    charges
+                        .filter((c) => c.type === type)
+                        .map((c) => c.amount)
+                        .sort((a, b) => a - b);
+                // The application fees are of another platform
+                expect(getAmounts(SettlementChargeType.BalanceMovement)).toEqual([
+                    -50_00_00, -6_00_00, -3_00_00, -2_00_00, -30_00, -30_00, 40_00, 100_00_00,
+                    100_00_00,
+                ]);
+                expect(
+                    await ApplicationFee.select().where('externalId', earnedFee.id).fetch(),
+                ).toEqual([]);
+                expect(getAmounts(SettlementChargeType.Adjustment)).toEqual([-10_00_00]);
+                expect(getAmounts(SettlementChargeType.ApplicationFeeService)).toEqual([]);
+            });
+
+            test('our fee is still ours when the payment can not be found, also before the fees are synced', async () => {
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                const { source } = createDirectCharge(payout, { metadata: {} });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                expect(
+                    await SettlementCharge.select()
+                        .where(
+                            'applicationFeeId',
+                            (source as { application_fee: StripeObject }).application_fee.id,
+                        )
+                        .fetch(),
+                ).toMatchObject([
+                    { type: SettlementChargeType.ApplicationFeeService, amount: -30_00 },
+                ]);
+            });
+
+            test('a payout in another currency is skipped', async () => {
+                stripeMocker.createPayout({
+                    amount: 1000,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                    currency: 'usd',
+                });
+                expect(await sync()).toEqual({ synced: 0, skipped: 1, failed: 0 });
+            });
+
+            test('the payouts of our own platform account are not those of an organization', async () => {
+                TestUtils.setEnvironment('STRIPE_ACCOUNT_ID', account.accountId);
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: { payment: (await createPayment()).id } });
+
+                expect(await sync()).toEqual({ synced: 0, skipped: 0, failed: 1 });
+                expect((await getSettlement(payout)).syncErrors).toMatchObject([
+                    { code: 'payment_scope_mismatch' },
+                ]);
+            });
+
+            test('a payment without our metadata is found with its checkout session', async () => {
+                const payment = await createPayment();
+                payment.stripeAccountId = account.id;
+                await payment.save();
+                const paymentIntent = stripeMocker.createId('pi');
+                const session = new StripeCheckoutSession();
+                session.paymentId = payment.id;
+                session.stripeSessionId = stripeMocker.createCheckoutSession({
+                    paymentIntent,
+                    stripeAccount: account.accountId,
+                }).id;
+                await session.save();
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: {}, payment_intent: paymentIntent });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                const settlement = await getSettlement(payout);
+                expect(
+                    await PaymentSettlement.select().where('settlementId', settlement.id).fetch(),
+                ).toMatchObject([{ paymentId: payment.id }]);
+            });
+
+            test('a manual payout is not tried again', async () => {
+                const payout = stripeMocker.createPayout({
+                    amount: 1000,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                    reconciliation_status: 'not_applicable',
+                });
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                const settlement = await getSettlement(payout);
+                expect(settlement.syncedAt).not.toBeNull();
+                expect(settlement).toMatchObject({ unexplainedAmount: 0, syncFailureCount: 0 });
+            });
         });
 
         test('an amount-mismatched charge does not correct the transfer fee', async () => {

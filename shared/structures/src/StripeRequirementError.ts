@@ -31,6 +31,35 @@ export class StripeRequirementError extends AutoEncoder {
     }
 
     /**
+     * The document that Stripe needs because it couldn't confirm the data that was filled in on its own. Nothing was
+     * refused yet: Stripe never got this document.
+     */
+    get missingDocument() {
+        return ['verification_failed_keyed_identity', 'verification_failed_keyed_match'].includes(
+            this.code,
+        )
+            ? `${this.requirement.split('.')[0]}.verification.document`
+            : null;
+    }
+
+    /**
+     * Whether Stripe never got the data, instead of refusing what it got.
+     */
+    get isMissing() {
+        return (
+            !!this.missingDocument ||
+            [
+                'information_missing',
+                'invalid_url_web_presence_detected',
+                'verification_document_missing_back',
+                'verification_document_missing_front',
+                'verification_missing_executives',
+                'verification_missing_owners',
+            ].includes(this.code)
+        );
+    }
+
+    /**
      * Explains what is wrong and how to solve it, following the resolutions in Stripe's documentation:
      * https://docs.stripe.com/connect/handling-api-verification
      */
@@ -109,6 +138,10 @@ export class StripeRequirementError extends AutoEncoder {
                 return $t(
                     'De foto op het identiteitsbewijs komt niet overeen met de selfie. Neem een nieuwe selfie of upload het identiteitsbewijs van de juiste persoon.',
                 );
+            case 'verification_selfie_unverified_other':
+                return $t(
+                    'Stripe kon de selfie niet goedkeuren. Neem een scherpe selfie met genoeg licht, waarop het gezicht volledig zichtbaar is en lijkt op de foto van het identiteitsbewijs.',
+                );
             case 'verification_document_name_mismatch':
                 return $t(
                     'De naam komt niet overeen met de naam op het document. Verbeter de naam in Stripe en upload het document opnieuw.',
@@ -154,9 +187,12 @@ export class StripeRequirementError extends AutoEncoder {
                 return $t('Niet alle verantwoordelijken zijn toegevoegd. Vul ze aan in Stripe.');
             case 'verification_failed_keyed_identity':
                 return $t(
-                    'Stripe kon de identiteit niet bevestigen. Kijk na of de volledige officiële naam klopt en upload een identiteitsbewijs met dezelfde naam.',
+                    'Upload een identiteitsbewijs, zodat Stripe de identiteit kan controleren. De naam moet dezelfde zijn als in Stripe.',
                 );
             case 'verification_failed_keyed_match':
+                return $t(
+                    'Upload een document waarop de naam, het ondernemingsnummer en het adres van de vereniging staan. Die moeten dezelfde zijn als in Stripe.',
+                );
             case 'verification_failed_document_match':
                 return $t(
                     'Stripe kon de gegevens van de vereniging niet bevestigen. Kijk de naam, het ondernemingsnummer en het adres na, of upload een document waarop ze allemaal staan.',

@@ -1,5 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
+import {
+    errorDiagnostics,
+    isSimpleError,
+    reportException,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
 import { Payment, StripeCheckoutSession, StripePaymentIntent } from '@stamhoofd/models';
@@ -50,6 +55,77 @@ export class StripeHelper {
             stripeAccount: accountId ?? undefined,
             httpClient: stripeHttpClient(),
         });
+    }
+
+    /**
+     * Changes the name of the account in Stripe. Keep the name pending when it has to be sent again later.
+     */
+    static async sendDisplayName(
+        { accountId, meta, createdAt }: StripeAccount,
+        displayName: string,
+    ): Promise<'sent' | 'refused' | 'later'> {
+        // The organization manages the name of a standard account in Stripe itself
+        if (meta.type !== 'express' || accountId === STAMHOOFD.STRIPE_ACCOUNT_ID) {
+            return 'later';
+        }
+
+        try {
+            await this.updateDisplayName(accountId, displayName);
+            return 'sent';
+        } catch (error) {
+            // Stripe can refuse every name during the first 10 minutes of an account
+            if (createdAt.getTime() > Date.now() - 15 * 60 * 1000) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Could not change the display name of a new Stripe account yet',
+                });
+                return 'later';
+            }
+            if (isSimpleError(error) && error.hasCode('stripe_invalid_display_name')) {
+                return 'refused';
+            }
+            // We already show the pending name, so the account can still be used
+            void reportException({
+                error,
+                boundary: 'backend.stripe.display_name',
+                logger,
+                body: 'Failed to change the display name of a Stripe account',
+            });
+            return 'later';
+        }
+    }
+
+    /**
+     * Only version 2 of the accounts API can change the display name, and our version of the SDK doesn't support it.
+     */
+    private static async updateDisplayName(accountId: string, displayName: string) {
+        if (!STAMHOOFD.STRIPE_SECRET_KEY) {
+            throw this.notConfiguredError;
+        }
+        const response = await stripeHttpClient().makeRequest(
+            'api.stripe.com',
+            '443',
+            '/v2/core/accounts/' + encodeURIComponent(accountId),
+            'POST',
+            {
+                Authorization: 'Bearer ' + STAMHOOFD.STRIPE_SECRET_KEY,
+                'Content-Type': 'application/json',
+                'Stripe-Version': '2026-12-16.endive',
+            },
+            JSON.stringify({ display_name: displayName }),
+            'https',
+            10000,
+        );
+        const status = response.getStatusCode();
+        const body = (await response.toJSON()) as { error?: { code?: string } };
+        if (status < 200 || status >= 300) {
+            const message = `Stripe returned ${status}: ${body.error?.code ?? 'unknown error'}`;
+            if (status === 400) {
+                throw new SimpleError({ code: 'stripe_invalid_display_name', message });
+            }
+            // Errors for users are never reported
+            throw new Error(message);
+        }
     }
 
     static async saveChargeInfo(

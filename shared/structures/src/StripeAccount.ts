@@ -12,6 +12,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
 import { StripeCapabilityProblem } from './StripeCapabilityProblem.js';
+import { StripePaymentMethodHelper } from './StripePaymentMethod.js';
 import { StripeRequirementError } from './StripeRequirementError.js';
 
 export class Requirements extends AutoEncoder {
@@ -73,6 +74,13 @@ export class StripeMetaData extends AutoEncoder {
     @field({ decoder: StringDecoder, optional: true })
     type: 'express' | 'standard' = 'express';
 
+    /**
+     * The name that Stripe still has to get from us. Afterwards the name in Stripe counts, because an organization can
+     * also change it there.
+     */
+    @field({ decoder: StringDecoder, optional: true, nullable: true, ...NextVersion })
+    pendingDisplayName: string | null = null;
+
     @field({ decoder: AnyDecoder, optional: true, nullable: true })
     blob: any = null;
 
@@ -90,6 +98,19 @@ export class StripeMetaData extends AutoEncoder {
 
     @field({ decoder: BooleanDecoder })
     payouts_enabled = false;
+
+    /**
+     * Whether Stripe ever activated payments. Otherwise a new account looks the same as an account that Stripe stopped.
+     * Stripe doesn't tell this, so we remember it. Can also be false for accounts that stopped before we did.
+     */
+    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    hadChargesEnabled = false;
+
+    /**
+     * Same as hadChargesEnabled, for payouts.
+     */
+    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    hadPayoutsEnabled = false;
 
     @field({ decoder: BooleanDecoder, optional: true })
     details_submitted = false;
@@ -158,6 +179,10 @@ export class StripeMetaData extends AutoEncoder {
 }
 
 function requirementToString(key: string) {
+    if (key.endsWith('.proof_of_liveness')) {
+        return $t('identiteitscontrole met een selfie');
+    }
+
     if (key.match(/person_.+?\.verification.document/)) {
         return $t('%nL');
     }
@@ -279,6 +304,16 @@ function requirementToString(key: string) {
     return $t('andere gegevens');
 }
 
+/**
+ * Name for everything Stripe knows about the person or company of a requirement. Null for other requirements.
+ */
+function getSubjectName(key: string) {
+    if (key.match(/^(?:person_|individual|representative|director)/)) {
+        return $t('%nY');
+    }
+    return key.startsWith('company') ? $t('gegevens van de vereniging') : null;
+}
+
 function getRequirementIcon(key: string) {
     if (key === 'external_account') {
         return 'bank';
@@ -306,6 +341,7 @@ export class StripeAccountPatch extends AutoEncoder {
 export type StripeAccountIssue = {
     title: string;
     description: string | null;
+    /** Refused when Stripe checked it and it's not in order. Missing when Stripe never got it. */
     type: 'refused' | 'missing' | 'later';
     icon: string;
 };
@@ -443,7 +479,19 @@ export class StripeAccount extends AutoEncoder {
     }
 
     /**
-     * The online payment methods we request for every account, and whether Stripe activated them.
+     * The online payment methods that the organization turned on, also when Stripe didn't activate them yet.
+     */
+    get requestedPaymentMethods(): PaymentMethod[] {
+        // Stripe only lists the capabilities that are requested
+        return StripePaymentMethodHelper.methods.filter(
+            (method) =>
+                StripePaymentMethodHelper.isRequired(method) ||
+                this.meta.capabilities.has(StripePaymentMethodHelper.capabilities.get(method)!),
+        );
+    }
+
+    /**
+     * The payment methods that are turned on, and whether Stripe activated them.
      */
     get paymentMethodStatuses(): {
         method: PaymentMethod;
@@ -452,11 +500,8 @@ export class StripeAccount extends AutoEncoder {
         reason?: string | null;
         needsContactWithStripe?: boolean;
     }[] {
-        return [
-            { method: PaymentMethod.Bancontact, capability: 'bancontact_payments' },
-            { method: PaymentMethod.CreditCard, capability: 'card_payments' },
-            { method: PaymentMethod.iDEAL, capability: 'ideal_payments' },
-        ].map(({ method, capability }) => {
+        return this.requestedPaymentMethods.map((method) => {
+            const capability = StripePaymentMethodHelper.capabilities.get(method)!;
             if (this.meta.paymentMethods.includes(method)) {
                 return { method, type: 'success' };
             }
@@ -507,6 +552,15 @@ export class StripeAccount extends AutoEncoder {
         const paymentMethod = PaymentMethodHelper.getNameCapitalized(method);
         const status = this.paymentMethodStatuses.find((s) => s.method === method);
 
+        if (!status && StripePaymentMethodHelper.capabilities.has(method)) {
+            return {
+                text: $t(
+                    '{paymentMethod} staat uit voor je Stripe-account. Je kan dit aanzetten bij je betaalaccounts.',
+                    { paymentMethod },
+                ),
+                type: 'info',
+            };
+        }
         if (!status || status.reason) {
             // Without a status we never request the method, so waiting or completing data doesn't help
             const text = $t('{paymentMethod} is niet beschikbaar voor je Stripe account.', {
@@ -566,11 +620,17 @@ export class StripeAccount extends AutoEncoder {
             return { text: $t('Wordt nagekeken door Stripe'), type: 'pending' };
         }
         if (!charges_enabled) {
-            return { text: $t('%Nj'), type: 'error' };
+            return {
+                text: this.meta.hadChargesEnabled ? $t('%Nj') : $t('Betalingen niet actief'),
+                type: 'error',
+            };
         }
         if (!payouts_enabled) {
             const isUrgent = this.hasUrgentIssues || this.nearFutureDeadline;
-            return { text: $t('%Nh'), type: isUrgent ? 'error' : 'pending' };
+            return {
+                text: this.meta.hadPayoutsEnabled ? $t('%Nh') : $t('Uitbetalingen niet actief'),
+                type: isUrgent ? 'error' : 'pending',
+            };
         }
 
         const warning = this.warning;
@@ -602,7 +662,12 @@ export class StripeAccount extends AutoEncoder {
      * The name that the organization chose for the account. Empty while the data isn't completed.
      */
     get name() {
-        return this.meta.settings.dashboard.display_name || this.meta.business_profile.name || '';
+        return (
+            this.meta.pendingDisplayName ||
+            this.meta.settings.dashboard.display_name ||
+            this.meta.business_profile.name ||
+            ''
+        );
     }
 
     /**
@@ -610,6 +675,24 @@ export class StripeAccount extends AutoEncoder {
      */
     get hasUrgentIssues() {
         return this.issues.some(({ type }) => type !== 'later');
+    }
+
+    /**
+     * Stripe only needs proof of who a person is.
+     */
+    get needsOnlyIdentityCheck() {
+        const { requirements, future_requirements } = this.meta;
+        const errors = [...requirements.errors, ...future_requirements.errors];
+        const due = [
+            ...requirements.past_due,
+            ...future_requirements.past_due,
+            ...requirements.currently_due,
+        ];
+        return (
+            errors.length > 0 &&
+            errors.every((e) => e.code === 'verification_failed_keyed_identity') &&
+            due.every((key) => errors.some((e) => e.requirement === key))
+        );
     }
 
     /**
@@ -621,9 +704,14 @@ export class StripeAccount extends AutoEncoder {
         const handled = new Set<string>();
         const persons = new Map<StripeAccountIssue, Set<string>>();
 
-        const add = (key: string, description: string | null, type: StripeAccountIssue['type']) => {
+        const add = (
+            key: string,
+            description: string | null,
+            type: StripeAccountIssue['type'],
+            name = requirementToString(key),
+        ) => {
             handled.add(key);
-            const title = Formatter.capitalizeFirstLetter(requirementToString(key));
+            const title = Formatter.capitalizeFirstLetter(name);
             // Multiple requirements can have the same name, such as the documents of two persons
             let issue = issues.find((i) => i.title === title && i.description === description);
             if (!issue) {
@@ -636,8 +724,37 @@ export class StripeAccount extends AutoEncoder {
             }
         };
 
-        for (const error of [...requirements.errors, ...future_requirements.errors]) {
-            add(error.requirement, error.description, 'refused');
+        const errors = [...requirements.errors, ...future_requirements.errors];
+        for (const { code, requirement, description, isMissing, missingDocument } of errors) {
+            if (missingDocument) {
+                handled.add(requirement);
+                // A refused document or selfie of the same person or company already asks for the same
+                const prefix = missingDocument.replace(/document$/, '');
+                const isAsked = errors.some(
+                    (e) =>
+                        !e.missingDocument &&
+                        [prefix + 'document', prefix + 'proof_of_liveness'].some(
+                            (key) => e.requirement === key || e.requirement.startsWith(key + '.'),
+                        ),
+                );
+                if (!isAsked) {
+                    add(missingDocument, description, 'missing');
+                }
+                continue;
+            }
+
+            // Stripe repeats one failed check for every field it used, such as the name, birthday and address of a person
+            const subject = requirement.split('.')[0];
+            const names = errors
+                .filter((e) => e.code === code && e.requirement.split('.')[0] === subject)
+                .map((e) => requirementToString(e.requirement));
+            const subjectName = new Set(names).size > 1 ? getSubjectName(requirement) : null;
+            add(
+                requirement,
+                description,
+                isMissing ? 'missing' : 'refused',
+                subjectName ?? undefined,
+            );
         }
 
         const due = [
@@ -648,13 +765,15 @@ export class StripeAccount extends AutoEncoder {
         for (const key of due.filter((k) => !handled.has(k))) {
             // Stripe asks for the bank account again when a payout to it failed
             const isKnownBankAccount = key === 'external_account' && this.meta.bank_account_last4;
-            add(
-                key,
-                isKnownBankAccount
-                    ? $t('Kijk het rekeningnummer na of vul een andere rekening in.')
-                    : $t('Ontbreekt nog'),
-                'missing',
-            );
+            if (isKnownBankAccount) {
+                add(
+                    key,
+                    $t('Kijk het rekeningnummer na of vul een andere rekening in.'),
+                    'refused',
+                );
+            } else {
+                add(key, null, 'missing');
+            }
         }
         for (const key of this.missingRequirements.filter((k) => !handled.has(k))) {
             add(key, null, 'later');
@@ -669,6 +788,19 @@ export class StripeAccount extends AutoEncoder {
             }
         }
         return issues;
+    }
+
+    /**
+     * Whether data is missing, or was refused by Stripe.
+     */
+    getIssuesText() {
+        const isMissing = this.issues.some(({ type }) => type === 'missing');
+        if (!this.issues.some(({ type }) => type === 'refused')) {
+            return $t('Er ontbreken nog gegevens bij Stripe.');
+        }
+        return isMissing
+            ? $t('Er ontbreken nog gegevens bij Stripe en andere gegevens zijn niet in orde.')
+            : $t('Niet alle gegevens van jouw vereniging zijn in orde bij Stripe.');
     }
 
     /**
@@ -700,7 +832,26 @@ export class StripeAccount extends AutoEncoder {
         if (!this.meta.charges_enabled) {
             return $t('Online betalingen via Stripe zijn niet actief.');
         }
-        return this.meta.payouts_enabled ? null : $t('Uitbetalingen zijn gepauzeerd door Stripe.');
+        if (this.meta.payouts_enabled) {
+            return null;
+        }
+        return this.meta.hadPayoutsEnabled
+            ? $t('Uitbetalingen zijn gepauzeerd door Stripe.')
+            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
+    }
+
+    /**
+     * What doesn't work because data is past due. Only says that Stripe stopped it when it worked before.
+     */
+    getPastDueSummary() {
+        if (!this.meta.charges_enabled) {
+            return this.meta.hadChargesEnabled
+                ? $t('Stripe heeft online betalingen stopgezet.')
+                : $t('Je kan geen online betalingen ontvangen via Stripe.');
+        }
+        return this.meta.hadPayoutsEnabled
+            ? $t('Stripe heeft uitbetalingen stopgezet.')
+            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
     }
 
     /**
@@ -712,7 +863,7 @@ export class StripeAccount extends AutoEncoder {
             return `${text} ${$t('Tot dan kan je geen online betalingen ontvangen.')}`;
         }
         if (!this.meta.payouts_enabled) {
-            return `${text} ${$t('Tot dan zijn uitbetalingen gepauzeerd.')}`;
+            return `${text} ${$t('Tot dan kan je geen uitbetalingen ontvangen.')}`;
         }
         return text;
     }
@@ -755,21 +906,18 @@ export class StripeAccount extends AutoEncoder {
 
         // Stripe also lists requirements as past due before the onboarding is finished
         if (this.meta.details_submitted && requirements.past_due.length && isStopped) {
-            return this.meta.charges_enabled
-                ? {
-                      text: $t(
-                          'Stripe heeft uitbetalingen stopgezet omdat er gegevens ontbreken of niet kloppen.',
-                      ),
-                      summary: $t('Stripe heeft uitbetalingen stopgezet.'),
-                      type: 'error',
-                  }
-                : {
-                      text: $t(
-                          'Stripe heeft online betalingen stopgezet omdat er gegevens ontbreken of niet kloppen.',
-                      ),
-                      summary: $t('Stripe heeft online betalingen stopgezet.'),
-                      type: 'error',
-                  };
+            const summary = this.getPastDueSummary();
+            let text = `${summary} ${this.getIssuesText()}`;
+            if (this.needsOnlyIdentityCheck) {
+                text = this.meta.charges_enabled
+                    ? $t(
+                          'Je kan uitbetalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
+                      )
+                    : $t(
+                          'Je kan online betalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
+                      );
+            }
+            return { text, summary, type: 'error' };
         }
 
         if (requirements.current_deadline || this.nearFutureDeadline) {
@@ -795,7 +943,7 @@ export class StripeAccount extends AutoEncoder {
             return this.meta.charges_enabled
                 ? {
                       text: $t(
-                          'Uitbetalingen zijn momenteel gepauzeerd door Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
+                          'Je kan momenteel geen uitbetalingen ontvangen van Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
                           { email: $t('%2a') },
                       ),
                       summary: this.stoppedSummary!,
@@ -860,7 +1008,7 @@ export class StripeAccount extends AutoEncoder {
                     type: 'warning',
                 };
             }
-            let text = $t('Niet alle gegevens van jouw vereniging zijn in orde bij Stripe.');
+            let text = this.getIssuesText();
             // The other methods are listed with the reason
             const withoutReason = refused.filter(({ reason }) => !reason);
             if (this.meta.charges_enabled && withoutReason.length) {
@@ -889,7 +1037,7 @@ export class StripeAccount extends AutoEncoder {
         if (!this.meta.charges_enabled) {
             text = `${$t('Je kan momenteel geen online betalingen ontvangen.')} ${summary}`;
         } else if (!this.meta.payouts_enabled) {
-            text = `${$t('Uitbetalingen zijn gepauzeerd.')} ${summary}`;
+            text = `${$t('Je kan momenteel geen uitbetalingen ontvangen.')} ${summary}`;
         }
         return {
             text,

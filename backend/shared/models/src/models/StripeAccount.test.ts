@@ -14,6 +14,25 @@ describe('Model.StripeAccount', () => {
         expect(model.meta.future_requirements.current_deadline).toBeNull();
     });
 
+    test('does not keep the data of the persons that an administrator filled in', () => {
+        const model = new StripeAccount();
+        const account = {
+            id: 'acct_123',
+            individual: { first_name: 'Alex', dob: { year: 1990 } },
+            company: { name: 'Ruimtereis', phone: '+32470123456' },
+            external_accounts: { data: [{ last4: '7061', account_holder_name: 'Alex Demo' }] },
+        };
+        model.setMetaFromStripeAccount(account);
+
+        const blob = JSON.stringify(model.meta.blob);
+        expect(blob).toContain('Ruimtereis');
+        expect(blob).toContain('7061');
+        expect(blob).not.toContain('Alex');
+        expect(blob).not.toContain('+32470123456');
+        // The account itself can still be used
+        expect(account.company.phone).toBe('+32470123456');
+    });
+
     test('keeps the requirements that Stripe is reviewing', () => {
         const model = new StripeAccount();
         const pending_verification = ['person_123.verification.document'];
@@ -38,6 +57,18 @@ describe('Model.StripeAccount', () => {
         const decoded = StripeMetaData.decode(new ObjectData(encoded, context));
         expect(decoded.requirements.errors).toEqual([expect.objectContaining(error)]);
         expect(decoded.future_requirements.errors).toEqual([]);
+    });
+
+    test('remembers that payments and payouts were active before', () => {
+        const model = new StripeAccount();
+        model.setMetaFromStripeAccount({ charges_enabled: false, payouts_enabled: false });
+        expect(model.meta).toMatchObject({ hadChargesEnabled: false, hadPayoutsEnabled: false });
+
+        model.setMetaFromStripeAccount({ charges_enabled: true, payouts_enabled: false });
+        for (let i = 0; i < 2; i++) {
+            model.setMetaFromStripeAccount({ charges_enabled: false, payouts_enabled: false });
+            expect(model.meta).toMatchObject({ hadChargesEnabled: true, hadPayoutsEnabled: false });
+        }
     });
 
     test('keeps the capability problems until the status of the capability changes', () => {
@@ -81,7 +112,7 @@ describe('Model.StripeAccount', () => {
         model.setMetaFromStripeAccount(account);
         expect(model.meta.capabilities).toEqual(new Map(Object.entries(account.capabilities)));
         expect(model.meta.paymentMethods).toEqual([PaymentMethod.CreditCard]);
-        expect(model.meta.blob).toBe(account);
+        expect(model.meta.blob).toEqual(account);
         const encoded = JSON.parse(
             JSON.stringify(model.meta.encode({ version: Version, medium: EncodeMedium.Database })),
         );
@@ -96,13 +127,13 @@ describe('Model.StripeAccount', () => {
         model.accountId = 'acct_123';
         model.setMetaFromStripeAccount(account);
 
-        expect(model.getStructure({ includeBlob: true }).meta.blob).toBe(account);
+        expect(model.getStructure({ includeBlob: true }).meta.blob).toEqual(account);
 
         const struct = model.getStructure({ includeBlob: false });
         expect(struct.meta.blob).toBeNull();
         expect(struct.accountId).toBe('acct_123');
         expect(struct.meta.company?.name).toBe('Acme');
-        expect(model.meta.blob).toBe(account);
+        expect(model.meta.blob).toEqual(account);
     });
 
     test('only includes the reasons of refusals in the structure when requested', () => {

@@ -4,12 +4,16 @@ import { reportBrowserException, reportCaughtException } from '@stamhoofd/compon
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import type { PaymentMethod } from '@stamhoofd/structures';
 import { StripeAccount } from '@stamhoofd/structures';
-import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { ConnectStandardStripeBody } from '@stamhoofd/structures/endpoints/ConnectStandardStripeBody.js';
+import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { PatchStripeAccountBody } from '@stamhoofd/structures/endpoints/PatchStripeAccountBody.js';
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
+import { openStripeTab } from './openStripeTab';
+import { saveStripeVisit } from './stripeVisitStorage';
 
 class StripeUrlResponse extends AutoEncoder {
     @field({ decoder: StringDecoder })
@@ -22,9 +26,9 @@ const balanceInterval = 15 * 60 * 1000;
 /**
  * The Stripe accounts of the organization and the requests to manage them.
  *
- * @param getReturnUrl The page to return to from Stripe
+ * @param getReturnUrl The page to return to from Stripe. With an account when its form was closed or completed.
  */
-export function useStripeAccounts(getReturnUrl: () => string) {
+export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) {
     const context = useContext();
     const owner = useRequestOwner();
 
@@ -54,6 +58,15 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             console.error(e);
             return null;
         }
+    }
+
+    /** Load one account again, without showing that the list is loading. */
+    async function reload(id: string): Promise<StripeAccount | null> {
+        const refreshed = await refreshAccount(id);
+        if (refreshed) {
+            accounts.value.find(a => a.id === id)?.deepSet(refreshed);
+        }
+        return refreshed;
     }
 
     /** The answers of a load that is still running don't contain the account that is being created. */
@@ -145,12 +158,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    /** Open the tab before the request, otherwise the browser blocks it. */
-    function openTab() {
-        return AppManager.shared.isNative ? null : window.open('about:blank');
-    }
-
-    async function openUrl(path: string, body: Record<string, string>, tab: Window | null) {
+    async function requestUrl(path: string, body: Record<string, string>) {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             body,
@@ -158,13 +166,26 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             decoder: StripeUrlResponse as Decoder<StripeUrlResponse>,
             owner,
         });
+        return response.data.url;
+    }
 
+    function openUrl(url: string, tab: Window | null) {
         if (tab) {
-            tab.location = response.data.url;
+            tab.location = url;
             tab.focus();
         } else {
-            window.location.href = response.data.url;
+            window.location.href = url;
         }
+    }
+
+    /** A link to the form of Stripe that can be used once. */
+    async function requestFormUrl(account: StripeAccount) {
+        await saveStripeVisit(account);
+        return await requestUrl('/stripe/account-link', {
+            accountId: account.id,
+            returnUrl: getReturnUrl(account.id),
+            refreshUrl: getReturnUrl(),
+        });
     }
 
     function handleError(e: unknown, tab: Window | null) {
@@ -175,21 +196,38 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     }
 
     /** Throws when the account could not be created, so the view can show why. */
-    async function create(data: { companyId: string; website: string }) {
+    async function create(body: ConnectStripeBody) {
+        await createAccount('/stripe/connect', body);
+    }
+
+    /** An account that the organization manages with its own Stripe login. Throws when it could not be created. */
+    async function createStandard(paymentMethods: PaymentMethod[]) {
+        await createAccount('/stripe/connect/standard', ConnectStandardStripeBody.create({ paymentMethods }));
+    }
+
+    /** Throws when the account could not be created, so the dialog can show why. */
+    async function duplicate(accountId: string) {
+        await createAccount('/stripe/accounts/' + encodeURIComponent(accountId) + '/duplicate');
+    }
+
+    async function createAccount(path: string, body?: ConnectStripeBody | ConnectStandardStripeBody) {
         isCreating.value = true;
         cancelLoad();
-        const tab = openTab();
+        const tab = openStripeTab({
+            title: $t('We maken je Stripe-account aan'),
+            description: $t('Dit kan even duren. Laat dit tabblad open, je gaat vanzelf verder naar Stripe.'),
+        });
         try {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',
-                path: '/stripe/connect',
-                body: ConnectStripeBody.create(data),
+                path,
+                body,
                 decoder: StripeAccount as Decoder<StripeAccount>,
                 shouldRetry: false,
                 owner,
             });
             accounts.value.push(response.data);
-            await openForm(response.data.id, tab);
+            await openForm(response.data, tab);
         } catch (e) {
             tab?.close();
             isCreating.value = false;
@@ -201,10 +239,9 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     }
 
     /** Open the form of Stripe to complete the data of an account. */
-    async function openForm(accountId: string, tab = openTab()) {
+    async function openForm(account: StripeAccount, tab = openStripeTab()) {
         try {
-            const url = getReturnUrl();
-            await openUrl('/stripe/account-link', { accountId, returnUrl: url, refreshUrl: url }, tab);
+            openUrl(await requestFormUrl(account), tab);
             shouldShowLoader = true;
         } catch (e) {
             handleError(e, tab);
@@ -212,12 +249,38 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     }
 
     async function openDashboard(accountId: string) {
-        const tab = openTab();
+        const tab = openStripeTab();
         try {
-            await openUrl('/stripe/login-link', { accountId }, tab);
+            openUrl(await requestUrl('/stripe/login-link', { accountId }), tab);
         } catch (e) {
             handleError(e, tab);
         }
+    }
+
+    /** Returns the changed account. Throws when Stripe or the backend refuses the change, so the view can show why. */
+    async function patch(account: StripeAccount, body: PatchStripeAccountBody): Promise<StripeAccount> {
+        const response = await context.value.authenticatedServer.request({
+            method: 'PATCH',
+            path: '/stripe/accounts/' + encodeURIComponent(account.id),
+            body,
+            decoder: StripeAccount as Decoder<StripeAccount>,
+            shouldRetry: false,
+            owner,
+        });
+
+        // A load that is still running doesn't contain the change, and could already have replaced the account
+        cancelLoad();
+        accounts.value.find(a => a.id === account.id)?.deepSet(response.data);
+        load().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+        return response.data;
+    }
+
+    async function rename(account: StripeAccount, displayName: string) {
+        await patch(account, PatchStripeAccountBody.create({ displayName }));
+    }
+
+    async function setPaymentMethods(account: StripeAccount, paymentMethods: PaymentMethod[]) {
+        return await patch(account, PatchStripeAccountBody.create({ paymentMethods }));
     }
 
     async function remove(accountId: string) {
@@ -235,5 +298,5 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, openForm, openDashboard, remove };
+    return { accounts, balances, isLoading, isLoaded, isCreating, load, reload, create, createStandard, duplicate, openForm, requestFormUrl, openDashboard, rename, setPaymentMethods, remove };
 }

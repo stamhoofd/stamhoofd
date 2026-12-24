@@ -104,6 +104,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
+| `navigation/STSteps.vue`                     | the progress of the webshop checkout: the steps of a flow with a progress bar, or "Stap 2 van 4" when they don't fit                         |
 | `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
 | `inputs/STDropdown.vue`                      | `Dropdown` from `@stamhoofd/components`; `options` with an icon or image open in an `STMenu`, `searchable` adds a search field               |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |

@@ -4,11 +4,12 @@
         provider="Mollie"
         :status="{ type: status.type, text: status.text ?? (status.type === 'success' ? $t('Actief') : $t('Actie nodig')) }"
         :title="account?.name || $t('%1Ox')"
-        :suffix="account?.id"
+        :account-id="account?.id"
         :description="status.text"
         @menu="showMenu"
     >
-        <STDefinitionList v-if="account?.iban || waitingText || profiles.length > 1" size="small">
+        <STSecondaryText v-if="loadingDetails" loading role="status" :label="$t('Gegevens van Mollie ophalen')" />
+        <STDefinitionList v-else-if="account?.iban || waitingText || profiles.length > 1" size="small">
             <STDefinitionListItem v-if="account?.iban" :label="$t('%zN')">
                 {{ account.iban }}
             </STDefinitionListItem>
@@ -22,7 +23,7 @@
             </STDefinitionListItem>
         </STDefinitionList>
 
-        <template v-if="!isPhoneWidth || status.text || onboarding.missingScopes.length" #footer>
+        <template v-if="status.needsData || onboarding.missingScopes.length" #footer>
             <STMessageBox v-if="onboarding.missingScopes.length" variant="warning" size="small">
                 {{ $t('%Zqd') }}
                 <template #button>
@@ -31,12 +32,9 @@
                     </STButton>
                 </template>
             </STMessageBox>
-            <STButtonBar v-if="!isPhoneWidth || status.text" size="small">
-                <STButton v-if="!isPhoneWidth || status.needsData" :variant="status.needsData ? (status.type === 'error' ? 'destructive' : 'primary') : 'outline'" size="small" icon="external" :loading="loading" @click="emit('dashboard')">
-                    {{ status.needsData ? $t('%Nk') : $t('Mollie Dashboard') }}
-                </STButton>
-                <STButton v-if="status.text" variant="outline" size="small" icon="book" :href="$domains.getDocs('mollie')" target="_blank">
-                    {{ $t('%19t') }}
+            <STButtonBar v-if="status.needsData" size="small">
+                <STButton :variant="status.type === 'error' ? 'destructive' : 'primary'" size="small" icon="external" :loading="loading" @click="emit('dashboard')">
+                    {{ $t('%Nk') }}
                 </STButton>
             </STButtonBar>
         </template>
@@ -61,11 +59,11 @@ import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import PaymentAccountListItem from './PaymentAccountListItem.vue';
 import type { PaymentAccountStatus } from './PaymentAccountStatus';
-import { useIsPhoneWidth } from './useIsPhoneWidth';
 
 const props = defineProps<{
     onboarding: MollieOnboarding;
@@ -75,6 +73,8 @@ const props = defineProps<{
     errorBox: ErrorBox | null;
     /** The dashboard is being opened. */
     loading: boolean;
+    /** The account and the profiles are not loaded yet. */
+    loadingDetails: boolean;
 }>();
 
 /** The id of the profile that receives the payments. */
@@ -85,8 +85,6 @@ const emit = defineEmits<{
     reconnect: [];
     disconnect: [];
 }>();
-
-const isPhoneWidth = useIsPhoneWidth();
 
 const waitingText = computed(() => {
     const amount = props.account?.waitingAmount ?? null;
@@ -179,15 +177,14 @@ const status = computed<{ type: PaymentAccountStatus['type']; text?: string; nee
 function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
-            ...(isPhoneWidth.value && !status.value.needsData
-                ? [new ContextMenuItem({
-                        name: $t('Mollie Dashboard'),
-                        icon: 'external',
-                        action: () => {
-                            emit('dashboard');
-                        },
-                    })]
-                : []),
+            new ContextMenuItem({
+                name: $t('Mollie Dashboard'),
+                icon: 'external',
+                disabled: props.loading,
+                action: () => {
+                    emit('dashboard');
+                },
+            }),
             new ContextMenuItem({
                 name: $t('%1Om'),
                 icon: 'book',

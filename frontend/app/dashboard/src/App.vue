@@ -15,6 +15,7 @@ import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts
 import { canOpenJudicialRecords, createJudicialRecordsTab } from '@stamhoofd/components/judicial-record/judicialRecordsTab.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -27,6 +28,7 @@ import { useProvideMemberViews } from '@stamhoofd/components/members/provideMemb
 import { useProvideEventViews } from '@stamhoofd/components/events/provideEventViews';
 import { useProvideGroupViews } from '@stamhoofd/components/groups/provideGroupViews';
 import { useProvidePaymentViews } from '@stamhoofd/components/payments/providePaymentViews';
+import { removeExpiredStripeDraft } from './views/dashboard/settings/payment-accounts/stripeDraftStorage';
 import { useProvideBreakdownViews } from './views/dashboard/breakdown/provideBreakdownViews';
 import { useProvideSGVSync } from '@stamhoofd/sgv-frontend/provideSGVSync';
 
@@ -38,6 +40,8 @@ useProvidePaymentViews();
 useProvideBreakdownViews();
 useProvideSGVSync();
 useOpenPendingNoltLogin();
+
+removeExpiredStripeDraft().catch(reportCaughtException('browser.dashboard.app'));
 
 const context = useContext();
 const platform = usePlatform();

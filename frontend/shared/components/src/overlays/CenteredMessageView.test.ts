@@ -34,7 +34,7 @@ test('a link button only works after accepting the checkbox', async () => {
     expect(action).toHaveBeenCalledOnce();
 });
 
-function renderPrompt(action: (value: string) => Promise<void>) {
+function renderPrompt(action: (value: string) => Promise<void>, value?: string) {
     const pop = vi.fn().mockResolvedValue(undefined);
     let result!: ReturnType<typeof render>;
     const listener = {};
@@ -50,7 +50,7 @@ function renderPrompt(action: (value: string) => Promise<void>) {
         description: 'Vul je API-key in.',
         docs: 'https://www.example.com/docs',
         confirmText: 'Opslaan',
-        input: { label: 'API-key', placeholder: '0000' },
+        input: { label: 'API-key', placeholder: '0000', value },
         action,
     });
     return { pop, input: result.getByRole('textbox', { name: 'API-key' }), confirm: result.getByRole('button', { name: 'Opslaan' }), result };
@@ -71,6 +71,16 @@ test('a prompt passes the trimmed text to its action and closes', async () => {
 
     expect(action).toHaveBeenCalledExactlyOnceWith('my-key');
     await expect.poll(() => pop.mock.calls.length).toBe(1);
+});
+
+test('a prompt starts with the current value', async () => {
+    const action = vi.fn().mockResolvedValue(undefined);
+    const { input, confirm } = renderPrompt(action, 'my-key');
+
+    await expect.element(input).toHaveValue('my-key');
+    await input.fill('new-key');
+    await confirm.click();
+    expect(action).toHaveBeenCalledExactlyOnceWith('new-key');
 });
 
 test('a prompt stays open with the error when its action fails', async () => {

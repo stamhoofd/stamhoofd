@@ -1,6 +1,8 @@
 import { UrlHelper } from '@stamhoofd/browser-navigation';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { Platform } from '@stamhoofd/structures';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { stripeDraftKey } from '@stamhoofd/frontend-storage/storageKeys';
+import { Platform, Token } from '@stamhoofd/structures';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SessionContext } from './SessionContext.ts';
 import type { SessionPresentationCallbacks } from './SessionPresentation';
@@ -106,4 +108,20 @@ describe('SessionContext.checkImpersonation', () => {
         expect(notifications).toHaveLength(1);
         expect(notifications[0]).toMatchObject({ message: 'Inloggen mislukt', icon: 'error red', autohideAfter: 30000 });
     });
+});
+
+test.each(['logout', 'deleteAccount'] as const)('%s removes the personal data of a Stripe account that was not created yet', async (method) => {
+    const session = new SessionContext(null, Platform.create({}));
+    session.setTokenWithoutSaving(new Token({ accessToken: 'access', refreshToken: 'refresh', accessTokenValidUntil: new Date() }));
+    const request = vi.fn().mockResolvedValue(undefined);
+    const server = { request } as unknown as typeof session.authenticatedServer;
+    vi.spyOn(session, 'authenticatedServer', 'get').mockReturnValue(server);
+    vi.spyOn(session, 'authenticatedIdentityServer', 'get').mockReturnValue(server);
+    await Storage.keyValue.setItem(stripeDraftKey, 'draft');
+
+    await session[method]();
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(await Storage.keyValue.getItem(stripeDraftKey)).toBeNull();
+    vi.restoreAllMocks();
 });

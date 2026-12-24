@@ -133,6 +133,43 @@ describe('Endpoint.UpdateStripeAccount', () => {
         expect(body.meta.charges_enabled).toBe(false);
     });
 
+    test('A pending name is sent until Stripe has it', async () => {
+        const { organization, account, accessToken } = await setup();
+        account.meta.pendingDisplayName = 'Kampwinkel';
+        await account.save();
+        const refreshNow = async () => {
+            const model = (await StripeAccount.getByID(account.id))!;
+            model.refreshedAt = null;
+            await model.save();
+            return (await refresh(organization, account, accessToken)).name;
+        };
+
+        stripeMocker.refuseDisplayName = 404;
+        expect(await refreshNow()).toBe('Kampwinkel');
+        stripeMocker.refuseDisplayName = null;
+        expect(await refreshNow()).toBe('Kampwinkel');
+        expect(stripeMocker.sentDisplayNames).toEqual(['Kampwinkel', 'Kampwinkel']);
+
+        // Changed at Stripe, so our name may not come back
+        stripeMocker.accountChanges.set(account.accountId, {
+            settings: { dashboard: { display_name: 'Nieuw' } },
+        });
+        expect(await refreshNow()).toBe('Nieuw');
+        expect(stripeMocker.sentDisplayNames).toHaveLength(2);
+    });
+
+    test('A pending name that Stripe refuses is replaced by the name at Stripe', async () => {
+        const { organization, account, accessToken } = await setup();
+        account.meta.pendingDisplayName = 'Kampwinkel';
+        account.createdAt = new Date(Date.now() - 60 * 60 * 1000);
+        await account.save();
+        stripeMocker.refuseDisplayName = 400;
+
+        expect((await refresh(organization, account, accessToken)).name).toBe('Stamhoofd');
+        const model = (await StripeAccount.getByID(account.id))!;
+        expect(model.meta.pendingDisplayName).toBeNull();
+    });
+
     test('A user without access to the organization cannot refresh an account', async () => {
         const { organization, account } = await setup();
         const user = await new UserFactory({}).create();

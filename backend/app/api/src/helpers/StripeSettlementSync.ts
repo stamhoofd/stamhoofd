@@ -38,10 +38,11 @@ type ApplicationFeePayer = {
     stripeAccountId: string | null;
 
     /**
-     * Whether our records of this payer are still complete. Only false when its stripe_accounts
-     * row is gone, which means its organization was deleted: what can't be resolved anymore is
-     * then the consequence of that deletion, not a problem to repair. A deleted account keeps its
-     * row, and its organization keeps its payments, so those stay strictly checked.
+     * Whether we always have to find the payment of the fee. False when its stripe_accounts row is
+     * gone, which means its organization was deleted: what can't be resolved anymore is then the
+     * consequence of that deletion, not a problem to repair. A deleted account keeps its row, and
+     * its organization keeps its payments, so those stay strictly checked. Also false for a direct
+     * charge, because the organization can change that charge in its own Stripe account.
      */
     intact: boolean;
 };
@@ -161,6 +162,12 @@ export class StripeSettlementSync {
         })) {
             abort?.throwIfAborted();
 
+            if (this.#isStandardAccount && payout.currency.toUpperCase() !== 'EUR') {
+                // For payments outside Stamhoofd
+                result.skipped += 1;
+                continue;
+            }
+
             try {
                 const { skipped, errors } = await this.syncPayout(payout, { force, abort });
                 if (skipped) {
@@ -187,6 +194,18 @@ export class StripeSettlementSync {
         }
 
         return result;
+    }
+
+    /**
+     * The charges of an account that the organization manages itself are direct charges. The organization can change
+     * them, receive other payments, use other platforms and choose manual payouts in its own Stripe Dashboard, so those
+     * are not a problem. Our own platform account can also have a row, but holds the charges of everybody.
+     */
+    get #isStandardAccount() {
+        return (
+            this.stripeAccount?.meta.type === 'standard' &&
+            this.stripeAccount.accountId !== STAMHOOFD.STRIPE_ACCOUNT_ID
+        );
     }
 
     #organizationId: string | null = null;
@@ -308,18 +327,15 @@ export class StripeSettlementSync {
         const fee = transaction.source as Stripe.ApplicationFee;
         const payingAccountId = typeof fee.account === 'string' ? fee.account : fee.account.id;
 
-        const originatingTransaction = fee.originating_transaction;
-        if (!originatingTransaction || typeof originatingTransaction === 'string') {
-            throw new SimpleError({
-                code: 'missing_originating_transaction',
-                message: 'Application fee ' + fee.id + ' has no expanded originating transaction',
-            });
-        }
-        const originatingCharge = originatingTransaction as Stripe.Charge;
+        const isDirectCharge = !fee.originating_transaction;
+        const originatingCharge = await this.#getChargeOfApplicationFee(fee, payingAccountId);
         const details = ApplicationFeeDetails.fromStripe(transaction);
-        const resolvedPaymentId = await getPaymentIdForStripeCharge(originatingCharge, {
-            stripePlatform: this.stripePlatform,
-        });
+        const resolvedPaymentId =
+            originatingCharge &&
+            (await getPaymentIdForStripeCharge(originatingCharge, {
+                stripePlatform: this.stripePlatform,
+                directChargeAccount: isDirectCharge ? payingAccountId : undefined,
+            }));
         const resolvedPayment =
             (resolvedPaymentId ? await Payment.getByID(resolvedPaymentId) : null) ?? null;
 
@@ -327,6 +343,7 @@ export class StripeSettlementSync {
             payingAccountId,
             originatingCharge,
             resolvedPayment,
+            { isDirectCharge },
         );
         const paymentId = this.#getApplicationFeePaymentId(fee, payer, {
             paymentId: resolvedPaymentId,
@@ -410,19 +427,62 @@ export class StripeSettlementSync {
     }
 
     /**
+     * The charge on our platform account, or on the connected account for a direct charge. Null when the organization
+     * disconnected its account from our platform: the fee is still ours.
+     */
+    async #getChargeOfApplicationFee(
+        fee: Stripe.ApplicationFee,
+        payingAccountId: string,
+    ): Promise<Stripe.Charge | null> {
+        const originatingTransaction = fee.originating_transaction;
+        if (typeof originatingTransaction === 'string') {
+            throw new SimpleError({
+                code: 'missing_originating_transaction',
+                message: 'Application fee ' + fee.id + ' has no expanded originating transaction',
+            });
+        }
+        if (originatingTransaction) {
+            return originatingTransaction as Stripe.Charge;
+        }
+        if (typeof fee.charge !== 'string') {
+            return fee.charge;
+        }
+        const cached = this.fetchedCharges.get(fee.charge);
+        if (cached) {
+            return cached;
+        }
+        try {
+            const charge = await this.stripePlatform.charges.retrieve(
+                fee.charge,
+                {},
+                { stripeAccount: payingAccountId },
+            );
+            this.fetchedCharges.set(fee.charge, charge);
+            return charge;
+        } catch (error) {
+            if (isInaccessible(error)) {
+                return null;
+            }
+            throw error;
+        }
+    }
+
+    /**
      * The organization an application fee was deducted from. Its Stripe account is the first
      * source. A deleted organization takes its stripe_accounts row with it, and accounts deleted
      * before we started keeping deleted ones are gone too; what is left of the payment then still
      * names the organization: our own payment row first, and otherwise the metadata we wrote on the
-     * charge. Only a destination charge has an originating transaction, and that charge sits on our
-     * platform account, so the connected account could not have changed either.
+     * charge. A destination charge sits on our platform account, so the connected account could not
+     * have changed either. The owner of a Standard account can change a direct charge, so its
+     * metadata can't name the organization and doesn't have to lead to a payment.
      *
      * NULL when even that organization no longer exists: the fee is then income without a payer.
      */
     async #resolveApplicationFeePayer(
         payingAccountId: string,
-        originatingCharge: Stripe.Charge,
+        originatingCharge: Stripe.Charge | null,
         payment: Payment | null,
+        { isDirectCharge }: { isDirectCharge: boolean },
     ): Promise<ApplicationFeePayer | null> {
         const stripeAccount = await StripeAccount.select()
             .where('accountId', payingAccountId)
@@ -431,15 +491,19 @@ export class StripeSettlementSync {
             return {
                 organizationId: stripeAccount.organizationId,
                 stripeAccountId: stripeAccount.id,
-                intact: true,
+                intact: !isDirectCharge,
             };
+        }
+
+        if (isDirectCharge) {
+            return null;
         }
 
         if (payment?.organizationId) {
             return { organizationId: payment.organizationId, stripeAccountId: null, intact: false };
         }
 
-        const organizationId = originatingCharge.metadata?.organization;
+        const organizationId = originatingCharge?.metadata?.organization;
         if (!organizationId || !(await Organization.getByID(organizationId))) {
             return null;
         }
@@ -547,6 +611,10 @@ export class StripeSettlementSync {
                     // it synced, which no later run would ever revisit
                     if (payout.reconciliation_status !== 'completed') {
                         if (payout.reconciliation_status === 'not_applicable') {
+                            if (this.#isStandardAccount) {
+                                await this.#storeManualPayout(payout, settlement);
+                                return { settlement, skipped: false, errors: [] };
+                            }
                             throw new SimpleError({
                                 code: 'unsupported_payout',
                                 message:
@@ -685,10 +753,24 @@ export class StripeSettlementSync {
     ) {
         const occurredAt = new Date(transaction.created * 1000);
 
+        if (
+            this.#isStandardAccount &&
+            /^(?:application_fee|transfer)(?:_|$)/.test(transaction.type as string)
+        ) {
+            // The organization has its own platform at Stripe
+            await this.#storeBalanceMovement(transaction, settlement);
+            return;
+        }
+
         switch (transaction.type as string) {
             case 'charge':
             case 'payment': {
                 const payment = await this.#resolvePayment(transaction);
+
+                if (!payment && this.#isStandardAccount) {
+                    await this.#storeBalanceMovement(transaction, settlement);
+                    return;
+                }
 
                 if (!payment || payment.organizationId !== settlement.organizationId) {
                     // Destination charge via the platform
@@ -722,6 +804,10 @@ export class StripeSettlementSync {
                 // its transaction is positive while the reversing payment stays negative
                 const isReturned = transaction.type === 'refund_failure';
                 const refunded = await this.#resolveRefundedPayment(transaction);
+                if (!refunded) {
+                    await this.#storeBalanceMovement(transaction, settlement);
+                    return;
+                }
 
                 if (refunded.organizationId !== settlement.organizationId) {
                     // Destination charge via the platform
@@ -850,27 +936,19 @@ export class StripeSettlementSync {
             case 'topup_reversal':
             case 'connect_collection_transfer':
             case 'stripe_balance_payment_debit':
-            case 'stripe_balance_payment_debit_reversal': {
-                await SettlementService.upsertCharge({
-                    type: SettlementChargeType.BalanceMovement,
-                    externalId: transaction.id,
-                    amount: transaction.amount * 100,
-                    settlementId: settlement.id,
-                    organizationId: settlement.organizationId,
-                    description: transaction.description ?? transaction.type,
-                    occurredAt,
-                });
-                await this.#storePaidFeesForTransaction(transaction, settlement, {
-                    paymentId: null,
-                });
+            case 'stripe_balance_payment_debit_reversal':
+                await this.#storeBalanceMovement(transaction, settlement);
                 return;
-            }
 
             case 'payout':
                 // The payout transaction is the payout itself
                 return;
 
             default:
+                if (this.#isStandardAccount) {
+                    await this.#storeBalanceMovement(transaction, settlement);
+                    return;
+                }
                 throw new SimpleError({
                     code: 'unknown_balance_transaction_type',
                     message:
@@ -880,6 +958,33 @@ export class StripeSettlementSync {
                         transaction.id,
                 });
         }
+    }
+
+    /** We never know which payments are in it, so there is nothing to try again later. */
+    async #storeManualPayout(payout: Stripe.Payout, settlement: Settlement) {
+        await SettlementService.upsertCharge({
+            type: SettlementChargeType.BalanceMovement,
+            externalId: payout.id,
+            amount: payout.amount * 100,
+            settlementId: settlement.id,
+            organizationId: settlement.organizationId,
+            description: payout.description ?? 'payout',
+            occurredAt: new Date(payout.created * 1000),
+        });
+        await SettlementService.finishSync(settlement, { transactionCount: 0 });
+    }
+
+    async #storeBalanceMovement(transaction: Stripe.BalanceTransaction, settlement: Settlement) {
+        await SettlementService.upsertCharge({
+            type: SettlementChargeType.BalanceMovement,
+            externalId: transaction.id,
+            amount: transaction.amount * 100,
+            settlementId: settlement.id,
+            organizationId: settlement.organizationId,
+            description: transaction.description ?? transaction.type,
+            occurredAt: new Date(transaction.created * 1000),
+        });
+        await this.#storePaidFeesForTransaction(transaction, settlement, { paymentId: null });
     }
 
     /**
@@ -899,15 +1004,34 @@ export class StripeSettlementSync {
                 continue;
             }
 
-            if (detail.type === 'application_fee') {
+            const isApplicationFee = detail.type === 'application_fee';
+            if (
+                isApplicationFee &&
+                (paymentId ||
+                    !this.#isStandardAccount ||
+                    (await this.#isOwnApplicationFee(transaction)))
+            ) {
                 await this.#storePaidApplicationFeeForTransaction(transaction, detail, settlement, {
                     paymentId,
                 });
                 continue;
             }
 
+            const type = isApplicationFee ? null : getFeeDetailType(detail);
+            if (!type && !this.#isStandardAccount) {
+                throw new SimpleError({
+                    code: 'unknown_fee_detail_type',
+                    message:
+                        'Unknown fee detail type ' +
+                        detail.type +
+                        ' on transaction ' +
+                        transaction.id,
+                });
+            }
+
             await SettlementService.upsertCharge({
-                type: getFeeDetailType(detail, transaction),
+                // Neither Stripe nor we invoice the fee of another platform
+                type: type ?? SettlementChargeType.BalanceMovement,
                 externalId: transaction.id + ':fee:' + index,
                 amount: -detail.amount * 100,
                 settlementId: settlement.id,
@@ -915,10 +1039,35 @@ export class StripeSettlementSync {
                 ...(paymentId ? { paymentId } : {}),
                 organizationId: settlement.organizationId,
                 stripeAccountId: this.stripeAccount?.id ?? null,
-                providerInvoiceId: getStripeInvoiceId(occurredAt),
+                providerInvoiceId: type ? getStripeInvoiceId(occurredAt) : undefined,
                 description: detail.description ?? '',
                 occurredAt,
             });
+        }
+    }
+
+    /**
+     * Whether we charged the application fee, and not another platform that the organization connected to its account.
+     */
+    async #isOwnApplicationFee(transaction: Stripe.BalanceTransaction): Promise<boolean> {
+        const source = transaction.source;
+        const fee =
+            source && typeof source !== 'string' && source.object === 'charge'
+                ? source.application_fee
+                : null;
+        if (!fee) {
+            return false;
+        }
+        try {
+            await this.stripePlatform.applicationFees.retrieve(
+                typeof fee === 'string' ? fee : fee.id,
+            );
+            return true;
+        } catch (error) {
+            if (isInaccessible(error)) {
+                return false;
+            }
+            throw error;
         }
     }
 
@@ -1060,17 +1209,34 @@ export class StripeSettlementSync {
         }
 
         // What the organization actually paid on this transaction. On a destination charge that is
-        // only our application fee; on a direct charge the transaction's fee also holds Stripe's
-        // own processing fee, which the application fee detail separates out
+        // only our application fee; on a direct charge the organization also pays Stripe's own
+        // processing fee, so the total fee of the transaction counts
         const applicationFeeDetail = (transaction.fee_details ?? []).find(
             (detail) => detail.type === 'application_fee',
         );
-        const totalFees = applicationFeeDetail
-            ? applicationFeeDetail.amount
-            : Math.max(transaction.fee, source.application_fee_amount ?? 0);
+        const totalFees =
+            applicationFeeDetail && !this.#isStandardAccount
+                ? applicationFeeDetail.amount
+                : Math.max(transaction.fee, source.application_fee_amount ?? 0);
 
         payment.transferFee = totalFees * 100 - payment.serviceFeePayout;
         await payment.save();
+    }
+
+    async #getPaymentId(charge: Stripe.Charge): Promise<string | null> {
+        return await getPaymentIdForStripeCharge(charge, {
+            stripePlatform: this.stripePlatform,
+            directChargeAccount: this.#isStandardAccount
+                ? this.stripeAccount?.accountId
+                : undefined,
+        });
+    }
+
+    /**
+     * Whether a charge of an account that the organization manages itself is not about one of our payments.
+     */
+    #isUnknownCharge(payment: Payment | null | undefined) {
+        return this.#isStandardAccount && payment?.stripeAccountId !== this.stripeAccount?.id;
     }
 
     async #resolvePayment(transaction: Stripe.BalanceTransaction): Promise<Payment | null> {
@@ -1082,9 +1248,11 @@ export class StripeSettlementSync {
             });
         }
 
-        const paymentId = await getPaymentIdForStripeCharge(source, {
-            stripePlatform: this.stripePlatform,
-        });
+        const paymentId = await this.#getPaymentId(source);
+        const payment = paymentId ? await Payment.getByID(paymentId) : null;
+        if (this.#isUnknownCharge(payment)) {
+            return null;
+        }
 
         if (!paymentId) {
             throw new SimpleError({
@@ -1097,7 +1265,6 @@ export class StripeSettlementSync {
             });
         }
 
-        const payment = await Payment.getByID(paymentId);
         if (!payment) {
             // Probably deleted
 
@@ -1132,9 +1299,10 @@ export class StripeSettlementSync {
     }
 
     /**
-     * The payment a refund transaction reverses: Stripe's refund points at the original charge.
+     * The payment a refund transaction reverses: Stripe's refund points at the original charge. Null when an
+     * organization refunded something else on the account it manages itself.
      */
-    async #resolveRefundedPayment(transaction: Stripe.BalanceTransaction): Promise<Payment> {
+    async #resolveRefundedPayment(transaction: Stripe.BalanceTransaction): Promise<Payment | null> {
         const source = transaction.source;
         if (!source || typeof source === 'string' || source.object !== 'refund') {
             throw new SimpleError({
@@ -1144,6 +1312,9 @@ export class StripeSettlementSync {
         }
 
         if (!source.charge) {
+            if (this.#isStandardAccount) {
+                return null;
+            }
             throw new SimpleError({
                 code: 'missing_refund_charge',
                 message:
@@ -1152,9 +1323,11 @@ export class StripeSettlementSync {
         }
 
         const charge = await this.#getCharge(source.charge, transaction);
-        const originalPaymentId = await getPaymentIdForStripeCharge(charge, {
-            stripePlatform: this.stripePlatform,
-        });
+        const originalPaymentId = await this.#getPaymentId(charge);
+        const payment = originalPaymentId ? await Payment.getByID(originalPaymentId) : null;
+        if (this.#isUnknownCharge(payment)) {
+            return null;
+        }
 
         if (!originalPaymentId) {
             throw new SimpleError({
@@ -1167,7 +1340,6 @@ export class StripeSettlementSync {
             });
         }
 
-        const payment = await Payment.getByID(originalPaymentId);
         if (!payment) {
             throw new SimpleError({
                 code: 'payment_not_found',
@@ -1270,12 +1442,7 @@ export class StripeSettlementSync {
 
         let paymentId: string | null;
         try {
-            paymentId = await getPaymentIdForStripeCharge(
-                await this.#getCharge(charge, transaction),
-                {
-                    stripePlatform: this.stripePlatform,
-                },
-            );
+            paymentId = await this.#getPaymentId(await this.#getCharge(charge, transaction));
         } catch (e) {
             // A charge that no longer exists is "not resolvable"; transient errors must still fail
             // the payout
@@ -1290,7 +1457,11 @@ export class StripeSettlementSync {
         }
 
         const payment = await Payment.getByID(paymentId);
-        if (!payment || payment.organizationId !== settlement.organizationId) {
+        if (
+            !payment ||
+            payment.organizationId !== settlement.organizationId ||
+            this.#isUnknownCharge(payment)
+        ) {
             return null;
         }
         return paymentId;
@@ -1334,6 +1505,15 @@ export class StripeSettlementSync {
     }
 }
 
+/** Something at Stripe that doesn't exist, or that isn't ours (anymore). */
+function isInaccessible(error: unknown) {
+    return (
+        error instanceof Stripe.errors.StripePermissionError ||
+        (error instanceof Stripe.errors.StripeInvalidRequestError &&
+            error.code === 'resource_missing')
+    );
+}
+
 function getSettlementStatus(status: string): SettlementStatus {
     switch (status) {
         case 'paid':
@@ -1366,10 +1546,10 @@ function getStripeInvoiceId(occurredAt: Date): string {
     );
 }
 
+/** Null for a type we don't know. */
 function getFeeDetailType(
     detail: Stripe.BalanceTransaction.FeeDetail,
-    transaction: Stripe.BalanceTransaction,
-): SettlementChargeType {
+): SettlementChargeType | null {
     switch (detail.type as string) {
         // payment_method_passthrough_fee: network costs itemized on top of the processing fee
         case 'stripe_fee':
@@ -1381,10 +1561,6 @@ function getFeeDetailType(
         case 'withheld_tax':
             return SettlementChargeType.Tax;
         default:
-            throw new SimpleError({
-                code: 'unknown_fee_detail_type',
-                message:
-                    'Unknown fee detail type ' + detail.type + ' on transaction ' + transaction.id,
-            });
+            return null;
     }
 }

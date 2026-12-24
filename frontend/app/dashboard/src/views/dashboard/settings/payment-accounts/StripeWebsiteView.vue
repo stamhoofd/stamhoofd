@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="creating" :save-text="$t('Doorgaan naar Stripe')" save-icon-right="arrow-right" prefer-large-button @save="create">
+    <SaveView :title="title" :loading="saving" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>
             {{ $t('Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.') }}
@@ -7,18 +7,6 @@
                 {{ advice }}
             </template>
         </p>
-
-        <STMessageBox class="preparation">
-            <template v-if="!isNative">
-                {{ $t('Stripe opent in een nieuw tabblad.') }}
-            </template>
-            {{ $t('Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.') }}
-            <template #button>
-                <STButton variant="outline" size="small" icon="book" :href="$domains.getDocs('stripe')" target="_blank">
-                    {{ $t('Lees de gids') }}
-                </STButton>
-            </template>
-        </STMessageBox>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -45,26 +33,24 @@
 </template>
 
 <script lang="ts" setup>
-import { useDismiss } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
-import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Sorter } from '@stamhoofd/utility';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
-    /** Creates the account and opens Stripe. */
-    createHandler: (website: string) => Promise<void>;
+    draft: ConnectStripeBody;
+    nextHandler: () => Promise<void>;
 }>();
 
 /** Somebody with more webshops can still paste the link of an older one. */
@@ -73,15 +59,18 @@ const maximumWebshops = 3;
 const title = $t('Wat is je website?');
 const organization = useRequiredOrganization();
 const errors = useErrors();
-const dismiss = useDismiss();
-const creating = ref(false);
+const saving = ref(false);
 
 const suggestions = getSuggestions();
+const isOther = !!props.draft.website && !suggestions.some(s => s.url === props.draft.website);
 /** Null for another website. */
-const selectedUrl = ref<string | null | undefined>(suggestions[0]?.url ?? null);
-const otherUrl = ref<string | null>(null);
+const selectedUrl = ref<string | null | undefined>(isOther ? null : props.draft.website || (suggestions[0]?.url ?? null));
+const otherUrl = ref<string | null>(isOther ? props.draft.website : null);
 
-const isNative = AppManager.shared.isNative;
+watch([selectedUrl, otherUrl], () => {
+    props.draft.website = selectedUrl.value ?? otherUrl.value ?? '';
+});
+
 const hasOwnWebsite = !!organization.value.website;
 const advice = getAdvice();
 
@@ -124,8 +113,12 @@ function getAdvice() {
     return hasMemberPortal ? $t('Kies bij voorkeur je ledenportaal.') : hasWebshops ? $t('Kies bij voorkeur een webshop.') : null;
 }
 
-async function create() {
-    if (creating.value) {
+useStripeOnboardingStep('website', goNext, (error) => {
+    errors.errorBox = new ErrorBox(error);
+});
+
+async function goNext() {
+    if (saving.value) {
         return;
     }
     errors.errorBox = null;
@@ -139,25 +132,15 @@ async function create() {
         return;
     }
 
-    creating.value = true;
+    props.draft.website = website;
+
+    saving.value = true;
     try {
-        await props.createHandler(website);
-        await dismiss({ force: true });
+        await props.nextHandler();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     } finally {
-        creating.value = false;
+        saving.value = false;
     }
 }
-
-defineExpose({
-    // Otherwise an error is not visible, or a second account can be created at the same time
-    shouldNavigateAway: () => !creating.value,
-});
 </script>
-
-<style scoped>
-.preparation {
-    margin-bottom: 15px;
-}
-</style>

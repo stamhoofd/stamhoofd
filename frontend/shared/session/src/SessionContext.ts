@@ -17,6 +17,7 @@ import { ManagedToken } from './ManagedToken';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { QueueHandler } from './QueueHandler';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { stripeDraftKey } from '@stamhoofd/frontend-storage/storageKeys';
 import { UrlHelper } from '@stamhoofd/browser-navigation';
 
 const logger = logs.getLogger('@stamhoofd/frontend-session');
@@ -1100,6 +1101,7 @@ export class SessionContext implements RequestMiddleware {
             }
 
             this.isLoggingOut = false;
+            await Storage.keyValue.removeItem(stripeDraftKey);
             await this.unsetToken(updateUIForLogout);
         }
     }
@@ -1153,6 +1155,7 @@ export class SessionContext implements RequestMiddleware {
                 this.isLoggingOut = false;
             }
 
+            await Storage.keyValue.removeItem(stripeDraftKey);
             await this.unsetToken(true);
         }
     }

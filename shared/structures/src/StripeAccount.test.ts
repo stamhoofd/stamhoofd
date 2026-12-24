@@ -84,7 +84,7 @@ describe('StripeAccount missing payment methods', () => {
         account.meta.details_submitted = true;
 
         // More important than the payment methods that are not active
-        expect(account.warning?.text).toContain('Niet alle gegevens');
+        expect(account.warning?.text).toContain('ontbreken nog gegevens');
         expect(account.warning?.text).toContain('Stripe heeft {methods} nog niet geactiveerd.');
         expect(account.issues).toMatchObject([{ type: 'missing' }]);
     });
@@ -190,6 +190,8 @@ describe('Stripe account problems', () => {
                 details_submitted: true,
                 charges_enabled: true,
                 payouts_enabled: true,
+                hadChargesEnabled: true,
+                hadPayoutsEnabled: true,
                 capabilities: new Map([
                     ['card_payments', 'active'],
                     ['bancontact_payments', 'active'],
@@ -322,6 +324,117 @@ describe('Stripe account problems', () => {
         expect(refuseMethod('rejected.inactivity').needsContactWithStripe).toBe(false);
     });
 
+    describe('when Stripe needs proof of the identity of a person', () => {
+        // Stripe reports the same failed check on every field it used
+        const fields = [
+            'address.city',
+            'address.line1',
+            'dob.day',
+            'dob.year',
+            'first_name',
+            'phone',
+        ];
+        const keys = fields.map((field) => `person_123.${field}`);
+        const createIdentityAccount = (extra: string[] = [], meta: Partial<StripeMetaData> = {}) =>
+            createProblemAccount(
+                {
+                    past_due: [...keys, ...extra],
+                    currently_due: [...keys, ...extra],
+                    eventually_due: [...keys, ...extra],
+                    errors: keys.map((key) =>
+                        createError('verification_failed_keyed_identity', key),
+                    ),
+                },
+                { charges_enabled: false, payouts_enabled: false, ...meta },
+            );
+
+        test('lists one problem instead of every field', () => {
+            const account = createIdentityAccount();
+            expect(account.issues).toEqual([
+                {
+                    title: '%nL',
+                    description: expect.stringContaining('Upload een identiteitsbewijs'),
+                    type: 'missing',
+                    icon: 'user',
+                },
+            ]);
+            expect(account.needsOnlyIdentityCheck).toBe(true);
+            expect(account.warning?.text).toContain('identiteit van een persoon');
+        });
+
+        test('does not ask for the document again when the selfie is refused', () => {
+            const account = createIdentityAccount();
+            const selfie = 'person_123.verification.proof_of_liveness';
+            account.meta.requirements.errors.push(
+                createError('verification_selfie_unverified_other', selfie),
+            );
+            expect(account.issues).toEqual([
+                expect.objectContaining({
+                    title: 'Identiteitscontrole met een selfie',
+                    description: expect.stringContaining('selfie niet goedkeuren'),
+                    type: 'refused',
+                }),
+            ]);
+
+            // Another person still has to upload a document
+            account.meta.requirements.errors.push(
+                createError('verification_failed_keyed_identity', 'person_456.first_name'),
+            );
+            expect(account.issues.map((i) => i.type)).toEqual(['refused', 'missing']);
+        });
+
+        test.each([
+            // Stripe can report the check on the document itself
+            ['verification_failed_keyed_identity', 'person_123.verification.document', null],
+            ['verification_failed_keyed_match', 'company.verification.document', null],
+            // Another document than the one of the identity
+            [
+                'verification_failed_keyed_identity',
+                'person_123.first_name',
+                'person_123.verification.additional_document',
+            ],
+        ])('asks for the document of %s on %s', (code, requirement, expired) => {
+            const errors = [createError(code, requirement)];
+            if (expired) {
+                errors.unshift(createError('verification_document_expired', expired));
+            }
+            const account = createProblemAccount({
+                currently_due: errors.map((e) => e.requirement),
+                errors,
+            });
+            expect(account.issues.map((i) => i.type)).toEqual(
+                expired ? ['refused', 'missing'] : ['missing'],
+            );
+        });
+
+        test('still lists other missing data', () => {
+            const account = createIdentityAccount(['external_account']);
+            expect(account.issues.map((i) => i.title)).toEqual(['%nL', 'Bankrekening']);
+            expect(account.needsOnlyIdentityCheck).toBe(false);
+            expect(account.warning?.text).toContain('ontbreken nog gegevens');
+        });
+    });
+
+    test('lists a check that failed for several fields of the organization once', () => {
+        const keys = ['company.name', 'company.tax_id', 'company.address.city'];
+        const account = createProblemAccount({
+            currently_due: keys,
+            errors: keys.map((key) => createError('verification_failed_document_match', key)),
+        });
+        expect(account.issues).toMatchObject([
+            { title: 'Gegevens van de vereniging', type: 'refused' },
+        ]);
+    });
+
+    test('keeps the name of a field when only that field is refused', () => {
+        const key = 'person_123.dob.day';
+        const account = createProblemAccount({
+            currently_due: [key],
+            errors: [createError('invalid_dob_age_under_18', key)],
+        });
+        expect(account.issues.map((i) => i.title)).toEqual(['%nV']);
+    });
+
     test('shows the same refusal for multiple persons once', () => {
         const other = 'person_456.verification.document';
         const account = createProblemAccount({
@@ -344,7 +457,7 @@ describe('Stripe account problems', () => {
             eventually_due: ['person_123.phone', 'person_456.phone'],
         });
         expect(account.issues.map((i) => i.description)).toEqual([
-            'Ontbreekt nog. Dit geldt voor {count} personen.',
+            'Dit geldt voor {count} personen.',
             'Dit geldt voor {count} personen.',
         ]);
     });
@@ -353,10 +466,7 @@ describe('Stripe account problems', () => {
         const account = createProblemAccount({
             currently_due: ['person_123.address.city', 'person_123.address.line1', 'company.name'],
         });
-        expect(account.issues.map((i) => i.description)).toEqual([
-            'Ontbreekt nog',
-            'Ontbreekt nog',
-        ]);
+        expect(account.issues.map((i) => i.description)).toEqual([null, null]);
     });
 
     test('shows for how many persons it is when Stripe gives no explanation', () => {
@@ -406,7 +516,7 @@ describe('Stripe account problems', () => {
 
     test.each([
         [false, false, 'geen online betalingen ontvangen'],
-        [true, false, 'uitbetalingen gepauzeerd'],
+        [true, false, 'geen uitbetalingen ontvangen'],
     ])(
         'explains what works during a review (charges: %s, payouts: %s)',
         (charges_enabled, payouts_enabled, text) => {
@@ -456,7 +566,7 @@ describe('Stripe account problems', () => {
 
     test.each([
         [false, 'Online betalingen'],
-        [true, 'Uitbetalingen'],
+        [true, 'geen uitbetalingen'],
     ])('explains a stop without a known reason (charges: %s)', (charges_enabled, text) => {
         for (const disabled_reason of [null, 'new_reason']) {
             const account = createProblemAccount(
@@ -613,7 +723,7 @@ describe('Stripe account problems', () => {
     test('shows the status of each payment method', () => {
         const account = createProblemAccount({});
         account.meta.capabilities.set('bancontact_payments', 'pending');
-        account.meta.capabilities.delete('ideal_payments');
+        account.meta.capabilities.set('ideal_payments', 'inactive');
         const statuses = () =>
             account.paymentMethodStatuses.map(({ method, type }) => [method, type]);
 
@@ -661,12 +771,12 @@ describe('Stripe account problems', () => {
         expect(account.warning?.text).toContain('Intussen blijft alles gewoon werken');
 
         account.meta.requirements.currently_due = ['company.tax_id'];
-        expect(account.warning?.text).toContain('Niet alle gegevens');
+        expect(account.warning?.text).toContain('ontbreken nog gegevens');
     });
 
     test.each([
         [false, 'Online betalingen zijn momenteel niet actief'],
-        [true, 'Uitbetalingen zijn momenteel gepauzeerd'],
+        [true, 'Je kan momenteel geen uitbetalingen ontvangen'],
     ])(
         'does not say that everything works during a stop when data is only needed later (charges: %s)',
         (charges_enabled, text) => {
@@ -704,7 +814,7 @@ describe('Stripe account problems', () => {
 
         expect(getText({ charges_enabled: true, payouts_enabled: true })).toContain('anders');
         expect(getText({ charges_enabled: true, payouts_enabled: false })).toMatch(
-            /^Uitbetalingen zijn gepauzeerd\. Breng/,
+            /^Je kan momenteel geen uitbetalingen ontvangen\. Breng/,
         );
         expect(getText({ charges_enabled: false, payouts_enabled: false })).toMatch(
             /^Je kan momenteel geen online betalingen ontvangen\. Breng/,
@@ -713,9 +823,37 @@ describe('Stripe account problems', () => {
 
     test('asks to check a bank account that is already known', () => {
         const account = createProblemAccount({ past_due: ['external_account'] });
-        expect(account.issues[0].description).toBe('Ontbreekt nog');
+        expect(account.issues[0]).toMatchObject({ type: 'missing', description: null });
         account.meta.bank_account_last4 = '1234';
-        expect(account.issues[0].description).toContain('Kijk het rekeningnummer na');
+        expect(account.issues[0]).toMatchObject({
+            type: 'refused',
+            description: expect.stringContaining('Kijk het rekeningnummer na'),
+        });
+    });
+
+    test('says whether data is missing or refused', () => {
+        const stopped = { charges_enabled: false, payouts_enabled: false };
+        const getText = (requirements: Partial<Requirements>) =>
+            createProblemAccount(requirements, stopped).warning?.text;
+        const errors = [createError('verification_document_expired', document)];
+
+        expect(getText({ past_due: ['external_account'] })).toBe(
+            'Stripe heeft online betalingen stopgezet. Er ontbreken nog gegevens bij Stripe.',
+        );
+        expect(getText({ past_due: [document], errors })).toContain(
+            'Niet alle gegevens van jouw vereniging zijn in orde',
+        );
+        expect(getText({ past_due: [document, 'external_account'], errors })).toContain(
+            'ontbreken nog gegevens bij Stripe en andere gegevens zijn niet in orde',
+        );
+    });
+
+    test('lists an owner that was never added as missing', () => {
+        const account = createProblemAccount({
+            past_due: ['owners.first_name'],
+            errors: [createError('verification_missing_owners', 'owners.first_name')],
+        });
+        expect(account.issues.map((i) => i.type)).toEqual(['missing']);
     });
 
     test('only names the methods that Stripe refused, not the ones it is still activating', () => {
@@ -788,6 +926,29 @@ describe('Stripe account problems', () => {
         expect(account.warning?.type).toBe('error');
         expect(account.warning?.text).toContain(text);
     });
+
+    test.each([
+        [false, 'Je kan geen online betalingen ontvangen'],
+        [true, 'Je kan geen uitbetalingen ontvangen'],
+    ])(
+        'does not say that Stripe stopped something that never worked (charges: %s)',
+        (charges_enabled, text) => {
+            const account = createProblemAccount(
+                { past_due: ['external_account'], disabled_reason: 'requirements.past_due' },
+                {
+                    charges_enabled,
+                    payouts_enabled: false,
+                    hadChargesEnabled: charges_enabled,
+                    hadPayoutsEnabled: false,
+                },
+            );
+            expect(account.warning?.text).toContain(text);
+            expect(account.warning?.summary).toContain(text);
+            for (const { text } of [account.warning!, account.status!]) {
+                expect(text).not.toMatch(/stopgezet|gepauzeerd|geblokkeerd|%Nh|%Nj/);
+            }
+        },
+    );
 
     test('has no warning before the onboarding is finished', () => {
         const account = createProblemAccount(
