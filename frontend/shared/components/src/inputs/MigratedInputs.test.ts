@@ -379,6 +379,23 @@ test('UrlInput silently preserves typed text and normalizes it on change', async
     });
 });
 
+test('UrlInput without a title is named by its label and linked to its error', async () => {
+    renderInput(UrlInput, {
+        label: 'Website',
+        modelValue: null,
+    });
+    const input = document.querySelector<HTMLInputElement>('input')!;
+    expect(input.getAttribute('aria-label')).toBe('Website');
+
+    await replaceValue(input, 'https://');
+    await userEvent.click(document.body);
+    await vi.waitFor(() => {
+        const errorId = input.getAttribute('aria-describedby');
+        expect(errorId).toBeTruthy();
+        expect(document.getElementById(errorId!)?.textContent?.trim()).toBeTruthy();
+    });
+});
+
 test('VATNumberInput validates and formats a Belgian VAT number', async () => {
     const result = renderInput(VATNumberInput, {
         country: Country.Belgium,

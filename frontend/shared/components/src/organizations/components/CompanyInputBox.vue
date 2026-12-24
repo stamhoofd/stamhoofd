@@ -1,8 +1,8 @@
 <template>
     <STInputBox class="max">
         <STList>
-            <CheckboxListItem v-model="doesNotHaveCompanyNumber" :description="$t('%gI')" :label="$t(`%1CH`)" />
-            <CheckboxListItem v-if="hasCompanyNumber" v-model="hasVATNumber" :description="$t('%gJ')" :label="$t(`%gM`)" />
+            <CheckboxListItem v-model="doesNotHaveCompanyNumber" :description="isNetherlands ? $t('Bijvoorbeeld voor een informele vereniging') : $t('%gI')" :label="isNetherlands ? $t('Geen KVK-nummer') : $t(`%1CH`)" />
+            <CheckboxListItem v-if="hasCompanyNumber" v-model="hasVATNumber" :description="isNetherlands ? $t('Een vereniging is meestal niet BTW-plichtig') : $t('%gJ')" :label="$t(`%gM`)" />
         </STList>
     </STInputBox>
 
@@ -14,16 +14,17 @@
             <p v-if="hasCompanyNumber && country === Country.Belgium" class="style-description-small">
                 {{ $t('%gK') }}
             </p>
+            <LegalFormInput v-if="askLegalForm && hasCompanyNumber" v-model="legalForm" :country="country" />
         </div>
         <div>
-            <CompanyNumberInput v-if="hasCompanyNumber && (!hasVATNumber || country !== Country.Belgium)" v-model="companyNumber" :country="country" :validator="validator" :required="true" :placeholder="$t(`%wa`)" />
+            <CompanyNumberInput v-if="hasCompanyNumber && (!hasVATNumber || country !== Country.Belgium)" v-model="companyNumber" :country="country" :validator="validator" :required="true" :placeholder="isNetherlands ? $t('%yt') : $t(`%wa`)" />
             <VATNumberInput v-if="hasVATNumber" v-model="VATNumber" :country="country" :validator="validator" :required="true" :title="$t(`%1CK`)" :placeholder="$t(`%1CK`)" />
         </div>
     </div>
 
     <div class="split-inputs">
         <div>
-            <AddressInput v-model="companyAddress" :required="true" :title="doesNotHaveCompanyNumber ? $t(`%Cn`) : $t(`%gR`)" :validator="validator" />
+            <AddressInput v-model="companyAddress" :required="true" :title="doesNotHaveCompanyNumber ? $t(`%Cn`) : (isNetherlands ? $t('Vestigingsadres') : $t(`%gR`))" :validator="validator" />
         </div>
         <EmailInput v-model="administrationEmail" :validator="validator" :required="false" :title="$t(`%gS`)" :placeholder="$t(`%14p`)" />
     </div>
@@ -73,10 +74,12 @@ import CheckboxListItem from '#inputs/CheckboxListItem.vue';
 import CompanyNumberInput from '#inputs/CompanyNumberInput.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import EmailInput from '#inputs/EmailInput.vue';
+import LegalFormInput from '#inputs/LegalFormInput.vue';
 import VATNumberInput from '#inputs/VATNumberInput.vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Company } from '@stamhoofd/structures';
 import { PeppolEndointId, PeppolScheme, PeppolSchemeHelper } from '@stamhoofd/structures';
+import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { Country } from '@stamhoofd/types/Country';
 import { computed } from 'vue';
 import { useErrors } from '../../errors/useErrors';
@@ -90,6 +93,8 @@ const peppolSchemes = Object.values(PeppolScheme);
 const props = defineProps<{
     company: Company;
     validator: Validator;
+    /** For the companies of an organization. We don't need it for customers. */
+    askLegalForm?: boolean;
 }>();
 
 const emit = defineEmits(['patch:company']);
@@ -107,16 +112,23 @@ useValidation(props.validator, async () => {
             new SimpleError({
                 code: 'missing_field',
                 field: 'companyName',
-                message: $t('%gL'),
+                message: 'Company name is too short',
+                human: $t('%gL'),
             }),
         );
         return false;
+    }
+
+    if (props.askLegalForm && legalForm.value !== props.company.legalForm) {
+        // Save the legal form we recognised in the name
+        addPatch({ legalForm: legalForm.value });
     }
 
     return true;
 });
 
 const country = computed(() => companyAddress.value?.country ?? currentCountry.value);
+const isNetherlands = computed(() => country.value === Country.Netherlands);
 const hasCompanyNumber = computed({
     get: () => props.company.companyNumber !== null,
     set: (value: boolean) => {
@@ -165,6 +177,19 @@ const companyName = computed({
     set: (value) => {
         addPatch({
             name: value,
+        });
+    },
+});
+
+const legalForm = computed({
+    get: () => {
+        const form = props.company.legalForm ?? CompanyLegalFormHelper.guessFromName(props.company.name);
+        // Ask it again when it doesn't exist in the country of the address
+        return form && CompanyLegalFormHelper.getAll(country.value).includes(form) ? form : null;
+    },
+    set: (value) => {
+        addPatch({
+            legalForm: value,
         });
     },
 });

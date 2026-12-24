@@ -1,11 +1,12 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
-import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { StripeAccount } from '@stamhoofd/structures';
+import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
@@ -173,7 +174,8 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         tab?.close();
     }
 
-    async function create() {
+    /** Throws when the account could not be created, so the view can show why. */
+    async function create(data: { companyId: string; website: string }) {
         isCreating.value = true;
         cancelLoad();
         const tab = openTab();
@@ -181,6 +183,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',
                 path: '/stripe/connect',
+                body: ConnectStripeBody.create(data),
                 decoder: StripeAccount as Decoder<StripeAccount>,
                 shouldRetry: false,
                 owner,
@@ -188,11 +191,11 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             accounts.value.push(response.data);
             await openForm(response.data.id, tab);
         } catch (e) {
-            handleError(e, tab);
+            tab?.close();
             isCreating.value = false;
             // Instead of the load that was cancelled
-            await load();
-            return;
+            load().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+            throw e;
         }
         isCreating.value = false;
     }

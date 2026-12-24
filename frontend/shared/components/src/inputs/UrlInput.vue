@@ -1,6 +1,8 @@
 <template>
     <STInputBox :title="title" error-fields="url" :error-box="errorBox">
-        <input v-model="urlRaw" class="input" :class="{ error: !valid }" :placeholder="placeholder || $t('%2n')" autocomplete="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" @change="validate(false)" @input="(event: any) => {urlRaw = event.target.value; onTyping();}">
+        <template #default="{ id, describedBy }">
+            <input :id="id" v-model="urlRaw" :aria-label="title ? undefined : label" :aria-describedby="describedBy" class="input" :class="{ error: !valid }" :placeholder="placeholder || $t('%2n')" autocomplete="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" @change="validate(false)" @input="(event: any) => {urlRaw = event.target.value; onTyping();}">
+        </template>
     </STInputBox>
 </template>
 
@@ -17,6 +19,8 @@ const model = defineModel<string | null>({ default: null });
 
 const props = withDefaults(defineProps<{
     title?: string;
+    /** Accessible name for a field without a title. */
+    label?: string;
     validator?: Validator | null;
     required?: boolean;
     /**
@@ -27,6 +31,7 @@ const props = withDefaults(defineProps<{
     placeholder?: string;
 }>(), {
     title: '',
+    label: undefined,
     validator: null,
     required: true,
     nullable: false,

@@ -16,6 +16,7 @@ import {
     VATExcemptReason,
 } from '../BalanceItem.js';
 import { STPackageType, STPackageTypeHelper } from '../billing/STPackage.js';
+import { CompanyLegalForm, CompanyLegalFormHelper } from '../CompanyLegalForm.js';
 import { DocumentStatus, DocumentStatusHelper } from '../Document.js';
 import { EmailTemplate, EmailTemplateType } from '../email/EmailTemplate.js';
 import {
@@ -71,6 +72,10 @@ registerAuditLogEnum(
     'EventNotificationStatus',
     EventNotificationStatus,
     EventNotificationStatusHelper.getName,
+);
+// The names in another country only differ slightly, and the audit log doesn't know the country
+registerAuditLogEnum('CompanyLegalForm', CompanyLegalForm, (form: CompanyLegalForm) =>
+    CompanyLegalFormHelper.getName(form, Country.Belgium),
 );
 registerAuditLogEnum('Language', Language, LanguageHelper.getName);
 registerAuditLogEnum('MFAMethodType', MFAMethodType, getMFAMethodTypeName);

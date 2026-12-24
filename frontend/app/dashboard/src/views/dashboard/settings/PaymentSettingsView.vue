@@ -111,9 +111,10 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import type { Decoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
-import { useDismiss, useUrl } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController, useDismiss, usePresent, useUrl } from '@stamhoofd/browser-navigation';
+import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -165,6 +166,7 @@ const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
 const context = useContext();
 const dismiss = useDismiss();
+const present = usePresent();
 const url = useUrl();
 
 const {
@@ -305,8 +307,7 @@ async function save() {
     saving.value = true;
 
     try {
-        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
-        organizationChanges++;
+        await saveOrganization(organizationPatch.value);
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
@@ -490,7 +491,7 @@ function showAddMenu(event: MouseEvent) {
     const methods = isBelgium.value ? $t('Bancontact, iDEAL en kredietkaart') : $t('iDEAL en kredietkaart');
     let stripeDescription = methods + '. ' + $t('Snelst en meest gebruikt.');
     if (!canCreateMultipleStripeAccounts.value) {
-        stripeDescription = $t('Vervolledig eerst de gegevens van je bestaande Stripe account');
+        stripeDescription = $t('Vervolledig of verwijder eerst je bestaande Stripe-account.');
     } else if (stripeAccounts.value.length) {
         stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening');
     }
@@ -532,12 +533,11 @@ function showAddMenu(event: MouseEvent) {
 }
 
 async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
-    await patchOrganization(Organization.patch({
+    await saveOrganization(Organization.patch({
         privateMeta: OrganizationPrivateMetaData.patch({
             payconiqAccounts: accounts as any,
         }),
-    }), { cancelOnUnmount: false });
-    organizationChanges++;
+    }));
 }
 
 function editPayconiqAccount() {
@@ -598,19 +598,17 @@ function editStripeAccount(account: StripeAccount) {
 }
 
 async function addStripeAccount() {
-    if (isBelgium.value) {
-        if (!await CenteredMessage.confirm({
-            title: $t('%1Pe'),
-            confirmText: $t('%1Oj'),
-            description: $t('%ZgG'),
-            docs: LocalizedDomains.getDocs('stripe'),
-            requireCheckbox: $t('%ZmN'),
-            availabilityDelay: 2_000,
-        })) {
-            return;
-        }
-    }
-    await createStripeAccount();
+    await present({
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
+                    createHandler: createStripeAccount,
+                    patchOrganizationHandler: saveOrganization,
+                }),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
 }
 
 async function deleteStripeAccount(account: StripeAccount) {
@@ -645,6 +643,12 @@ async function deleteStripeAccount(account: StripeAccount) {
 
 /** Raised by every change of the organization, because a check that was already running answers with old data. */
 let organizationChanges = 0;
+
+async function saveOrganization(patch: AutoEncoderPatchType<Organization>) {
+    await patchOrganization(patch, { cancelOnUnmount: false });
+    organizationChanges++;
+}
+
 /** Checks can overlap: only the answer to the last one counts. */
 let lastMollieCheck = 0;
 

@@ -31,6 +31,11 @@ export class StripeMocker {
     capabilities = new Map<string, StripeObject[] | null>();
     /** The balance of a connected account in cents. */
     balances = new Map<string, { available?: number; pending?: number }>();
+    /** What we sent to Stripe for every new account, also when Stripe refused it. */
+    createdAccounts: Record<string, any>[] = [];
+    /** Refuses a new account when it returns an error, in the format of Stripe. */
+    refuseAccount: (data: Record<string, any>) => Record<string, unknown> | undefined = () =>
+        undefined;
     #forceFailure = false;
 
     // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
@@ -49,6 +54,8 @@ export class StripeMocker {
         this.accountChanges.clear();
         this.capabilities.clear();
         this.balances.clear();
+        this.createdAccounts = [];
+        this.refuseAccount = () => undefined;
         this.#forceFailure = false;
     }
 
@@ -120,6 +127,13 @@ export class StripeMocker {
                 }
 
                 if (resource === 'accounts' && uri.endsWith('/accounts')) {
+                    const data = this.decodeBody(body) as Record<string, any>;
+                    this.createdAccounts.push(data);
+                    const error = this.refuseAccount(data);
+                    if (error) {
+                        return [400, { error: { type: 'invalid_request_error', ...error } }];
+                    }
+
                     // A new account has no data yet
                     const id = this.createId('acct');
                     this.accountChanges.set(id, {

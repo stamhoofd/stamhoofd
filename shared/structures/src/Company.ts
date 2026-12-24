@@ -1,8 +1,9 @@
-import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
+import { AutoEncoder, EnumDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { Address } from './addresses/Address.js';
+import { CompanyLegalForm } from './CompanyLegalForm.js';
 
 /**
  * The PEPPOL schemes (ISO 6523 ICD codes) we currently support for a custom endpoint id.
@@ -94,6 +95,19 @@ export class Company extends AutoEncoder {
 
     @field({ decoder: PeppolEndointId, nullable: true, version: 399 })
     customPeppolEndpointId: PeppolEndointId | null;
+
+    /**
+     * Null when we didn't ask it yet. Use `resolvedLegalForm` to also know it for a company without a company number.
+     */
+    @field({ decoder: new EnumDecoder(CompanyLegalForm), nullable: true, ...NextVersion })
+    legalForm: CompanyLegalForm | null = null;
+
+    get resolvedLegalForm(): CompanyLegalForm | null {
+        if (this.companyNumber === null && this.VATNumber === null) {
+            return CompanyLegalForm.UnincorporatedAssociation;
+        }
+        return this.legalForm;
+    }
 
     get peppolEndpointId(): PeppolEndointId | null {
         if (this.customPeppolEndpointId) {

@@ -1048,6 +1048,17 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     this.requirePeppolPermission();
                 }
 
+                if (
+                    patch.name === undefined &&
+                    patch.address === undefined &&
+                    patch.companyNumber === undefined &&
+                    patch.VATNumber === undefined &&
+                    patch.customPeppolEndpointId === undefined
+                ) {
+                    // Nothing to check again, such as when only the legal form changed
+                    continue;
+                }
+
                 // Changed VAT number
                 const prepatched = original.patch(patch);
                 await ViesService.checkCompany(prepatched, patch);
