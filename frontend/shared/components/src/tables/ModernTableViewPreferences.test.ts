@@ -9,6 +9,7 @@ import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Column } from '#tables/classes/Column';
 import { InMemoryTableAction, type TableAction } from '#tables/classes/TableAction';
 import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
@@ -22,7 +23,7 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { compileToInMemoryFilter, LimitedFilteredRequest, mergeFilters, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive, ref, shallowReactive, toRaw } from 'vue';
@@ -821,7 +822,12 @@ test('applies the menu action only to 120 search matches of 500 explicit column 
     const menu = present.mock.calls.at(-1)![0].components[0].properties;
     expect(menu.selection.filter.search).toBe('Kamp');
     fetch.mockClear();
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    onTestFinished(() => {
+        confirm.mockRestore();
+    });
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met {count} rijen', { count: '120' }));
     expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3);
     expect(fetch.mock.calls.every(([request]) => request.search === 'Kamp')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();
@@ -929,9 +935,20 @@ test.each(['explicit', 'inverse'])('never expands a hidden %s selection to all m
     await expect.poll(() => table.objects.map(row => row.id)).toEqual(['0']);
     more.click();
     const menu = renderMenu();
-    await expect.element(page.getByRole('button', { name: 'Annuleren', exact: true })).toHaveClass('disabled');
+    const item = page.getByRole('button', { name: 'Annuleren', exact: true });
+    if (kind === 'explicit') {
+        // The action explains that no checked order matches
+        await expect.element(item).not.toHaveClass('disabled');
+    } else {
+        await expect.element(item).toHaveClass('disabled');
+    }
+    const show = vi.spyOn(CenteredMessage.prototype, 'show').mockReturnThis();
+    onTestFinished(() => {
+        show.mockRestore();
+    });
     await action.handle(menuProps().selection);
     await cancel.handle(menuProps().selection);
+    expect(show).toHaveBeenCalledTimes(kind === 'explicit' ? 2 : 0);
     expect(handler).not.toHaveBeenCalled();
     await menu.unmount();
 });

@@ -486,7 +486,11 @@ describe('Local webshop order sorting', () => {
             await waitForRows(table, () => table.objects.length, 100);
             const reopened = (await selection.buildMenuSelection())!.selection;
             expect([...reopened.markedRows.keys()]).toEqual(ids.slice(1));
+            // The canceled order is still checked, but no longer matches the filter
+            const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+            onTestFinished(() => confirm.mockRestore());
             await command.handle(reopened);
+            expect(confirm).toHaveBeenCalledOnce();
             expect(acted()).toEqual([ids.slice(1)]);
         }
     });
