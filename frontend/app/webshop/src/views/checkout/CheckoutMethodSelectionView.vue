@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :prefer-large-button="true" :title="title" @save="goNext">
+    <SaveView :loading="loading" :title="title" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ title }}</h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :save-text="$t('%1Pz')" save-icon-right="success" :loading="saving" :prefer-large-button="true" @save="goNext">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'finish', text: $t('%1Pz') }" @save="goNext">
         <aside class="style-title-prefix">
             {{ $t('%1WP', { current: props.stepNumber.toString(), total: props.stepCount.toString() }) }}
         </aside>

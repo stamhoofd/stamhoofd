@@ -215,7 +215,22 @@ Items can be made draggable. Add a drag icon to the right side of your list item
 
 ## SaveView
 
-Depending on the operating system and device this view will display the save and delete buttons on other locations. On iOS the save button will be placed at the top, for example. While on desktop the save button will be placed at the bottom of the form.
+A form with one main button. The view only says what that button does with `action`; the design system decides its place, color and icon on every platform. There are no props to change those separately.
+
+| `action`                        | Use it for                                       | iOS and Android                 | Small window on the web           | Desktop                       |
+| ------------------------------- | ------------------------------------------------ | ------------------------------- | --------------------------------- | ----------------------------- |
+| `{ type: 'save' }` (default)    | saving changes                                   | checkmark in the navigation bar | "Opslaan" in the navigation bar   | toolbar                       |
+| `{ type: 'next' }`              | going to the next step of a flow                 | large button at the bottom      | large button at the bottom        | toolbar                       |
+| `{ type: 'finish', text }`      | the last step of a flow, like paying             | large button at the bottom      | large button at the bottom        | toolbar                       |
+| `{ type: 'send' }`              | sending a message                                | send icon in the navigation bar | "Versturen" in the navigation bar | toolbar                       |
+| `{ type: 'action', text }`      | anything else that is not saving, like exporting | text in the navigation bar      | text in the navigation bar        | toolbar                       |
+| `{ type: 'destructive', text }` | deleting or refunding                            | red text in the navigation bar  | red text in the navigation bar    | toolbar, with a cancel button |
+
+```html
+<SaveView :title="title" :action="{ type: 'next' }" @save="goNext">
+```
+
+Only `next` reads "Doorgaan" or "Volgende"; the lint rule `stamhoofd/view-action-next-step` checks this. `EditorView` has the same prop. The rules are in `@stamhoofd/ui/actions/viewAction`.
 
 Example usage: `frontend/shared/components/src/groups/EditGroupView.vue`
 

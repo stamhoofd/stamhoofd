@@ -1,5 +1,5 @@
 <template>
-    <EditorView ref="editorView" class="mail-view" :email-block="emailBlock" :save-text="$t('%1Op')" :loading="contentLanguage.switching.value" :replacements="replacements" :title="$t(`%aP`)" @save="save">
+    <EditorView ref="editorView" class="mail-view" :email-block="emailBlock" :loading="contentLanguage.switching.value" :replacements="replacements" :title="$t(`%aP`)" @save="save">
         <template #navigation-buttons>
             <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="true" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.edit_email_template_view'))" />
         </template>

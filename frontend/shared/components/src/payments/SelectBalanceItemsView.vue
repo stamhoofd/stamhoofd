@@ -1,5 +1,5 @@
 <template>
-    <SaveView :error-box="errors.errorBox" :loading="saving" :title="title" :disabled="total == 0" :save-text="saveText ?? $t('%eX')" save-icon-right="arrow-right" @save="save">
+    <SaveView :error-box="errors.errorBox" :loading="saving" :title="title" :disabled="total == 0" :action="{ type: 'action', text: saveText }" @save="save">
         <h1>{{ title }}</h1>
         <STErrorsDefault :error-box="errors.errorBox" />
         <SelectBalanceItemsList :items="items" :list="list" :is-payable="isPayable" :can-customize-item-value="canCustomizeItemValue" :open-balance-items="openBalanceItems" @patch="addPatch" />
@@ -27,7 +27,7 @@ const props = defineProps<{
     /**
      * Label of the save button, when saving does not lead straight to the payment step
      */
-    saveText?: string;
+    saveText: string;
 }>();
 
 const list = ref([]) as Ref<BalanceItemPaymentDetailed[]>;

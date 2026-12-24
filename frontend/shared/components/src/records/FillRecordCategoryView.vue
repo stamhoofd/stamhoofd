@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :save-text="saveText" @save="save">
+    <SaveView :loading="loading" :action="action" @save="save">
         <FillRecordCategoryBox :category="category" :value="patchedValue" :validator="errors.validator" :force-mark-reviewed="forceMarkReviewed" @patch="addPatch" />
     </SaveView>
 </template>
@@ -7,6 +7,7 @@
 <script setup lang="ts" generic="T extends ObjectWithRecords">
 import { PatchMap, patchObject } from '@stamhoofd/common-encoding';
 import type { ObjectWithRecords, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 
@@ -22,14 +23,14 @@ const props = withDefaults(
         category: RecordCategory;
         value: T;
         saveHandler: (patch: PatchAnswers, navigate: NavigationActions) => Promise<void> | void;
-        saveText?: string;
+        action?: ViewAction;
         forceMarkReviewed?: boolean | null;
         /**
          * Answers in a preview are thrown away, so closing never asks for confirmation
          */
         isPreview?: boolean;
     }>(), {
-        saveText: () => $t('%1Op'),
+        action: () => ({ type: 'save' } as const),
         forceMarkReviewed: null,
         isPreview: false,
     },

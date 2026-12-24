@@ -34,12 +34,12 @@ test('the save button shows the loading state and the password is only changed o
     }
     form.requestSubmit();
 
-    await expect.poll(() => result.container.querySelector('.loading-button.loading')).not.toBeNull();
+    await expect.poll(() => result.container.querySelector('button[type=submit][aria-busy=true]')).not.toBeNull();
 
     form.requestSubmit();
     finish();
 
-    await expect.poll(() => result.container.querySelector('.loading-button.loading')).toBeNull();
+    await expect.poll(() => result.container.querySelector('button[type=submit][aria-busy=true]')).toBeNull();
     expect(changePassword).toHaveBeenCalledOnce();
 });
 

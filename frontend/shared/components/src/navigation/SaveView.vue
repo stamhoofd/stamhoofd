@@ -5,40 +5,30 @@
                 <img :src="backgroundPhoto" alt="">
             </div>
             <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
-                <template v-if="canPop || (!preferLargeButton && ($isMobile || $isPhone))" #left>
+                <template v-if="canPop || inNavigationBar" #left>
                     <BackButton v-if="canPop" @click="pop()" />
-                    <button v-else-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
-                    <button v-else class="button text selected unbold" type="button" @click="pop()">
+                    <button v-else-if="isAndroid || isIOS" class="button icon close" type="button" @click="pop()" />
+                    <button v-else class="button text unbold" type="button" @click="pop()">
                         {{ cancelText }}
                     </button>
                 </template>
 
                 <template #right>
-                    <!-- Also on mobile, where the buttons slot moves to the toolbar at the bottom -->
+                    <!-- Also in a small window, where the buttons slot moves to the toolbar at the bottom -->
                     <slot name="navigation-buttons" />
-                    <template v-if="!$isMobile && !$isPhone">
-                        <slot name="buttons" />
-                    </template>
+                    <slot v-if="!inNavigationBar" name="buttons" />
                     <LoadingButton v-if="canDelete" :loading="deleting">
                         <button v-tooltip="$t('%CJ')" class="button icon trash" type="button" :disabled="deleting" @click="$emit('delete')" />
                     </LoadingButton>
-                    <LoadingButton v-if="!preferLargeButton && ($isMobile || $isPhone)" :loading="loading">
-                        <button v-if="saveIconMobile" v-tooltip="saveText" :class="'button icon navigation highlight ' + saveIconMobile" :disabled="isSaveDisabled" type="submit" data-testid="save-button" />
-                        <button v-else-if="$isIOS || $isAndroid" v-tooltip="saveText" :class="'button icon navigation highlight ' + (saveIcon ?? 'success')" :disabled="isSaveDisabled" type="submit" data-testid="save-button" />
-                        <button v-else class="button navigation selected" :disabled="isSaveDisabled" type="submit" data-testid="save-button">
-                            {{ saveText }}
-                        </button>
-                    </LoadingButton>
-                    <template v-else-if="canDismiss && !(!preferLargeButton && ($isMobile || $isPhone))">
-                        <button class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
-                    </template>
+                    <STViewActionButton v-if="inNavigationBar" ref="actionButton" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
+                    <button v-else-if="canDismiss" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </template>
                 <slot name="fixed" />
             </STNavigationBar>
             <main :class="mainClass">
                 <slot />
             </main>
-            <STToolbar v-if="!hideToolbar && (preferLargeButton || (!$isMobile && !$isPhone))">
+            <STToolbar v-if="!hideToolbar && !inNavigationBar">
                 <template #left>
                     <slot name="left" />
                 </template>
@@ -46,19 +36,10 @@
                     <div v-if="$slots.toolbar" class="editor-button-bar">
                         <slot name="toolbar" />
                     </div>
-                    <button v-else-if="!$slots.toolbar && addExtraCancel && (canPop || canDismiss) && cancelText !== null" class="button secundary" type="button" @click="pop()">
+                    <STButton v-else-if="action.type === 'destructive' && (canPop || canDismiss) && cancelText !== null" variant="secondary" @click="pop()">
                         {{ cancelText }}
-                    </button>
-                    <LoadingButton :loading="loading">
-                        <ProgressOutline :progress="availabilityProgress" :radius="13" class="save-button-progress-outline" :class="saveButtonClass">
-                            <button class="button" :class="saveButtonClass" :disabled="isSaveDisabled" type="submit" data-testid="save-button">
-                                <span v-if="saveIcon" class="icon " :class="saveIcon" />
-                                <span>{{ saveText }}</span>
-                                <span v-if="saveIconRight" class="icon " :class="saveIconRight" />
-                                <span v-if="saveBadge" class="bubble" v-text="saveBadge" />
-                            </button>
-                        </ProgressOutline>
-                    </LoadingButton>
+                    </STButton>
+                    <STViewActionButton ref="actionButton" :action="action" placement="toolbar" :loading="loading" :disabled="disabled" data-testid="save-button" />
                 </template>
             </STToolbar>
             <STButtonToolbar v-else-if="!hideToolbar && (!!$slots.buttons || !!$slots.toolbar)" class="sticky">
@@ -73,10 +54,13 @@
 import { useKeyDown } from '#hooks/useKeyDown.ts';
 import { useCanDismiss, useCanPop, useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import { TranslatedString } from '@stamhoofd/structures';
-import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STViewActionButton from '@stamhoofd/ui/actions/STViewActionButton.vue';
+import { getViewActionPlacement } from '@stamhoofd/ui/actions/viewAction';
+import { useIsAndroid, useIsIOS, useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import { computed, getCurrentInstance, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { defineEditorContext } from '../inputs/hooks/useEditorContext';
-import ProgressOutline from '../ProgressOutline.vue';
 import BackButton from './BackButton.vue';
 import LoadingButton from './LoadingButton.vue';
 import STButtonToolbar from './STButtonToolbar.vue';
@@ -99,45 +83,12 @@ const canDelete = computed(() => {
     return !!getCurrentInstance()?.vnode.props?.onDelete;
 });
 
-// Temporarily disable the save button when an availabilityDelay is set (e.g. for destructive actions)
-const now = ref(Date.now());
-const availableAt = ref<number | null>(null);
-let animationFrame: number | null = null;
-
-function tick() {
-    now.value = Date.now();
-    if (availableAt.value && availableAt.value > now.value) {
-        animationFrame = requestAnimationFrame(tick);
-    } else {
-        animationFrame = null;
-    }
-}
-
-function easeOut(t: number) {
-    return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-}
-
-watch(() => props.availabilityDelay, (delay) => {
-    availableAt.value = delay ? Date.now() + delay : null;
-    if (animationFrame === null) {
-        tick();
-    }
-}, { immediate: true });
-
-onBeforeUnmount(() => {
-    if (animationFrame !== null) {
-        cancelAnimationFrame(animationFrame);
-    }
-});
-
-const availabilityProgress = computed(() => {
-    if (!availableAt.value || !props.availabilityDelay) {
-        return 100;
-    }
-    return easeOut(1 - (availableAt.value - now.value) / props.availabilityDelay) * 100;
-});
-
-const isSaveDisabled = computed(() => props.disabled || availabilityProgress.value < 100);
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+const isPhone = useIsPhone();
+const isMobile = useIsMobile();
+const inNavigationBar = computed(() => getViewActionPlacement(props.action, isMobile || isPhone) === 'navigation-bar');
+const actionButton = useTemplateRef<InstanceType<typeof STViewActionButton>>('actionButton');
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
@@ -162,7 +113,8 @@ async function saveWithShortcut() {
         // Wait until the views have the new value: a date input only sets it a tick after it lost the focus
         await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (!isSaveDisabled.value) {
+    // The button also waits for the delay of a destructive action
+    if (!(actionButton.value?.isDisabled ?? props.disabled)) {
         emit('save');
     }
 }
@@ -239,20 +191,6 @@ form.st-view.save-view-fill > main {
         > .st-toolbar {
             opacity: 0;
             pointer-events: none;
-        }
-    }
-}
-
-.save-button-progress-outline {
-    &.primary, &.secundary {
-        color: $color-gray-2;
-    }
-
-    &.destructive {
-        color: $color-error;
-
-        .progress-outline-svg > rect.bar {
-            opacity: 0.4;
         }
     }
 }

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="isLastStep ? $t('Doorgaan naar Stripe') : $t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: isLastStep ? $t('Doorgaan naar Stripe') : undefined }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('Stripe wil weten waarvoor je betalingen ontvangt. Klanten zien dit niet.') }}</p>
 

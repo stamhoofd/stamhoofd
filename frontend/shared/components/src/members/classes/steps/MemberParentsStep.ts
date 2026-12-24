@@ -51,7 +51,7 @@ export class MemberParentsStep implements EditMemberStep {
             title: $t('%XH'),
             member: manager.member,
             component: markRaw(EditMemberParentsBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             markReviewed: ['parents'],
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

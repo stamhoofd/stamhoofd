@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :prefer-large-button="true" @save="save">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'finish', text: $t('%1Op') }" @save="save">
         <FillRecordCategoryBox :category="category" :value="patched" :validator="errors.validator" :level="1" :all-optional="false" :force-mark-reviewed="true" @patch="addPatch({recordAnswers: $event})">
             <STErrorsDefault :error-box="errors.errorBox" />
         </FillRecordCategoryBox>

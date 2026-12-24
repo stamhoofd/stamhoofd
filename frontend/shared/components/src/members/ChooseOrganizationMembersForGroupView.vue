@@ -1,5 +1,5 @@
 <template>
-    <SaveView :save-text="checkout.isAdminFromSameOrganization ? $t('%X9') : $t('%16p')" :save-button-class="hasDeleteRegistrations ? 'destructive' : 'primary'" :availability-delay="hasDeleteRegistrations ? 2_000 : undefined" main-class="flex" :save-badge="cartLength" :disabled="cartLength === 0" :loading="saving" :title="$t(`%du`)" @save="goToCheckout">
+    <SaveView main-class="flex" :disabled="cartLength === 0" :loading="saving" :title="$t(`%du`)" :action="action" @save="goToCheckout">
         <p v-if="!checkout.isAdminFromSameOrganization && checkout.singleOrganization" class="style-title-prefix">
             {{ checkout.singleOrganization.name }}
         </p>
@@ -78,6 +78,7 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { Group, Organization, PlatformMember, RegisterCheckout } from '@stamhoofd/structures';
 import { PlatformFamily } from '@stamhoofd/structures';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { computed, onMounted, ref } from 'vue';
 import { startCheckout } from '#members/checkout/startCheckout.ts';
 import { getRegisterItemMissingData } from '#members/checkout/registerItemInput.ts';
@@ -131,6 +132,14 @@ const chooseGroupForMember = useChooseGroupForMember();
 
 const isOnlyDeleting = computed(() => props.checkout.cart.items.length === 0 && props.checkout.cart.balanceItems.length === 0 && props.checkout.cart.deleteRegistrations.length > 0);
 const hasDeleteRegistrations = computed(() => props.checkout.cart.deleteRegistrations.length > 0);
+const action = computed<ViewAction>(() => {
+    const count = cartLength.value;
+    if (hasDeleteRegistrations.value) {
+        return { type: 'destructive', text: $t('%X9'), count, delay: 2_000 };
+    }
+    // Payment follows, unless the organization registers its own members
+    return props.checkout.isAdminFromSameOrganization ? { type: 'finish', text: $t('%X9'), count } : { type: 'next', count };
+});
 const hasPaidRegistrationDelete = computed(() => props.checkout.cart.deleteRegistrations.some(r => r.registration.registration.balances.some(b => b.amountOpen > 0 || b.amountPaid > 0 || b.amountPending > 0)));
 const hadPaidByOrganization = computed(() => props.checkout.cart.deleteRegistrations.some(r => r.registration.registration.payingOrganizationId && r.registration.registration.balances.some(b => b.amountOpen > 0 || b.amountPaid > 0 || b.amountPending > 0)));
 const cancellationFeePercentage = computed({
@@ -186,7 +195,7 @@ async function addMember() {
             // First ask the user to complete or verify the member details
             await editMember(member, {
                 title: !isExistingMember ? $t('%16n') : $t('%16o'),
-                saveText: $t('%16p'),
+                action: { type: 'next' },
 
                 // We'll replace the previous steps, you can't go back to the previous step
                 displayOptions: { action: 'show', replace: 100, force: true },

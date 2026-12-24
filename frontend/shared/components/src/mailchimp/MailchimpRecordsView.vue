@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="saveText" data-testid="mailchimp-records-view" @save="save">
+    <SaveView :title="title" :loading="saving" data-testid="mailchimp-records-view" :action="needsChoices ? { type: 'next' } : { type: 'save' }" @save="save">
         <h1>{{ title }}</h1>
         <p v-if="mode === 'newsletter'">
             {{ $t('%ZuF') }}
@@ -117,7 +117,6 @@ const filteredGroups = computed(() => {
 
 const selectedRecord = computed(() => groups.value.flatMap(g => g.records).find(r => r.id === selectedRecordId.value) ?? null);
 const needsChoices = computed(() => props.mode === 'newsletter' && !!selectedRecord.value && selectedRecord.value.type !== RecordType.Checkbox);
-const saveText = computed(() => needsChoices.value ? $t('%19q') : $t('%1Op'));
 
 function toggleRecord(id: string, selected: boolean) {
     selectedRecordIds.value = selected ? [...selectedRecordIds.value, id] : selectedRecordIds.value.filter(r => r !== id);

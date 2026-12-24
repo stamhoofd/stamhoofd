@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges || !selectionCount" :save-text="$t('%6m')" save-icon="calculator" @save="save">
+    <SaveView :title="title" :loading="saving" :disabled="!hasChanges || !selectionCount" :action="{ type: 'action', text: $t('%6m') }" @save="save">
         <h1 class="larger">
             {{ title }}
         </h1>

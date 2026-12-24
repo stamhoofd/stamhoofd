@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="loading" :save-text="saveText" @save="save">
+    <SaveView :title="title" :loading="loading" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -72,7 +72,6 @@ const suggestParents = computed(() => !parentsEnabled.value && details.value.par
 const errors = useErrors();
 const pop = usePop();
 const loading = ref(false);
-const saveText = ref($t('%1Op'));
 const title = computed(() => !props.isNew ? `${patched.value.name || $t('%zw')} bewerken` : $t('%zx'));
 
 const name = computed({

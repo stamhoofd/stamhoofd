@@ -3,11 +3,8 @@
         :title="title"
         :loading="refunding"
         :disabled="!isConfirmed"
-        :save-text="$t('%ZaM')"
-        save-icon="undo"
-        save-button-class="destructive"
-        :add-extra-cancel="true"
         data-testid="refund-payments-view"
+        :action="{ type: 'destructive', text: $t('%ZaM') }"
         @save="refund"
     >
         <h1>{{ title }}</h1>

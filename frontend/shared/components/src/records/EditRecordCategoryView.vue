@@ -319,7 +319,6 @@ async function showExample() {
                             childCategories: [category],
                         }),
                 value: reactiveValue,
-                saveText: $t('%1Op'),
                 saveHandler: async (_patch: PatchAnswers, navigationActions: NavigationActions) => {
                     await navigationActions.pop({ force: true });
                 },

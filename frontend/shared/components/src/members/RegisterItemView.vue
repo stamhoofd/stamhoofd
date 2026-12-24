@@ -1,5 +1,5 @@
 <template>
-    <SaveView class="st-view register-item-view" main-class="flex" :loading="saving" :save-text="isInCart ? $t('%e5') : (willStartCheckoutFlow ? $t('%X9') : $t('%SN'))" :save-icon="isInCart ? 'edit' : (willStartCheckoutFlow ? 'success' : 'basket')" :title="item.group.settings.name" v-on="isInCart ? {delete: deleteMe} : {}" @save="addToCart">
+    <SaveView class="st-view register-item-view" main-class="flex" :loading="saving" :title="item.group.settings.name" v-on="isInCart ? {delete: deleteMe} : {}" :action="{ type: 'action', text: isInCart ? $t('%e5') : (willStartCheckoutFlow ? $t('%X9') : $t('%SN')) }" @save="addToCart">
         <p v-if="STAMHOOFD.userMode === 'platform'" class="style-title-prefix">
             {{ item.organization.name }}
         </p>

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="loading" :save-text="saveText" @save="save">
+    <SaveView :title="title" :loading="loading" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -128,7 +128,6 @@ const { patched, addPatch, hasChanges, patch } = usePatch(props.parent);
 const errors = useErrors();
 const pop = usePop();
 const loading = ref(false);
-const saveText = ref($t('%1Op'));
 const app = useAppContext();
 const parentTypes = ParentTypeHelper.getPublicTypes();
 const title = computed(() => !props.isNew ? `${patched.value.firstName || $t('%14u')} bewerken` : $t('%fV'));

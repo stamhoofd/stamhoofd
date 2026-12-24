@@ -56,7 +56,7 @@ export class MemberRecordCategoryStep implements EditMemberStep {
             title: recordCategory.name,
             member: manager.member,
             component: markRaw(EditMemberRecordCategoryBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             category: recordCategory,
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

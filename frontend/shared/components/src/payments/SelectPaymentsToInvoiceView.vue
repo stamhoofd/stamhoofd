@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :disabled="selectedPayments.length === 0" :save-text="$t('%16p')" save-icon-right="arrow-right" @save="goNext">
+    <SaveView :title="title" :disabled="selectedPayments.length === 0" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ title }}</h1>
         <p>{{ $t('%ZaT') }}</p>
 

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%ZbP')" :loading="loading" :save-text="$t('%Zax')" @save="submit">
+    <SaveView :title="$t('%ZbP')" :loading="loading" :action="{ type: 'send' }" @save="submit">
         <h1>{{ $t('%ZbP') }}</h1>
         <p>{{ $t('%Zay', { member: memberName }) }}</p>
 

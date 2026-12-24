@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :save-text="$t('%9b')" @save="() => pop()">
+    <SaveView :title="title" :action="{ type: 'action', text: $t('%9b') }" @save="() => pop()">
         <h1>{{ title }}</h1>
         <p>{{ description }}</p>
 

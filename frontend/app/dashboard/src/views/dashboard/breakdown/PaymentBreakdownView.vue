@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="exporting" :title="title" :save-text="$t('%Oy')" save-icon="download" :cancel-text="$t('%9b')" :disabled="!canExport" @save="startExport">
+    <SaveView :loading="exporting" :title="title" :cancel-text="$t('%9b')" :disabled="!canExport" :action="{ type: 'action', text: $t('%Oy') }" @save="startExport">
         <template #buttons>
             <button v-if="breakdown" v-tooltip="$t('%Ziy')" class="button icon ul" type="button" data-testid="show-list-button" @click="openTable(breakdown.selection)" />
         </template>

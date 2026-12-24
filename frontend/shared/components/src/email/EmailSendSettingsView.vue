@@ -3,11 +3,8 @@
         :title="title"
         class="group-edit-view"
         :loading="saving"
-        :save-icon-mobile="willSend ? 'send' : undefined"
-        :save-icon="willSend ? 'send' : undefined"
-        :save-text="willSend ? (sendAsEmail ? $t('%1DC') : $t('%1Fe')) : $t('%1Op')"
-        :prefer-large-button="false"
         :disabled="willSend && (!showInMemberPortal && !sendAsEmail)"
+        :action="willSend ? (sendAsEmail ? { type: 'send' } : { type: 'action', text: $t('%1Fe') }) : { type: 'save' }"
         @save="save"
     >
         <h1>

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%Zu2')" :loading="saving" :save-text="$t('%Zve')" data-testid="mailchimp-api-key-view" @save="save">
+    <SaveView :title="$t('%Zu2')" :loading="saving" data-testid="mailchimp-api-key-view" :action="{ type: 'action', text: $t('%Zve') }" @save="save">
         <h1>{{ $t('%Zwu') }}</h1>
         <p>{{ $t('%Zvz') }}</p>
 

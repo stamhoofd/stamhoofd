@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%1dm')" :save-text="$t('%R7')" :disabled="selectedIds.size === 0" @save="save">
+    <SaveView :title="$t('%1dm')" :disabled="selectedIds.size === 0" :action="{ type: 'action', text: $t('%R7') }" @save="save">
         <h1>{{ $t('%1dm') }}</h1>
         <p>{{ $t('%1dv', { code: discountCode.code }) }}</p>
 

@@ -1,5 +1,5 @@
 <template>
-    <component :is="categorized && !isDuplicate ? CategorizedView : SaveView" :title="title" :loading="loading" :save-text="isDuplicate ? $t('%16p') : saveText" data-testid="member-step" @save="save">
+    <component :is="categorized && !isDuplicate ? CategorizedView : SaveView" :title="title" :loading="loading" :action="isDuplicate ? { type: 'next' } : action" data-testid="member-step" @save="save">
         <template v-if="isDuplicate">
             <h1>{{ $t('%dx', {member: cloned.patchedMember.details.firstName}) }}</h1>
             <p>{{ $t('%dy', {member: cloned.patchedMember.details.firstName}) }}</p>
@@ -139,6 +139,7 @@ import { usePlatformFamilyManager } from './PlatformFamilyManager';
 
 import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import PlatformThumbnail from '#thumbnails/PlatformThumbnail.vue';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import CategorizedView from '#layout/categorized-view/CategorizedView.vue';
 import SaveView from '#navigation/SaveView.vue';
@@ -151,7 +152,7 @@ defineOptions({
 const props = withDefaults(
     defineProps<{
         title: string;
-        saveText?: string;
+        action?: ViewAction;
         component: ComponentOptions;
         /** Wrap in a CategorizedView; only for components built from CategorizedBoxes (EditMemberAllBox) */
         categorized?: boolean;
@@ -161,7 +162,7 @@ const props = withDefaults(
         getMarkReviewed?: ((member: PlatformMember) => ReviewTimeType[]) | null;
         saveHandler?: ((navigate: NavigationActions) => Promise<void> | void) | null;
     }>(), {
-        saveText: () => $t('%1Op'),
+        action: () => ({ type: 'save' } as const),
         categorized: false,
         saveHandler: null,
         markReviewed: () => [],

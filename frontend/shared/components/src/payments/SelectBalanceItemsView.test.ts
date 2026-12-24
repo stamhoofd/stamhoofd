@@ -18,7 +18,7 @@ function renderView(saveHandler: () => Promise<void>) {
     ];
 
     render(SelectBalanceItemsView, {
-        props: { title: 'Wat wil je nu betalen?', items, isPayable: true, saveHandler },
+        props: { title: 'Wat wil je nu betalen?', saveText: 'Betalen', items, isPayable: true, saveHandler },
         global: {
             components: { Checkbox, SaveView, STErrorsDefault, STList, STListItem },
             provide: {
