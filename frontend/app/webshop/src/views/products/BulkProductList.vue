@@ -9,7 +9,7 @@
 
             <div class="boxed">
                 <STList>
-                    <STListItem v-for="product of group.products" :key="product.id" data-testid="bulk-product-row" :class="{ 'amount-focused': getPrices(product).length === 1 && focusedAmountKey === amountKey(product, getPrices(product)[0]) }" :selectable="isCheckboxRow(product) && canOrderProduct(product)" :element-name="isCheckboxRow(product) ? 'label' : 'article'">
+                    <STListItem v-for="product of group.products" :key="product.id" data-testid="bulk-product-row" :class="{ 'amount-focused': getPrices(product).length === 1 && focusedAmountKey === amountKey(product, getPrices(product)[0]) }" :selectable="isCheckboxRow(product) && canOrderProduct(product)" :element-name="isCheckboxRow(product) ? 'label' : 'article'" :for="isCheckboxRow(product) ? checkboxId(group, product) : undefined">
                         <h3 class="style-title-list bolder">
                             {{ product.name }}
                             <button v-if="product.description || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="bulk-product-info" @click.stop.prevent="showProductInfo(product)" />
@@ -55,7 +55,7 @@
                         <template v-if="getPrices(product).length === 1" #right>
                             <input v-if="webshop.allowsMultiple(product)" class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, getPrices(product)[0]) || ''" placeholder="0" :aria-label="$t('Aantal {product}', { product: product.name })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, getPrices(product)[0])" @blur="focusedAmountKey = null" @change="onAmountInput(product, getPrices(product)[0], $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                             <StepperInput v-if="webshop.allowsMultiple(product)" :model-value="getAmount(product, getPrices(product)[0])" :min="0" :max="getMaximum(product, getPrices(product)[0])" data-testid="bulk-stepper" @update:model-value="setAmount(product, getPrices(product)[0], $event)" />
-                            <Checkbox v-else :model-value="getAmount(product, getPrices(product)[0]) > 0" :disabled="!canOrderProduct(product)" data-testid="bulk-checkbox" @update:model-value="setAmount(product, getPrices(product)[0], $event ? 1 : 0)" />
+                            <STCheckbox v-else :id="checkboxId(group, product)" :model-value="getAmount(product, getPrices(product)[0]) > 0" :disabled="!canOrderProduct(product)" data-testid="bulk-checkbox" @update:model-value="setAmount(product, getPrices(product)[0], $event ? 1 : 0)" />
                         </template>
                         <template v-else-if="!webshop.allowsMultiple(product) && getSelectedPriceId(product)" #right>
                             <button class="button icon trash gray" type="button" :aria-label="$t('Keuze wissen')" data-testid="bulk-clear-product" @click="clearProduct(product)" />
@@ -68,7 +68,6 @@
 </template>
 
 <script lang="ts" setup>
-import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import StepperInput from '@stamhoofd/components/inputs/StepperInput.vue';
@@ -78,11 +77,13 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getProductStockTag } from '@stamhoofd/components/views/productStockTag.ts';
 import type { Product } from '@stamhoofd/structures';
 import { Cart, CartItem, CartStockHelper, ProductPrice } from '@stamhoofd/structures';
+import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useId } from 'vue';
 
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useWebshopManager } from '../../composables/useWebshopManager';
+import type { ProductListGroup } from './productList';
 import { canOrderProduct, getProductListDescription, getProductListGroups, useShowProductInfo } from './productList';
 import { getVisibleProducts } from './visibleProducts';
 
@@ -123,6 +124,16 @@ function isCheckboxProduct(product: Product) {
  */
 function isCheckboxRow(product: Product) {
     return isCheckboxProduct(product) && !getPrices(product)[0].allowCustomPrice;
+}
+
+const listId = useId();
+
+/**
+ * The row needs this id in its `for`: without it, the label belongs to its first control, which can be the info button.
+ * Includes the group, because a product can be in several categories.
+ */
+function checkboxId(group: ProductListGroup, product: Product) {
+    return `${listId}-${group.id}-${product.id}`;
 }
 
 function formatPriceName(price: ProductPrice) {

@@ -171,6 +171,8 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             buildProducts: () => [
                 Product.create({
                     name: 'Lidkaart',
+                    // Shows an info button in the row, before the checkbox
+                    description: 'Geldig tot het einde van het jaar',
                     allowMultiple: false,
                     prices: [ProductPrice.create({ name: 'Standaard', price: 3_00_00 })],
                 }),
@@ -189,9 +191,19 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await flow.startBulkOrder();
         await expect(page.getByText('Maak eerst een keuze')).toBeVisible();
         await expect(page.getByTestId('customer-step')).toHaveCount(0);
-        // Clicking anywhere on the row toggles the checkbox
-        await page.getByTestId('bulk-product-row').filter({ hasText: 'Lidkaart' }).getByText('Lidkaart').click();
-        await expect(page.getByTestId('bulk-product-row').filter({ hasText: 'Lidkaart' }).getByTestId('bulk-checkbox').locator('input')).toBeChecked();
+        // Clicking anywhere on the row toggles the checkbox, only the info button opens the info
+        const memberCard = page.getByTestId('bulk-product-row').filter({ hasText: 'Lidkaart' });
+        const memberCardCheckbox = memberCard.getByRole('checkbox', { name: 'Lidkaart' });
+        const productInfo = page.locator('.product-info-view');
+        await memberCard.getByText('Lidkaart').click();
+        await expect(memberCard.getByTestId('bulk-checkbox').locator('input')).toBeChecked();
+        await expect(memberCardCheckbox).toBeChecked();
+        await expect(productInfo).toHaveCount(0);
+        await memberCard.getByTestId('bulk-product-info').click();
+        await expect(productInfo).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(productInfo).toHaveCount(0);
+        await expect(memberCardCheckbox).toBeChecked();
         await flow.selectBulkPrice('Abonnement', 'Maandelijks');
         // Switching the price replaces the unit instead of adding one; the trash button clears it
         await flow.selectBulkPrice('Abonnement', 'Jaarlijks');
