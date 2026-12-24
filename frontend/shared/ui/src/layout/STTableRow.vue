@@ -127,6 +127,15 @@ function onSelectionClick(event: MouseEvent) {
         background: $color-primary-background;
     }
 
+    &.selected.contextual::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border: 1px solid $color-primary;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+
     &.selected + &.selected {
         border-top-left-radius: 0;
         border-top-right-radius: 0;
@@ -137,6 +146,14 @@ function onSelectionClick(event: MouseEvent) {
         border-bottom-right-radius: 0;
     }
 
+    &.selected.contextual + &.selected.contextual::after {
+        border-top-width: 0;
+    }
+
+    &.selected.contextual:has(+ &.selected.contextual)::after {
+        border-bottom-width: 0;
+    }
+
     &:not(.selected, .contextual, :hover) + &:not(.selected, .contextual, :hover)::before {
         content: '';
         position: absolute;
@@ -145,7 +162,7 @@ function onSelectionClick(event: MouseEvent) {
     }
 }
 
-.contextual {
+.contextual:not(.selected) {
     background: $color-primary-background;
     box-shadow: inset 0 0 0 1px $color-primary;
 }
