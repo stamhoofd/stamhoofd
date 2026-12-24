@@ -23,6 +23,7 @@ import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
+import { waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
 
@@ -114,7 +115,7 @@ it('retries an early failed total for a single page in columns after switching b
     table.setVisible(0, 9);
     await expect.poll(() => log.mock.calls.some(args => args[0] === failed)).toBe(true);
     delayed.resume();
-    await expect.poll(() => [table.objects.length, table.totalFilteredCount, table.totalCount]).toEqual([2, 2, 2]);
+    await waitForRows(table, () => [table.objects.length, table.totalFilteredCount, table.totalCount], [2, 2, 2]);
 });
 
 it('reuses the sorted filtered IDs for the next column page on a reactive manager', async () => {
@@ -143,7 +144,7 @@ it('waits for all ticket pages without restarting the initial filtered load', as
         await scan(other);
     });
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
@@ -182,7 +183,7 @@ it('limits consecutive automatic reconnects from different headings while keepin
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(fetcher.isOffline).toBe(true);
     sync.mockClear();
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
@@ -208,7 +209,7 @@ it('refreshes filtered rows when two visible group counts reconnect after an off
     sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     expect(fetcher.isOffline).toBe(true);
 
@@ -218,7 +219,7 @@ it('refreshes filtered rows when two visible group counts reconnect after an off
     });
     await countBoth();
 
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     await countBoth();
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(0);
@@ -252,7 +253,7 @@ it('keeps a pending scan when an unfiltered group count reconnects and receives 
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const first = table.objects[0];
     await scan(ticket, 'patched');
     const scannedAt = first.ticketScannedAt;
@@ -273,7 +274,7 @@ it.each([false, true])('shows a cached search while the classic table reconnects
     sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     setTicketFilter('none', switchBack);
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(fetcher.isOffline).toBe(true);
     const pending = pause();
     sync.mockImplementationOnce(() => pending.pending);
@@ -284,7 +285,7 @@ it.each([false, true])('shows a cached search while the classic table reconnects
         table.delayFetchUntil = null;
         const read = table.fetchIfNeeded();
         await expect.poll(() => sync.mock.calls.length).toBe(2);
-        await expect.poll(() => table.objects.length, { timeout: 2000 }).toBe(2);
+        await waitForRows(table, () => table.objects.length, 2);
         await read;
         expect(table.totalFilteredCount).toBe(2);
     } finally {
@@ -308,7 +309,7 @@ it('shows cached rows while clearing an empty offline search with the list flag 
         table.delayFetchUntil = null;
         const read = table.fetchIfNeeded();
         await expect.poll(() => sync.mock.calls.length).toBe(2);
-        await expect.poll(() => table.objects.length).toBe(2);
+        await waitForRows(table, () => table.objects.length, 2);
         await read;
     } finally {
         pending.resume();
@@ -324,7 +325,7 @@ it.each([
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalCount).toBe(2);
 
     // A write from another tab changes the database without a local fetched event.
@@ -339,7 +340,7 @@ it.each([
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     await expect.poll(() => table.totalCount).toBe(3);
     expect(sync).toHaveBeenCalledTimes(2);
@@ -351,7 +352,7 @@ it.each(['search', 'ticket filter'])('recounts all orders when a %s change recon
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalCount).toBe(2);
     expect(fetcher.isOffline).toBe(true);
 
@@ -363,7 +364,7 @@ it.each(['search', 'ticket filter'])('recounts all orders when a %s change recon
     }
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     await expect.poll(() => table.totalCount).toBe(3);
     expect(sync).toHaveBeenCalledTimes(2);
@@ -376,7 +377,7 @@ it('recounts orders outside the search when the second order page fails on recon
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalCount).toBe(2);
 
     const third = order(3);
@@ -390,7 +391,7 @@ it('recounts orders outside the search when the second order page fails on recon
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     await expect.poll(() => table.totalCount).toBe(3);
     expect(sync).toHaveBeenCalledTimes(2);
@@ -402,7 +403,7 @@ it.each(['a local scan', 'a search'])('recounts an order deleted outside the tic
     await scan(other);
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '3']);
     await expect.poll(() => table.totalCount).toBe(3);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
 
@@ -412,7 +413,7 @@ it.each(['a local scan', 'a search'])('recounts an order deleted outside the tic
     } else {
         table.setSearchQuery('3');
     }
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['3']);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
@@ -435,7 +436,7 @@ it.each(['initial load', 'sort change', 'disable grouping'])('recounts the last 
     table.setVisible(0, 9);
     await expect.poll(() => [table.totalFilteredCount, table.totalCount]).toEqual([1, 2]);
     if (load !== 'initial load') {
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
     }
     await orders.delete('1');
 
@@ -611,7 +612,7 @@ it.each([false, true])('waits for a partial download only when the offline cache
     try {
         await expect.poll(() => sync.mock.calls.length).toBe(2);
         if (before) {
-            await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+            await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
         } else {
             expect.soft(fetcher.isWaitingForInternet).toBe(true);
         }
@@ -619,7 +620,7 @@ it.each([false, true])('waits for a partial download only when the offline cache
         download.resume();
     }
     await expect(read).resolves.toBeUndefined();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalCount).toBe(2);
     expect(table.errorState).toBeNull();
 });
@@ -825,13 +826,13 @@ it('reuses filtered candidates and sorted ids on the next page after counting a 
     table.delayFetchUntil = null;
     table.minimumLimit = 1;
     table.setVisible(0, 0);
-    await expect.poll(() => table.objects.map(order => order.id)).toEqual(['1']);
+    await waitForRows(table, () => table.objects.map(order => order.id), ['1']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
 
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     table.setVisible(0, 1);
-    await expect.poll(() => table.objects.map(order => order.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(order => order.id), ['1', '2']);
     expect(sort.mock.calls[0][0]).toEqual(new Set(['1', '2']));
     expect(sort.mock.calls[1][0]).toBe(sort.mock.calls[0][0]);
     expect((await sort.mock.results[1].value).ids).toBe((await sort.mock.results[0].value).ids);
@@ -881,7 +882,7 @@ it.each([false, true, 'search', 'filtered search'] as const)('counts headings wi
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(10);
+    await waitForRows(table, () => table.objects.length, 10);
     const compile = orderIndexesInMemoryFilterCompilers.get('status');
     if (typeof compile !== 'function') {
         throw new Error('Missing status compiler');
@@ -1056,10 +1057,10 @@ it('reuses the order count when only the tickets changed', async () => {
     const countAll = vi.spyOn(manager.orders, 'countAll');
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalCount).toBe(2);
     await scan(ticket, 'patched');
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
     expect(countAll).toHaveBeenCalledOnce();
 });
@@ -1097,7 +1098,7 @@ it.each([
     if (first === 'count') {
         await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([20, 20]);
     } else {
-        await expect.poll(() => table.objects.length).toBe(10);
+        await waitForRows(table, () => table.objects.length, 10);
         expect(table.objects[0].id).toBe('1');
     }
     if (change === 'deletes an order') {
@@ -1109,7 +1110,7 @@ it.each([
     }
     delayed.resume();
 
-    await expect.poll(() => table.objects.map(item => item.number)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    await waitForRows(table, () => table.objects.map(item => item.number), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     if (!columns) {
         await counts.requestGroupCount(OrderStatus.Created);
         expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
@@ -1127,7 +1128,7 @@ it.each(['reconnect', 'another store'])('recounts a partially loaded ticket filt
     }
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(10);
+    await waitForRows(table, () => table.objects.length, 10);
     await expect.poll(() => table.totalFilteredCount).toBe(20);
     expect(table.nextRequest).not.toBeNull();
 
@@ -1141,7 +1142,7 @@ it.each(['reconnect', 'another store'])('recounts a partially loaded ticket filt
     table.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping);
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
-    await expect.poll(() => table.objects.map(item => item.number)).toEqual([20, 19, 18, 17, 16, 15, 14, 13, 12, 11]);
+    await waitForRows(table, () => table.objects.map(item => item.number), [20, 19, 18, 17, 16, 15, 14, 13, 12, 11]);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
     await expect.poll(() => table.totalFilteredCount).toBe(19);
@@ -1198,7 +1199,7 @@ async function useRenderedOrders({ deletion = false, offline = true, partial = f
     const fetchGroupCount = vi.spyOn(table, 'fetchGroupCount');
     await expect.poll(() => !!viewport.querySelector('[data-testid=table-list]')).toBe(true);
     vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setGrouping(grouping);
-    await expect.poll(rows).toEqual(['1', '2']);
+    await waitForRows(table, rows, ['1', '2']);
     await expect.poll(headings).toEqual(['1', undefined]);
     await expect.poll(title).toBe(deletion ? '2 van 3' : '2');
     expect(fetchGroupCount).toHaveBeenCalledOnce();
@@ -1219,7 +1220,7 @@ it('reads cached rows after switching to columns during an offline search with t
     const { table, sync, viewport, fetcher, orders, third } = await useRenderedOrders();
     vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
     await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalCount).toBe(2);
     await orders.putAll([third]);
     const pending = pause();
@@ -1230,7 +1231,7 @@ it('reads cached rows after switching to columns during an offline search with t
         table.delayFetchUntil = null;
         const read = table.fetchIfNeeded();
         await expect.poll(() => sync.mock.calls.length).toBeGreaterThan(0);
-        await expect.poll(() => table.objects.length).toBe(3);
+        await waitForRows(table, () => table.objects.length, 3);
         await expect.poll(() => table.totalCount).toBe(3);
         await read;
     } finally {
@@ -1244,7 +1245,7 @@ it('reloads a fully loaded list when another store moves the last order out of a
     await orders.putAll([order(2, OrderStatus.Created)]);
     sync.mockResolvedValue();
     await scrollToPrepared();
-    await expect.poll(() => table.objects.map(item => item.status)).toEqual([OrderStatus.Created, OrderStatus.Created]);
+    await waitForRows(table, () => table.objects.map(item => item.status), [OrderStatus.Created, OrderStatus.Created]);
     viewport.scrollTop = 0;
     await expect.poll(headings).toEqual(['2']);
     expect(title()).toBe('2');
@@ -1264,7 +1265,7 @@ it.each(['ticket', 'patch'])('removes the last unscanned order in an uncounted g
 
     sync.mockResolvedValue();
     await scrollToPrepared();
-    await expect.poll(rows).toEqual(['1']);
+    await waitForRows(table, rows, ['1']);
     viewport.scrollTop = 0;
     await expect.poll(headings).toEqual(['1']);
     await expect.poll(title).toBe('1 van 2');
@@ -1272,12 +1273,12 @@ it.each(['ticket', 'patch'])('removes the last unscanned order in an uncounted g
 });
 
 it('retries immediately when clicking the offline icon after a partial first download', async () => {
-    const { sync, viewport, receiveOrders, third, title, rows } = await useRenderedOrders({ partial: true });
+    const { table, sync, viewport, receiveOrders, third, title, rows } = await useRenderedOrders({ partial: true });
     sync.mockImplementationOnce(() => receiveOrders([third]));
     viewport.querySelector<HTMLButtonElement>('[data-testid=offline-icon]')!.click();
     await expect.poll(() => sync.mock.calls.length).toBe(1);
     await expect.poll(title).toBe('3');
-    await expect.poll(rows).toEqual(['1', '3', '2']);
+    await waitForRows(table, rows, ['1', '3', '2']);
     expect(viewport.querySelector('[data-testid=offline-icon]')).toBeNull();
 });
 
@@ -1303,8 +1304,8 @@ it('recounts a partial download when searching cancels the group count that star
     await expect.poll(() => table.searchQuery).toBe('Anne');
     page.resume();
     await expect.poll(() => manager.syncState).toBeNull();
-    await expect.poll(() => table.objects.map(item => item.id), { timeout: 5_000 }).toEqual(['1', '2']);
-    await expect.poll(rows).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
+    await waitForRows(table, rows, ['1', '2']);
     await expect.poll(title).toBe('2 van 3');
     expect(download).toHaveBeenCalledOnce();
 });
@@ -1361,13 +1362,13 @@ it.each([
     storage.resume();
     expect(waitingForStorage).toBe(true);
     if (offline) {
-        await expect.poll(() => table.objects[1]?.status).toBe(OrderStatus.Completed);
+        await waitForRows(table, () => table.objects[1]?.status, OrderStatus.Completed);
     } else {
         await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([3, 3]);
         await expect.poll(title).toBe('3');
     }
     viewport.scrollTop = 0;
-    await expect.poll(rows).toEqual(offline ? ['1', '2'] : ['1', '2', '3']);
+    await waitForRows(table, rows, offline ? ['1', '2'] : ['1', '2', '3']);
     viewport.querySelectorAll('.st-table-group-header')[1].scrollIntoView({ block: 'start' });
     await expect.poll(() => headings()[1]).toBe(offline ? '1' : '2');
     viewport.scrollTop = 0;
@@ -1383,7 +1384,7 @@ it.each([false, true, 'expired', 'reactive'] as const)('refreshes ticket filters
     const { manager, table, ticket, other, request, setTicketFilter, sync, counts, scan } = await useTicketTable();
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const reset = vi.spyOn(table, 'reset');
     sync.mockClear();
     if (partial === 'expired') {
@@ -1439,7 +1440,7 @@ it('clears the offline icon after a local scan starts a successful reconnect wit
     sync.mockImplementationOnce(async () => download.pending);
     try {
         await scan(ticket, 'patched');
-        await expect.poll(rows).toEqual(['2']);
+        await waitForRows(table, rows, ['2']);
         expect(icon()).not.toBeNull();
     } finally {
         download.resume();
@@ -1454,7 +1455,7 @@ it('retries automatically when a scan removes the last local match and reconnect
     sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
     const download = pause();
     sync.mockImplementationOnce(async () => {
         await download.pending;
@@ -1492,7 +1493,7 @@ it.each(['count', 'page'])('waits for one refresh after a filter change during t
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const download = pause();
     const pauses = [pause(), pause()];
     const started = vi.fn();
@@ -1535,7 +1536,7 @@ it.each(['count', 'page'])('waits for one refresh after a filter change during t
         const page = table.fetchIfNeeded();
         await expect.poll(() => started.mock.calls.length).toBe(1);
         if (step === 'count') {
-            await expect.poll(() => table.objects.length).toBe(2);
+            await waitForRows(table, () => table.objects.length, 2);
         }
         await scan(ticket);
         pauses[0].resume();
@@ -1566,7 +1567,7 @@ it.each([false, true, 'scan first', 'order update'] as const)('applies a local s
     const { table, counts, sync, ticket, scan, fetcher, setTicketFilter, receiveOrders, order } = await useTicketTable(true, OrderStatus.Prepared);
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     if (offline) {
         fetcher.isOffline = true;
     }
@@ -1585,13 +1586,13 @@ it.each([false, true, 'scan first', 'order update'] as const)('applies a local s
         }
         await scan(ticket, 'patched');
         await started.pending;
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
         const heading = counts.requestGroupCount(OrderStatus.Prepared);
         await expect.poll(() => counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
         await heading;
         if (offline === 'order update') {
             await receiveOrders([order(2, OrderStatus.Prepared)]);
-            await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+            await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
             await counts.requestGroupCount(OrderStatus.Prepared);
             expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
         }
@@ -1609,7 +1610,7 @@ it('releases pending headings when removing the ticket filter between pages', as
     const { table, counts, sync, ticket, scan, fetcher, setTicketFilter } = await useTicketTable(true, OrderStatus.Prepared);
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const first = pause();
     const second = pause();
     sync.mockImplementationOnce(async () => {
@@ -1625,7 +1626,7 @@ it('releases pending headings when removing the ticket filter between pages', as
         table.setFilter(null);
         table.delayFetchUntil = null;
         await table.fetchIfNeeded();
-        await expect.poll(() => table.objects.length).toBe(2);
+        await waitForRows(table, () => table.objects.length, 2);
         await counts.requestGroupCount(OrderStatus.Created);
         expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     } finally {
@@ -1670,7 +1671,7 @@ it.each([false, true])('refreshes only once for multiple ticket pages during a b
     const { table, manager, counts, sync, ticket, other, scan, fetcher, setTicketFilter } = await useTicketTable(true, OrderStatus.Prepared);
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     const reset = vi.spyOn(table, 'reset');
     const first = pause();
@@ -1700,7 +1701,7 @@ it.each([false, true])('refreshes only once for multiple ticket pages during a b
         second.resume();
     }
     await expect.poll(() => table.totalFilteredCount).toBe(partial ? 1 : 0);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(partial ? ['2'] : []);
+    await waitForRows(table, () => table.objects.map(item => item.id), partial ? ['2'] : []);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(0);
     expect(reset).toHaveBeenCalledOnce();
@@ -1708,7 +1709,7 @@ it.each([false, true])('refreshes only once for multiple ticket pages during a b
 });
 
 it('waits for the ticket write and fetched listeners when the next ticket page fails immediately', async () => {
-    const { manager, sync, ticket, request, rows, title, headings, scrollToPrepared } = await useRenderedOrders();
+    const { table, manager, sync, ticket, request, rows, title, headings, scrollToPrepared } = await useRenderedOrders();
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
     onTestFinished(() => now.mockRestore());
     const scanned = ticket.clone();
@@ -1743,7 +1744,7 @@ it('waits for the ticket write and fetched listeners when the next ticket page f
     await expect.poll(() => manager.syncState).toBeNull();
     expect(waitingForStorage).toBe(true);
     expect(waitingForListener).toBe(true);
-    await expect.poll(rows).toEqual(['2']);
+    await waitForRows(table, rows, ['2']);
     await expect.poll(title).toBe('1 van 2');
     await expect.poll(headings).toEqual(['1']);
     expect(sync).toHaveBeenCalledOnce();
@@ -1809,7 +1810,7 @@ it.each([
     const continuation = fetcher.fetch(first.next!);
     pending.resume();
     await expect.soft(continuation).resolves.toMatchObject({ results: [{ id: '2' }] });
-    await expect.poll(rows).toEqual(['2']);
+    await waitForRows(table, rows, ['2']);
     await expect.poll(title).toBe('1 van 2');
     await expect.poll(headings).toEqual(['1']);
     expect(table.errorState).toBeNull();
@@ -1829,7 +1830,7 @@ it.each([
 
 it.each(['tickets first', 'orders first', 'deletion outside the filter'])('refreshes the displayed orders and totals when scrolling to an uncounted group reconnects (%s)', async (change) => {
     const deletion = change === 'deletion outside the filter';
-    const { sync, manager, ticket, scan, receiveOrders, third, order, scrollToPrepared, viewport, title, rows, headings } = await useRenderedOrders({ deletion });
+    const { table, sync, manager, ticket, scan, receiveOrders, third, order, scrollToPrepared, viewport, title, rows, headings } = await useRenderedOrders({ deletion });
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
     onTestFinished(() => now.mockRestore());
     sync.mockImplementationOnce(async () => {
@@ -1845,7 +1846,7 @@ it.each(['tickets first', 'orders first', 'deletion outside the filter'])('refre
     });
     await scrollToPrepared();
     await expect.poll(title).toBe(deletion ? '2' : '3 van 4');
-    await expect.poll(rows).toEqual(deletion ? ['1', '2'] : ['3', '4', '2']);
+    await waitForRows(table, rows, deletion ? ['1', '2'] : ['3', '4', '2']);
     viewport.scrollTop = viewport.scrollHeight;
     await expect.poll(() => headings()[1]).toBe('1');
     viewport.scrollTop = 0;
@@ -1858,7 +1859,7 @@ it.each([false, true])('keeps the selection consistent when a scan changes a par
     setTicketFilter('none', grouped);
     table.minimumLimit = 1;
     table.setVisible(0, 0);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     const selected = table.objects[0];
     const row = new VisibleRow<PrivateOrderWithTickets>();
@@ -1873,7 +1874,7 @@ it.each([false, true])('keeps the selection consistent when a scan changes a par
     const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler, allowAutoSelectAll: false });
     await action.handle(selection.buildSelectionObject());
     expect(handler).not.toHaveBeenCalled();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
 });
 
@@ -1890,7 +1891,7 @@ it.each([
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const first = table.objects[0];
     const duplicate = first.clone();
     table.objects.push(duplicate);
@@ -1905,7 +1906,7 @@ it('indexes loaded orders once and updates every overlapping instance before res
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const first = table.objects[0];
     const duplicate = first.clone();
     table.objects.push(duplicate);
@@ -1927,7 +1928,7 @@ it('indexes a bulk scan once and applies the matching patches to overlapping ord
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     table.objects.push(table.objects[0].clone());
 
     const unrelated = TicketPrivate.patch({ id: 'outside', secret: 'outside', scannedAt: new Date() });
@@ -1951,7 +1952,7 @@ it.each(['fetched', 'patched'] as const)('includes an initially excluded order w
     await scan(other);
     setTicketFilter('all');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
@@ -1960,7 +1961,7 @@ it.each(['fetched', 'patched'] as const)('includes an initially excluded order w
 
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     expect(table.totalCount).toBe(2);
 });
@@ -1969,7 +1970,7 @@ it.each(['fetched', 'patched'] as const)('discards an in-flight group count when
     const { table, counts, ticket, setTicketFilter, scan } = await useTicketTable();
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
 
     // Hold the real result until the replacement count has already arrived.
@@ -1993,7 +1994,7 @@ it.each(['fetched', 'patched'] as const)('discards an in-flight group count when
     release();
     await pending;
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     expect(table.totalCount).toBe(2);
 });
@@ -2012,7 +2013,7 @@ it.each([
     table.delayFetchUntil = null;
     if (continuation) {
         table.setVisible(0, 0);
-        await expect.poll(() => table.objects.length).toBe(1);
+        await waitForRows(table, () => table.objects.length, 1);
     }
     const first = table.objects[0];
     const read = pause();
@@ -2034,7 +2035,7 @@ it.each([
     } finally {
         publish.resume();
     }
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(table.objects.map(order => order.ticketScanStatus)).toEqual(continuation ? ['none', 'all'] : ['all', 'none']);
     if (continuation) {
         expect(table.objects[0]).toBe(first);
@@ -2059,7 +2060,7 @@ it.each([false, true])('recovers an empty offline page after sorting columns (sw
     });
     fetcher.prepareOnlineRetry!();
     table.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '1']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '1']);
     expect(sync).toHaveBeenCalledTimes(2);
     await expect.poll(() => table.totalCount).toBe(2);
 });
@@ -2071,13 +2072,13 @@ it('refreshes the online column total after switching back and searching across 
     const { table, viewport, orders, third, title } = await useRenderedOrders({ offline: false });
     vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
     await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalCount).toBe(2);
     await orders.putAll([third]);
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
-    await expect.poll(() => table.objects.length).toBe(3);
+    await waitForRows(table, () => table.objects.length, 3);
     await expect.poll(() => table.totalCount).toBe(3);
     await expect.poll(title).toBe('3');
 });
@@ -2091,7 +2092,7 @@ it.each([false, true])('hides cached orders when a column search loses access (s
     table.setSort(sort, switchBack ? grouping : null);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
 
     const response = pause();
     sync.mockImplementationOnce(async () => {
@@ -2115,7 +2116,7 @@ it.each([false, true])('hides cached orders when a column search loses access (s
     await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: denied.code });
     expect(read).not.toHaveBeenCalled();
     table.reset(true, true);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
 });
 
 it('retries a slow first page locally when a sync repeatedly returns the same ticket', async () => {
@@ -2123,7 +2124,7 @@ it('retries a slow first page locally when a sync repeatedly returns the same ti
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
     onTestFinished(() => clock.mockRestore());
     const read = manager.streamOrdersWithPatchedTickets.bind(manager);
@@ -2156,7 +2157,7 @@ it('retries a slow first page locally when a sync repeatedly returns the same ti
     clock.mockReturnValue(Date.now() + 6_000);
     stored.resume();
     await pending;
-    await expect.poll(() => table.objects[0]?.ticketScanStatus).toBe('all');
+    await waitForRows(table, () => table.objects[0]?.ticketScanStatus, 'all');
     expect(stream.mock.calls.filter(([options]) => options.withTickets !== false)).toHaveLength(2);
     expect(sync).toHaveBeenCalledOnce();
 });
@@ -2167,7 +2168,7 @@ it('shows a cached grouped search and visible counts while reconnecting', async 
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(fetcher.isOffline).toBe(true);
     const pending = pause();
     sync.mockImplementationOnce(async () => {
@@ -2180,7 +2181,7 @@ it('shows a cached grouped search and visible counts while reconnecting', async 
     const read = table.fetchIfNeeded();
     try {
         await expect.poll(() => sync.mock.calls.length).toBe(2);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
         await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 2]);
         const count = counts.requestGroupCount(OrderStatus.Created);
         await expect.poll(() => counts.groupCounts.get(OrderStatus.Created)).toBe(2);
@@ -2189,7 +2190,7 @@ it('shows a cached grouped search and visible counts while reconnecting', async 
         pending.resume();
         await read;
     }
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([3, 3]);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(3);
@@ -2203,7 +2204,7 @@ it.each([false, true])('refreshes a cached grouped search after another tab scan
     }
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(fetcher.isOffline).toBe(offline);
     const pending = pause();
     sync.mockImplementationOnce(() => pending.pending);
@@ -2213,7 +2214,7 @@ it.each([false, true])('refreshes a cached grouped search after another tab scan
     const read = table.fetchIfNeeded();
     try {
         await expect.poll(() => sync.mock.calls.length).toBe(2);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
         await counts.requestGroupCount(OrderStatus.Created);
         expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
 
@@ -2225,7 +2226,7 @@ it.each([false, true])('refreshes a cached grouped search after another tab scan
         pending.resume();
         await read;
     }
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);

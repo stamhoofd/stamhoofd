@@ -268,7 +268,7 @@ async function renderPaymentOrder(scanner = false) {
 
 test('ignores a cancelled ticket refresh for a payment in the order list', async () => {
     const { manager, preview, payment, table } = await renderPaymentOrder();
-    await expect.poll(() => table.objects.length).toBe(1);
+    await waitForRows(table, () => table.objects.length, 1);
     const signal = manager.syncSignal;
     const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementationOnce(async () => {
         manager.closeDatabase();

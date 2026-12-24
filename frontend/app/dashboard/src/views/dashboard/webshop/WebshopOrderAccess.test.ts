@@ -36,6 +36,7 @@ import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/W
 import WebshopStatisticsView from './statistics/WebshopStatisticsView.vue';
 import ValidTicketView from './tickets/status/ValidTicketView.vue';
 import { pause } from './webshopOrderTestHelpers';
+import { waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
 vi.mock('./orders/excel/exportOrdersToExcel', () => ({ exportOrdersToExcel: vi.fn() }));
@@ -141,7 +142,7 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => [table.objects.length, table.totalCount]).toEqual([1, 1]);
+    await waitForRows(table, () => [table.objects.length, table.totalCount], [1, 1]);
     await revokeInAnotherTab();
 
     const delayed = pause();
@@ -156,7 +157,7 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
     const previous = table.loadSignal;
     const read = fetcher.fetchCount(new CountFilteredRequest({ filter })).catch((error: unknown) => error);
     try {
-        await expect.poll(() => [previous.aborted, table.objects.length, table.totalCount]).toEqual([true, 0, null]);
+        await waitForRows(table, () => [previous.aborted, table.objects.length, table.totalCount], [true, 0, null]);
     } finally {
         delayed.resume();
         await read;
@@ -385,7 +386,7 @@ async function openOrderList(grouped: boolean) {
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
     const expected = grouped ? 1 : 2;
-    await expect.poll(() => [table.objects.length, table.totalCount]).toEqual([expected, expected]);
+    await waitForRows(table, () => [table.objects.length, table.totalCount], [expected, expected]);
     return { ...shop, table, counts, selection };
 }
 
@@ -395,7 +396,7 @@ test('clears rows and totals without interaction when another tab loses access',
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     const previous = table.loadSignal;
     await revokeInAnotherTab();
-    await expect.poll(() => [previous.aborted, table.objects.length, table.totalCount, table.totalFilteredCount]).toEqual([true, 0, null, null]);
+    await waitForRows(table, () => [previous.aborted, table.objects.length, table.totalCount, table.totalFilteredCount], [true, 0, null, null]);
     expect(counts.groupCounts.size).toBe(0);
     expect(table.errorState).toMatchObject({ code: 'permission_denied' });
 });

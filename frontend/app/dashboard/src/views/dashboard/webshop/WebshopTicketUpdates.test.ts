@@ -8,6 +8,7 @@ import { SharedSync } from './repositories/syncProgress';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
+import { waitForRows } from './webshopTableTestHelpers';
 
 it('releases a completed reactive sync before waiting for idle', async () => {
     const sync = reactive(new SharedSync());
@@ -80,7 +81,7 @@ it.each([false, true])('refreshes visible counts after another tab stores a scan
             return { data: { results: [identical ? fresh : ticket], next: null } };
         });
         await manager.tickets.fetchAllUpdated();
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
         await expect.poll(() => table.totalFilteredCount).toBe(1);
         await counts.requestGroupCount(OrderStatus.Created);
         expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
@@ -201,7 +202,7 @@ it.each([false, true])('keeps a newer scan while verifying another ticket from t
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const store = new WebshopTicketsStore({ database: manager.database });
     const first = ticket.clone();
     first.scannedAt = new Date();
@@ -401,7 +402,7 @@ it.each([false, true])('keeps a confirmed scan when an older ticket download com
     const { manager, table, sync, ticket, other, request, scan, setTicketFilter } = await useTicketOrders();
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     vi.mocked(manager.tickets.trySavePatches).mockRestore();
     const started = pause();
     const download = pause();
@@ -430,7 +431,7 @@ it.each([false, true])('keeps a confirmed scan when an older ticket download com
     try {
         await scan(ticket, 'patched');
         await started.pending;
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
         patch.resume();
         await expect.poll(async () => (await manager.tickets.get(ticket.secret, false))?.scannedAt).toBeTruthy();
         await expect.poll(() => pending.getAll()).toEqual([]);
@@ -443,7 +444,7 @@ it.each([false, true])('keeps a confirmed scan when an older ticket download com
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeTruthy();
     expect(!!(await manager.tickets.get(other.secret))?.scannedAt).toBe(mixed);
     await expect.poll(() => table.totalFilteredCount).toBe(mixed ? 0 : 1);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(mixed ? [] : ['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), mixed ? [] : ['2']);
 });
 
 it.each(['request', 'write'])('does not resend a confirmed scan after closing during the PATCH %s', async (step) => {
@@ -534,7 +535,7 @@ it.each([false, true])('keeps the pending scan in a visible column after a late 
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await scan(ticket, 'patched');
     const scannedAt = table.objects[0].ticketScannedAt;
     expect(scannedAt).toBeTruthy();
@@ -552,7 +553,7 @@ it.each([false, true])('retries an offline scan on the next successful sync (onl
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     expect(table.objectFetcher.isOffline).toBe(!patchOnly);
     await scan(ticket, 'patched');
     const confirmed = (await manager.tickets.get(ticket.secret))!;
@@ -666,7 +667,7 @@ it.each([false, true])('removes a rejected ticket from the cache and open orders
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const loaded = table.objects.find(order => order.id === other.orderId)!;
     expect(loaded.tickets).toHaveLength(1);
     const patches = (mixed ? [ticket, other] : [other]).map(value => TicketPrivate.patch({ id: value.id, secret: value.secret, scannedAt: new Date() }));
