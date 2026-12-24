@@ -310,6 +310,42 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(paidPayment.customer?.firstName).toBe('John');
     });
 
+    test('When one open payment of a deleted order cannot be failed, the other is still failed', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        await setPayment(balanceItem, payment, { status: PaymentStatus.Created, price: 10_0000 });
+        await addPayment(balanceItem, { status: PaymentStatus.Created, price: 10_0000 });
+        await addPayment(balanceItem, { status: PaymentStatus.Succeeded, price: 10_0000 });
+
+        const handlePaymentStatusUpdate =
+            PaymentService.handlePaymentStatusUpdate.bind(PaymentService);
+        let failedOnce = false;
+        vi.spyOn(PaymentService, 'handlePaymentStatusUpdate').mockImplementation(
+            async (options) => {
+                if (!failedOnce) {
+                    failedOnce = true;
+                    throw new Error('Failed');
+                }
+                return await handlePaymentStatusUpdate(options);
+            },
+        );
+
+        await expect(setOrderStatus(order.id, OrderStatus.Deleted)).rejects.toThrow('Failed');
+
+        const links = await BalanceItemPayment.where({ balanceItemId: balanceItem.id });
+        const statuses = await Promise.all(
+            links.map(async (link) => (await getPayment(link.paymentId)).status),
+        );
+        expect(statuses.sort()).toEqual(
+            [PaymentStatus.Created, PaymentStatus.Failed, PaymentStatus.Succeeded].sort(),
+        );
+
+        // Lowered to what was paid and the payment that could not be failed
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.price).toBe(20_0000);
+        expect(item.priceOpen).toBe(0);
+    });
+
     test('Deleting an order with a pending and a succeeded payment fails the pending payment and keeps the paid part due', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const pendingPayment = await setPayment(balanceItem, payment, {
