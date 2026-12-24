@@ -11,7 +11,7 @@
         <hr>
         <h2>{{ $t('%Zhg') }}</h2>
 
-        <p>{{ $t('%Zgl') }}</p>
+        <p>{{ $t('Bepaal of tweestapsverificatie verplicht is voor beheerders van het platform.') }}</p>
 
         <STList>
             <STListItem :selectable="true" element-name="label" data-testid="mfa-required">
