@@ -75,6 +75,14 @@ export const settlementChargeFilterCompilers: SQLFilterDefinitions = new Map([
             nullable: false,
         }),
     ],
+    [
+        'providerInvoiceId',
+        createColumnFilter({
+            expression: SQL.column('settlement_charges', 'providerInvoiceId'),
+            type: SQLValueType.String,
+            nullable: true,
+        }),
+    ],
     // Null for a charge without a payment
     [
         'method',

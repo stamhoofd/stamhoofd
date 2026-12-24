@@ -395,6 +395,7 @@ async function createMollieFeeRows(settlement: Settlement, group: Payment[]) {
             settlementId: settlement.id,
             paymentId: payment.id,
             organizationId: settlement.organizationId,
+            providerInvoiceId: 'DEV-' + SettlementService.getPeriodKey(payment.paidAt!),
             description: 'DEV Mollie transactiekosten',
             occurredAt: payment.paidAt!,
         });

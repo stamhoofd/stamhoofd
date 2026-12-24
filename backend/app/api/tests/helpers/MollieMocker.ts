@@ -71,6 +71,8 @@ export type MollieMockSettlement = {
     refundIds: string[];
     /** Mollie chargeback ids (chb_...) settled in this settlement */
     chargebackIds: string[];
+    /** By year and month, like Mollie's `periods` */
+    periods: Record<string, Record<string, { invoiceReference: string | null }>>;
 };
 
 export type MollieMockBalanceTransaction = {
@@ -913,6 +915,7 @@ export class MollieMocker {
             chargebacks?: MollieMockChargeback[];
             value?: string;
             settledAt?: Date;
+            periods?: MollieMockSettlement['periods'];
         } = {},
     ): MollieMockSettlement {
         const settlement: MollieMockSettlement = {
@@ -926,6 +929,7 @@ export class MollieMocker {
             paymentIds: (options.payments ?? []).map((p) => p.id),
             refundIds: (options.refunds ?? []).map((r) => r.id),
             chargebackIds: (options.chargebacks ?? []).map((c) => c.id),
+            periods: options.periods ?? {},
         };
         this.settlements.push(settlement);
         return settlement;
@@ -988,6 +992,7 @@ export class MollieMocker {
             amount: settlement.amount,
             createdAt: settlement.createdAt,
             settledAt: settlement.settledAt ?? null,
+            periods: settlement.periods,
             _links: {
                 self: {
                     href: 'https://api.mollie.com/v2/settlements/' + settlement.id,

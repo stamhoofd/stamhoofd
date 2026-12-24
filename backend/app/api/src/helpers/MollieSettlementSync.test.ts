@@ -377,6 +377,77 @@ describe('Helper.MollieSettlementSync', () => {
             expect(await SettlementCharge.select().where('paymentId', payment.id).count()).toBe(1);
         });
 
+        test('a fee gets the invoice of its month, also when that appears after the payout left the window', async () => {
+            const { token, payment, refundPayment, mockPayment, mockRefund } = await init();
+            const settlement = mollieMocker.createSettlement({
+                payments: [mockPayment],
+                refunds: [mockRefund],
+                value: '29.64',
+                settledAt: new Date(2026, 1, 3, 12),
+                periods: {
+                    2026: {
+                        '01': { invoiceReference: 'MOLR2026.0000000001' },
+                        '02': { invoiceReference: null },
+                    },
+                },
+            });
+            mollieMocker.createBalanceTransaction({
+                type: 'payment',
+                entryId: mockPayment.id,
+                fee: '0.30',
+                createdAt: new Date(2026, 0, 30, 12),
+            });
+            mollieMocker.createBalanceTransaction({
+                type: 'refund',
+                entryId: mockRefund.id,
+                fee: '0.06',
+                // Already February in Belgium
+                createdAt: new Date(Date.UTC(2026, 0, 31, 23, 30)),
+            });
+            const getInvoices = async () => {
+                const charges = await SettlementCharge.select()
+                    .where('paymentId', [payment.id, refundPayment.id])
+                    .fetch();
+                return charges
+                    .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+                    .map((charge) => charge.providerInvoiceId);
+            };
+
+            await runCron(token);
+            expect(await getInvoices()).toEqual(['MOLR2026.0000000001', null]);
+
+            // Mollie creates the invoice of February in March, when this payout is not walked anymore
+            settlement.periods[2026]['02'].invoiceReference = 'MOLR2026.0000000002';
+            await runCron(token, { start: new Date(2026, 2, 1) });
+            expect(await getInvoices()).toEqual(['MOLR2026.0000000001', 'MOLR2026.0000000002']);
+
+            // A later sync keeps them
+            await runCron(token);
+            expect(await getInvoices()).toEqual(['MOLR2026.0000000001', 'MOLR2026.0000000002']);
+        });
+
+        test('a settlement of one month has one invoice, also for a fee of an earlier month', async () => {
+            const { token, payment, mockPayment } = await init();
+            mollieMocker.createSettlement({
+                payments: [mockPayment],
+                value: '49.70',
+                settledAt: new Date(2026, 1, 3, 12),
+                periods: { 2026: { '02': { invoiceReference: 'MOLR2026.0000000002' } } },
+            });
+            mollieMocker.createBalanceTransaction({
+                type: 'payment',
+                entryId: mockPayment.id,
+                fee: '0.30',
+                createdAt: new Date(2026, 0, 30, 12),
+            });
+
+            await runCron(token);
+            const charge = await SettlementCharge.select()
+                .where('paymentId', payment.id)
+                .first(true);
+            expect(charge.providerInvoiceId).toBe('MOLR2026.0000000002');
+        });
+
         test('re-running stores identical rows', async () => {
             const { token, mockPayment, mockRefund } = await init();
             const settlement = mollieMocker.createSettlement({
