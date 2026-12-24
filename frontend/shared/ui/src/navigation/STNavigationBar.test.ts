@@ -1,18 +1,34 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STButton from '../actions/STButton.vue';
+import STBackButton from './STBackButton.vue';
 import STNavigationBar from './STNavigationBar.vue';
+
+/** What the left or right side of the bar contains: `group(...)` for a group, and otherwise the icon or text of a button. */
+function describeSide(container: Element, side: 'left' | 'right') {
+    const name = (element: Element) => ['arrow-back', 'edit', 'email', 'more', 'success', 'trash', 'close'].find(icon => element.classList.contains(icon)) ?? element.textContent?.trim();
+    return [...container.querySelector(`.st-navigation-bar .${side}`)!.children].map((child) => {
+        if (child.classList.contains('st-navigation-bar-button-group')) {
+            return `group(${[...child.children].map(name).join(', ')})`;
+        }
+        return name(child);
+    });
+}
 
 function renderBar() {
     return render(STNavigationBar, {
         props: { title: 'Leden' },
         slots: {
+            left: () => [
+                h(STBackButton),
+                h('button', { class: 'button icon navigation email', type: 'button' }),
+            ],
             right: () => [
                 h('button', { class: 'button navigation', type: 'button' }, 'Selecteren'),
                 h('button', { class: 'button icon navigation edit', type: 'button' }),
-                h('button', { class: ['button', 'icon', 'navigation', 'email'], type: 'button' }),
+                h('a', { class: ['button', 'icon', 'navigation', 'email'], href: '#mail' }),
                 h(STButton, { variant: 'icon', icon: 'more', label: 'Meer' }),
                 h('button', { class: 'button icon navigation highlight success', type: 'button' }),
                 h('button', { class: 'button icon navigation trash', type: 'button' }),
@@ -21,26 +37,56 @@ function renderBar() {
     });
 }
 
-test('groups icon buttons next to each other on iOS, and leaves text and filled buttons apart', () => {
+test('groups icon buttons next to each other on iOS, and leaves text, back and filled buttons apart', () => {
     setTestDevice({ platform: 'iOS', phone: true });
-    const screen = renderBar();
-    const right = screen.container.querySelector('.st-navigation-bar .right')!;
+    const { container } = renderBar();
 
-    expect([...right.children].map(child => child.className.split(' ').filter(name => ['st-navigation-bar-button-group', 'navigation', 'highlight', 'trash'].includes(name)).join(' '))).toEqual([
-        'navigation',
-        'st-navigation-bar-button-group',
-        'navigation highlight',
-        'navigation trash',
-    ]);
-    const group = right.querySelector('.st-navigation-bar-button-group')!;
-    expect([...group.children].map(child => child.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
-    expect(group.querySelector('.st-button.icon.more')).not.toBeNull();
+    expect(describeSide(container, 'right')).toEqual(['Selecteren', 'group(edit, email, more)', 'success', 'group(trash)']);
+    expect(describeSide(container, 'left')).toEqual(['arrow-back', 'group(email)']);
 });
 
 test.each(['web', 'android'] as const)('does not group buttons on %s', (platform) => {
     setTestDevice({ platform, phone: true });
-    const screen = renderBar();
+    const { container } = renderBar();
 
-    expect(screen.container.querySelector('.st-navigation-bar-button-group')).toBeNull();
-    expect(screen.container.querySelectorAll('.st-navigation-bar .right > button').length).toBe(6);
+    expect(container.querySelector('.st-navigation-bar-button-group')).toBeNull();
+    expect(container.querySelectorAll('.st-navigation-bar .right > :is(button, a)').length).toBe(6);
+});
+
+test.each(['iOS', 'web'] as const)('keeps the close button of the bar apart from a button that appears next to it on %s', async (platform) => {
+    setTestDevice({ platform, phone: true });
+    const show = ref(false);
+    const edit = vi.fn();
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    // Compiled, so both buttons get the keys the compiler gives a v-if: the same key in the slot and in the bar
+    const View = defineComponent({
+        components: { STNavigationBar },
+        setup: () => ({ show, edit }),
+        template: `
+            <STNavigationBar title="Leden">
+                <template #right>
+                    <button v-if="show" class="button icon navigation edit" type="button" :title="'Bewerken'" @click="edit()" />
+                </template>
+            </STNavigationBar>`,
+    });
+    const { container } = render(View, {
+        global: {
+            provide: {
+                reactive_navigation_can_dismiss: ref(true),
+                reactive_navigation_dismiss: dismiss,
+            },
+        },
+    });
+    expect(describeSide(container, 'right')).toEqual([platform === 'iOS' ? 'group(close)' : 'close']);
+    const close = container.querySelector('.button.icon.close')!;
+
+    show.value = true;
+    await nextTick();
+
+    expect(describeSide(container, 'right')).toEqual(platform === 'iOS' ? ['group(edit, close)'] : ['edit', 'close']);
+    // The close button is still the same element, not reused for the new button
+    expect(container.querySelector('.button.icon.close')).toBe(close);
+    (container.querySelector('.button.icon.edit') as HTMLElement).click();
+    expect(edit).toHaveBeenCalledOnce();
+    expect(dismiss).not.toHaveBeenCalled();
 });

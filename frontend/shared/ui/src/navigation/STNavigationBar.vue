@@ -43,7 +43,7 @@
 import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
 import type { FunctionalComponent, Ref, VNode } from 'vue';
-import { Comment, computed, Fragment, getCurrentInstance, h, inject, isVNode, normalizeClass, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
+import { cloneVNode, Comment, computed, Fragment, getCurrentInstance, h, inject, isVNode, normalizeClass, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 
 import { useElementSize } from '#hooks/useElementSize.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
@@ -160,21 +160,29 @@ watch([parentElement, heightPx], ([el, h]) => {
     }
 }, { immediate: true });
 
-// Helps detect empty nodes
-/** The elements a slot renders, without the fragments of v-for, v-if and nested slots, and without their placeholders. */
-function flattenVnodes(vnodes: unknown[]): VNode[] {
-    return vnodes.flatMap((child) => {
+/**
+ * The elements a slot renders, without the fragments of v-for, v-if and nested slots, and without their placeholders.
+ * The compiler numbers the keys of v-if per parent, so every element gets a key with its path: elements of different
+ * fragments would share a key otherwise, and Vue would reuse one for the other.
+ */
+function flattenVnodes(vnodes: unknown[], path = ''): VNode[] {
+    return vnodes.flatMap((child, index) => {
         if (!isVNode(child) || child.type === Comment) {
             return [];
         }
+        const key = `${path}/${String(child.key ?? index)}`;
         if (child.type === Fragment) {
-            return Array.isArray(child.children) ? flattenVnodes(child.children) : [];
+            return Array.isArray(child.children) ? flattenVnodes(child.children, key) : [];
         }
-        return [child];
+        return [cloneVNode(child, { key })];
     });
 }
 
-/** An icon button that is not filled: on iOS these are glass, and merge when they are next to each other. */
+/**
+ * An icon button that is not filled: on iOS these are glass, and share a group when they are next to each other. Only
+ * knows STButton and plain elements: an icon button rendered by another component (STBackButton, a loading button)
+ * stays apart.
+ */
 function isGlassIconButton(vnode: VNode) {
     if (vnode.type === STButton) {
         return vnode.props?.variant === 'icon';
@@ -188,26 +196,26 @@ function isGlassIconButton(vnode: VNode) {
 
 /**
  * On iOS, icon buttons next to each other share one glass pill: they are wrapped in a group that has the glass and
- * reacts as a whole while one of them is hovered or pressed. Text buttons and filled buttons stay apart.
+ * reacts as a whole while one of them is hovered or pressed. A single icon button gets a group too, so it is not
+ * mounted again when a button appears next to it. Text buttons and filled buttons stay apart.
  */
 const GroupedButtons: FunctionalComponent = (_, context) => {
-    const buttons = flattenVnodes(context.slots.default?.() ?? []);
+    const content = context.slots.default?.() ?? [];
     if (!isIOS) {
-        return buttons;
+        return content;
     }
 
     const result: VNode[] = [];
     let group: VNode[] = [];
     const closeGroup = () => {
-        if (group.length > 1) {
+        if (group.length > 0) {
+            // Without a key: the group is reused when its first button changes, and only its buttons move
             result.push(h('div', { class: 'st-navigation-bar-button-group' }, group));
-        } else {
-            result.push(...group);
         }
         group = [];
     };
 
-    for (const button of buttons) {
+    for (const button of flattenVnodes(content)) {
         if (isGlassIconButton(button)) {
             group.push(button);
             continue;
@@ -219,6 +227,7 @@ const GroupedButtons: FunctionalComponent = (_, context) => {
     return result;
 };
 
+// Helps detect empty nodes
 function isValidVnodes(vnodes: any) {
     return vnodes.some((child: any) => {
         if (!isVNode(child)) return false;

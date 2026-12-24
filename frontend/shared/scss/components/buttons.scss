@@ -1300,14 +1300,16 @@ body.web-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .
     }
 }
 
-// On iOS, STNavigationBar wraps icon buttons next to each other in a group. The group is the glass pill: it has the
-// rim and the shadow, and reacts as a whole while one of its buttons is hovered or pressed.
+// On iOS, STNavigationBar wraps icon buttons that are not filled in a group, one group for buttons next to each other.
+// The group is the glass pill: it has the rim and the shadow, and reacts as a whole while one of its buttons is hovered
+// or pressed.
 body.native-iOS .st-navigation-bar .st-navigation-bar-button-group,
 body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
     position: relative;
     display: flex;
     align-items: center;
-    height: calc(var(--button-icon-size, 34px) + 10px);
+    // As high as the buttons in it
+    height: 44px;
     border-radius: 30px;
     @include ios-glass;
     transition:
@@ -1319,7 +1321,7 @@ body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
         @include ios-glass-rim;
     }
 
-    // The buttons lose their own glass
+    // The buttons lose their own glass, also the gray background of a disabled button: only its icon turns gray
     > .button.icon {
         background: transparent !important;
         box-shadow: none;
@@ -1338,14 +1340,20 @@ body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
     }
 
     @media (hover: hover) {
-        &:has(> .button:hover:not(:disabled)) {
+        &:has(> .button:hover:not(:disabled, .disabled)) {
             background: $ios-glass-pressed;
         }
     }
 
-    &:has(> .button:active:not(:disabled)),
-    &:has(> .button.active:not(:disabled)) {
+    &:has(> .button:active:not(:disabled, .disabled)),
+    &:has(> .button.active:not(:disabled, .disabled)) {
         background: $ios-glass-pressed;
         transform: scale(1.15, 1.15);
+    }
+
+    // A single button grows as much as the other round glass buttons
+    &:has(> .button:only-child:active:not(:disabled, .disabled)),
+    &:has(> .button.active:only-child:not(:disabled, .disabled)) {
+        transform: scale(1.3, 1.3);
     }
 }
