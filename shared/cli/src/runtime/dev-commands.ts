@@ -47,7 +47,11 @@ export function backendDevCommand(rootDir: string, app: BackendDevApp): string {
     const runner = fileURLToPath(
         import.meta.resolve('@stamhoofd/node-application-development/bin'),
     );
-    const execute = `node ${shellQuote(devToolPath(rootDir, 'supervise'))} ${app} node --enable-source-maps${app === 'api' ? ' --use-system-ca' : ''} ${shellQuote(runner)} ${entry}`;
+    // nodemon runs this through `sh -c`, and on Debian and Ubuntu that shell stays its direct child.
+    // SIGTERM to the process group also kills that shell. If nodemon sees this before its own SIGTERM,
+    // it treats it as a restart: it starts the app again and exits without stopping it.
+    // With `exec`, the supervisor replaces the shell.
+    const execute = `exec node ${shellQuote(devToolPath(rootDir, 'supervise'))} ${app} node --enable-source-maps${app === 'api' ? ' --use-system-ca' : ''} ${shellQuote(runner)} ${entry}`;
     const watchFlags = watches.map((path) => `--watch ${shellQuote(path)}`).join(' ');
     const extensions = app === 'api' ? '.ts,.json,.sql,.js,.html' : '.ts,.json,.sql,.js';
     const delay = app === 'api' ? 2000 : 1000;
