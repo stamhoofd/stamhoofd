@@ -61,9 +61,6 @@ export function useTableSelection<Value extends TableListable>(
     const markedRowsAreSelected = ref(true);
 
     const matchingSelection = computed(() => {
-        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection !== 'server') {
-            return null;
-        }
         const total = props.tableObjectFetcher.totalFilteredCount;
         const loaded = values.value;
         if (total === loaded.length) {
@@ -81,16 +78,7 @@ export function useTableSelection<Value extends TableListable>(
     });
 
     const isAllSelected = computed({
-        get: () => {
-            if (matchingSelection.value) {
-                return matchingSelection.value.all;
-            }
-            if (markedRowsAreSelected.value) {
-                return markedRows.value.size > 0 && markedRows.value.size === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
-            } else {
-                return markedRows.value.size === 0;
-            }
-        },
+        get: () => matchingSelection.value.all,
         set: (selected: boolean) => {
             markedRowsAreSelected.value = !selected;
             markedRows.clear();
@@ -100,19 +88,7 @@ export function useTableSelection<Value extends TableListable>(
             }
         },
     });
-    const hasSelection = computed(() => {
-        if (matchingSelection.value) {
-            return matchingSelection.value.count > 0;
-        }
-        if (markedRowsAreSelected.value) {
-            if (markedRows.value.size > 0) {
-                return true;
-            }
-            return false;
-        }
-
-        return (((props.tableObjectFetcher.totalFilteredCount ?? values.value.length) - markedRows.value.size) > 0);
-    });
+    const hasSelection = computed(() => matchingSelection.value.count > 0);
 
     function setShowSelection(s: boolean) {
         showSelection.value = s;
@@ -121,44 +97,31 @@ export function useTableSelection<Value extends TableListable>(
         }
     }
 
-    /**
-     * Small security check when doing optimizations. If you are selecting individual rows,
-     * then search (limit rows in memory), then we should not optimize based on the values in memory
-     */
-    function areAllMarkedRowsInCurrentFilter() {
-        if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
-            const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
-            for (const id of markedRows.value.keys()) {
-                if (!map.has(id)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
-    }
-
     function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
         let forceFilter = true;
         if (customMarkedRows === undefined) {
             if (showSelection.value && hasSelection.value) {
-                optimizeMarkedRows(true);
                 customMarkedRows = [...markedRows.value.values()] as Value[];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
 
                 if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
                     const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
-                    // Little optimization where we remove all marked rows that are not in the current rows - as this won't make sense
-                    if (customMarkedRowsSelected || props.tableObjectFetcher.objectFetcher.preserveExplicitSelection !== 'server') {
+                    // Little optimization where we remove all selected rows that are not in the current rows - as this won't make sense.
+                    // Keep all excluded rows: the action can run later, when they do match the filter.
+                    if (customMarkedRowsSelected) {
                         customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
+                    } else if (!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection && matchingSelection.value.count < customMarkedRows.length) {
+                        // Shorter request when most rows are excluded. The table itself keeps the exclusions, they still count after the search.
+                        customMarkedRows = props.tableObjectFetcher.objects.filter(isValueSelected);
+                        customMarkedRowsSelected = true;
                     }
                     forceFilter = props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'server';
                 }
             }
         }
 
-        if (customMarkedRows === undefined && showSelection.value && matchingSelection.value?.count === 0 && markedRows.size > 0) {
-            // No marks match this search. Auto-select actions must not fall back to every result.
+        if (customMarkedRows === undefined && showSelection.value && !hasSelection.value && markedRows.size > 0) {
+            // No result of this search is selected. Auto-select actions must not fall back to every result.
             customMarkedRows = [];
             customMarkedRowsSelected = true;
         }
@@ -168,7 +131,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             }
 
-            const idFilter = getSelectionIdFilter(customMarkedRows, !!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection);
+            const idFilter = getSelectionIdFilter(customMarkedRows);
             const filter = customMarkedRowsSelected
                 ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
                 : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);
@@ -413,37 +376,6 @@ export function useTableSelection<Value extends TableListable>(
                 markedRows.delete(value.id);
             }
         }
-
-        // Optimize marked rows
-        optimizeMarkedRows();
-    }
-
-    function optimizeMarkedRows(force = false) {
-        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
-            return;
-        }
-        if (markedRows.size < 10) {
-            // Leave for later
-            return;
-        }
-
-        if (markedRows.size < 500 && !force) {
-            // Leave for later
-            return;
-        }
-
-        // Invert if that are less marked rows
-        if (areAllMarkedRowsInCurrentFilter()) {
-            const unmarkedRows = props.tableObjectFetcher.objects.filter(i => !markedRows.value.has(i.id));
-            if (unmarkedRows.length < markedRows.size) {
-                const m = new Map<string, Value>();
-                for (const v of unmarkedRows) {
-                    m.set(v.id, v);
-                }
-                markedRows.value = m;
-                markedRowsAreSelected.value = !markedRowsAreSelected.value;
-            }
-        }
     }
 
     function getExpectedSelectionLength(): number {
@@ -451,14 +383,7 @@ export function useTableSelection<Value extends TableListable>(
             return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
         }
 
-        if (matchingSelection.value) {
-            return matchingSelection.value.count;
-        }
-        if (markedRowsAreSelected.value) {
-            return markedRows.value.size;
-        } else {
-            return (props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0) - markedRows.value.size;
-        }
+        return matchingSelection.value.count;
     }
 
     return {
@@ -469,10 +394,10 @@ export function useTableSelection<Value extends TableListable>(
 }
 
 // The SQL filter compiler accepts at most 1,000 values per $in.
-function getSelectionIdFilter(rows: TableListable[], splitLargeSelections = false): StamhoofdFilter {
+function getSelectionIdFilter(rows: TableListable[]): StamhoofdFilter {
     const ids = rows.map(row => row.id);
     const limit = 1000;
-    if (!splitLargeSelections || ids.length <= limit) {
+    if (ids.length <= limit) {
         return { id: { $in: ids } };
     }
     const parts: StamhoofdFilter[] = [];
