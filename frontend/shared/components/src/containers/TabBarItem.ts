@@ -48,12 +48,14 @@ export class TabBarItem {
 }
 
 export class TabBarItemGroup {
+    id: string;
     name = '';
     icon = '';
     badge: string | Ref<string> | null = '';
     items: TabBarItem[] = [];
 
-    constructor(options: { name: string; icon: string; items: TabBarItem[] }) {
+    constructor(options: { id: string; name: string; icon: string; items: TabBarItem[] }) {
+        this.id = options.id;
         this.name = options.name;
         this.icon = options.icon;
         this.items = options.items;

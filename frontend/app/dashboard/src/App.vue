@@ -288,6 +288,7 @@ function getRoot() {
             }
 
             const moreTab = new TabBarItemGroup({
+                id: 'more',
                 icon: 'category',
                 name: $t('%GZ'),
                 items: [
