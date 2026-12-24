@@ -299,7 +299,7 @@ it.each(['send', 'sync'].flatMap(action => [false, true].map(columns => ({ actio
     }
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(columns ? ['1', '2'] : ['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), columns ? ['1', '2'] : ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PrivateOrderWithTickets>();
