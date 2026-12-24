@@ -173,16 +173,18 @@ test('stacks title, text and footer without adding controls to a static row', ()
             default: () => [
                 h(STTableRowTitle, { title: 'Lotte', suffix: '#1047', value: '€ 42' }),
                 h(STSecondaryText, { label: 'Spaghetti' }),
+                h(STSecondaryText, { label: 'Zonder kaas' }),
                 h(STTableRowFooter, null, () => 'Afhalen'),
             ],
         },
     });
     expect(container.querySelector('input, button')).toBeNull();
     const title = container.querySelector('.st-table-row-title')!.getBoundingClientRect();
-    const text = container.querySelector('.st-secondary-text')!.getBoundingClientRect();
+    const [first, second] = [...container.querySelectorAll('.st-secondary-text')].map(element => element.getBoundingClientRect());
     const footer = container.querySelector('.st-table-row-footer')!.getBoundingClientRect();
-    expect(text.top - title.bottom).toBeCloseTo(5);
-    expect(footer.top - text.bottom).toBeCloseTo(5);
+    expect(first!.top - title.bottom).toBeCloseTo(5);
+    expect(second!.top - first!.bottom).toBeCloseTo(0);
+    expect(footer.top - second!.bottom).toBeCloseTo(5);
 });
 
 test('allows an action without a checkbox', async () => {

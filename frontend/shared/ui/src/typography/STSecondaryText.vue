@@ -1,5 +1,5 @@
 <template>
-    <span class="st-secondary-text" :data-variant="variant">
+    <span class="st-secondary-text" data-secondary-text :data-variant="variant">
         <STSpinner v-if="loading" size="small" class="detail-spinner" />
         <STIcon v-else-if="icon" :name="icon" class="detail-icon" :data-variant="variant" />
         <span>{{ label }}</span>

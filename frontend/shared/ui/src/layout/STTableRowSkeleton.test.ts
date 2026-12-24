@@ -73,3 +73,16 @@ test.each([
         await page.viewport(innerWidth, innerHeight);
     }
 });
+
+test('is as high as a loaded row with two descriptions', () => {
+    const { container } = render(() => h(STList, null, () => [
+        h(STTableRow, { label: 'Lotte' }, () => [
+            h(STTableRowTitle, { title: 'Lotte', value: '€ 42' }),
+            h(STSecondaryText, { label: '2x Spaghetti' }),
+            h(STSecondaryText, { label: 'Zonder kaas' }),
+        ]),
+        h(STTableRowSkeleton, { details: 2 }),
+    ]));
+    const [loaded, loading] = [...container.querySelectorAll('article')].map(row => row.getBoundingClientRect().height);
+    expect(loading).toBeCloseTo(loaded!);
+});
