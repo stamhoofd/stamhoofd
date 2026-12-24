@@ -8,7 +8,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService, StripeMocker } from '@stamhoofd/backend/tests/helpers';
 import type { Organization } from '@stamhoofd/models';
 import { GroupFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, RegistrationPeriod, UserFactory, WebshopFactory } from '@stamhoofd/models';
-import { MollieOnboarding, MollieStatus, PaymentConfiguration, PaymentMethod, PermissionRole, PermissionRoleDetailed, Permissions, ResourcePermissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version, WebshopMetaData } from '@stamhoofd/structures';
+import { GroupType, MollieOnboarding, MollieStatus, PaymentConfiguration, PaymentMethod, PermissionRole, PermissionRoleDetailed, Permissions, ResourcePermissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version, WebshopMetaData } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -98,10 +98,10 @@ test.describe('Payment account warnings (organization mode)', () => {
         );
     }
 
-    function accessTo(type: PermissionsResourceType, id: string) {
+    function accessTo(type: PermissionsResourceType, ...ids: string[]) {
         return Permissions.create({
             level: PermissionLevel.None,
-            resources: new Map([[type, new Map([[id, ResourcePermissions.create({ level: PermissionLevel.Full })]])]]),
+            resources: new Map([[type, new Map(ids.map(id => [id, ResourcePermissions.create({ level: PermissionLevel.Full })]))]]),
         });
     }
 
@@ -120,10 +120,7 @@ test.describe('Payment account warnings (organization mode)', () => {
             await createWebshop(organization, 'Wafelverkoop', [PaymentMethod.Bancontact]),
             await createWebshop(organization, 'Eetfestijn', [PaymentMethod.Transfer]),
         ];
-        await login(page, organization, Permissions.create({
-            level: PermissionLevel.None,
-            resources: new Map([[PermissionsResourceType.Webshops, new Map(webshops.map(w => [w.id, ResourcePermissions.create({ level: PermissionLevel.Full })]))]]),
-        }));
+        await login(page, organization, accessTo(PermissionsResourceType.Webshops, ...webshops.map(w => w.id)));
 
         // Mollie is used when no Stripe account is selected
         await openWebshop(page, organization, 'Wafelverkoop');
@@ -136,10 +133,24 @@ test.describe('Payment account warnings (organization mode)', () => {
     test('An administrator of one group sees the problems of the payment account of the registrations', async ({ page, pages }) => {
         const organization = await createOrganization();
         const group = await createGroup(organization);
-        await login(page, organization, accessTo(PermissionsResourceType.Groups, group.id));
+        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList, name: new TranslatedString('Wachtlijst Kapoenen') }).create();
+        group.waitingListId = waitingList.id;
+        await group.save();
+        await login(page, organization, accessTo(PermissionsResourceType.Groups, group.id, waitingList.id));
 
         await pages.groupOverview({ group, organization }).goto();
         await expectNotices(page, { stripe: true, mollie: false });
+
+        await test.step('a waiting list has no payments', async () => {
+            // The message only appears after the accounts are loaded
+            let loadedAccounts = false;
+            page.on('request', (request) => {
+                loadedAccounts ||= request.url().includes('/stripe/accounts');
+            });
+            await page.locator('main').getByText('Wachtlijst Kapoenen').click();
+            await expect(page.locator('main').getByRole('heading', { name: 'Wachtlijst Kapoenen' }).first()).toBeVisible();
+            expect(loadedAccounts).toBe(false);
+        });
     });
 
     test('An administrator with only access to the finances sees the problems at the finances', async ({ page }) => {

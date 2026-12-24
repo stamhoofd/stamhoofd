@@ -7,3 +7,11 @@ import type { StripeAccount } from '@stamhoofd/structures';
 export function isOwnStripeAccount(account: StripeAccount) {
     return account.meta.type === 'standard' && STAMHOOFD.STRIPE_CONNECT_METHOD === 'express';
 }
+
+/**
+ * An account that the organization manages itself can have the same name as another account.
+ */
+export function getStripeAccountLabel(account: StripeAccount) {
+    const name = account.name || $t('%e');
+    return isOwnStripeAccount(account) ? `${name} (${$t('eigen beheer')})` : name;
+}

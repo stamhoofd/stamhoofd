@@ -109,12 +109,12 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import MollieWarningBox from '@stamhoofd/components/mollie/MollieWarningBox.vue';
+import { getStripeAccountLabel } from '@stamhoofd/components/stripe/isOwnStripeAccount.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { AdministrationFeeSettings, PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PaymentProvider, PrivatePaymentConfiguration, StripeAccount, TransferDescriptionType } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, nextTick, ref } from 'vue';
-import { isOwnStripeAccount } from '../views/dashboard/settings/payment-accounts/isOwnStripeAccount';
 
 const props = withDefaults(defineProps<{
     type: 'registration' | 'webshop';
@@ -516,7 +516,7 @@ const accountOptions = computed(() => {
         const { bank_account_last4: last4, business_profile: profile } = account.meta;
         options.push({
             value: account.id,
-            label: (account.name || $t('%e')) + (isOwnStripeAccount(account) ? ` (${$t('eigen beheer')})` : ''),
+            label: getStripeAccountLabel(account),
             description: [
                 profile.name !== account.name ? profile.name : null,
                 last4 ? `•••• ${last4}` : null,

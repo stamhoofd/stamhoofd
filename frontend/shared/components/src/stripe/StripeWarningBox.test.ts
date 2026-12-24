@@ -75,6 +75,26 @@ test('With multiple accounts, the message names the account with the problem', a
     expect(screen.container.textContent).not.toContain('Kampwinkel');
 });
 
+test('With multiple accounts, the message tells which account the organization manages itself', async () => {
+    vi.stubGlobal('STAMHOOFD', { ...STAMHOOFD, STRIPE_CONNECT_METHOD: 'express' });
+    try {
+        const [express, own] = ['express', 'standard'].map((type) => {
+            const account = accountWithDeadline.clone();
+            account.id = type;
+            account.meta.type = type as 'express' | 'standard';
+            account.meta.settings.dashboard.display_name = 'Kampwinkel';
+            return account;
+        });
+        const { screen } = renderBox({ fullAccess: true, accounts: [express, own] });
+        await expect.poll(() => screen.container.querySelectorAll('.error-box').length).toBe(2);
+        const [first, second] = screen.container.querySelectorAll('.error-box');
+        expect(first.textContent).toContain('Kampwinkel: ');
+        expect(second.textContent).toContain('Kampwinkel (eigen beheer): ');
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
+
 test('Nothing is shown when the Stripe accounts are fine', async () => {
     const healthy = StripeAccount.create({
         id: 'healthy-account',
@@ -96,6 +116,7 @@ test('Other administrators are asked to alert a full administrator, and cannot o
     const stopped = accountWithDeadline.clone();
     stopped.id = 'stopped-account';
     stopped.meta.payouts_enabled = false;
+    stopped.meta.hadPayoutsEnabled = true;
     const onOpen = vi.fn();
     const { screen } = renderBox({ fullAccess: false, accounts: [accountWithDeadline, stopped], onOpen });
 
@@ -138,6 +159,9 @@ const accountWithoutIdeal = StripeAccount.create({
     }),
 });
 
+const accountWithIdealTurnedOff = accountWithoutIdeal.clone();
+accountWithIdealTurnedOff.meta.capabilities.delete('ideal_payments');
+
 const accountWithPendingBancontact = accountWithoutIdeal.clone();
 accountWithPendingBancontact.meta.capabilities.set('bancontact_payments', 'pending');
 
@@ -148,6 +172,8 @@ test.each([
     ['only offline payment methods are enabled', accountWithDeadline, [PaymentMethod.Transfer], accountWithDeadline.id, 0],
     ['the payment method that is not active is enabled', accountWithoutIdeal, [PaymentMethod.iDEAL], accountWithoutIdeal.id, 1],
     ['the payment method that is not active is not enabled', accountWithoutIdeal, [PaymentMethod.Bancontact], accountWithoutIdeal.id, 0],
+    ['the payment method that is turned off is enabled', accountWithIdealTurnedOff, [PaymentMethod.iDEAL], accountWithoutIdeal.id, 1],
+    ['the payment method that is turned off is not enabled', accountWithIdealTurnedOff, [PaymentMethod.Bancontact], accountWithoutIdeal.id, 0],
     ['the payment method that is still activating is enabled, and the refused one is not', accountWithPendingBancontact, [PaymentMethod.Bancontact], accountWithoutIdeal.id, 1],
 ])('With a payment configuration, the warning depends on it: %s', async (_, account, paymentMethods, stripeAccountId, count) => {
     const { screen, request } = renderBox({
@@ -164,18 +190,29 @@ test.each([
     }
 });
 
-test('A payment method that Mollie handles instead gives no warning', async () => {
+const deadlineWithoutIdeal = accountWithoutIdeal.clone();
+deadlineWithoutIdeal.meta.requirements.current_deadline = 1_800_000_000;
+const stoppedWithoutIdeal = accountWithoutIdeal.clone();
+stoppedWithoutIdeal.meta.payouts_enabled = false;
+
+test.each([
+    ['gives no warning', accountWithoutIdeal, [PaymentMethod.Bancontact, PaymentMethod.iDEAL], true, 0],
+    ['gives no warning when it is turned off at Stripe, even if Mollie is not ready', accountWithIdealTurnedOff, [PaymentMethod.Bancontact, PaymentMethod.iDEAL], false, 0],
+    ['hides a deadline of Stripe', deadlineWithoutIdeal, [PaymentMethod.Transfer, PaymentMethod.iDEAL], true, 0],
+    ['does not hide the deadline of the methods Stripe handles', deadlineWithoutIdeal, [PaymentMethod.Bancontact, PaymentMethod.iDEAL], true, 1],
+    ['does not hide that Stripe stopped the account', stoppedWithoutIdeal, [PaymentMethod.iDEAL], true, 1],
+])('A payment method that Mollie handles instead %s', async (_, account, paymentMethods, canReceivePayments, count) => {
     const organization = Organization.create({
-        privateMeta: OrganizationPrivateMetaData.create({ mollieOnboarding: MollieOnboarding.create({ canReceivePayments: true, canReceiveSettlements: true, status: MollieStatus.Completed }) }),
+        privateMeta: OrganizationPrivateMetaData.create({ mollieOnboarding: MollieOnboarding.create({ canReceivePayments, canReceiveSettlements: true, status: MollieStatus.Completed }) }),
     });
     const { screen, request } = renderBox({
         fullAccess: true,
-        accounts: [accountWithoutIdeal],
+        accounts: [account],
         organization,
-        config: PaymentConfiguration.create({ paymentMethods: [PaymentMethod.Bancontact, PaymentMethod.iDEAL] }),
-        privateConfig: PrivatePaymentConfiguration.create({ stripeAccountId: accountWithoutIdeal.id }),
+        config: PaymentConfiguration.create({ paymentMethods }),
+        privateConfig: PrivatePaymentConfiguration.create({ stripeAccountId: account.id }),
     });
     await expect.poll(() => request.mock.results[0]?.type).toBe('return');
     await new Promise(resolve => setTimeout(resolve));
-    expect(screen.container.querySelector('p')).toBeNull();
+    expect(screen.container.querySelectorAll('p')).toHaveLength(count);
 });

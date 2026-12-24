@@ -23,6 +23,7 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import type { Ref } from 'vue';
+import { getStripeAccountLabel } from './isOwnStripeAccount.ts';
 
 const props = defineProps<{
     /** Only show problems of the payments of this webshop or these registrations. Every problem is shown without it. */
@@ -44,14 +45,13 @@ let lastLoad = 0;
 const isFullAdministrator = computed(() => auth.hasFullAccess());
 const stripeWarnings = computed(() => {
     return stripeAccounts.value.flatMap((account) => {
-        const { name } = account;
         const warning = getWarning(account);
         if (!warning) {
             return [];
         }
         const text = isFullAdministrator.value ? warning.summary : getOtherAdministratorText(account, warning);
         // With multiple accounts, the name tells which one has the problem
-        return [{ type: warning.type, text: stripeAccounts.value.length > 1 && name ? `${name}: ${text}` : text }];
+        return [{ type: warning.type, text: stripeAccounts.value.length > 1 && account.name ? `${getStripeAccountLabel(account)}: ${text}` : text }];
     });
 });
 
@@ -64,17 +64,29 @@ function getWarning(account: StripeAccount) {
     if (!props.config) {
         return account.warning;
     }
-    const enabled = props.config.paymentMethods;
     const stripeMethods = [PaymentMethod.Bancontact, PaymentMethod.iDEAL, PaymentMethod.CreditCard, PaymentMethod.DirectDebit];
-    if (props.privateConfig?.stripeAccountId !== account.id || !enabled.some(method => stripeMethods.includes(method))) {
+    const enabled = props.config.paymentMethods.filter(method => stripeMethods.includes(method));
+    if (props.privateConfig?.stripeAccountId !== account.id || !enabled.length) {
         return undefined;
     }
-    // Mollie can handle the methods that this account can't do
+    const used = enabled.filter(method => isHandledByStripe(method, account));
+    if (!used.length && !account.stoppedSummary && !account.getBlockedText()) {
+        return undefined;
+    }
+    return account.getWarning(used);
+}
+
+/**
+ * Mollie can handle the methods that this account can't do.
+ */
+function isHandledByStripe(method: PaymentMethod, account: StripeAccount) {
     const privateMeta = organization.value?.privateMeta;
-    return account.getWarning(enabled.filter((method) => {
-        const provider = privateMeta?.getPaymentProviderFor(method, account.meta) ?? PaymentProvider.Stripe;
-        return provider === PaymentProvider.Stripe;
-    }));
+    const provider = privateMeta?.getPaymentProviderFor(method, account.meta);
+    if (!provider && privateMeta?.mollieOnboarding && !account.requestedPaymentMethods.includes(method)) {
+        // Turned off at Stripe, and Mollie isn't ready yet: that has its own warning
+        return false;
+    }
+    return !provider || provider === PaymentProvider.Stripe;
 }
 
 /**
