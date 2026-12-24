@@ -69,7 +69,7 @@ const props = defineProps<{
     color?: string | null;
     /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Without background at small and medium, light gray or dark with the gray variant; on a colored square at large. */
     icon?: string;
-    /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
+    /** Size of the icon at large size: medium (20 px, the default, like the former IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
     /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color without a square. */
     variant?: IconVariant | 'gray' | 'white' | 'transparent';
