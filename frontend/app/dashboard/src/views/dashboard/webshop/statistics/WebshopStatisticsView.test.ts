@@ -1,0 +1,180 @@
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { OrderData, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { WebshopManager } from '../WebshopManager';
+import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
+import WebshopStatisticsView from './WebshopStatisticsView.vue';
+
+test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    const store = new OrdersStore({ database: manager.database });
+    const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
+        id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
+    }));
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await store.putAll(orders);
+    // A different tab has already recovered the shared marker. This connection still has a pending write.
+    manager.database.setUnsavedPayments('b', { baseRevision: 0, payments: new Map() });
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValue();
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[1].clone());
+
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50 / bestelling');
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('b');
+    expect(manager.database.unsavedPayments.has('b')).toBe(false);
+});
+
+test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'missing order before first page', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    const store = new OrdersStore({ database: manager.database });
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(async () => {
+        Toast.removeListener(toasts);
+        await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:b`);
+        await Storage.keyValue.removeItem(manager.database.databaseName + ':payment-refresh:b:recovered');
+        await manager.database.delete();
+    });
+
+    const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
+        id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
+    }));
+    const missing = scenario.startsWith('missing order');
+    const completedElsewhere = scenario === 'completed in another tab';
+    const ticketsCompletedElsewhere = scenario === 'tickets completed in another tab';
+    const ticketsCleared = scenario === 'tickets cleared in another tab';
+    const beforePage = scenario === 'missing order before first page';
+    if (missing) {
+        if (beforePage) {
+            await store.putAll([orders[0]]);
+        }
+        if (beforePage || scenario === 'missing order after completed sync') {
+            await manager.orders.apiClient.state.setCompleted();
+            await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, true);
+        }
+        await Storage.keyValue.setItem(manager.database.databaseName + ':payment-refresh:b', crypto.randomUUID());
+    } else if (completedElsewhere || ticketsCompletedElsewhere || ticketsCleared) {
+        const second = new WebshopManager(context, preview);
+        try {
+            await manager.orders.apiClient.state.load();
+            await new OrdersStore({ database: second.database }).putAll(orders);
+            await second.orders.apiClient.state.setCompleted();
+            await second.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, !ticketsCleared);
+            if (!completedElsewhere) {
+                await manager.orders.apiClient.state.setCompleted();
+            }
+            expect(manager.orders.hasCompletedSync).toBe(!completedElsewhere);
+            if (ticketsCleared) {
+                vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(true);
+            }
+        } finally {
+            second.database.close();
+        }
+    } else {
+        await store.putAll(orders);
+        await manager.orders.apiClient.state.setCompleted();
+        const synced = scenario !== 'incomplete tickets';
+        await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, synced);
+        vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(synced);
+    }
+    const recovered = scenario === 'payment recovered in another tab';
+    const newer = scenario === 'newer failed payment';
+    if (scenario === 'stale order' || recovered || newer) {
+        await store.invalidatePayments(['b'], { baseRevision: 0, payments: new Map() });
+    }
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById');
+    if (recovered || newer) {
+        const second = new WebshopManager(context, preview);
+        try {
+            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+            vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(orders[1].clone());
+            await second.orders.fetchById('b');
+        } finally {
+            second.database.close();
+        }
+        expect(manager.database.unsavedPayments.has('b')).toBe(true);
+        if (newer) {
+            await store.invalidatePayments(['b'], { baseRevision: 1, payments: new Map() });
+        }
+    }
+
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const ticketError = new SimpleError({ code: 'loading_failed', message: 'Failed to read tickets', human: 'Tickets niet beschikbaar' });
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    if (missing && !beforePage) {
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived(orders);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(offline);
+    } else {
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(offline);
+    }
+    const stream = vi.spyOn(manager.orders, 'stream');
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(offline);
+    vi.spyOn(manager.tickets, 'streamAll').mockImplementation(async (callback) => {
+        callback(TicketPrivate.create({ orderId: 'a', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() }));
+        if (scenario === 'failed ticket stream') {
+            throw ticketError;
+        }
+    });
+
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+
+    if (missing) {
+        await expect.poll(() => toasts.length).toBe(1);
+        expect((await store.get('a'))?.id).toBe('a');
+        if (!beforePage) {
+            expect(manager.orders.hasCompletedSync).toBe(false);
+        }
+    } else {
+        await expect.poll(() => stream.mock.calls.length).toBe(1);
+    }
+    if (scenario === 'stale order' || newer) {
+        await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
+    }
+    const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
+    const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
+    const error = scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
+    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(ordersComplete ? '2' : '-');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(ordersComplete ? '€ 1,50 / bestelling' : '-');
+    await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent(complete ? '1' : '-');
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(complete ? '1 gescand' : '-');
+    expect(toasts).toHaveLength(1);
+    expect(refresh).toHaveBeenCalledTimes(missing && !beforePage ? 1 : 0);
+    if (recovered || newer) {
+        expect(manager.database.unsavedPayments.has('b')).toBe(newer);
+    }
+    if (complete) {
+        expect(toasts[0].testId).toBe('statistics-fetch-error-toast');
+    }
+});

@@ -7,9 +7,11 @@ import { assertSort, getOrderSearchFilter, getSortFilter, LimitedFilteredRequest
 import { parsePhoneNumber } from 'libphonenumber-js/max';
 import { toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
 /**
@@ -22,6 +24,7 @@ const resumeStates = new WeakMap<LimitedFilteredRequest, {
      * changed the stored orders in between.
      */
     indexKeyToResumeAfter: IDBValidKey | null;
+    bulk?: { ids: string[]; idOffset: number };
 }>();
 
 type ObjectType = PrivateOrderWithTickets;
@@ -75,6 +78,15 @@ function getSortIndexKey(order: PrivateOrderWithTickets, sortItem: SortItem & { 
 }
 
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
+    // A verified change can bring an order into a status filter. Only the ID selection is stable.
+    async function refreshBeforeFiltering(indexFilter: StamhoofdFilter | null, signal?: AbortSignal) {
+        const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
+            const keys = getIndexKeysOfFilter(part);
+            return keys?.size === 1 && keys.has('id');
+        }));
+        await manager.orders.refreshBeforeFiltering(selection, signal);
+    }
+
     const objectFetcher = {
         isOffline: false,
         internetPromise: null as Promise<void> | null,
@@ -86,6 +98,15 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         isWaitingForInternet: false,
         extendSort(list: SortList) {
             return extendSort(list, featureEnabled('table-list-view'));
+        },
+        get preserveExplicitSelection() {
+            return featureEnabled('table-list-view') ? 'local' as const : undefined;
+        },
+        getBulkSort(list: SortList) {
+            return list.length === 3 && featureEnabled('table-list-view') ? groupedSort(list) : undefined;
+        },
+        getSortValue(order: ObjectType, key: string) {
+            return ordersIndexedDBSorters.get(key)?.getValue(order);
         },
         /**
          * Only the first read waits for the network: until then the stored orders can be missing or outdated.
@@ -138,7 +159,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
         },
 
-        async fetch(data: LimitedFilteredRequest, options?: { signal?: AbortSignal }) {
+        async fetch(data: LimitedFilteredRequest, options?: { signal?: AbortSignal; bulk?: boolean }) {
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetch', data);
             const results: PrivateOrderWithTickets[] = [];
@@ -159,7 +180,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 throw new Error('No sort items set');
             }
 
-            const grouped = data.sort.length === 3 && featureEnabled('table-list-view') ? groupedSort(data.sort) : null;
+            const listEnabled = featureEnabled('table-list-view');
+            const grouped = data.sort.length === 3 && listEnabled ? groupedSort(data.sort) : null;
             if (!grouped && data.sort.length > 2) {
                 throw new Error('Too many sort items set');
             }
@@ -180,43 +202,84 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             console.log('Orders(IndexedDb).fetch', 'streamOrders, filter', filter, 'sortItem', sortItem, 'limit', data.limit);
 
-            const indexKeyToResumeAfter = resumeStates.get(data)?.indexKeyToResumeAfter ?? null;
+            const resume = resumeStates.get(data);
+            const indexKeyToResumeAfter = resume?.indexKeyToResumeAfter ?? null;
 
-            const { indexFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
+            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
+            const pageOptions = {
+                callback: (order: PrivateOrderWithTickets) => {
+                    results.push(order);
+                },
+                limit: data.limit,
+                signal: options?.signal,
+            };
 
             let groupedCursor: IDBValidKey[] | null = null;
-            if (indexFilter || grouped) {
+            // A selection made in a group can still be active on the first page in columns.
+            const versionedColumns = listEnabled && !grouped && !options?.bulk && !data.pageFilter;
+            let isCurrent: (() => Promise<boolean>) | undefined;
+            const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
+            const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
+            let bulk = resume?.bulk;
+            if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
+                await refreshBeforeFiltering(indexFilter, options?.signal);
+            }
+            if (grouped && options?.bulk) {
+                // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
+                if (!bulk) {
+                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+                    let ids = candidates?.ids ?? null;
+                    if (!coversFilter || candidates?.exact === false) {
+                        const matches = new Set<string>();
+                        await manager.streamOrdersWithPatchedTickets({
+                            callback: (order) => {
+                                matches.add(order.id);
+                            },
+                            filter,
+                            ids: ids ? [...ids] : undefined,
+                            withTickets: false,
+                            signal: options.signal,
+                        });
+                        ids = matches;
+                    }
+                    const page = await manager.orders.sortGroupedIds(ids, grouped, null);
+                    bulk = { ids: page.ids, idOffset: 0 };
+                }
+                const visited = await manager.streamOrdersWithPatchedTickets({ ...pageOptions, ...bulk });
+                bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
+            } else if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const ids = indexFilter ? (await manager.orders.getCandidateIds(indexFilter)).ids : null;
+                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+                const ids = candidates?.ids ?? null;
                 const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
                     : null;
+                if (page || versionedColumns) {
+                    // Sorting can see a newer version than the filter, even when it found no candidates.
+                    isCurrent = candidates?.isCurrent ?? page?.isCurrent;
+                }
                 const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
                 await manager.streamOrdersWithPatchedTickets({
-                    callback: (order) => {
-                        results.push(order);
-                    },
+                    ...pageOptions,
                     filter,
-                    limit: data.limit,
                     ids: sortedIds,
                     idOffset: page?.idOffset,
-                    signal: options?.signal,
                 });
                 if (page && results.length >= data.limit && results.length > 0) {
                     // Resume with the exact stored keys, even when the decoded order has different defaults.
                     groupedCursor = page.cursorFor(results[results.length - 1].id);
                 }
             } else {
+                if (versionedColumns) {
+                    const token = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                    isCurrent = async () => token === await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                }
                 await manager.streamOrdersWithPatchedTickets({
-                    callback: (order) => {
-                        results.push(order);
-                    },
+                    ...pageOptions,
                     filter,
-                    limit: data.limit,
                     sortItem,
                     after: indexKeyToResumeAfter,
-                    signal: options?.signal,
                 });
             }
 
@@ -224,7 +287,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const lastItem = results[results.length - 1];
             let next: LimitedFilteredRequest | undefined = undefined;
 
-            if (lastItem && results.length >= data.limit) {
+            if (lastItem && results.length >= data.limit && (!bulk || bulk.idOffset < bulk.ids.length)) {
                 const pageFilter = getSortFilter(lastItem, ordersIndexedDBSorters, data.sort);
 
                 next = new LimitedFilteredRequest({
@@ -253,21 +316,22 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             if (next) {
                 resumeStates.set(next, {
-                    indexKeyToResumeAfter: groupedCursor ?? getSortIndexKey(lastItem, sortItem),
+                    indexKeyToResumeAfter: bulk ? null : groupedCursor ?? getSortIndexKey(lastItem, sortItem),
+                    bulk,
                 });
             }
 
-            return { results, next };
+            if (checkTickets && isCurrent) {
+                const ordersCurrent = isCurrent;
+                isCurrent = async () => await ordersCurrent() && ticketVersion === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+            }
+            return { results, next, isCurrent };
         },
         async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number> {
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetchCount', data);
 
             await this.syncBeforeReading();
-
-            if (!data.search && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter)) {
-                return await manager.orders.countAll();
-            }
 
             let count = 0;
 
@@ -280,6 +344,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             const filter = mergeFilters(filters, '$and');
             const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
+            if (featureEnabled('table-list-view')) {
+                await refreshBeforeFiltering(indexFilter, options?.signal);
+            }
+            if (!data.search && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter)) {
+                return await manager.orders.countAll();
+            }
             const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
 
             if (candidates && candidates.exact && coversFilter) {

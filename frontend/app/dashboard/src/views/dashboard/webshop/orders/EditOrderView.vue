@@ -631,13 +631,20 @@ async function save() {
             patches.addPatch(patch);
         }
 
-        const orders = await props.webshopManager.orders.putPatches(patches);
+        let refreshFailed = false;
+        const orders = await props.webshopManager.orders.putPatches(patches, () => {
+            refreshFailed = true;
+        });
 
-        // Force webshop refetch to update stocks
-        await props.webshopManager.loadWebshop(false);
+        // A stock refresh failure must not invite a second submission of a saved order.
+        await props.webshopManager.loadWebshop(false).catch(reportCaughtException('browser.dashboard.edit_order_view'));
 
         saving.value = false;
-        new Toast($t('%54'), 'success').setHide(1000).show();
+        if (refreshFailed) {
+            new Toast($t('De bestelling is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
+        } else {
+            new Toast($t('%54'), 'success').setHide(1000).show();
+        }
 
         // Move all data to original order
         for (const receivedOrder of orders) {

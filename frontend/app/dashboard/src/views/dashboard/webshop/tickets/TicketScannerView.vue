@@ -71,6 +71,7 @@ import QrScanner from 'qr-scanner';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import { createTicketPresenter } from './createTicketPresenter';
+import { getTicketOrder } from './getTicketOrder';
 import TicketSyncProgressRing from './TicketSyncProgressRing.vue';
 import { useTicketSync } from './useTicketSync';
 
@@ -470,12 +471,7 @@ async function checkTicket(result: string) {
         }
 
         if (ticket !== 'invalid') {
-            const orderId = ticket.orderId;
-            let order = await props.webshopManager.orders.get(orderId);
-            if (!order) {
-                const fetched = await fetchIfOnline(async () => props.webshopManager.orders.fetchById(orderId));
-                order = typeof fetched === 'object' ? fetched.result : undefined;
-            }
+            const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline);
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {

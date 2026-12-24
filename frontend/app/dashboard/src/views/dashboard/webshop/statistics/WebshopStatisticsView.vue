@@ -9,7 +9,7 @@
 
             <hr>
             <div class="graph-grid">
-                <GraphView :configurations="graphConfigurations" />
+                <GraphView v-if="statistics" :configurations="graphConfigurations" />
             </div>
 
             <hr>
@@ -17,21 +17,21 @@
                 <STInputBox :title="$t(`%1JX`)">
                     <p class="style-statistic">
                         <span data-testid="statistics-orders-count">
-                            {{ loading ? '-' : totalOrders }}
+                            {{ statistics?.totalOrders ?? '-' }}
                         </span>
                     </p>
                     <p class="style-description-small" data-testid="statistics-orders-average">
-                        {{ loading ? '-' : formatPrice(averagePrice) + ' / bestelling' }}
+                        {{ statistics ? $t('{price} / bestelling', { price: formatPrice(statistics.averagePrice) }) : '-' }}
                     </p>
                 </STInputBox>
 
                 <template v-if="hasTickets">
                     <STInputBox :title="$t(`%1t`)">
                         <p class="style-statistic" data-testid="statistics-tickets-count">
-                            {{ loading ? '-' : totalTickets }}
+                            {{ ticketStatistics?.totalTickets ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-tickets-scanned">
-                            {{ loading ? '-' : totalScannedTickets + ' gescand' }}
+                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedTickets }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -39,10 +39,10 @@
                 <template v-if="hasVouchers">
                     <STInputBox :title="$t(`%21`)">
                         <p class="style-statistic" data-testid="statistics-vouchers-count">
-                            {{ loading ? '-' : totalVouchers }}
+                            {{ ticketStatistics?.totalVouchers ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-vouchers-scanned">
-                            {{ loading ? '-' : totalScannedVouchers + ' gescand' }}
+                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedVouchers }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -50,7 +50,7 @@
 
             <div v-for="category of totalByCategory" :key="category.name" class="container">
                 <hr>
-                <h2>{{ totalByCategory.length > 1 ? category.name : 'Per productcombinatie' }}</h2>
+                <h2>{{ totalByCategory.length > 1 ? category.name : $t('Per productcombinatie') }}</h2>
 
                 <STList>
                     <STListItem v-for="(info, index) in category.products" :key="index" class="right-small" data-testid="statistics-product-row">
@@ -59,10 +59,10 @@
 
                         <template #right>
                             <p class="style-price-big" data-testid="statistics-product-amount">
-                                {{ loading ? '-' : info.amount }}
+                                {{ info.amount }}
                             </p>
                             <p class="style-description-small" data-testid="statistics-product-price">
-                                {{ loading ? '-' : formatPrice(info.price) }}
+                                {{ formatPrice(info.price) }}
                             </p>
                         </template>
                     </STListItem>
@@ -77,7 +77,9 @@
 </template>
 
 <script lang="ts" setup>
-import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import { Request } from '@stamhoofd/common-networking';
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -94,8 +96,9 @@ import { Formatter } from '@stamhoofd/utility';
 
 import type { DurationLike } from 'luxon';
 import type { Ref } from 'vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 
 const props = defineProps<{ webshopManager: WebshopManager }>();
 
@@ -322,28 +325,28 @@ const graphConfigurations: Ref<GraphViewConfiguration[][]> = ref([
     ],
 ]);
 
-function buildTicketDateRangeOptions() {
+function buildTicketDateRangeOptions(firstScannedTicketDate: Date | null, lastScannedTicketDate: Date | null) {
     const options: DateOption[] = [];
     // Fill options here
-    if (firstScannedTicketDate.value && lastScannedTicketDate.value) {
+    if (firstScannedTicketDate && lastScannedTicketDate) {
         options.push(new DateOption($t('%bW'), {
-            start: Formatter.luxon(firstScannedTicketDate.value).startOf('minute').toJSDate(),
-            end: Formatter.luxon(lastScannedTicketDate.value).endOf('minute').toJSDate(),
+            start: Formatter.luxon(firstScannedTicketDate).startOf('minute').toJSDate(),
+            end: Formatter.luxon(lastScannedTicketDate).endOf('minute').toJSDate(),
         }));
     }
     return options;
 }
 
-function buildDateRangeOptions() {
+function buildDateRangeOptions(firstOrderDate: Date | null, lastOrderDate: Date | null) {
     const options: DateOption[] = [];
     const reference = new Date();
     reference.setHours(23, 59, 59, 999);
 
     // Fill options here
-    if (firstOrderDate.value && lastOrderDate.value) {
+    if (firstOrderDate && lastOrderDate) {
         options.push(new DateOption($t('%bW'), {
-            start: Formatter.luxon(firstOrderDate.value).startOf('day').toJSDate(),
-            end: Formatter.luxon(lastOrderDate.value).endOf('day').toJSDate(),
+            start: Formatter.luxon(firstOrderDate).startOf('day').toJSDate(),
+            end: Formatter.luxon(lastOrderDate).endOf('day').toJSDate(),
         }));
     }
 
@@ -370,26 +373,24 @@ function buildDateRangeOptions() {
     return options;
 }
 
-const loading = ref(false);
-
 function formatPrice(price: number) {
     return Formatter.price(price);
 }
 
-const totalRevenue = ref(0);
-const totalOrders = ref(0);
-const averagePrice = ref(0);
-const totalTickets = ref(0);
-const totalScannedTickets = ref(0);
-const firstOrderDate: Ref<Date | null> = ref(null);
-const lastOrderDate: Ref<Date | null> = ref(null);
-const firstScannedTicketDate: Ref<Date | null> = ref(null);
-const lastScannedTicketDate: Ref<Date | null> = ref(null);
+type ProductTotal = { amount: number; name: string; description: string; price: number; category: Category | null };
 
-const totalVouchers = ref(0);
-const totalScannedVouchers = ref(0);
+const statistics = shallowRef<{
+    totalOrders: number;
+    averagePrice: number;
+    products: ProductTotal[];
+}>();
 
-const totalByProduct: Ref<{ amount: number; name: string; description: string; price: number; category: Category | null }[]> = ref([]);
+const ticketStatistics = shallowRef<{
+    totalTickets: number;
+    totalScannedTickets: number;
+    totalVouchers: number;
+    totalScannedVouchers: number;
+}>();
 
 let reviewTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -402,17 +403,17 @@ const totalByCategory = computed(() => {
         return {
             id: category.id,
             name: category.name,
-            products: [] as { amount: number; name: string; description: string; price: number; category: Category | null }[],
+            products: [] as ProductTotal[],
         };
     }) ?? [];
 
     const other = {
         id: 'other',
         name: $t('%mV'),
-        products: [] as { amount: number; name: string; description: string; price: number; category: Category | null }[],
+        products: [] as ProductTotal[],
     };
 
-    for (const product of totalByProduct.value) {
+    for (const product of statistics.value?.products ?? []) {
         const category = product.category ? categories.find(c => c.id === product.category!.id) : null;
 
         if (!category) {
@@ -429,22 +430,17 @@ const totalByCategory = computed(() => {
 });
 
 async function reload() {
-    loading.value = true;
     try {
-        totalByProduct.value = [];
-        totalRevenue.value = 0;
-        totalOrders.value = 0;
-        averagePrice.value = 0;
-        totalTickets.value = 0;
-        totalScannedTickets.value = 0;
-        totalVouchers.value = 0;
-        totalScannedVouchers.value = 0;
-        firstOrderDate.value = null;
-        lastOrderDate.value = null;
-        firstScannedTicketDate.value = null;
-        lastScannedTicketDate.value = null;
-
-        const productMap: Map<string, { amount: number; name: string; description: string; price: number; category: Category | null }> = new Map();
+        let totalRevenue = 0;
+        let totalTickets = 0;
+        let totalScannedTickets = 0;
+        let totalVouchers = 0;
+        let totalScannedVouchers = 0;
+        let firstOrderDate: Date | null = null;
+        let lastOrderDate: Date | null = null;
+        let firstScannedTicketDate: Date | null = null;
+        let lastScannedTicketDate: Date | null = null;
+        const productMap = new Map<string, ProductTotal>();
 
         // Keep a Set of all order Id's to prevent duplicate orders (in case an order gets updated, we'll receive it multiple times)
         const orderIds = new Set<string>();
@@ -457,29 +453,35 @@ async function reload() {
         // Keep track of all the order item ids that are a voucher, so we can count them separately
         const voucherItemMap = new Set<string>();
 
-        let hasFetchOrdersError = false;
-
-        try {
-            await props.webshopManager.orders.fetchAllUpdated();
-        } catch (e) {
-            hasFetchOrdersError = true;
-            // Only show the error, the orders can still be streamed from the offline cache
-            Toast.fromError(e).setTestId('statistics-fetch-error-toast').show();
+        // Show one sync warning only if the offline cache can still be read in full.
+        let syncError: unknown;
+        const { orders, tickets, settings } = props.webshopManager;
+        const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
+            // Another tab can finish or clear the cache without updating this manager's sync state.
+            if (Request.isAbortError(error) || !await settings.get<boolean>(key)) {
+                throw error;
+            }
+            reportBrowserException('browser.dashboard.webshop_statistics_view', error);
+            syncError ??= error;
+        };
+        await orders.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        if (!syncError) {
+            // An empty incremental sync can leave a payment that another tab recovered in the local queue.
+            await props.webshopManager.orders.refreshInvalidatedCandidates(null);
         }
 
         await props.webshopManager.orders.stream({
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                     orderIds.add(order.id);
-                    totalRevenue.value += order.data.totalPrice;
-                    totalOrders.value += 1;
+                    totalRevenue += order.data.totalPrice;
 
-                    if (firstOrderDate.value === null || order.createdAt < firstOrderDate.value) {
-                        firstOrderDate.value = order.createdAt;
+                    if (firstOrderDate === null || order.createdAt < firstOrderDate) {
+                        firstOrderDate = order.createdAt;
                     }
 
-                    if (lastOrderDate.value === null || order.createdAt > lastOrderDate.value) {
-                        lastOrderDate.value = order.createdAt;
+                    if (lastOrderDate === null || order.createdAt > lastOrderDate) {
+                        lastOrderDate = order.createdAt;
                     }
 
                     for (const item of order.data.cart.items) {
@@ -507,19 +509,26 @@ async function reload() {
                 }
             } });
 
+        if (syncError && await orders.hasUnresolvedPayments()) {
+            Toast.fromError(formDisplayError(syncError)).show();
+            return;
+        }
+
+        // A missing ticket page should only hide ticket and voucher statistics.
+        revenueGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
+        countGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
+        const totalOrders = orderIds.size;
+        statistics.value = {
+            totalOrders,
+            averagePrice: totalOrders ? Math.round(totalRevenue / totalOrders) : 0,
+            products: Array.from(productMap.values()).sort((a, b) => b.amount - a.amount),
+        };
+
         if (props.webshopManager.preview.meta.ticketType !== WebshopTicketType.None) {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
 
-            try {
-                await props.webshopManager.tickets.fetchAllUpdated();
-            } catch (e) {
-                // only show toast if there was no error fetching orders (avoid duplicate toasts)
-                if (!hasFetchOrdersError) {
-                    // Only show the error, the tickets can still be streamed from the offline cache
-                    Toast.fromError(e).setTestId('statistics-fetch-error-toast').show();
-                }
-            }
+            await tickets.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
 
             await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
                 if (!orderIds.has(ticket.orderId)) {
@@ -531,51 +540,40 @@ async function reload() {
                 ticketIds.add(ticket.id);
 
                 if (ticket.scannedAt) {
-                    if (!firstScannedTicketDate.value || ticket.scannedAt < firstScannedTicketDate.value) {
-                        firstScannedTicketDate.value = ticket.scannedAt;
+                    if (!firstScannedTicketDate || ticket.scannedAt < firstScannedTicketDate) {
+                        firstScannedTicketDate = ticket.scannedAt;
                     }
-                    if (!lastScannedTicketDate.value || ticket.scannedAt > lastScannedTicketDate.value) {
-                        lastScannedTicketDate.value = ticket.scannedAt;
+                    if (!lastScannedTicketDate || ticket.scannedAt > lastScannedTicketDate) {
+                        lastScannedTicketDate = ticket.scannedAt;
                     }
                 }
 
                 if (ticket.itemId !== null && voucherItemMap.has(ticket.itemId)) {
-                    totalScannedVouchers.value += (ticket.scannedAt ? 1 : 0);
-                    totalVouchers.value += 1;
+                    totalScannedVouchers += (ticket.scannedAt ? 1 : 0);
+                    totalVouchers += 1;
                 } else {
-                    totalScannedTickets.value += (ticket.scannedAt ? 1 : 0);
-                    totalTickets.value += 1;
+                    totalScannedTickets += (ticket.scannedAt ? 1 : 0);
+                    totalTickets += 1;
                 }
             });
         }
 
-        // Sort productmap values by amount and store in totalByProduct
-        totalByProduct.value = Array.from(productMap.values()).sort((a, b) => b.amount - a.amount);
-
-        if (totalOrders.value > 0) {
-            averagePrice.value = Math.round(totalRevenue.value / totalOrders.value);
-        }
-
-        // create seperate date range options for reactivity
-        revenueGraph.value.setOptions(buildDateRangeOptions());
-        countGraph.value.setOptions(buildDateRangeOptions());
-
-        if (totalScannedTickets.value > 0 || totalScannedVouchers.value > 0) {
+        if (totalScannedTickets > 0 || totalScannedVouchers > 0) {
             const group: GraphViewConfiguration[] = [];
-            if (totalScannedTickets.value > 0) {
+            if (totalScannedTickets > 0) {
                 group.push(new GraphViewConfiguration({
                     title: $t('%a0Y'),
-                    options: buildTicketDateRangeOptions(),
+                    options: buildTicketDateRangeOptions(firstScannedTicketDate, lastScannedTicketDate),
                     formatter: (value: number) => value.toString(),
                     sum: true,
                     load: range => loadScanGraph(range, false),
                 }));
             }
 
-            if (totalScannedVouchers.value > 0) {
+            if (totalScannedVouchers > 0) {
                 group.push(new GraphViewConfiguration({
                     title: $t('%a7L'),
-                    options: buildTicketDateRangeOptions(),
+                    options: buildTicketDateRangeOptions(firstScannedTicketDate, lastScannedTicketDate),
                     formatter: (value: number) => value.toString(),
                     sum: true,
                     load: range => loadScanGraph(range, true),
@@ -583,17 +581,21 @@ async function reload() {
             }
             graphConfigurations.value.push(group);
         }
-    } catch (e) {
-        Toast.fromError(e).show();
-    }
 
-    loading.value = false;
-
-    reviewTimer = setTimeout(() => {
-        if (!loading.value && (totalOrders.value > 10 || totalRevenue.value > 50000)) {
-            markReviewMoment(context.value.organization);
+        ticketStatistics.value = { totalTickets, totalScannedTickets, totalVouchers, totalScannedVouchers };
+        if (syncError) {
+            Toast.fromError(formDisplayError(syncError)).setTestId('statistics-fetch-error-toast').show();
         }
-    }, 5 * 1000);
+
+        if (totalOrders > 10 || totalRevenue > 50000) {
+            reviewTimer = setTimeout(() => markReviewMoment(context.value.organization), 5 * 1000);
+        }
+    } catch (error) {
+        if (!Request.isAbortError(error)) {
+            reportBrowserException('browser.dashboard.webshop_statistics_view', error);
+            Toast.fromError(formDisplayError(error)).show();
+        }
+    }
 }
 
 onBeforeUnmount(() => {

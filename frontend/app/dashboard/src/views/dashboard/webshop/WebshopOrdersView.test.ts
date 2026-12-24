@@ -1,0 +1,414 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { reactive } from 'vue';
+import { WebshopManager } from './WebshopManager';
+import { filterNeedsTickets } from './orderTicketFilters';
+import { OrderActionBuilder } from './orders/OrderActionBuilder';
+import WebshopOrdersView from './orders/WebshopOrdersView.vue';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { waitForRows } from './webshopTableTestHelpers';
+
+vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true });
+vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
+vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
+
+test('updates grouping for distinct time ranges, checkout types and payment methods as the webshop changes', async () => {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const [first, second] = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ name, address: Address.create({}) }));
+    const slots = [1, 2, 2].map((day, i) => WebshopTimeSlot.create({
+        date: new Date(2026, 11, day), startTime: i === 2 ? 600 : 480, endTime: i === 2 ? 660 : 540,
+    }));
+    first.timeSlots.timeSlots = slots.slice(0, 2);
+    second.timeSlots.timeSlots = [slots[2]];
+    preview.meta.checkoutMethods = [first, second];
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await new OrdersStore({ database: manager.database }).putAll(slots.map((slot, i) => {
+        const order = PrivateOrder.create({ id: String(i), number: i + 1, webshopId: preview.id });
+        order.data.checkoutMethod = i === 2 ? second : first;
+        order.data.timeSlot = slot;
+        return order;
+    }));
+
+    const props = { webshopManager: manager };
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results[0].value;
+    const fetch = vi.spyOn(fetcher, 'fetch');
+    const display = page.getByRole('button', { name: 'Weergave' });
+    const grouping = page.getByRole('combobox', { name: 'Groeperen op' });
+    const options = () => [...(grouping.element() as HTMLSelectElement).options].map(option => option.value);
+    await display.click();
+    await expect.element(grouping).toBeVisible();
+    expect(options()).not.toContain('checkoutMethod');
+    await grouping.selectOptions('timeSlot');
+    await userEvent.keyboard('{Escape}');
+
+    const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
+    const rows = slots.map(slot => expect.stringContaining(slot.toString()));
+    await expect.poll(contents).toEqual([
+        slots[0].timeRangeString(), rows[1], rows[0],
+        slots[2].timeRangeString(), rows[2],
+    ]);
+    const rowSort = [{ key: 'number', order: SortItemDirection.DESC }, { key: 'id', order: SortItemDirection.DESC }];
+    expect(fetch.mock.lastCall![0].sort).toEqual([{ key: 'timeSlotTime', order: SortItemDirection.ASC }, ...rowSort]);
+
+    const refreshed = preview.clone();
+    refreshed.meta.checkoutMethods[1].timeSlots.timeSlots = [];
+    manager.preview.deepSet(refreshed.clone());
+    await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
+    await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
+    await display.click();
+    await expect.element(grouping).toHaveValue('');
+    expect(options()).not.toContain('timeSlot');
+
+    for (const field of ['checkoutMethod', 'paymentMethod']) {
+        expect(options()).not.toContain(field);
+        const expanded = refreshed.clone();
+        if (field === 'checkoutMethod') {
+            expanded.meta.checkoutMethods.push(WebshopOnSiteMethod.create({ address: Address.create({}) }));
+        } else {
+            expanded.meta.paymentConfiguration.paymentMethods = [PaymentMethod.Transfer, PaymentMethod.PointOfSale];
+        }
+        manager.preview.deepSet(expanded);
+        await expect.poll(options).toContain(field);
+        await grouping.selectOptions(field);
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual([{ key: field, order: SortItemDirection.ASC }, ...rowSort]);
+
+        manager.preview.deepSet(refreshed.clone());
+        expect(manager.preview.meta.checkoutMethods).toHaveLength(2);
+        expect(manager.preview.meta.paymentConfiguration.paymentMethods.length).toBeLessThan(2);
+        await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
+        await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
+        await display.click();
+        await expect.element(grouping).toHaveValue('');
+        expect(options()).not.toContain(field);
+    }
+});
+
+test.each([false, true, 'rejected'] as const)('deletes the searched order only after server confirmation (%s)', async (list) => {
+    const platform = Platform.create({});
+    if (list) {
+        platform.config.featureFlags.push('table-list-view');
+    }
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const orders = [1, 2].map(number => PrivateOrder.create({
+        id: crypto.randomUUID(), webshopId: preview.id, number, status: OrderStatus.Created,
+    }));
+    orders[0].data.customer.firstName = 'Louise';
+    const store = new OrdersStore({ database: manager.database });
+    await store.putAll(orders);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    await waitForRows(table, () => table.objects.length, 2);
+    await page.getByRole('searchbox').fill('Louise');
+    await waitForRows(table, () => table.objects.map(item => item.id), [orders[0].id]);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.totalCount).toBe(2);
+    const deleted = vi.fn();
+    manager.orders.eventBus.addListener(deleted, 'deleted', deleted);
+    onTestFinished(() => manager.orders.eventBus.removeListener(deleted));
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    onTestFinished(() => confirm.mockRestore());
+    vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const removed = orders[0].clone();
+    removed.status = OrderStatus.Deleted;
+    const submit = vi.spyOn(manager.orders.apiClient, 'putPatches');
+    if (list === 'rejected') {
+        submit.mockRejectedValueOnce(new Error('Deletion refused'));
+    } else {
+        submit.mockResolvedValueOnce([removed]);
+    }
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    await builder.deleteOrders([orders[0]]);
+    expect(submit).toHaveBeenCalledOnce();
+    if (list === 'rejected') {
+        expect(deleted).not.toHaveBeenCalled();
+        expect((await store.get(removed.id))?.status).toBe(OrderStatus.Created);
+        expect(table.objects.map(item => item.id)).toEqual([removed.id]);
+        expect([table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
+        return;
+    }
+    expect(deleted).toHaveBeenCalledOnce();
+    expect(await store.get(removed.id)).toBeUndefined();
+    await waitForRows(table, () => table.objects.length, 0);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);
+});
+
+async function renderPaymentOrder() {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const payment = PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 100, createdAt: new Date(0), updatedAt: new Date(1000) });
+    const order = PrivateOrder.create({
+        id: crypto.randomUUID(), webshopId: preview.id, number: 1, status: OrderStatus.Created,
+        data: OrderData.create({ administrationFee: 100 }),
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const key = manager.database.databaseName + ':payment-refresh:' + order.id;
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+    });
+    const store = new OrdersStore({ database: manager.database });
+    await store.putAll([order]);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    return { manager, store, order, platform, preview, table, first, payment };
+}
+
+async function groupByStatus() {
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
+    await userEvent.keyboard('{Escape}');
+    const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
+    await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
+    return heading;
+}
+
+test.each(['download', 'local'])('removes the last unscanned row and group after a ticket scan (%s)', async (source) => {
+    const { manager, order, table } = await renderPaymentOrder();
+    const store = new WebshopTicketsStore({ database: manager.database });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1 });
+    await store.putAll([ticket]);
+    const heading = await groupByStatus();
+    table.objectFetcher.requiredFilter = mergeFilters([table.objectFetcher.requiredFilter ?? null, { ticketScanStatus: { $in: ['none'] } }]);
+    table.reset(true, true);
+    await waitForRows(table, () => [table.totalFilteredCount, table.objects[0]?.tickets.length], [1, 1]);
+    expect(filterNeedsTickets(table.filter)).toBe(true);
+    const scan = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+    if (source === 'download') {
+        const scanned = ticket.patch(scan);
+        await store.putAll([scanned]);
+        await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+    } else {
+        vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+        await manager.tickets.putPatch(scan);
+    }
+    await waitForRows(table, () => [table.totalFilteredCount, table.objects.length, heading()], [0, 0, undefined]);
+});
+
+test.each([OrderStatus.Canceled, OrderStatus.Deleted])('updates the group after another tab changes the order during a PATCH (%s)', async (status) => {
+    const { manager, order, preview, table, payment } = await renderPaymentOrder();
+    const heading = await groupByStatus();
+    const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
+    const second = new WebshopManager({} as SessionContext, preview);
+    const fresh = order.clone();
+    fresh.status = status;
+    fresh.balanceItems[0].payments[0].payment.status = PaymentStatus.Failed;
+    fresh.balanceItems[0].payments[0].payment.updatedAt = new Date(3000);
+    vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+    try {
+        await second.orders.fetchById(order.id);
+        const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) });
+        await manager.orders.updatePayments([order.id], new Map([[paid.id, paid]]), snapshot);
+        if (status === OrderStatus.Deleted) {
+            await waitForRows(table, () => [table.totalCount, table.objects.length, heading()], [0, 0, undefined]);
+        } else {
+            await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Canceled));
+            expect(table.objects[0].status).toBe(OrderStatus.Canceled);
+        }
+    } finally {
+        second.database.close();
+    }
+});
+
+test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the unpaid list (%s)', async (source) => {
+    const { manager, store, order, table, first, payment } = await renderPaymentOrder();
+    table.setFilter({ amountToPay: { $gt: 0 } });
+    await expect.poll(() => first()?.textContent ?? '').toContain('#1');
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+
+    const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
+    const paid = payment.clone();
+    paid.status = PaymentStatus.Succeeded;
+    const invalidated = vi.fn();
+    manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+    onTestFinished(() => manager.orders.eventBus.removeListener(invalidated));
+    const read = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Verification unavailable'));
+    if (source === 'sync') {
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            const fresh = order.clone();
+            fresh.payments[0].status = PaymentStatus.Succeeded;
+            fresh.updatePricePaid();
+            await store.putAll([fresh], { snapshot: await store.paymentSnapshot() });
+            await onResultsReceived([order.clone()]);
+        });
+        await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification unavailable');
+    } else {
+        if (source === 'quota') {
+            const quota = new DOMException('Storage full', 'QuotaExceededError');
+            const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(quota).mockRejectedValueOnce(quota);
+            const marker = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValueOnce(quota);
+            onTestFinished(() => {
+                marker.mockRestore();
+                write.mockRestore();
+            });
+        } else {
+            // A synchronization wrote a newer order while the payment was in flight.
+            await store.putAll([order.clone()], { snapshot: await store.paymentSnapshot() });
+        }
+        const unresolved = await manager.orders.updatePayments([order.id], new Map([[payment.id, paid]]), snapshot);
+        expect([...unresolved]).toEqual(source === 'quota' ? [] : [order.id]);
+    }
+    expect(invalidated).toHaveBeenCalledOnce();
+    await expect.poll(first).toBeNull();
+    await expect.poll(() => table.errorState).toBeTruthy();
+    expect(read).toHaveBeenCalledWith(order.id);
+    expect(store.needsPaymentRefresh(order.id)).toBe(true);
+    if (source === 'quota') {
+        expect(await store.paymentInvalidation(order.id)).toBeFalsy();
+    } else {
+        expect(await store.paymentInvalidation(order.id)).toBeTruthy();
+    }
+});
+
+test('does not navigate to the first row when opening an unloaded selection from the menu after reversing the sort', async () => {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const orders = Array.from({ length: 120 }, (_, i) => PrivateOrder.create({ id: String(i), number: i + 1, webshopId: preview.id }));
+    await new OrdersStore({ database: manager.database }).putAll(orders);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    // Keep the first page small while exercising the real sort and a pending next page.
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    table.limit = 20;
+    const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
+    await expect.poll(() => first()?.textContent ?? '').toContain('#120');
+    first()!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    const direction = page.getByRole('combobox', { name: 'Volgorde rijen' });
+    // Keep the last page pending while opening the selection, even if the table prefetches it.
+    const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results.at(-1)!.value;
+    const fetch = fetcher.fetch.bind(fetcher);
+    const nextPage = new Promise<void>((resolve) => {
+        onTestFinished(() => resolve());
+    });
+    vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
+        if (request.pageFilter && request.sort[0]?.order === SortItemDirection.ASC) {
+            await nextPage;
+            return { results: [] };
+        }
+        return fetch(request, options);
+    });
+    await direction.selectOptions('ASC');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
+    await page.getByTestId('more-button').click();
+    const { actions, selection, singleSelection } = present.mock.calls.at(-1)![0].components[0].properties;
+    const open = actions.find((action: TableAction<PrivateOrderWithTickets>) => action.icon === 'eye');
+    await open.handle(singleSelection ?? selection);
+    const detail = vi.mocked(AsyncComponent).mock.calls.at(-1)![1] as {
+        initialOrder: PrivateOrder;
+        getNext: (order: PrivateOrder) => PrivateOrder | undefined;
+        getPrevious: (order: PrivateOrder) => PrivateOrder | undefined;
+    };
+    expect(detail.initialOrder.number).toBe(120);
+    expect(detail.getPrevious(detail.initialOrder)).toBeUndefined();
+    expect(detail.getNext(detail.initialOrder)).toBeUndefined();
+});

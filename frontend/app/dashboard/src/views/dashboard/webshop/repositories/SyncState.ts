@@ -96,6 +96,12 @@ export class SyncState {
         await this.settingsStore.set(this.keys.cursor, this.cursor);
     }
 
+    /** Keep the last stored cursor so the missing page can be retried. */
+    async setIncomplete() {
+        this._hasCompletedSync = false;
+        await this.settingsStore.set(this.keys.completed, false);
+    }
+
     async setCompleted() {
         this._hasCompletedSync = true;
         this.lastSyncedAt = new Date();

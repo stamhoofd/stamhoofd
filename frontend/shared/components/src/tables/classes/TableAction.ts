@@ -1,6 +1,7 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { deepSet } from '@stamhoofd/common-encoding';
 
-import type { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -17,6 +18,15 @@ export interface TableActionSelection<T extends ObjectWithId> {
     fetcher: ObjectFetcher<T>;
 
     cachedAllValues?: T[];
+    explicitGroupSelection?: boolean;
+    getLoadedRows?: () => T[];
+    getFilteredCount?: () => number | null;
+    isPageCurrent?: () => Promise<boolean>;
+    invalidateQuery?: (membershipChanged: boolean) => void;
+    /** A retry on a stale menu must not pick up a different set of rows. */
+    stale?: boolean;
+    /** What 'select all' contained when the menu opened, without a count while that is still loading. The table can load other rows while the menu stays open. */
+    shownInverseSelection?: { loadedIds: string[]; count: number | null };
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -138,7 +148,9 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
 }
 
 export class InMemoryTableAction<T extends { id: string }> extends TableAction<T> {
-    handler: (item: T[], wereItemsFetched: boolean) => Promise<void> | void;
+    handler: (item: T[], wereItemsFetched: boolean, stillSelected?: () => Promise<boolean>) => Promise<void> | void;
+    /** Stops a write when the selected rows are no longer the same as when the menu opened. Only for tables that read their rows from local storage. */
+    private readonly requireUnchangedSelection: boolean;
     fetchLimitSettings?: FetchLimitSettings;
 
     /**
@@ -147,8 +159,14 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
      */
     disableIfAll?: (item: T) => boolean;
 
-    constructor(settings: Partial<TableAction<T>> & { handler: (item: T[], wereItemsFetched: boolean) => Promise<void> | void; fetchLimitSettings?: FetchLimitSettings; disableIfAll?: (item: T) => boolean }) {
+    constructor(settings: Partial<TableAction<T>> & {
+        handler: InMemoryTableAction<T>['handler'];
+        requireUnchangedSelection?: boolean;
+        fetchLimitSettings?: FetchLimitSettings;
+        disableIfAll?: (item: T) => boolean;
+    }) {
         super(settings);
+        this.requireUnchangedSelection = settings.requireUnchangedSelection ?? false;
         this.handler = settings.handler ?? (() => {
             throw new Error('No handler defined');
         });
@@ -168,7 +186,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         // disable if all items match the disableIfAll filter
         // if an async fetchAll is needed always return false
         const items = this.getSelectionSync(selection);
-        if (items.length === 0) {
+        if (!items?.length) {
             return false;
         }
         return items.every(this.disableIfAll);
@@ -178,33 +196,165 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         return await fetchAll(initialRequest, objectFetcher, { ...options, fetchLimitSettings: this.fetchLimitSettings });
     }
 
+    private getRefreshSort(selection: TableActionSelection<T>) {
+        // Explicit choices from a grouped list still need to match the current filter in columns.
+        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection ? selection.filter.sort : undefined);
+    }
+
     private getSelectionSync(selection: TableActionSelection<T>) {
+        if (this.getRefreshSort(selection)) {
+            return null;
+        }
+
         if (selection.cachedAllValues) {
             return selection.cachedAllValues;
         }
 
         if (selection.markedRows.size && selection.markedRowsAreSelected === true) {
-            // No async needed
             return Array.from(selection.markedRows.values());
         }
 
-        return [];
+        return null;
     }
 
     async getSelection(selection: TableActionSelection<T>, options: FetchAllOptions<T>): Promise<{ items: T[]; wereItemsFetched: boolean }> {
-        if (selection.cachedAllValues) {
-            return { items: selection.cachedAllValues, wereItemsFetched: false };
+        const items = this.getSelectionSync(selection);
+        if (items) {
+            return { items, wereItemsFetched: false };
         }
+        const refreshSort = this.getRefreshSort(selection);
+        if (refreshSort) {
+            // Without a group sort, fetching checks membership but the user chose the order.
+            const keepSelectionOrder = selection.markedRowsAreSelected && !selection.fetcher.getBulkSort?.(selection.filter.sort);
+            const live = new Map(selection.markedRows);
+            const pending = new Set<string>(selection.markedRowsAreSelected ? selection.markedRows.keys() : []);
+            let loaded = selection.getLoadedRows?.() ?? selection.cachedAllValues ?? [];
+            let indexed = loaded.length;
+            for (const row of loaded) {
+                live.set(row.id, row);
+                if (selection.markedRowsAreSelected === null || selection.markedRows.has(row.id) === selection.markedRowsAreSelected) {
+                    pending.add(row.id);
+                }
+            }
+            const getSortValue = selection.fetcher.getSortValue?.bind(selection.fetcher);
+            let refreshed = false;
+            let membershipChanged = false;
+            // Reconcile each page immediately. A later sync can update those rows while the next page loads.
+            const onResultsReceived = (page: T[]) => {
+                // Scrolling appends live rows, whereas a table reset replaces the array.
+                const rows = selection.getLoadedRows?.() ?? loaded;
+                if (rows !== loaded) {
+                    loaded = rows;
+                    indexed = 0;
+                }
+                for (; indexed < rows.length; indexed++) {
+                    const row = rows[indexed];
+                    live.set(row.id, row);
+                }
+                let sortChanged = false;
+                for (const item of page) {
+                    pending.delete(item.id);
+                    const row = live.get(item.id);
+                    if (row && item !== row) {
+                        if (getSortValue && !sortChanged) {
+                            sortChanged = refreshSort.some(({ key }) => getSortValue(row, key) !== getSortValue(item, key));
+                        }
+                        deepSet(row, item);
+                    }
+                }
+                if (sortChanged) {
+                    // Rebuild group boundaries before another page can leave a moved row under the wrong heading.
+                    selection.invalidateQuery?.(true);
+                    refreshed = true;
+                }
+                return options.onResultsReceived?.(page);
+            };
+            try {
+                const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
+                membershipChanged = pending.size > 0;
+                const total = selection.getFilteredCount?.();
+                if (!selection.markedRowsAreSelected) {
+                    // A new group can precede every loaded row. Only selected rows appear in the export.
+                    let index = 0;
+                    for (const row of loaded) {
+                        if (!selection.markedRows.has(row.id) && row.id !== fetched[index++]?.id) {
+                            membershipChanged = true;
+                            break;
+                        }
+                    }
+                    if (!selection.markedRows.size && total !== null && total !== undefined) {
+                        membershipChanged ||= total !== fetched.length;
+                    }
+                }
+                if (total === loaded.length) {
+                    membershipChanged ||= fetched.some(item => !live.has(item.id));
+                }
+                // A scan can change filter membership without changing the frozen IDs or their order.
+                if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+                    membershipChanged = true;
+                    refreshed = false;
+                }
+                for (const row of selection.getLoadedRows?.() ?? []) {
+                    live.set(row.id, row);
+                }
+                if (keepSelectionOrder) {
+                    const items = [...selection.markedRows.values()]
+                        .filter(row => !pending.has(row.id))
+                        .map(row => live.get(row.id) ?? row);
+                    return { items, wereItemsFetched: true };
+                }
+                return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
+            } finally {
+                if (!refreshed && membershipChanged) {
+                    selection.invalidateQuery?.(true);
+                }
+            }
+        }
+        const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
+        return { items: fetched, wereItemsFetched: true };
+    }
 
-        if (selection.markedRows.size && selection.markedRowsAreSelected === true) {
-            // No async needed
-            return { items: Array.from(selection.markedRows.values()), wereItemsFetched: false };
-        } else {
-            return { items: await this.fetchAll(selection.filter, selection.fetcher, options), wereItemsFetched: true };
+    /** Whether the items are still exactly the rows that were selected when the menu opened. */
+    private async isSelectionUnchanged(selection: TableActionSelection<T>, items: T[]) {
+        const ids = new Set(items.map(item => item.id));
+        const selected = selection.markedRowsAreSelected
+            ? { loadedIds: [...selection.markedRows.keys()], count: selection.markedRows.size }
+            : selection.shownInverseSelection;
+        // Rows on pages that were not loaded yet can only be compared by count.
+        if (selected && ((selected.count !== null && ids.size !== selected.count) || selected.loadedIds.some(id => !ids.has(id)))) {
+            return false;
         }
+        if (await selection.isPageCurrent?.()) {
+            return true;
+        }
+        if (selected?.count === null) {
+            // Without a count there is no way to see whether rows were added or removed on other pages.
+            return false;
+        }
+        // Something changed: read the selection again, with room for one extra row that matches now.
+        const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.size + 1 }));
+        const current = new Map(page.results.map(item => [item.id, item]));
+        if (current.size !== ids.size || items.some(item => !current.has(item.id))) {
+            return false;
+        }
+        for (const item of items) {
+            deepSet(item, current.get(item.id)!);
+        }
+        return true;
+    }
+
+    private showSelectionChanged() {
+        new Toast($t('De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.'), 'warning yellow').setHide(10_000).show();
     }
 
     async handle(data: TableActionSelection<T>) {
+        if (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data)) {
+            return;
+        }
+        if (this.needsSelection && data.stale) {
+            this.showSelectionChanged();
+            return;
+        }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);
         const timer = setTimeout(() => {
             toast.show();
@@ -218,9 +368,33 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         },
                     }))
                 : { items: [], wereItemsFetched: false };
+            const refreshSort = this.getRefreshSort(data);
+            const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
+            const stillSelected = async (isTableRefreshed = false) => {
+                if (await this.isSelectionUnchanged(data, items)) {
+                    return true;
+                }
+                data.stale = true;
+                if (!isTableRefreshed) {
+                    data.invalidateQuery?.(true);
+                }
+                this.showSelectionChanged();
+                return false;
+            };
+            // A grouped read already refreshes the table when selected rows disappear.
+            if (checkSelection && !await stillSelected(!!refreshSort)) {
+                return;
+            }
+            if (this.needsSelection && !items.length && (checkSelection || refreshSort)) {
+                return;
+            }
             toast.setProgress(1);
             toast.message = $t('%jg');
-            await this.handler(items, wereItemsFetched);
+            if (checkSelection) {
+                await this.handler(items, wereItemsFetched, () => stillSelected());
+            } else {
+                await this.handler(items, wereItemsFetched);
+            }
         } finally {
             clearTimeout(timer);
             toast.hide();

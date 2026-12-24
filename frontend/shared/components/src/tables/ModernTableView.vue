@@ -66,6 +66,7 @@
             <TableListBody
                 v-if="list && preferences"
                 :fetcher="tableObjectFetcher"
+                :grouping="preferences.grouping.value"
                 :selection="selection"
                 :name="props.listRowName ?? rowName"
             >
@@ -161,7 +162,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watchEffect } from 'vue';
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 
 import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from './ColumnSortingContextMenu.vue';
@@ -294,6 +295,7 @@ const listFields = props.listFields ?? reactiveColumns;
 const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots, props.listConfigurationId) : null;
 const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
 const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
+const supportsGrouping = computed(() => !!slots['list-row'] && !!preferences?.mode.value && listFields.some(column => column.group));
 function rowName(row: Value) {
     return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
 }
@@ -319,14 +321,25 @@ const titleSuffix = computed(() => {
 
 const instance = getCurrentInstance();
 const hasClickListener = computed(() => !!instance?.vnode.props?.onClick || props.route !== null);
-const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow);
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildSelectionObject, getExpectedSelectionLength } = selection;
+const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow, supportsGrouping);
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
 const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) as Ref<SortItemDirection>;
 
 const values = computed(() => props.tableObjectFetcher.objects);
+// A grouped reload invalidates positional ranges, but not the selected IDs.
+const groupSortKey = computed(() => {
+    const column = preferences?.grouping.value?.column;
+    return column?.group?.sortKey ?? column?.id;
+});
+watch([groupSortKey, () => preferences?.grouping.value?.direction, values], ([group], [previous]) => {
+    if (group !== undefined || previous !== undefined) {
+        selection.resetRange();
+    }
+});
+
 const searchQuery = ref(props.defaultSearch ?? '');
 function readDefaultFilter(): UIFilter | null {
     const builder = props.filterBuilders?.[0];
@@ -458,7 +471,7 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         xPlacement: 'left',
         yPlacement: isOnTop ? 'bottom' : 'top',
         actions,
-        selection: buildSelectionObject(),
+        ...selection.buildMenuSelection(),
     });
     // displayedComponent.forceCanHaveFocus = true;
     await present(displayedComponent.setDisplayStyle('overlay'));
@@ -544,7 +557,7 @@ watchEffect(() => {
             key: sortBy.value.id,
             order: sortDirection.value,
         },
-    ]);
+    ], list.value ? preferences?.grouping.value : null);
 });
 
 const emit = defineEmits<{
@@ -592,7 +605,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
         return;
     }
 
-    const selection: TableActionSelection<Value> = buildSelectionObject();
+    const selection: TableActionSelection<Value> = buildMenuSelection().selection;
 
     if (action.hasChildActions) {
         const el = event.currentTarget as HTMLElement;

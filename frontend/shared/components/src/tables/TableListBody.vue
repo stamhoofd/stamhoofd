@@ -1,8 +1,10 @@
 <template>
-    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.value)">
+    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
+            <STTableGroupHeader v-if="row.header" v-bind="row.header" :data-scroll-index="row.scrollIndex" />
             <STTableRow
-                v-if="row.value"
+                v-else-if="row.value"
+                :data-scroll-index="row.scrollIndex"
                 v-blur-on-reuse="row.value.id"
                 v-long-press="onLongPress"
                 data-testid="table-row"
@@ -24,32 +26,38 @@
 
 <script lang="ts" setup generic="Value extends TableListable">
 import STList from '@stamhoofd/ui/layout/STList.vue';
+import STTableGroupHeader from '@stamhoofd/ui/layout/STTableGroupHeader.vue';
 import STTableRow from '@stamhoofd/ui/layout/STTableRow.vue';
 import STTableRowSkeleton from '@stamhoofd/ui/layout/STTableRowSkeleton.vue';
 import { computed, type ObjectDirective, useTemplateRef } from 'vue';
 import type { TableObjectFetcher } from './classes/TableObjectFetcher';
 import { useTableListScroll } from './hooks/useTableListScroll';
+import type { TableGrouping } from './hooks/useTableViewPreferences';
 import type { TableListable, useTableSelection, VisibleRow } from './useTableSelection';
 
 const props = defineProps<{
     fetcher: TableObjectFetcher<Value>;
+    grouping?: TableGrouping<Value> | null;
     selection: ReturnType<typeof useTableSelection<Value>>;
     name: (row: Value) => string;
 }>();
 const { showSelection, selectsOnClick, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
-const { layout, estimate } = useTableListScroll(list, () => props.fetcher);
-const rows = computed(() => layout.value.indices.map(({ index, key }) => {
+const { layout, estimate } = useTableListScroll(list, () => props.fetcher, () => props.grouping);
+const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
+    if (item.header) {
+        return { id: key, scrollIndex: index, header: item.header, value: null, currentIndex: null };
+    }
     const row: VisibleRow<Value> = {
         id: key,
-        currentIndex: index,
-        value: props.fetcher.objects[index] ?? null,
+        currentIndex: item.objectIndex,
+        value: props.fetcher.objects[item.objectIndex] ?? null,
         cachedSelectionValue: false,
         y: 0,
         skeletonPercentage: 1,
     };
     row.cachedSelectionValue = getSelectionValue(row);
-    return row;
+    return { ...row, scrollIndex: index, header: null };
 }));
 
 const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
@@ -67,7 +75,7 @@ const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
 function onLongPress(event: MouseEvent) {
     const element = event.currentTarget as HTMLElement;
     const row = rows.value.find(r => r.currentIndex === Number(element.dataset.index));
-    if (row?.value) {
+    if (row && !row.header && row.value) {
         return onRightClickRow(row, event);
     }
 }

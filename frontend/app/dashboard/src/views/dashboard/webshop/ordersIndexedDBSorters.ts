@@ -1,5 +1,8 @@
 import { AutoEncoder, field, NumberDecoder, StringDecoder } from '@stamhoofd/common-encoding';
-import type { InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { compareCheckoutMethods, comparePaymentMethods } from '@stamhoofd/components/webshops/orderListMetadata';
+import { CheckoutMethodType, PaymentMethod } from '@stamhoofd/structures';
+import type { InMemoryFilterCompiler, InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { StringCompare } from '@stamhoofd/utility';
 import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/Sorters';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
 import type { SortItem } from '@stamhoofd/common-filters/SortList';
@@ -89,7 +92,23 @@ const statusRank = new Map(Object.values(OrderStatus).map((status, index) => [st
 
 export type OrderSortItem = SortItem & { key: OrderIndexKey };
 
-export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined): IDBValidKey {
+export function getMethodRanks(key: OrderIndexKey) {
+    let methods: string[];
+    if (key === OrderIndexedDBIndex.CheckoutMethod) {
+        methods = Object.values(CheckoutMethodType).sort(compareCheckoutMethods);
+    } else if (key === OrderIndexedDBIndex.PaymentMethod) {
+        methods = Object.values(PaymentMethod).sort(comparePaymentMethods);
+    } else {
+        return null;
+    }
+    // Missing methods are stored as the empty string and sort first in ascending order.
+    return new Map(['', ...methods].map((method, rank) => [method.toLocaleLowerCase(), rank]));
+}
+
+export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined, methodRanks = getMethodRanks(key)): IDBValidKey {
+    if (methodRanks && typeof value === 'string') {
+        return methodRanks.get(value) ?? value;
+    }
     if (key === OrderIndexedDBIndex.Status && typeof value === 'string') {
         return statusRank.get(value) ?? value;
     }
@@ -118,12 +137,28 @@ const filterableIndexKeys: OrderIndexKey[] = [
     OrderIndexedDBIndex.Amount,
 ];
 
+const defaultIdFilter = createInMemoryFilterCompiler('id');
+const normalizeId = (id: string) => StringCompare.normalizeForEquality(id.toLocaleLowerCase());
+
+function isOrderIdList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every(id => typeof id === 'string');
+}
+
+// A Shift selection can contain thousands of IDs. Normalize them once for both indexed and decoded orders.
+export const compileOrderIdFilter: InMemoryFilterCompiler = (filter, parent, key) => {
+    if (filter && typeof filter === 'object' && '$in' in filter && Object.keys(filter).length === 1 && isOrderIdList(filter.$in)) {
+        const ids = new Set(filter.$in.map(normalizeId));
+        return (order: { id: string }) => ids.has(normalizeId(order.id));
+    }
+    return defaultIdFilter(filter, parent, key);
+};
+
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
-    ...filterableIndexKeys.map(key => [key, createInMemoryFilterCompiler(key)] as const),
+    ...filterableIndexKeys.map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
 ]);
 
 const logicalOperators = ['$and', '$or', '$not'];

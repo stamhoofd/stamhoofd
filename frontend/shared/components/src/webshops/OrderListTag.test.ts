@@ -1,11 +1,11 @@
-import { BalanceItemWithPrivatePayments, OrderData, OrderStatus, OrderStatusHelper, PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { BalanceItemWithPrivatePayments, CheckoutMethodType, CheckoutMethodTypeHelper, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PrivateOrderWithTickets } from '@stamhoofd/structures';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { Column } from '#tables/classes/Column';
 import OrderListTag from './OrderListTag.vue';
-import { orderStatusGroup } from './orderListMetadata';
+import { compareCheckoutMethods, comparePaymentMethods, orderStatusGroup } from './orderListMetadata';
 
 enableAutoUnmount(afterEach);
 
@@ -24,6 +24,19 @@ const statuses = [
     [OrderStatus.Canceled, 'canceled', 'error', 'error'],
     [OrderStatus.Deleted, 'trash', 'error', 'error'],
 ] as const;
+
+test('skips translations for identical checkout and payment method keys', () => {
+    const checkout = vi.spyOn(CheckoutMethodTypeHelper, 'getName');
+    const payment = vi.spyOn(PaymentMethodHelper, 'getNameCapitalized');
+    onTestFinished(() => {
+        checkout.mockRestore();
+        payment.mockRestore();
+    });
+    expect(compareCheckoutMethods(CheckoutMethodType.Delivery, CheckoutMethodType.Delivery)).toBe(0);
+    expect(comparePaymentMethods(PaymentMethod.Transfer, PaymentMethod.Transfer)).toBe(0);
+    expect.soft(checkout).not.toHaveBeenCalled();
+    expect(payment).not.toHaveBeenCalled();
+});
 
 test('covers all statuses in order', () => {
     expect(statuses.map(([status]) => status)).toEqual(Object.values(OrderStatus));

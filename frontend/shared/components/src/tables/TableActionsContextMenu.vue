@@ -41,6 +41,7 @@ const props = withDefaults(defineProps<{
      * Act only on selection given here
      */
     selection?: TableActionSelection<any>;
+    singleSelection?: TableActionSelection<any>;
 }>(), {
     onDismiss: () => {
         // Required to return a default method
@@ -54,21 +55,25 @@ const Self = getCurrentInstance()!.type;
 const contextMenuView = useTemplateRef<InstanceType<typeof ContextMenuView>>('contextMenuView');
 
 const hasSelection = computed(() => props.selection.markedRows.size > 0 || props.selection.markedRowsAreSelected === false);
-const isSingleSelection = computed(() => props.selection.markedRows.size === 1 && props.selection.markedRowsAreSelected === true);
+const isSingleSelection = computed(() => !!props.singleSelection || (props.selection.markedRows.size === 1 && props.selection.markedRowsAreSelected === true));
 
 onUnmounted(() => {
     props.onDismiss();
 });
 
+function getActionSelection(action: TableAction<any>) {
+    return action.singleSelection && props.singleSelection ? props.singleSelection : props.selection;
+}
+
 function isDisabled(action: TableAction<any>) {
-    return action.isDisabled(hasSelection.value, props.selection);
+    return action.isDisabled(hasSelection.value, getActionSelection(action));
 }
 
 function handleAction(action: TableAction<any>) {
     if (isDisabled(action)) {
         return;
     }
-    action.handle(props.selection)?.catch((e) => {
+    action.handle(getActionSelection(action))?.catch((e) => {
         reportBrowserException('browser.components.table_actions_context_menu', e);
         console.error(e);
         Toast.fromError(e).show();
@@ -121,6 +126,7 @@ function getChildContextMenu(action: TableAction<any>) {
     return new ComponentWithProperties(Self, {
         actions: action.getChildActions(),
         selection: props.selection,
+        singleSelection: props.singleSelection,
 
     }).setDisplayStyle('overlay');
 }

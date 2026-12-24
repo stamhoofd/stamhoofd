@@ -1,4 +1,5 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
@@ -30,7 +31,7 @@ export function getTableSort<T>(rowSort: SortList, grouping: TableGrouping<T> | 
     if (!grouping?.column.group || rowSort.length !== 1 || rowSort[0].key === 'id') {
         return rowSort;
     }
-    return [{ key: grouping.column.id, order: grouping.direction }, ...rowSort];
+    return [{ key: grouping.column.group.sortKey ?? grouping.column.id, order: grouping.direction }, ...rowSort];
 }
 
 export class TableObjectFetcher<O extends { id: string }> {
@@ -41,6 +42,9 @@ export class TableObjectFetcher<O extends { id: string }> {
      */
     _objectReferenceCache: Map<string, O & AutoEncoder> = new Map();
     objects: O[] = [];
+    private isFirstPageCurrent?: () => Promise<boolean>;
+    private groupedIds: Set<string> | null = null;
+    private recoveringGroupedPages = false;
     baseFilter: StamhoofdFilter | null = null;
     searchQuery = '';
 
@@ -73,6 +77,15 @@ export class TableObjectFetcher<O extends { id: string }> {
      * Aborted on every reset, so fetches whose results would be discarded stop early.
      */
     _abortController = new AbortController();
+
+    get loadSignal() {
+        return this._abortController.signal;
+    }
+
+    /** Capture this check before a later search replaces the first page. */
+    get firstPageVersionCheck() {
+        return this.isFirstPageCurrent;
+    }
 
     nextRequest: LimitedFilteredRequest | null = null;
 
@@ -145,6 +158,12 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     reset(total = false, filteredCount = false) {
         console.info('Reset');
+        // A sort change keeps the counts. Validate their old snapshot against the replacement page.
+        if (total || filteredCount) {
+            this.isFirstPageCurrent = undefined;
+        }
+        this.groupedIds?.clear();
+        this.recoveringGroupedPages = false;
 
         this.abortRunningFetches();
 
@@ -228,8 +247,12 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Debounce when editing sort
         this.delayFetchUntil = new Date(new Date().getTime() + 100);
 
+        // A retained zero skips the first page. Unversioned pages cannot validate a retained count.
+        const grouped = sort !== rowSort;
+        const recount = (this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null);
+        this.groupedIds = grouped ? new Set() : null;
         this.sort = sort;
-        this.reset(false, false);
+        this.reset(recount, recount);
     }
 
     setVisible(startIndex: number, endIndex: number) {
@@ -242,6 +265,49 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.currentStartIndex = startIndex;
         this.currentEndIndex = endIndex;
         this.fetchIfNeeded().catch(reportPageFetchFailure);
+    }
+
+    private recoverGroupedPages() {
+        if (this.recoveringGroupedPages) {
+            this.abortRunningFetches();
+            this.fetchingCount = false;
+            this.fetchingFilteredCount = false;
+            this.fetchingData = false;
+            this.scheduleRetry(new SimpleError({
+                code: 'inconsistent_grouped_pages',
+                message: 'Inconsistent grouped pages after refresh',
+                human: $t('Niet alle rijen konden worden geladen. Probeer opnieuw.'),
+            }));
+            return;
+        }
+        this.reset(true, true);
+        this.recoveringGroupedPages = true;
+    }
+
+    private finishGroupedRecovery() {
+        if (!this.recoveringGroupedPages || this.fetchingCount || this.fetchingFilteredCount || this.totalFilteredCount === null) {
+            return;
+        }
+        // A valid first page alone doesn't prove the failed window has been restored.
+        // Only grouped pages probe the cursor at the count boundary.
+        const end = Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin);
+        const needsProbe = this.groupedIds && this.objects.length >= this.totalFilteredCount;
+        if (!this.nextRequest || (!needsProbe && this.objects.length >= end)) {
+            this.recoveringGroupedPages = false;
+        }
+    }
+
+    private reconcileGroupedCounts() {
+        const count = this.totalFilteredCount;
+        if (count === null || this.fetchingFilteredCount) {
+            return;
+        }
+        // A sync between the count and the page read can add or remove rows.
+        if (this.groupedIds && ((this.totalCount !== null && count > this.totalCount) || this.objects.length > count || (!this.nextRequest && this.objects.length < count))) {
+            this.recoverGroupedPages();
+            return;
+        }
+        this.finishGroupedRecovery();
     }
 
     async fetchIfNeeded() {
@@ -284,15 +350,31 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.fetchingData = true;
         const currentClearIndex = this._clearIndex;
         const signal = this._abortController.signal;
-        const logUnlessAborted = (e: unknown) => {
+        const hasFilter = !!this.baseFilter || !!this.searchQuery;
+        let pagePending = false;
+        let countFailed = false;
+        const onCountError = (e: unknown, count: 'total' | 'filtered') => {
             if (!signal.aborted) {
+                if (count === 'total') {
+                    this.fetchingCount = false;
+                }
+                if (count === 'filtered' || !hasFilter) {
+                    this.fetchingFilteredCount = false;
+                }
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
+                // A failed page has its own retry. Only restart for the count if the page succeeds.
+                if (this.groupedIds && !this.errorState && !this.retryTimer) {
+                    if (pagePending) {
+                        countFailed = true;
+                    } else {
+                        this.recoverGroupedPages();
+                    }
+                }
             }
         };
 
         try {
-            const hasFilter = !!this.baseFilter || !!this.searchQuery;
             if ((!this.fetchingCount && this.totalCount === null) || (!hasFilter && !this.fetchingFilteredCount && this.totalFilteredCount === null)) {
                 this.fetchingCount = true;
 
@@ -315,9 +397,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.totalFilteredCount = c;
                         this.fetchingFilteredCount = false;
                     }
-
+                    this.reconcileGroupedCounts();
                     this.fetchIfNeeded().catch(reportPageFetchFailure);
-                }).catch(logUnlessAborted);
+                }).catch(e => onCountError(e, 'total'));
             }
 
             if (!this.fetchingFilteredCount && this.totalFilteredCount === null && hasFilter) {
@@ -331,15 +413,21 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     this.totalFilteredCount = c;
                     this.fetchingFilteredCount = false;
-                }).catch(logUnlessAborted);
+                    this.reconcileGroupedCounts();
+                    if (this.groupedIds) {
+                        this.fetchIfNeeded().catch(reportPageFetchFailure);
+                    }
+                }).catch(e => onCountError(e, 'filtered'));
             }
 
             const fetchUntil = this.totalFilteredCount !== null ? Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin) : (this.currentEndIndex + 1 + this.fetchMargin); // +1 is required to convert index to total items
-            if (fetchUntil > this.objects.length) {
+            // A full page can end at a stale count while its cursor still has another matching order.
+            const verifyEnd = !!this.groupedIds && this.objects.length > 0 && this.objects.length === this.totalFilteredCount;
+            if (fetchUntil > this.objects.length || verifyEnd) {
                 console.log('has ', this.objects.length, 'objects', 'fetch until', fetchUntil);
 
                 // Fetch next page
-                const limit = Math.max(this.minimumLimit, Math.min(this.limit, fetchUntil - this.objects.length));
+                const limit = verifyEnd ? 1 : Math.max(this.minimumLimit, Math.min(this.limit, fetchUntil - this.objects.length));
 
                 // Override limit
                 this.nextRequest.limit = limit;
@@ -352,14 +440,44 @@ export class TableObjectFetcher<O extends { id: string }> {
                 // Same for sorting
                 this.nextRequest.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
 
+                pagePending = true;
                 const data = await this.objectFetcher.fetch(this.nextRequest, { signal });
+                // A swap before the cursor can leave both the count and the next page unchanged.
+                // All pages must still match the version from the first candidate lookup.
+                const validate = this.isFirstPageCurrent ?? data.isCurrent;
+                const stillCurrent = !validate || (!signal.aborted && await validate());
                 if (currentClearIndex !== this._clearIndex) {
                     // Discard old requests
                     console.warn('Discarded fetch result');
                     return;
                 }
 
+                pagePending = false;
+                if (!stillCurrent || countFailed) {
+                    this.recoverGroupedPages();
+                    return;
+                }
+                if (!this.objects.length) {
+                    this.isFirstPageCurrent = data.isCurrent;
+                }
                 this.resetRetryCount();
+
+                const groupedIds = this.groupedIds;
+                if (groupedIds) {
+                    // A sync can move an order across the cursor in either direction, leaving a duplicate or a gap.
+                    const ids = new Set(data.results.map(o => o.id));
+                    const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
+                    const expected = this.totalFilteredCount;
+                    const loaded = this.objects.length + data.results.length;
+                    const endsEarly = !data.next && expected !== null && loaded < expected;
+                    if (overlaps || endsEarly || (expected !== null && loaded > expected)) {
+                        this.recoverGroupedPages();
+                        return;
+                    }
+                    for (const id of ids) {
+                        groupedIds.add(id);
+                    }
+                }
 
                 const objects = data.results.map((o) => {
                     const cachedReference = this._objectReferenceCache.get(o.id);
@@ -372,9 +490,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     return o;
                 });
-                this.nextRequest = data.next ?? null;
+                this.nextRequest = verifyEnd ? null : data.next ?? null;
 
-                if (STAMHOOFD.environment === 'development') {
+                if (!this.groupedIds && STAMHOOFD.environment === 'development') {
                     for (const o of this.objects) {
                         for (const oo of objects) {
                             if (oo.id === o.id) {
@@ -385,6 +503,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                 }
                 this.objects.push(...objects);
+                this.finishGroupedRecovery();
 
                 if (objects.length < limit && (this.totalFilteredCount === null || this.objects.length < this.totalFilteredCount)) {
                     console.warn('Unexpected end of data');
@@ -407,6 +526,8 @@ export class TableObjectFetcher<O extends { id: string }> {
                 console.log('No fetch required.', this.objects.length, '/', this.totalFilteredCount);
             }
         } catch (e) {
+            // A late count can outlive the timeout and the successful page retry.
+            pagePending = false;
             if (signal.aborted) {
                 return;
             }

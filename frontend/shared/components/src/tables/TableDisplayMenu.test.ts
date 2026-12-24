@@ -14,7 +14,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function showMenu(mobile = false, extraColumns: Column<string, string>[] = []) {
+async function showMenu(mobile = false, extraColumns: Column<string, string>[] = [], groupable = false) {
     await page.viewport(mobile ? 390 : 1024, 800);
     vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
     vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
@@ -23,7 +23,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     const status = new Column<string, string>({
         id: 'status', name: 'Status', allowSorting: false, getValue: row => row,
         compare: (a, b) => a.localeCompare(b),
-        group: { getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
+        group: groupable ? { menuLabel: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) } : undefined,
     });
     const onSort = vi.fn();
     const pop = vi.fn();
@@ -282,4 +282,38 @@ test('counts a question and a built-in column with the same id separately', asyn
     await expect.element(field('Nummer')).toHaveAttribute('aria-checked', 'false');
     await expect.element(field('number')).toHaveAttribute('aria-checked', 'true');
     await expect.element(field('number')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('keeps grouping independent of visible fields and row order, only in list mode', async () => {
+    const { trigger, onSort } = await showMenu(false, [], true);
+    const group = dropdown('Groeperen op');
+    const direction = dropdown('Volgorde groepen');
+    await expect.element(group).toHaveValue('');
+    await expect.element(direction).toBeDisabled();
+    await field('Status').click();
+    await expect.element(group.getByRole('option', { name: 'Bestelstatus' })).toBeInTheDocument();
+    await group.selectOptions('status');
+    await expect.element(direction).toHaveValue('ASC');
+    await expect.element(direction.getByRole('option', { name: 'Oplopend' })).toBeInTheDocument();
+    await expect.element(direction.getByRole('option', { name: 'Aflopend' })).toBeInTheDocument();
+    await direction.selectOptions('DESC');
+    await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
+    await expect.element(dropdown('Volgorde rijen')).toHaveValue('ASC');
+    expect(onSort).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveAttribute('aria-description', 'Groepering actief');
+    await trigger.click();
+    await expect.element(direction).toHaveValue('DESC');
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    await expect.element(group).toBeDisabled();
+    await expect.element(group).toHaveValue('');
+    await expect.element(direction).toBeDisabled();
+    await page.getByRole('radio', { name: 'Lijst' }).click();
+    await expect.element(group).toHaveValue('status');
+    await expect.element(direction).toHaveValue('DESC');
+    await group.selectOptions('');
+    await expect.element(direction).toBeDisabled();
+    await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
+    await userEvent.keyboard('{Escape}');
+    expect(trigger.element().hasAttribute('aria-description')).toBe(false);
 });

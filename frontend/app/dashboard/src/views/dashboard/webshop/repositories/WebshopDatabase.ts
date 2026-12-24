@@ -1,16 +1,31 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { PrivatePayment } from '@stamhoofd/structures';
 import { Version } from '@stamhoofd/structures';
 import { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
 
 type ObjectStoreInitFunction = (options: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) => void;
+export type UnsavedPaymentUpdate = {
+    /** Revision observed before the PATCH, for comparing same-second payments across tabs. */
+    baseRevision: number;
+    /** Published failure token, including the recovery round shared with other tabs. */
+    token?: string;
+    /** Identifies this write even when storage cannot publish a shared token. */
+    localToken?: string;
+    payments: ReadonlyMap<string, PrivatePayment>;
+};
+type UnsavedPayments = Map<string, UnsavedPaymentUpdate>;
+const noUnsavedPayments: UnsavedPayments = new Map();
 
 /**
  * Offline database for storing webshop data (separate database for each webshop).
  */
 export class WebshopDatabase {
     readonly databaseName: string;
+    // When IndexedDB itself rejects writes, other connections to this webshop still need to
+    // know which orders cannot be used until their payment data has been refreshed.
+    private static readonly failedWrites = new Map<string, UnsavedPayments>();
 
     private getPromise: Promise<IDBDatabase> | null = null;
     private _database: IDBDatabase | null = null;
@@ -18,6 +33,20 @@ export class WebshopDatabase {
 
     constructor({ webshopId }: { webshopId: string }) {
         this.databaseName = 'webshop-' + webshopId;
+    }
+
+    get unsavedPayments(): ReadonlyMap<string, UnsavedPaymentUpdate> {
+        return WebshopDatabase.failedWrites.get(this.databaseName) ?? noUnsavedPayments;
+    }
+
+    setUnsavedPayments(id: string, update: UnsavedPaymentUpdate | null) {
+        const orders: UnsavedPayments = WebshopDatabase.failedWrites.get(this.databaseName) ?? new Map();
+        if (update) {
+            orders.set(id, update);
+            WebshopDatabase.failedWrites.set(this.databaseName, orders);
+        } else if (orders.delete(id) && !orders.size) {
+            WebshopDatabase.failedWrites.delete(this.databaseName);
+        }
     }
 
     /**
@@ -197,6 +226,7 @@ export class WebshopDatabase {
             });
 
             await deletePromise;
+            WebshopDatabase.failedWrites.delete(this.databaseName);
             this.isDeleting = false;
             return true;
         } catch (e) {

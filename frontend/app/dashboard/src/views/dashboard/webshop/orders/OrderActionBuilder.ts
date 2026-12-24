@@ -13,12 +13,13 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import type { WebshopManager } from '../WebshopManager';
+import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
 export class OrderActionBuilder {
@@ -44,6 +45,7 @@ export class OrderActionBuilder {
         return Object.values(OrderStatus).filter(s => s !== OrderStatus.Deleted).map((status) => {
             return new InMemoryTableAction({
                 name: OrderStatusHelper.getName(status),
+                requireUnchangedSelection: true,
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 destructive: status === OrderStatus.Canceled,
@@ -104,24 +106,12 @@ export class OrderActionBuilder {
     }
 
     getPaymentActions(): TableAction<PrivateOrder>[] {
-        return [
-            new InMemoryTableAction({
-                name: $t('%1OD'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markPaid(orders, true);
-                },
-            }),
-            new InMemoryTableAction({
-                name: $t('%18v'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markPaid(orders, false);
-                },
-            }),
-        ];
+        return [true, false].map(paid => new InMemoryTableAction<PrivateOrder>({
+            name: paid ? $t('%1OD') : $t('%18v'),
+            requireUnchangedSelection: true,
+            allowAutoSelectAll: false,
+            handler: (orders, _fetched, stillSelected) => this.markPaid(orders, paid, stillSelected),
+        }));
     }
 
     getActions(options?: { includeAdd: boolean }): TableAction<PrivateOrderWithTickets>[] {
@@ -257,8 +247,9 @@ export class OrderActionBuilder {
                 groupIndex: 5,
                 needsSelection: true,
                 allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.deleteOrders(orders);
+                requireUnchangedSelection: true,
+                handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
+                    await this.deleteOrders(orders, stillSelected);
                 },
             }),
         ];
@@ -420,45 +411,49 @@ export class OrderActionBuilder {
                 patches.addPatch(PrivateOrder.patch({ status, id: order.id }));
             }
 
-            const updatedOrders = await this.webshopManager.orders.putPatches(patches);
+            const originals = new Map(orders.map(order => [order.id, { order, status: order.status }]));
+            let refreshFailed = false;
+            const updatedOrders = await this.webshopManager.orders.putPatches(patches, (confirmed) => {
+                refreshFailed = true;
+                for (const result of confirmed) {
+                    const original = originals.get(result.id);
+                    // Keep concurrent updates and unverified payment data out of the status change.
+                    if (original && original.order.status === original.status && original.order.updatedAt <= result.updatedAt) {
+                        original.order.status = result.status;
+                    }
+                }
+            });
 
             // Move all data to original orders
             for (const order of updatedOrders) {
-                const original = orders.find(o => o.id === order.id);
-                if (original) {
-                    original.set(order);
-                }
+                originals.get(order.id)?.order.set(order);
             }
 
-            if (status === OrderStatus.Deleted) {
+            if (refreshFailed) {
+                new Toast($t('De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
+            } else if (status === OrderStatus.Deleted) {
                 new Toast(orders.length == 1 ? $t('%VG') : $t('%VH'), 'success').setHide(1500).show();
-
-                // Do a slow reload of the webshop stocks
-                if (!wasCanceledOrDeleted) {
-                    this.webshopManager.backgroundReloadWebshop();
-                }
             } else {
                 new Toast($t('%VI'), 'success').setHide(1500).show();
+            }
 
-                if (status == OrderStatus.Canceled) {
-                    new Toast($t('%VJ'), 'warning yellow').setHide(10 * 1000).show();
-
-                    // Do a slow reload of the webshop stocks
-                    if (!wasCanceledOrDeleted) {
-                        this.webshopManager.backgroundReloadWebshop();
-                    }
-                } else {
-                    if (wasCanceledOrDeleted) {
-                        this.webshopManager.backgroundReloadWebshop();
-                    }
-                }
+            if (status === OrderStatus.Canceled) {
+                new Toast($t('%VJ'), 'warning yellow').setHide(10 * 1000).show();
+            }
+            if (wasCanceledOrDeleted !== (status === OrderStatus.Canceled || status === OrderStatus.Deleted)) {
+                this.webshopManager.backgroundReloadWebshop();
             }
         } catch (e) {
             Toast.fromError(e).show();
         }
     }
 
-    async markPaid(orders: PrivateOrder[], paid = true) {
+    async markPaid(orders: PrivateOrder[], paid = true, stillSelected?: () => Promise<boolean>) {
+        const session = this.organizationManager.$context;
+        const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
+        if (listEnabled) {
+            await this.webshopManager.orders.refreshUnsavedPayments(orders);
+        }
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
 
@@ -490,16 +485,22 @@ export class OrderActionBuilder {
         }
 
         if (data.changes.length) {
-            if (willSendEmail && !await CenteredMessage.confirm({
-                title: $t('%MY'),
-                confirmText: paid ? $t('%1JQ') : $t('%MZ'),
-                description: paid ? $t('%VK') : undefined,
-            })) {
-                return;
+            if (willSendEmail) {
+                if (!await CenteredMessage.confirm({
+                    title: $t('%MY'),
+                    confirmText: paid ? $t('%1JQ') : $t('%MZ'),
+                    description: paid ? $t('%VK') : undefined,
+                })) {
+                    return;
+                }
+                if (stillSelected && !await stillSelected()) {
+                    return;
+                }
             }
-            const session = this.organizationManager.$context;
-
             try {
+                const snapshot = listEnabled
+                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id))
+                    : null;
                 const response = await session.authenticatedServer.request({
                     method: 'PATCH',
                     path: '/organization/payments',
@@ -509,18 +510,75 @@ export class OrderActionBuilder {
                     shouldRetry: false,
                 });
 
-                // Update data of existing objects
-                for (const order of orders) {
-                    for (const payment of order.payments) {
-                        const p = response.data.find(pp => pp.id === payment.id);
-                        if (p) {
-                            payment.set(p);
-                            order.updatePricePaid();
+                const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
+                let unresolved: Set<string> | undefined;
+                if (snapshot) {
+                    // A single payment can cover other orders outside the current selection.
+                    const missingRelations = new Map<string, Set<string>>();
+                    for (const payment of response.data) {
+                        for (const { balanceItem } of payment.balanceItemPayments) {
+                            const id = balanceItem.orderId;
+                            const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
+                            if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
+                                continue;
+                            }
+                            const linked = snapshot.byOrder.get(id) ?? [];
+                            if (linked.includes(payment.id)) {
+                                continue;
+                            }
+                            if (webshopId) {
+                                linked.push(payment.id);
+                                snapshot.byOrder.set(id, linked);
+                            } else {
+                                // An initially free order can gain a balance item without a webshop relation.
+                                const candidates = missingRelations.get(id) ?? new Set<string>();
+                                candidates.add(payment.id);
+                                missingRelations.set(id, candidates);
+                            }
+                        }
+                    }
+                    if (missingRelations.size) {
+                        await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder);
+                    }
+                    // Grouping can be enabled after this action, before the next sync.
+                    // A concurrent sync can remove a failed payment from order.payments during the PATCH.
+                    const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
+                    if (ids.length) {
+                        unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
+                        for (const id of unresolved) {
+                            for (const paymentId of snapshot.byOrder.get(id) ?? []) {
+                                latest.delete(paymentId);
+                            }
                         }
                     }
                 }
+                for (const order of orders) {
+                    let changed = false;
+                    const payments = listEnabled ? order.balanceItems.flatMap(item => item.payments.map(({ payment }) => payment)) : order.payments;
+                    for (const payment of payments) {
+                        const update = latest.get(payment.id);
+                        if (!update || (listEnabled && payment.updatedAt > update.updatedAt)) {
+                            continue;
+                        }
+                        payment.set(update);
+                        changed = true;
+                    }
+                    if (changed) {
+                        order.updatePricePaid();
+                    }
+                }
                 for (const payment of response.data) {
+                    const current = latest.get(payment.id);
+                    if (!current) {
+                        continue;
+                    }
+                    if (current !== payment) {
+                        payment.set(current);
+                    }
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
+                }
+                if (unresolved?.size) {
+                    throw new StalePaymentError();
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
             } catch (e) {
@@ -531,7 +589,7 @@ export class OrderActionBuilder {
         }
     }
 
-    async deleteOrders(orders: PrivateOrder[]) {
+    async deleteOrders(orders: PrivateOrder[], stillSelected?: () => Promise<boolean>) {
         const confirmText = $t('%CJ');
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
@@ -546,12 +604,9 @@ export class OrderActionBuilder {
             return;
         }
 
-        try {
-            await this.markAs(orders, OrderStatus.Deleted);
-            await this.webshopManager.orders.deleteFromDatabase(orders);
-        } catch (e) {
-            Toast.fromError(e).show();
+        if (stillSelected && !await stillSelected()) {
             return;
         }
+        await this.markAs(orders, OrderStatus.Deleted);
     }
 }

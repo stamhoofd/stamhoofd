@@ -15,6 +15,10 @@ export enum WebshopSettingsKeys {
      * Replaced by a new random value on every write to the orders store.
      */
     OrdersChangeToken = 'ordersChangeToken',
+    /** Ticket filters depend on both downloaded tickets and pending local scans. */
+    TicketsChangeToken = 'ticketsChangeToken',
+    /** Latest local payment revision. [OrdersPaymentRevision, orderId] maps payment IDs to their revisions. */
+    OrdersPaymentRevision = 'ordersPaymentRevision',
 }
 
 type WebshopSettingsKey = `${WebshopSettingsKeys}`;

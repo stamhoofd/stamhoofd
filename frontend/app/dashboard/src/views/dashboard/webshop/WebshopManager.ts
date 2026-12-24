@@ -12,7 +12,7 @@ import { IndexBoxDecoder } from './IndexBox';
 import { filterNeedsTickets } from './orderTicketFilters';
 import type { OrderIndexedDBIndex } from './ordersIndexedDBSorters';
 import { WebshopDatabase } from './repositories/WebshopDatabase';
-import { OrdersStore, WebshopOrdersRepo } from './repositories/WebshopOrdersRepo';
+import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
@@ -20,6 +20,18 @@ import type { SyncProgress } from './repositories/syncProgress';
 const logger = logs.getLogger('@stamhoofd/dashboard');
 
 export type SyncPart = { isRunning: boolean; progress: SyncProgress | null };
+
+type OrderStreamOptions = {
+    callback: (data: PrivateOrderWithTickets) => void;
+    filter?: StamhoofdFilter;
+    withTickets?: boolean;
+    limit?: number;
+    sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
+    after?: IDBValidKey | null;
+    ids?: string[];
+    idOffset?: number;
+    signal?: AbortSignal;
+};
 
 /**
  * Responsible for managing a single webshop orders and tickets
@@ -304,19 +316,59 @@ export class WebshopManager {
      * only read for the orders that the filter keeps, unless the filter itself needs them: pass
      * withTickets false if the callback does not look at them either (counting, for example).
      */
-    async streamOrdersWithPatchedTickets(options: {
-        callback: (data: PrivateOrderWithTickets) => void;
-        filter?: StamhoofdFilter;
-        withTickets?: boolean;
-        limit?: number;
-        sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
-        after?: IDBValidKey | null;
-        ids?: string[];
-        idOffset?: number;
-        signal?: AbortSignal;
-    }): Promise<number> {
+    async streamOrdersWithPatchedTickets(options: OrderStreamOptions): Promise<number> {
+        let visited = 0;
+        let remainingRefreshes: number | undefined;
+        let lastRefresh: string | undefined;
+        const page = { ...options };
+        options.signal?.throwIfAborted();
+        await this.orders.acceptRecoveredPayments();
+        while (true) {
+            try {
+                return visited + await this.streamOrderPage(page);
+            } catch (error) {
+                if (!(error instanceof StalePaymentError) || !error.orderId || error.orderId === lastRefresh || options.signal?.aborted) {
+                    throw error;
+                }
+                const mutableIndex = options.sortItem && options.sortItem.key !== 'id';
+                remainingRefreshes ??= mutableIndex ? 1 : options.ids?.length ?? await this.orders.countAll();
+                if (remainingRefreshes <= 0) {
+                    throw error;
+                }
+                remainingRefreshes--;
+                lastRefresh = error.orderId;
+                // A different tab can finish recovery after this stream started.
+                const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId);
+                const fresh = recovered || await this.orders.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
+                    void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
+                });
+                // A mutable index can move the refreshed row across the cursor. Only
+                // restart that scan if no callbacks have run.
+                if (!fresh || (mutableIndex && error.delivered)) {
+                    throw error;
+                }
+                if (mutableIndex) {
+                    continue;
+                }
+                // Grouped reads use fixed IDs or primary key order. Resume just before
+                // the stale row, preserving the original page size and visited count.
+                visited += error.visited;
+                if (options.ids) {
+                    page.idOffset = (page.idOffset ?? 0) + error.visited;
+                } else {
+                    page.after = error.lastId ?? page.after;
+                }
+                if (page.limit) {
+                    page.limit -= error.delivered;
+                }
+            }
+        }
+    }
+
+    private async streamOrderPage(options: OrderStreamOptions): Promise<number> {
+        options.signal?.throwIfAborted();
         const db = await this.database.get();
-        const openTransaction = db.transaction([OrdersStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
+        const openTransaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
         const decoder = new IndexBoxDecoder(PrivateOrderWithTickets as Decoder<PrivateOrderWithTickets>);
 
         const needsTicketsForFilter = filterNeedsTickets(options.filter ?? null);
@@ -353,10 +405,21 @@ export class WebshopManager {
     }
 
     /**
-     * Get all orders with patched tickets.
+     * Load the seating plan with patched tickets. A failed payment refresh only hides that reservation.
      */
-    async getAllOrdersWithPatchedTickets(): Promise<PrivateOrderWithTickets[]> {
-        const allOrders = await this.orders.getAllRaw();
+    async getAllOrdersWithPatchedTickets(onCached?: (orders: PrivateOrderWithTickets[]) => void): Promise<PrivateOrderWithTickets[]> {
+        const stale = new Set<string>();
+        const cached = await this.readSeatingOrders(stale);
+        if (!stale.size) {
+            return cached;
+        }
+        onCached?.(cached);
+        await this.orders.refreshInvalidatedCandidates(stale, undefined, { skipStalePayments: true });
+        return this.readSeatingOrders(new Set());
+    }
+
+    private async readSeatingOrders(stale: Set<string>) {
+        const allOrders = await this.orders.getAllRaw(stale);
 
         const db = await this.database.get();
         const openTransaction = db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');

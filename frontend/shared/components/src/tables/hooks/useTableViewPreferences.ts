@@ -47,10 +47,21 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         mode: 'table-view-mode-' + configurationId,
         listColumnIds: 'table-list-columns-' + listConfigurationId,
     };
-    const defaults = columns.filter(column => column.enabled);
+    const defaults = shallowRef(columns.filter(column => column.enabled));
     const preferences = shallowRef<Preferences>();
     const selectedGroup = shallowRef<TableGrouping<T> | null>(null);
     const report = reportCaughtException('browser.components.table_view_preferences');
+
+    // Replacement field definitions can change grouping support. Visibility edits to
+    // existing table columns must not change the default fields of the list.
+    watch(() => [...columns], (fields) => {
+        defaults.value = fields.filter(column => column.enabled);
+        const current = selectedGroup.value;
+        if (current) {
+            const column = fields.find(field => field.id === current.column.id && field.group);
+            selectedGroup.value = column ? Object.freeze({ column, direction: current.direction }) : null;
+        }
+    });
 
     watch(enabled, async (active, _, onCleanup) => {
         if (!active || preferences.value) {
@@ -83,10 +94,10 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     const listColumns = computed<readonly Column<T, any>[]>(() => {
         const ids = preferences.value?.listColumnIds;
         if (!ids) {
-            return defaults;
+            return defaults.value;
         }
         const selected = columns.filter(column => ids.includes(column.id));
-        return ids.length && !selected.length ? defaults : selected;
+        return ids.length && !selected.length ? defaults.value : selected;
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 

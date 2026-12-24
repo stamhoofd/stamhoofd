@@ -95,14 +95,9 @@ const onNewOrders = async (orders: PrivateOrder[]) => {
     return Promise.resolve();
 };
 
-const onDeleteOrders = async (orders: PrivateOrder[]): Promise<void> => {
-    // Delete these orders from the loaded orders instead of doing a full reload
-    for (const order of orders) {
-        const index = orders.findIndex(o => o.id === order.id);
-        if (index !== -1) {
-            orders.splice(index, 1);
-        }
-    }
+const onDeleteOrders = async (deleted: PrivateOrder[]): Promise<void> => {
+    const ids = new Set(deleted.map(order => order.id));
+    orders.value = orders.value.filter(order => !ids.has(order.id));
 
     // If we received new orders, the webshop will also have changed reserved seats for the products
     await props.webshopManager.loadWebshopIfNeeded(false, true);
@@ -283,14 +278,13 @@ async function loadOrders() {
     orders.value = [];
     isLoadingOrders.value = true;
 
-    // Disabled for now: first fix needed for payment status + deleted orders
-    try {
-        const loadedOrders = await props.webshopManager.getAllOrdersWithPatchedTickets();
+    function showOrders(loadedOrders: PrivateOrderWithTickets[]) {
+        orders.value = loadedOrders;
+        isLoadingOrders.value = loadedOrders.length === 0;
+    }
 
-        if (loadedOrders.length > 0) {
-            orders.value = loadedOrders;
-            isLoadingOrders.value = false;
-        }
+    try {
+        showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
     } catch (e) {
         // Database error. We can ignore this and simply move on.
         reportBrowserException('browser.dashboard.webshop_seating_view', e);

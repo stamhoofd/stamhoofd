@@ -28,6 +28,7 @@ import { Request } from '@stamhoofd/common-networking';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders.ts';
 import type { UIFilterBuilders } from '@stamhoofd/components/filters/UIFilter.ts';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -48,8 +49,9 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Formatter, Sorter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, shallowReactive, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { filterNeedsTickets } from '../orderTicketFilters';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import { OrderActionBuilder } from './OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
@@ -63,9 +65,10 @@ const title = $t('%1JX');
 
 useOrdersSyncToast(() => props.webshopManager);
 
+const featureEnabled = useFeatureFlag();
 const objectFetcher = useOrdersObjectFetcher(props.webshopManager, {
     requiredFilter: OrderRequiredFilterHelper.getDefault(props.webshopManager.preview.id),
-});
+}, featureEnabled);
 const tableObjectFetcher = useTableObjectFetcher<PrivateOrderWithTickets>(objectFetcher);
 const filterBuilders: UIFilterBuilders = getWebshopOrderUIFilterBuilders(props.webshopManager.webshop ?? props.webshopManager.preview);
 
@@ -140,7 +143,7 @@ const actions = computed(() => {
     return results;
 });
 
-const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
+const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] => {
     const cols: Column<PrivateOrderWithTickets, any>[] = [
         new Column<PrivateOrder, number>({
             id: 'number',
@@ -546,9 +549,14 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     }
 
     return cols;
-})();
+});
 
-const listFields = getOrderListFields(allColumns);
+// Keep the table's column objects and their saved widths when the cached webshop is refreshed.
+const allColumns = configuredColumns.value;
+const listFields = shallowReactive(getOrderListFields(allColumns, preview.value.meta.checkoutMethods));
+watch(configuredColumns, (columns) => {
+    listFields.splice(0, listFields.length, ...getOrderListFields(columns, preview.value.meta.checkoutMethods));
+});
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {
@@ -563,7 +571,7 @@ function openOrder(order: PrivateOrder) {
             openTicketHandler: createTicketPresenter(props.webshopManager),
             getNext: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return tableObjectFetcher.objects[currentIndex + 1];
+                return currentIndex < 0 ? undefined : tableObjectFetcher.objects[currentIndex + 1];
             },
             getPrevious: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
@@ -580,28 +588,15 @@ function openOrder(order: PrivateOrder) {
     }
 }
 
-/**
-* Insert or update an order
-*/
-function putOrder(order: PrivateOrder) {
-    for (const _order of tableObjectFetcher.objects) {
-        if (order.id === _order.id) {
-            // replace data without affecting reference or tickets
-            _order.deepSet(order);
-            return;
-        }
-    }
-}
-
 function onNewOrders(orders: PrivateOrder[]) {
     if (objectFetcher.isWaitingForInternet) {
         return;
     }
 
-    console.log('Received new orders from network');
-    // Search for the orders and replace / add them
+    const loaded = new Map(tableObjectFetcher.objects.map(order => [order.id, order]));
     for (const order of orders) {
-        putOrder(order);
+        // Preserve the row reference and its tickets.
+        loaded.get(order.id)?.deepSet(order);
     }
 
     tableObjectFetcher.reset(true, true);
@@ -611,11 +606,19 @@ function onDeleteOrders(_orders: PrivateOrder[]) {
     if (objectFetcher.isWaitingForInternet) {
         return;
     }
-    tableObjectFetcher.reset();
+    tableObjectFetcher.reset(true, true);
+}
+
+function resetForTicketFilter() {
+    if (featureEnabled('table-list-view') && filterNeedsTickets(tableObjectFetcher.filter)) {
+        tableObjectFetcher.reset(false, true);
+        return true;
+    }
+    return false;
 }
 
 function onNewTickets(tickets: TicketPrivate[]) {
-    if (objectFetcher.isWaitingForInternet) {
+    if (objectFetcher.isWaitingForInternet || resetForTicketFilter()) {
         return;
     }
 
@@ -641,14 +644,16 @@ function onNewTickets(tickets: TicketPrivate[]) {
 }
 
 function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-    console.log('Received new tickets from network');
-    PrivateOrderWithTickets.addTicketPatches(tableObjectFetcher.objects, patches);
+    if (!resetForTicketFilter()) {
+        PrivateOrderWithTickets.addTicketPatches(tableObjectFetcher.objects, patches);
+    }
     return Promise.resolve();
 }
 
 function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', onNewOrders.bind(requestOwner));
+    ordersEventBus.addListener(requestOwner, 'invalidated', () => tableObjectFetcher.reset(true, true));
     ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders.bind(requestOwner));
 
     props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', onNewTickets.bind(requestOwner));

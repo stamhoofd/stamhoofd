@@ -1,5 +1,6 @@
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { SortList } from '@stamhoofd/structures';
-import { assertSort, SortItemDirection } from '@stamhoofd/structures';
+import { assertSort, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
@@ -72,6 +73,8 @@ describe('TableObjectFetcher', () => {
         expect(firstSignals.every(s => s.aborted)).toBe(true);
         expect(fetchSignals).toHaveLength(2);
         expect(fetchSignals[1].aborted).toBe(false);
+        expect(fetcher.fetchingCount).toBe(true);
+        expect(fetcher.fetchingFilteredCount).toBe(true);
         expect(fetcher.errorState).toBeNull();
         expect(errorSpy).not.toHaveBeenCalled();
 
@@ -118,6 +121,431 @@ describe('grouped table sort', () => {
             getName: key => key,
             getFilter: key => ({ status: key }),
         },
+    });
+
+    test('rechecks an empty grouped result after a sort change', async () => {
+        const orders: Item[] = [];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [...orders] }),
+                fetchCount: async () => orders.length,
+            },
+        });
+        const sort = [{ key: 'number', order: DESC }];
+        table.searchQuery = 'Anne';
+        table.setSort(sort, { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(0);
+        orders.push({ id: 'new' });
+        table.setSort(sort, { column, direction: DESC });
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.totalCount).toBe(1);
+        table.destroy();
+    });
+
+    test.each(['cached', 'total first', 'filtered first', 'rejected before rows', 'rejected after rows'])('recounts when a grouped search finds more orders than the total (%s)', async (sequence) => {
+        const orders = [{ id: 'a' }];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [...orders] }),
+                fetchCount: async () => orders.length,
+            },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.totalCount).toBe(1);
+
+        orders.push({ id: 'b' });
+        let release!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        if (sequence.startsWith('rejected')) {
+            table.objectFetcher.fetchCount = vi.fn(async () => orders.length).mockImplementationOnce(async () => {
+                if (sequence === 'rejected after rows') {
+                    await delayed;
+                }
+                throw new Error('Filtered count unavailable');
+            });
+        } else if (sequence !== 'cached') {
+            table.totalCount = null;
+            const total = vi.fn(async () => orders.length).mockImplementationOnce(async () => {
+                if (sequence === 'filtered first') {
+                    await delayed;
+                }
+                return 1;
+            });
+            table.objectFetcher.fetchCount = async (request) => {
+                if (!request.search) {
+                    return total();
+                }
+                if (sequence === 'total first') {
+                    await delayed;
+                }
+                return orders.length;
+            };
+        }
+        table.setSearchQuery('Anne');
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await flushPromises();
+        release();
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.totalFilteredCount).toBe(2);
+        expect(table.totalCount).toBe(2);
+        expect(table.fetchingFilteredCount).toBe(false);
+        expect(table.fetchingCount).toBe(false);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test('allows manual retry after a grouped count fails twice', async () => {
+        const fetchCount = vi.fn(async () => 1)
+            .mockRejectedValueOnce(new Error('Count unavailable'))
+            .mockRejectedValueOnce(new Error('Still unavailable'));
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch: async () => ({ results: [{ id: 'a' }] }), fetchCount },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(fetchCount).toHaveBeenCalledTimes(2);
+        expect(table.fetchingCount).toBe(false);
+        expect(table.fetchingFilteredCount).toBe(false);
+        expect(table.errorState).toBeInstanceOf(Error);
+
+        table.reset(true, true);
+        await flushPromises();
+        expect(table.errorState).toBeNull();
+        expect(table.totalCount).toBe(1);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.objects).toEqual([{ id: 'a' }]);
+        table.destroy();
+    });
+
+    test('preserves the page error when a grouped count fails before the rows', async () => {
+        const error = new Error('Rows unavailable');
+        let rejectRows!: (reason: Error) => void;
+        const rows = new Promise<{ results: Item[] }>((_, reject) => {
+            rejectRows = reject;
+        });
+        const fetch = vi.fn(() => rows);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: vi.fn().mockRejectedValue(new Error('Count unavailable')) },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.currentEndIndex = 9;
+        const pending = table.fetchIfNeeded();
+        await flushPromises();
+        rejectRows(error);
+        await expect(pending).rejects.toBe(error);
+        expect(table.errorState).toBe(error);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        table.destroy();
+    });
+
+    test.each([
+        { filtered: false, countFirst: true, late: false },
+        { filtered: false, countFirst: false, late: false },
+        { filtered: true, countFirst: true, late: false },
+        { filtered: true, countFirst: false, late: false },
+        { filtered: true, countFirst: false, late: true },
+        { filtered: false, countFirst: false, late: true },
+    ])('retries only the failed count with a timed-out page (filtered: $filtered, count first: $countFirst, late: $late)', async ({ filtered, countFirst, late }) => {
+        const timeout = new SimpleError({ code: 'network_timeout', message: 'Rows timed out' });
+        let rejectCount!: (error: Error) => void;
+        let rejectPage!: (error: Error) => void;
+        let resolveTotal!: (count: number) => void;
+        const total = new Promise<number>((resolve) => {
+            resolveTotal = resolve;
+        });
+        const count = vi.fn(async () => 3).mockImplementationOnce(() => new Promise<number>((_, reject) => {
+            rejectCount = reject;
+        }));
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>(request => filtered && !request.search ? total : count());
+        const results = [{ id: 'a' }, { id: 'b' }];
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockImplementationOnce(() => new Promise((_, reject) => {
+                rejectPage = reject;
+            }))
+            .mockResolvedValue({ results, next: new LimitedFilteredRequest({ limit: 2 }) });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        vi.useFakeTimers();
+        try {
+            table.minimumLimit = 2;
+            table.searchQuery = filtered ? 'Lotte' : '';
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            const pending = table.fetchIfNeeded();
+            if (countFirst) {
+                rejectCount(new Error('Count unavailable'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            rejectPage(timeout);
+            await expect(pending).rejects.toBe(timeout);
+            if (!countFirst && !late) {
+                rejectCount(new Error('Count unavailable'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(table.retryCount).toBe(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            resolveTotal(5);
+            await vi.advanceTimersByTimeAsync(0);
+            if (late) {
+                expect(table.objects).toEqual(results);
+                rejectCount(new Error('Late count failure'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            expect(fetch).toHaveBeenCalledTimes(late ? 3 : 2);
+            expect(fetchCount).toHaveBeenCalledTimes(filtered ? (late ? 4 : 3) : 2);
+            expect(table.objects).toEqual(results);
+            expect(table.totalCount).toBe(filtered ? 5 : 3);
+            expect(table.totalFilteredCount).toBe(3);
+            expect(table.fetchingCount).toBe(false);
+            expect(table.fetchingFilteredCount).toBe(false);
+            expect(table.retryTimer).toBeNull();
+            expect(table.errorState).toBeNull();
+        } finally {
+            table.destroy();
+            vi.useRealTimers();
+        }
+    });
+
+    test('stops after one automatic restart when grouped pages keep overlapping', async () => {
+        const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await expect.poll(() => table.errorState).toBeInstanceOf(Error);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(table.errorState).toMatchObject({ human: 'Niet alle rijen konden worden geladen. Probeer opnieuw.' });
+        expect(table.objects).toEqual([]);
+
+        fetch.mockResolvedValueOnce({ results: [{ id: 'a' }, { id: 'b' }] });
+        table.reset();
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b']);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test.each([false, true])('recovers after two independent changes while paging orders (columns with late count: %s)', async (columns) => {
+        let version = 0;
+        let finish!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>(async (request) => {
+            if (columns && version === 1 && request.search) {
+                await delayed;
+            }
+            return 6;
+        });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
+            const snapshot = version;
+            const cursor = request.pageFilter;
+            const start = cursor && typeof cursor === 'object' && 'offset' in cursor ? Number(cursor.offset) : 0;
+            return {
+                results: [start, start + 1].map(index => ({ id: snapshot + '-' + index })),
+                next: start < 4 ? new LimitedFilteredRequest({ limit: 2, pageFilter: { offset: start + 2 } }) : undefined,
+                isCurrent: async () => snapshot === version,
+            };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        if (columns) {
+            table.setSort([{ key: 'number', order: DESC }]);
+            table.searchQuery = 'Anne';
+        }
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.objects).toHaveLength(2);
+
+        for (const end of [3, 5]) {
+            version++;
+            table.setVisible(0, end);
+            await flushPromises();
+            if (columns && version === 1) {
+                expect(table.objects).toHaveLength(4);
+                expect(table.fetchingFilteredCount).toBe(true);
+                finish();
+                await flushPromises();
+                expect(table.totalFilteredCount).toBe(6);
+            }
+            expect(table.errorState).toBeNull();
+            expect(table.objects.map(item => item.id)).toEqual(Array.from({ length: end + 1 }, (_, index) => version + '-' + index));
+        }
+        expect(fetchCount).toHaveBeenCalledTimes(columns ? 6 : 3);
+        table.destroy();
+    });
+
+    test('keeps the expected count and allows retry when a grouped page is still short after refreshing', async () => {
+        const first = () => ({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
+        const last = { results: [{ id: 'd' }] };
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(last)
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(last);
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 4 } });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 3);
+        await expect.poll(() => table.errorState).toBeInstanceOf(Error);
+        expect(fetch).toHaveBeenCalledTimes(4);
+        expect(table.totalFilteredCount).toBe(4);
+        expect(table.objects.map(item => item.id)).toEqual(['a', 'b']);
+
+        fetch.mockResolvedValueOnce(first()).mockResolvedValueOnce({ results: [{ id: 'c' }, { id: 'd' }] });
+        table.reset();
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b', 'c', 'd']);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test.each([false, true])('checks short grouped pages when both counts arrive late (filtered: %s)', async (filtered) => {
+        const counts: ((count: number) => void)[] = [];
+        let page = 0;
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async () => {
+            page++;
+            if (page % 2 === 1) {
+                return { results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) };
+            }
+            return { results: [{ id: 'd' }] };
+        });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch,
+                fetchCount: request => filtered && !request.search ? Promise.resolve(6) : new Promise<number>(resolve => counts.push(resolve)),
+            },
+        });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.searchQuery = filtered ? 'Lotte' : '';
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 3);
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        counts[0](4);
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(4);
+        counts[1](4);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(4);
+        expect(table.errorState).toMatchObject({ human: 'Niet alle rijen konden worden geladen. Probeer opnieuw.' });
+        expect(fetch).toHaveBeenCalledTimes(4);
+        table.destroy();
+    });
+
+    test.each([false, true])('checks for more grouped orders when a page ends at the original count (late filtered count: %s)', async (late) => {
+        const orders = Array.from({ length: 21 }, (_, i) => ({ id: String(i) }));
+        let release!: (count: number) => void;
+        const delayed = new Promise<number>((resolve) => {
+            release = resolve;
+        });
+        const matchingCount = vi.fn<() => Promise<number>>().mockResolvedValue(21).mockReturnValueOnce(late ? delayed : Promise.resolve(20));
+        const fetchCount: ObjectFetcher<Item>['fetchCount'] = request => late && !request.search ? Promise.resolve(30) : matchingCount();
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
+            const cursor = request.pageFilter;
+            const start = cursor && typeof cursor === 'object' && 'start' in cursor ? Number(cursor.start) : 0;
+            const results = orders.slice(start, start + request.limit);
+            const next = results.length === request.limit
+                ? new LimitedFilteredRequest({ limit: request.limit, pageFilter: { start: start + request.limit } })
+                : undefined;
+            return { results, next };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 10;
+        table.limit = 10;
+        table.searchQuery = late ? 'Anne' : '';
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 19);
+        await flushPromises();
+        if (late) {
+            expect(table.objects).toHaveLength(20);
+            expect(table.totalFilteredCount).toBeNull();
+            release(20);
+            await flushPromises();
+        }
+        expect(table.totalFilteredCount).toBe(21);
+        table.setVisible(0, 20);
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test('recovers when the first grouped page is shorter than its count', async () => {
+        const orders = [{ id: 'a' }, { id: 'b' }];
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: orders.slice(0, 1) })
+            .mockResolvedValue({ results: orders });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(2);
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test.each([false, true])('reloads grouped rows if a page contains more orders than counted (late count: %s)', async (late) => {
+        const orders = Array.from({ length: 13 }, (_, i) => ({ id: String(i) }));
+        let release!: (count: number) => void;
+        const delayed = new Promise<number>((resolve) => {
+            release = resolve;
+        });
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>()
+            .mockResolvedValue(13)
+            .mockReturnValueOnce(late ? delayed : Promise.resolve(12));
+        let page = 0;
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async () => {
+            page++;
+            return page % 2 === 1
+                ? { results: orders.slice(0, 10), next: new LimitedFilteredRequest({ limit: 10 }) }
+                : { results: orders.slice(10) };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 10;
+        table.limit = 10;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 12);
+        await flushPromises();
+        if (late) {
+            expect(fetch).toHaveBeenCalledTimes(2);
+            release(12);
+            await flushPromises();
+        }
+        expect(table.totalFilteredCount).toBe(13);
+        expect(table.totalCount).toBe(13);
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        expect(fetchCount).toHaveBeenCalledTimes(2);
+        table.destroy();
     });
 
     test('only active list grouping reaches the query and changing direction resets pagination', async () => {

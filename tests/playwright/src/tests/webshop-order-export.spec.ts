@@ -8,9 +8,10 @@ import { devices, expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
-import { OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
+import { Order, OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    OrderStatus,
     PaymentMethod,
     Permissions,
     STPackageBundle,
@@ -25,6 +26,8 @@ import XLSX from 'xlsx';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, TableHelper, waitForAnimationEnd, WorkerData } from '../helpers/index.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
+import { OrdersTable } from '../helpers/page/webshop/OrdersTable.js';
+import { TestOrders } from '../helpers/test-data/TestOrders.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 async function createWebshopOrganization(prefix: string): Promise<Organization> {
@@ -446,6 +449,14 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
     });
 });
 
+async function expectSelectedOrdersExport(page: Page, table: TableHelper, filename: string) {
+    const download = page.waitForEvent('download');
+    await table.clickAction('Exporteer naar Excel');
+    const workbook = await readWorkbook(await download, test.info().outputPath(filename));
+    const orders = getSheet(workbook, 'Bestelling per lijn', { withCategoryRow: false });
+    expect(orders.data.map(row => getCell(orders.headers, row, 'Voornaam'))).toEqual(['Bob', 'Jane']);
+}
+
 test.describe('Webshop order list @table-list-view', () => {
     async function expectListAlignment(list: Locator) {
         const search = list.page().getByTestId('table').filter({ has: list }).getByTestId('search-input');
@@ -465,6 +476,8 @@ test.describe('Webshop order list @table-list-view', () => {
 
     test('a Stamhoofd admin enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
         test.slow();
+        // Leave enough space below the third order to test pointer placement without viewport clamping.
+        await page.setViewportSize({ width: 1280, height: 900 });
         const organization = await createWebshopOrganization('OrderList');
         const { webshop } = await TestWebshops.create({
             organization,
@@ -472,7 +485,8 @@ test.describe('Webshop order list @table-list-view', () => {
             productCount: 1,
             paymentMethods: [PaymentMethod.PointOfSale],
         });
-        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters', status: OrderStatus.Completed }).create();
+        await new OrderFactory({ webshop, firstName: 'Anne', lastName: 'Peeters' }).create();
         await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
         const admin = await new UserFactory({
             organization,
@@ -505,7 +519,27 @@ test.describe('Webshop order list @table-list-view', () => {
 
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Lijst' }).click();
+        await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
         await page.mouse.click(10, 10);
+        const headers = list.getByRole('heading', { level: 2 });
+        await expect(headers).toHaveText(['Nieuw', 'Voltooid']);
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
+        await page.keyboard.press('Escape');
+        await expect(headers).toHaveText(['Voltooid', 'Nieuw']);
+        await expect(list.getByTestId('table-row')).toContainText(['Bob Peeters', 'Jane Janssens']);
+        const table = new TableHelper(page);
+        const orderCheckbox = (name: string) => list.getByTestId('table-row').filter({ hasText: name }).getByRole('checkbox');
+        const anne = orderCheckbox('Anne Peeters');
+        await orderCheckbox('Jane Janssens').click();
+        await anne.click();
+        await anne.click();
+        await orderCheckbox('Bob Peeters').click();
+        await expect(anne).not.toBeChecked();
+        await expectSelectedOrdersExport(page, table, 'selected-orders.xlsx');
+        await orderCheckbox('Jane Janssens').click();
+        await orderCheckbox('Bob Peeters').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
         const row = list.getByTestId('table-row').filter({ hasText: 'Jane Janssens' });
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();
@@ -525,6 +559,195 @@ test.describe('Webshop order list @table-list-view', () => {
         }).toBeLessThan(3);
         await menu.getByText('Openen', { exact: true }).click();
         await expect(page.getByTestId('order-view')).toContainText('Jane Janssens');
+    });
+
+    test('restores an unpaid order in its group after reversing a payment and reloading', async ({ page }) => {
+        test.slow();
+        const organization = await createWebshopOrganization('OrderListPayment');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Grouped payments ${WorkerData.id}`,
+            price: 15_0000,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const orders = new WebshopOrdersView(page);
+        await orders.addOrder({
+            firstName: 'Anne',
+            lastName: 'Janssens',
+            email: 'anne@test.be',
+            product: webshop.products[0],
+            amount: 2,
+            paymentMethod: PaymentMethod.PointOfSale,
+        });
+        await orders.addOrder({
+            firstName: 'Bob',
+            lastName: 'Peeters',
+            email: 'bob@test.be',
+            product: webshop.products[0],
+            paymentMethod: PaymentMethod.PointOfSale,
+        });
+
+        const table = new TableHelper(page);
+        const list = page.getByTestId('table-list');
+        const rows = list.getByTestId('table-row');
+        const headings = list.getByRole('heading', { level: 2 });
+        const anne = rows.filter({ hasText: 'Anne Janssens' });
+
+        async function showUnpaidOrdersByStatus() {
+            await expect(rows).toHaveCount(2);
+            await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+            await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
+            await page.keyboard.press('Escape');
+            await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+            const sheet = page.locator('.positionable-sheet');
+            await sheet.getByRole('option', { name: 'Betaalstatus', exact: true }).click();
+            await sheet.getByRole('option', { name: /Nog te betalen/ }).click();
+            await expect(page.getByTestId('filter-pill')).toContainText('Nog te betalen');
+            await page.mouse.click(10, 10);
+            await expect(sheet).toHaveCount(0);
+        }
+
+        await showUnpaidOrdersByStatus();
+        await expect(headings).toHaveText(['Nieuw']);
+        await expect(anne).toContainText('Niet betaald');
+        await anne.getByRole('checkbox').check();
+        await table.clickActions(['Wijzig betaalstatus', 'Betaald']);
+        await expect(table.getResultCount()).toHaveText('1 van 2');
+        await expect(rows).toHaveText([/Bob Peeters/]);
+        await expect(headings).toHaveText(['Nieuw']);
+
+        await page.getByRole('button', { name: 'Betaalstatus verwijderen' }).click();
+        await expect(anne).toBeVisible();
+        await expect(anne).not.toContainText('Niet betaald');
+        await anne.getByRole('checkbox').check();
+        await table.clickActions(['Wijzig betaalstatus', 'Niet betaald']);
+        await expect(anne).toContainText('Niet betaald');
+
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        await showUnpaidOrdersByStatus();
+        await expect(headings).toHaveText(['Nieuw']);
+        await expect(rows).toHaveCount(2);
+        await expect(anne).toContainText('Niet betaald');
+        await expect(anne).toContainText(Formatter.price(30_0000));
+    });
+
+    test('keeps both orders when a second tab scans a ticket during deletion', async ({ page }) => {
+        const organization = await createWebshopOrganization('OrderDelete');
+        organization.privateMeta.featureFlags.push('table-list-view');
+        await organization.save();
+        const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
+        const [anne, bob] = await TestOrders.create(webshop, [
+            { number: 1, firstName: 'Anne', lastName: 'Janssens', tickets: [{}] },
+            { number: 2, firstName: 'Bob', lastName: 'Peeters', tickets: [{}] },
+        ]);
+        const second = await page.context().newPage();
+        await loginAs({ page: second, user: await createAdmin(organization) });
+        await openWebshopOrders(second, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = new OrdersTable(page);
+        const rows = page.getByTestId('table-list').getByTestId('table-row');
+        await expect(rows).toHaveCount(2);
+        await table.addChoiceFilter('Ticket scanstatus', ['Niet gescand']);
+        await table.clickAction('Selecteer alles');
+        await table.clickAction('Verwijderen');
+        const dialog = page.getByTestId('centered-message');
+        await expect(dialog).toBeVisible();
+
+        const otherRows = second.getByTestId('table-list').getByTestId('table-row');
+        await otherRows.filter({ hasText: anne.name }).getByRole('checkbox').click();
+        await new TableHelper(second).clickActions(['Wijzig ticketstatus', 'Gescand']);
+        await expect.poll(async () => (await Ticket.getByID(anne.tickets[0].id))?.scannedAt ?? null).not.toBeNull();
+        const writes: string[] = [];
+        page.on('request', (request) => {
+            if (request.method() === 'PATCH' && request.url().includes('/webshop/' + webshop.id + '/orders')) {
+                writes.push(request.url());
+            }
+        });
+        await dialog.locator('label').filter({ hasText: 'Ja, ik begrijp het' }).click();
+        await dialog.getByRole('button', { name: 'Verwijderen', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(rows).toHaveText([/Bob Peeters/]);
+        expect(writes).toEqual([]);
+        for (const { order } of [anne, bob]) {
+            expect((await Order.getByID(order.id))?.status).toBe(OrderStatus.Created);
+        }
+    });
+
+    test('exports all filtered orders after unchecking every grouped order but keeps status changes disabled', async ({ page }) => {
+        test.slow();
+        const organization = await createWebshopOrganization('OrderListExport');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Grouped export ${WorkerData.id}`,
+            productCount: 1,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+        await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Peeters', status: OrderStatus.Completed }).create();
+        await new OrderFactory({ webshop, firstName: 'Anne', lastName: 'Janssens' }).create();
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+
+        const table = new TableHelper(page);
+        const list = page.getByTestId('table-list');
+        const rows = list.getByTestId('table-row');
+        await expect(rows).toHaveCount(3);
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
+        await page.keyboard.press('Escape');
+        await table.search('Peeters');
+        await expect(rows).toHaveText([/Bob Peeters/, /Jane Peeters/]);
+        await table.clickAction('Selecteer alles');
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+        const bob = rows.filter({ hasText: 'Bob Peeters' }).getByRole('checkbox');
+        await bob.click();
+        await rows.filter({ hasText: 'Jane Peeters' }).getByRole('checkbox').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+
+        async function expectChangesDisabled() {
+            await page.getByTestId('more-button').click();
+            const menu = page.locator('.context-menu');
+            for (const name of ['Wijzig status', 'Verwijderen']) {
+                await expect(menu.getByTestId('context-menu-item').filter({ has: page.getByText(name, { exact: true }) })).toHaveClass(/\bdisabled\b/);
+            }
+            await page.keyboard.press('Escape');
+            await expect(menu).toBeHidden();
+        }
+        await expectChangesDisabled();
+        await expectSelectedOrdersExport(page, table, 'unchecked-orders.xlsx');
+
+        await bob.click();
+        await table.search('Jane');
+        await expect(rows).toHaveText([/Jane Peeters/]);
+        await expectChangesDisabled();
+        await table.search('Peeters');
+        await expect(bob).toBeChecked();
+
+        await bob.click();
+        await table.search('');
+        await expect(rows).toHaveCount(3);
+        await table.clickAction('Selecteer alles');
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(3);
+        await rows.filter({ hasText: 'Anne Janssens' }).getByRole('checkbox').click();
+        await table.search('Peeters');
+        await expect(rows).toHaveText([/Bob Peeters/, /Jane Peeters/]);
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+        await bob.click();
+        await rows.filter({ hasText: 'Jane Peeters' }).getByRole('checkbox').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+        await expectChangesDisabled();
+        await expectSelectedOrdersExport(page, table, 'unchecked-orders-hidden-exclusion.xlsx');
+
+        await table.search('');
+        await expect(rows).toHaveCount(3);
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+        await expectChangesDisabled();
     });
 
     test.describe('iPhone', () => {
