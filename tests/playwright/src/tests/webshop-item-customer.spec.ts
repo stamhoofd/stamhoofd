@@ -91,6 +91,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         await flow.goToCheckout();
         const step = page.getByTestId('customer-step');
         const list = page.getByTestId('main-customer-list');
+        await expect(step.getByTestId('contact-person-description')).toHaveText('De contactpersoon ontvangt de bevestiging via e-mail.');
 
         // The first participant is the contact person by default: only the details that weren't collected yet are asked
         await expect(list.locator('label').filter({ hasText: 'Jane Doe' }).locator('input[type="radio"]')).toBeChecked();
@@ -646,6 +647,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         // The main customer can be picked from the ticket holders: their name is copied, so only the email is still asked
         const customerStep = page.getByTestId('customer-step');
         await expect(customerStep).toBeVisible({ timeout: 15000 });
+        await expect(customerStep.getByTestId('contact-person-description')).toHaveText('De contactpersoon ontvangt de tickets en de bevestiging via e-mail.');
         await flow.selectMainCustomer('Jack Doe');
         await expect(customerStep.locator('input[name="fname"]')).toHaveCount(0);
         await customerStep.locator('input[name="email"]').fill('jack@test.be');
