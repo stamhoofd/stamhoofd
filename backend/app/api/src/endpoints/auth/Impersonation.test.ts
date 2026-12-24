@@ -9,7 +9,6 @@ import {
     MemberFactory,
     MemberResponsibilityRecordFactory,
     OrganizationFactory,
-    Platform,
     RegistrationFactory,
     Token,
     User,
@@ -145,25 +144,10 @@ async function impersonate(
 }
 
 /**
- * Impersonation is opt-in: platform wide, or per organization by a platform admin.
- */
-async function enableImpersonation(organization: Organization) {
-    organization.privateMeta.featureFlags = ['impersonation'];
-    await organization.save();
-}
-
-async function setPlatformFeatureFlags(featureFlags: string[]) {
-    const platform = await Platform.getForEditing();
-    platform.config.featureFlags = featureFlags;
-    await platform.save();
-}
-
-/**
  * An organization with a full administrator and a member whose parent has an account.
  */
 async function setup() {
     const organization = await new OrganizationFactory({}).create();
-    await enableImpersonation(organization);
     const admin = await new UserFactory({
         organization,
         password,
@@ -192,57 +176,6 @@ describe('Impersonation', () => {
     // happens while booting the server. Test files are isolated, so this stays local.
     beforeAll(() => {
         AuditLogService.listen();
-    });
-
-    afterEach(async () => {
-        await setPlatformFeatureFlags([]);
-    });
-
-    describe('the feature flag', () => {
-        test('without it nobody can impersonate', async () => {
-            const organization = await new OrganizationFactory({}).create();
-            const admin = await new UserFactory({
-                organization,
-                password,
-                permissions: Permissions.create({ level: PermissionLevel.Full }),
-            }).create();
-            const user = await new UserFactory({ organization, password }).create();
-
-            const token = await SessionService.createSession(admin);
-            const error = await captureError(
-                testServer.test(startEndpoint, bearer(startRequest(organization, user.id), token)),
-            );
-            expect(error.code).toBe('feature_disabled');
-        });
-
-        test('the platform flag enables it for every organization', async () => {
-            await setPlatformFeatureFlags(['impersonation']);
-            const organization = await new OrganizationFactory({}).create();
-            const admin = await new UserFactory({
-                organization,
-                password,
-                permissions: Permissions.create({ level: PermissionLevel.Full }),
-            }).create();
-            const user = await new UserFactory({ organization, password }).create();
-
-            const token = await impersonate(organization, admin, user);
-            expect(
-                (await Token.getByAccessToken(token.accessToken))!.session.impersonatedUserId,
-            ).toBe(user.id);
-        });
-
-        test('a link that was made before the flag was turned off no longer works', async () => {
-            const { organization, admin, user } = await setup();
-            const ticket = await createTicket(organization, admin, user);
-
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-
-            const error = await captureError(
-                testServer.test(redeemEndpoint, redeemRequest(organization, ticket)),
-            );
-            expect(error.code).toBe('invalid_impersonation_ticket');
-        });
     });
 
     describe('starting an impersonation', () => {
@@ -291,7 +224,6 @@ describe('Impersonation', () => {
 
         test('an administrator without full access cannot start one', async () => {
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -326,7 +258,6 @@ describe('Impersonation', () => {
         test('in platform mode an organization admin can impersonate an administrator of their own organization', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -347,7 +278,6 @@ describe('Impersonation', () => {
         test('an organization admin cannot impersonate a platform admin', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -373,7 +303,6 @@ describe('Impersonation', () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
             const other = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -402,7 +331,6 @@ describe('Impersonation', () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
             const other = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -428,7 +356,6 @@ describe('Impersonation', () => {
             // Nothing binds that parent to the organization yet
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -452,7 +379,6 @@ describe('Impersonation', () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
             const other = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -481,7 +407,6 @@ describe('Impersonation', () => {
         test('an organization admin cannot impersonate a parent of a member with a platform-level responsibility', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -507,7 +432,6 @@ describe('Impersonation', () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
             const other = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -535,7 +459,6 @@ describe('Impersonation', () => {
         test('an organization admin can impersonate a parent of a member with a responsibility in their own organization', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -557,7 +480,6 @@ describe('Impersonation', () => {
 
         test('a platform admin can impersonate a user with members registered at several organizations', async () => {
             TestUtils.setEnvironment('userMode', 'platform');
-            await setPlatformFeatureFlags(['impersonation']);
             const organization = await new OrganizationFactory({}).create();
             const other = await new OrganizationFactory({}).create();
             const platformAdmin = await new UserFactory({
@@ -757,7 +679,6 @@ describe('Impersonation', () => {
 
         test('attributes what it changes to the administrator, not to the account while impersonating', async () => {
             const organization = await new OrganizationFactory({}).create();
-            await enableImpersonation(organization);
             const admin = await new UserFactory({
                 organization,
                 password,
@@ -866,7 +787,6 @@ describe('Impersonation', () => {
         TestUtils.setEnvironment('userMode', 'platform');
 
         const fullOrganization = await new OrganizationFactory({}).create();
-        await enableImpersonation(fullOrganization);
         const otherOrganization = await new OrganizationFactory({}).create();
 
         const admin = await new UserFactory({ password }).create();
@@ -919,7 +839,6 @@ describe('Impersonation', () => {
         TestUtils.setEnvironment('userMode', 'platform');
 
         const organization = await new OrganizationFactory({}).create();
-        await enableImpersonation(organization);
 
         const admin = await new UserFactory({
             organization,

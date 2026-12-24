@@ -11,34 +11,10 @@
         <hr>
         <h2>{{ $t('%Zhg') }}</h2>
 
-        <p>{{ $t('%Zgl') }}</p>
+        <p>{{ $t('Bepaal of tweestapsverificatie verplicht is voor beheerders van het platform.') }}</p>
 
         <STList>
-            <STListItem :selectable="true" element-name="label" data-testid="mfa-enabled">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mfa')" @update:model-value="setFeatureFlag('mfa', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zgo') }}
-                </h3>
-                <p v-if="!getFeatureFlag('mfa')" class="style-description-small">
-                    {{ $t('%Zgq') }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="!getFeatureFlag('mfa')" :selectable="true" element-name="label" data-testid="mfa-admins-enabled">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mfa-admins')" @update:model-value="setFeatureFlag('mfa-admins', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%ZhD') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZgH') }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="getFeatureFlag('mfa') || requireTwoFactor || getFeatureFlag('mfa-admins')" :selectable="true" element-name="label" data-testid="mfa-required">
+            <STListItem :selectable="true" element-name="label" data-testid="mfa-required">
                 <template #left>
                     <Checkbox v-model="requireTwoFactor" />
                 </template>
@@ -115,20 +91,8 @@
             {{ $t('%15o') }}
         </Checkbox>
 
-        <Checkbox v-if="!!STAMHOOFD.domains.webshop" :model-value="getFeatureFlag('modern-webshop')" @update:model-value="setFeatureFlag('modern-webshop', !!$event)">
-            {{ $t('%ZzT') }}
-        </Checkbox>
-
         <Checkbox :model-value="getFeatureFlag('notifications')" @update:model-value="setFeatureFlag('notifications', !!$event)">
             {{ $t('%Zta') }}
-        </Checkbox>
-
-        <Checkbox :model-value="getFeatureFlag('impersonation')" @update:model-value="setFeatureFlag('impersonation', !!$event)">
-            {{ $t('%ZnQ') }}
-        </Checkbox>
-
-        <Checkbox :model-value="getFeatureFlag('mailchimp')" @update:model-value="setFeatureFlag('mailchimp', !!$event)">
-            {{ $t('%Zui') }}
         </Checkbox>
 
         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)">

@@ -52,8 +52,6 @@ test.describe('Translated emails to webshop orders @translated-order-email', () 
             email: `shop-${WorkerData.id}@example.com`,
             name: 'Webshop',
         }));
-        // The translation UI is hidden behind a feature flag by default
-        organization.privateMeta.featureFlags = ['email-translations'];
         await organization.save();
 
         admin = await new UserFactory({

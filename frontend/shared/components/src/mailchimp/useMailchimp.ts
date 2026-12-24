@@ -5,7 +5,6 @@ import { RecordType } from '@stamhoofd/structures';
 import type { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import { computed } from 'vue';
 import { useContext } from '#hooks/useContext.ts';
-import { manualFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 
@@ -19,10 +18,7 @@ export function getMailchimpSettings(organization: Organization | null, platform
     return platform.privateConfig?.mailchimp ?? null;
 }
 
-export function canUseMailchimp(context: SessionContext, platform: Platform, organization: Organization | null) {
-    if (!manualFeatureFlag('mailchimp', context, platform, organization)) {
-        return false;
-    }
+export function canUseMailchimp(context: SessionContext, organization: Organization | null) {
     return organization ? context.auth.hasFullAccess() : context.auth.hasPlatformFullAccess();
 }
 
@@ -30,7 +26,7 @@ export function canUseMailchimp(context: SessionContext, platform: Platform, org
  * Whether the synchronise actions can be shown
  */
 export function isMailchimpReady(context: SessionContext, platform: Platform, organization: Organization | null) {
-    return canUseMailchimp(context, platform, organization) && !!getMailchimpSettings(organization, platform)?.audienceId;
+    return !!getMailchimpSettings(organization, platform)?.audienceId && canUseMailchimp(context, organization);
 }
 
 export function useMailchimpSettings() {

@@ -135,7 +135,6 @@ test.describe('SSO login', () => {
         test.afterEach(async () => {
             // The platform row survives resetDatabase()
             await setPlatformRequiresTwoFactor(false);
-            await setPlatformFeatureFlags([]);
         });
 
         test('an enrolled second factor still has to be passed', async ({ page, pages }) => {
@@ -217,8 +216,6 @@ test.describe('SSO login', () => {
          * provider instead.
          */
         test('an SSO-only account confirms its identity at the provider', async ({ page, pages }) => {
-            await setPlatformFeatureFlags(['mfa']);
-
             const user = await new UserFactory({
                 email: ssoUserEmail,
                 password: null,
@@ -260,12 +257,6 @@ test.describe('SSO login', () => {
         });
     });
 });
-
-async function setPlatformFeatureFlags(featureFlags: string[]) {
-    const platform = await Platform.getForEditing();
-    platform.config.featureFlags = featureFlags;
-    await platform.save();
-}
 
 /**
  * Open the two-factor settings of the signed in user from the account settings.

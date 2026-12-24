@@ -88,7 +88,7 @@ describe('Endpoint.ConnectMailchimp', () => {
         expect(reconnected.body).toMatchObject({ audienceId: null, audienceName: null });
     });
 
-    test('requires full access and the feature flag', async () => {
+    test('requires full access', async () => {
         const { organization, host } = await initMailchimpOrganization();
         const { adminToken: writeToken } = await initAdmin({
             organization,
@@ -100,21 +100,10 @@ describe('Endpoint.ConnectMailchimp', () => {
                 apiKey: mailchimp.apiKey,
             }),
         ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
-
-        const other = await initMailchimpOrganization({ featureFlag: false });
-        await expect(
-            mailchimpRequest(endpoint, 'POST', '/mailchimp/connect', other.host, other.token, {
-                apiKey: mailchimp.apiKey,
-            }),
-        ).rejects.toThrow(STExpect.simpleError({ code: 'not_available' }));
     });
 
     test('the platform has its own connection', async () => {
         TestUtils.setEnvironment('userMode', 'platform');
-        const platform = await Platform.getForEditing();
-        platform.config.featureFlags = [...platform.config.featureFlags, 'mailchimp'];
-        await platform.save();
-
         try {
             const { adminToken } = await initPlatformAdmin();
             const response = await mailchimpRequest<MailchimpSettings>(
@@ -145,12 +134,28 @@ describe('Endpoint.ConnectMailchimp', () => {
             ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
         } finally {
             const editing = await Platform.getForEditing();
-            editing.config.featureFlags = editing.config.featureFlags.filter(
-                (f) => f !== 'mailchimp',
-            );
             editing.privateConfig.mailchimp = null;
             await editing.save();
             await (await MailchimpCredential.getFor(null))?.delete();
         }
+    });
+
+    test('there is no platform connection in organization mode', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { adminToken } = await initPlatformAdmin();
+
+        await expect(
+            mailchimpRequest(
+                endpoint,
+                'POST',
+                '/mailchimp/connect',
+                STAMHOOFD.domains.api,
+                adminToken,
+                {
+                    apiKey: mailchimp.apiKey,
+                },
+            ),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'not_available' }));
+        expect(await MailchimpCredential.getFor(null)).toBeFalsy();
     });
 });

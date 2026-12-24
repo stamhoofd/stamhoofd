@@ -420,7 +420,6 @@ test.each(['Excel menu', 'mail menu', 'Excel dialog'])('blocks a classic action 
     const action = builder.getActions().find(item => item.icon === (step === 'mail menu' ? 'send' : 'download'))!;
     vi.mocked(exportOrdersToExcel).mockClear();
     if (step === 'Excel dialog') {
-        context.platform.config.featureFlags.push('webshop-orders-excel-export-ui');
         await action.handle(snapshot);
         const dialog = vi.mocked(AsyncComponent).mock.lastCall![1] as { localExporter: (filter: ExcelWorkbookFilter) => Promise<void>; workbook: { getFilter: () => ExcelWorkbookFilter } };
         expect(dialog.localExporter).toBeTypeOf('function');

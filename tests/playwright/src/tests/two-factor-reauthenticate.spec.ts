@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { MFATestHelper } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { EmailTemplateFactory, MFATOTP, Platform, Token, User, UserFactory, UserSession, WebauthnCredential } from '@stamhoofd/models';
+import { EmailTemplateFactory, MFATOTP, Token, User, UserFactory, UserSession, WebauthnCredential } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { EmailTemplateType, Permissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -33,12 +33,6 @@ const PASSWORD = 'testAbc123456';
 
 function randomEmail(prefix: string) {
     return prefix + '-' + Math.floor(Math.random() * 1_000_000_000) + '@example.com';
-}
-
-async function setPlatformFeatureFlags(featureFlags: string[]) {
-    const platform = await Platform.getForEditing();
-    platform.config.featureFlags = featureFlags;
-    await platform.save();
 }
 
 /**
@@ -110,14 +104,9 @@ for (const viewport of viewports) {
         test.beforeAll(async () => {
             TestUtils.setPermanentEnvironment('userMode', 'platform');
             TestUtils.setPermanentEnvironment('singleOrganization', undefined);
-
-            // The two-factor settings are behind a feature flag. Set before any page loads,
-            // so no cached platform can hide the entry point again.
-            await setPlatformFeatureFlags(['mfa']);
         });
 
         test.afterAll(async () => {
-            await setPlatformFeatureFlags([]);
             await WorkerData.resetDatabase();
         });
 

@@ -239,16 +239,6 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 );
                 Context.auth.checkFeatureFlagChanges(previousFlags, featureFlags);
 
-                // Impersonation lets admins sign in as other users, so only a platform admin may switch it on
-                if (
-                    !previousFlags.includes('impersonation') &&
-                    featureFlags.includes('impersonation') &&
-                    !Context.auth.hasPlatformFullAccess()
-                ) {
-                    throw Context.auth.error({
-                        message: 'Only platform admins can enable impersonation',
-                    });
-                }
                 organization.privateMeta.featureFlags = featureFlags;
                 organization.privateMeta.externalSyncData = patchObject(
                     organization.privateMeta.externalSyncData,

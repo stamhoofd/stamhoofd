@@ -287,10 +287,6 @@ export class PaymentActionBuilder {
      * The view itself splits the selection into what can and cannot be refunded.
      */
     private getRefundPaymentsAction(): TableAction<ObjectType> | null {
-        if (!this.$feature('bulk-refund-payments')) {
-            return null;
-        }
-
         // The refunds run through the Mollie account of the organization: mollieOnboarding is
         // cleared as soon as that account is gone
         if (!this.organization?.privateMeta?.mollieOnboarding) {

@@ -6,9 +6,9 @@
 
         <STInputBox error-fields="price" :error-box="errorBox" :title="$t(`%1IP`)">
             <LoadingInputBox :loading="uitpasSocialTariffLoading">
-                <PriceInput v-model="price" :min="allowCustomPrice ? ProductPrice.customPriceMinimum : null" :placeholder="$t(`%1Mn`)" :disabled="uitpasFeature && !!product.uitpasEvent && enableUitpasSocialTariff" />
+                <PriceInput v-model="price" :min="allowCustomPrice ? ProductPrice.customPriceMinimum : null" :placeholder="$t(`%1Mn`)" :disabled="!!product.uitpasEvent && enableUitpasSocialTariff" />
             </LoadingInputBox>
-            <p v-if="uitpasFeature && !!product.uitpasEvent" class="style-description-small">
+            <p v-if="!!product.uitpasEvent" class="style-description-small">
                 {{ $t('%1AL') }}
             </p>
         </STInputBox>
@@ -79,7 +79,7 @@
                 </div>
             </STListItem>
 
-            <STListItem v-if="uitpasFeature && (!isSingle || enableUitpasSocialTariff) && !allowCustomPrice" :selectable="true" element-name="label" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0">
+            <STListItem v-if="(!isSingle || enableUitpasSocialTariff) && !allowCustomPrice" :selectable="true" element-name="label" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0">
                 <template #left>
                     <Checkbox v-model="enableUitpasSocialTariff" :disabled="productPricesAvailableForUitpasBaseProductPrice.length === 0" />
                 </template>
@@ -113,7 +113,6 @@ import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/com
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import type { Validator } from '@stamhoofd/components/errors/Validator';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
@@ -141,7 +140,6 @@ const props = defineProps<{
 }>();
 
 const emits = defineEmits<{ (e: 'patch', patch: AutoEncoderPatchType<Product>): void }>();
-const uitpasFeature = useFeatureFlagComputed('uitpas');
 
 const errors = useErrors({ validator: props.validator });
 

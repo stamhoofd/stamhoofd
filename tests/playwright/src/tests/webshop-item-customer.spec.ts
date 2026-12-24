@@ -21,7 +21,7 @@ import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 let organizationCounter = 0;
 
-async function createOrganization({ modernWebshop }: { modernWebshop: boolean }) {
+async function createOrganization() {
     organizationCounter += 1;
     const organization = await new OrganizationFactory({
         name: `ItemCustomerShop${WorkerData.id}-${Date.now()}-${organizationCounter}`,
@@ -30,10 +30,7 @@ async function createOrganization({ modernWebshop }: { modernWebshop: boolean })
 
     // Recalculate meta.packages so the public webshop is not rendered as "closed"
     await STPackageService.updateOrganizationPackages(organization.id);
-    const refreshed = (await Organization.getByID(organization.id))!;
-    refreshed.privateMeta.featureFlags = modernWebshop ? ['modern-webshop'] : [];
-    await refreshed.save();
-    return refreshed;
+    return (await Organization.getByID(organization.id))!;
 }
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -60,7 +57,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Collects a customer per item in the cart flow', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Cart customers ${WorkerData.id}`,
@@ -118,7 +115,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Skips the customer step when the only participant already provided everything', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Single participant ${WorkerData.id}`,
@@ -153,7 +150,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Uses the new participant after the contact person\'s cart item was replaced', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Replaced participant ${WorkerData.id}`,
@@ -203,7 +200,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Asks for a contact person when the only participant is a minor', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Minor participant ${WorkerData.id}`,
@@ -232,7 +229,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Asks for a contact person when the only participant is 17, but suggests them', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Seventeen participant ${WorkerData.id}`,
@@ -261,7 +258,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('An admin picks the contact person from the participants and edits stay in sync', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Admin participants ${WorkerData.id}`,
@@ -351,7 +348,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('An admin still sees the amount of an older item with several pieces for one participant', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Legacy amount ${WorkerData.id}`,
@@ -415,7 +412,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Shows the name error when a participant is added without a name', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Missing name ${WorkerData.id}`,
@@ -444,7 +441,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Participant settings can be configured per product in the dashboard', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Participant settings ${WorkerData.id}`,
@@ -531,7 +528,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Participant details can be switched between once per order and per ticket', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Participant mode ${WorkerData.id}`,
@@ -609,7 +606,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Collects a customer per ticket in bulk mode and lets the main customer be picked from them', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk customers ${WorkerData.id}`,
@@ -663,7 +660,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
     });
 
     test('Collects the configured participant fields and the unboxed record category', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk participant settings ${WorkerData.id}`,

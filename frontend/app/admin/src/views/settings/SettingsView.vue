@@ -260,7 +260,7 @@
                 </STList>
             </template>
 
-            <template v-if="$feature('mailchimp')">
+            <template v-if="$isPlatform">
                 <hr>
                 <h2>{{ $t('%ZvE') }}</h2>
                 <STList class="illustration-list">

@@ -7,7 +7,7 @@ import type { Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { I18n } from '@stamhoofd/backend-i18n';
 import type { User } from '@stamhoofd/models';
-import { MFARecoveryCode, MFATOTP, Organization, OrganizationFactory, PasswordToken, Platform, UserFactory } from '@stamhoofd/models';
+import { MFARecoveryCode, MFATOTP, Organization, OrganizationFactory, PasswordToken, UserFactory } from '@stamhoofd/models';
 import { PasswordForgotService } from '@stamhoofd/backend/services/PasswordForgotService';
 import { MFATestHelper } from '@stamhoofd/backend/tests/helpers';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -115,10 +115,6 @@ for (const viewport of viewports) {
             TestUtils.setPermanentEnvironment('userMode', 'platform');
             TestUtils.setPermanentEnvironment('singleOrganization', undefined);
 
-            // The entry point in the account settings is behind a feature flag. Set before
-            // any page loads, so no cached platform can hide it again.
-            await setPlatformFeatureFlags(['mfa']);
-
             organization = await new OrganizationFactory({}).create();
             admin = await new UserFactory({
                 organization,
@@ -129,7 +125,6 @@ for (const viewport of viewports) {
         });
 
         test.afterAll(async () => {
-            await setPlatformFeatureFlags([]);
             await WorkerData.resetDatabase();
         });
 
@@ -334,10 +329,4 @@ async function withTwoFactorRequired(organization: Organization, run: () => Prom
         editable!.privateMeta.requireTwoFactor = false;
         await editable!.save();
     }
-}
-
-async function setPlatformFeatureFlags(featureFlags: string[]) {
-    const platform = await Platform.getForEditing();
-    platform.config.featureFlags = featureFlags;
-    await platform.save();
 }

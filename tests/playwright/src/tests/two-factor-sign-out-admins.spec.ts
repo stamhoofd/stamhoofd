@@ -71,10 +71,6 @@ test.describe('Sign out admins after requiring two-factor authentication @two-fa
             }).create();
             await STPackageService.updateOrganizationPackages(organization.id);
 
-            // Only organizations that may use two-factor authentication see the setting
-            organization.privateMeta.featureFlags = ['mfa'];
-            await organization.save();
-
             admin = await new UserFactory({
                 organization,
                 email: randomEmail('sign-out-admins'),
@@ -145,11 +141,6 @@ test.describe('Sign out admins after requiring two-factor authentication @two-fa
             TestUtils.setPermanentEnvironment('userMode', 'platform');
             TestUtils.setPermanentEnvironment('singleOrganization', undefined);
 
-            // Only a platform that may use two-factor authentication sees the setting
-            const platform = await Platform.getForEditing();
-            platform.config.featureFlags = ['mfa'];
-            await platform.save();
-
             platformAdmin = await new UserFactory({
                 email: randomEmail('sign-out-platform-admins'),
                 password: PASSWORD,
@@ -161,7 +152,6 @@ test.describe('Sign out admins after requiring two-factor authentication @two-fa
             // The platform row survives resetDatabase()
             const platform = await Platform.getForEditing();
             platform.privateConfig.requireTwoFactor = false;
-            platform.config.featureFlags = [];
             await platform.save();
 
             await WorkerData.resetDatabase();

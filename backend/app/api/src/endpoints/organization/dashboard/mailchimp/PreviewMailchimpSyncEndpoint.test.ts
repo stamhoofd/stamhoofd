@@ -1,5 +1,5 @@
 import { EmailAddress } from '@stamhoofd/email';
-import { GroupFactory, MemberFactory, Platform, RegistrationFactory } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, RegistrationFactory } from '@stamhoofd/models';
 import {
     MemberDetails,
     Parent,
@@ -160,33 +160,21 @@ describe('Endpoint.PreviewMailchimpSync', () => {
 
     test('is not available for a platform, because it would load every member in one request', async () => {
         TestUtils.setEnvironment('userMode', 'platform');
-        const platform = await Platform.getForEditing();
-        platform.config.featureFlags = [...platform.config.featureFlags, 'mailchimp'];
-        await platform.save();
-
-        try {
-            const { adminToken } = await initPlatformAdmin();
-            await expect(
-                mailchimpRequest(
-                    endpoint,
-                    'POST',
-                    '/mailchimp/syncs/preview',
-                    STAMHOOFD.domains.api,
-                    adminToken,
-                    MailchimpSyncRequest.create({ full: true }).encode({ version: Version }),
-                ),
-            ).rejects.toThrow(
-                STExpect.simpleError({
-                    code: 'not_available',
-                    message: 'A preview is only available for an organization',
-                }),
-            );
-        } finally {
-            const editing = await Platform.getForEditing();
-            editing.config.featureFlags = editing.config.featureFlags.filter(
-                (f) => f !== 'mailchimp',
-            );
-            await editing.save();
-        }
+        const { adminToken } = await initPlatformAdmin();
+        await expect(
+            mailchimpRequest(
+                endpoint,
+                'POST',
+                '/mailchimp/syncs/preview',
+                STAMHOOFD.domains.api,
+                adminToken,
+                MailchimpSyncRequest.create({ full: true }).encode({ version: Version }),
+            ),
+        ).rejects.toThrow(
+            STExpect.simpleError({
+                code: 'not_available',
+                message: 'A preview is only available for an organization',
+            }),
+        );
     });
 });

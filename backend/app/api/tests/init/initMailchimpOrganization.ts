@@ -31,9 +31,9 @@ export async function mailchimpRequest<T>(
 }
 
 /**
- * Organization with the members and webshops packages, the mailchimp feature flag and a full access admin
+ * Organization with the members and webshops packages and a full access admin
  */
-export async function initMailchimpOrganization({ featureFlag = true, members = true } = {}) {
+export async function initMailchimpOrganization({ members = true } = {}) {
     MailchimpClient.retryDelay = 1;
 
     const organization = await new OrganizationFactory({
@@ -43,10 +43,6 @@ export async function initMailchimpOrganization({ featureFlag = true, members = 
     }).create();
     await STPackageService.updateOrganizationPackages(organization.id);
     await organization.refresh();
-    if (featureFlag) {
-        organization.privateMeta.featureFlags = ['mailchimp'];
-        await organization.save();
-    }
     const { admin, adminToken } = await initAdmin({ organization });
     return { organization, admin, token: adminToken, host: organization.getApiHost() };
 }

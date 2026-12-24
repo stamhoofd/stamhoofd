@@ -17,7 +17,7 @@ import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 let organizationCounter = 0;
 
-async function createOrganization({ modernWebshop = true }: { modernWebshop?: boolean } = {}) {
+async function createOrganization() {
     organizationCounter += 1;
     const organization = await new OrganizationFactory({
         name: `OrderModes${WorkerData.id}-${Date.now()}-${organizationCounter}`,
@@ -26,10 +26,7 @@ async function createOrganization({ modernWebshop = true }: { modernWebshop?: bo
 
     // Recalculate meta.packages so the public webshop is not rendered as "closed"
     await STPackageService.updateOrganizationPackages(organization.id);
-    const refreshed = (await Organization.getByID(organization.id))!;
-    refreshed.privateMeta.featureFlags = modernWebshop ? ['modern-webshop'] : [];
-    await refreshed.save();
-    return refreshed;
+    return (await Organization.getByID(organization.id))!;
 }
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -203,17 +200,6 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
 
         await openRecordSettings(page, organization, webshop);
         await expect(page.getByTestId('participant-mode-item')).toBeVisible();
-    });
-
-    test('Without the modern webshop, the cart can be turned off for a single product', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: false });
-        const { webshop } = await TestWebshops.create({ organization, name: `Klassiek ${WorkerData.id}`, productCount: 1 });
-
-        await openProductOffer(page, organization, webshop);
-        await page.getByText('Winkelmandje gebruiken').click();
-        await page.locator('.st-view').last().getByTestId('save-button').click();
-
-        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.orderMode).toBe(WebshopOrderMode.Single);
     });
 
     test('The preview shows changes before saving, without ordering', async ({ page }) => {

@@ -8,39 +8,37 @@
 
         <STErrorsDefault :error-box="errorBox" />
 
-        <template v-if="twoFactorEnabled || requireTwoFactor">
-            <hr>
-            <h2>{{ $t('%Zhg') }}</h2>
+        <hr>
+        <h2>{{ $t('%Zhg') }}</h2>
 
-            <STList>
-                <STListItem :selectable="true" element-name="label">
-                    <template #left>
-                        <Checkbox v-model="requireTwoFactor" data-testid="require-two-factor" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%Zgu') }}
-                    </h3>
-                    <p class="style-description-small">
-                        <I18nComponent :t="$t('%ZiX')">
-                            <template #button="{content}">
-                                <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
-                                    {{ content }}
-                                </a>
-                            </template>
-                        </I18nComponent>
-                    </p>
-                </STListItem>
+        <STList>
+            <STListItem :selectable="true" element-name="label">
+                <template #left>
+                    <Checkbox v-model="requireTwoFactor" data-testid="require-two-factor" />
+                </template>
+                <h3 class="style-title-list">
+                    {{ $t('%Zgu') }}
+                </h3>
+                <p class="style-description-small">
+                    <I18nComponent :t="$t('%ZiX')">
+                        <template #button="{content}">
+                            <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
+                                {{ content }}
+                            </a>
+                        </template>
+                    </I18nComponent>
+                </p>
+            </STListItem>
 
-                <STListItem :selectable="true" data-testid="sign-out-admins" @click.prevent="signOutAdmins">
-                    <template #left>
-                        <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%Zi4') }}
-                    </h3>
-                </STListItem>
-            </STList>
-        </template>
+            <STListItem :selectable="true" data-testid="sign-out-admins" @click.prevent="signOutAdmins">
+                <template #left>
+                    <STThumbnail size="large" icon="logout" variant="error" badge="power" badge-variant="error" />
+                </template>
+                <h3 class="style-title-list">
+                    {{ $t('%Zi4') }}
+                </h3>
+            </STListItem>
+        </STList>
 
         <hr>
         <h2>{{ $t('%NN') }}</h2>
@@ -96,78 +94,34 @@
             </STListItem>
         </STList>
 
-        <hr>
-        <h2>{{ $t('%NR') }}</h2>
+        <template v-if="!!STAMHOOFD.domains.webshop || !$isPlatform">
+            <hr>
+            <h2>{{ $t('%NR') }}</h2>
 
-        <STList>
-            <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('webshop-advanced-settings')" @update:model-value="setFeatureFlag('webshop-advanced-settings', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%15o') }}
-                </h3>
-            </STListItem>
+            <STList>
+                <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label">
+                    <template #left>
+                        <Checkbox :model-value="getFeatureFlag('webshop-advanced-settings')" @update:model-value="setFeatureFlag('webshop-advanced-settings', !!$event)" />
+                    </template>
+                    <h3 class="style-title-list">
+                        {{ $t('%15o') }}
+                    </h3>
+                </STListItem>
 
-            <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('uitpas')" @update:model-value="setFeatureFlag('uitpas', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zbg') }}
-                </h3>
-            </STListItem>
+                <STListItem v-if="!$isPlatform" :selectable="true" element-name="label">
+                    <template #left>
+                        <Checkbox v-model="disableCalendar" />
+                    </template>
+                    <h3 class="style-title-list">
+                        {{ $t('%ZZi') }}
+                    </h3>
 
-            <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label" data-testid="webshop-orders-excel-export-ui-checkbox">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('webshop-orders-excel-export-ui')" @update:model-value="setFeatureFlag('webshop-orders-excel-export-ui', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zed') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZfM') }}
-                </p>
-            </STListItem>
-
-            <STListItem :selectable="true" element-name="label" data-testid="mailchimp-feature-checkbox">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('mailchimp')" @update:model-value="setFeatureFlag('mailchimp', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zui') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZxR') }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="!$isPlatform" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox v-model="disableCalendar" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%ZZi') }}
-                </h3>
-
-                <p class="style-description-small">
-                    {{ $t('%ZZt') }}
-                </p>
-            </STListItem>
-
-            <STListItem :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('email-translations')" @update:model-value="setFeatureFlag('email-translations', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zdy') }}
-                </h3>
-
-                <p class="style-description-small">
-                    {{ $t('%Zdw') }}
-                </p>
-            </STListItem>
-        </STList>
+                    <p class="style-description-small">
+                        {{ $t('%ZZt') }}
+                    </p>
+                </STListItem>
+            </STList>
+        </template>
 
         <STList>
             <STListItem v-if="STAMHOOFD.userMode === 'organization'" :selectable="true" element-name="label">
@@ -271,18 +225,6 @@
                     </h3>
                 </STListItem>
 
-                <STListItem :selectable="true" element-name="label" data-testid="bulk-refund-payments-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('bulk-refund-payments')" @update:model-value="setFeatureFlag('bulk-refund-payments', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%ZlD') }}
-                    </h3>
-                    <p class="style-description-small">
-                        {{ $t('%Zl0') }}
-                    </p>
-                </STListItem>
-
                 <template v-if="STAMHOOFD.environment === 'development' || STAMHOOFD.environment === 'staging'">
                     <STListItem :selectable="true" element-name="label" data-testid="fiscal-document-no-timelimit">
                         <template #left>
@@ -335,27 +277,6 @@
                     </p>
                 </STListItem>
 
-                <STListItem v-if="!platform.config.featureFlags.includes('impersonation')" :selectable="true" element-name="label" data-testid="impersonation-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('impersonation')" @update:model-value="setFeatureFlag('impersonation', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%Zm1') }}
-                    </h3>
-                    <p class="style-description-small">
-                        {{ $t('%ZnV') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="!platform.config.featureFlags.includes('modern-webshop')" :selectable="true" element-name="label" data-testid="modern-webshop-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('modern-webshop')" @update:model-value="setFeatureFlag('modern-webshop', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%ZzT') }}
-                    </h3>
-                </STListItem>
-
                 <STListItem v-if="!platform.config.featureFlags.includes(judicialRecordFeatureFlag)" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
                     <template #left>
                         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
@@ -390,7 +311,6 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
@@ -408,7 +328,6 @@ const show = useShow();
 const present = usePresent();
 const dismiss = useDismiss();
 const requestOwner = {};
-const twoFactorEnabled = useTwoFactorEnabled();
 
 const errorBox = ref<ErrorBox | null>(null);
 const validator = new Validator();

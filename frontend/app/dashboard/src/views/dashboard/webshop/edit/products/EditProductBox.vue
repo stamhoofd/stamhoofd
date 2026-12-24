@@ -4,14 +4,14 @@
             {{ seatingWarning }}
         </p>
 
-        <button v-if="!patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok" type="button" class="warning-box with-button selectable" @click="openUitpasEventSearch()">
+        <button v-if="!patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && organization.meta.uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok" type="button" class="warning-box with-button selectable" @click="openUitpasEventSearch()">
             {{ $t('%1Bx') }}
 
             <span class="button text">
                 {{ $t('%1By') }}
             </span>
         </button>
-        <button v-else-if="patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus !== UitpasClientCredentialsStatus.Ok" type="button" class="error-box with-button selectable" @click="openUitpasSettings()">
+        <button v-else-if="patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && organization.meta.uitpasClientCredentialsStatus !== UitpasClientCredentialsStatus.Ok" type="button" class="error-box with-button selectable" @click="openUitpasSettings()">
             {{ UitpasClientCredentialsStatusHelper.getName(organization.meta.uitpasClientCredentialsStatus) }}
 
             <span class="button text">
@@ -74,7 +74,7 @@
             <ProductDateRangeInput v-model="dateRange" :validator="validator" />
         </template>
 
-        <template v-if="uitpasFeature && patchedProduct.uitpasEvent">
+        <template v-if="patchedProduct.uitpasEvent">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%1Bp') }}</div>
@@ -157,7 +157,7 @@
 
         <hr>
         <STList>
-            <STListItem v-if="uitpasFeature && !patchedProduct.prices.some(p => p.uitpasBaseProductPriceId !== null) && uitpasBaseProductPriceAvailable" :selectable="true" element-name="button" @click="addProductPrice(true)">
+            <STListItem v-if="!patchedProduct.prices.some(p => p.uitpasBaseProductPriceId !== null) && uitpasBaseProductPriceAvailable" :selectable="true" element-name="button" @click="addProductPrice(true)">
                 <template #left>
                     <span class="icon add gray" />
                 </template>
@@ -429,7 +429,7 @@
                 </p>
             </STListItem>
 
-            <STListItem v-if="modernWebshopEnabled && shows(p => p.enableCustomer)" :selectable="true" element-name="label" data-testid="enable-customer-checkbox">
+            <STListItem v-if="shows(p => p.enableCustomer)" :selectable="true" element-name="label" data-testid="enable-customer-checkbox">
                 <template #left>
                     <Checkbox v-model="enableCustomer" />
                 </template>
@@ -449,7 +449,7 @@
             </STListItem>
         </STList>
 
-        <div v-if="modernWebshopEnabled && enableCustomer" class="container">
+        <div v-if="enableCustomer" class="container">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%Zyo') }}</div>
@@ -474,7 +474,6 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import DateSelection from '@stamhoofd/components/inputs/DateSelection.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
@@ -540,7 +539,6 @@ const emit = defineEmits<{
 }>();
 
 const present = usePresent();
-const uitpasFeature = useFeatureFlagComputed('uitpas');
 
 // The product as it was when editing started: to restore earlier values and to keep showing settings that were in use
 const initialProduct = props.product;
@@ -812,8 +810,6 @@ const notAllowMultiple = computed({
         addProductPatch({ allowMultiple: !notAllowMultiple });
     },
 });
-
-const modernWebshopEnabled = useFeatureFlagComputed('modern-webshop');
 
 const enableCustomer = computed({
     get: () => patchedProduct.value.enableCustomer,

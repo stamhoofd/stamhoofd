@@ -380,22 +380,6 @@ export class OrderActionBuilder {
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
         await assertAccess();
 
-        if (!manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform)) {
-            // Export immediately with all columns and sheets, without the settings UI
-            // (same behaviour as before the settings UI existed, so without the tickets sheet)
-            const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-            const workbook = getSelectableWorkbook(webshop, orders, organization, { includeTickets: false });
-
-            // Keep the file as it was before the categories existed: only the header row
-            for (const sheet of workbook.sheets) {
-                sheet.withCategoryRow = false;
-            }
-
-            await assertAccess();
-            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter(), assertAccess });
-            return;
-        }
-
         await this.present({
             components: [
                 new ComponentWithProperties(NavigationController, {

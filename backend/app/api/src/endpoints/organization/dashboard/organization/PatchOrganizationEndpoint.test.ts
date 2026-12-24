@@ -363,25 +363,9 @@ describe('Endpoint.PatchOrganization', () => {
             expect(disabled.body.privateMeta?.featureFlags).toEqual([]);
         });
 
-        test('An organization admin cannot enable impersonation', async () => {
-            const organization = await new OrganizationFactory({}).create();
-            const user = await new UserFactory({
-                organization,
-                permissions: Permissions.create({ level: PermissionLevel.Full }),
-            }).create();
-            const token = await SessionService.createSession(user);
-
-            await expect(patchFeatureFlags(organization, token, ['impersonation'])).rejects.toThrow(
-                STExpect.errorWithCode('permission_denied'),
-            );
-
-            const updated = await Organization.getByID(organization.id);
-            expect(updated?.privateMeta.featureFlags).not.toContain('impersonation');
-        });
-
         test('An organization admin can change other feature flags while restricted flags stay enabled', async () => {
             const organization = await new OrganizationFactory({}).create();
-            organization.privateMeta.featureFlags = ['impersonation', 'table-list-view'];
+            organization.privateMeta.featureFlags = ['table-list-view'];
             await organization.save();
 
             const user = await new UserFactory({
@@ -391,27 +375,13 @@ describe('Endpoint.PatchOrganization', () => {
             const token = await SessionService.createSession(user);
 
             const response = await patchFeatureFlags(organization, token, [
-                'impersonation',
                 'table-list-view',
                 'other-flag',
             ]);
             expect(response.body.privateMeta?.featureFlags).toEqual([
-                'impersonation',
                 'table-list-view',
                 'other-flag',
             ]);
-        });
-
-        test('A platform admin can enable impersonation', async () => {
-            const organization = await new OrganizationFactory({}).create();
-            const user = await new UserFactory({
-                organization,
-                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
-            }).create();
-            const token = await SessionService.createSession(user);
-
-            const response = await patchFeatureFlags(organization, token, ['impersonation']);
-            expect(response.body.privateMeta?.featureFlags).toEqual(['impersonation']);
         });
     });
 
