@@ -39,7 +39,7 @@ export class SettlementPaymentGroup extends AutoEncoder {
 }
 
 /**
- * The charges of a payout that have the same type and payment method, added together.
+ * The charges of a payout that have the same type, payment method and invoice, added together.
  */
 export class SettlementChargeGroup extends AutoEncoder {
     @field({ decoder: new EnumDecoder(SettlementChargeType) })
@@ -50,6 +50,13 @@ export class SettlementChargeGroup extends AutoEncoder {
      */
     @field({ decoder: new EnumDecoder(PaymentMethod), nullable: true })
     method: PaymentMethod | null = null;
+
+    /**
+     * Which invoice bills these charges, see getSettlementInvoiceName. Null when no invoice does, or
+     * when we don't know it (yet).
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    providerInvoiceId: string | null = null;
 
     /**
      * Signed effect of these charges on the payout amount: negative for a cost.

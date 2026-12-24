@@ -85,6 +85,7 @@ test.describe('Payouts of an organization @settlements', () => {
             type: SettlementChargeType.ProviderTransactionFee,
             amount,
             externalId: 'charge-' + payment.id + amount,
+            providerInvoiceId: 'MOLR2026.0001399669',
             paymentId: payment.id,
             settlementId: settlement.id,
             organizationId: settlement.organizationId,
@@ -117,11 +118,13 @@ test.describe('Payouts of an organization @settlements', () => {
         const lines = page.getByTestId('settlement-line');
         await expect(lines).toHaveText([/Bancontact\s*Aantal: 2\s*€\s75/]);
         await page.getByRole('radio', { name: /Kosten/ }).click();
-        await expect(lines).toHaveText([/Bancontact\s*Aangerekend door Mollie\s*Aantal: 3\s*€\s0,88/]);
+        await expect(lines).toHaveText([/Bancontact\s*Aangerekend door Mollie\s*Factuur: MOLR2026\.0001399669\s*Aantal: 3\s*€\s0,88/]);
 
         await lines.first().click();
         const entries = page.getByTestId('settlement-entry');
         await expect(entries).toHaveCount(3);
+        await expect(page.getByRole('heading', { name: 'Transactiekosten' }).last()).toBeVisible();
+        await expect(page.getByText('MOLR2026.0001399669', { exact: true })).toBeVisible();
         await entries.filter({ hasText: 'Lotte Peeters' }).click();
         await expect(page.getByTestId('payment-view')).toContainText('Lotte Peeters');
     });
@@ -194,13 +197,13 @@ test.describe('Payouts of an organization @settlements', () => {
         await expect(rows(page)).toContainText('STAMHOOFD');
     });
 
-    test('exports the selected payouts to Excel', async ({ page }) => {
+    test('exports the selected payouts to Excel, with their revenue and costs', async ({ page }) => {
         await openFinances(page, await seed());
         await page.getByTestId('settlements-button').click();
 
         const table = new TableHelper(page);
         await table.waitForFirstRow();
-        await table.toggleSelectRow('STAMHOOFD');
+        await table.toggleSelectRow('1234567.2612.02');
         await table.clickAction('Exporteer naar Excel');
 
         const exportView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Exporteren naar Excel' }) });
@@ -213,10 +216,22 @@ test.describe('Payouts of an organization @settlements', () => {
         await (await downloadPromise).saveAs(path);
 
         const workbook = XLSX.read(await readFile(path));
-        expect(workbook.SheetNames).toEqual(['Uitbetalingen']);
-        const [headers, ...data] = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets['Uitbetalingen'], { header: 1 });
-        expect(headers).toEqual(['Datum', 'Mededeling', 'Betaalprovider', 'Bedrag', 'Status']);
-        expect(data.map(row => row.slice(1))).toEqual([['STAMHOOFD', 'Stripe', 10, 'Uitbetaald']]);
+        expect(workbook.SheetNames).toEqual(['Uitbetalingen', 'Opbrengsten', 'Kosten']);
+        // The first column is the date, which Excel stores as a number
+        const getRows = (sheet: string) => XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheet], { header: 1 }).map(row => row.slice(1));
+
+        expect(getRows('Uitbetalingen')).toEqual([
+            ['Mededeling', 'Betaalprovider', 'Opbrengsten', 'Kosten', 'Bedrag', 'Status'],
+            ['1234567.2612.02', 'Mollie', 75, 0.88, 74.12, 'Uitbetaald'],
+        ]);
+        expect(getRows('Opbrengsten')).toEqual([
+            ['Mededeling', 'Betaalprovider', 'Omschrijving', 'Toelichting', 'Aantal', 'Bedrag'],
+            ['1234567.2612.02', 'Mollie', 'Bancontact', '', 2, 75],
+        ]);
+        expect(getRows('Kosten')).toEqual([
+            ['Mededeling', 'Betaalprovider', 'Omschrijving', 'Toelichting', 'Aantal', 'Bedrag', 'Factuur'],
+            ['1234567.2612.02', 'Mollie', 'Transactiekosten · Bancontact', 'Aangerekend door Mollie', 3, 0.88, 'MOLR2026.0001399669'],
+        ]);
     });
 
     test('is not available without the feature flag', async ({ page }) => {

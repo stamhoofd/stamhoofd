@@ -87,11 +87,12 @@
             <STList v-else>
                 <STListItem v-for="line of visibleLines" :key="line.id" selectable left-align="center" right-layout="stack" data-testid="settlement-line" @click="openLine(line)">
                     <template #left>
-                        <STThumbnail v-bind="line.thumbnail" size="large" />
+                        <STThumbnail v-bind="getSettlementLineThumbnail(line, settlement.provider)" size="large" />
                     </template>
 
                     <STListItemTitle :title="line.name" />
                     <STSecondaryText v-if="line.description" :label="line.description" />
+                    <STSecondaryText v-if="line.invoiceName" :label="$t('Factuur') + ': ' + line.invoiceName" />
                     <STSecondaryText :label="$t('Aantal') + ': ' + formatInteger(line.count)" />
 
                     <template #right>
@@ -127,6 +128,8 @@ import { getPaymentProviderVisual } from '@stamhoofd/components/payments/payment
 import { getPaymentProviderName } from '@stamhoofd/structures';
 import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js';
 import { SettlementDetails } from '@stamhoofd/structures/settlements/SettlementDetails.js';
+import type { SettlementLine } from '@stamhoofd/structures/settlements/SettlementLine.js';
+import { getSettlementLines, hasKnownContents } from '@stamhoofd/structures/settlements/SettlementLine.js';
 import { getSettlementStatusName, SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
 import STEmptyState from '@stamhoofd/ui/feedback/STEmptyState.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -150,9 +153,8 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import type { Ref } from 'vue';
+import { getSettlementLineThumbnail } from './getSettlementLineThumbnail';
 import { getSettlementTitle } from './getSettlementTitle';
-import type { SettlementLine } from './settlementLines';
-import { getSettlementLines } from './settlementLines';
 
 /**
  * One payout of a payment provider: what was paid out, and the revenue and costs that add up to it.
@@ -182,18 +184,18 @@ const tabs = [Tab.Revenue, Tab.Costs];
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('settlement', props, computed(() => ({ initialTab: tab.value })));
 
 const title = computed(() => getSettlementTitle(props.settlement));
-const lines = computed(() => details.value ? getSettlementLines(details.value, { platformName: platform.value.config.name }) : { revenue: [], costs: [] });
+const lines = computed(() => details.value ? getSettlementLines(details.value, { platformName: platform.value.config.name }) : { revenue: [], costs: [], revenueTotal: 0, costsTotal: 0 });
 const visibleLines = computed(() => tab.value === Tab.Revenue ? lines.value.revenue : lines.value.costs);
 const tabCounts = computed(() => [Formatter.integer(lines.value.revenue.length), Formatter.integer(lines.value.costs.length)]);
 
-const revenueTotal = computed(() => lines.value.revenue.reduce((total, line) => total + line.price, 0));
-const costsTotal = computed(() => lines.value.costs.reduce((total, line) => total + line.price, 0));
+const revenueTotal = computed(() => lines.value.revenueTotal);
+const costsTotal = computed(() => lines.value.costsTotal);
 const difference = computed(() => (details.value?.amount ?? 0) - (revenueTotal.value - costsTotal.value));
 
 /**
  * Why there is nothing to check: a provider only reports what is in a payout once it is paid out.
  */
-function getMissingContentsReason({ status, syncedAt }: SettlementDetails): string | null {
+function getMissingContentsReason({ status }: SettlementDetails): string {
     switch (status) {
         case SettlementStatus.Failed:
         case SettlementStatus.Canceled:
@@ -201,12 +203,12 @@ function getMissingContentsReason({ status, syncedAt }: SettlementDetails): stri
         case SettlementStatus.Pending:
             return $t('Deze uitbetaling is nog in behandeling. De opbrengsten en kosten verschijnen zodra ze is uitbetaald.');
         case SettlementStatus.Paid:
-            return syncedAt ? null : $t('De opbrengsten en kosten van deze uitbetaling zijn nog niet opgehaald bij je betaalprovider.');
+            return $t('De opbrengsten en kosten van deze uitbetaling zijn nog niet opgehaald bij je betaalprovider.');
     }
 }
 
 const missingContents = computed(() => {
-    if (!details.value || lines.value.revenue.length || lines.value.costs.length) {
+    if (!details.value || hasKnownContents(details.value, lines.value)) {
         return null;
     }
     return getMissingContentsReason(details.value);

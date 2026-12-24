@@ -62,9 +62,9 @@ export class SettlementCharge extends QueryableModel {
     stripeAccountId: string | null = null;
 
     /**
-     * Which invoice bills this fee to the charged party: Mollie's real invoice id (inv_…), the
+     * Which invoice bills this fee to the charged party: the reference on Mollie's invoice, the
      * derived `stripe-YYYY-MM` for Stripe provider fees, or the Stamhoofd invoice number for
-     * application fee deductions.
+     * application fee deductions. NULL until the invoice exists.
      */
     @column({ type: 'string', nullable: true })
     providerInvoiceId: string | null = null;

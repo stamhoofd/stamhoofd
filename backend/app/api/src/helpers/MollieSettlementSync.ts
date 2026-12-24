@@ -4,10 +4,12 @@ import type { MollieToken } from '@stamhoofd/models';
 import { MolliePayment, Payment } from '@stamhoofd/models';
 import { PaymentSettlement } from '@stamhoofd/models/models/PaymentSettlement.js';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
+import { SettlementCharge } from '@stamhoofd/models/models/SettlementCharge.js';
 import type { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementChargeType } from '@stamhoofd/structures/settlements/SettlementChargeType.js';
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
+import { Formatter } from '@stamhoofd/utility';
 import axios from 'axios';
 import type { AxiosResponse } from 'axios';
 
@@ -36,6 +38,18 @@ type MollieSettlement = {
         currency: string;
         value: string;
     };
+
+    /**
+     * One entry per calendar month of the transactions, by year and month: `{ '2026': { '01': … } }`.
+     */
+    periods?: Record<string, Record<string, MollieSettlementPeriod>> | null;
+};
+
+type MollieSettlementPeriod = {
+    /**
+     * The number of the invoice that bills the costs of this month. Null until Mollie creates it.
+     */
+    invoiceReference?: string | null;
 };
 
 type MollieAmount = {
@@ -110,6 +124,14 @@ function isPartnerCommission(transaction: MollieBalanceTransaction): boolean {
 const TRANSACTION_FEE_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
 
 /**
+ * Mollie bills the costs of a month after that month, so the invoice of a payout can appear after
+ * the payout left the synced window. Payouts settled this long before the window still get theirs.
+ */
+const INVOICE_LOOKBACK_MS = 62 * 24 * 60 * 60 * 1000;
+
+const CHARGE_BATCH_SIZE = 500;
+
+/**
  * The payouts one settlement walk stored: the only ones that have lines to attach fees to.
  */
 type WalkedSettlementRange = {
@@ -156,6 +178,34 @@ function getMollieSettlementStatus(status: MollieSettlement['status']): Settleme
 }
 
 /**
+ * The months of a settlement, each with the invoice that bills its costs.
+ */
+function getPeriods(settlement: MollieSettlement) {
+    return Object.entries(settlement.periods ?? {}).flatMap(([year, months]) =>
+        Object.entries(months).map(([month, { invoiceReference }]) => ({
+            key: year + '-' + month.padStart(2, '0'),
+            invoiceReference: invoiceReference ?? null,
+        })),
+    );
+}
+
+function hasInvoiceReference(settlement: MollieSettlement): boolean {
+    return getPeriods(settlement).some((period) => period.invoiceReference !== null);
+}
+
+/**
+ * The invoice that bills a cost of this settlement. Null when Mollie didn't create it yet, or when
+ * it is unclear which month of the settlement the cost is in.
+ */
+function getInvoiceReference(settlement: MollieSettlement, occurredAt: Date): string | null {
+    const periods = getPeriods(settlement);
+    const key = Formatter.luxon(occurredAt).toFormat('yyyy-MM');
+    const period = periods.length === 1 ? periods[0] : periods.find((p) => p.key === key);
+
+    return period?.invoiceReference ?? null;
+}
+
+/**
  * Both payments (tr_...) and refunds (re_...) settled in a settlement are matched to a local
  * payment through the mollieId of their MolliePayment link, so we only need their id here.
  */
@@ -196,28 +246,91 @@ export class MollieSettlementSync {
         abort?: AbortSignal;
     }): Promise<void> {
         // Fees attach to the settlement lines the first walk stores
-        const range = await this.#walkSettlements({ start, end, summary, abort });
-        if (!range) {
+        const listed: MollieSettlement[] = [];
+        const range = await this.#walkSettlements({ start, end, summary, abort }, listed);
+        if (range) {
+            await this.#syncTransactionFees({ range, abort });
+        }
+
+        await this.#storeInvoiceReferences(
+            listed.filter(
+                ({ settledAt }) =>
+                    settledAt !== null &&
+                    new Date(settledAt).getTime() >= start.getTime() - INVOICE_LOOKBACK_MS,
+            ),
+            abort,
+        );
+    }
+
+    /**
+     * Stores which invoice bills the fees of these settlements, for the fees that don't have one yet.
+     */
+    async #storeInvoiceReferences(settlements: MollieSettlement[], abort?: AbortSignal) {
+        const invoiced = new Map(
+            settlements
+                .filter(hasInvoiceReference)
+                .map((settlement) => [settlement.id, settlement]),
+        );
+        if (invoiced.size === 0) {
             return;
         }
-        await this.#syncTransactionFees({ range, abort });
+
+        const rows = await Settlement.select()
+            .where('provider', PaymentProvider.Mollie)
+            .where('externalId', [...invoiced.keys()])
+            .where('organizationId', this.token.organizationId)
+            .fetch();
+        if (rows.length === 0) {
+            return;
+        }
+        const settlementsByRowId = new Map(
+            rows.map((row) => [row.id, invoiced.get(row.externalId)!]),
+        );
+
+        for await (const charges of SettlementCharge.select()
+            .where('settlementId', [...settlementsByRowId.keys()])
+            .where('type', SettlementChargeType.ProviderTransactionFee)
+            .where('providerInvoiceId', null)
+            .limit(CHARGE_BATCH_SIZE)
+            .allBatched()) {
+            abort?.throwIfAborted();
+
+            const chargeIds = new Map<string, string[]>();
+            for (const charge of charges) {
+                const reference = getInvoiceReference(
+                    settlementsByRowId.get(charge.settlementId!)!,
+                    charge.occurredAt,
+                );
+                if (reference) {
+                    chargeIds.set(reference, [...(chargeIds.get(reference) ?? []), charge.id]);
+                }
+            }
+
+            for (const [reference, ids] of chargeIds) {
+                await SettlementService.setChargeProviderInvoiceIds(ids, reference);
+            }
+        }
     }
 
     /**
      * Walk the settlements newest first, until they settle before `start`. Returns the payouts
-     * that were walked, null when none settled in the window.
+     * that were walked, null when none settled in the window. `listed` receives every settlement
+     * Mollie returned, also those outside the window.
      */
-    async #walkSettlements({
-        start,
-        end,
-        summary,
-        abort,
-    }: {
-        start: Date;
-        end: Date;
-        summary?: SettlementSyncSummary;
-        abort?: AbortSignal;
-    }): Promise<WalkedSettlementRange | null> {
+    async #walkSettlements(
+        {
+            start,
+            end,
+            summary,
+            abort,
+        }: {
+            start: Date;
+            end: Date;
+            summary?: SettlementSyncSummary;
+            abort?: AbortSignal;
+        },
+        listed: MollieSettlement[],
+    ): Promise<WalkedSettlementRange | null> {
         let url: string | null = 'https://api.mollie.com/v2/settlements?limit=250';
         let range: WalkedSettlementRange | null = null;
 
@@ -236,6 +349,7 @@ export class MollieSettlementSync {
                 reportInvalidResponse(new Error('Unreadable Mollie settlements'));
                 return range;
             }
+            listed.push(...settlements);
 
             for (const settlement of settlements) {
                 abort?.throwIfAborted();

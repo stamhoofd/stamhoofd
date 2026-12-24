@@ -105,7 +105,11 @@ describe('Endpoint.GetSettlement', () => {
         settlement: Settlement,
         type: SettlementChargeType,
         amount: number,
-        { payment, description }: { payment?: Payment; description?: string } = {},
+        {
+            payment,
+            description,
+            providerInvoiceId,
+        }: { payment?: Payment; description?: string; providerInvoiceId?: string } = {},
     ) => {
         await SettlementService.upsertCharge({
             type,
@@ -114,6 +118,7 @@ describe('Endpoint.GetSettlement', () => {
             organizationId: settlement.organizationId,
             settlementId: settlement.id,
             paymentId: payment?.id,
+            providerInvoiceId,
             description,
             occurredAt,
         });
@@ -335,6 +340,10 @@ describe('Endpoint.GetSettlement', () => {
         await charge(settlement, ProviderTransactionFee, -3000, { payment: bancontact });
         await charge(settlement, ProviderTransactionFee, -100, { payment: bancontact });
         await charge(settlement, ProviderTransactionFee, -7000, { payment: card });
+        await charge(settlement, ProviderTransactionFee, -900, {
+            payment: bancontact,
+            providerInvoiceId: 'stripe-2026-01',
+        });
         await charge(settlement, ProviderTransactionFee, -2500);
         await charge(settlement, Tax, -600, { payment: card });
 
@@ -379,7 +388,11 @@ describe('Endpoint.GetSettlement', () => {
             })),
             ...charges.map((group) => ({
                 source: SettlementEntrySource.Charges,
-                filter: { method: group.method, type: group.type },
+                filter: {
+                    method: group.method,
+                    type: group.type,
+                    providerInvoiceId: group.providerInvoiceId,
+                },
                 group,
             })),
             ...applicationFees.map((group) => ({
@@ -388,7 +401,7 @@ describe('Endpoint.GetSettlement', () => {
                 group,
             })),
         ];
-        expect(groups).toHaveLength(3 + 4 + 3);
+        expect(groups).toHaveLength(3 + 5 + 3);
 
         for (const { source, filter, group } of groups) {
             const { results } = await getEntries(organization, token, settlement.id, source, {

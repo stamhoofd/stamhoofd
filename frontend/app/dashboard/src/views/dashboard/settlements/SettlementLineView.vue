@@ -2,6 +2,9 @@
     <STView :title="line.name">
         <STDefinitionList>
             <STDefinitionListItem v-if="line.description" :label="$t('Omschrijving')" :value="line.description" />
+            <STDefinitionListItem v-if="line.invoiceName" :label="$t('Factuur')">
+                <STCopyable>{{ line.invoiceName }}</STCopyable>
+            </STDefinitionListItem>
             <STDefinitionListItem :label="$t('Aantal')" :value="formatInteger(line.count)" />
             <STDefinitionListItem :label="$t('Totaal')">
                 <STPrice :label="formatPrice(line.price)" />
@@ -13,7 +16,7 @@
         <STList>
             <STListItem v-for="entry of fetcher.objects" :key="entry.id" :selectable="!!entry.payment" left-align="center" right-layout="stack" data-testid="settlement-entry" @click="openPayment(entry)">
                 <template #left>
-                    <STThumbnail v-bind="entry.payment ? getPaymentThumbnail(entry.payment) : line.thumbnail" size="large" />
+                    <STThumbnail v-bind="entry.payment ? getPaymentThumbnail(entry.payment) : getSettlementLineThumbnail(line, settlement.provider)" size="large" />
                 </template>
 
                 <STListItemTitle :title="getTitle(entry)" />
@@ -45,18 +48,20 @@ import InfiniteObjectFetcherEnd from '@stamhoofd/components/tables/InfiniteObjec
 import type { PaymentGeneral } from '@stamhoofd/structures';
 import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js';
 import type { SettlementEntry } from '@stamhoofd/structures/settlements/SettlementDetails.js';
+import type { SettlementLine } from '@stamhoofd/structures/settlements/SettlementLine.js';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
+import STCopyable from '@stamhoofd/ui/typography/STCopyable.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
-import type { SettlementLine } from './settlementLines';
+import { getSettlementLineThumbnail } from './getSettlementLineThumbnail';
 
 /**
  * The separate payments or costs behind one line of a payout. Each opens the payment it belongs to.
