@@ -197,7 +197,7 @@ for (const mobile of [false, true]) {
                 } else {
                     await page.keyboard.press('Escape');
                 }
-                await expect(page.getByRole('dialog', { name: 'Weergave' })).toHaveCount(0);
+                await expect(page.getByRole('listbox', { name: 'Weergave' })).toHaveCount(0);
             }
             await expect(row).toContainText('Ter plaatse');
             await expect(icon).toBeVisible();

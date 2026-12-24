@@ -511,7 +511,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await expectListAlignment(list);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Kolommen' }).click();
-        await expect(page.getByRole('dialog', { name: 'Weergave' }).getByRole('button', { name: 'Klaar' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Klaar' })).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(list).toHaveCount(0);
         await expect(page.getByTestId('table-head')).toBeVisible();
@@ -777,7 +777,8 @@ test.describe('Webshop order list @table-list-view', () => {
             await expect(bob).toBeVisible();
             await expect(jane).toContainText(/#\d+/);
             await page.getByRole('button', { name: 'Weergave', exact: true }).tap();
-            const display = page.getByRole('dialog', { name: 'Weergave' });
+            const display = page.getByRole('dialog');
+            await expect(display.getByRole('heading', { name: 'Weergave' })).toBeVisible();
             await expect(display.getByRole('button', { name: 'Terug' })).toHaveCount(0);
             const number = display.getByRole('listbox').getByRole('option', { name: 'Nummer', exact: true });
             await number.tap();

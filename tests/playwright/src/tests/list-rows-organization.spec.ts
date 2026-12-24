@@ -72,9 +72,8 @@ async function openDisplay(page: Page, mobile: boolean) {
     } else {
         await button.click();
     }
-    const display = page.getByRole('dialog', { name: 'Weergave' });
-    await expect(display).toBeVisible();
-    await expect(display.getByRole('radio', { name: 'Kolommen' })).toHaveCount(mobile ? 0 : 1);
+    await expect(page.getByRole('listbox', { name: 'Weergave' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Kolommen' })).toHaveCount(mobile ? 0 : 1);
     await expect(field(page, 'Naam')).toHaveCount(0);
 }
 
@@ -84,7 +83,7 @@ async function closeDisplay(page: Page, mobile: boolean) {
     } else {
         await page.keyboard.press('Escape');
     }
-    await expect(page.getByRole('dialog', { name: 'Weergave' })).toHaveCount(0);
+    await expect(page.getByRole('listbox', { name: 'Weergave' })).toHaveCount(0);
 }
 
 async function enableList(page: Page, name: string) {
