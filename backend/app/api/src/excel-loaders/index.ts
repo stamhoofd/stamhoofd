@@ -7,3 +7,4 @@ import './balance-items.js';
 import './balance-item-payments.js';
 import './platform-memberships.js';
 import './webshop-discount-codes.js';
+import './settlements.js';

@@ -59,10 +59,19 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
     }
 
     static async authenticate() {
-        const organization = await Context.setOrganizationScope();
+        await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
 
-        if (!(await Context.auth.canManageFinances(organization.id))) {
+        return { user, ...(await SettlementsExportEndpoint.checkAccess()) };
+    }
+
+    /**
+     * Throws when the authenticated user may not see the payouts of the organization in context.
+     */
+    static async checkAccess() {
+        const organization = Context.organization;
+
+        if (!organization || !(await Context.auth.canManageFinances(organization.id))) {
             throw Context.auth.error();
         }
 
@@ -79,7 +88,7 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }
 
-        return { organization, user, platform };
+        return { organization, platform };
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {

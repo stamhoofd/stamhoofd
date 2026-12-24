@@ -4,6 +4,7 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { CountFilteredRequest, CountResponse } from '@stamhoofd/structures';
 
 import { GetSettlementsEndpoint } from './GetSettlementsEndpoint.js';
+import { SettlementsExportEndpoint } from './SettlementsExportEndpoint.js';
 
 type Params = Record<string, never>;
 type Query = CountFilteredRequest;
@@ -27,6 +28,7 @@ export class GetSettlementsCountEndpoint extends Endpoint<Params, Query, Body, R
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        await SettlementsExportEndpoint.authenticate();
         const query = await GetSettlementsEndpoint.buildQuery(request.query);
         const count = await query.count();
 

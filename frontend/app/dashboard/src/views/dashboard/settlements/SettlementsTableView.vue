@@ -5,7 +5,8 @@
         :default-sort-column="allColumns.find(c => c.id === 'settledAt')"
         :default-sort-direction="SortItemDirection.DESC"
         :title="$t('Uitbetalingen')"
-        column-configuration-id="settlements"
+        :column-configuration-id="configurationId"
+        :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
         :list-row-name="getSettlementTitle"
@@ -21,21 +22,28 @@
 </template>
 
 <script lang="ts" setup>
+import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useSettlementsObjectFetcher } from '@stamhoofd/components/fetchers/useSettlementsObjectFetcher.ts';
 import { getSettlementUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/settlements.ts';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
+import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { AsyncTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
-import { getPaymentProviderName, SortItemDirection } from '@stamhoofd/structures';
+import { ExcelExportType, getPaymentProviderName, SortItemDirection } from '@stamhoofd/structures';
 import type { PaymentProvider } from '@stamhoofd/structures';
 import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js';
 import { getSettlementStatusName, SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
 import { Formatter } from '@stamhoofd/utility';
+import { getSelectableWorkbook } from './getSelectableWorkbook';
 import { getSettlementTitle } from './getSettlementTitle';
 import SettlementListRow from './SettlementListRow.vue';
 
 type ObjectType = Settlement;
 
+const present = usePresent();
+const configurationId = 'settlements';
 const filterBuilders = getSettlementUIFilterBuilders();
 const objectFetcher = useSettlementsObjectFetcher();
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
@@ -113,6 +121,35 @@ const allColumns: Column<ObjectType, any>[] = [
 
 // The title of a row in the list is the reference
 const listFields = allColumns.filter(column => column.id !== 'reference');
+
+const actions: TableAction<ObjectType>[] = [
+    new AsyncTableAction({
+        name: $t('%V8'),
+        icon: 'download',
+        priority: 0,
+        groupIndex: 1,
+        needsSelection: true,
+        allowAutoSelectAll: true,
+        handler: exportToExcel,
+    }),
+];
+
+async function exportToExcel(selection: TableActionSelection<ObjectType>) {
+    await present({
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
+                    type: ExcelExportType.Settlements,
+                    filter: selection.filter,
+                    workbook: getSelectableWorkbook(),
+                    configurationId,
+                    title: $t('Uitbetalingen'),
+                }),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
 
 const route = {
     component: async () => (await import('./SettlementView.vue')).default,
