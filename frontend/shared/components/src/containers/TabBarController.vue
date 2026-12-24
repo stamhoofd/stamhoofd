@@ -6,7 +6,7 @@
             </div>
             <div class="middle">
                 <template v-if="tabs.length > 1">
-                    <button v-for="(item, index) in tabs" :key="index" class="button item" :class="{ selected: item.isSelected(selectedItem) }" type="button" data-testid="tab-button" :data-tab-id="item.isGroup ? 'more' : ('id' in item ? item.id : 'more')" @click="(event) => selectTab(event, item)">
+                    <button v-for="(item, index) in tabs" :key="index" class="button item" :class="{ selected: item.isSelected(selectedItem) }" type="button" data-testid="tab-button" :data-tab-id="item.id" @click="(event) => selectTab(event, item)">
                         <div class="button text" :class="{ selected: item.isSelected(selectedItem) }">
                             <span :class="'icon '+item.icon" />
                             <span>{{ item.name }}</span>
@@ -328,7 +328,7 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
 };
 
 const bottomBarItems = computed<STTabBarItem[]>(() => tabs.value.map(tab => ({
-    id: 'id' in tab ? tab.id : 'more',
+    id: tab.id,
     label: tab.name,
     icon: tab.icon,
     badge: unref(tab.badge) || undefined,
@@ -336,11 +336,11 @@ const bottomBarItems = computed<STTabBarItem[]>(() => tabs.value.map(tab => ({
 
 const selectedBottomBarItem = computed(() => {
     const tab = tabs.value.find(tab => tab.isSelected(selectedItem.value));
-    return tab && 'id' in tab ? tab.id : null;
+    return tab?.id ?? null;
 });
 
 async function selectBottomBarItem(id: string, event: MouseEvent) {
-    const tab = tabs.value.find(tab => 'id' in tab && tab.id === id);
+    const tab = tabs.value.find(tab => tab.id === id);
     if (tab) {
         await selectTab(event, tab);
     }
