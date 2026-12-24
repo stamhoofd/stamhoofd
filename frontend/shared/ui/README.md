@@ -105,6 +105,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
 | `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
+| `inputs/STStepperInput.vue`                  | The buttons of `StepperInput`, which stays the wrapper with the translated names and the toast at a limit                                    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
 | `navigation/STSteps.vue`                     | the progress of the webshop checkout: the steps of a flow with a progress bar, or "Stap 2 van 4" when they don't fit                         |
 | `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
@@ -277,6 +278,11 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   room above it: the parent, such as the footer of an `STListItem`, spaces it. Keep
   `.split-inputs.option` in list rows and `.container` around a section as they are: a parent that spaces its children
   replaces them later.
+- [Inputs/STStepperInput](http://localhost:6006/?path=/docs/inputs-ststepperinput--docs) is what `StepperInput`
+  renders. Keep using `StepperInput` in the apps: it passes the translated `decreaseLabel` and `increaseLabel` and shows
+  the toast for the `limit` event. The button at `min` or `max` is now dimmed and `aria-disabled`, arrow up and down
+  step too, and `disabled` switches off both buttons. The component still does not show the value. A Playwright test
+  that clicks a button at its limit needs `click({ force: true })`, because the locator waits for an enabled button.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

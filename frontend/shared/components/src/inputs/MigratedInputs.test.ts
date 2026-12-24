@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { h, nextTick } from 'vue';
 import { expect, expectTypeOf, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { FormatInputDirective } from '../directives/FormatInputDirective';
 import AgeInput from './AgeInput.vue';
@@ -28,6 +29,7 @@ import SegmentedControl from './SegmentedControl.vue';
 import SelectionAddressInput from './SelectionAddressInput.vue';
 import Slider from './Slider.vue';
 import STInputBox from './STInputBox.vue';
+import StepperInput from './StepperInput.vue';
 import SuffixInput from './SuffixInput.vue';
 import UploadButton from './UploadButton.vue';
 import UploadFileButton from './UploadFileButton.vue';
@@ -366,6 +368,39 @@ test('Slider initializes and updates from its number input', async () => {
     await replaceValue(input, '235');
     await userEvent.click(document.body);
     expect(lastModelValue<number>(result)).toBe(235);
+});
+
+test('StepperInput names its buttons, keeps its defaults and shows a toast at a limit', async () => {
+    const translate = (value: string) => (globalThis as any).$t(value) as string;
+    const shown: string[] = [];
+    const show = vi.spyOn(Toast.prototype, 'show').mockImplementation(function (this: Toast) {
+        shown.push(this.message);
+        return this;
+    });
+
+    try {
+        const result = renderInput(StepperInput, { max: 2 });
+        const minus = result.getByRole('button', { name: translate('Verlagen') });
+        const plus = result.getByRole('button', { name: translate('Verhogen') });
+        expect(document.querySelector('.stepper-input > button.icon.min')).toBe(minus.element());
+        expect(document.querySelector('.stepper-input > button.icon.plus')).toBe(plus.element());
+
+        // Starts at 1 without a model, with a minimum of 0
+        await plus.click();
+        expect(lastModelValue<number>(result)).toBe(2);
+        // The locator waits until a button is no longer aria-disabled
+        (plus.element() as HTMLButtonElement).click();
+        expect(shown).toEqual([translate('%zD')]);
+
+        await minus.click();
+        await minus.click();
+        expect(lastModelValue<number>(result)).toBe(0);
+        (minus.element() as HTMLButtonElement).click();
+        expect(shown).toEqual([translate('%zD'), translate('%zE')]);
+        expect(result.emitted('update:modelValue')).toEqual([[2], [1], [0]]);
+    } finally {
+        show.mockRestore();
+    }
 });
 
 test('UploadButton and UploadFileButton preserve their element, text, and accept settings', async () => {
