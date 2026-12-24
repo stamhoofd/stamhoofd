@@ -1,0 +1,84 @@
+@use './variables' as *;
+
+// The glass of iOS buttons, toolbars and tab bars: a bright rim, a hairline around it and a soft shadow below
+// iOS never uses pure white for text and icons on glass (the dark text color of light mode is not pure black)
+$ios-glass-label: color-mix(
+    in srgb,
+    #{$color-dark} calc(100% - var(--is-dark-mode, 0) * 12%),
+    #{$color-background}
+);
+
+// Glass gets lighter while pressed, in light and in dark mode
+$ios-glass-pressed: color-mix(
+    in srgb,
+    white calc(100% - var(--is-dark-mode, 0) * 78%),
+    #{$color-background}
+);
+
+@mixin ios-glass-shadow {
+    box-shadow:
+        // A hairline around the glass. In dark mode the rim draws the edge.
+        0 0 0 0.5px rgba(0, 0, 0, 0.14),
+        0 1px 2px 0 rgba(0, 0, 0, 0.04),
+        0 3px 10px 0 rgba(0, 0, 0, 0.05);
+}
+
+@mixin ios-glass {
+    // A little darker than the page in light mode, so the white rim shows, and a little lighter in dark mode
+    background: color-mix(
+        in srgb,
+        color-mix(
+                in srgb,
+                rgb(var(--rgb-shadow, 0), var(--rgb-shadow, 0), var(--rgb-shadow, 0))
+                    calc(1.5% + var(--is-dark-mode, 0) * 9%),
+                #{$color-background}
+            )
+            78%,
+        transparent
+    );
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(180%);
+    @include ios-glass-shadow;
+}
+
+// The specular highlight of the glass: a rim that is bright where the light hits it (top) and where it leaves
+// (bottom), and dark on the sides. Goes on the :after of the button.
+@mixin ios-glass-rim {
+    --glass-rim: calc(1 - var(--is-dark-mode, 0) * 0.68);
+    // The sides get no light and are a little darker than the glass
+    --glass-rim-shade: calc(0.03 + var(--is-dark-mode, 0) * 0.3);
+    content: '';
+    display: block;
+    position: absolute;
+    left: 50% !important;
+    top: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+    opacity: 1;
+    z-index: 0;
+    padding: 1px;
+    border-radius: inherit;
+    box-shadow: none;
+    pointer-events: none;
+    background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, var(--glass-rim)) 0%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.35)) 20%,
+        rgba(0, 0, 0, var(--glass-rim-shade)) 42%,
+        rgba(0, 0, 0, var(--glass-rim-shade)) 58%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.3)) 80%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.75)) 100%
+    ) !important;
+    -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    mask-composite: exclude;
+}

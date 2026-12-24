@@ -1,23 +1,25 @@
 <template>
-    <div class="st-toolbar sticky" :class="{ phone: isPhone }">
-        <div :class="{ 'wrapped': wrapped, 'has-left': hasLeft }">
+    <div class="st-toolbar sticky" :class="{ phone: isPhone, floating, ios: isIOS, android: isAndroid }">
+        <div :class="{ 'wrapped': wrapped && !floating, 'has-left': hasLeft }">
             <div ref="leftElement">
                 <slot name="left" />
             </div>
             <div ref="rightElement">
-                <slot name="right" />
+                <FloatingButtons v-if="floating" />
+                <slot v-else name="right" />
             </div>
         </div>
     </div>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, useTemplateRef } from 'vue';
-import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import type { FunctionalComponent, VNode } from 'vue';
+import { Comment, Fragment, h, onMounted, ref, Text, useTemplateRef } from 'vue';
+import { useIsAndroid, useIsIOS, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
 
-defineSlots<{
+const slots = defineSlots<{
     /** The buttons, with the primary button last. */
     right?(): any;
     /**
@@ -30,6 +32,34 @@ defineSlots<{
 
 useHideTabBar();
 const isPhone = useIsPhone();
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+
+// On iOS and Android the buttons float above the content, without a bar behind them
+const floating = isIOS || isAndroid;
+
+/** The buttons in a slot, without the fragments of v-if and v-for, comments and whitespace around them. */
+function flattenButtons(nodes: VNode[]): VNode[] {
+    return nodes.flatMap((node) => {
+        if (node.type === Fragment) {
+            return Array.isArray(node.children) ? flattenButtons(node.children as VNode[]) : [];
+        }
+        if (node.type === Comment || (node.type === Text && !String(node.children).trim())) {
+            return [];
+        }
+        return [node];
+    });
+}
+
+// The last button is the main action and floats on its own. The buttons before it share one group.
+const FloatingButtons: FunctionalComponent = () => {
+    const buttons = flattenButtons(slots.right?.() ?? []);
+    const main = buttons.pop();
+    return [
+        buttons.length ? h('div', { class: 'st-toolbar-secondary' }, buttons) : null,
+        main,
+    ];
+};
 
 const leftElement = useTemplateRef<HTMLElement>('leftElement');
 const rightElement = useTemplateRef<HTMLElement>('rightElement');
@@ -67,6 +97,7 @@ function updateSize() {
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use '@stamhoofd/scss/base/text-styles.scss';
+@use '@stamhoofd/scss/base/glass.scss' as *;
 
 // The .button and .loading-button rules below are for legacy button markup and LoadingButton in the slots, and so are
 // the context selectors (.sheet, .modal, .st-view.small). Replace them with props or a context once the toolbars use
@@ -202,13 +233,14 @@ function updateSize() {
         margin-right: calc(-1 * var(--st-horizontal-padding, 20px));
     }
 
-        &.center {
+    &.center:where(:not(.floating)) {
         > div {
             @include center;
         }
     }
 
-    > div {
+    // :where keeps the specificity, so the rules of a view for its toolbar still win
+    &:where(:not(.floating)) > div {
         padding: 8px var(--st-horizontal-padding, 40px);
         --default-footer-padding: 10px;
 
@@ -275,6 +307,295 @@ function updateSize() {
 
         @media (max-width: 350px) {
             @include stacked;
+        }
+    }
+}
+
+// The same shadow for everything that floats on Android (elevation level 3 of Material 3)
+@mixin android-elevation {
+    box-shadow:
+        0 1px 3px 0 rgba(0, 0, 0, 0.3),
+        0 4px 8px 3px rgba(0, 0, 0, 0.15);
+}
+
+// iOS and Android: the buttons float above the content. A view (st-view.scss) lays the toolbar over the end of its
+// main element, and keeps room for it there.
+.st-toolbar.floating {
+    // Only the buttons catch clicks: the content below the toolbar stays reachable
+    pointer-events: none;
+    overflow: visible;
+    padding-top: 0;
+
+    // The same height in every view, so main knows how much room to keep (see st-view.scss)
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: calc(88px + var(--st-safe-area-bottom, 0px));
+
+    > div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 var(--st-horizontal-padding, 40px) calc(var(--st-safe-area-bottom, 0px) + 16px);
+
+        // The deprecated left slot: a pill before the buttons
+        > div:first-child {
+            @extend %style-description;
+            display: none;
+            flex-shrink: 1;
+            min-width: 0;
+            align-items: center;
+            padding: 0 16px;
+            pointer-events: auto;
+        }
+
+        &.has-left > div:first-child {
+            display: flex;
+        }
+
+        > div:last-child {
+            display: flex;
+            flex-grow: 1;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            min-width: 0;
+        }
+    }
+
+    .st-toolbar-secondary {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        pointer-events: auto;
+    }
+
+    .loading-button {
+        flex-shrink: 0;
+        pointer-events: auto;
+    }
+
+    .button {
+        position: relative;
+        flex-shrink: 0;
+        margin: 0;
+        border: 0;
+        background-image: none;
+        pointer-events: auto;
+
+        &:hover {
+            opacity: 1;
+        }
+    }
+
+    // The buttons before the main action shrink when they do not fit
+    .st-toolbar-secondary .button {
+        flex-shrink: 1;
+        min-width: 0;
+    }
+
+    // iOS: glass pills at the bottom left, and the main action at the bottom right
+    &.ios {
+        // The content fades out behind the buttons
+        &:before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            background: linear-gradient(
+                to bottom,
+                transparent,
+                color-mix(in srgb, var(--color-current-background, #{$color-background}) 80%, transparent)
+            );
+            pointer-events: none;
+        }
+
+        > div > div:first-child {
+            height: 48px;
+            border-radius: 24px;
+            color: $ios-glass-label;
+            @include ios-glass;
+        }
+
+        .st-toolbar-secondary {
+            gap: 8px;
+            margin-right: auto;
+        }
+
+        .button {
+            height: 48px;
+            padding: 0 20px;
+            border-radius: 24px;
+            color: $ios-glass-label;
+            font-size: 17px;
+            font-weight: $font-weight-medium;
+            @include ios-glass;
+            transition:
+                background-color 0.2s,
+                color 0.2s,
+                transform 0.2s,
+                box-shadow 0.2s;
+
+            &:after {
+                @include ios-glass-rim;
+            }
+
+            &:active:not(:disabled, .disabled) {
+                transform: scale(1.05, 1.05);
+                background: $ios-glass-pressed;
+            }
+
+            &.destructive:not(.primary) {
+                color: $color-error;
+            }
+
+            // The main action is filled
+            &.primary {
+                --st-toolbar-fill: #{$color-primary};
+                background: var(--st-toolbar-fill);
+                color: $color-primary-contrast;
+                font-weight: $font-weight-semibold;
+
+                // Less white on a color
+                &:after {
+                    --glass-rim: calc(0.4 - var(--is-dark-mode, 0) * 0.1);
+                }
+
+                &:active:not(:disabled, .disabled) {
+                    background: color-mix(in srgb, var(--st-toolbar-fill), white 14%);
+                }
+            }
+
+            // Gray glass
+            &:disabled,
+            &.disabled {
+                background: $color-gray-3;
+                color: $color-gray-1;
+            }
+        }
+    }
+
+    // A destructive main action is filled too
+    &.ios > div > div:last-child > .button.destructive,
+    &.ios > div > div:last-child > .loading-button .button.destructive {
+        --st-toolbar-fill: #{$color-error};
+        background: var(--st-toolbar-fill);
+        color: white;
+        font-weight: $font-weight-semibold;
+
+        &:after {
+            --glass-rim: calc(0.4 - var(--is-dark-mode, 0) * 0.1);
+        }
+
+        &:active:not(:disabled) {
+            background: color-mix(in srgb, var(--st-toolbar-fill), white 14%);
+        }
+
+        &:disabled {
+            background: $color-gray-3;
+            color: $color-gray-1;
+        }
+    }
+
+    // Android: the floating toolbar of Material 3, with the main action as a floating action button next to it
+    &.android {
+        > div {
+            padding-bottom: calc(var(--st-safe-area-bottom, 0px) + 12px);
+        }
+
+        > div > div:first-child,
+        .st-toolbar-secondary {
+            height: 64px;
+            padding: 0 8px;
+            border-radius: 32px;
+            background: $color-background-shade;
+            @include android-elevation;
+        }
+
+        > div > div:first-child {
+            padding: 0 24px;
+        }
+
+        .st-toolbar-secondary {
+            gap: 4px;
+        }
+
+        .button {
+            box-shadow: none;
+            font-size: 15px;
+            font-weight: $font-weight-medium;
+            transition:
+                background-color 0.2s,
+                border-radius 0.2s;
+        }
+
+        // Text buttons inside the toolbar, with a background while pressed
+        .st-toolbar-secondary .button {
+            height: 48px;
+            padding: 0 16px;
+            border-radius: 24px;
+            background: transparent;
+            color: $color-dark;
+
+            &:after {
+                display: none;
+            }
+
+            &.destructive {
+                color: $color-error;
+            }
+
+            &:active:not(:disabled, .disabled) {
+                background: color-mix(in srgb, #{$color-dark} 10%, transparent);
+            }
+
+            &:disabled,
+            &.disabled {
+                color: $color-gray-2;
+            }
+        }
+
+        // The (extended) floating action button
+        > div > div:last-child > .button,
+        > div > div:last-child > .loading-button .button {
+            --st-toolbar-fill: #{$color-primary};
+            --st-toolbar-fill-contrast: #{$color-primary-contrast};
+            height: 56px;
+            padding: 0 20px;
+            border-radius: 16px;
+            background: var(--st-toolbar-fill);
+            color: var(--st-toolbar-fill-contrast);
+            @include android-elevation;
+
+            &:after {
+                display: none;
+            }
+
+            &.destructive {
+                --st-toolbar-fill: #{$color-error};
+                --st-toolbar-fill-contrast: white;
+            }
+
+            // Tonal, when the only action is not a primary one
+            &.secundary,
+            &.text {
+                --st-toolbar-fill: #{$color-primary-background};
+                --st-toolbar-fill-contrast: #{$color-primary};
+            }
+
+            // Material 3 while pressed: lighter, and the corners get less round
+            &:active:not(:disabled, .disabled) {
+                background: color-mix(in srgb, var(--st-toolbar-fill), var(--st-toolbar-fill-contrast) 22%);
+                border-radius: 12px;
+            }
+
+            &:disabled,
+            &.disabled {
+                background: $color-gray-3;
+                color: $color-gray-1;
+                box-shadow: none;
+            }
         }
     }
 }

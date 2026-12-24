@@ -288,6 +288,29 @@ body.modern.web-iOS {
             );
         }
 
+        // A floating toolbar (iOS and Android) lies over the end of main. Main keeps room for it, so the last content
+        // scrolls above the buttons. 88px is the height of a floating STToolbar.
+        &:has(~ .st-toolbar.floating) {
+            padding-bottom: calc(
+                88px +
+                    max(
+                        var(--st-safe-area-bottom, 0px),
+                        var(--keyboard-height, 0px),
+                        var(--bottom-padding, 0px)
+                    )
+            );
+        }
+
+        & ~ .st-toolbar.floating {
+            margin-top: calc(-88px - var(--st-safe-area-bottom, 0px));
+            margin-bottom: 0;
+
+            // Nothing to keep white below the buttons while the keyboard moves them
+            > div {
+                padding-bottom: calc(var(--st-safe-area-bottom, 0px) + 16px);
+            }
+        }
+
         // A centered view only lets main grow to the available height, so its toolbar directly follows the content
         &:has(~ .st-toolbar:not(.dont-float)) {
             flex-grow: var(--st-view-toolbar-main-grow, 1);
