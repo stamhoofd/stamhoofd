@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import CartItemRow from './CartItemRow.vue';
 
-function renderRow(props: { cartItem: CartItem; cart: Cart; webshop: Webshop }) {
+function renderRow(props: { cartItem: CartItem; cart: Cart; webshop: Webshop; editable?: boolean }) {
     return render(CartItemRow, {
         props,
         global: {
@@ -84,4 +84,15 @@ test('shows the price of a free item when the webshop also sells paid items', ()
 test('shows the price of a paid item', () => {
     const screen = renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })]);
     expect(screen.container.querySelector('.price')?.textContent).toContain('15');
+});
+
+test('the delete button of an editable item has an accessible name', async () => {
+    const product = Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] });
+    const webshop = Webshop.create({ products: [product] });
+    const cartItem = CartItem.create({ product, productPrice: product.prices[0] });
+    const screen = renderRow({ cartItem, cart: Cart.create({ items: [cartItem] }), webshop, editable: true });
+
+    const translate = (globalThis as any).$t ?? ((value: string) => value);
+    await screen.getByRole('button', { name: translate('%CJ'), exact: true }).click();
+    expect(screen.emitted('delete')).toHaveLength(1);
 });

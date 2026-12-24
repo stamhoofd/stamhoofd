@@ -5,7 +5,7 @@
                 <OrganizationLogo v-if="logo" :organization="organization" />
             </template>
             <template v-if="canShare" #right>
-                <button class="button icon share" type="button" @click="share" />
+                <button class="button icon share" type="button" :aria-label="$t('%YU')" @click="share" />
             </template>
         </STNavigationBar>
         <main>
