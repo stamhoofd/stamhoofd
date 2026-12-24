@@ -25,3 +25,15 @@ function sampleIllustration(shape: string) {
 export const groupIllustration = sampleIllustration('<circle cx="22" cy="22" r="9"/><circle cx="44" cy="26" r="7"/><path d="M6 54c0-10 7-16 16-16s16 6 16 16M40 40c9-2 18 3 18 14"/>');
 export const paymentIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="M6 26h52M16 40h12"/>');
 export const emailIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="m8 18 24 18 24-18"/>');
+
+/** A 24 px flag of three bands, with the same shape as the flags in @stamhoofd/assets. */
+function flag(direction: 'horizontal' | 'vertical', colors: [string, string, string]) {
+    const bands = colors.map((color, index) => direction === 'vertical'
+        ? `<rect x="${2 + index * 20 / 3}" y="4" width="${20 / 3}" height="16" fill="${color}"/>`
+        : `<rect x="2" y="${4 + index * 16 / 3}" width="20" height="${16 / 3}" fill="${color}"/>`);
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><clipPath id="corners"><rect x="2" y="4" width="20" height="16" rx="3.3"/></clipPath><g clip-path="url(#corners)">${bands.join('')}</g></svg>`);
+}
+
+export const belgium = flag('vertical', ['#121212', '#fcd87c', '#e03434']);
+export const france = flag('vertical', ['#1543b9', '#ffffff', '#e03434']);
+export const netherlands = flag('horizontal', ['#ae1c28', '#ffffff', '#21468b']);

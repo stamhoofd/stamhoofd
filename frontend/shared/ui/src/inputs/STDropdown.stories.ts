@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { belgium, france, netherlands, paymentLogo } from '../../tests/sampleImages.ts';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STDropdown from './STDropdown.vue';
@@ -135,6 +136,38 @@ export const WithOptions: Story = {
         setup: () => ({ args, value: ref(args.modelValue) }),
         template: '<div style="display: flex;"><STDropdown v-bind="args" v-model="value" /></div>',
     }),
+};
+
+/** Options with an image, such as the logo of a payment provider. An option without an image shows its icon at the same place. */
+export const WithImages: Story = {
+    args: {
+        modelValue: 'stripe',
+        label: 'Betaalaccount',
+        width: 'full',
+        options: [
+            { value: null, label: 'Geen', icon: 'card-off' },
+            { value: 'stripe', label: 'Demovereniging', description: '•••• 1234 · acct_demo1', image: paymentLogo, icon: 'card' },
+            { value: 'stripe-2', label: 'Kampwerking', description: '•••• 5678 · acct_demo2', image: paymentLogo, icon: 'card' },
+        ],
+    },
+    render: WithOptions.render,
+};
+
+/** A search field above a long list. On a touch screen it only gets the focus when you tap it, so the keyboard does not cover the list. */
+export const Searchable: Story = {
+    args: {
+        modelValue: 'BE',
+        label: 'Land',
+        width: 'full',
+        searchable: true,
+        options: [
+            { value: 'BE', label: 'België', flag: belgium },
+            { value: 'NL', label: 'Nederland', flag: netherlands },
+            { value: 'FR', label: 'Frankrijk', flag: france },
+            { value: 'OTHER', label: 'Ander land', icon: 'earth' },
+        ],
+    },
+    render: WithOptions.render,
 };
 
 /** While the value is none of the options, such as before the first choice. */

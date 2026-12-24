@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -122,6 +122,22 @@ test('options can be chosen with the keyboard, and Escape keeps the value', asyn
     await expect.poll(() => value.value).toBe('webshop');
 });
 
+test('the field only loses the focus when the user leaves it, not when the menu opens', async () => {
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { trigger } = renderOptions({ onFocus, onBlur });
+    await trigger.click();
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    await expect.element(menu).toBeVisible();
+    await menu.getByText('www.demovereniging.be').click();
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(onFocus).toHaveBeenCalled();
+    expect(onBlur).not.toHaveBeenCalled();
+
+    (trigger.element() as HTMLElement).blur();
+    expect(onBlur).toHaveBeenCalledOnce();
+});
+
 test('a disabled dropdown with options does not open', () => {
     const { trigger } = renderOptions({ disabled: true });
     (trigger.element() as HTMLButtonElement).click();
@@ -185,4 +201,53 @@ test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('renders a %s
     expect(parseFloat(getComputedStyle(select).fontSize)).toBeGreaterThanOrEqual(16);
     // The select covers the pill, so a click or tap anywhere on the pill opens it
     expect(select.getBoundingClientRect().width).toBe(pill.width);
+});
+
+test('shows the image of an option in the menu and in the closed dropdown, and the icon of an option without one', async () => {
+    const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const { trigger } = renderOptions({ options: [{ ...options[0], image }, options[1]] });
+    expect(trigger.element().querySelector('img')?.src).toBe(image);
+    expect(trigger.element().querySelector('.icon')).toBeNull();
+
+    await trigger.click();
+    const items = page.getByRole('dialog', { name: 'Profiel' }).getByRole('option');
+    await expect.element(items.first()).toBeVisible();
+    const [withImage, withIcon] = items.elements();
+    expect(withImage.querySelector('img')?.src).toBe(image);
+    expect(withIcon.querySelector('img')).toBeNull();
+    expect(withIcon.querySelector('.icon.clock')).not.toBeNull();
+    expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withImage.querySelector('.label')!.getBoundingClientRect().left);
+});
+
+test('a searchable dropdown filters its options, and Escape first clears the search', async () => {
+    const { screen } = renderOptions({ searchable: true, options: [{ value: 'main', label: 'België' }, { value: 'webshop', label: 'Nederland' }] });
+    await screen.getByRole('button', { name: 'Profiel: België' }).click();
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const search = page.getByTestId('menu-search');
+    await expect.element(menu.getByRole('option')).toHaveLength(2);
+
+    await search.fill('belgie');
+    await expect.element(menu.getByRole('option')).toHaveLength(1);
+    await expect.element(menu.getByText('België')).toBeVisible();
+    await search.fill('Demoland');
+    await expect.element(menu.getByRole('option')).toHaveLength(0);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu.getByRole('option')).toHaveLength(2);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu).not.toBeInTheDocument();
+});
+
+test('a browser can fill in a dropdown with options', async () => {
+    const { screen, value } = renderDropdown({ label: 'Land', autocomplete: 'country', options: [{ value: 'everyone', label: 'België' }, { value: 'some', label: 'Frankrijk' }] });
+    const select = screen.container.querySelector<HTMLSelectElement>('select[autocomplete="country"]')!;
+    expect(select.value).toBe('everyone');
+    // Browsers skip fields that are not displayed
+    expect(select.checkVisibility({ visibilityProperty: true })).toBe(true);
+
+    select.value = 'some';
+    select.dispatchEvent(new Event('change'));
+    expect(value.value).toBe('some');
+    await expect.element(screen.getByRole('button', { name: 'Land: Frankrijk' })).toBeVisible();
+    expect(screen.getByRole('combobox').query()).toBeNull();
 });

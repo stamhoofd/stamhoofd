@@ -62,7 +62,8 @@ function focusNextElement() {
         const focussable = Array.prototype.filter.call(activeElement.form.querySelectorAll(focussableElements),
             function (element) {
             // check for visibility while always include the current activeElement
-                return element.offsetWidth > 0 || element.offsetHeight > 0 || element === activeElement;
+            // a field that is hidden for screen readers is only there for autofill
+                return ((element.offsetWidth > 0 || element.offsetHeight > 0) && !element.closest('[aria-hidden="true"]')) || element === activeElement;
             });
         const index = focussable.indexOf(activeElement);
         if (index > -1) {

@@ -12,6 +12,7 @@ import {
     PeppolEndointId,
     VATSubtotal,
 } from '@stamhoofd/structures';
+import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { Country } from '@stamhoofd/types/Country';
 import { v4 as uuidv4 } from 'uuid';
 import { vi } from 'vitest';
@@ -39,7 +40,8 @@ describe('InvoiceXMlService', () => {
 
     const seller = () =>
         Company.create({
-            name: 'Seller BV',
+            name: 'Seller',
+            legalForm: CompanyLegalForm.PrivateLimitedCompany,
             VATNumber: 'BE0411905847',
             companyNumber: '0411905847',
             address: belgianAddress(),
@@ -114,6 +116,9 @@ describe('InvoiceXMlService', () => {
         const xml = await InvoiceXMlService.buildXml(invoice);
 
         expect(xml).toContain('<cbc:Name>Customer BV</cbc:Name>');
+        // The legal form is mandatory on an invoice
+        expect(xml).toContain('<cbc:Name>Seller BV</cbc:Name>');
+        expect(xml).toContain('<cbc:RegistrationName>Seller BV</cbc:RegistrationName>');
         // No custom PEPPOL id: the endpoint id is the derived KBO number.
         expect(xml).toContain('<cbc:EndpointID schemeID="0208">0123456749</cbc:EndpointID>');
         // The legal entity company id is the derived KBO number.
@@ -124,7 +129,8 @@ describe('InvoiceXMlService', () => {
 
     test('generates XML for a Belgian company with only a company number', async () => {
         const company = Company.create({
-            name: 'Customer VZW',
+            name: 'Customer',
+            legalForm: CompanyLegalForm.Association,
             VATNumber: null,
             companyNumber: '0123456749',
             address: belgianAddress(),
@@ -133,7 +139,9 @@ describe('InvoiceXMlService', () => {
 
         const xml = await InvoiceXMlService.buildXml(invoice);
 
+        // A Belgian company has to mention its legal form
         expect(xml).toContain('<cbc:Name>Customer VZW</cbc:Name>');
+        expect(xml).toContain('<cbc:RegistrationName>Customer VZW</cbc:RegistrationName>');
         expect(xml).toContain('<cbc:EndpointID schemeID="0208">0123456749</cbc:EndpointID>');
         expect(xml).toContain('<cbc:CompanyID schemeID="0208">0123456749</cbc:CompanyID>');
         // No VAT number for this company: no customer VAT tax scheme.

@@ -75,6 +75,8 @@ describe('applyInternalSecrets', () => {
             'op://Localhost/UiTPAS/client_id': 'uitpas-client',
             'op://Localhost/UiTPAS/client_secret': 'uitpas-secret',
             'op://Localhost/UiTPAS/api_url': 'https://uitpas.example',
+            'op://Localhost/KBO Public Search Webservice/gebruikersnaam': 'kbo-user',
+            'op://Localhost/KBO Public Search Webservice/wachtwoord': 'kbo-password',
             'op://DevOps Development/GatewayAPI/token': 'gatewayapi-token',
             'op://DevOps Development/OpenAI/token': 'openai-token',
         });
@@ -97,6 +99,8 @@ describe('applyInternalSecrets', () => {
         expect(result.UITPAS_API_CLIENT_ID).toBe('uitpas-client');
         expect(result.UITPAS_API_CLIENT_SECRET).toBe('uitpas-secret');
         expect(result.UITPAS_API_URL).toBe('https://uitpas.example');
+        expect(result.KBO_USERNAME).toBe('kbo-user');
+        expect(result.KBO_PASSWORD).toBe('kbo-password');
         expect(result.GATEWAYAPI_TOKEN).toBe('gatewayapi-token');
         expect(result.OPENAI_API_KEY).toBe('openai-token');
 

@@ -6,7 +6,7 @@
 
 <script lang="ts" setup>
 import { CompanyLegalForm, CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
-import type { Country } from '@stamhoofd/types/Country';
+import { Country } from '@stamhoofd/types/Country';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import { computed } from 'vue';
@@ -17,13 +17,25 @@ const props = defineProps<{
     country: Country;
     /** Already translated. */
     error?: string;
+    /** Also offer an association without a company number. */
+    includeUnregistered?: boolean;
 }>();
 
 const options = computed(() => CompanyLegalFormHelper.getAll(props.country)
-    // Only for companies with a company number
-    .filter(form => form !== CompanyLegalForm.UnincorporatedAssociation)
+    .filter(form => props.includeUnregistered || form !== CompanyLegalForm.UnincorporatedAssociation)
     .map(form => ({
         value: form,
         label: CompanyLegalFormHelper.getName(form, props.country),
+        description: getDescription(form),
     })));
+
+function getDescription(form: CompanyLegalForm) {
+    if (form === CompanyLegalForm.UnincorporatedAssociation) {
+        return props.country === Country.Netherlands ? $t('Zonder KVK-nummer') : $t('Zonder ondernemingsnummer');
+    }
+    if (form === CompanyLegalForm.PublicBody) {
+        return $t('Zoals een gemeente of openbare school');
+    }
+    return CompanyLegalFormHelper.getAbbreviation(form, props.country) ?? undefined;
+}
 </script>

@@ -152,7 +152,7 @@ export class InvoiceXMlService {
                 <cac:Party>
                     <cbc:EndpointID schemeID="${esc(sellerPeppolEndpointId.schemeID)}">${esc(sellerPeppolEndpointId.id)}</cbc:EndpointID>
                     <cac:PartyName>
-                        <cbc:Name>${esc(seller.name)}</cbc:Name>
+                        <cbc:Name>${esc(seller.fullName)}</cbc:Name>
                     </cac:PartyName>
                     <cac:PostalAddress>
                         <cbc:StreetName>${esc(seller.address.street)} ${esc(seller.address.number)}</cbc:StreetName>
@@ -174,7 +174,7 @@ export class InvoiceXMlService {
                             : ''
                     }
                     <cac:PartyLegalEntity>
-                        <cbc:RegistrationName>${esc(seller.name)}</cbc:RegistrationName>
+                        <cbc:RegistrationName>${esc(seller.fullName)}</cbc:RegistrationName>
                         <cbc:CompanyID schemeID="${esc(sellerPeppolCompanyId.schemeID)}">${esc(sellerPeppolCompanyId.id)}</cbc:CompanyID>
                     </cac:PartyLegalEntity>
                     ${
@@ -209,7 +209,7 @@ export class InvoiceXMlService {
                 <cac:Party>
                     <cbc:EndpointID schemeID="${esc(customerPeppolEndpointId.schemeID)}">${esc(customerPeppolEndpointId.id)}</cbc:EndpointID>
                     <cac:PartyName>
-                        <cbc:Name>${esc(company.name)}</cbc:Name>
+                        <cbc:Name>${esc(company.fullName)}</cbc:Name>
                     </cac:PartyName>
                     <cac:PostalAddress>
                         <cbc:StreetName>${esc(company.address.street)} ${esc(company.address.number)}</cbc:StreetName>
@@ -231,7 +231,7 @@ export class InvoiceXMlService {
                             : ''
                     }
                     <cac:PartyLegalEntity>
-                        <cbc:RegistrationName>${esc(company.name)}</cbc:RegistrationName>
+                        <cbc:RegistrationName>${esc(company.fullName)}</cbc:RegistrationName>
                         <cbc:CompanyID schemeID="${esc(customerPeppolCompanyId.schemeID)}">${esc(customerPeppolCompanyId.id)}</cbc:CompanyID>
                     </cac:PartyLegalEntity>
                     ${

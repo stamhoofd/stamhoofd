@@ -51,6 +51,8 @@ export async function applyInternalSecrets(
         UITPAS_API_CLIENT_ID: await read('op://Localhost/UiTPAS/client_id'),
         UITPAS_API_CLIENT_SECRET: await read('op://Localhost/UiTPAS/client_secret'),
         UITPAS_API_URL: await read('op://Localhost/UiTPAS/api_url'),
+        KBO_USERNAME: await read('op://Localhost/KBO Public Search Webservice/gebruikersnaam'),
+        KBO_PASSWORD: await read('op://Localhost/KBO Public Search Webservice/wachtwoord'),
         GATEWAYAPI_TOKEN: await read('op://DevOps Development/GatewayAPI/token'),
         OPENAI_API_KEY: await read('op://DevOps Development/OpenAI/token'),
     });

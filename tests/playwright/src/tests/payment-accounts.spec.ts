@@ -5,7 +5,7 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { MollieMocker, PayconiqMocker, StripeMocker } from '@stamhoofd/backend/tests/helpers';
+import { KboMocker, MollieMocker, PayconiqMocker, StripeMocker, ViesMocker } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory, StripeAccount, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -20,6 +20,9 @@ import { WorkerData } from '../helpers/worker/WorkerData.js';
 test.describe('Payment accounts', () => {
     let stripeMocker: StripeMocker;
     let mollieMocker: MollieMocker;
+    /** Only started in tests that look up a company. */
+    let kbo: KboMocker;
+    let vies: ViesMocker;
     let organization: Organization;
 
     test.beforeAll(() => {
@@ -32,6 +35,9 @@ test.describe('Payment accounts', () => {
         mollieMocker = new MollieMocker();
         mollieMocker.start();
         PayconiqMocker.setup();
+        kbo = new KboMocker();
+        vies = new ViesMocker();
+        vies.start();
         organization = await new OrganizationFactory({}).create();
     });
 
@@ -39,6 +45,8 @@ test.describe('Payment accounts', () => {
         stripeMocker.stop();
         mollieMocker.stop();
         PayconiqMocker.reset();
+        kbo.stop();
+        vies.stop();
     });
 
     async function login(page: Page, permissions: Permissions) {
@@ -204,7 +212,7 @@ test.describe('Payment accounts', () => {
             const legalForm = page.getByRole('button', { name: /^Rechtsvorm: / });
             await expect(page.getByTestId('stripe-company').getByText('Kies een rechtsvorm').last()).toBeVisible();
             await legalForm.click();
-            await page.getByRole('option', { name: 'Vereniging zonder winstoogmerk (VZW)' }).click();
+            await page.getByRole('option', { name: 'Vereniging zonder winstoogmerk' }).click();
             await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
             await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
             await organization.refresh();
@@ -227,6 +235,8 @@ test.describe('Payment accounts', () => {
         await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
 
         await page.getByTestId('add-company').click();
+        await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
+        await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
         await page.getByRole('button', { name: 'Opslaan' }).click();
         await expect(page.getByTestId('stripe-company').getByRole('radio')).toBeChecked();
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
@@ -261,7 +271,7 @@ test.describe('Payment accounts', () => {
         organization.website = null;
         await organization.save();
         await addStripeAccount(page);
-        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk (VZW)' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
 
         // Only what the organization has
@@ -309,6 +319,50 @@ test.describe('Payment accounts', () => {
 
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
         await expect(page.getByRole('heading', { name: 'Facturatiegegevens bewerken' }).last()).toBeVisible();
+    });
+
+    test('The legal form of the company register is already filled in for Stripe', async ({ page }) => {
+        kbo.companies.set('0411905847', { legalFormCode: '017', names: { nl: 'Ruimtereis' } });
+        kbo.start();
+        organization.meta.companies = [Company.create({ name: 'Ruimtereis', companyNumber: '0411905847', address: organization.address })];
+        await organization.save();
+        await addStripeAccount(page);
+        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
+        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+
+        await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+        await organization.refresh();
+        expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
+    });
+
+    test('Billing details are filled in with the company register', async ({ page }) => {
+        kbo.companies.set('0411905847', { legalFormCode: '017', names: { nl: 'Maanreis' } });
+        kbo.start();
+        organization.meta.companies = [Company.create({
+            name: 'Ruimtereis',
+            companyNumber: '0123456749',
+            legalForm: CompanyLegalForm.Association,
+            address: organization.address,
+        })];
+        await organization.save();
+        await addStripeAccount(page);
+
+        const next = page.getByRole('button', { name: /^Doorgaan(?! naar)/ });
+        await expect(page.getByTestId('stripe-company').getByText('We vinden dit ondernemingsnummer niet in de KBO')).toBeVisible();
+        await expect(next).toBeDisabled();
+
+        await page.getByTestId('add-company').click();
+        const save = page.getByRole('button', { name: 'Opslaan' });
+        await expect(save).toBeDisabled();
+        await page.getByRole('textbox', { name: 'Ondernemingsnummer' }).fill('BE 0411.905.847');
+        await expect(page.getByPlaceholder('bv. Ruimtereis')).toHaveValue('Maanreis');
+        await save.click();
+
+        await expect(page.getByTestId('stripe-company').filter({ hasText: 'Maanreis' }).getByRole('radio')).toBeChecked();
+        await expect(next).toBeEnabled();
+        await organization.refresh();
+        expect(organization.meta.companies[1]).toMatchObject({ name: 'Maanreis', companyNumber: '0411905847', legalForm: CompanyLegalForm.Association });
+        expect(organization.meta.companies[1].address?.street).toBe('Demostraat');
     });
 
     test('A failed load does not look like an organization without accounts', async ({ page }) => {
@@ -609,6 +663,8 @@ test.describe('Payment accounts', () => {
             await returnToTab(page);
             await request;
             await page.getByTestId('add-company').click();
+            await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
+            await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
             await page.getByRole('button', { name: 'Opslaan' }).click();
             await expect(page.getByTestId('stripe-company')).toBeVisible();
 

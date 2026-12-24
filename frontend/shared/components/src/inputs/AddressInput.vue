@@ -2,28 +2,20 @@
     <STInputBox :title="title" error-fields="address" :error-box="errorBox">
         <div v-if="cityOnly" class="input-group">
             <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" data-testid="city-only-input" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
-            <Dropdown v-model="country" autocomplete="country" name="country" data-skip-enter-focus data-testid="country-select" @change="updateAddress" @focus="onFocus" @blur="onBlur">
-                <option v-for="c in countries" :key="c.value" :value="c.value">
-                    {{ c.text }}
-                </option>
-            </Dropdown>
+            <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
         </div>
 
         <template v-else>
-            <input v-model="addressLine1" enterkeyhint="next" class="input" type="text" placeholder="Straat en nummer" name="street-address" autocomplete="street-address" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
+            <input v-model="addressLine1" enterkeyhint="next" class="input" type="text" :placeholder="$t('Straat en nummer')" name="street-address" autocomplete="street-address" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
             <div class="input-group">
                 <div>
-                    <input v-model="postalCode" enterkeyhint="next" class="input" type="text" placeholder="Postcode" name="postal-code" autocomplete="postal-code" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
+                    <input v-model="postalCode" enterkeyhint="next" class="input" type="text" :placeholder="$t('Postcode')" name="postal-code" autocomplete="postal-code" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
                 </div>
                 <div>
                     <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
                 </div>
             </div>
-            <Dropdown v-model="country" autocomplete="country" name="country" data-skip-enter-focus @change="updateAddress" @focus="onFocus" @blur="onBlur">
-                <option v-for="c in countries" :key="c.value" :value="c.value">
-                    {{ c.text }}
-                </option>
-            </Dropdown>
+            <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
         </template>
     </STInputBox>
 </template>
@@ -34,15 +26,15 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Server } from '@stamhoofd/common-networking';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
-import { Address, CountryHelper, ValidatedAddress } from '@stamhoofd/structures';
+import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import type { Ref } from 'vue';
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
 import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
-import Dropdown from './Dropdown.vue';
+import CountryInput from './CountryInput.vue';
 import STInputBox from './STInputBox.vue';
 
 // Generic: only becomes null when the field is not required or nullable
@@ -93,8 +85,8 @@ const postalCode = ref('');
 const country = ref<Country>(getDefaultCountry());
 
 const hasFocus = ref(false);
-
-const countries = computed(() => CountryHelper.getList());
+/** The fields can contain something that is not valid yet, so it is not in the model. */
+let isTyping = false;
 
 if (props.validator) {
     useValidation(props.validator, () => isValid(true, false));
@@ -108,7 +100,7 @@ if (model.value) {
 }
 
 watch(model, (val) => {
-    if (hasFocus.value) {
+    if (hasFocus.value && isTyping) {
         // don't change while typing
         return;
     }
@@ -125,6 +117,7 @@ watch(model, (val) => {
     city.value = val.city;
     postalCode.value = val.postalCode;
     country.value = val.country;
+    isTyping = false;
 }, { deep: true });
 
 watch(() => props.required, () => {
@@ -167,6 +160,9 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
 
         if (model.value !== null) {
             model.value = null;
+        }
+        if (!hasFocus.value) {
+            isTyping = false;
         }
         return true;
     }
@@ -226,6 +222,9 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
             }
         }
 
+        if (!hasFocus.value) {
+            isTyping = false;
+        }
         if (!silent) {
             errorBox.value = null;
             pendingErrorBox.value = null;
@@ -257,6 +256,11 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
     }
 }
 
+function changeCountry(value: Country) {
+    country.value = value;
+    updateAddress();
+}
+
 function updateAddress() {
     if (country.value && props.linkCountryToLocale && I18nController.shared && I18nController.isValidCountry(country.value)) {
         I18nController.shared.switchToLocale({ country: country.value }).catch(reportCaughtException('browser.components.address_input'));
@@ -268,6 +272,8 @@ function updateAddress() {
  * Send real time input updates, but don't update error messages
  */
 function updateAddressRealTime() {
+    // A browser can also fill in fields without a focus
+    isTyping = hasFocus.value;
     if (country.value && props.linkCountryToLocale && I18nController.shared && I18nController.isValidCountry(country.value)) {
         I18nController.shared.switchToLocale({ country: country.value }).catch(reportCaughtException('browser.components.address_input'));
     }

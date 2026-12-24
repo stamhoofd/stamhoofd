@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!selected" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :disabled="!selected || registeredCompany === null" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') }}</p>
 
@@ -24,12 +24,20 @@
                 <template #right>
                     <STButton variant="icon" icon="edit" :label="$t('%4H')" :disabled="saving" @click="editCompany(company)" />
                 </template>
-                <template v-if="needsLegalForm(company) || !company.address" #default>
+                <template v-if="needsLegalForm(company) || !company.address || registeredCompany === null" #default>
                     <STMessageBox v-if="!company.address" variant="warning" size="small">
                         {{ $t('Het adres ontbreekt nog.') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" @click="editCompany(company)">
                                 {{ $t('Aanvullen') }}
+                            </STButton>
+                        </template>
+                    </STMessageBox>
+                    <STMessageBox v-else-if="registeredCompany === null" variant="warning" size="small">
+                        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na. Pas opgericht? Probeer het dan over enkele dagen opnieuw.') }}
+                        <template #button>
+                            <STButton variant="outline" size="small" icon="edit" @click="editCompany(company)">
+                                {{ $t('Aanpassen') }}
                             </STButton>
                         </template>
                     </STMessageBox>
@@ -56,9 +64,11 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
 import { Company, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
+import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
@@ -84,10 +94,16 @@ const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
+// A number that doesn't exist has to be corrected before we send it to Stripe
+const { registeredCompany, waitUntilLoaded } = useRegisteredCompany(computed(() => {
+    const company = selected.value;
+    return company?.address?.country === Country.Belgium ? company.VATNumber ?? company.companyNumber ?? '' : '';
+}));
+
 /** Only what the user chose, because the suggestion follows the details of the company. */
 const chosenLegalForm = ref<CompanyLegalForm | null>(null);
 const legalForm = computed({
-    get: () => chosenLegalForm.value ?? (selected.value ? CompanyLegalFormHelper.guessFromName(selected.value.name) : null),
+    get: () => chosenLegalForm.value ?? (selected.value ? CompanyLegalFormHelper.guessFromName(selected.value.name) : null) ?? registeredCompany.value?.legalForm ?? null,
     set: legalForm => chosenLegalForm.value = legalForm,
 });
 const legalFormError = ref<string | undefined>();
@@ -170,13 +186,18 @@ async function goNext() {
         return;
     }
 
-    if (needsLegalForm(company) && !legalForm.value) {
-        legalFormError.value = $t('Kies een rechtsvorm');
-        return;
-    }
-
     saving.value = true;
     try {
+        await waitUntilLoaded();
+        if (registeredCompany.value === null) {
+            return;
+        }
+
+        if (needsLegalForm(company) && !legalForm.value) {
+            legalFormError.value = $t('Kies een rechtsvorm');
+            return;
+        }
+
         if (needsLegalForm(company)) {
             await patchCompanies(meta => meta.companies.addPatch(Company.patch({ id: company.id, legalForm: legalForm.value })));
         }

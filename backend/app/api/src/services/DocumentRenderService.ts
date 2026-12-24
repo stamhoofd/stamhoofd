@@ -36,7 +36,7 @@ export class DocumentRenderService {
             created_at: document.createdAt,
             organization: {
                 name: organization.name,
-                companyName: organization.meta.companies[0]?.name || organization.name,
+                companyName: organization.meta.companies[0]?.fullName || organization.name,
                 companyNumber: organization.meta.companies[0]?.companyNumber || null,
                 address: organization.address,
                 companyAddress: organization.meta.companies[0]?.address ?? organization.address,
@@ -132,7 +132,7 @@ export class DocumentRenderService {
             documents: documents.map((d) => this.buildDocumentContext(d, organization, platform)),
             organization: {
                 name: organization.name,
-                companyName: organization.meta.companies[0]?.name || organization.name,
+                companyName: organization.meta.companies[0]?.fullName || organization.name,
                 companyNumber: organization.meta.companies[0]?.companyNumber || null,
                 address: organization.address,
                 companyAddress: organization.meta.companies[0]?.address ?? organization.address,

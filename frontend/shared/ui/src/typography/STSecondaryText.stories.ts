@@ -25,3 +25,9 @@ export const Note: Story = {
 export const Warning: Story = {
     args: { icon: 'warning', variant: 'warning', label: 'Bijna volzet' },
 };
+export const Success: Story = {
+    args: { icon: 'success', variant: 'success', label: 'BTW-nummer' },
+};
+export const Loading: Story = {
+    args: { loading: true, label: 'Opzoeken' },
+};

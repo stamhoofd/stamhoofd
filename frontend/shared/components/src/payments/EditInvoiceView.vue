@@ -17,12 +17,12 @@
         <CategorizedBox icon="company" :title="$t('%5M')">
             <template #summary>
                 <p class="style-description-small">
-                    {{ seller.name }}
+                    {{ seller.fullName }}
                 </p>
             </template>
 
             <STList v-if="companies.length">
-                <RadioListItem v-for="company of companies" :key="company.id" v-model="seller" :label="company.name" :value="company">
+                <RadioListItem v-for="company of companies" :key="company.id" v-model="seller" :label="company.fullName" :value="company">
                     <p v-if="company.VATNumber" class="style-description-small">
                         {{ company.VATNumber }} {{ $t('%Gn') }}
                     </p>

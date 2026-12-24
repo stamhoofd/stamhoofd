@@ -1,11 +1,11 @@
 <template>
-    <SaveView :loading="saving" :title="title" :disabled="!hasChanges && !isNew" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? {delete: deleteMe} : {}">
+    <SaveView :loading="saving" :title="title" :disabled="(!hasChanges && !isNew) || companyInput?.isBlocked" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? {delete: deleteMe} : {}">
         <h1>
             {{ title }}
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <CompanyInputBox ask-legal-form :company="patched" :validator="errors.validator" @patch:company="addPatch" />
+        <OrganizationCompanyInputBox ref="companyInput" :company="patched" :validator="errors.validator" :is-new="isNew" @patch:company="addPatch" />
     </SaveView>
 </template>
 
@@ -18,8 +18,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { Company } from '@stamhoofd/structures';
-import { computed, ref } from 'vue';
-import CompanyInputBox from './CompanyInputBox.vue';
+import { computed, ref, useTemplateRef } from 'vue';
+import OrganizationCompanyInputBox from './OrganizationCompanyInputBox.vue';
 
 const props = withDefaults(
     defineProps<{
@@ -35,6 +35,7 @@ const props = withDefaults(
 
 const { patched, hasChanges, addPatch, patch } = usePatch(props.company);
 const errors = useErrors();
+const companyInput = useTemplateRef('companyInput');
 const saving = ref(false);
 const deleting = ref(false);
 
@@ -52,7 +53,7 @@ async function save() {
     saving.value = true;
     try {
         errors.errorBox = null;
-        if (!await errors.validator.validate()) {
+        if (!await errors.validator.validate() || !await companyInput.value?.confirmDifferences()) {
             saving.value = false;
             return;
         }

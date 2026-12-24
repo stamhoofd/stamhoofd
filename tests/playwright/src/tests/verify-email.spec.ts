@@ -14,6 +14,7 @@ import { AcquisitionType, EmailTemplateType, Permissions, STPackageBundle, Token
 import { TestUtils } from '@stamhoofd/test-utils';
 import { OnboardingScenario } from '../flows/OnboardingScenario.js';
 import { WorkerData } from '../helpers/index.js';
+import { selectCountry } from '../helpers/selectCountry.js';
 
 EmailMocker.infect();
 
@@ -299,7 +300,7 @@ async function signupNewOrganizationViaUI(page: Page, { name, email, password }:
     await page.getByTestId('organization-type-option').filter({ hasText: 'Jeugd' }).click();
     await page.getByTestId('organization-name-input').fill(name);
     await page.getByTestId('city-only-input').fill('Wetteren');
-    await page.getByTestId('country-select').selectOption('BE');
+    await selectCountry(page, page, 'BE');
     await page.getByTestId('acquisition-' + AcquisitionType.Recommended).check();
     await page.getByTestId('signup-next-button').click();
 

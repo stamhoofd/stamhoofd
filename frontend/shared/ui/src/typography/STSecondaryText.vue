@@ -1,11 +1,13 @@
 <template>
-    <span class="st-secondary-text">
-        <STIcon v-if="icon" :name="icon" class="detail-icon" :data-variant="variant" />
+    <span class="st-secondary-text" :data-variant="variant">
+        <STSpinner v-if="loading" size="small" class="detail-spinner" />
+        <STIcon v-else-if="icon" :name="icon" class="detail-icon" :data-variant="variant" />
         <span>{{ label }}</span>
     </span>
 </template>
 
 <script setup lang="ts">
+import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from './STIcon.vue';
 
 defineProps<{
@@ -13,8 +15,10 @@ defineProps<{
     label: string;
     /** Decorative icon aligned with the first line. */
     icon?: string;
-    /** Emphasise only the icon. Include the meaning in the label. */
-    variant?: 'warning';
+    /** Color of the icon. The label of success is dark instead of gray. Include the meaning in the label. */
+    variant?: 'warning' | 'success';
+    /** Show a small spinner instead of the icon. Say what is loading in the label. */
+    loading?: boolean;
 }>();
 </script>
 
@@ -30,6 +34,16 @@ defineProps<{
     line-height: 1.5;
     white-space: pre-line;
     overflow-wrap: anywhere;
+
+    &[data-variant='success'] {
+        color: $color-dark;
+    }
+}
+
+.detail-spinner {
+    --st-spinner-color: #{$color-gray-1};
+    flex-shrink: 0;
+    margin-top: 3px;
 }
 
 .detail-icon {
@@ -39,6 +53,10 @@ defineProps<{
 
     &[data-variant='warning'] {
         color: $color-warning;
+    }
+
+    &[data-variant='success'] {
+        color: $color-success;
     }
 }
 </style>

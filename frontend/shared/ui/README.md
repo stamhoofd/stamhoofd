@@ -105,7 +105,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
 | `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
-| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`; `options` with a description and icon open in an `STMenu`                                    |
+| `inputs/STDropdown.vue`                      | `Dropdown` from `@stamhoofd/components`; `options` with an icon or image open in an `STMenu`, `searchable` adds a search field               |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
@@ -126,6 +126,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuItem.vue`                    | New: a row of at least 32 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
 | `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
 | `typography/STSecondaryText.vue`             | `<p class="style-description-small">` and `style-description` (13 px instead of 14 px); also the lines below a row title                     |
+| `typography/STDiff.vue`                      | New: two versions of a short text, with a red or green background behind the words that differ                                               |
 | `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`, with an optional button; `size="small"` without icon in a list row     |
 | `inputs/STInputBox.vue`                      | The label and error around a field; `STInputBox` of `@stamhoofd/components` wraps it for `ErrorBox`                                          |
 
@@ -356,7 +357,7 @@ where clicking the text should toggle the checkbox.
 ```
 
 - `STTableRowTitle` keeps the suffix next to the title and the value on the right.
-- `STSecondaryText` preserves line breaks and supports a decorative icon. It also works in filters.
+- `STSecondaryText` preserves line breaks and supports a decorative icon. Use `loading` to show a small spinner instead of the icon. It also works in filters.
 - `STTableRowFooter` wraps tags. Omit it when there are no tags.
 - For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
   Supply formatted visible columns in display order. The first is the title, the rest stack below it.
@@ -369,7 +370,7 @@ where clicking the text should toggle the checkbox.
 ### Display preferences
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
-- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control. Pass `options` instead of `option` elements when an option needs a description or icon: they open in an `STMenu`, or in a bottom sheet on phones.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control. Pass `options` instead of `option` elements when an option needs a description, icon or image: they open in an `STMenu`, or in a bottom sheet on phones. `searchable` adds a search field above a long list.
   `variant="pill"` looks like an `STFilterPill` and is as wide as the selected option, for a choice inside a list row.
   The native select lies invisibly on top, so phones open their own picker. It takes `option` elements, not `options`.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width. For a short menu, `height="content"` makes it only as high as its content there, and `align="start"` lines it up with the left edge of the anchor.

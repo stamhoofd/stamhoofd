@@ -14,7 +14,6 @@
             <p v-if="hasCompanyNumber && country === Country.Belgium" class="style-description-small">
                 {{ $t('%gK') }}
             </p>
-            <LegalFormInput v-if="askLegalForm && hasCompanyNumber" v-model="legalForm" :country="country" />
         </div>
         <div>
             <CompanyNumberInput v-if="hasCompanyNumber && (!hasVATNumber || country !== Country.Belgium)" v-model="companyNumber" :country="country" :validator="validator" :required="true" :placeholder="isNetherlands ? $t('%yt') : $t(`%wa`)" />
@@ -29,40 +28,7 @@
         <EmailInput v-model="administrationEmail" :validator="validator" :required="false" :title="$t(`%gS`)" :placeholder="$t(`%14p`)" />
     </div>
 
-    <template v-if="canEditPeppol">
-        <STInputBox class="max">
-            <STList>
-                <CheckboxListItem
-                    v-model="hasCustomPeppolEndpointId"
-                    :label="$t('%ZcR')"
-                    :description="!hasCustomPeppolEndpointId && hasVATNumber && company.peppolEndpointId
-                        ? $t('%Zch', {peppolId: company.peppolEndpointId.fullId })
-                        : (hasVATNumber
-                            ? $t('%Zg3')
-                            : '')"
-                >
-                    <div class="option">
-                        <div v-if="hasCustomPeppolEndpointId" class="split-inputs">
-                            <STInputBox :title="$t('%1LP')">
-                                <Dropdown v-model="peppolScheme">
-                                    <option v-for="scheme in peppolSchemes" :key="scheme" :value="scheme">
-                                        {{ PeppolSchemeHelper.getLongName(scheme) }} ({{ scheme }})
-                                    </option>
-                                </Dropdown>
-                            </STInputBox>
-                            <STInputBox :title="$t('%cH')" error-fields="customPeppolEndpointId" :error-box="errors.errorBox">
-                                <input v-model="peppolId" class="input" type="text" :placeholder="$t('%ZcV')">
-                            </STInputBox>
-                        </div>
-
-                        <p v-if="hasCustomPeppolEndpointId && props.company.customPeppolEndpointId?.entityName" class="style-description-small">
-                            {{ $t('%Zco', {entityName: props.company.customPeppolEndpointId.entityName}) }}
-                        </p>
-                    </div>
-                </CheckboxListItem>
-            </STList>
-        </STInputBox>
-    </template>
+    <CustomPeppolEndpointInput :company="company" :error-box="errors.errorBox" @patch:company="addPatch" />
 </template>
 
 <script setup lang="ts">
@@ -72,29 +38,20 @@ import type { Validator } from '#errors/Validator.ts';
 import AddressInput from '#inputs/AddressInput.vue';
 import CheckboxListItem from '#inputs/CheckboxListItem.vue';
 import CompanyNumberInput from '#inputs/CompanyNumberInput.vue';
-import Dropdown from '#inputs/Dropdown.vue';
 import EmailInput from '#inputs/EmailInput.vue';
-import LegalFormInput from '#inputs/LegalFormInput.vue';
 import VATNumberInput from '#inputs/VATNumberInput.vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Company } from '@stamhoofd/structures';
-import { PeppolEndointId, PeppolScheme, PeppolSchemeHelper } from '@stamhoofd/structures';
-import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { Country } from '@stamhoofd/types/Country';
 import { computed } from 'vue';
 import { useErrors } from '../../errors/useErrors';
-import { useContext } from '#hooks/useContext.ts';
+import CustomPeppolEndpointInput from './CustomPeppolEndpointInput.vue';
 import { useCountry } from '#hooks/useCountry.ts';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
-
-// PEPPOL schemes (ISO 6523 ICD codes) we currently support for a custom endpoint id.
-const peppolSchemes = Object.values(PeppolScheme);
 
 const props = defineProps<{
     company: Company;
     validator: Validator;
-    /** For the companies of an organization. We don't need it for customers. */
-    askLegalForm?: boolean;
 }>();
 
 const emit = defineEmits(['patch:company']);
@@ -117,11 +74,6 @@ useValidation(props.validator, async () => {
             }),
         );
         return false;
-    }
-
-    if (props.askLegalForm && legalForm.value !== props.company.legalForm) {
-        // Save the legal form we recognised in the name
-        addPatch({ legalForm: legalForm.value });
     }
 
     return true;
@@ -181,19 +133,6 @@ const companyName = computed({
     },
 });
 
-const legalForm = computed({
-    get: () => {
-        const form = props.company.legalForm ?? CompanyLegalFormHelper.guessFromName(props.company.name);
-        // Ask it again when it doesn't exist in the country of the address
-        return form && CompanyLegalFormHelper.getAll(country.value).includes(form) ? form : null;
-    },
-    set: (value) => {
-        addPatch({
-            legalForm: value,
-        });
-    },
-});
-
 const companyAddress = computed({
     get: () => props.company.address,
     set: (value) => {
@@ -227,49 +166,6 @@ const VATNumber = computed({
         addPatch({
             VATNumber: value,
             companyNumber: country.value === Country.Belgium ? value : undefined,
-        });
-    },
-});
-
-const context = useContext();
-// A custom PEPPOL endpoint id may only be set by full platform admins for now.
-const canEditPeppol = computed(() => hasCustomPeppolEndpointId.value || (STAMHOOFD.userMode === 'organization' && (!!props.company.companyNumber || !!context.value?.auth?.hasPlatformFullAccess())));
-
-const hasCustomPeppolEndpointId = computed({
-    get: () => props.company.customPeppolEndpointId !== null,
-    set: (value: boolean) => {
-        if (value === (props.company.customPeppolEndpointId !== null)) {
-            return;
-        }
-
-        addPatch({
-            customPeppolEndpointId: value
-                ? (props.company.peppolEndpointId ?? PeppolEndointId.create({ schemeID: PeppolScheme.KBO, id: '' }))
-                : null,
-        });
-    },
-});
-
-const peppolScheme = computed({
-    get: () => props.company.customPeppolEndpointId?.schemeID ?? PeppolScheme.KBO,
-    set: (schemeID: string) => {
-        addPatch({
-            customPeppolEndpointId: PeppolEndointId.create({
-                schemeID,
-                id: props.company.customPeppolEndpointId?.id ?? '',
-            }),
-        });
-    },
-});
-
-const peppolId = computed({
-    get: () => props.company.customPeppolEndpointId?.id ?? '',
-    set: (id: string) => {
-        addPatch({
-            customPeppolEndpointId: PeppolEndointId.create({
-                schemeID: props.company.customPeppolEndpointId?.schemeID ?? PeppolScheme.KBO,
-                id,
-            }),
         });
     },
 });

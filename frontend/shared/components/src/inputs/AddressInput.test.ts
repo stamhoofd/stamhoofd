@@ -1,7 +1,7 @@
 import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
-import { userEvent } from 'vitest/browser';
-import { defineComponent, ref } from 'vue';
+import { page, userEvent } from 'vitest/browser';
+import { defineComponent, nextTick, ref } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { RenderResult } from 'vitest-browser-vue';
@@ -57,7 +57,7 @@ test('initializes all fields from the model value', async () => {
     expect(getInput('street-address').value).toBe('Kerkstraat 12');
     expect(getInput('postal-code').value).toBe('9000');
     expect(getInput('city').value).toBe('Gent');
-    expect(document.querySelector<HTMLSelectElement>('select[name="country"]')!.value).toBe(Country.Belgium);
+    expect(document.querySelector('[data-testid="country-select"]')!.textContent).toBe('België');
 });
 
 test('emits a parsed address while typing', async () => {
@@ -104,12 +104,13 @@ test('updates a real parent model while the user completes each address field', 
     await replaceInputValue(getInput('street-address'), 'Nieuwstraat 5');
     await replaceInputValue(getInput('postal-code'), '1000');
     await replaceInputValue(getInput('city'), 'Brussel');
-    await userEvent.click(document.querySelector<HTMLSelectElement>('select[name="country"]')!);
-    await userEvent.click(document.querySelector('[data-testid="parent-address"]')!);
+    await page.getByTestId('country-select').click();
+    await page.getByRole('option', { name: 'Frankrijk' }).click();
 
     await vi.waitFor(() => {
         expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('Nieuwstraat 5');
         expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('1000 Brussel');
+        expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('Frankrijk');
     });
 });
 
@@ -165,6 +166,48 @@ test('does not overwrite the field being edited when the model changes', async (
     });
 
     expect(streetInput.value).toBe('Draftstraat 3');
+});
+
+test('does not overwrite an incomplete address when the model changes while the user is in the next field', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    await replaceInputValue(getInput('street-address'), 'Nieuwstraat');
+    await userEvent.click(getInput('postal-code'));
+
+    await result.rerender({ modelValue: createAddress({ street: 'Extern', number: '99' }) });
+    expect(getInput('street-address').value).toBe('Nieuwstraat');
+});
+
+test('takes over the next external model change after an incomplete address was replaced', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    const streetInput = getInput('street-address');
+    await replaceInputValue(streetInput, 'Nieuwstraat');
+    streetInput.blur();
+    await result.rerender({ modelValue: createAddress({ street: 'Extern', number: '99' }) });
+    expect(streetInput.value).toBe('Extern 99');
+
+    await userEvent.click(streetInput);
+    await result.rerender({ modelValue: createAddress({ street: 'Laatste', number: '1' }) });
+    expect(streetInput.value).toBe('Laatste 1');
+});
+
+test('takes over an external model change while the user is in a field without typing', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    const streetInput = getInput('street-address');
+    await userEvent.click(streetInput);
+
+    const address = createAddress({ street: 'Extern', number: '99' });
+    await result.rerender({ modelValue: address });
+    expect(streetInput.value).toBe('Extern 99');
+
+    streetInput.blur();
+    await nextTick();
+    expect(getLastModelValue(result) ?? address).toEqual(address);
 });
 
 test('synchronizes fields from an external model change when not focused', async () => {
