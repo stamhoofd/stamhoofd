@@ -315,8 +315,8 @@ function updateSize() {
 // The same shadow for everything that floats on Android (elevation level 3 of Material 3)
 @mixin android-elevation {
     box-shadow:
-        0 1px 3px 0 rgba(0, 0, 0, 0.3),
-        0 4px 8px 3px rgba(0, 0, 0, 0.15);
+        0 1px 2px 0 rgba(0, 0, 0, 0.2),
+        0 3px 8px 1px rgba(0, 0, 0, 0.12);
 }
 
 // iOS and Android: the buttons float above the content. A view (st-view.scss) lays the toolbar over the end of its
@@ -384,6 +384,11 @@ function updateSize() {
         pointer-events: auto;
     }
 
+    // Icon buttons keep their own look, but still catch clicks
+    .button {
+        pointer-events: auto;
+    }
+
     .button:not(.icon) {
         position: relative;
         flex-shrink: 0;
@@ -430,7 +435,6 @@ function updateSize() {
             border-radius: 24px;
             color: $ios-glass-label;
             font-size: 17px;
-            font-weight: $font-weight-medium;
             @include ios-glass(92%);
             transition:
                 background-color 0.2s,
@@ -456,7 +460,6 @@ function updateSize() {
                 --st-toolbar-fill: #{$color-primary};
                 background: var(--st-toolbar-fill);
                 color: $color-primary-contrast;
-                font-weight: $font-weight-semibold;
 
                 // Less white on a color
                 &:after {
@@ -483,7 +486,6 @@ function updateSize() {
         --st-toolbar-fill: #{$color-error};
         background: var(--st-toolbar-fill);
         color: white;
-        font-weight: $font-weight-semibold;
 
         &:after {
             --glass-rim: calc(0.4 - var(--is-dark-mode, 0) * 0.1);
@@ -521,24 +523,26 @@ function updateSize() {
 
         .st-toolbar-secondary {
             gap: 4px;
+            padding: 0 12px;
         }
 
         .button:not(.icon) {
             box-shadow: none;
             font-size: 15px;
-            font-weight: $font-weight-medium;
             transition:
                 background-color 0.2s,
                 border-radius 0.2s;
         }
 
-        // Text buttons inside the toolbar, with a background while pressed
+        // Text buttons inside the toolbar: a pill of 40px with the label large of Material 3, and a background while
+        // pressed
         .st-toolbar-secondary .button:not(.icon) {
-            height: 48px;
+            height: 40px;
             padding: 0 16px;
-            border-radius: 24px;
+            border-radius: 20px;
             background: transparent;
-            color: $color-dark;
+            color: $color-gray-4;
+            font-size: 14px;
 
             &:after {
                 display: none;

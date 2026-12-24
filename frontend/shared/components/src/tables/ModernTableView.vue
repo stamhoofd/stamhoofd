@@ -21,9 +21,7 @@
                 </template>
 
                 <template v-if="showSelection && isIOS && canLeaveSelectionMode">
-                    <button v-if="canLeaveSelectionMode" key="iOSDone" type="button" class="button navigation highlight" @click="setShowSelection(false)">
-                        {{ $t('%jb') }}
-                    </button>
+                    <button v-if="canLeaveSelectionMode" key="iOSDone" v-tooltip="$t('%jb')" type="button" class="button icon navigation highlight success" :aria-label="$t('%jb')" @click="setShowSelection(false)" />
                 </template>
                 <button v-else-if="!showSelection && isIOS && false" key="iOSSelect" type="button" class="button navigation" @click="setShowSelection(true)">
                     {{ $t('%jc') }}
@@ -126,9 +124,11 @@
                 <span :class="'icon '+action.icon" />
             </button>
 
-            <button v-long-press="(e: any) => showActions(false, e)" type="button" class="button text small column selected" data-testid="more-button" @click="showActions(false, $event)">
-                <span class="icon more" />
-            </button>
+            <template #right>
+                <button v-long-press="(e: any) => showActions(false, e)" type="button" class="button text small column selected" data-testid="more-button" @click="showActions(false, $event)">
+                    <span class="icon more" />
+                </button>
+            </template>
         </STButtonToolbar>
     </div>
 </template>

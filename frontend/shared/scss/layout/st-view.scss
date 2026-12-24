@@ -295,7 +295,7 @@ body.modern.web-iOS {
 
         // A floating toolbar (iOS and Android) lies over the end of main. Main fills the view and keeps room for it, so
         // the last content scrolls above the buttons. 88px is the height of a floating STToolbar or STButtonToolbar.
-        &:has(~ :is(.st-toolbar, .st-button-toolbar).floating) {
+        &:has(+ :is(.st-toolbar, .st-button-toolbar).floating) {
             flex-grow: 1;
             padding-bottom: calc(
                 88px +

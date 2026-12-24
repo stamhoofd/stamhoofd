@@ -1,7 +1,16 @@
 <template>
-    <div class="st-button-toolbar" :class="{ floating: isIOS || isAndroid, ios: isIOS, android: isAndroid }">
-        <div>
+    <div class="st-button-toolbar" :class="{ floating, ios: isIOS, android: isAndroid }">
+        <template v-if="floating">
+            <div>
+                <slot />
+            </div>
+            <div v-if="$slots.right">
+                <slot name="right" />
+            </div>
+        </template>
+        <div v-else>
             <slot />
+            <slot name="right" />
         </div>
     </div>
 </template>
@@ -12,9 +21,17 @@ import { useHideTabBar } from '../containers/TabBarController.vue';
 
 useHideTabBar();
 
-// On iOS and Android the buttons float above the content, in one group
+defineSlots<{
+    /** The actions of the view, as icon buttons. */
+    default?(): any;
+    /** An action that stays apart from the others at the right, such as the button that opens a menu with more actions. */
+    right?(): any;
+}>();
+
+// On iOS and Android the buttons float above the content: the actions in one group, the right slot in its own group
 const isIOS = useIsIOS();
 const isAndroid = useIsAndroid();
+const floating = isIOS || isAndroid;
 </script>
 
 <style lang="scss">
@@ -81,14 +98,16 @@ const isAndroid = useIsAndroid();
     }
 }
 
-// iOS and Android: the buttons float above the content, in one group. A view (st-view.scss) lays the toolbar over the
-// end of its main element, and keeps room for it there.
+// iOS and Android: the buttons float above the content, in groups. A view (st-view.scss) lays the toolbar over the end
+// of its main element, and keeps room for it there.
 .st-button-toolbar.floating {
-    // Only the group catches clicks: the content below the toolbar stays reachable
+    // Only the groups catch clicks: the content below the toolbar stays reachable
     pointer-events: none;
     box-sizing: border-box;
     display: flex;
     align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
     padding: 0 var(--st-horizontal-padding, 20px) calc(var(--st-safe-area-bottom, 0px) + 16px);
     // The same height as a floating STToolbar
     min-height: calc(88px + var(--st-safe-area-bottom, 0px));
@@ -98,22 +117,40 @@ const isAndroid = useIsAndroid();
         bottom: auto;
         box-sizing: border-box;
         flex-shrink: 1;
+        align-items: center;
         min-width: 0;
         max-width: 100%;
         border: 0;
         pointer-events: auto;
 
-        > .button, > .upload-button {
-            flex-grow: 0;
-            flex-shrink: 0;
-            margin: 0;
-
-            > span {
-                margin-bottom: 0;
-            }
+        // Separators take room that the group does not have
+        > hr {
+            display: none;
         }
 
-        > .button, > .upload-button > .button {
+        // Wrappers around a button, such as an upload or loading button, take the size of that button
+        > *, .loading-button, .loading-button > div:first-child {
+            display: flex;
+            flex: 0 1 auto;
+            min-width: 0;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        // Every button has the same size, with an icon of 24px in the middle
+        // They get narrower when the group does not fit on a small phone.
+        .button {
+            display: flex;
+            flex: 0 1 auto;
+            min-width: 0;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 0;
+            background: none;
+            box-shadow: none;
+            line-height: 1;
             transition: background-color 0.2s;
 
             &:hover {
@@ -123,10 +160,21 @@ const isAndroid = useIsAndroid();
             &:after {
                 display: none;
             }
+
+            > .icon {
+                width: 24px;
+                height: 24px;
+                margin: 0;
+                font-size: 24px;
+
+                &:before {
+                    font-size: 24px;
+                }
+            }
         }
     }
 
-    // iOS: a glass capsule at the bottom left
+    // iOS: glass capsules, the actions at the bottom left and the right slot at the bottom right
     &.ios {
         // The content fades out behind the buttons
         background: linear-gradient(
@@ -138,9 +186,8 @@ const isAndroid = useIsAndroid();
         > div {
             height: 48px;
             padding: 0 4px;
-            gap: 2px;
+            gap: 4px;
             border-radius: 24px;
-            align-items: center;
             @include ios-glass(92%);
             // More blur than a button: a bar covers text
             -webkit-backdrop-filter: blur(24px) saturate(180%);
@@ -150,13 +197,11 @@ const isAndroid = useIsAndroid();
                 @include ios-glass-rim;
             }
 
-            > .button, > .upload-button > .button {
+            .button {
                 width: 44px;
                 height: 40px;
                 border-radius: 20px;
                 color: $ios-glass-label;
-                background: none;
-                box-shadow: none;
                 z-index: 1;
 
                 &:active:not(:disabled) {
@@ -174,29 +219,29 @@ const isAndroid = useIsAndroid();
         }
     }
 
-    // Android: the floating toolbar of Material 3, centered
+    // Android: the floating toolbar of Material 3, centered. The right slot is a group of its own next to it.
     &.android {
         justify-content: center;
         padding-bottom: calc(var(--st-safe-area-bottom, 0px) + 12px);
 
+        // A container of 64px with 8px around buttons of 48px, 4px apart
         > div {
             height: 64px;
             padding: 0 8px;
             gap: 4px;
             border-radius: 32px;
-            align-items: center;
             background: $color-background-shade;
             box-shadow:
-                0 1px 3px 0 rgba(0, 0, 0, 0.3),
-                0 4px 8px 3px rgba(0, 0, 0, 0.15);
+                0 1px 2px 0 rgba(0, 0, 0, 0.2),
+                0 3px 8px 1px rgba(0, 0, 0, 0.12);
 
-            > .button, > .upload-button > .button {
+            // A touch area of 48px. The state shows as a circle of 40px: the ring has the color of the container.
+            .button {
                 width: 48px;
                 height: 48px;
                 border-radius: 24px;
                 color: $color-gray-4;
-                background: none;
-                box-shadow: none;
+                box-shadow: inset 0 0 0 4px $color-background-shade;
 
                 &:active:not(:disabled) {
                     background: color-mix(in srgb, #{$color-dark} 10%, transparent);

@@ -295,15 +295,11 @@ const isAndroid = useIsAndroid();
         color: $color-primary-dark;
     }
 
-    // Label medium: the selected label only changes color
+    // Label medium. The label of the selected item keeps its color: only the icon and the indicator change.
     .st-tab-bar-item-label {
         font-size: 12px;
         font-weight: $font-weight-medium;
         line-height: 16px;
-    }
-
-    .st-tab-bar-item.selected .st-tab-bar-item-label {
-        color: $color-primary;
     }
 
     .st-tab-bar-item-badge {
@@ -328,8 +324,9 @@ const isAndroid = useIsAndroid();
             }
         }
 
+        // More than six items share the bar
         .st-tab-bar-item {
-            flex: 0 0 auto;
+            flex: 0 1 auto;
         }
 
         .st-tab-bar-item-content {
@@ -357,11 +354,10 @@ const isAndroid = useIsAndroid();
 
         .st-tab-bar-item.selected .st-tab-bar-item-content {
             background: $color-primary-light;
-            color: $color-primary-dark;
         }
 
-        .st-tab-bar-item.selected .st-tab-bar-item-label {
-            color: inherit;
+        .st-tab-bar-item.selected .st-tab-bar-item-icon {
+            color: $color-primary-dark;
         }
 
         .st-tab-bar-item-badge {
