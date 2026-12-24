@@ -445,9 +445,9 @@ defineExpose({
     --tab-bar-header-height: 80px;
     --tab-bar-footer-height: 80px;
 
-    // The navigation bar of Material 3 is lower
+    // The navigation bar of Material 3 is lower, and keeps at least 8px below its labels
     body.web-android &, body.native-android & {
-        --tab-bar-footer-height: 64px;
+        --tab-bar-footer-height: calc(64px + max(0px, 8px - var(--st-safe-area-bottom, 0px)));
     }
     height: calc(var(--vh, 1vh) * 100);
     max-height: 100vh;

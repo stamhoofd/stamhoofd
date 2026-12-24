@@ -552,6 +552,11 @@ onDeactivated(() => {
                     --st-navigation-bar-gap: 12px;
                     gap: var(--st-navigation-bar-gap);
                 }
+
+                // Icon buttons have no background on Android, and need more room between them
+                body.web-android &, body.native-android & {
+                    gap: 24px;
+                }
             }
         }
 

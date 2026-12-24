@@ -945,9 +945,10 @@
             }
         }
 
+        // A little lighter than the title
         body.native-android .st-navigation-bar &,
         body.web-android .st-navigation-bar & {
-            color: $color-dark;
+            color: $color-dark-lighter;
         }
 
         &.red {

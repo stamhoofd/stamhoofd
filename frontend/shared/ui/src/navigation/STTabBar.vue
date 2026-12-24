@@ -65,8 +65,8 @@ const isAndroid = useIsAndroid();
 @use '@stamhoofd/scss/base/variables.scss' as *;
 @use '@stamhoofd/scss/base/glass.scss' as *;
 
-// The bar is fixed to the bottom of the window. It takes 80px above the safe area, and 64px on Android: the parent
-// keeps that room free.
+// The bar is fixed to the bottom of the window. It takes 80px above the safe area. On Android it takes 64px, above the
+// safe area or at least 8px: the parent keeps that room free.
 .st-tab-bar {
     position: fixed;
     left: 0;
@@ -259,13 +259,15 @@ const isAndroid = useIsAndroid();
 // Android: the navigation bar of Material 3 (Expressive), with the sizes of its design tokens
 .st-tab-bar.android {
     height: 64px;
+    // Room below the labels when the system has no bar of its own there
+    padding-bottom: max(var(--st-safe-area-bottom, 0px), 8px);
     background: $color-background-shade;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 
     // On surface variant
     .st-tab-bar-item {
-        color: $color-gray-4;
+        color: $color-dark-lighter;
 
         &:focus-visible {
             outline: none;
@@ -296,8 +298,9 @@ const isAndroid = useIsAndroid();
     }
 
     // Label medium. The label of the selected item keeps its color: only the icon and the indicator change.
+    // Our font is wider than the font of Material 3, so the labels are a little smaller to keep room between them.
     .st-tab-bar-item-label {
-        font-size: 12px;
+        font-size: 11px;
         font-weight: $font-weight-medium;
         line-height: 16px;
     }
