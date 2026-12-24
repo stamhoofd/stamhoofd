@@ -44,6 +44,27 @@ describe('MollieToken.refresh', () => {
         },
     );
 
+    test('Keeps a new connection that is made while a refused token is being deleted', async () => {
+        let connected!: MollieToken;
+        mollieMocker.isAccessRevoked = true;
+
+        const where = MollieToken.where.bind(MollieToken);
+        const spy = vi.spyOn(MollieToken, 'where').mockImplementationOnce(async (...args) => {
+            const stored = await where(...args);
+            mollieMocker.isAccessRevoked = false;
+            connected = await mollieMocker.setupToken(organization);
+            return stored;
+        });
+
+        await expect(token.refresh()).rejects.toMatchObject({ invalidGrant: true });
+        spy.mockRestore();
+
+        const [stored] = await getStored();
+        expect(stored?.refreshToken).toBe(connected.refreshToken);
+        const known = await MollieToken.getTokenFor(organization.id);
+        expect(known?.refreshToken).toBe(connected.refreshToken);
+    });
+
     test('Stays disconnected when Mollie was disconnected during the refresh', async () => {
         mollieMocker.beforeAnswer = async () => {
             const [other] = await getStored();

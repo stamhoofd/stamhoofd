@@ -298,6 +298,17 @@ export class MollieToken extends QueryableModel {
     }
 
     /**
+     * Only deletes the given credentials, because the organization can connect again at any moment.
+     */
+    private async deleteCredentials(refreshToken: string): Promise<boolean> {
+        const { affectedRows } = await MollieToken.delete()
+            .where('organizationId', this.organizationId)
+            .where('refreshToken', refreshToken);
+        MollieToken.knownTokens.delete(this.organizationId);
+        return affectedRows > 0;
+    }
+
+    /**
      * The organization connected again since this object was loaded, so its own credentials are outdated.
      */
     private async useCredentialsOf(stored: MollieToken): Promise<void> {
@@ -354,17 +365,17 @@ export class MollieToken extends QueryableModel {
                     // Another request refreshed this token in the meantime
                     return;
                 }
+                const isDeleted = await this.deleteCredentials(sentRefreshToken);
                 const stored = await this.getStored();
-                if (stored && stored.refreshToken !== this.refreshToken) {
+                if (stored) {
                     return await this.useCredentialsOf(stored);
                 }
                 // Another request that was refused can already have deleted it
-                if (this.existsInDatabase) {
+                if (isDeleted) {
                     logger.emit({
                         severityNumber: SeverityNumber.WARN,
-                        body: 'Deleting Mollie Token because invalid refresh token',
+                        body: 'Deleted Mollie Token because of an invalid refresh token',
                     });
-                    await this.delete();
                 }
             }
             throw e;
@@ -413,9 +424,9 @@ export class MollieToken extends QueryableModel {
         );
 
         if (data && data.access_token && data.refresh_token) {
-            // Delete token if exisitng
-            const existing = await MollieToken.where({ organizationId: organization.id });
-            const token = existing[0] ?? new MollieToken();
+            // Not an update: a refused refresh of the old token can delete that row before it is updated
+            await MollieToken.delete().where('organizationId', organization.id);
+            const token = new MollieToken();
             token.organizationId = organization.id;
             token.refreshToken = data.refresh_token;
             token.accessToken = data.access_token;
