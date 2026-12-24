@@ -675,11 +675,17 @@ export function useTableSelection<Value extends TableListable>(
         }
         pendingCheck = undefined;
         partialSelectionCount.value = check.queryChanged ? null : remaining;
-        // The column view may have recycled rows while this check blocked the selection.
-        for (const row of visibleRows.value) {
-            row.cachedSelectionValue = getSelectionValue(row);
-        }
     }
+
+    // The column view may have recycled rows while a check blocked the selection.
+    // A new choice ends that check too, so refresh the check marks for every outcome.
+    watch(partialSelectionCount, (_, previous) => {
+        if (previous === 'blocked') {
+            for (const row of visibleRows.value) {
+                row.cachedSelectionValue = getSelectionValue(row);
+            }
+        }
+    });
 
     async function checkLastExclusion(total: number | null) {
         const check: ExclusionCheck = {

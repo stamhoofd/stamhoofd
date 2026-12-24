@@ -594,7 +594,7 @@ test.each([
     await expectDetailNavigation(present, expected);
 });
 
-test('checks newly loaded column rows once delayed exclusions confirm the remaining selection', async () => {
+test.each(['count confirmed', 'row checked again'])('checks newly loaded column rows once delayed exclusions no longer block the selection (%s)', async (change) => {
     await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
     const items = Array.from({ length: 239 }, (_, i) => ({ id: String(i), name: i === 0 || i >= 120 ? 'Kamp' : 'Weekend' }));
     const handler = vi.fn();
@@ -644,15 +644,28 @@ test('checks newly loaded column rows once delayed exclusions confirm the remain
     delayExclusions = true;
     cell('0').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
     await expect.poll(() => checking.mock.calls.length).toBe(1);
-    viewport.scrollTop = viewport.scrollHeight;
-    await expect.element(cell('238')).toBeVisible();
-    expect(checked('238')).toBe(false);
-    release();
-    await expect.poll(() => checked('238')).toBe(true);
+    if (change === 'row checked again') {
+        // Rows 120 to 169 are excluded, so they are at positions 1 to 50 of this search.
+        viewport.scrollTop = viewport.scrollHeight * 47 / 120;
+        await expect.element(cell('170')).toBeVisible();
+        expect(checked('170')).toBe(false);
+        cell('169').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        expect(checking).toHaveBeenCalledOnce();
+        await expect.poll(() => checked('169')).toBe(true);
+        await expect.poll(() => checked('170')).toBe(true);
+        expect(checked('168')).toBe(false);
+        release();
+    } else {
+        viewport.scrollTop = viewport.scrollHeight;
+        await expect.element(cell('238')).toBeVisible();
+        expect(checked('238')).toBe(false);
+        release();
+        await expect.poll(() => checked('238')).toBe(true);
+    }
     await more.click();
     const menu = present.mock.calls.at(-1)![0].components[0].properties;
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
-    expect(handler.mock.calls[0][0]).toEqual(items.slice(170));
+    expect(handler.mock.calls[0][0]).toEqual(items.slice(change === 'row checked again' ? 169 : 170));
 });
 
 test('applies the menu action only to 120 search matches of 500 explicit column selections without grouping', async () => {
