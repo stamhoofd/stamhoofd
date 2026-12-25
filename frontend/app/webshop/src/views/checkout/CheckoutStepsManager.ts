@@ -416,6 +416,11 @@ export class CheckoutStepsManager {
             }
         }
 
+        // Already on the cart: it shows the error itself
+        if (webshop.shouldEnableCart && navigate.navigationController?.components.at(-1)?.provide.reactive_navigation_url?.url === 'cart') {
+            return;
+        }
+
         // Back to the cart, or to the webshop itself when there is no cart
         if (!webshop.shouldEnableCart || !(await CheckoutStepsManager.popToUrl(navigate.navigationController, 'cart', { force: true }))) {
             await navigate.navigationController!.popToRoot({ force: true });

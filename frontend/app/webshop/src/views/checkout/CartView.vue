@@ -64,7 +64,7 @@ import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { CartItem, DiscountCode } from '@stamhoofd/structures';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onActivated, ref } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useCheckoutContinue } from '../../composables/useCheckoutContinue';
 import { useWebshopManager } from '../../composables/useWebshopManager';
@@ -152,10 +152,6 @@ function editCartItem(cartItem: CartItem) {
     }).catch(reportCaughtException('browser.navigation.present'));
 }
 
-onMounted(() => {
-    check().catch(reportCaughtException('browser.webshop.cart_view'));
-});
-
 async function check() {
     try {
         await webshopManager.reload();
@@ -183,10 +179,8 @@ async function check() {
     }
 }
 
-function activated() {
-    errors.errorBox = null;
+// Also runs when the cart opens, and again when the customer comes back from a later step
+onActivated(() => {
     check().catch(reportCaughtException('browser.webshop.cart_view'));
-}
-
-activated();
+});
 </script>
