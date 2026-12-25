@@ -16,7 +16,7 @@ export function getPaymentStatusStyle(status: PaymentStatus): { icon: string; co
             return { icon: 'error', color: 'error' };
         case PaymentStatus.Pending:
         case PaymentStatus.Created:
-            return { icon: 'clock', color: 'warning' };
+            return { icon: 'hourglass', color: 'warning' };
     }
 }
 

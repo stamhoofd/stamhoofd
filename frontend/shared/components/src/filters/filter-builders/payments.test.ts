@@ -11,7 +11,7 @@ import { PaymentFilterBuilders } from './payments';
 describe('PaymentFilterBuilders', () => {
     test('the status filter shows the icon and color of each status', () => {
         expect(PaymentFilterBuilders.status.multipleChoiceOptions.map(o => ({ value: o.value, icon: o.icon, color: o.color }))).toEqual([
-            { value: PaymentStatus.Pending, icon: 'clock', color: 'warning' },
+            { value: PaymentStatus.Pending, icon: 'hourglass', color: 'warning' },
             { value: PaymentStatus.Failed, icon: 'error', color: 'error' },
             { value: PaymentStatus.Succeeded, icon: 'success', color: 'success' },
         ]);

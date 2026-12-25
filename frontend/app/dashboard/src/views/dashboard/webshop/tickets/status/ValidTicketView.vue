@@ -93,7 +93,7 @@
                     <p class="style-definition-text">
                         <span>{{ getName(payment.method) }}</span>
                         <span v-if="payment.status === 'Succeeded'" class="icon primary success" />
-                        <span v-else class="icon clock" />
+                        <span v-else class="icon hourglass" />
                     </p>
 
                     <template v-if="order.payments.length > 1 || hasPaymentsWrite" #right>
