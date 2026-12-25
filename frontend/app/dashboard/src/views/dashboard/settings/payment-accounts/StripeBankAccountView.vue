@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="creating" :action="{ type: 'next', text: $t('Doorgaan naar Stripe'), last: true }" @save="create">
+    <SaveView :title="title" :loading="creating" :action="{ type: 'next', text: $t('Doorgaan naar Stripe') }" @save="create">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('Stripe stort de online betalingen door naar deze rekening. De rekening moet op naam staan van {company}.', { company: company.name }) }}</p>
 

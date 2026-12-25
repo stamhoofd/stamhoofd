@@ -153,6 +153,7 @@ async function goNext() {
                 AsyncComponent(() => import('./EditInvoiceView.vue'), {
                     invoice,
                     isNew: true,
+                    action: { type: 'finish', text: $t('%1Op') },
                     saveHandler: (invoice: Invoice) => {
                         props.saveHandler?.(invoice);
                     },

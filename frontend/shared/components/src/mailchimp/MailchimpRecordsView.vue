@@ -130,7 +130,7 @@ async function save() {
     // A choice record needs to know which answers count as yes before it can be saved
     if (needsChoices.value) {
         await show({
-            components: [AsyncComponent(() => import('./MailchimpNewsletterChoicesView.vue'), { record: selectedRecord.value })],
+            components: [AsyncComponent(() => import('./MailchimpNewsletterChoicesView.vue'), { record: selectedRecord.value, action: { type: 'finish', text: $t('%1Op') } })],
         });
         return;
     }

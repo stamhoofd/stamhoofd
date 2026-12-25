@@ -22,9 +22,9 @@
                 </template>
                 <slot name="fixed" />
             </STNavigationBar>
-            <main ref="main" :class="mainClass">
+            <main :class="mainClass">
                 <slot />
-                <SaveViewToolbar v-if="hasToolbar && afterForm" ref="toolbar" :action="action" :after-form="true" :show-cancel="showCancel" :cancel-text="cancelText" :loading="loading" :disabled="disabled" @cancel="pop()">
+                <SaveViewToolbar v-if="hasToolbar && behindKeyboard" ref="toolbar" :behind-keyboard="true" v-bind="toolbarProps" @cancel="pop()">
                     <template #left>
                         <slot name="left" />
                     </template>
@@ -33,7 +33,7 @@
                     </template>
                 </SaveViewToolbar>
             </main>
-            <SaveViewToolbar v-if="hasToolbar && !afterForm" ref="toolbar" :action="action" :after-form="false" :show-cancel="showCancel" :cancel-text="cancelText" :loading="loading" :disabled="disabled" @cancel="pop()">
+            <SaveViewToolbar v-if="hasToolbar && !behindKeyboard" ref="toolbar" v-bind="toolbarProps" @cancel="pop()">
                 <template #left>
                     <slot name="left" />
                 </template>
@@ -55,6 +55,7 @@ import { useCanDismiss, useCanPop, useDismiss, usePop } from '@stamhoofd/browser
 import { TranslatedString } from '@stamhoofd/structures';
 import STViewActionButton from '@stamhoofd/ui/actions/STViewActionButton.vue';
 import { getViewActionPlacement, isDestructiveViewAction } from '@stamhoofd/ui/actions/viewAction';
+import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer';
 import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarStyle';
 import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, getCurrentInstance, useTemplateRef } from 'vue';
@@ -67,7 +68,6 @@ import STNavigationBar from './STNavigationBar.vue';
 import SaveViewToolbar from './SaveViewToolbar.vue';
 import type { SaveViewProps } from './SaveViewProps';
 import { SaveViewDefaults } from './SaveViewProps';
-import { useStepButton } from './useStepButton';
 
 defineOptions({
     inheritAttrs: false,
@@ -90,13 +90,14 @@ const compact = isMobile || isPhone;
 const inNavigationBar = computed(() => getViewActionPlacement(props.action, compact) === 'navigation-bar');
 const actionButton = useTemplateRef<InstanceType<typeof STViewActionButton>>('actionButton');
 const toolbar = useTemplateRef<InstanceType<typeof SaveViewToolbar>>('toolbar');
-const main = useTemplateRef<HTMLElement>('main');
 const hasToolbar = computed(() => !props.hideToolbar && !inNavigationBar.value);
-const { afterForm, markSubmitted } = useStepButton(() => props.action, () => props.title.toString(), () => main.value);
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
 const isStep = computed(() => props.action.type === 'next' || props.action.type === 'finish');
+const hasTouchKeyboard = useCoarsePointer();
+// Leaves the little room above the keyboard to the form of a step
+const behindKeyboard = computed(() => isStep.value && hasTouchKeyboard.value);
 // Android always has it on the left, and only shows the back button when there is one, like STNavigationBar. The steps of a
 // flow do the same on every platform: only the first step can be closed. On iOS it also moves to the left when the main
 // button is on the right.
@@ -105,6 +106,7 @@ const dismiss = useDismiss();
 const pop = usePop();
 const emit = defineEmits(['save', 'delete']);
 const showCancel = computed(() => !compact && isDestructiveViewAction(props.action) && (canPop.value || canDismiss.value) && props.cancelText !== null);
+const toolbarProps = computed(() => ({ action: props.action, showCancel: showCancel.value, cancelText: props.cancelText, loading: props.loading, disabled: props.disabled }));
 defineEditorContext();
 
 // CMD + S = Save
@@ -117,7 +119,6 @@ useKeyDown((key, modifiers) => {
 });
 
 function save() {
-    markSubmitted();
     emit('save');
 }
 

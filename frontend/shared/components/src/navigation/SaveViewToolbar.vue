@@ -1,5 +1,5 @@
 <template>
-    <STToolbar :after-content="afterForm">
+    <STToolbar :behind-keyboard="behindKeyboard">
         <template #left>
             <slot name="left" />
         </template>
@@ -22,10 +22,10 @@ import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { computed, useTemplateRef } from 'vue';
 import STToolbar from '@stamhoofd/ui/navigation/STToolbar.vue';
 
-/** The toolbar of SaveView, which places it below the view or at the end of the form. */
+/** The toolbar of SaveView, which places it below the view or inside main. */
 defineProps<{
     action: ViewAction;
-    afterForm: boolean;
+    behindKeyboard?: boolean;
     showCancel: boolean;
     cancelText: string | null;
     loading: boolean;

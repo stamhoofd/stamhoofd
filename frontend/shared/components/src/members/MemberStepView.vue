@@ -143,7 +143,6 @@ import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import CategorizedView from '#layout/categorized-view/CategorizedView.vue';
 import SaveView from '#navigation/SaveView.vue';
-import { provideFilledStep } from '#navigation/useStepButton.ts';
 import Spinner from '#Spinner.vue';
 
 defineOptions({
@@ -183,13 +182,6 @@ onActivated(() => {
     newClone.addPatch(cloned.value.patch);
     cloned.value = newClone;
 });
-
-// Opened to check details that were filled in before, such as last year
-const reviewTypes = [...props.markReviewed, ...(props.getMarkReviewed?.(props.member) ?? [])];
-const { reviewTimes } = props.member.patchedMember.details;
-if (reviewTypes.length > 0) {
-    provideFilledStep(reviewTypes.every(type => reviewTimes.isReviewed(type)));
-}
 
 const show = useShow();
 const present = usePresent();

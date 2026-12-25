@@ -54,13 +54,9 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
-import { provideFilledStep } from '../navigation/useStepButton';
 import RegisterItemCheckboxRow from './components/group/RegisterItemCheckboxRow.vue';
 
 type ObjectType = PlatformMember;
-
-// The list has no end to put the button after: it loads more members while scrolling
-provideFilledStep(true);
 
 const props = defineProps<{
     members: PlatformMember[];
