@@ -17,7 +17,7 @@ import {
     SQLSum,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { PaymentStatus } from '@stamhoofd/structures';
+import { OrderStatus, PaymentStatus } from '@stamhoofd/structures';
 import { paymentFilterCompilers } from './payments.js';
 
 export const orderFilterCompilers: SQLFilterDefinitions = new Map([
@@ -504,6 +504,22 @@ export const orderFilterCompilers: SQLFilterDefinitions = new Map([
         'amountToPay',
         createColumnFilter({
             expression: SQL.calculation(SQL.column('totalPrice')).subtract(getPricePaidSubQuery()),
+            type: SQLValueType.Number,
+            nullable: false,
+        }),
+    ],
+    // Same as Order.openBalance: nothing has to be paid for a canceled order, so what was paid goes back to the customer
+    [
+        'openBalance',
+        createColumnFilter({
+            expression: SQL.calculation(
+                SQL.if(SQL.column('webshop_orders', 'status'), [
+                    OrderStatus.Canceled,
+                    OrderStatus.Deleted,
+                ])
+                    .then(0)
+                    .else(SQL.column('totalPrice')),
+            ).subtract(SQL.coalesce(getPricePaidSubQuery(), new SQLScalar(0))),
             type: SQLValueType.Number,
             nullable: false,
         }),
