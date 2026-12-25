@@ -1,5 +1,5 @@
-import { CheckoutMethodTypeHelper, OrderStatusHelper, PaymentMethodHelper } from '@stamhoofd/structures';
-import type { CheckoutMethodType, OrderStatus, PaymentMethod } from '@stamhoofd/structures';
+import { CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatusHelper, PaymentMethodHelper } from '@stamhoofd/structures';
+import type { OrderStatus, PaymentMethod } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import type { ColumnGroup } from '#tables/classes/Column';
 
@@ -28,6 +28,12 @@ export const orderStatusGroup = {
         return { icon: OrderStatusHelper.getIcon(status), color: getOrderStatusIconColor(status) };
     },
 } satisfies Pick<ColumnGroup<OrderStatus>, 'getName' | 'getStyle'>;
+
+export const checkoutMethodIcons: Record<CheckoutMethodType, string> = {
+    [CheckoutMethodType.Takeout]: 'bag',
+    [CheckoutMethodType.Delivery]: 'truck',
+    [CheckoutMethodType.OnSite]: 'cutlery',
+};
 
 // A translated label can be shared by different methods. Keep those groups distinct.
 function byName<Key extends string>(getName: (key: Key) => string) {

@@ -20,7 +20,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { computed } from 'vue';
 import type { Column } from '#tables/classes/Column';
-import { orderStatusGroup } from './orderListMetadata';
+import { checkoutMethodIcons, orderStatusGroup } from './orderListMetadata';
 
 const props = defineProps<{
     order: PrivateOrderWithTickets;
@@ -47,6 +47,8 @@ const fields = computed(() => {
         } else if (id === 'status') {
             const style = orderStatusGroup.getStyle(order.status);
             tags.push({ id, icon: style.icon, variant: style.color, label });
+        } else if (id === 'checkoutMethod' && order.data.checkoutMethod) {
+            tags.push({ id, icon: checkoutMethodIcons[order.data.checkoutMethod.type], label });
         } else if (column.getStyleFor(order) !== 'gray') {
             tags.push({ id, icon: column.icon ?? 'label', label: column.icon ? label : column.name + ': ' + label });
         }

@@ -73,6 +73,9 @@ export const Overview: Story = {
                     <STTag icon="email" label="k.janssens@example.com" />
                     <STTag icon="smartphone" label="0472 11 22 33" />
                     <STTag icon="calendar" label="Besteld vandaag, 19:02" />
+                    <STTag icon="bag" label="Afhalen" />
+                    <STTag icon="truck" label="Leveren" />
+                    <STTag icon="cutlery" label="Ter plaatse consumeren" />
                 </div>
                 <STTag icon="location" label="Afhalen aan de hoofdingang van het ontmoetingscentrum" />
             </div>`,

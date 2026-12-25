@@ -90,6 +90,19 @@ export const Variants: Story = {
     }),
 };
 
+/** Every icon fills about the same part of its square, so icons next to each other look equally large. */
+export const SideBySide: Story = {
+    render: () => ({
+        components: { STIcon },
+        template: `
+            <div style="display: grid; gap: 12px">
+                <div v-for="size in ['small', 'medium', 'large']" :key="size" style="display: flex; gap: 12px; align-items: center">
+                    <STIcon v-for="name in ['location', 'box', 'basket', 'bag', 'truck', 'cutlery', 'gift', 'date-time', 'clock', 'success']" :key="name" :name="name" :size="size" />
+                </div>
+            </div>`,
+    }),
+};
+
 export const Outlined: Story = {
     args: { name: 'clock', size: 'small', outlined: true },
     render: args => ({
