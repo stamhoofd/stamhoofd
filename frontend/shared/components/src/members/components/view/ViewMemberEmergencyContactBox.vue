@@ -5,22 +5,17 @@
             <div>{{ emergencyContact.title || emergencyContact.name }}</div>
         </h2>
 
-        <dl class="details-grid hover">
-            <dt>{{ $t('%1Os') }}</dt>
-            <dd v-copyable>
-                {{ emergencyContact.name }}
-            </dd>
-
-            <dt>{{ $t('%2k') }}</dt>
-            <dd v-copyable>
-                {{ emergencyContact.phone }}
-            </dd>
-        </dl>
+        <STDefinitionList>
+            <STDefinitionListItem :label="$t('%1Os')" :value="emergencyContact.name" copyable />
+            <STDefinitionListItem :label="$t('%2k')" :value="emergencyContact.phone" copyable />
+        </STDefinitionList>
     </div>
 </template>
 
 <script setup lang="ts">
 import type { EmergencyContact, PlatformMember } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 
 defineOptions({
     inheritAttrs: false,

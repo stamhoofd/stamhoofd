@@ -23,6 +23,7 @@
                     <ViewMemberParentsBox :member="member" />
                     <ViewMemberEmergencyContactsBox :member="member" />
                     <ViewMemberRecordCategoriesBox :member="member" />
+                    <ViewMemberAdministrativeBox :member="member" />
                     <ViewMemberJudicialRecordBox v-if="!judicialRecordAsksForAction" :member="member" />
                 </div>
 
@@ -39,6 +40,7 @@
 <script setup lang="ts">
 import ViewMemberAccountsBox from '@stamhoofd/components/members/components/view/ViewMemberAccountsBox.vue';
 import ViewMemberActionsBox from '@stamhoofd/components/members/components/view/ViewMemberActionsBox.vue';
+import ViewMemberAdministrativeBox from '@stamhoofd/components/members/components/view/ViewMemberAdministrativeBox.vue';
 import ViewMemberEmergencyContactsBox from '@stamhoofd/components/members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberGeneralBox from '@stamhoofd/components/members/components/view/ViewMemberGeneralBox.vue';
 import ViewMemberJudicialRecordBox from '@stamhoofd/components/members/components/view/ViewMemberJudicialRecordBox.vue';

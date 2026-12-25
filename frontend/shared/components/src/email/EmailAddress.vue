@@ -1,11 +1,8 @@
 <template>
-    <button v-if="emailWarningMessage" v-tooltip="emailWarningMessage" type="button" :class="{'style-tooltip': canManageEmailAddress && emailWarningMessage}" class="st-email-address" @click="onClickEmail">
-        <span class="truncate">{{ email }} </span>
-        <span class="icon warning text-size" />
-    </button>
-    <span v-else v-copyable :class="{'st-email-address': true, 'style-copyable': copyable}">
-        <span class="truncate">{{ email }} </span>
-        <span class="icon text-size" />
+    <span class="email-address">
+        <STButton v-if="emailWarningMessage && canManageEmailAddress" v-tooltip="emailWarningMessage" variant="icon" size="tiny" icon="warning" :label="emailWarningMessage" @click="onClickEmail" />
+        <STIcon v-else-if="emailWarningMessage" v-tooltip="emailWarningMessage" name="warning" size="small" variant="warning" :label="emailWarningMessage" />
+        <Copyable :value="email" show-icon>{{ email }}</Copyable>
     </span>
 </template>
 
@@ -14,18 +11,18 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { EmailInformation } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
+import Copyable from '#typography/Copyable.vue';
 
 import { useEmailInformation } from '../hooks/useEmailInformation';
 import { useEmailWarning } from '../hooks/useEmailWarning';
 import { useAuth } from '../hooks/useAuth';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     email: string | null;
-    copyable?: boolean;
-}>(), {
-    copyable: true,
-});
+}>();
 const auth = useAuth();
 const present = usePresent();
 
@@ -55,19 +52,12 @@ async function presentEmailInformation(emailInformation: EmailInformation) {
 
 </script>
 
-<style lang="scss">
-@use "@stamhoofd/scss/base/variables.scss" as *;
-
-.st-email-address {
-    display: inline-grid;
-    grid-template-columns: 1fr auto;
-    gap: 3px;
-
-    .truncate {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+<style lang="scss" scoped>
+.email-address {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
-
 </style>

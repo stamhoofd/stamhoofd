@@ -6,57 +6,35 @@
         </h2>
 
         <STDefinitionList>
-            <STDefinitionListItem :label="$t('%1Os')">
-                <Copyable>{{ parent.name }}</Copyable>
+            <STDefinitionListItem :label="$t('%1Os')" :value="parent.name" copyable />
+            <STDefinitionListItem :label="$t('%2k')" :value="parent.phone" copyable />
+            <STDefinitionListItem v-if="emails.length" :label="$t('%1FK')">
+                <EmailAddresses :emails="emails" />
             </STDefinitionListItem>
-
-            <STDefinitionListItem v-if="parent.phone" :label="$t('%2k')">
-                <Copyable>{{ parent.phone }}</Copyable>
-            </STDefinitionListItem>
-
-            <STDefinitionListItem v-if="parent.email" :label="$t('%1FK') + (parent.alternativeEmails.length ? ' 1' : '')">
-                <EmailAddress :email="parent.email" />
-            </STDefinitionListItem>
-
-            <STDefinitionListItem v-for="(email, index) of parent.alternativeEmails" :key="index" :label="$t('%1FK') + ' ' + (index + 2)">
-                <EmailAddress :email="email" />
-            </STDefinitionListItem>
-
-            <STDefinitionListItem v-if="parent.address" :label="$t('%Cn')">
-                <Copyable>
-                    {{ parent.address.street }} {{ parent.address.number }}<br>
-                    {{ parent.address.postalCode }} {{ parent.address.city }}
-                    <template v-if="parent.address.country !== currentCountry">
-                        <br>{{ formatCountry(parent.address.country) }}
-                    </template>
-                </Copyable>
-            </STDefinitionListItem>
-
-            <STDefinitionListItem v-if="parent.nationalRegisterNumber && parent.nationalRegisterNumber !== NationalRegisterNumberOptOut" :label="$t('%wK')">
-                <Copyable>{{ parent.nationalRegisterNumber }}</Copyable>
-            </STDefinitionListItem>
+            <STDefinitionListItem v-if="parent.address" :label="$t('%Cn')" :value="formatAddress(parent.address)" copyable />
+            <STDefinitionListItem v-if="parent.nationalRegisterNumber !== NationalRegisterNumberOptOut" :label="$t('%wK')" :value="parent.nationalRegisterNumber" copyable />
         </STDefinitionList>
     </div>
 </template>
 
 <script setup lang="ts">
+import EmailAddresses from '#email/EmailAddresses.vue';
+import { useFormatAddress } from '#hooks/useFormatAddress.ts';
 import type { Parent, PlatformMember } from '@stamhoofd/structures';
 import { NationalRegisterNumberOptOut, ParentTypeHelper } from '@stamhoofd/structures';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
-import EmailAddress from '../../../email/EmailAddress.vue';
-import { useCountry } from '#hooks/useCountry.ts';
-import Copyable from '#typography/Copyable.vue';
+import { computed } from 'vue';
 
 defineOptions({
     inheritAttrs: false,
 });
 
-defineProps<{
+const props = defineProps<{
     parent: Parent;
     member: PlatformMember;
 }>();
 
-const currentCountry = useCountry();
-
+const formatAddress = useFormatAddress();
+const emails = computed(() => [props.parent.email, ...props.parent.alternativeEmails].filter(email => !!email) as string[]);
 </script>

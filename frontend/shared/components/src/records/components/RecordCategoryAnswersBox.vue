@@ -1,100 +1,53 @@
 <template>
-    <STList v-if="!compact" class="info">
-        <STListItem v-for="{record, answer, recordCheckboxAnswer, downloadableFile} of recordsWithAnswers" :key="record.id">
-            <h3 class="style-definition-label">
-                {{ record.name }}
-            </h3>
-            <p v-if="!answer" class="style-definition-text">
-                <span>{{ $t('%1CJ') }}</span>
-            </p>
-            <template v-else-if="recordCheckboxAnswer">
-                <p class="style-definition-text">
-                    <span v-if="recordCheckboxAnswer.selected" class="icon success primary" />
-                    <span v-else class="icon canceled gray" />
-                    <span v-if="recordCheckboxAnswer.comments" v-copyable class="pre-wrap style-copyable" v-text="recordCheckboxAnswer.comments" />
-                </p>
-            </template>
-            <p v-else-if="downloadableFile !== undefined" class="style-definition-text">
-                <span v-if="!downloadableFile">{{ $t('%Rs') }}</span>
-                <button v-else type="button" class="button text" :disabled="downloadingFiles.has(downloadableFile.id)" @click="download(downloadableFile)">
-                    <Spinner v-if="downloadingFiles.has(downloadableFile.id)" class="inline icon-spacer" />
-                    <span v-else :class="'icon ' + downloadableFile.icon" />
-                    <span>{{ downloadableFile.name ?? record.name }}</span>
-                </button>
-            </p>
-            <p v-else v-copyable class="style-definition-text pre-wrap style-copyable" v-text="answer.stringValue" />
-        </STListItem>
-
-        <STListItem v-for="cc of childCategories" :key="cc.id">
-            <h3 class="style-definition-label">
-                {{ cc.name }}
-            </h3>
-            <RecordCategoryAnswersBox :value="value" :category="cc" :compact="true" :is-admin="isAdmin" />
-        </STListItem>
-    </STList>
-
-    <template v-else-if="isAllCheckboxAnswers">
-        <template v-for="{record, recordCheckboxAnswer} of recordsWithAnswers.filter(({recordCheckboxAnswer}) => recordCheckboxAnswer?.selected)" :key="record.id">
-            <p class="style-definition-text">
-                {{ record.name }}
-            </p>
-            <p v-if="recordCheckboxAnswer?.comments" v-copyable class="style-description-small pre-wrap" v-text="recordCheckboxAnswer.comments" />
+    <template v-for="(section, index) of sections" :key="section.id">
+        <template v-if="index > 0 || (section.id !== category.id && !hasTitle)">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ hasTitle ? section.title : section.name }}
+            </STTitle>
         </template>
-        <p v-if="recordsWithAnswers.filter(({recordCheckboxAnswer}) => recordCheckboxAnswer?.selected).length === 0" class="style-description">
-            {{ $t('%1FW') }}
-        </p>
+
+        <STDefinitionList :layout="section.layout">
+            <template v-for="row of section.rows" :key="row.id">
+                <STDefinitionListItem v-if="row.record === null" :label="row.label" :value="row.selected" :placeholder="$t('%1FW')" />
+                <STDefinitionListItem v-else-if="row.answer instanceof RecordCheckboxAnswer" :label="row.label" :value="row.answer.selected ? $t('%wo') : $t('%18s')" :description="row.answer.comments" />
+                <STDefinitionListItem v-else-if="row.file" :label="row.label">
+                    <STButton variant="text" :icon="row.file.icon" :loading="downloadingFiles.has(row.file.id)" @click="download(row.file)">
+                        {{ row.file.name ?? row.label }}
+                    </STButton>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-else :label="row.label" :value="!row.answer || row.answer.isEmpty ? null : row.answer.stringValue" :placeholder="$t('%1CJ')" :copyable="copyableTypes.includes(row.record.type)" />
+            </template>
+        </STDefinitionList>
     </template>
-
-    <dl v-else class="details-grid">
-        <template v-for="{record, answer, recordCheckboxAnswer, downloadableFile} of recordsWithAnswers" :key="record.id">
-            <dt class="center">
-                {{ record.name }}
-            </dt>
-            <dd v-if="!answer">
-                /
-            </dd>
-            <template v-else-if="recordCheckboxAnswer">
-                <dd>
-                    <span v-if="recordCheckboxAnswer.selected" class="icon success primary" />
-                    <span v-else class="icon canceled gray" />
-                </dd>
-                <dd v-if="recordCheckboxAnswer.comments" :key="'dd-description-'+record.id" v-copyable class="description pre-wrap style-copyable" v-text="recordCheckboxAnswer.comments" />
-            </template>
-            <dd v-else-if="downloadableFile !== undefined">
-                <span v-if="!downloadableFile">/</span>
-                <button v-else type="button" class="button text reduce-height" :disabled="downloadingFiles.has(downloadableFile.id)" @click="download(downloadableFile)">
-                    <Spinner v-if="downloadingFiles.has(downloadableFile.id)" class="inline icon-spacer" />
-                    <span v-else :class="'icon ' + downloadableFile.icon" />
-                    <span>{{ downloadableFile.name ?? record.name }}</span>
-                </button>
-            </dd>
-            <dd v-else v-copyable class="pre-wrap style-copyable" v-text="answer.stringValue" />
-        </template>
-    </dl>
 </template>
 
 <script lang="ts" setup generic="T extends ObjectWithRecords">
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import type { ObjectWithRecords, RecordAnswer, RecordCategory } from '@stamhoofd/structures';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { File, RecordCheckboxAnswer, RecordFileAnswer, RecordImageAnswer } from '@stamhoofd/structures';
-import { computed, ref } from 'vue';
-import Spinner from '#Spinner.vue';
+import type { ObjectWithRecords, RecordCategory } from '@stamhoofd/structures';
+import { File, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { ref } from 'vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { downloadFile } from '../../helpers/downloadFile.ts';
+import { useRecordAnswerSections } from '../recordAnswerSections.ts';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = withDefaults(
     defineProps<{
         value: T;
         category: RecordCategory;
-        compact?: boolean;
         isAdmin?: boolean | null;
+        /** The view shows the title of the first section above this box. Without it, the name of the category is never shown. */
+        hasTitle?: boolean;
     }>(),
     {
-        compact: false,
         isAdmin: null,
     },
 );
@@ -103,51 +56,10 @@ const app = useAppContext();
 const context = useContext();
 const owner = useRequestOwner();
 const downloadingFiles = ref(new Set<string>());
-const isAdmin = props.isAdmin ?? (app === 'dashboard' || app === 'admin');
-const filterOptions = isAdmin
-    ? undefined
-    : {
-            level: PermissionLevel.Read,
-        };
+const sections = useRecordAnswerSections(props);
 
-const answers = computed(() => {
-    return props.value.getRecordAnswers();
-});
-
-const recordsWithAnswers = computed(() => {
-    const records = props.category.filterRecords(props.value, filterOptions);
-
-    return records.map((record) => {
-        const answer = answers.value.get(record.id);
-        return {
-            record,
-            answer,
-            recordCheckboxAnswer: answer instanceof RecordCheckboxAnswer ? answer : null,
-            downloadableFile: getDownloadableFile(answer),
-        };
-    });
-});
-
-/**
- * Undefined for answers that are not a file or an image, null when nothing was uploaded.
- */
-function getDownloadableFile(answer: RecordAnswer | undefined): File | null | undefined {
-    if (answer instanceof RecordFileAnswer) {
-        return answer.file;
-    }
-    if (answer instanceof RecordImageAnswer) {
-        return answer.image?.resolutions[0]?.file ?? null;
-    }
-    return undefined;
-}
-
-const childCategories = computed(() => {
-    return props.category.filterChildCategories(props.value, filterOptions);
-});
-
-const isAllCheckboxAnswers = computed(() => {
-    return recordsWithAnswers.value.every(({ recordCheckboxAnswer }) => recordCheckboxAnswer);
-});
+/** What people paste elsewhere, such as in an email or on a map. */
+const copyableTypes = [RecordType.Address, RecordType.Phone, RecordType.Email];
 
 /**
  * A private file can only be read with a signed url, and that url expires - it is also cleared when the answer
