@@ -12,7 +12,7 @@
 
         <main>
             <p :class="'style-title-prefix ' + invoice.theme">
-                {{ capitalizeFirstLetter(InvoiceTypeHelper.getName(invoice.type)) }} <span v-copyable class="style-copyable">{{ title }}</span>
+                {{ capitalizeFirstLetter(InvoiceTypeHelper.getName(invoice.type)) }}
             </p>
 
             <h1 class="style-navigation-title with-icons">
@@ -29,57 +29,24 @@
                 </LoadingButton>
             </p>
 
-            <dl class="details-grid">
-                <template v-if="invoice.invoicedAt">
-                    <dt>{{ $t('%7R') }}</dt>
-                    <dd>
-                        <span v-copyable class="style-copyable">{{ formatDate(invoice.invoicedAt) }}</span>
-                    </dd>
-                </template>
-                <template v-if="invoice.dueAt">
-                    <dt>{{ $t('%1J7') }}</dt>
-                    <dd>
-                        <span v-copyable class="style-copyable">{{ formatDate(invoice.dueAt) }}</span>
-                    </dd>
-                </template>
-                <template v-if="invoice.comments">
-                    <dt>{{ $t('%YT') }}</dt>
-                    <dd class="pre-wrap">
-                        {{ invoice.comments }}
-                    </dd>
-                </template>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="file" :label="$t('%1YZ')" :value="invoice.number" copyable />
+                <STDefinitionListItem v-if="invoice.invoicedAt" icon="calendar" :label="$t('%7R')" :value="formatDate(invoice.invoicedAt, true)" />
+                <STDefinitionListItem v-if="invoice.dueAt" icon="calendar" :label="$t('%1J7')" :value="formatDate(invoice.dueAt, true)" />
+                <STDefinitionListItem icon="feedback-line" :label="$t('%YT')" :value="invoice.comments" />
+            </STDefinitionList>
 
-                <template v-if="invoice.customer">
-                    <dt>{{ $t('%1J1') }}</dt>
-                    <dd>
-                        <p v-copyable class="style-description style-copyable">
-                            {{ invoice.customer.dynamicName }}
-                        </p>
+            <template v-if="invoice.customer">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('%1J1') }}
+                </STTitle>
+                <STDefinitionList>
+                    <CustomerDefinitionListItems :customer="invoice.customer" />
+                </STDefinitionList>
+            </template>
 
-                        <p v-if="invoice.customer?.company?.VATNumber" v-copyable class="style-description-small style-copyable">
-                            {{ Formatter.VATNumber(invoice.customer.company.VATNumber) }}
-                        </p>
-                        <p v-else-if="invoice.customer?.company?.companyNumber" v-copyable class="style-description-small style-copyable">
-                            {{ invoice.customer.company.companyNumber }}
-                        </p>
-                        <p v-if="invoice.customer?.company?.administrationEmail" class="style-description-small">
-                            <EmailAddress :email="invoice.customer.company.administrationEmail" />
-                        </p>
-                        <p v-if="invoice.customer?.company?.customPeppolEndpointId" v-copyable class="style-description-small style-copyable">
-                            {{ invoice.customer.company.customPeppolEndpointId.getShortLabel() }}
-                        </p>
-                        <p v-if="invoice.customer?.email" class="style-description-small">
-                            <EmailAddress :email="invoice.customer.email" />
-                        </p>
-                        <p v-if="invoice.customer?.phone" v-copyable class="style-description-small style-copyable">
-                            {{ invoice.customer.phone }}
-                        </p>
-                        <p v-if="invoice.customer?.company?.address" v-copyable class="style-description-small style-copyable">
-                            {{ invoice.customer?.company?.address }}
-                        </p>
-                    </dd>
-                </template>
-            </dl>
+            <STSeparator />
 
             <InvoiceItemsBox :invoice="invoice" />
 
@@ -129,7 +96,7 @@ import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { Invoice } from '@stamhoofd/structures';
 import { InvoiceTypeHelper } from '@stamhoofd/structures';
 
-import { Formatter, Sorter } from '@stamhoofd/utility';
+import { Sorter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import InvoiceItemsBox from './InvoiceItemsBox.vue';
 import PaymentRow from '#payments/components/PaymentRow.vue';
@@ -141,7 +108,11 @@ import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-en
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import EmailAddress from '#email/EmailAddress.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import CustomerDefinitionListItems from './components/CustomerDefinitionListItems.vue';
 
 const props = withDefaults(
     defineProps<{

@@ -27,79 +27,14 @@
         </template>
 
         <template v-else-if="breakdown">
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%xL') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.price) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ pluralText(breakdown.paymentCount, $t('%14a'), $t('%Zj2')) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.pricePending">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1OL') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.pricePending) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%Ziv') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.priceFailed">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Zig') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.priceFailed) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%ZjU') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.transferFee">
-                    <h3 class="style-definition-label">
-                        {{ $t('%wZ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.transferFee) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%ZiP') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.serviceFeeManual">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1UX') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.serviceFeeManual) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%Zif') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.serviceFeePayout">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Zjl') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.serviceFeePayout) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%Zim') }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem :label="$t('%xL')" :value="formatPrice(breakdown.price)" :description="pluralText(breakdown.paymentCount, $t('%14a'), $t('%Zj2'))" />
+                <STDefinitionListItem v-if="breakdown.pricePending" :label="$t('%1OL')" :value="formatPrice(breakdown.pricePending)" :description="$t('%Ziv')" />
+                <STDefinitionListItem v-if="breakdown.priceFailed" :label="$t('%Zig')" :value="formatPrice(breakdown.priceFailed)" :description="$t('%ZjU')" />
+                <STDefinitionListItem v-if="breakdown.transferFee" :label="$t('%wZ')" :value="formatPrice(breakdown.transferFee)" :description="$t('%ZiP')" />
+                <STDefinitionListItem v-if="breakdown.serviceFeeManual" :label="$t('%1UX')" :value="formatPrice(breakdown.serviceFeeManual)" :description="$t('%Zif')" />
+                <STDefinitionListItem v-if="breakdown.serviceFeePayout" :label="$t('%Zjl')" :value="formatPrice(breakdown.serviceFeePayout)" :description="$t('%Zim')" />
+            </STDefinitionList>
 
             <p v-if="breakdown.pricePending || breakdown.priceFailed" class="warning-box">
                 {{ $t('%ZjL') }}
@@ -133,12 +68,12 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import ScrollableSegmentedControl from '@stamhoofd/components/inputs/ScrollableSegmentedControl.vue';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import { ExcelExportType } from '@stamhoofd/structures';
 import { BreakdownAmountType, BreakdownTab, PaymentBreakdown } from '@stamhoofd/structures/PaymentBreakdown.js';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { computed } from 'vue';
 import { getBalanceItemPaymentSelectableWorkbook } from '../payments/getSelectableWorkbook';
 import BreakdownGraphView from './BreakdownGraphView.vue';

@@ -12,77 +12,22 @@
                 {{ title }}
             </h1>
 
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1FK') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ user.email }}
-                    </p>
-                    <p v-if="user.hasAccount && !user.verified" class="style-description-small">
-                        {{ $t('%aAE') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="userAccount.organization">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1PI') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ userAccount.organization.name }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%aAA') }}
-                    </h3>
-                    <p class="style-definition-text" :class="{placeholder: loginMethodNames.length === 0}">
-                        {{ loginMethodNames.length ? loginMethodNames.join(', ') : $t('%a9k') }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%ZiA') }}
-                    </h3>
-                    <p v-if="user.hasTwoFactor" class="style-definition-text with-icons" data-testid="two-factor-status">
-                        <span>{{ $t('%Zsb') }}</span>
-                        <span class="icon success small primary" />
-                    </p>
-                    <p v-else class="style-definition-text" data-testid="two-factor-status">
-                        {{ $t('%Qi') }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%a9o') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ user.lastActiveAt ? formatDateTime(user.lastActiveAt) : $t('%1Io') }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JJ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDate(userAccount.createdAt) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="userAccount.outstandingBalance !== 0">
-                    <h3 class="style-definition-label">
-                        {{ $t('%76') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(userAccount.outstandingBalance) }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="email" :label="$t('%1FK')" :description="user.hasAccount && !user.verified ? $t('%aAE') : null">
+                    <EmailAddresses :emails="[user.email]" />
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="userAccount.outstandingBalance !== 0" icon="receipt" :label="$t('%76')" :value="formatPrice(userAccount.outstandingBalance)" />
+                <STDefinitionListItem icon="history" :label="$t('%a9o')" :value="user.lastActiveAt ? formatDateTime(user.lastActiveAt) : null" :placeholder="$t('%1Io')" />
+                <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDate(userAccount.createdAt)" />
+                <STDefinitionListItem icon="company" :label="$t('%1PI')" :value="userAccount.organization?.name" />
+                <STDefinitionListItem icon="key" :label="$t('%aAA')" :value="loginMethodNames.join(', ')" :placeholder="$t('%a9k')" />
+                <STDefinitionListItem icon="lock" :label="$t('%ZiA')">
+                    <span data-testid="two-factor-status">{{ user.hasTwoFactor ? $t('%Zsb') : $t('%Qi') }}</span>
+                    <template v-if="user.hasTwoFactor" #suffix>
+                        <STIcon name="success" size="small" variant="success" />
+                    </template>
+                </STDefinitionListItem>
+            </STDefinitionList>
 
             <template v-if="userAccount.members.length">
                 <hr>
@@ -146,6 +91,7 @@ import { useImpersonation } from '@stamhoofd/components/admins/hooks/useImperson
 import { useFreshAction } from '@stamhoofd/components/auth/useFreshAction.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import ContextLogo from '@stamhoofd/components/context/ContextLogo.vue';
+import EmailAddresses from '@stamhoofd/components/email/EmailAddresses.vue';
 import OrganizationThumbnail from '@stamhoofd/components/thumbnails/OrganizationThumbnail.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -161,6 +107,9 @@ import type { BaseOrganization, Permissions } from '@stamhoofd/structures';
 import type { UserAccountMember } from '@stamhoofd/structures/users/UserAccount.js';
 import { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { getLoginMethodNames } from './getLoginMethodNames';

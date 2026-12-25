@@ -10,12 +10,8 @@
     >
         <STSecondaryText v-if="loadingDetails" loading role="status" :label="$t('Gegevens van Mollie ophalen')" />
         <STDefinitionList v-else-if="account?.iban || waitingText || profiles.length > 1" size="small">
-            <STDefinitionListItem v-if="account?.iban" :label="$t('%zN')">
-                {{ account.iban }}
-            </STDefinitionListItem>
-            <STDefinitionListItem v-if="waitingText" :label="$t('In wacht')">
-                {{ waitingText }}
-            </STDefinitionListItem>
+            <STDefinitionListItem :label="$t('%zN')" :value="account?.iban ? Formatter.iban(account.iban) : null" copyable />
+            <STDefinitionListItem :label="$t('In wacht')" :value="waitingText" />
             <STDefinitionListItem v-if="profiles.length > 1" :label="$t('Profiel')">
                 <STErrorsInput error-fields="mollieProfile" :error-box="errorBox">
                     <STDropdown v-model="selectedProfile" size="small" :label="$t('Profiel')" :placeholder="$t('Kies een profiel')" :options="profileOptions" />

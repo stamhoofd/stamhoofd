@@ -10,24 +10,18 @@
         @menu="showMenu"
     >
         <STDefinitionList size="small">
-            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Account')">
-                <Copyable>{{ account.accountId }}</Copyable>
-            </STDefinitionListItem>
-            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Tarieven')">
-                {{ $t('Officiële tarieven van Stripe') }}
-            </STDefinitionListItem>
-            <STDefinitionListItem v-if="account.meta.business_profile.name && account.meta.business_profile.name !== account.name" :label="$t('%Ne')">
-                {{ account.meta.business_profile.name }}
-            </STDefinitionListItem>
-            <STDefinitionListItem v-if="account.meta.bank_account_last4" :label="$t('%zN')">
-                •••• {{ account.meta.bank_account_last4 }} {{ account.meta.bank_account_bank_name && `(${account.meta.bank_account_bank_name})` }}
-            </STDefinitionListItem>
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Account')" :value="account.accountId" copyable />
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Tarieven')" :value="$t('Officiële tarieven van Stripe')" />
+            <STDefinitionListItem v-if="account.meta.business_profile.name !== account.name" :label="$t('%Ne')" :value="account.meta.business_profile.name" />
+            <STDefinitionListItem v-if="account.meta.bank_account_last4" :label="$t('%zN')" :value="'•••• ' + account.meta.bank_account_last4 + (account.meta.bank_account_bank_name ? ` (${account.meta.bank_account_bank_name})` : '')" />
             <STDefinitionListItem v-for="(payout, index) of payouts" :key="payout.label" :label="payout.label">
                 <STSkeleton v-if="payout.text === null" class="payout-skeleton" />
                 <template v-else>
-                    {{ payout.text + ' ' }}
+                    {{ payout.text }}
                 </template>
-                <STButton v-if="index === 0 && !isPhoneWidth && !isTouch" variant="icon" size="tiny" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
+                <template v-if="index === 0 && !isPhoneWidth && !isTouch" #actions>
+                    <STButton variant="icon" size="small" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
+                </template>
             </STDefinitionListItem>
         </STDefinitionList>
 
@@ -79,7 +73,6 @@ import logo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu';
 import { getPaymentMethodVisual } from '@stamhoofd/components/payments/paymentIcons';
-import Copyable from '@stamhoofd/components/typography/Copyable.vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { StripeAccount } from '@stamhoofd/structures';
 import { PaymentMethodHelper } from '@stamhoofd/structures';

@@ -15,12 +15,15 @@
                 <span :class="'icon small ' + PaymentTypeHelper.getIcon(payment.type)" />
             </p>
 
-            <h1 class="style-navigation-title with-icons">
-                <span class="icon-spacer">{{ title }}</span>
-
-                <span v-if="payment.isPending" v-tooltip="$t('%1OL')" class="icon small hourglass primary" />
-                <span v-if="payment.isFailed" v-tooltip="$t('%1D5')" class="icon small disabled error" />
-            </h1>
+            <STTitle>
+                {{ title }}
+                <template #suffix>
+                    <STTag v-if="payment.isPending" :label="$t('%1OL')" icon="hourglass" variant="primary" />
+                    <STTag v-else-if="payment.isFailed" :label="$t('%1D5')" icon="disabled" variant="error" />
+                    <STTag v-else-if="payment.isSucceeded && payment.type === PaymentType.Payment" :label="$t('%1OD')" icon="success" variant="success" />
+                    <STTag v-else-if="payment.isSucceeded && payment.type === PaymentType.Refund" :label="$t('Terugbetaald')" icon="success" variant="success" />
+                </template>
+            </STTitle>
 
             <template v-if="canWrite">
                 <p v-if="payment.type === PaymentType.Reallocation">
@@ -56,223 +59,37 @@
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STList class="info">
-                <STListItem v-if="payment.method === 'Transfer'">
-                    <h3 class="style-definition-label">
-                        {{ $t('%J8') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ payment.transferDescription }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.method === 'Transfer' && payment.transferSettings">
-                    <h3 v-if="payment.price >= 0" class="style-definition-label">
-                        {{ $t('%hG') }}
-                    </h3>
-                    <h3 v-else class="style-definition-label">
-                        {{ $t('%hH') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ payment.transferSettings }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.paidAt && (payment.type === PaymentType.Payment || payment.type === PaymentType.Refund)">
-                    <h3 v-if="payment.price == 0" class="style-definition-label">
-                        {{ $t('%16v') }}
-                    </h3>
-                    <h3 v-else-if="payment.price >= 0" class="style-definition-label">
-                        {{ $t('%wY') }}
-                    </h3>
-                    <h3 v-else class="style-definition-label">
-                        {{ $t('%h1') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateTime(payment.paidAt) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%1JJ') }} {{ formatDateTime(payment.createdAt) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-else-if="isManualMethod || !(payment.paidAt && (payment.type === PaymentType.Payment || payment.type === PaymentType.Refund))">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JJ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateTime(payment.createdAt) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%hI', {time: formatTime(payment.createdAt)}) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.iban">
-                    <h3 class="style-definition-label">
-                        {{ payment.method === PaymentMethod.CreditCard ?
-                            $t('%MH')
-                            : $t('%hJ')
-                        }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ Formatter.iban(payment.iban) }}
-                    </p>
-                    <p v-if="payment.ibanName" class="style-description-small">
-                        {{ $t('%hK', {name: payment.ibanName}) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-else-if="payment.ibanName">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Zba') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ payment.ibanName }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.providerPaymentId && payment.provider" data-testid="provider-payment-id">
-                    <h3 class="style-definition-label">
-                        {{ $t('ID bij {provider}', {provider: getPaymentProviderName(payment.provider)}) }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ payment.providerPaymentId }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.settlement" class="right-description right-stack">
-                    <h3 class="style-definition-label">
-                        {{ $t('%hL') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ formatDate(payment.settlement.settledAt) }}<br>
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.transferFee">
-                    <h3 class="style-definition-label">
-                        {{ $t('%hM') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ formatPrice(payment.transferFee) }}
-                    </p>
-                    <p class="style-description-small">
-                        <template v-if="VATPercentage > 0">
-                            {{ $t('%hN', {percentage: VATPercentage.toString()}) }}
-                        </template> <a :href="$domains.getDocs('transactiekosten-inhouding')" class="inline-link" target="_blank">{{ $t('%19t') }}</a>
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.serviceFeePayout">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Zu') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ formatPrice(payment.serviceFeePayout) }}
-                    </p>
-                    <p class="style-description-small">
-                        <template v-if="VATPercentage > 0">
-                            {{ $t('%hN', {percentage: VATPercentage.toString()}) }}
-                        </template> <a :href="$domains.getDocs('transactiekosten-inhouding')" class="inline-link" target="_blank">{{ $t('%19t') }}</a>
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="payment.serviceFeeManualCharged">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Zu') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ formatPrice(payment.serviceFeeManualCharged) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%1by') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-else-if="payment.serviceFeeManual">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Zu') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ formatPrice(payment.serviceFeeManual) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ $t('%1Yn') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="canWrite && payment.invoiceId" :selectable="true" @click="openInvoice">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Mm') }}
-                    </h3>
-                    <p class="style-definition-text with-icons">
-                        <span>{{ $t('%1JO') }}</span>
-                        <span class="icon success small primary" />
-                    </p>
-
-                    <template #right>
-                        <span class="icon arrow-right-small gray" />
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="showPaidAt" icon="clock" :label="paidAtLabel" :value="formatDateTime(payment.paidAt!)" />
+                <STDefinitionListItem v-else icon="clock" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
+                <STDefinitionListItem v-if="payment.settlement" icon="receive" :label="$t('%hL')" :value="formatDate(payment.settlement.settledAt, true)" />
+                <STDefinitionListItem v-if="payment.transferFee" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFee)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
+                    <template #actions>
+                        <STButton variant="icon" size="small" icon="help" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
-                </STListItem>
-
-                <STListItem v-if="payment.payingOrganization">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1PI') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ payment.payingOrganization.name }}
-                    </p>
-                    <p v-copyable class="style-description style-copyable">
-                        {{ payment.payingOrganization.uri }}
-                    </p>
-
-                    <template #right>
-                        <OrganizationThumbnail v-if="payment.payingOrganization" :organization="payment.payingOrganization" />
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="payment.serviceFeePayout" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeePayout)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
+                    <template #actions>
+                        <STButton variant="icon" size="small" icon="help" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
-                </STListItem>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="payment.serviceFeeManualCharged" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeeManualCharged)" :description="$t('%1by')" />
+                <STDefinitionListItem v-else-if="payment.serviceFeeManual" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeeManual)" :description="$t('%1Yn')" />
+                <STDefinitionListItem v-if="payment.method === PaymentMethod.Transfer" icon="feedback-line" :label="$t('%J8')" :value="payment.transferDescription" copyable />
+                <STDefinitionListItem v-if="payment.method === PaymentMethod.Transfer && payment.transferSettings" icon="bank" :label="payment.price >= 0 ? $t('%hG') : $t('%hH')" :value="payment.transferSettings.iban ? Formatter.iban(payment.transferSettings.iban) : payment.transferSettings.creditor" :description="payment.transferSettings.iban ? payment.transferSettings.creditor : null" copyable />
+                <STDefinitionListItem v-if="payment.iban" icon="bank" :label="payment.method === PaymentMethod.CreditCard ? $t('%MH') : $t('%hJ')" :value="Formatter.iban(payment.iban)" :description="payment.ibanName ? $t('%hK', {name: payment.ibanName}) : null" copyable />
+                <STDefinitionListItem v-else icon="bank" :label="$t('%Zba')" :value="payment.ibanName" />
+                <STDefinitionListItem v-if="canWrite && payment.invoiceId" icon="file" :label="$t('%1Mm')" :value="$t('%1JO')" selectable @click="openInvoice">
+                    <template #suffix>
+                        <STIcon name="success" size="small" variant="success" />
+                    </template>
+                </STDefinitionListItem>
+            </STDefinitionList>
 
-                <STListItem v-if="payment.customer">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Ke') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ payment.customer?.dynamicName }}
-                    </p>
-                    <p v-if="payment.customer?.company?.VATNumber" v-copyable class="style-description-small style-copyable">
-                        {{ Formatter.VATNumber(payment.customer.company.VATNumber) }}
-                    </p>
-                    <p v-else-if="payment.customer?.company?.companyNumber" v-copyable class="style-description-small style-copyable">
-                        {{ payment.customer.company.companyNumber }}
-                    </p>
-                    <p v-if="payment.customer?.company?.administrationEmail" class="style-description-small">
-                        <EmailAddress :email="payment.customer.company.administrationEmail" />
-                    </p>
-                    <p v-if="payment.customer?.company?.customPeppolEndpointId" v-copyable class="style-description-small style-copyable">
-                        {{ payment.customer.company.customPeppolEndpointId.getShortLabel() }}
-                    </p>
-                    <p v-if="payment.customer?.email" class="style-description-small">
-                        <EmailAddress :email="payment.customer.email" />
-                    </p>
-                    <p v-if="payment.customer?.phone" v-copyable class="style-description-small style-copyable">
-                        {{ payment.customer.phone }}
-                    </p>
-                    <p v-if="payment.customer?.company?.address" v-copyable class="style-description-small style-copyable">
-                        {{ payment.customer?.company?.address }}
-                    </p>
-                </STListItem>
-            </STList>
-
-            <p><br></p>
-
-            <PaymentItemsBox v-if="payment.balanceItemPayments.length" :payment="payment" :can-write="canWrite" />
+            <template v-if="payment.balanceItemPayments.length">
+                <STSeparator />
+                <PaymentItemsBox :payment="payment" :can-write="canWrite" />
+            </template>
 
             <template v-if="receivableBalances.length">
                 <hr>
@@ -293,6 +110,33 @@
                         </template>
                     </STListItem>
                 </STList>
+            </template>
+
+            <template v-if="payment.customer || payment.payingOrganization">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('%1Ke') }}
+                </STTitle>
+                <STDefinitionList>
+                    <STDefinitionListItem :label="$t('%1PI')" :value="payment.payingOrganization?.name" copyable>
+                        <template v-if="payment.payingOrganization" #actions>
+                            <OrganizationThumbnail :organization="payment.payingOrganization" />
+                        </template>
+                    </STDefinitionListItem>
+                    <CustomerDefinitionListItems v-if="payment.customer" :customer="payment.customer" />
+                </STDefinitionList>
+            </template>
+
+            <template v-if="showPaidAt || (payment.provider && payment.providerPaymentId) || payment.payingOrganization">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('Technisch') }}
+                </STTitle>
+                <STDefinitionList>
+                    <STDefinitionListItem v-if="payment.provider" :label="$t('ID bij {provider}', {provider: getPaymentProviderName(payment.provider)})" :value="payment.providerPaymentId" copyable data-testid="provider-payment-id" />
+                    <STDefinitionListItem :label="$t('%5')" :value="payment.payingOrganization?.uri" copyable />
+                    <STDefinitionListItem v-if="showPaidAt" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
+                </STDefinitionList>
             </template>
 
             <ActionButtonsBox :title="$t('%16X')" :actions="paymentActions" />
@@ -334,11 +178,18 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import OrganizationThumbnail from '../thumbnails/OrganizationThumbnail.vue';
 
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { ActionButton } from './components/ActionButtonsBox.vue';
 import ActionButtonsBox from './components/ActionButtonsBox.vue';
 import PaymentItemsBox from './PaymentItemsBox.vue';
-import EmailAddress from '#email/EmailAddress.vue';
+import CustomerDefinitionListItems from './components/CustomerDefinitionListItems.vue';
 
 const props = withDefaults(
     defineProps<{
@@ -355,6 +206,13 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
 const errors = useErrors();
 const title = computed(() => props.payment.title);
 const isManualMethod = computed(() => props.payment.method === PaymentMethod.Transfer || props.payment.method === PaymentMethod.PointOfSale || props.payment.method === PaymentMethod.Unknown);
+const showPaidAt = computed(() => !!props.payment.paidAt && (props.payment.type === PaymentType.Payment || props.payment.type === PaymentType.Refund));
+const paidAtLabel = computed(() => {
+    if (props.payment.price === 0) {
+        return $t('%16v');
+    }
+    return props.payment.price > 0 ? $t('%wY') : $t('%h1');
+});
 const auth = useAuth();
 const app = useAppContext();
 const canWrite = computed(() => app === 'dashboard' && auth.canAccessPayment(props.payment, PermissionLevel.Write));

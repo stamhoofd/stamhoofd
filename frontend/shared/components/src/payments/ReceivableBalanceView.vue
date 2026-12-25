@@ -23,42 +23,15 @@
                     {{ $t("%1HP") }}
                 </p>
 
-                <dl class="details-grid">
-                    <template v-if="item.object.uri">
-                        <dt>{{ $t('%5') }}</dt>
-                        <dd>
-                            <span v-copyable class="style-copyable">{{ item.object.uri }}</span>
-                        </dd>
-                    </template>
-                    <template v-if="(item.objectType === ReceivableBalanceType.userWithoutMembers || item.objectType === ReceivableBalanceType.user) && item.object.contacts.length === 1 && item.object.contacts[0].emails.length === 1">
-                        <dt>{{ $t('%1FK') }}</dt>
-                        <dd>
-                            <EmailAddress :email="item.object.contacts[0].emails[0]" />
-                        </dd>
-                    </template>
-                    <template v-if="payingOrganization && payingOrganization.address">
-                        <dt>{{ $t('%Cn') }}</dt>
-                        <dd>
-                            <span v-copyable class="style-copyable">{{ payingOrganization.address }}</span>
-                        </dd>
-                    </template>
-
-                    <template v-if="organization && organization.privateMeta?.balanceNotificationSettings?.enabled && item.amountOpen > 0 && (item.objectType === ReceivableBalanceType.organization || item.objectType === ReceivableBalanceType.user)">
-                        <dt>{{ $t('%Zq9') }}</dt>
-                        <dd>
-                            <p>{{ item.lastReminderEmail && item.reminderEmailCount > 0 ? formatDateTime(item.lastReminderEmail, true) : $t('%hm') }}</p>
-                            <p v-if="item.lastReminderEmail && item.reminderEmailCount > 1" class="style-description-small">
-                                {{ $t('%hn', {count: item.reminderEmailCount.toString()}) }}
-                            </p>
-                            <p v-if="item.lastReminderEmail && item.reminderEmailCount && item.lastReminderAmountOpen !== item.amountOpen" class="style-description-small">
-                                {{ $t('%ho', {amount: formatPrice(item.lastReminderAmountOpen)}) }}
-                            </p>
-                            <p v-if="!item.lastReminderEmail || item.reminderEmailCount === 0" class="style-description-small">
-                                {{ $t('%Zpz') }}
-                            </p>
-                        </dd>
-                    </template>
-                </dl>
+                <STDefinitionList :aria-label="$t('%YI')">
+                    <STDefinitionListItem v-if="showReminder" icon="clock" :label="$t('%Zq9')" :value="reminder.sentAt" :placeholder="$t('%hm')" :description="reminder.description" />
+                    <STDefinitionListItem v-if="emails.length" icon="email" :label="$t('%1FK')">
+                        <EmailAddresses :emails="emails" />
+                    </STDefinitionListItem>
+                    <STDefinitionListItem icon="location" :label="$t('%Cn')" :value="payingOrganization?.address?.toString()" copyable />
+                    <STDefinitionListItem icon="earth" :label="$t('%5')" :value="item.object.uri" copyable />
+                </STDefinitionList>
+                <STSeparator v-if="showReminder || emails.length || payingOrganization?.address || item.object.uri" />
 
                 <ReceivableBalanceBox :item="item" :member="member" :hide-segmented-control="item.objectType !== ReceivableBalanceType.organization" :paying-organization="payingOrganization" />
             </main>
@@ -72,13 +45,17 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import PromiseView from '#containers/PromiseView.vue';
-import EmailAddress from '#email/EmailAddress.vue';
+import EmailAddresses from '#email/EmailAddresses.vue';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember, ReceivableBalance } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, ReceivableBalanceType } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { computed } from 'vue';
 import ReceivableBalanceBox from './ReceivableBalanceBox.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
@@ -106,6 +83,31 @@ const organization = useOrganization();
 
 const title = computed(() => {
     return $t('%76');
+});
+
+const showReminder = computed(() => !!organization.value?.privateMeta?.balanceNotificationSettings?.enabled && props.item.amountOpen > 0 && [ReceivableBalanceType.organization, ReceivableBalanceType.user].includes(props.item.objectType));
+
+/** The email address of a user. The contacts of other balances are listed below. */
+const emails = computed(() => {
+    const { contacts } = props.item.object;
+    const isUser = [ReceivableBalanceType.userWithoutMembers, ReceivableBalanceType.user].includes(props.item.objectType);
+    return isUser && contacts.length === 1 && contacts[0].emails.length === 1 ? contacts[0].emails : [];
+});
+
+const reminder = computed(() => {
+    const { lastReminderEmail, reminderEmailCount, lastReminderAmountOpen, amountOpen } = props.item;
+    if (!lastReminderEmail || reminderEmailCount === 0) {
+        return { sentAt: null, description: $t('%Zpz') };
+    }
+
+    const lines: string[] = [];
+    if (reminderEmailCount > 1) {
+        lines.push($t('%hn', { count: reminderEmailCount.toString() }));
+    }
+    if (lastReminderAmountOpen !== amountOpen) {
+        lines.push($t('%ho', { amount: Formatter.price(lastReminderAmountOpen) }));
+    }
+    return { sentAt: Formatter.dateTime(lastReminderEmail, true), description: lines.join('\n') };
 });
 
 const canClick = computed(() => {

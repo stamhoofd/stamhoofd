@@ -142,8 +142,8 @@
                         {{ $t('%hK', {name: candidate.ibanName}) }}
                     </p>
 
-                    <p v-if="candidate.settlement" class="style-definition-text">
-                        {{ $t('%ZaX', {name: formatDate(candidate.settlement.settledAt)}) }}
+                    <p v-if="candidate.settlement" class="style-description-small">
+                        {{ $t('%ZaX', {date: formatDate(candidate.settlement.settledAt)}) }}
                     </p>
 
                     <p class="style-description-small">
@@ -195,34 +195,11 @@
                     {{ $t('%ZaA') }}
                 </p>
 
-                <STList class="info">
-                    <STListItem v-if="displayedCustomer?.company">
-                        <h3 class="style-definition-label">
-                            {{ $t('%1JI') }}
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ displayedCustomer.company.name }}
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="displayedCustomer?.company?.VATNumber">
-                        <h3 class="style-definition-label">
-                            {{ $t('%1CK') }}
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ displayedCustomer.company.VATNumber }}
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="!displayedCustomer?.company || displayedCustomer?.name">
-                        <h3 class="style-definition-label">
-                            {{ $t('%1Kl') }}
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ displayedCustomer?.name || $t('%CL') }}
-                        </p>
-                    </STListItem>
-                </STList>
+                <STDefinitionList>
+                    <STDefinitionListItem :label="$t('%1JI')" :value="displayedCustomer?.company?.name" copyable />
+                    <STDefinitionListItem :label="$t('%1CK')" :value="displayedCustomer?.company?.VATNumber ? Formatter.VATNumber(displayedCustomer.company.VATNumber) : null" copyable />
+                    <STDefinitionListItem :label="$t('%1Kl')" :value="displayedCustomer?.name" :placeholder="displayedCustomer?.company ? undefined : $t('%CL')" copyable />
+                </STDefinitionList>
             </template>
             <template v-else>
                 <p v-if="patchedPayment.payingOrganization" class="info-box icon link selectable" @click="choosePayingOrganization">
@@ -272,6 +249,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { BalanceItem, Organization, Payment, PrivatePayment } from '@stamhoofd/structures';
 import { BalanceItemRelationType, PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, TransferSettings } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 import PaymentCustomerSelectionBox from './components/PaymentCustomerSelectionBox.vue';

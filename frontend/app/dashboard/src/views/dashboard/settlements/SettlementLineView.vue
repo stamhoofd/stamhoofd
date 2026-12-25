@@ -1,14 +1,10 @@
 <template>
     <STView :title="line.name">
-        <STDefinitionList>
-            <STDefinitionListItem v-if="line.description" :label="$t('Omschrijving')" :value="line.description" />
-            <STDefinitionListItem v-if="line.invoiceName" :label="$t('Factuur')">
-                <STCopyable>{{ line.invoiceName }}</STCopyable>
-            </STDefinitionListItem>
+        <STDefinitionList :aria-label="$t('%YI')">
+            <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(line.price)" />
             <STDefinitionListItem :label="$t('Aantal')" :value="formatInteger(line.count)" />
-            <STDefinitionListItem :label="$t('Totaal')">
-                <STPrice :label="formatPrice(line.price)" />
-            </STDefinitionListItem>
+            <STDefinitionListItem :label="$t('Omschrijving')" :value="line.description" />
+            <STDefinitionListItem :label="$t('Factuur')" :value="line.invoiceName" copyable />
         </STDefinitionList>
 
         <STSeparator />
@@ -55,7 +51,6 @@ import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
-import STCopyable from '@stamhoofd/ui/typography/STCopyable.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
