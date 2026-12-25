@@ -302,7 +302,7 @@ test('updates the registration row through Weergave without offering the title o
     const Table = defineComponent({
         setup() {
             useContext().value.platform.config.featureFlags.push('table-list-view');
-            const preferences = useTableViewPreferences('registration-list-test', listFields, ref(false), { 'list-row': () => [] });
+            const preferences = useTableViewPreferences('registration-list-test', listFields, ref(false), true);
             return () => [
                 h(TableDisplayButton<PlatformRegistration>, {
                     columns, listFields, preferences, mobile: false, hasListRow: true,

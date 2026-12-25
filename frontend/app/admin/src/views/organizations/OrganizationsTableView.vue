@@ -8,13 +8,11 @@
         :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
+        :list-row="organizationListRow"
         :prefix-column="allColumns[0]"
         :estimated-rows="estimatedRows"
         :route
     >
-        <template #list-row="{ row, columns }">
-            <OrganizationListRow :organization="row" :columns="columns" />
-        </template>
         <template #empty>
             {{ $t('%39') }}
         </template>
@@ -26,7 +24,7 @@ import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import OrganizationListRow from '@stamhoofd/components/organizations/components/OrganizationListRow.vue';
+import { organizationListRow } from '@stamhoofd/components/organizations/organizationListRow.ts';
 import type { ComponentExposed } from '@stamhoofd/components/VueGlobalHelper.ts';
 
 import type { RecipientChooseOneOption, RecipientMultipleChoiceOption } from '@stamhoofd/components/email/EmailView.vue';

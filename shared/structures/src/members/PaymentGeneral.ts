@@ -152,6 +152,11 @@ export class PaymentGeneral extends PrivatePayment {
 
     /** Groups equal payment descriptions and prefixes repeated descriptions with their count. */
     getShortDescription() {
+        return Formatter.joinLast(this.getShortDescriptions(), ', ', ' ' + $t('%M1') + ' ');
+    }
+
+    /** The parts of getShortDescription. */
+    getShortDescriptions(): string[] {
         let shortDescriptions = this.balanceItemPayments
             .filter((p) => p.price !== 0)
             .map((p) => p.balanceItem.paymentShortDescription!)
@@ -184,8 +189,8 @@ export class PaymentGeneral extends PrivatePayment {
             }
         }
 
-        return Formatter.capitalizeFirstLetter(
-            Formatter.joinLast(arr, ', ', ' ' + $t('%M1') + ' '),
+        return arr.map((description, index) =>
+            index === 0 ? Formatter.capitalizeFirstLetter(description) : description,
         );
     }
 }

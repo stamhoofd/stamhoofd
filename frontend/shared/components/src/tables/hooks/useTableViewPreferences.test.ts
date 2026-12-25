@@ -44,7 +44,7 @@ function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = fals
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot ? { 'list-row': () => [] } : {}, listConfigurationId)))!;
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot, listConfigurationId)))!;
     return { ...view, mobile, flags };
 }
 

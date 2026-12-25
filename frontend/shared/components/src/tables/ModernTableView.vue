@@ -52,7 +52,7 @@
                         <TableDisplayButton
                             v-if="displayPreferences"
                             :preferences="displayPreferences" :columns="reactiveColumns" :mobile="isMobile"
-                            :has-list-row="!!slots['list-row']" :list-fields="listFields"
+                            :has-list-row="hasListRow" :list-fields="listFields"
                             :sort-by="sortBy" :sort-direction="sortDirection" @sort="setSort"
                         />
                     </template>
@@ -68,13 +68,19 @@
                 :collapsed-keys="preferences.collapsedKeys.value"
                 @collapse="setCollapsed"
                 :selection="selection"
-                :name="props.listRowName ?? rowName"
+                :name="props.listRow?.getTitle ?? props.listRowName ?? rowName"
+                :thumbnail="$slots['list-row-left'] ? 'circle' : (listThumbnail ? 'square' : undefined)"
+                :compact="!!listRow"
             >
-                <template v-if="$slots['list-row-left']" #left="{ row }">
-                    <slot name="list-row-left" :row="row" />
+                <template v-if="$slots['list-row-left'] || listThumbnail" #left="{ row }">
+                    <slot name="list-row-left" :row="row">
+                        <TableListThumbnail v-if="listThumbnail" v-bind="listThumbnail.get(row)" size="large" />
+                    </slot>
                 </template>
                 <template #default="{ row }">
-                    <slot name="list-row" :row="row" :columns="preferences.listColumns.value" />
+                    <slot name="list-row" :row="row" :columns="preferences.listColumns.value">
+                        <TableListRow v-if="listRow" :row="row" :columns="preferences.listColumns.value" :list-row="listRow" />
+                    </slot>
                 </template>
             </TableListBody>
             <TableColumnsBody
@@ -156,6 +162,7 @@ import STButtonToolbar from '#navigation/STButtonToolbar.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Column } from '#tables/classes/Column.ts';
+import type { ListRow } from '#tables/classes/ListRow.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
@@ -176,6 +183,8 @@ import TableActionsContextMenu from './TableActionsContextMenu.vue';
 import TableColumnsBody from './TableColumnsBody.vue';
 import TableDisplayButton from './TableDisplayButton.vue';
 import TableListBody from './TableListBody.vue';
+import TableListRow from './TableListRow.vue';
+import TableListThumbnail from './TableListThumbnail.vue';
 import { type TableListable, useTableSelection } from './useTableSelection';
 
 export type { TableListable } from './useTableSelection';
@@ -196,7 +205,9 @@ const props = withDefaults(
         allColumns: Column<Value, any>[];
         /** Configurable fields of the custom row, independent of the legacy column configuration. */
         listFields?: readonly Column<Value, any>[];
-        /** Accessible row name when there is no name column. */
+        /** What the list view shows of a row. */
+        listRow?: ListRow<Value>;
+        /** Accessible row name when there is no name column, for a table with its own #list-row. */
         listRowName?: (row: Value) => string;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
@@ -300,10 +311,16 @@ const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
 const slots = defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
-const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots, props.listConfigurationId) : null;
-const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
-const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
-const supportsGrouping = computed(() => !!slots['list-row'] && !!preferences?.mode.value && listFields.some(column => column.group));
+const hasListRow = !!props.listRow || !!slots['list-row'];
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField) : null;
+const displayPreferences = computed(() => hasListRow && preferences?.mode.value ? preferences : null);
+const list = computed(() => hasListRow && preferences?.mode.value === 'list');
+const listThumbnail = computed(() => {
+    const thumbnail = props.listRow?.thumbnail;
+    const isVisible = !thumbnail?.field || preferences?.listColumns.value.some(column => column.id === thumbnail.field);
+    return isVisible ? thumbnail : undefined;
+});
+const supportsGrouping = computed(() => hasListRow && !!preferences?.mode.value && listFields.some(column => column.group));
 function rowName(row: Value) {
     return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
 }

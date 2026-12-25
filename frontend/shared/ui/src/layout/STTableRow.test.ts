@@ -44,6 +44,19 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(change).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+test.each(['left', 'default'])('a click on something above the button in #%s is a click on the row', async (slot) => {
+    const onClick = vi.fn();
+    const screen = render(STTableRow, {
+        props: { label: 'Open Lotte', onClick },
+        slots: { default: 'Lotte', [slot]: () => h('span', { role: 'img', style: 'position: relative; z-index: 1' }, 'icoon') },
+    });
+    await screen.getByRole('img').click({ modifiers: ['Shift'] });
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(onClick.mock.lastCall![0]).toMatchObject({ shiftKey: true });
+    await screen.getByRole('button', { name: 'Open Lotte' }).click({ position: { x: 200, y: 5 } });
+    expect(onClick).toHaveBeenCalledTimes(2);
+});
+
 test.each([320, 510, 1024])('leaves room between the checkbox and the title at %i px', async (width) => {
     const { innerWidth, innerHeight } = window;
     try {

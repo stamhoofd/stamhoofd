@@ -235,7 +235,7 @@ for (const mobile of [false, true]) {
             await expect(row).not.toContainText('Gent');
             await page.reload({ waitUntil: 'domcontentloaded' });
             await expect(initials).toBeVisible();
-            await expect(row).toContainText(organization.uri);
+            await expect(row).toContainText(organization.name);
             await expect(row).not.toContainText('Gent');
         });
     });

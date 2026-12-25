@@ -9,12 +9,9 @@
         :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
-        :list-row-name="getSettlementTitle"
+        :list-row="settlementListRow"
         :route
     >
-        <template #list-row="{ row, columns }">
-            <SettlementListRow :settlement="row" :columns="columns" />
-        </template>
         <template #empty>
             {{ $t('Er zijn nog geen uitbetalingen. Je ziet hier enkel uitbetalingen van Mollie en Stripe.') }}
         </template>
@@ -37,8 +34,7 @@ import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js
 import { getSettlementStatusName, SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
 import { Formatter } from '@stamhoofd/utility';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
-import { getSettlementTitle } from './getSettlementTitle';
-import SettlementListRow from './SettlementListRow.vue';
+import { settlementListRow } from './settlementListRow';
 
 type ObjectType = Settlement;
 

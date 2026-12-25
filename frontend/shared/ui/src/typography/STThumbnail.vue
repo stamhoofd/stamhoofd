@@ -8,6 +8,7 @@
         :data-fit="fit"
         :data-icon-size="iconSize"
         :data-radius="radius"
+        :data-filled="filled ? '' : undefined"
         :data-initials-size="initialsSize"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
@@ -81,6 +82,8 @@ const props = defineProps<{
     iconSize?: 'medium' | 'large';
     /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color without a square. */
     variant?: IconVariant | 'gray' | 'white' | 'transparent';
+    /** A square in the color of the variant behind a small or medium icon, like at large size. For icons that do not stand before a name. In an STThumbnailStack it overlaps like an image. */
+    filled?: boolean;
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, such as a wide logo. The color of a variant shows around it, except for white. */
     fit?: 'cover' | 'contain' | 'full';
     /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. Circle is for people, at every size. */
@@ -308,7 +311,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     &[data-kind='initials'],
-    &[data-kind='icon'][data-size='large'],
+    &[data-kind='icon']:is([data-size='large'], [data-filled]),
     &[data-kind='image'][data-fit='contain'],
     &[data-kind='image'][data-fit='full'][data-variant]:not([data-variant='white']) {
         background: var(--st-thumbnail-background);
@@ -421,6 +424,16 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     &[data-variant='gray']:not([data-size='large']) > .fallback-icon {
         color: var(--st-thumbnail-foreground);
+    }
+
+    &[data-filled]:not([data-size='large']) > .fallback-icon {
+        --st-icon-size: 14px;
+        color: var(--st-thumbnail-foreground);
+        font-size: var(--st-icon-size);
+    }
+
+    &[data-filled][data-size='small'] > .fallback-icon {
+        --st-icon-size: 10px;
     }
 
     // The sizes and the visual correction (1.5 px to the right) of the icons in the legacy avatars
@@ -557,15 +570,16 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         padding: 2px;
     }
 
-    // In a stack, a fallback icon stands apart, and a square (image or initials) partly covers the square before it,
+    // In a stack, a fallback icon stands apart, and a square (image, initials or filled icon) partly covers the square before it,
     // with a ring in the background color
     &[data-stacked] + &[data-stacked] {
         margin-left: 2px;
     }
 
-    &[data-stacked]:not([data-kind='icon']) + &[data-stacked]:not([data-kind='icon']) {
+    &[data-stacked]:is(:not([data-kind='icon']), [data-filled]) + &[data-stacked]:is(:not([data-kind='icon']), [data-filled]) {
         margin-left: -1px;
-        box-shadow: 0 0 0 1.5px $color-background;
+        // What is behind the stack can set its own color, such as a selected row
+        box-shadow: 0 0 0 1.5px var(--st-thumbnail-ring, #{$color-background});
     }
 }
 </style>

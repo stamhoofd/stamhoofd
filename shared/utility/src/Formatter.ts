@@ -368,6 +368,14 @@ export class Formatter {
     }
 
     /**
+     * 1 jan (2020), for a date among other short texts. Year only in different year
+     */
+    static dateShort(date: Date): string {
+        const { day, month, year } = this.luxon(date);
+        return `${day} ${this.monthShort(month)}${year === this.luxon().year ? '' : ' ' + year}`;
+    }
+
+    /**
      * maandag, 1 januari (2020) om XX:XX. Year only in different year
      */
     static dateTimeWithDay(date: Date, hideZero = false, withYear: boolean | null = null): string {

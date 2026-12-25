@@ -12,12 +12,9 @@
         :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
-        :list-row-name="payment => payment.customer?.dynamicName || payment.id.substring(0, 8)"
+        :list-row="paymentListRow"
         :route
     >
-        <template #list-row="{ row, columns }">
-            <PaymentListRow :payment="row" :columns="columns" />
-        </template>
         <template #empty>
             {{ $t('%Lu') }}
         </template>
@@ -30,7 +27,7 @@ import { usePaymentsObjectFetcher } from '@stamhoofd/components/fetchers/usePaym
 import { usePaymentsUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/payments.ts';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
-import PaymentListRow from '@stamhoofd/components/payments/components/PaymentListRow.vue';
+import { paymentListRow } from '@stamhoofd/components/payments/paymentListRow.ts';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
 import type { PaymentGeneral, StamhoofdFilter } from '@stamhoofd/structures';

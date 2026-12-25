@@ -17,10 +17,10 @@
             <label :for="checkboxId" />
             <STCheckbox :id="checkboxId" v-model="selected" size="small" :aria-label="selectionLabel" />
         </div>
-        <div v-if="$slots.left" class="left">
+        <div v-if="$slots.left" class="left" @click="onContentClick">
             <slot name="left" />
         </div>
-        <div class="content">
+        <div class="content" @click="onContentClick">
             <slot />
             <button v-if="label" type="button" :aria-label="label" :title="tooltip" @click="$emit('click', $event)" />
         </div>
@@ -34,7 +34,7 @@ import STListItem from './STListItem.vue';
 
 const checkboxId = useId();
 
-defineProps<{
+const props = defineProps<{
     /** Accessible name of the row action, independent of selection. */
     label?: string;
     /** Full text for truncated content beneath the row action. */
@@ -62,6 +62,13 @@ defineSlots<{
     left?(): unknown;
 }>();
 
+/** Content that lies above the button of the row, such as an icon with a tooltip, does the same as that button. */
+function onContentClick(event: MouseEvent) {
+    if (props.label && event.target instanceof Element && !event.target.closest('button')) {
+        emit('click', event);
+    }
+}
+
 function onSelectionClick(event: MouseEvent) {
     if (event.shiftKey) {
         event.preventDefault();
@@ -82,8 +89,7 @@ function onSelectionClick(event: MouseEvent) {
     min-width: 0;
     text-align: left;
 
-    > :deep(* + :not(button, [data-secondary-text])),
-    > :deep([data-with-thumbnail] + [data-secondary-text]) {
+    > :deep(* + :not(button, [data-secondary-text])) {
         margin-block-start: 5px;
     }
 }
@@ -111,6 +117,7 @@ function onSelectionClick(event: MouseEvent) {
     > .left {
         grid-column: left;
         align-self: start;
+        display: flex;
         margin-right: 12px;
     }
 
@@ -152,7 +159,14 @@ function onSelectionClick(event: MouseEvent) {
     }
 
     @media (hover: hover) {
-        &:not(.selected, .contextual):hover { background: $color-background-shade; }
+        &:not(.selected, .contextual):hover {
+            --st-thumbnail-ring: #{$color-background-shade};
+            background: $color-background-shade;
+        }
+    }
+
+    &:is(.selected, .contextual) {
+        --st-thumbnail-ring: #{$color-primary-background};
     }
 
     &.selected {

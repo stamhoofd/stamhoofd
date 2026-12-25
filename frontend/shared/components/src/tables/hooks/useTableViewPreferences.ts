@@ -39,10 +39,8 @@ async function readPreference(key: string): Promise<unknown> {
 
 /**
  * Call before restoring column widths, order and visibility, with the original column definitions.
- * The table must keep the same slots for its lifetime. Vue setup slots are not reactive.
  */
-export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, slots: TableSlots<T>, listConfigurationId = configurationId) {
-    const hasListRow = !!slots['list-row'];
+export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, hasListRow: boolean, listConfigurationId = configurationId, isDefaultListField: (column: Column<T, any>) => boolean = column => column.enabled) {
     const enabled = useFeatureFlagComputed('table-list-view');
     // Separate keys prevent another open table instance from overwriting unrelated choices.
     const keys = {
@@ -51,7 +49,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     };
     const collapsedKey = (columnId: string) => 'table-collapsed-' + JSON.stringify([configurationId, columnId]);
     const collapsed = shallowRef(new Map<string, readonly unknown[]>());
-    const defaults = shallowRef(columns.filter(column => column.enabled));
+    const defaults = shallowRef(columns.filter(isDefaultListField));
     const preferences = shallowRef<Preferences>();
     const selectedGroup = shallowRef<TableGrouping<T> | null>(null);
     const report = reportCaughtException('browser.components.table_view_preferences');
@@ -59,7 +57,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     // Replacement field definitions can change grouping support. Visibility edits to
     // existing table columns must not change the default fields of the list.
     watch(() => [...columns], (fields) => {
-        defaults.value = fields.filter(column => column.enabled);
+        defaults.value = fields.filter(isDefaultListField);
         const current = selectedGroup.value;
         if (current) {
             const column = fields.find(field => field.id === current.column.id && field.group);

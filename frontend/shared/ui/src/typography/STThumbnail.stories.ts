@@ -26,7 +26,7 @@ const meta = {
                     '',
                     'Maten (`size`):',
                     '',
-                    '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
+                    '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. Met `filled` krijgt het icoon wel een vierkant in de kleur van `variant`, zoals de pakketten na de naam van een vereniging. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
                     '- `large` (36 px) voor de titel van een rij, zoals de vroegere `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item, en `progress` een [STProgressRing](/docs/feedback-stprogressring--docs) met een voortgang van 0 tot 1. Een aantal gaat voor op een badge, en een badge op de voortgang. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
@@ -98,13 +98,15 @@ export const Sizes: Story = {
         components: { STThumbnail },
         setup: () => ({ welpen, groupColor }),
         template: `
-            <div style="display: grid; grid-template-columns: repeat(3, max-content); gap: 16px 24px; align-items: center">
+            <div style="display: grid; grid-template-columns: repeat(4, max-content); gap: 16px 24px; align-items: center">
                 <STThumbnail :src="welpen" size="small" />
                 <STThumbnail initials="JG" :color="groupColor" size="small" />
                 <STThumbnail icon="group" size="small" />
+                <STThumbnail icon="group" variant="gray" filled size="small" />
                 <STThumbnail :src="welpen" size="medium" />
                 <STThumbnail initials="JG" :color="groupColor" size="medium" />
                 <STThumbnail icon="group" size="medium" />
+                <STThumbnail icon="group" variant="gray" filled size="medium" />
                 <STThumbnail :src="welpen" size="large" />
                 <STThumbnail initials="JG" :color="groupColor" size="large" />
                 <STThumbnail icon="group" size="large" />
