@@ -5,6 +5,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import CodeInput from '#inputs/CodeInput.vue';
+import SaveView from '#navigation/SaveView.vue';
 import type { FreshAction } from './FreshAction';
 import SetupTOTPView from './SetupTOTPView.vue';
 
@@ -44,7 +45,7 @@ test('TOTP confirmation passes the local session and current navigation to the f
         },
     });
     wrapper.findComponent(CodeInput).vm.$emit('update:modelValue', '123456');
-    await wrapper.find('form').trigger('submit');
+    wrapper.findComponent(SaveView).vm.$emit('save');
     await flushPromises();
 
     expect(freshOptions).toHaveBeenCalledOnce();
