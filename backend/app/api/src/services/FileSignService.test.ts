@@ -146,12 +146,11 @@ describe('FileSignService', () => {
             return (await FileSignService.withSignedUrl(file))!.signedUrl!;
         };
 
-        test('gives out the same url for 15 minutes, which stays valid for at least 45', async () => {
+        test('signs a file again every time, for an hour', async () => {
             const file = buildFile({ path: 'reuse/photo.png' });
             const first = await signAt(file, '2026-01-01T10:00:00Z');
 
-            expect(await signAt(file, '2026-01-01T10:14:59Z')).toBe(first);
-            expect(await signAt(file, '2026-01-01T10:15:00Z')).not.toBe(first);
+            expect(await signAt(file, '2026-01-01T10:00:01Z')).not.toBe(first);
             const query = new URL(first).searchParams;
             expect([query.get('X-Amz-Date'), query.get('X-Amz-Expires')]).toEqual([
                 '20260101T100000Z',
