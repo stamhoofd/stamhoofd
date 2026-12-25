@@ -217,14 +217,14 @@ Items can be made draggable. Add a drag icon to the right side of your list item
 
 A form with one main button. The view only says what that button does with `action`; the design system decides its place, color and shape on every platform. There are no props to change those separately.
 
-| `action`                        | Use it for                                                 | iOS and Android                   | Small window on the web           | Desktop                       |
-| ------------------------------- | ---------------------------------------------------------- | --------------------------------- | --------------------------------- | ----------------------------- |
-| `{ type: 'save' }` (default)    | saving changes                                             | checkmark in the navigation bar   | "Opslaan" in the navigation bar   | toolbar                       |
-| `{ type: 'next' }`              | going to the next step of a flow                           | large button at the bottom        | large button at the bottom        | toolbar                       |
-| `{ type: 'finish', text }`      | completing a step or a flow with its own text, like paying | large button at the bottom        | large button at the bottom        | toolbar                       |
-| `{ type: 'send' }`              | sending a message                                          | send icon in the navigation bar   | "Versturen" in the navigation bar | toolbar                       |
-| `{ type: 'action', text }`      | anything else that is not saving, like exporting           | blue button in the navigation bar | blue button in the navigation bar | toolbar                       |
-| `{ type: 'destructive', text }` | deleting or refunding                                      | red button in the navigation bar  | red button in the navigation bar  | toolbar, with a cancel button |
+| `action`                        | Use it for                                                 | iOS and Android                   | Small window on the web                    | Desktop                       |
+| ------------------------------- | ---------------------------------------------------------- | --------------------------------- | ------------------------------------------ | ----------------------------- |
+| `{ type: 'save' }` (default)    | saving changes                                             | checkmark in the navigation bar   | "Opslaan" in the navigation bar            | toolbar                       |
+| `{ type: 'next' }`              | going to the next step of a flow                           | large button at the bottom        | large button at the bottom                 | toolbar                       |
+| `{ type: 'finish', text }`      | completing a step or a flow with its own text, like paying | large button at the bottom        | large button at the bottom                 | toolbar                       |
+| `{ type: 'send' }`              | sending a message                                          | send icon in the navigation bar   | icon and "Versturen" in the navigation bar | toolbar                       |
+| `{ type: 'action', text }`      | anything else that is not saving, like exporting           | blue button in the navigation bar | blue button in the navigation bar          | toolbar                       |
+| `{ type: 'destructive', text }` | deleting or refunding                                      | red button in the navigation bar  | red button in the navigation bar           | toolbar, with a cancel button |
 
 ```html
 <SaveView :title="title" :action="{ type: 'next' }" @save="goNext">
@@ -232,7 +232,7 @@ A form with one main button. The view only says what that button does with `acti
 
 Only `next` reads "Doorgaan" or "Volgende"; the lint rule `stamhoofd/view-action-next-step` checks this. `EditorView` has the same prop. The rules are in `@stamhoofd/ui/actions/viewAction`.
 
-Add an icon to the text with `icon`, for example `{ type: 'action', text: $t('%Oy'), icon: 'download' }`. The type `ViewActionIcon` lists the icons, so the same action has the same icon everywhere. It shows in the toolbar and in the navigation bar on the web and on Android. The navigation bar of iOS shows only the text, as iOS never puts an icon next to a text there. `next` and `send` have their own icon.
+Add an icon to the text with `icon`, for example `{ type: 'action', text: $t('%Oy'), icon: 'download' }`. The type `ViewActionIcon` lists the icons, so the same action has the same icon everywhere. It shows in the toolbar and in the navigation bar on the web and on Android. The navigation bar of iOS shows only the text, as iOS never puts an icon next to a text there. Saving stays a checkmark on iOS and Android. `next` and `send` have their own icon.
 
 Example usage: `frontend/shared/components/src/groups/EditGroupView.vue`
 
