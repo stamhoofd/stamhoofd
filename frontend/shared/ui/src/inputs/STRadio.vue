@@ -139,7 +139,7 @@ defineExpose({
 
             // Primary focus ring, like STCheckbox
             &:focus-visible + div > div:first-child {
-                outline: 2px solid $color-primary;
+                @include focus-outline;
                 outline-offset: 2px;
             }
         }

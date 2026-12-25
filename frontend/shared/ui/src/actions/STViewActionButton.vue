@@ -195,7 +195,8 @@ defineExpose({
     }
 
     &:focus-visible {
-        outline: 2px solid var(--st-view-action-button-color);
+        outline: 2px solid;
+        @include color-on-background(var(--st-view-action-button-color), outline-color);
         outline-offset: 2px;
     }
 
@@ -263,7 +264,7 @@ defineExpose({
 // win from the background in buttons.scss.
 header[data-bar-style='android'] .st-view-action-button.st-view-action-button.button.icon.highlight {
     &:focus-visible {
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: 2px;
     }
 

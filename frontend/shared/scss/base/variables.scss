@@ -444,8 +444,8 @@ $color-current-background-shade: var(--color-current-background-shade, #{$color-
 // background they are a bit darker in light mode and a bit lighter in dark mode, also the primary color of an organization.
 // The steps are set per theme (body.scss, dark-modus). Older browsers show the color itself.
 // Do not use it in emails: mail clients do not support this notation.
-// $properties are the properties that get the color. A checkbox uses it for its background and border: it is as small as an
-// icon and stands next to icons and text with this color.
+// $properties are the properties that get the color. Small elements without text on them use it too: borders, focus rings,
+// progress bars and checkboxes. For a part of a value, such as a shadow, give the name of a custom property.
 @mixin color-on-background($color, $properties: color) {
     @each $property in $properties {
         #{$property}: $color;
@@ -460,6 +460,12 @@ $color-current-background-shade: var(--color-current-background-shade, #{$color-
             );
         }
     }
+}
+
+// The ring around an element with keyboard focus
+@mixin focus-outline {
+    outline: 2px solid;
+    @include color-on-background($color-primary, outline-color);
 }
 
 // A surface with a color, such as a message or a toast. Text and icons on it keep their own color.

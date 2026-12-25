@@ -34,9 +34,9 @@ defineProps<{
         overflow: hidden;
 
         > circle {
-            stroke: $color-primary;
+            @include color-on-background($color-primary, --spinner-color);
             // A parent can set --st-spinner-color, e.g. to currentColor on a colored background
-            stroke: var(--st-spinner-color, var(--color-primary, $color-primary));
+            stroke: var(--st-spinner-color, var(--spinner-color));
             animation: spinner-circle 4s infinite;
         }
     }

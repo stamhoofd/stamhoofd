@@ -274,7 +274,7 @@ $slider-height: 6px;
         -moz-appearance: textfield;
 
         &:focus {
-            border-color: $color-primary;
+            @include color-on-background($color-primary, border-color);
         }
     }
 }
@@ -305,7 +305,7 @@ $slider-height: 6px;
             // TODO: also right + width should get corrected
             top: 0;
             bottom: 0;
-            background: $color-primary;
+            @include color-on-background($color-primary, background-color);
             position: absolute;
             width: 50%;
 
@@ -347,7 +347,7 @@ $slider-height: 6px;
 
     &::before {
         content: "";
-        background: $color-primary;
+        @include color-on-background($color-primary, background-color);
         left: 0;
         top: calc($slider-height / 2 - $border-width / 2);
         height: $border-width;

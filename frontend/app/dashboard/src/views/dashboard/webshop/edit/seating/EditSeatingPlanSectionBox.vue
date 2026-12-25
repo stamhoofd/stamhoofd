@@ -1496,7 +1496,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         border-bottom: 2px solid transparent;
 
         &:focus {
-            border-color: $color-primary;
+            @include color-on-background($color-primary, border-color);
         }
 
         &.left {
@@ -1558,7 +1558,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
 
         &.selected {
             cursor: inherit;
-            border-color: $color-primary;
+            @include color-on-background($color-primary, border-color);
             background: $color-primary-background;
         }
     }
@@ -1585,8 +1585,8 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         touch-action: manipulation;
 
         &.selected {
-            border-color: $color-primary;
-            box-shadow: 0 0 0 1px $color-primary;
+            @include color-on-background($color-primary, (border-color, --ring-color));
+            box-shadow: 0 0 0 1px var(--ring-color);
         }
 
         &.error {
@@ -1606,8 +1606,9 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
             background: transparent;
 
             &:focus, &:focus-within, &.selected {
-                border: $border-width solid $color-primary;
-                box-shadow: 0 0 0 1px $color-primary;
+                border: $border-width solid;
+                @include color-on-background($color-primary, (border-color, --ring-color));
+                box-shadow: 0 0 0 1px var(--ring-color);
             }
 
             &:first-child input {

@@ -744,8 +744,6 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
 
 .centered-message-container:is(.ios, .android) {
     --dialog-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
-    // The buttons already have a lighter color in dark mode
-    --on-background-lighten: 0;
 
     > .centered-message {
         display: flex;
@@ -784,6 +782,11 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             }
         }
 
+        // $platform-dialog-primary and $platform-dialog-error are already lighter in dark mode
+        .buttons, > .message-content > p > .inline-link {
+            --on-background-lighten: 0;
+        }
+
         > .message-content > p > .inline-link {
             @include color-on-background($platform-dialog-primary);
         }
@@ -797,7 +800,8 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             // The first button gets the focus when the dialog opens: only visible on devices with a keyboard
             @media (any-hover: hover) and (any-pointer: fine) {
                 &.focus-visible:not(:disabled), &:focus-visible {
-                    box-shadow: 0 0 0 2px var(--dialog-surface, #{$color-background}), 0 0 0 4px $color-primary;
+                    @include color-on-background($platform-dialog-primary, --ring-color);
+                    box-shadow: 0 0 0 2px var(--dialog-surface, #{$color-background}), 0 0 0 4px var(--ring-color);
                 }
             }
         }

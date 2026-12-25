@@ -97,7 +97,8 @@ function chooseFile() {
 
         &.dragging,
         &:focus-visible {
-            box-shadow: 0 0 0 2px $color-background, 0 0 0 4px $color-primary;
+            @include color-on-background($color-primary, --ring-color);
+            box-shadow: 0 0 0 2px $color-background, 0 0 0 4px var(--ring-color);
         }
     }
 }

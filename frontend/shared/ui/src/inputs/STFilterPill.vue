@@ -284,7 +284,8 @@ button.segment {
 
     &:focus-visible {
         outline: none;
-        box-shadow: inset 0 0 0 2px $color-primary;
+        @include color-on-background($color-primary, --ring-color);
+        box-shadow: inset 0 0 0 2px var(--ring-color);
     }
 }
 

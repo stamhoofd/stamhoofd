@@ -155,7 +155,7 @@ provideCard({
 
         // Primary focus ring, like STTableRow
         &:focus-visible {
-            outline: 2px solid $color-primary;
+            @include focus-outline;
         }
     }
 

@@ -279,7 +279,7 @@ button.st-grid-item {
     &.selectable:not(.is-dragging):focus-visible:after {
         opacity: 1;
         transition: none;
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: -2px;
     }
 

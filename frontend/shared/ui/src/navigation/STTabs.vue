@@ -287,7 +287,7 @@ $gap: 30px;
         position: absolute;
         inset: 6px -8px 9px;
         border-radius: 8px;
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: -2px;
         pointer-events: none;
     }

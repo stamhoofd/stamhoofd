@@ -126,6 +126,8 @@ function stopLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
 </script>
 
 <style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
 .st-progress-ring {
     border: 0 solid transparent;
     transition: transform 0.35s, opacity 0.35s 0.35s;
@@ -142,7 +144,7 @@ function stopLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
     }
 
     > .bar {
-        stroke: var(--color-primary, red);
+        @include color-on-background($color-primary, stroke);
     }
 
     &[data-loading] {
