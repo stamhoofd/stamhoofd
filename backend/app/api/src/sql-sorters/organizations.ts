@@ -5,6 +5,7 @@ import type {
     SQLSortDefinitions,
 } from '@stamhoofd/node-sql';
 import { SQL, SQLOrderBy } from '@stamhoofd/node-sql';
+import { organizationUriPadded } from '../sql-filters/organizations.js';
 
 export const organizationSorters: SQLSortDefinitions<Organization> = new Map<
     string,
@@ -68,7 +69,7 @@ export const organizationSorters: SQLSortDefinitions<Organization> = new Map<
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: SQL.lpad(SQL.column('uri'), 10, '0'),
+                    column: organizationUriPadded,
                     direction,
                 });
             },
