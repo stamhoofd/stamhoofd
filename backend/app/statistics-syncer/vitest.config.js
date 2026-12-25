@@ -9,6 +9,8 @@ export default defineConfig({
         globals: true,
         root: import.meta.dirname,
         isolate: true,
+        // The test files share one statistics database and write the same sync state rows.
+        fileParallelism: false,
         coverage: {
             provider: 'v8',
             include: ['src/**'],
