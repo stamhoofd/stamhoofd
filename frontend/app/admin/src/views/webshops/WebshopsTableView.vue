@@ -8,6 +8,7 @@
         :default-filter="defaultFilter"
         :actions="actions"
         :all-columns="allColumns"
+        :default-sort-column="allColumns.find(c => c.id === 'createdAt')"
         :prefix-column="allColumns[0]"
         :estimated-rows="estimatedRows"
         :route
