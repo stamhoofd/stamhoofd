@@ -45,7 +45,12 @@ export function getPaymentProviderVisual(provider: PaymentProvider): { src?: str
     }
 }
 
-/** Props of a large STThumbnail with the logo of a payment method or mandate. */
+/** The logo of the provider on the full square, or an icon. */
+export function getPaymentProviderThumbnail(provider: PaymentProvider): PaymentThumbnail {
+    return { ...getPaymentProviderVisual(provider), iconSize: 'large', variant: provider === PaymentProvider.Payconiq ? 'white' : 'gray' };
+}
+
+/** Props of a large STThumbnail with the logo of a payment method, provider or mandate. */
 export type PaymentThumbnail = {
     src?: string;
     fit?: 'contain';
@@ -62,14 +67,18 @@ export type PaymentThumbnail = {
 export function getPaymentThumbnail(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): PaymentThumbnail {
     const badges = getPaymentBadges(payment);
     return {
-        ...getPaymentMethodThumbnail(payment.method, payment.type),
-        iconSize: 'large',
+        ...getPaymentMethodThumbnail(payment),
         ...(badges.length ? { badges } : {}),
     };
 }
 
+/** Without badges, for a row that says the type and status in text. */
+export function getPaymentMethodThumbnail({ method, type }: { method: PaymentMethod; type: PaymentType }): PaymentThumbnail {
+    return { ...getPaymentMethodSquare(method, type), iconSize: 'large' };
+}
+
 /** Reproduces the legacy PaymentMethodIcon of list rows. getPaymentMethodVisual differs on purpose: it is for filters and pills. */
-function getPaymentMethodThumbnail(method: PaymentMethod, type: PaymentType): PaymentThumbnail {
+function getPaymentMethodSquare(method: PaymentMethod, type: PaymentType): PaymentThumbnail {
     switch (method) {
         case PaymentMethod.Bancontact: return { src: bancontact, fit: 'contain', icon: 'card', variant: 'gray' };
         case PaymentMethod.Payconiq: return { src: bancontactPay, fit: 'contain', icon: 'card', variant: 'white' };

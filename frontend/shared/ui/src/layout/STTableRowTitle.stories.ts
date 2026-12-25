@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STFactLine from '#typography/STFactLine.vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
+import STThumbnail from '#typography/STThumbnail.vue';
+import STThumbnailStack from '#typography/STThumbnailStack.vue';
 import STTableRowTitle from './STTableRowTitle.vue';
 
-const components = { STTableRowTitle, STFactLine, STSecondaryText, STTag };
+const components = { STTableRowTitle, STFactLine, STSecondaryText, STTag, STThumbnail, STThumbnailStack };
 const phone = { viewport: { value: 'phone', isRotated: false } };
 
 const meta = {
@@ -19,7 +21,7 @@ const meta = {
                 component: [
                     'De inhoud van een [STTableRow](/docs/layout-sttablerow--docs). Alles heeft een vaste plaats, zodat elke tabel er hetzelfde uitziet:',
                     '',
-                    '- `title` en `suffix`: wie of wat het is, met een nummer of leeftijd',
+                    '- `title` en `suffix`: wie of wat het is, met een nummer of leeftijd. `#suffix` is voor iets kleins, zoals een [STThumbnailStack](/docs/typography-stthumbnailstack--docs)',
                     '- `#description`: grijze regels onder de titel, met [STFactLine](/docs/typography-stfactline--docs) voor korte gegevens en [STSecondaryText](/docs/typography-stsecondarytext--docs) voor een zin',
                     '- `#right`: een [STTag](/docs/typography-sttag--docs) voor wat aandacht vraagt. Toon geen tag voor de gewone toestand, zoals “Betaald”',
                     '- `value`: het bedrag of aantal waar de tabel om draait',
@@ -35,6 +37,22 @@ type Story = StoryObj<typeof meta>;
 
 export const TitleOnly: Story = {};
 export const Suffix: Story = { args: { suffix: '#1047' } };
+export const SuffixThumbnails: Story = {
+    args: { title: 'Scouts Sint-Jan Hasselt' },
+    render: args => ({
+        components,
+        setup: () => ({ args }),
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #suffix>
+                    <STThumbnailStack size="medium">
+                        <STThumbnail icon="group" variant="gray" filled />
+                        <STThumbnail icon="basket" variant="gray" filled />
+                    </STThumbnailStack>
+                </template>
+            </STTableRowTitle>`,
+    }),
+};
 export const Value: Story = { args: { suffix: '#1047', value: '€ 46' } };
 
 /** Without a value, the note takes its place. */

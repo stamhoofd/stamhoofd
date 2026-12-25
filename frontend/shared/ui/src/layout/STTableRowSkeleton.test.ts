@@ -94,7 +94,7 @@ test('has a circle where the loaded row has a large thumbnail', () => {
             left: () => h(STThumbnail, { initials: 'L', size: 'large', radius: 'circle' }),
             default: () => [h(STTableRowTitle, { title: 'Lotte' }), h(STSecondaryText, { label: '2x Spaghetti' })],
         }),
-        h(STTableRowSkeleton, { avatar: true }),
+        h(STTableRowSkeleton, { thumbnail: 'circle' }),
     ]));
     const [loaded, loading] = [...container.querySelectorAll('article')];
     const position = (row: Element, selector: string) => {
@@ -102,6 +102,6 @@ test('has a circle where the loaded row has a large thumbnail', () => {
         return [box.left, box.top - row.getBoundingClientRect().top, box.width, box.height];
     };
 
-    expect(position(loading, '.avatar')).toEqual(position(loaded, '.st-thumbnail'));
+    expect(position(loading, '.thumbnail')).toEqual(position(loaded, '.st-thumbnail'));
     expect(loading.getBoundingClientRect().height).toBeCloseTo(loaded.getBoundingClientRect().height);
 });

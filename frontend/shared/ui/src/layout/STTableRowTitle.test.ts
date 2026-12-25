@@ -32,15 +32,26 @@ test('omits everything that is empty', () => {
     expect(container.querySelector('.value, .suffix, .description, .right, .note')).toBeNull();
 });
 
-test('shows a long title in full, beside the thumbnail and the value', () => {
-    const { container, find, rect } = renderTitle(240, { title: 'Alexandra Van den Nieuwenhuysen', suffix: '#123456', value: '€ 1.123,45' }, { left: () => h(STThumbnail, { icon: 'card', size: 'large' }) });
+test('shows a long title in full, beside the value', () => {
+    const { container, find, rect } = renderTitle(240, { title: 'Alexandra Van den Nieuwenhuysen', suffix: '#123456', value: '€ 1.123,45' });
     expect(lineCount(find('.title strong'))).toBeGreaterThan(1);
     expect(lineCount(find('.suffix'))).toBe(1);
     expect(lineCount(find('.value'))).toBe(1);
-    expect(rect('.title').left).toBeGreaterThan(rect('.st-thumbnail').right);
     expect(rect('.title').right).toBeLessThan(rect('.value').left);
     expect(rect('.value').right).toBeCloseTo(container.getBoundingClientRect().right);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('never puts something small after the title alone on a line', () => {
+    const { container, find, rect } = renderTitle(100, { title: 'Natuurclub Nieuwe Pakketten' }, { suffix: () => h(STThumbnail, { icon: 'group', size: 'medium', filled: true }) });
+    expect(container.textContent).toBe('Natuurclub Nieuwe Pakketten');
+    for (let width = 100; width <= 300; width++) {
+        container.style.width = width + 'px';
+        const lines = [...find('.title-end').getClientRects()];
+        expect(lines, width + ' px').toHaveLength(1);
+        expect(rect('.st-thumbnail').top, width + ' px').toBeGreaterThanOrEqual(lines[0].top - 4);
+        expect(container.scrollWidth, width + ' px').toBeLessThanOrEqual(container.clientWidth);
+    }
 });
 
 test('uses the full width for the description', () => {

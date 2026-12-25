@@ -1121,7 +1121,7 @@ describe('grouped table sort', () => {
         const flags = reactive<string[]>([]);
         const app = createApp({});
         app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-        const preferences = scope.run(() => app.runWithContext(() => useTableViewPreferences('sort-test', [column], ref(true), {})))!;
+        const preferences = scope.run(() => app.runWithContext(() => useTableViewPreferences('sort-test', [column], ref(true), false)))!;
         const row = [{ key: 'number', order: DESC }];
         const requests: SortList[] = [];
         const table = new TableObjectFetcher<Item>({

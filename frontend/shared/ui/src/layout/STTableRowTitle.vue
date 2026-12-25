@@ -1,32 +1,31 @@
 <template>
-    <div class="st-table-row-title" :data-with-thumbnail="$slots.left ? '' : undefined">
-        <slot name="left" />
-        <div class="main" :data-with-value="value || note ? '' : undefined">
-            <div class="content">
-                <div class="text">
-                    <div class="title">
-                        <strong>{{ title }}</strong>
-                        <template v-if="suffix">
-                            {{ ' ' }}<span class="suffix">{{ suffix }}</span>
-                        </template>
-                    </div>
-                    <div v-if="$slots.description || (value && note)" class="description">
-                        <span v-if="value && note" class="note">{{ note }}</span>
-                        <slot name="description" />
-                    </div>
+    <div class="st-table-row-title" :data-with-value="value || note ? '' : undefined">
+        <div class="content">
+            <div class="text">
+                <div class="title">
+                    <strong>{{ $slots.suffix ? title.slice(0, title.length - titleEnd.length) : title }}<span v-if="$slots.suffix" class="title-end">{{ titleEnd }}<span class="visual-suffix"><slot name="suffix" /></span></span></strong>
+                    <template v-if="suffix">
+                        {{ ' ' }}<span class="suffix">{{ suffix }}</span>
+                    </template>
                 </div>
-                <div v-if="$slots.right" class="right">
-                    <slot name="right" />
+                <div v-if="$slots.description || (value && note)" class="description">
+                    <span v-if="value && note" class="note">{{ note }}</span>
+                    <slot name="description" />
                 </div>
             </div>
-            <strong v-if="value" class="value">{{ value }}</strong>
-            <span v-else-if="note" class="value note">{{ note }}</span>
+            <div v-if="$slots.right" class="right">
+                <slot name="right" />
+            </div>
         </div>
+        <strong v-if="value" class="value">{{ value }}</strong>
+        <span v-else-if="note" class="value note">{{ note }}</span>
     </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue';
+
+const props = defineProps<{
     /** Who or what the row is about. A long title continues on the next line. */
     title: string;
     /** Gray text directly after the title, such as a number or an age. */
@@ -38,8 +37,8 @@ defineProps<{
 }>();
 
 defineSlots<{
-    /** A decorative thumbnail before the title. Prefer #left of STTableRow, so the line between two rows starts at the text. */
-    left?: () => unknown;
+    /** Something small directly after the title, such as an STThumbnailStack. It never stands alone on a line. */
+    suffix?: () => unknown;
     /** Gray lines below the title, as wide as the row: STFactLine or STSecondaryText. */
     description?: () => unknown;
     /**
@@ -48,6 +47,9 @@ defineSlots<{
      */
     right?: () => unknown;
 }>();
+
+// The end of the title stays on one line with #suffix. Not the whole last word, which can be wider than the row.
+const titleEnd = computed(() => props.title.match(/\S{1,8}\s*$/u)?.[0] ?? '');
 </script>
 
 <style scoped lang="scss">
@@ -55,9 +57,10 @@ defineSlots<{
 
 .st-table-row-title {
     min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
     color: $color-dark;
     font-size: 14px;
     line-height: 20px;
@@ -66,15 +69,6 @@ defineSlots<{
     strong {
         font-weight: 600;
     }
-}
-
-.main {
-    flex: 1;
-    min-width: 0;
-    container-type: inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
 }
 
 .content {
@@ -91,6 +85,17 @@ defineSlots<{
 
 .title {
     overflow-wrap: anywhere;
+}
+
+.title-end {
+    white-space: nowrap;
+}
+
+// Can be as high as the line without making it higher
+.visual-suffix {
+    display: inline-flex;
+    margin: -4px 0 -4px 6px;
+    vertical-align: middle;
 }
 
 // Moves to the next line as a whole
@@ -149,7 +154,7 @@ defineSlots<{
 
 // On a phone, tags between the title and the value leave too little room for the title
 @container (max-width: 500px) {
-    .main[data-with-value] > .content {
+    .st-table-row-title[data-with-value] > .content {
         flex-flow: column nowrap;
         align-items: stretch;
 

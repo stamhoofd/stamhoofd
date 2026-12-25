@@ -11,6 +11,7 @@ import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Column } from '#tables/classes/Column';
+import type { ListRow } from '#tables/classes/ListRow';
 import { InMemoryTableAction, type TableAction } from '#tables/classes/TableAction';
 import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
@@ -43,7 +44,7 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[] } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[], listRow = undefined as ListRow<Item> | undefined } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -82,6 +83,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
             filterBuilders,
             allColumns: [column, extra],
             ...(dynamicFields ? { listFields } : {}),
+            listRow,
             columnConfigurationId: id,
             tableObjectFetcher,
         },
@@ -244,6 +246,26 @@ test.each([true, false])('uses the list only for opted-in tables (slot %s)', asy
     await expect.poll(() => width.value).toBe(1000);
     expectColumnBody(false);
     expect(await Storage.keyValue.getItem(modeKey)).toBe(slot ? JSON.stringify('columns') : null);
+});
+
+test('shows the thumbnail of a list row while its field is chosen', async () => {
+    const { extra } = await useTable(false, {
+        enabled: true,
+        listRow: {
+            getTitle: item => item.id,
+            thumbnail: { field: 'extra', get: () => ({ icon: 'card', label: 'Kaart' }) },
+            isDefaultField: column => column.id === 'extra',
+            getContent: () => ({}),
+        },
+    });
+    const { mode, listColumns, setListColumns } = mountedPreferences();
+    expect(mode.value).toBe('list');
+    expect(listColumns.value).toEqual([extra]);
+    const row = page.getByTestId('table-row');
+    await expect.element(row.getByRole('img', { name: 'Kaart' })).toBeVisible();
+    await expect.element(row).toHaveTextContent(/^existing row$/);
+    setListColumns([]);
+    await expect.element(row.getByRole('img', { name: 'Kaart' })).not.toBeInTheDocument();
 });
 
 test('keeps standalone tables usable without a session provider', async () => {

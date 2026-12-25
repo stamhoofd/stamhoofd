@@ -22,7 +22,8 @@ type Story = StoryObj<typeof meta>;
 export const Standaard: Story = {};
 export const AlleenTitel: Story = { args: { details: 0 } };
 export const TweeRegels: Story = { args: { details: 2 } };
-export const MetAvatar: Story = { args: { avatar: true } };
+export const MetFoto: Story = { args: { thumbnail: 'circle' } };
+export const MetLogo: Story = { args: { thumbnail: 'square' } };
 
 /** Several rows of a list that is loading. */
 export const Lijst: Story = {

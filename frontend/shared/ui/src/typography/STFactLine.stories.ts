@@ -23,6 +23,9 @@ export const Default: Story = {};
 export const Labels: Story = {
     args: { facts: [{ value: 'Kapoenen' }, { label: 'T-shirt', value: 'M' }, { label: 'Allergieën', value: 'noten' }] },
 };
+export const WithIcon: Story = {
+    args: { facts: [{ value: '18 dec' }, { value: 'Mislukt', icon: 'error', iconVariant: 'error' }] },
+};
 export const Phone: Story = {
     args: { facts: [{ value: 'Kapoenen' }, { value: 'Verminderd tarief' }, { label: 'Inschrijvingsdatum', value: '12 sep 2026' }, { label: 'Opmerking', value: 'wordt op vrijdag altijd opgehaald door de grootouders, ook tijdens de vakantie' }] },
     globals: { viewport: { value: 'phone', isRotated: false } },

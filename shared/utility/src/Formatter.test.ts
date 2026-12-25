@@ -145,6 +145,12 @@ describe('short dates and times for small labels', () => {
         );
     });
 
+    test('dateShort only shows another year', () => {
+        expect(Formatter.dateShort(new Date('2026-02-13T11:00:00Z'))).toBe('13 feb');
+        expect(Formatter.dateShort(new Date('2025-12-31T23:30:00Z'))).toBe('1 jan');
+        expect(Formatter.dateShort(new Date('2025-12-24T11:00:00Z'))).toBe('24 dec 2025');
+    });
+
     test('uses the day in Brussels', () => {
         expect(Formatter.dateWithDayShort(new Date('2027-02-12T23:30:00Z'))).toBe('za 13 feb');
     });

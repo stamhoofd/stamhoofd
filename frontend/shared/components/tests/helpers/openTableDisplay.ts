@@ -29,7 +29,7 @@ export async function openTableDisplay<T>({ mobile = false, ...table }: {
     const Table = defineComponent({
         setup() {
             useContext().value.platform.config.featureFlags.push('table-list-view');
-            const preferences = useTableViewPreferences(crypto.randomUUID(), table.listFields, ref(mobile), { 'list-row': () => [] });
+            const preferences = useTableViewPreferences(crypto.randomUUID(), table.listFields, ref(mobile), true);
             return () => h(TableDisplayButton<T>, {
                 columns: table.columns, listFields: table.listFields, mobile, preferences, hasListRow: true,
                 sortBy: sortBy.value, sortDirection: sortDirection.value, onSort,

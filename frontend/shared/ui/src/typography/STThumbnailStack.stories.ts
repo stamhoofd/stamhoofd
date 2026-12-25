@@ -14,7 +14,7 @@ const meta = {
                 component: [
                     'Gebruik STThumbnailStack voor de afbeeldingen van meerdere waarden, zoals “Kapoenen, Welpen” in een filterpill. Elke waarde is een [STThumbnail](/docs/typography-stthumbnail--docs). Met `size` zet de stack de maat van alle thumbnails.',
                     '',
-                    'Afbeeldingen en initialen overlappen licht: elk vierkant ligt over het vorige, met een rand in de achtergrondkleur. Een icoon staat er los naast. Waarden zonder afbeelding, initialen of icoon renderen niets. Heeft geen enkele waarde er een, dan neemt de stack geen plaats in.',
+                    'Afbeeldingen en initialen overlappen licht: elk vierkant ligt over het vorige, met een rand in de achtergrondkleur. Een icoon staat er los naast, tenzij het `filled` is: dan overlapt het zoals een afbeelding. Waarden zonder afbeelding, initialen of icoon renderen niets. Heeft geen enkele waarde er een, dan neemt de stack geen plaats in.',
                     '',
                     'Gebruik geen stack voor iconen van waarden (“Nieuw, In behandeling”): zet die [STIcon](/docs/typography-sticon--docs)s met 2 px tussenruimte op een rij in de omliggende component.',
                     '',

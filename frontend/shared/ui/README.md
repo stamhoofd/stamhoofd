@@ -369,7 +369,8 @@ where clicking the text should toggle the checkbox.
 </STTableRow>
 ```
 
-- `STTableRowTitle` has a fixed place for everything: the suffix after the title, gray lines in `#description`, tags in
+- `STTableRowTitle` has a fixed place for everything: the suffix after the title (text, or `#suffix` for an
+  `STThumbnailStack`), gray lines in `#description`, tags in
   `#right`, and the value with an optional `note` at the end of the row. The tags move below the text where there is no
   room next to the title. Only show a tag for what needs attention, not for the normal status.
 - `STFactLine` puts short values on one line with a dot in between. `STSecondaryText` is for a sentence: it preserves
@@ -378,7 +379,7 @@ where clicking the text should toggle the checkbox.
 - `STTableRowFooter` wraps tags below the title, for a row that does not put them in `#right`.
 - For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
   Supply formatted visible columns in display order. The first is the title, the rest stack below it.
-- `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox. Put `aria-busy` on the collection.
+- `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox, and `thumbnail` if they have a large `STThumbnail`. Put `aria-busy` on the collection.
 
 - The [STTableRow](http://localhost:6006/?path=/docs/layout-sttablerow--docs) and
   [STTableRowTitle](http://localhost:6006/?path=/docs/layout-sttablerowtitle--docs) stories show every part of a row.

@@ -29,7 +29,7 @@
                 </template>
                 <slot :row="row.value" />
             </STTableRow>
-            <STTableRowSkeleton v-else :selectable="showSelection" :avatar="!!$slots.left" :details="2" :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
+            <STTableRowSkeleton v-else :selectable="showSelection" :thumbnail="thumbnail" :details="compact ? 1 : 2" :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
         </template>
     </STList>
 </template>
@@ -52,11 +52,16 @@ const props = defineProps<{
     collapsedKeys?: readonly unknown[];
     selection: ReturnType<typeof useTableSelection<Value>>;
     name: (row: Value) => string;
+    /** The shape of #left, for the rows that are still loading. */
+    thumbnail?: 'square' | 'circle';
+    /** The rows are mostly a title and one line, so the loading ones are lower too. */
+    compact?: boolean;
 }>();
 const { showSelection, selectsOnClick, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
 const emit = defineEmits<{ collapse: [key: unknown, closed: boolean] }>();
-const { layout, estimate, groupCounts, anchorGroup } = useTableListScroll(list, () => props.fetcher, () => props.grouping, () => props.collapsedKeys);
+const estimate = props.compact ? 60 : 100;
+const { layout, groupCounts, anchorGroup } = useTableListScroll(list, () => props.fetcher, () => props.grouping, () => props.collapsedKeys, estimate);
 
 function toggleGroup(id: string, key: unknown, expanded: boolean | null) {
     anchorGroup(id);

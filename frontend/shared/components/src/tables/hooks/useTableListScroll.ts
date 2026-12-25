@@ -7,7 +7,6 @@ import { TableScroll, type TableScrollItem } from '../classes/TableScroll';
 import type { TableListable } from '../useTableSelection';
 import { useTableGroupCounts } from './useTableGroupCounts';
 
-const estimate = 100;
 const headingHeight = 34;
 // Rows have their own space around them, but the headings of collapsed groups would touch each other.
 const collapsedGroupGap = 6;
@@ -42,6 +41,8 @@ export function useTableListScroll<Value extends TableListable>(
     fetcher: () => TableObjectFetcher<Value>,
     grouping: () => TableGrouping<Value> | null | undefined,
     collapsedKeys: () => readonly unknown[] | undefined,
+    /** The height of a row until it is measured. */
+    estimate: number,
 ) {
     const scroll = new TableScroll([], 0);
     const { isNative } = useWebEnvironment();
@@ -512,5 +513,5 @@ export function useTableListScroll<Value extends TableListable>(
         apply = scroll.beginFrame(scroll.scrollTop, id);
     }
 
-    return { layout, estimate, groupCounts, anchorGroup };
+    return { layout, groupCounts, anchorGroup };
 }
