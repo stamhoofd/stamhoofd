@@ -2,18 +2,18 @@
     <STInputBox :title="title" error-fields="*" :error-box="errorBox">
         <template v-if="modelValue && !uploading && hasButtons" #right>
             <div class="image-input-buttons" :style="{ gap: buttonGap + 'px' }">
-                <STButton v-if="cropFormat !== undefined" v-tooltip="$t('Bijsnijden')" variant="icon" size="small" icon="crop" :label="$t('Bijsnijden')" :touch-area="{ right: buttonGap / 2 }" @click="cropImage(modelValue)" />
+                <STButton v-tooltip="$t('Bijsnijden')" variant="icon" size="small" icon="crop" :label="$t('Bijsnijden')" :touch-area="{ right: buttonGap / 2 }" @click="cropImage(modelValue)" />
                 <STButton v-if="!required" v-tooltip="$t('Foto verwijderen')" variant="icon" size="small" icon="trash" :label="$t('Foto verwijderen')" :touch-area="{ left: buttonGap / 2 }" @click="modelValue = null" />
             </div>
         </template>
-        <label class="image-input-box" :class="{square: isSquare, circle, dark, 'auto-height': defaultMaxHeight ? false : showImage}" @click="onClick">
+        <label class="image-input-box" :class="{square: isSquare, dark, 'auto-height': defaultMaxHeight ? false : showImage}" @click="onClick">
             <span v-if="!required && modelValue && !hasButtons" class="icon trash" />
             <span v-if="(!required && !modelValue && placeholder) || (hasButtons && modelValue && !uploading)" class="icon sync" />
 
             <Spinner v-if="uploading" />
             <ImageComponent v-else-if="modelValue === null && placeholder" :image="placeholder" :auto-height="true" :max-height="imageMaxHeight" />
             <span v-else-if="modelValue === null" class="icon upload" />
-            <ImageComponent v-else :image="modelValue" :auto-height="true" :max-height="circle ? null : (defaultMaxHeight ? 110 : imageMaxHeight)" />
+            <ImageComponent v-else :image="modelValue" :auto-height="true" :max-height="defaultMaxHeight ? 110 : imageMaxHeight" />
             <input type="file" class="file-upload" accept="image/png, image/jpeg, image/svg+xml" @change="changedFile">
         </label>
     </STInputBox>
@@ -46,8 +46,6 @@ const props = withDefaults(
         required?: boolean;
         dark?: boolean;
         isPrivate?: boolean;
-        /** Show the image in a circle, for a picture of a person. Only for square resolutions. */
-        circle?: boolean;
         /** Lets the user crop the image before it is uploaded, and again afterwards. */
         cropFormat?: ImageCropFormat;
         /**
@@ -67,7 +65,6 @@ const props = withDefaults(
         required: true,
         dark: false,
         isPrivate: false,
-        circle: false,
         cropFormat: undefined,
         // Keep undefined as a distinct value (see maxHeight docs above).
         maxHeight: undefined,
@@ -78,7 +75,7 @@ const modelValue = defineModel<Image | null>({ default: null });
 
 const requestedResolutions = computed(() => props.resolutions ?? [ResolutionRequest.create({ height: 720 })]);
 const { upload } = useImageUpload({ resolutions: () => requestedResolutions.value, isPrivate: () => props.isPrivate });
-const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => requestedResolutions.value, circle: () => props.circle, upload });
+const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => requestedResolutions.value, upload });
 
 const errorBox = ref<ErrorBox | null>(null);
 const uploading = ref(false);
@@ -87,7 +84,7 @@ const uploading = ref(false);
  * A click on the image chooses another one, with a separate button to remove it: a touch screen has no hover to show that a click
  * would remove it.
  */
-const hasButtons = computed(() => props.circle || props.cropFormat !== undefined);
+const hasButtons = computed(() => props.cropFormat !== undefined);
 /** Between the buttons, in pixels: enough to not remove the image by accident */
 const buttonGap = 24;
 
@@ -115,7 +112,8 @@ if (props.validator) {
         }
         errorBox.value = new ErrorBox(new SimpleError({
             code: 'uploading',
-            message: $t('Wacht tot de afbeelding geüpload is en probeer daarna opnieuw'),
+            message: 'Image is still uploading',
+            human: $t('Wacht tot de afbeelding geüpload is en probeer daarna opnieuw'),
         }));
         return false;
     });
@@ -227,16 +225,6 @@ async function change(edit: () => Promise<Image | null>) {
         height: auto;
         min-height: 120px;
         padding: 5px;
-    }
-
-    &.circle {
-        padding: 0;
-        border-radius: 50%;
-        overflow: hidden;
-
-        .image-component, .icon.sync {
-            border-radius: inherit;
-        }
     }
 
     .file-upload {

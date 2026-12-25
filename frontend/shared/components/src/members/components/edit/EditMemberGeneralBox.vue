@@ -6,21 +6,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
         <div class="split-inputs">
             <div>
-                <STInputBox error-fields="firstName,lastName" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-                    <div class="input-group">
-                        <div>
-                            <input v-model="firstName" class="input" data-testid="first-name-input" type="text" autocomplete="given-name" :placeholder="$t(`%1MT`)">
-                        </div>
-                        <div>
-                            <input v-model="lastName" class="input" data-testid="last-name-input" type="text" autocomplete="family-name" :placeholder="$t(`%1MU`)">
-                        </div>
-                    </div>
-                </STInputBox>
-
-                <ImageInput v-if="showProfilePicture" v-model="profilePicture" data-testid="profile-picture-input" :title="$t('Profielfoto') + ' ' + $t('%br')" :resolutions="getProfilePictureResolutions()" :required="false" :is-private="true" :validator="validator" :crop-format="1" circle />
-                <p v-if="showProfilePicture" class="style-description-small">
-                    {{ hasProfilePictureFeature({ platform }) ? $t('Zichtbaar voor beheerders. Het account van dit lid toont dezelfde foto.') : $t('Zichtbaar voor beheerders.') }}
-                </p>
+                <PersonNameInput v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%1Os`)" :validator="validator" />
 
                 <BirthDayInput v-if="isPropertyEnabled('birthDay') || birthDay" v-model="birthDay" :title="isPropertyRequired('birthDay', true) ? $t(`%17w`) : $t(`%fN`)" :validator="validator" :required="isPropertyRequired('birthDay')">
                     <template v-if="!trackingYear && isAdmin" #right>
@@ -116,13 +102,12 @@
 
 <script setup lang="ts">
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
-import { usePlatform } from '#hooks/usePlatform.ts';
 import { useShowMemberLanguage } from '#members/hooks/useShowMemberLanguage.ts';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { Gender, LanguageHelper } from '@stamhoofd/structures';
-import { getProfilePictureResolutions, hasProfilePictureFeature, profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { computed } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { ErrorBox } from '../../../errors/ErrorBox';
@@ -132,7 +117,7 @@ import { useValidation } from '../../../errors/useValidation';
 import BirthDayInput from '../../../inputs/BirthDayInput.vue';
 import Dropdown from '../../../inputs/Dropdown.vue';
 import EmailInput from '../../../inputs/EmailInput.vue';
-import ImageInput from '../../../inputs/ImageInput.vue';
+import PersonNameInput from '../../../inputs/PersonNameInput.vue';
 import PhoneInput from '../../../inputs/PhoneInput.vue';
 import RadioGroup from '../../../inputs/RadioGroup.vue';
 import SelectionAddressInput from '../../../inputs/SelectionAddressInput.vue';
@@ -166,13 +151,12 @@ const showLanguage = useShowMemberLanguage(computed(() => props.member));
 const availableLanguages = I18nController.shared.availableLanguages;
 const canEditEmails = useCanEditEmails(props.member);
 const getFeatureFlag = useFeatureFlag();
-const platform = usePlatform();
 const canEditMemberNumber = computed(() => isAdmin && getFeatureFlag('edit-member-number'));
 
 const showProfilePicture = computed(() => !props.member.isNew && getFeatureFlag(profilePictureFeatureFlag));
 
 const profilePicture = computed({
-    get: () => props.member.patchedMember.details.profilePicture,
+    get: () => showProfilePicture.value ? props.member.patchedMember.details.profilePicture : undefined,
     set: profilePicture => props.member.addDetailsPatch({ profilePicture }),
 });
 

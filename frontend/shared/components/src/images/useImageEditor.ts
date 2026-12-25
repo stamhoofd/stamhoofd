@@ -45,6 +45,8 @@ export function useImageEditor(options: {
     circle?: () => boolean;
     /** Called while the editor is still open: when it fails, the user can try again without cropping again */
     upload: (file: File, crop: ImageCrop | null) => Promise<ImageStruct>;
+    /** Saves the uploaded image, also while the editor is still open. Not called when the user closed the editor during the upload. */
+    save?: (image: ImageStruct) => Promise<void> | void;
 }) {
     const present = usePresent();
     const context = useContext();
@@ -66,6 +68,7 @@ export function useImageEditor(options: {
                 return 'unreadable';
             }
             const size = { width: image.naturalWidth, height: image.naturalHeight };
+            let closed = false;
 
             return await new Promise<ImageStruct | null>((resolve, reject) => {
                 present({
@@ -86,10 +89,17 @@ export function useImageEditor(options: {
                                     return;
                                 }
                                 const uploaded = await options.upload(file, crop);
+                                if (closed) {
+                                    return;
+                                }
+                                await options.save?.(uploaded);
                                 pickedPhotos.set(uploaded.id, { file, crop });
                                 resolve(uploaded);
                             },
-                            onClose: () => resolve(null),
+                            onClose: () => {
+                                closed = true;
+                                resolve(null);
+                            },
                         }),
                     ],
                     modalDisplayStyle: 'popup',
@@ -106,11 +116,17 @@ export function useImageEditor(options: {
      */
     async function editFile(file: File): Promise<ImageStruct | null> {
         if (options.format() === undefined || !editableImageTypes.includes(file.type)) {
-            return await options.upload(file, null);
+            return await uploadWhole(file);
         }
         const result = await open(file, null);
         // The API decides whether a file that the browser can't show is valid
-        return result === 'unreadable' ? await options.upload(file, null) : result;
+        return result === 'unreadable' ? await uploadWhole(file) : result;
+    }
+
+    async function uploadWhole(file: File): Promise<ImageStruct> {
+        const image = await options.upload(file, null);
+        await options.save?.(image);
+        return image;
     }
 
     /**
@@ -174,7 +190,8 @@ export function useImageEditor(options: {
 function createDownloadError() {
     return new SimpleError({
         code: 'download_failed',
-        message: $t('Deze foto kan niet geopend worden. Kies de foto opnieuw om ze bij te snijden.'),
+        message: 'Could not download the image',
+        human: $t('Deze foto kan niet geopend worden. Kies de foto opnieuw om ze bij te snijden.'),
     });
 }
 

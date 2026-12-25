@@ -2,7 +2,7 @@ import '@stamhoofd/scss/base/text-styles-output.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
@@ -658,4 +658,22 @@ test('tries an image again when the connection returns', async () => {
     window.dispatchEvent(new Event('online'));
 
     await expect.poll(() => container.querySelector('img')).not.toBeNull();
+});
+
+test('the hover icon only shows with the mouse on the thumbnail, instead of the initials', async () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large', hoverIcon: 'camera' } });
+    const opacity = (selector: string) => getComputedStyle(container.querySelector(selector)!).opacity;
+    expect([opacity('.overlay'), opacity('.initials')]).toEqual(['0', '1']);
+
+    await userEvent.hover(container.querySelector('.st-thumbnail')!);
+
+    await expect.poll(() => [opacity('.overlay'), opacity('.initials')]).toEqual(['1', '0']);
+});
+
+test('a loading thumbnail always shows its spinner, also with a hover icon', async () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large', hoverIcon: 'camera', loading: true } });
+
+    await expect.poll(() => getComputedStyle(container.querySelector('.overlay')!).opacity).toBe('1');
+    expect(container.querySelector('.overlay .spinner')).not.toBeNull();
+    expect(container.querySelector('.overlay .icon')).toBeNull();
 });

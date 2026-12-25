@@ -12,6 +12,8 @@
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
         :data-larger-on-touch="largerOnTouch ? '' : undefined"
+        :data-hover-icon="hoverIcon ? '' : undefined"
+        :data-loading="loading ? '' : undefined"
         :style="colorStyle"
     >
         <picture v-if="kind === 'image'" class="picture">
@@ -22,6 +24,11 @@
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <!-- Small is the 16 px of a medium thumbnail, with the bold glyph of an icon that has one, like the other small icons in a list -->
         <STIcon v-else class="fallback-icon" :name="icon!" :size="resolvedSize === 'medium' ? 'small' : undefined" />
+        <!-- Below the badge, which stays readable -->
+        <span v-if="loading || hoverIcon" class="overlay">
+            <STSpinner v-if="loading" :size="resolvedSize === 'large' ? undefined : 'small'" />
+            <STIcon v-else :name="hoverIcon!" :size="iconSize === 'large' ? 'large' : 'small'" />
+        </span>
         <template v-if="resolvedSize === 'large'">
             <span v-if="count !== undefined && count !== null" class="count">
                 <STCountBadge :count="count" size="small" />
@@ -47,6 +54,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import STProgressRing from '../feedback/STProgressRing.vue';
+import STSpinner from '../feedback/STSpinner.vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
@@ -91,6 +99,10 @@ const props = defineProps<{
     count?: number | null;
     /** Progress from 0 to 1, shown as a ring in the bottom right corner when there is no count or badge. Not shown for 0. Only shown at large size. */
     progress?: number;
+    /** Icon that fades in on a dark layer over the thumbnail while the mouse is on it, such as a camera on a picture that is a button to choose another one. Touch screens have no hover: use a badge there. */
+    hoverIcon?: string;
+    /** Shows a spinner on a dark layer over the thumbnail, such as while saving another picture. */
+    loading?: boolean;
     /** Small (14 px, in filter pills), medium (20 px, in lists of values, the default, like the group avatars in the sidebar) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
     /** Medium is 24 px instead of 20 px on touch screens (`pointer: coarse`), for the rows of an STMenu, which are larger there too. No effect at the other sizes. */
@@ -430,6 +442,62 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
         @media (max-width: 350px) {
             --st-icon-size: 14px;
+        }
+    }
+
+    // The same in both themes, like the photo below it
+    > .overlay {
+        --st-spinner-color: currentColor;
+
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: inherit;
+        background: rgba(0, 0, 0, 0.5);
+        color: white;
+        opacity: 0;
+        transition: opacity 0.2s;
+
+        > .icon {
+            transform: scale(0.7);
+            transition: transform 0.2s;
+
+            @media (prefers-reduced-motion: reduce) {
+                transform: none;
+            }
+        }
+    }
+
+    // The letters or icon make room for the icon or spinner of the overlay
+    @mixin show-overlay {
+        > .overlay {
+            opacity: 1;
+
+            > .icon {
+                transform: none;
+            }
+        }
+
+        > .initials,
+        > .fallback-icon {
+            opacity: 0;
+        }
+    }
+
+    &[data-hover-icon] > .initials,
+    &[data-hover-icon] > .fallback-icon {
+        transition: opacity 0.2s;
+    }
+
+    &[data-loading] {
+        @include show-overlay;
+    }
+
+    @media (hover: hover) {
+        &[data-hover-icon]:hover {
+            @include show-overlay;
         }
     }
 

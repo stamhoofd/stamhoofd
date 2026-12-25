@@ -9,7 +9,7 @@
         <main>
             <h1 class="style-navigation-title with-icons">
                 <span v-if="showProfilePictures" class="block-icon">
-                    <MemberThumbnail :member="member" />
+                    <MemberProfilePicture :member="member" editable />
                 </span>
                 <span class="icon-spacer">{{ member.member.details.name }}</span>
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
@@ -46,7 +46,7 @@ import ViewMemberParentsBox from '@stamhoofd/components/members/components/view/
 import ViewMemberRecordCategoriesBox from '@stamhoofd/components/members/components/view/ViewMemberRecordCategoriesBox.vue';
 import ViewMemberRegistrationsBox from '@stamhoofd/components/members/components/view/ViewMemberRegistrationsBox.vue';
 import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
-import MemberThumbnail from '@stamhoofd/components/thumbnails/MemberThumbnail.vue';
+import MemberProfilePicture from '@stamhoofd/components/members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { useEditMember } from '@stamhoofd/components/members/hooks/useEditMember.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
