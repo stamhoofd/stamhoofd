@@ -117,6 +117,15 @@ test('shows a read-only pill as text, without click zones or remove button', () 
     expect(onClick).not.toHaveBeenCalled();
 });
 
+test('gives only the interactive parts of a read-only pill a click zone, without a remove button', () => {
+    const onClick = vi.fn();
+    const { container } = render(STFilterPill, { props: { ...ageGroup, readonly: true, interactive: ['value'], onClick } });
+
+    expect(segments(container).map(segment => segment.tagName)).toEqual(['SPAN', 'SPAN', 'BUTTON']);
+    segments(container)[2].click();
+    expect(onClick.mock.calls.map(call => call[0])).toEqual(['value']);
+});
+
 test('shows the operator of a relation first, then its name and its conditions as one click zone', () => {
     const onClick = vi.fn();
     const { container } = render(STFilterPill, { props: {

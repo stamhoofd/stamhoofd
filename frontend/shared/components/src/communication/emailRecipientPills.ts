@@ -1,46 +1,26 @@
-import type { EmailRecipientSubfilter } from '@stamhoofd/structures';
+import type { EmailRecipientSubfilter, StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter } from '@stamhoofd/structures';
-import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
-import { containsUnknownFilter, GroupUIFilter } from '../filters/GroupUIFilter';
+import type { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
+import { containsUnknownFilter, GroupUIFilter, GroupUIFilterMode } from '../filters/GroupUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../filters/UIFilter';
 import type { UIFilterPillData } from '../filters/UIFilterPillData';
 import { getUIFilterPill, readPillFilters } from '../filters/UIFilterPillData';
 import { UnknownUIFilter } from '../filters/UnknownUIFilter';
-import type { RecipientConditionContext } from './emailRecipientConditions';
-import { readImplicitRecipientConditions, readRecipientContactPills } from './emailRecipientConditions';
+import { getEmailRecipientAudience } from './emailRecipientAudience';
+import type { RecipientConditionContext, RecipientConditionPill } from './emailRecipientConditions';
+import { readImplicitRecipientConditions } from './emailRecipientConditions';
+import type { EmailRecipientSummary } from './emailRecipientSource';
+import { getAutomaticEmail, getEmailRecipientSummary, splitRecipientConditions } from './emailRecipientSource';
+import type { RecipientObject } from './recipientObjects';
 
 /**
- * Who one part of the recipients of an email is, to show in the email overview.
+ * Recipients of an email that were selected with the same filter.
  */
-export type EmailRecipientPills = {
-    type: EmailRecipientFilterType;
-    /** The kind of recipient, such as “Leden” or “Ouders van leden”. */
-    title: string;
-    /** The search query and the filter the recipients were selected with, or one “Geen filter” pill when everyone gets the email. */
+export type EmailRecipientSelection = {
+    summary: EmailRecipientSummary;
+    /** The search query and the filters that narrow down the recipients. */
     pills: UIFilterPillData[];
-    /** Who gets the email in each organization. Empty when the recipients are not the contacts of an organization. */
-    contactPills: UIFilterPillData[];
 };
-
-export function getEmailRecipientTypeName(type: EmailRecipientFilterType): string {
-    switch (type) {
-        case EmailRecipientFilterType.Members: return $t('%1EH');
-        case EmailRecipientFilterType.MemberParents: return $t('Ouders van leden');
-        case EmailRecipientFilterType.MemberUnverified: return $t('Niet-geverifieerde adressen van leden');
-        case EmailRecipientFilterType.RegistrationMembers: return $t('Leden van inschrijvingen');
-        case EmailRecipientFilterType.RegistrationParents: return $t('Ouders van inschrijvingen');
-        case EmailRecipientFilterType.RegistrationUnverified: return $t('Niet-geverifieerde adressen van inschrijvingen');
-        case EmailRecipientFilterType.Orders: return $t('%1JX');
-        case EmailRecipientFilterType.ReceivableBalances: return $t('%1aB');
-        case EmailRecipientFilterType.Documents: return $t('%tw');
-        case EmailRecipientFilterType.Organizations: return $t('%1HI');
-        case EmailRecipientFilterType.WebshopDiscountCodes: return $t('%QM');
-        case EmailRecipientFilterType.Payment: return $t('%1JH');
-        case EmailRecipientFilterType.PaymentOrganization: return $t('%1Ln');
-    }
-    // A type added by a newer version
-    return $t('%1Ek');
-}
 
 /**
  * One pill for everything of a filter that cannot be shown, such as a filter of an older version.
@@ -51,6 +31,16 @@ function createOtherConditionsPill(): UIFilterPillData {
 
 function isUnreadable(filter: UIFilter): boolean {
     return filter instanceof UnknownUIFilter || (filter instanceof GroupUIFilter && containsUnknownFilter(filter));
+}
+
+/**
+ * The filters on the member of a registration, without “Heeft bijhorend lid”: a registration always has one member.
+ */
+function unwrapMember(filter: UIFilter): UIFilter[] {
+    if (filter instanceof GroupUIFilter && !filter.isInverted && filter.mode === GroupUIFilterMode.And && filter.builder.wrapper && 'member' in (filter.builder.wrapper as object)) {
+        return filter.filters;
+    }
+    return [filter];
 }
 
 /**
@@ -71,7 +61,7 @@ export function getStoredFilterPills(filter: EmailRecipientSubfilter['filter'], 
         if (!filters || filters.length === 0) {
             return [createOtherConditionsPill()];
         }
-        const readable = filters.filter(f => !isUnreadable(f));
+        const readable = filters.filter(f => !isUnreadable(f)).flatMap(unwrapMember);
         const pills = readable.map(getUIFilterPill);
         if (readable.length < filters.length) {
             pills.push(createOtherConditionsPill());
@@ -84,42 +74,67 @@ export function getStoredFilterPills(filter: EmailRecipientSubfilter['filter'], 
 }
 
 function createSearchPill(search: string): UIFilterPillData {
-    return { icon: 'search', name: $t('%KC'), value: search, visuals: [], interactive: [] };
+    return { icon: 'search', name: `“${search}”`, visuals: [], interactive: [] };
 }
 
 /**
- * Who one stored recipient filter of an email selects: the kind of recipient and the filter as pills.
+ * The pills of the search query and the filter of a table.
  * @param builder The main filter group of the table this kind of recipient is selected in, or null when it is not known.
  */
-export function getEmailRecipientPills(subfilter: EmailRecipientSubfilter, builder: UIFilterBuilder | null, context: RecipientConditionContext): EmailRecipientPills {
-    const pills: UIFilterPillData[] = [];
-    const search = subfilter.search?.trim();
-    if (search) {
-        pills.push(createSearchPill(search));
-    }
-
+export function getEmailRecipientPills({ type, search, filter }: { type: EmailRecipientFilterType; search: string | null; filter: StamhoofdFilter | null }, builder: UIFilterBuilder | null, context: RecipientConditionContext): RecipientConditionPill[] {
     let implicit: ReturnType<typeof readImplicitRecipientConditions>;
     try {
-        implicit = readImplicitRecipientConditions(subfilter.type, subfilter.filter, context);
+        implicit = readImplicitRecipientConditions(type, filter, context);
     } catch (error) {
         console.error('Could not read the recipient filter of an email', error);
-        implicit = { pills: [], rest: subfilter.filter };
+        implicit = { pills: [], rest: filter };
     }
-    pills.push(...implicit.pills, ...getStoredFilterPills(implicit.rest, builder));
-    if (pills.length === 0) {
-        // Everyone of this kind gets the email
-        pills.push({ name: $t('%1cm'), visuals: [], interactive: [] });
-    }
+    return [
+        ...implicit.pills,
+        ...(search?.trim() ? [createSearchPill(search.trim())] : []),
+        ...getStoredFilterPills(implicit.rest, builder),
+    ];
+}
 
-    let contactPills: UIFilterPillData[] = [];
-    if (subfilter.subfilter !== null && subfilter.subfilter !== undefined && !isEmptyFilter(subfilter.subfilter)) {
-        contactPills = readRecipientContactPills(subfilter.subfilter, context) ?? [createOtherConditionsPill()];
+/**
+ * The conditions of a filter that all have to match, to compare filters that are stored in a different shape.
+ */
+function getConditions(filter: unknown): unknown[] {
+    if (filter === null || filter === undefined) {
+        return [];
     }
+    if (Array.isArray(filter)) {
+        return filter.flatMap(getConditions);
+    }
+    if (typeof filter !== 'object') {
+        return [filter];
+    }
+    return Object.entries(filter).flatMap(([key, value]) => key === '$and' ? getConditions(value) : [{ [key]: value as unknown }]);
+}
 
-    return {
-        type: subfilter.type,
-        title: getEmailRecipientTypeName(subfilter.type),
+/**
+ * The selections of an email. The composer stores the same filter again for each kind of recipient, so recipients with
+ * the same filter are one selection.
+ */
+export function getEmailRecipientSelections(subfilters: { subfilter: EmailRecipientSubfilter; builder: UIFilterBuilder | null }[], context: RecipientConditionContext): EmailRecipientSelection[] {
+    const selections = new Map<string, { type: EmailRecipientFilterType; audiences: string[]; automatic: RecipientObject | null; source: RecipientConditionPill | null; pills: UIFilterPillData[] }>();
+    for (const { subfilter, builder } of subfilters) {
+        const { name, filter, rows } = getEmailRecipientAudience(subfilter, context);
+        const conditions = getConditions(filter);
+        const key = JSON.stringify([rows ?? null, subfilter.search?.trim() || null, conditions]);
+        const selection = selections.get(key);
+        if (selection) {
+            if (!selection.audiences.includes(name)) {
+                selection.audiences.push(name);
+            }
+            continue;
+        }
+        const automatic = getAutomaticEmail(subfilter.type, conditions);
+        const split = automatic ? { source: null, pills: [] } : splitRecipientConditions(getEmailRecipientPills({ type: rows ?? subfilter.type, search: subfilter.search, filter }, rows ? (context.organizationBuilder ?? null) : builder, context));
+        selections.set(key, { type: rows ?? subfilter.type, audiences: [name], automatic, ...split });
+    }
+    return [...selections.values()].map(({ pills, ...selection }) => ({
+        summary: getEmailRecipientSummary({ ...selection, hasPills: pills.length > 0 }),
         pills,
-        contactPills,
-    };
+    }));
 }

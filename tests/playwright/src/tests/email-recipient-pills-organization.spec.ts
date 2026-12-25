@@ -13,7 +13,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TableHelper, WorkerData } from '../helpers/index.js';
 
-test.describe('Who an email draft goes to, as filter pills @email-recipient-pills', () => {
+test.describe('Who an email draft goes to @email-recipient-pills', () => {
     test.beforeAll(() => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
@@ -80,7 +80,7 @@ test.describe('Who an email draft goes to, as filter pills @email-recipient-pill
         return { organization, user };
     }
 
-    test('a draft started from a filtered members table of a group shows the group, the search query and the filter', async ({ page }) => {
+    test('a draft started from a filtered members table of a group shows the group, who gets it, the search query and the filter', async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         const { organization, user } = await seed();
@@ -128,18 +128,17 @@ test.describe('Who an email draft goes to, as filter pills @email-recipient-pill
         await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/berichten`);
         await page.locator('.st-list-item', { hasText: 'Kampinfo' }).click();
 
-        const selection = page.getByTestId('email-recipient-selection');
-        await expect(selection).toBeVisible();
-        const recipients = selection.getByTestId('email-recipient-section');
-        // Members, and the parents of minors: the default options of the composer
-        await expect(recipients.first()).toContainText('Leden van inschrijvingen');
-        const pills = recipients.first().locator('.st-filter-pill');
-        await expect(pills.filter({ hasText: 'Zoeken' })).toHaveText(/Zoeken\s*Peeters/);
-        await expect(pills.filter({ hasText: 'Inschrijvingsgroep' })).toHaveText(/Inschrijvingsgroep\s*is\s*Kapoenen/);
-        await expect(pills.filter({ hasText: 'Gemeente' })).toHaveText(/Heeft\s*Bijhorend lid\s*Gemeente\s*bevat\s*Gent/);
+        const recipients = page.getByTestId('email-recipients');
+        // One row, for the members and the parents of minors: the default options of the composer
+        await expect(recipients).toHaveCount(1);
+        await expect(recipients.getByText('Kapoenen', { exact: true })).toBeVisible();
+        await expect(recipients).toContainText('Leden en ouders van minderjarige leden');
         // Nothing of the filter is left unread
-        await expect(pills).toHaveCount(3);
+        const pills = recipients.locator('.st-filter-pill');
+        await expect(pills).toHaveCount(2);
+        await expect(pills.first()).toHaveText('“Peeters”');
+        await expect(pills.last()).toHaveText(/Gemeente\s*bevat\s*Gent/);
         // Read-only: the recipients of a draft are changed in the table, not here
-        await expect(selection.getByRole('button')).toHaveCount(0);
+        await expect(recipients.getByRole('button')).toHaveCount(0);
     });
 });

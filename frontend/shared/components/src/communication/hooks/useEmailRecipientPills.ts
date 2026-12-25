@@ -1,12 +1,20 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
-import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
+import { useFetchRegistrationPeriods } from '#hooks/networking/useFetchRegistrationPeriods';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import type { EmailRecipientSubfilter, Organization, RegistrationPeriodList, StamhoofdFilter } from '@stamhoofd/structures';
-import { WebshopPreview } from '@stamhoofd/structures';
+import type { EmailPreview, EmailRecipientSubfilter, PlatformMember, RegistrationPeriod, StamhoofdFilter } from '@stamhoofd/structures';
+import { GroupType, WebshopPreview } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
-import type { ComputedRef, Ref } from 'vue';
-import { computed, shallowRef } from 'vue';
+import { Formatter } from '@stamhoofd/utility';
+import type { ComputedRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import { ColorHelper } from '../../ColorHelper.ts';
+import { useDocumentTemplatesObjectFetcher } from '../../fetchers/useDocumentTemplatesObjectFetcher';
+import { useEventsObjectFetcher } from '../../fetchers/useEventsObjectFetcher';
+import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
+import { useMembersObjectFetcher } from '../../fetchers/useMembersObjectFetcher';
+import { useRegistrationsObjectFetcher } from '../../fetchers/useRegistrationsObjectFetcher';
+import { useWebshopOrdersObjectFetcher } from '../../fetchers/useWebshopOrdersObjectFetcher';
 import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../../filters/filter-builders/members';
 import { getWebshopOrderUIFilterBuilders } from '../../filters/filter-builders/orders';
 import { useGetOrganizationUIFilterBuilders } from '../../filters/filter-builders/organizations';
@@ -14,84 +22,145 @@ import { usePaymentsUIFilterBuilders } from '../../filters/filter-builders/payme
 import { useAdvancedRegistrationWithMemberUIFilterBuilders } from '../../filters/filter-builders/registrations-with-member';
 import { getCachedOutstandingBalanceUIFilterBuilders, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders } from '../../filters/filterBuilders';
 import type { UIFilterBuilder } from '../../filters/UIFilter';
-import type { RecipientConditionContext, RecipientFilterNames } from '../emailRecipientConditions';
-import { readImplicitRecipientConditions } from '../emailRecipientConditions';
-import type { EmailRecipientPills } from '../emailRecipientPills';
-import { getEmailRecipientPills, getStoredFilterPills } from '../emailRecipientPills';
+import { withoutWaitingListPrefix } from '../../filters/relation-fetchers/groups';
+import { getGroupSquarePhoto } from '../../thumbnails/groupSquarePhoto';
+import { getGroupInitials } from '../../thumbnails/thumbnailInitials';
+import type { RecipientConditionContext, RecipientFilterObjects } from '../emailRecipientConditions';
+import { readIds } from '../emailRecipientConditions';
+import type { EmailRecipientSelection } from '../emailRecipientPills';
+import { getEmailRecipientSelections } from '../emailRecipientPills';
+import type { RecipientObject } from '../recipientObjects';
+import { useObjectsById } from './useObjectsById';
+
+function getMemberObject(member: PlatformMember): RecipientObject {
+    const { details } = member.patchedMember;
+    return { name: details.name, memberId: member.id, initials: { letters: details.getShortCode(2), color: ColorHelper.getColorForId(member.id) } };
+}
 
 /**
- * The names of the groups, periods, webshops, tags and responsibilities that are known in this context.
- * The other periods of the organization load when a group or period is not found in its current period.
+ * The groups, periods, webshops, document templates, tags, responsibilities, members and orders a recipient filter refers to.
+ * What the session does not have, such as an activity or a group of another period, loads when it is asked for.
  */
-export function useRecipientFilterNames(): RecipientFilterNames {
+function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterObjects & { isOtherOrganization: ComputedRef<boolean>; loading: ComputedRef<boolean> } {
     const organization = useOrganization();
+    const isOtherOrganization = computed(() => email().organizationId !== null && email().organizationId !== organization.value?.id);
     const platform = usePlatform();
-    // Only called with an organization
-    const fetchOrganizationPeriods = useFetchOrganizationRegistrationPeriods({ organization: organization as Ref<Organization> });
-    const otherPeriods = shallowRef<RegistrationPeriodList | null>(null);
-    let requested = false;
+    const loadedGroups = useObjectsById(useGroupsObjectFetcher(), 'id', group => group.id);
+    const loadedActivities = useObjectsById(useEventsObjectFetcher(), 'groupId', event => event.group?.id ?? null);
+    const loadedTemplates = useObjectsById(useDocumentTemplatesObjectFetcher(), 'id', template => template.id);
+    const loadedMembers = useObjectsById(useMembersObjectFetcher(), 'id', member => member.id, () => {
+        const groupId = getGroupCondition(email(), ['registrations', '$elemMatch', 'groupId']);
+        return groupId ? { registrations: { $elemMatch: { groupId } } } : null;
+    });
+    const loadedRegistrations = useObjectsById(useRegistrationsObjectFetcher(), 'id', registration => registration.id, () => {
+        const groupId = getGroupCondition(email(), ['groupId']);
+        return groupId ? { groupId } : null;
+    });
+    const loadedOrders = useObjectsById(useWebshopOrdersObjectFetcher(), 'id', order => order.id);
+    const fetchRegistrationPeriods = useFetchRegistrationPeriods();
+    const otherPeriods = shallowRef<RegistrationPeriod[] | null>(null);
+    let requestedPeriods = false;
+    const loadingPeriods = ref(false);
 
     function loadOtherPeriods() {
-        if (requested || !organization.value) {
+        if (requestedPeriods) {
             return;
         }
-        requested = true;
-        fetchOrganizationPeriods({ shouldRetry: false }).then((periods) => {
+        requestedPeriods = true;
+        loadingPeriods.value = true;
+        fetchRegistrationPeriods({ shouldRetry: false }).then((periods) => {
             otherPeriods.value = periods;
         }).catch((error: unknown) => {
-            // The pills show how many groups or periods there are instead of their names
+            // The email shows how many periods there are instead of their names
             reportBrowserException('browser.components.email_recipient_filter_names', error);
+        }).finally(() => {
+            loadingPeriods.value = false;
         });
     }
 
-    function getOrganizationPeriods() {
-        const current = organization.value?.period;
-        return [...(current ? [current] : []), ...(organization.value?.periods?.organizationPeriods ?? []), ...(otherPeriods.value?.organizationPeriods ?? [])];
-    }
-
     return {
+        isOtherOrganization,
+        loading: computed(() => loadingPeriods.value || [loadedGroups, loadedActivities, loadedTemplates, loadedMembers, loadedRegistrations, loadedOrders].some(objects => objects.loading.value)),
         group(id) {
-            for (const period of getOrganizationPeriods()) {
-                const group = period.groups.find(g => g.id === id);
-                if (group) {
-                    return group.settings.name.toString();
-                }
+            const group = organization.value?.period.groups.find(g => g.id === id) ?? loadedGroups.get(id);
+            if (!group) {
+                return null;
             }
-            loadOtherPeriods();
-            return null;
+            if (group.type === GroupType.EventRegistration) {
+                const event = loadedActivities.get(id);
+                return { name: event?.name ?? group.settings.name.toString(), icon: 'calendar', image: event?.meta.coverPhoto ?? null };
+            }
+            const name = group.settings.name.toString();
+            const periodName = organization.value && group.periodId !== organization.value.period.period.id ? group.settings.period?.nameShort : null;
+            return {
+                name: periodName ? `${name} (${periodName})` : name,
+                image: getGroupSquarePhoto(group, platform.value),
+                initials: getGroupInitials(group, withoutWaitingListPrefix(name)),
+            };
         },
         period(id) {
-            const periods = [platform.value.period, ...getOrganizationPeriods().map(p => p.period), ...(organization.value?.periods?.periods ?? []), ...(otherPeriods.value?.periods ?? [])];
+            const periods = [platform.value.period, ...(organization.value ? [organization.value.period.period] : []), ...(organization.value?.periods?.periods ?? []), ...(otherPeriods.value ?? [])];
             const period = periods.find(p => p.id === id);
             if (period) {
-                return period.nameShort;
+                return { name: period.nameShort };
             }
             loadOtherPeriods();
             return null;
         },
         webshop(id) {
-            return organization.value?.webshops.find(w => w.id === id)?.meta.name ?? null;
+            const webshop = organization.value?.webshops.find(w => w.id === id);
+            return webshop ? { name: webshop.meta.name, icon: 'basket', image: webshop.meta.coverPhoto } : null;
+        },
+        template(id) {
+            // Only the organization itself can load its documents and orders
+            const template = isOtherOrganization.value ? null : loadedTemplates.get(id);
+            return template ? { name: template.settings.name, icon: 'file-filled' } : null;
         },
         tag(id) {
-            return platform.value.config.tags.find(t => t.id === id)?.name ?? null;
+            const tag = platform.value.config.tags.find(t => t.id === id);
+            return tag ? { name: tag.name } : null;
         },
         responsibility(id) {
             const responsibilities = [...platform.value.config.responsibilities, ...(organization.value?.privateMeta?.responsibilities ?? [])];
-            return responsibilities.find(r => r.id === id)?.name ?? null;
+            const responsibility = responsibilities.find(r => r.id === id);
+            return responsibility ? { name: responsibility.name } : null;
+        },
+        member(id) {
+            const member = loadedMembers.get(id);
+            return member ? getMemberObject(member) : null;
+        },
+        registration(id) {
+            const registration = loadedRegistrations.get(id);
+            return registration ? getMemberObject(registration.member) : null;
+        },
+        order(id) {
+            const order = isOtherOrganization.value ? null : loadedOrders.get(id);
+            if (!order) {
+                return null;
+            }
+            const { customer } = order.data;
+            const number = $t('Bestelling {number}', { number: order.number?.toString() ?? '' }).trim();
+            const letters = Formatter.firstLetters(customer.name, 1);
+            return {
+                name: customer.name.trim() || number,
+                rightText: customer.name.trim() ? number : undefined,
+                initials: letters ? { letters, color: ColorHelper.getColorForId(order.id) } : null,
+                parentName: organization.value?.webshops.find(w => w.id === order.webshopId)?.meta.name,
+            };
         },
     };
 }
 
 /**
- * The id a table limits its rows to, such as the webshop of the orders table: the value at the path in the required
+ * The ids a table limits its rows to, such as the webshop of the orders table: the value at the path in the required
  * filter of the table, which is one of the filters that all have to match.
  */
-function findRequiredId(filter: StamhoofdFilter | null, path: string[]): string | null {
+function findRequiredIds(filter: StamhoofdFilter | null, path: string[]): string[] | null {
     if (Array.isArray(filter)) {
         for (const part of filter) {
-            const id = findRequiredId(part, path);
-            if (id) {
-                return id;
+            const ids = findRequiredIds(part, path);
+            if (ids) {
+                return ids;
             }
         }
         return null;
@@ -103,10 +172,20 @@ function findRequiredId(filter: StamhoofdFilter | null, path: string[]): string 
     for (const key of path) {
         value = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
     }
-    if (typeof value === 'string') {
-        return value;
-    }
-    return '$and' in filter ? findRequiredId(filter.$and, path) : null;
+    return readIds(value) ?? ('$and' in filter ? findRequiredIds(filter.$and, path) : null);
+}
+
+function findRequiredId(filter: StamhoofdFilter | null, path: string[]): string | null {
+    const ids = findRequiredIds(filter, path);
+    return ids?.length === 1 ? ids[0] : null;
+}
+
+/**
+ * A condition on the groups the recipients were selected in.
+ */
+function getGroupCondition(email: EmailPreview, path: string[]): { $in: string[] } | null {
+    const ids = email.recipientFilter.filters.flatMap(({ filter }) => findRequiredIds(filter, path) ?? []);
+    return ids.length ? { $in: Formatter.uniqueArray(ids) } : null;
 }
 
 /**
@@ -188,26 +267,25 @@ function useRecipientFilterBuilder(subfilter: () => EmailRecipientSubfilter): Co
 }
 
 /**
- * Who one stored recipient filter of an email selects, as the kind of recipient and read-only pills.
- * The stored filter of an email does not change: the filters of its table are chosen once.
- * @param organizationId The organization the email belongs to.
- * @param names Shared by the recipient filters of an email, so its groups and periods load once.
+ * Who an email goes to, with the filters they were selected with as read-only pills.
+ * The stored filters of an email do not change: the filters of their tables are chosen once.
  */
-export function useEmailRecipientPills(subfilter: () => EmailRecipientSubfilter, organizationId: () => string | null, names: RecipientFilterNames): ComputedRef<EmailRecipientPills> {
-    const builder = useRecipientFilterBuilder(subfilter);
+export function useEmailRecipientSelections(email: () => EmailPreview): { selections: ComputedRef<EmailRecipientSelection[]>; loading: ComputedRef<boolean> } {
+    const objects = useRecipientFilterObjects(email);
+    const builders = email().recipientFilter.filters.map((_, index) => useRecipientFilterBuilder(() => email().recipientFilter.filters[index]));
 
     // Members can be selected by the organizations they have a responsibility in
-    const isMemberType = [EmailRecipientFilterType.Members, EmailRecipientFilterType.MemberParents, EmailRecipientFilterType.MemberUnverified].includes(subfilter().type);
-    const organizationBuilders = isMemberType ? useGetOrganizationUIFilterBuilders() : null;
+    const organizationBuilders = useGetOrganizationUIFilterBuilders();
 
-    return computed(() => {
-        const context: RecipientConditionContext = { names, organizationId: organizationId() };
-        if (organizationBuilders) {
-            context.getOrganizationPills = (filter) => {
-                const { pills, rest } = readImplicitRecipientConditions(EmailRecipientFilterType.Organizations, filter, context);
-                return [...pills, ...getStoredFilterPills(rest, organizationBuilders.getOrganizationUIFilterBuilders()[0])];
-            };
-        }
-        return getEmailRecipientPills(subfilter(), builder.value, context);
+    const selections = computed(() => {
+        const context: RecipientConditionContext = {
+            objects,
+            organizationId: email().organizationId,
+            isOtherOrganization: objects.isOtherOrganization.value,
+            organizationBuilder: organizationBuilders.getOrganizationUIFilterBuilders()[0],
+        };
+        const subfilters = email().recipientFilter.filters.map((subfilter, index) => ({ subfilter, builder: builders[index]?.value ?? null }));
+        return getEmailRecipientSelections(subfilters, context);
     });
+    return { selections, loading: objects.loading };
 }

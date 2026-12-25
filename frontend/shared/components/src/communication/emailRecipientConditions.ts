@@ -1,29 +1,49 @@
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { getReceivableBalanceTypeName, GroupType, OrderStatus, ReceivableBalanceType } from '@stamhoofd/structures';
-import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
+import type { UIFilterBuilder } from '../filters/UIFilter';
 import type { UIFilterPillData } from '../filters/UIFilterPillData';
+import type { RecipientObject } from './recipientObjects';
+import { maxVisibleObjects, summarizeObjects } from './recipientObjects';
 
 /**
- * Names of the objects a stored recipient filter refers to by id. A table stores the id of its group, period or webshop
- * without a name, so the name is looked up when the email is shown. Null when the object is not known here.
+ * The objects a stored recipient filter refers to by id. A table stores the id of its group, period or webshop without
+ * a name, so it is looked up when the email is shown. Null when the object is not known here.
  */
-export type RecipientFilterNames = {
-    group: (id: string) => string | null;
-    period: (id: string) => string | null;
-    webshop: (id: string) => string | null;
-    tag: (id: string) => string | null;
-    responsibility: (id: string) => string | null;
+export type RecipientFilterObjects = {
+    group: (id: string) => RecipientObject | null;
+    period: (id: string) => RecipientObject | null;
+    webshop: (id: string) => RecipientObject | null;
+    template: (id: string) => RecipientObject | null;
+    tag: (id: string) => RecipientObject | null;
+    responsibility: (id: string) => RecipientObject | null;
+    member: (id: string) => RecipientObject | null;
+    /** The member of a registration. */
+    registration: (id: string) => RecipientObject | null;
+    /** The customer of an order. */
+    order: (id: string) => RecipientObject | null;
+};
+
+/** The objects a table can be limited to, or the rows that were selected one by one. */
+export type RecipientSourceKind = 'selection' | 'group' | 'period' | 'webshop' | 'template' | 'tag';
+
+/**
+ * The pill of a condition, with the objects when a table is limited to them: that condition can be shown as the table
+ * the recipients come from instead.
+ */
+export type RecipientConditionPill = UIFilterPillData & {
+    source?: { kind: RecipientSourceKind; objects: RecipientObject[] };
 };
 
 export type RecipientConditionContext = {
-    names: RecipientFilterNames;
+    objects: RecipientFilterObjects;
     /** The organization the email belongs to: a condition on this organization says nothing new. */
     organizationId: string | null;
-    /** The pills of a filter on organizations inside a filter on members, such as the organizations of a responsibility. */
-    getOrganizationPills?: (filter: StamhoofdFilter) => UIFilterPillData[];
+    /** The email belongs to another organization than the one that is open, such as in the admin app: its webshops and documents are not known here, but they can exist. */
+    isOtherOrganization?: boolean;
+    /** The filters of the organizations table: members can be selected by the organizations they have a responsibility in. */
+    organizationBuilder?: UIFilterBuilder;
 };
 
 /**
@@ -31,7 +51,7 @@ export type RecipientConditionContext = {
  * for the filters of the table to read. The rest keeps its shape, so those filters read it like they do in the table.
  */
 export type ImplicitRecipientConditions = {
-    pills: UIFilterPillData[];
+    pills: RecipientConditionPill[];
     rest: StamhoofdFilter | null;
 };
 
@@ -39,15 +59,15 @@ export type ImplicitRecipientConditions = {
  * Reads one condition. Returns its pills, an empty list for a condition that needs no pill (such as “not deleted”),
  * or null when this reader does not know the condition.
  */
-type ConditionReader = (key: string, value: unknown, context: RecipientConditionContext) => UIFilterPillData[] | null;
+export type ConditionReader = (key: string, value: unknown, context: RecipientConditionContext) => RecipientConditionPill[] | null;
 
 type FilterObject = Record<string, unknown>;
 
-function isFilterObject(filter: unknown): filter is FilterObject {
+export function isFilterObject(filter: unknown): filter is FilterObject {
     return typeof filter === 'object' && filter !== null && !Array.isArray(filter) && !(filter instanceof Date);
 }
 
-function createPill(data: Pick<UIFilterPillData, 'icon' | 'name' | 'operator' | 'value'>): UIFilterPillData {
+function createPill(data: Pick<UIFilterPillData, 'icon' | 'name' | 'operator' | 'value'>): RecipientConditionPill {
     return { ...data, visuals: [], interactive: [] };
 }
 
@@ -55,7 +75,7 @@ function createPill(data: Pick<UIFilterPillData, 'icon' | 'name' | 'operator' | 
  * The ids of a condition on one id (`'a'`, `{ $eq: 'a' }`) or on a list of ids (`{ $in: ['a', 'b'] }`).
  * A value picked in a filter of a table is stored with its name and is not read here.
  */
-function readIds(value: unknown): string[] | null {
+export function readIds(value: unknown): string[] | null {
     if (typeof value === 'string') {
         return [value];
     }
@@ -75,101 +95,99 @@ function readIds(value: unknown): string[] | null {
     return null;
 }
 
-function isNull(value: unknown): boolean {
+export function isNull(value: unknown): boolean {
     return value === null || (isFilterObject(value) && Object.keys(value).length === 1 && value.$eq === null);
 }
 
-function isNotNull(value: unknown): boolean {
+export function isNotNull(value: unknown): boolean {
     return isFilterObject(value) && Object.keys(value).length === 1 && value.$neq === null;
 }
 
 /**
- * All names of the objects: the pill is read-only, so no popover shows the ones that do not fit. An object that is not
- * known here, such as a deleted group, is counted after the names.
- * @param countUnknown How many objects have no name, such as “2 onbekende groepen”.
+ * The objects that are known, and as last one how many are not, such as “2 onbekende groepen” for deleted groups.
  */
-function describeObjects(ids: string[], getName: (id: string) => string | null, countUnknown: (amount: number) => string): string {
-    const names = ids.map(getName).filter(name => name !== null);
-    const unknown = ids.length - names.length;
-    return [...names, ...(unknown > 0 ? [countUnknown(unknown)] : [])].join(', ');
+export function getObjects(ids: string[], getObject: (id: string) => RecipientObject | null, unknown: { singular: string; plural: string }): RecipientObject[] {
+    const known = ids.map(getObject).filter(object => object !== null);
+    const amount = ids.length - known.length;
+    const objects = known.filter((object, index) => !object.memberId || known.findIndex(other => other.memberId === object.memberId) === index);
+    if (amount > 0) {
+        objects.push({ name: amount === 1 ? unknown.singular : Formatter.pluralText(amount, unknown.singular, unknown.plural), unknownAmount: amount });
+    }
+    return objects;
+}
+
+function createSourcePill(kind: RecipientSourceKind, icon: string, objects: RecipientObject[]): RecipientConditionPill {
+    return {
+        // A name keeps its own capitals
+        ...createPill({ icon, name: objects[0]?.unknownAmount ? Formatter.capitalizeFirstLetter(summarizeObjects(objects)) : summarizeObjects(objects) }),
+        allValues: objects.length > maxVisibleObjects ? [objects] : undefined,
+        source: { kind, objects },
+    };
 }
 
 function createGroupPill(ids: string[], context: RecipientConditionContext) {
-    return createPill({
-        icon: 'group',
-        name: Formatter.capitalizeFirstLetter($t('%14Z')),
-        operator: $t('%1q'),
-        value: describeObjects(ids, context.names.group, amount => Formatter.pluralText(amount, $t('onbekende groep'), $t('onbekende groepen'))),
-    });
+    return createSourcePill('group', 'group', getObjects(ids, context.objects.group, { singular: $t('onbekende groep'), plural: $t('onbekende groepen') }));
 }
 
 function createPeriodPill(ids: string[], context: RecipientConditionContext) {
-    return createPill({
-        icon: 'calendar',
-        name: $t('%7Z'),
-        operator: $t('%1q'),
-        value: describeObjects(ids, context.names.period, amount => Formatter.pluralText(amount, $t('onbekend werkjaar'), $t('onbekende werkjaren'))),
-    });
+    return createSourcePill('period', 'calendar', getObjects(ids, context.objects.period, { singular: $t('onbekend werkjaar'), plural: $t('onbekende werkjaren') }));
 }
 
 function createWebshopPill(ids: string[], context: RecipientConditionContext) {
-    return createPill({
-        icon: 'basket',
-        name: $t('%2N'),
-        operator: $t('%1q'),
-        value: describeObjects(ids, context.names.webshop, amount => Formatter.pluralText(amount, $t('onbekende webshop'), $t('onbekende webshops'))),
-    });
+    return createSourcePill('webshop', 'basket', getObjects(ids, context.objects.webshop, context.isOtherOrganization ? { singular: $t('webshop'), plural: $t('webshops') } : { singular: $t('onbekende webshop'), plural: $t('onbekende webshops') }));
 }
 
-function createResponsibilityPill(ids: string[], context: RecipientConditionContext) {
-    return createPill({
-        icon: 'star',
-        name: $t('%H2'),
-        operator: $t('%1q'),
-        value: describeObjects(ids, context.names.responsibility, amount => Formatter.pluralText(amount, $t('onbekende functie'), $t('onbekende functies'))),
-    });
+/**
+ * The most selected rows to look up the names of, which is one request.
+ */
+const maxNamedRows = 100;
+
+/**
+ * The ids of a condition on the rows of a table. A large selection is stored as several lists of ids.
+ */
+function readRowIds(key: string, value: unknown): string[] | null {
+    if (key === 'id') {
+        // The list is empty when none of the selected rows match the search of the table
+        if (!isFilterObject(value) || Object.keys(value).length !== 1 || !Array.isArray(value.$in) || !value.$in.every(id => typeof id === 'string')) {
+            return null;
+        }
+        return value.$in;
+    }
+    if (key === '$or' && Array.isArray(value) && value.length > 0) {
+        const parts = value.map(part => isFilterObject(part) && Object.keys(part).length === 1 && 'id' in part ? readRowIds('id', part.id) : null);
+        return parts.every(part => part !== null) ? parts.flat() : null;
+    }
+    return null;
 }
 
 /**
  * The rows the administrator selected in the table, or left out of “select all”.
- * A large selection is stored as several lists of ids.
  */
-function createSelectionReader(count: (amount: number) => string): ConditionReader {
-    const countIds = (key: string, value: unknown): number | null => {
-        if (key === 'id') {
-            // The list is empty when none of the selected rows match the search of the table
-            if (!isFilterObject(value) || Object.keys(value).length !== 1 || !Array.isArray(value.$in) || !value.$in.every(id => typeof id === 'string')) {
-                return null;
-            }
-            return value.$in.length;
+function createSelectionReader({ count, getRow, unknownRow }: Pick<RecipientTypeConditions, 'count' | 'getRow' | 'unknownRow'>): ConditionReader {
+    const getRows = (ids: string[], context: RecipientConditionContext) => {
+        if (!getRow || !unknownRow || ids.length > maxNamedRows) {
+            return null;
         }
-        if (key === '$or' && Array.isArray(value) && value.length > 0) {
-            let total = 0;
-            for (const part of value) {
-                if (!isFilterObject(part) || Object.keys(part).length !== 1 || !('id' in part)) {
-                    return null;
-                }
-                const amount = countIds('id', part.id);
-                if (amount === null) {
-                    return null;
-                }
-                total += amount;
-            }
-            return total;
-        }
-        return null;
+        // Without any name, such as for an admin who cannot read the orders, the number of rows says more
+        const isKnown = ids.map(id => getRow(id, context)).some(row => row !== null);
+        return isKnown ? getObjects(ids, id => getRow(id, context), unknownRow) : null;
     };
 
-    return (key, value) => {
-        const selected = countIds(key, value);
+    return (key, value, context) => {
+        const selected = readRowIds(key, value);
         if (selected !== null) {
-            return [createPill({ icon: 'success', name: $t('Geselecteerd'), value: count(selected) })];
+            const rows = getRows(selected, context);
+            if (rows) {
+                return [createSourcePill('selection', 'success', rows)];
+            }
+            return [createPill({ icon: 'success', name: $t('{count} geselecteerd', { count: count(selected.length) }) })];
         }
         if (key === '$not' && isFilterObject(value) && Object.keys(value).length === 1) {
             const [excludedKey] = Object.keys(value);
-            const excluded = countIds(excludedKey, value[excludedKey]);
+            const excluded = readRowIds(excludedKey, value[excludedKey]);
             if (excluded !== null) {
-                return [createPill({ icon: 'success', name: $t('Uitgezonderd'), value: count(excluded) })];
+                const rows = getRows(excluded, context);
+                return [{ ...createPill({ icon: 'canceled', name: $t('{count} uitgezonderd', { count: count(excluded.length) }) }), allValues: rows ? [rows] : undefined }];
             }
         }
         return null;
@@ -180,11 +198,11 @@ function createSelectionReader(count: (amount: number) => string): ConditionRead
  * The registration a members table requires: in its group, its period and its organization.
  * @param registration The conditions on one registration of the member.
  */
-function readRequiredRegistration(registration: unknown, context: RecipientConditionContext): UIFilterPillData[] | null {
+function readRequiredRegistration(registration: unknown, context: RecipientConditionContext): RecipientConditionPill[] | null {
     if (!isFilterObject(registration)) {
         return null;
     }
-    const pills: UIFilterPillData[] = [];
+    const pills: RecipientConditionPill[] = [];
     for (const [key, value] of Object.entries(registration)) {
         if (key === 'groupId' || key === 'periodId') {
             const ids = readIds(value);
@@ -207,64 +225,12 @@ function readRequiredRegistration(registration: unknown, context: RecipientCondi
     return pills.length > 0 ? pills : null;
 }
 
-/**
- * The adults or minors option of the email composer, on the age of a member.
- */
-function readAgeOption(age: unknown): UIFilterPillData[] | null {
-    if (!isFilterObject(age) || Object.keys(age).length !== 1) {
-        return null;
-    }
-    if (age.$gt === 17) {
-        return [createPill({ icon: 'user', name: $t('Volwassenen') })];
-    }
-    if (age.$lt === 18) {
-        return [createPill({ icon: 'user', name: $t('Minderjarigen') })];
-    }
-    return null;
-}
-
 const readMemberCondition: ConditionReader = (key, value, context) => {
-    if (key === 'age') {
-        return readAgeOption(value);
-    }
     if (key === 'registrations' && isFilterObject(value) && Object.keys(value).length === 1 && '$elemMatch' in value) {
         return readRequiredRegistration(value.$elemMatch, context);
     }
-    if (key === 'responsibilities' && isFilterObject(value) && Object.keys(value).length === 1 && isFilterObject(value.$elemMatch)) {
-        return readOrganizationResponsibility(value.$elemMatch, context);
-    }
     return null;
 };
-
-/**
- * The members with a responsibility in the organizations of the organizations table.
- */
-function readOrganizationResponsibility(responsibility: FilterObject, context: RecipientConditionContext): UIFilterPillData[] | null {
-    // Without an end date the filter also matches responsibilities that ended: the filters of the table read that one
-    if (responsibility.endDate !== null || !('responsibilityId' in responsibility)) {
-        return null;
-    }
-    const pills: UIFilterPillData[] = [];
-    for (const [key, value] of Object.entries(responsibility)) {
-        if (key === 'responsibilityId') {
-            const ids = readIds(value);
-            if (!ids) {
-                return null;
-            }
-            pills.push(createResponsibilityPill(ids, context));
-            continue;
-        }
-        if (key === 'endDate') {
-            continue;
-        }
-        if (key === 'organization' && context.getOrganizationPills) {
-            pills.push(...context.getOrganizationPills(value as StamhoofdFilter).map(pill => ({ ...pill, namePrefix: pill.namePrefix ?? (pill.name ? $t('%1PI') : undefined) })));
-            continue;
-        }
-        return null;
-    }
-    return pills;
-}
 
 const readRegistrationCondition: ConditionReader = (key, value, context) => {
     if (key === 'groupId' || key === 'periodId') {
@@ -284,13 +250,10 @@ const readRegistrationCondition: ConditionReader = (key, value, context) => {
     if (key === 'group' && isFilterObject(value) && Object.keys(value).length === 1 && isFilterObject(value.$elemMatch) && Object.keys(value.$elemMatch).length === 1 && value.$elemMatch.deletedAt === null) {
         return [];
     }
-    if (key === 'member' && isFilterObject(value) && Object.keys(value).length === 1 && isFilterObject(value.$elemMatch) && Object.keys(value.$elemMatch).length === 1 && 'age' in value.$elemMatch) {
-        return readAgeOption(value.$elemMatch.age);
-    }
     // The members of a group of another organization need a registration with this organization
     if (key === 'member' && isFilterObject(value) && Object.keys(value).length === 1 && 'registrations' in value) {
         // The period is about the membership of the member, not about the registration itself
-        return readMemberCondition('registrations', value.registrations, context)?.map(pill => ({ ...pill, namePrefix: $t('%1PM') })) ?? null;
+        return readMemberCondition('registrations', value.registrations, context)?.map(pill => ({ ...pill, namePrefix: $t('%1PM'), source: undefined })) ?? null;
     }
     return null;
 };
@@ -314,10 +277,10 @@ const readDiscountCodeCondition: ConditionReader = (key, value, context) => {
     return null;
 };
 
-const readDocumentCondition: ConditionReader = (key, value) => {
-    // The documents table only shows the documents of one template, and the email is started from that table
-    if (key === 'templateId' && typeof value === 'string') {
-        return [];
+const readDocumentCondition: ConditionReader = (key, value, context) => {
+    if (key === 'templateId') {
+        const ids = readIds(value);
+        return ids ? [createSourcePill('template', 'file-filled', getObjects(ids, context.objects.template, context.isOtherOrganization ? { singular: $t('document'), plural: $t('documenten') } : { singular: $t('onbekend document'), plural: $t('onbekende documenten') }))] : null;
     }
     return null;
 };
@@ -327,12 +290,12 @@ function isReceivableBalanceType(value: unknown): value is ReceivableBalanceType
 }
 
 /**
- * The table and the composer each limit the type of the outstanding balances (members, accounts or organizations),
- * so the conditions are combined into one pill with the types that are left.
+ * The table and its filters each limit the type of the outstanding balances (members, accounts or organizations), so the
+ * conditions are combined into one pill with the types that are left. The type the composer adds is already taken out.
  */
 function createReceivableBalanceTypeConditions(): Pick<RecipientTypeConditions, 'readers' | 'getCombinedPills'> {
     let types: ReceivableBalanceType[] | null = null;
-    const limit = (isAllowed: (type: ReceivableBalanceType) => boolean): UIFilterPillData[] => {
+    const limit = (isAllowed: (type: ReceivableBalanceType) => boolean): RecipientConditionPill[] => {
         types = (types ?? Object.values(ReceivableBalanceType)).filter(isAllowed);
         return [];
     };
@@ -347,15 +310,12 @@ function createReceivableBalanceTypeConditions(): Pick<RecipientTypeConditions, 
         if (!isFilterObject(value) || Object.keys(value).length !== 1) {
             return null;
         }
-        const { $eq, $in, $neq } = value;
+        const { $eq, $in } = value;
         if (isReceivableBalanceType($eq)) {
             return limit(type => type === $eq);
         }
         if (Array.isArray($in) && $in.every(isReceivableBalanceType)) {
             return limit(type => $in.includes(type));
-        }
-        if (isReceivableBalanceType($neq)) {
-            return limit(type => type !== $neq);
         }
         return null;
     };
@@ -372,64 +332,13 @@ function createReceivableBalanceTypeConditions(): Pick<RecipientTypeConditions, 
     };
 }
 
-function isPaidByOrganization(key: string, value: unknown, matches: (value: unknown) => boolean): boolean {
-    if (key === 'payingOrganizationId') {
-        return matches(value);
-    }
-    if (key !== 'balanceItemPayments' || !isFilterObject(value) || !isFilterObject(value.$elemMatch)) {
-        return false;
-    }
-    const balanceItem = value.$elemMatch.balanceItem;
-    return Object.keys(value).length === 1 && Object.keys(value.$elemMatch).length === 1 && isFilterObject(balanceItem) && Object.keys(balanceItem).length === 1 && 'payingOrganizationId' in balanceItem && matches(balanceItem.payingOrganizationId);
-}
-
-/**
- * “Betalingen van verenigingen”: the type of recipient already says the payments are paid by an organization.
- */
-const readOrganizationPaymentCondition: ConditionReader = (key, value) => {
-    if (key !== '$or' || !Array.isArray(value) || value.length === 0) {
-        return null;
-    }
-    const paidByOrganization = value.every((part) => {
-        if (!isFilterObject(part) || Object.keys(part).length !== 1) {
-            return false;
-        }
-        const [partKey] = Object.keys(part);
-        return isPaidByOrganization(partKey, part[partKey], isNotNull);
-    });
-    return paidByOrganization ? [] : null;
-};
-
-/**
- * “Alle andere betalingen”: the payments that are not paid by an organization. The composer says it twice, about the
- * payment and about its items, which gets one pill.
- */
-function createOtherPaymentReader(): ConditionReader {
-    let hasPill = false;
-    return (key, value) => {
-        if (!isPaidByOrganization(key, value, isNull)) {
-            return null;
-        }
-        if (hasPill) {
-            return [];
-        }
-        hasPill = true;
-        return [createPill({ icon: 'user', name: $t('Niet betaald door een vereniging') })];
-    };
-}
-
 const readOrganizationCondition: ConditionReader = (key, value, context) => {
     if (key === 'tags') {
         const ids = readIds(value);
         if (!ids) {
             return null;
         }
-        return [createPill({
-            icon: 'company',
-            name: $t('%3G'),
-            operator: $t('%1q'),
-            value: describeObjects(ids, context.names.tag, amount => Formatter.pluralText(amount, $t('onbekende tag'), $t('onbekende tags'))),
-        })];
+        return [createSourcePill('tag', 'company', getObjects(ids, context.objects.tag, { singular: $t('onbekende tag'), plural: $t('onbekende tags') }))];
     }
     return null;
 };
@@ -437,9 +346,13 @@ const readOrganizationCondition: ConditionReader = (key, value, context) => {
 type RecipientTypeConditions = {
     /** How many rows are selected, such as “3 leden”. */
     count: (amount: number) => string;
+    /** Looks up a selected row, when its name says who gets the email. */
+    getRow?: (id: string, context: RecipientConditionContext) => RecipientObject | null;
+    /** How to call a selected row that does not exist anymore. */
+    unknownRow?: { singular: string; plural: string };
     readers: ConditionReader[];
     /** Pills for conditions the readers combine, read after the whole filter. */
-    getCombinedPills?: () => UIFilterPillData[];
+    getCombinedPills?: () => RecipientConditionPill[];
 };
 
 function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditions {
@@ -447,13 +360,13 @@ function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditi
         case EmailRecipientFilterType.Members:
         case EmailRecipientFilterType.MemberParents:
         case EmailRecipientFilterType.MemberUnverified:
-            return { count: amount => Formatter.pluralText(amount, $t('lid'), $t('leden')), readers: [readMemberCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('lid'), $t('leden')), getRow: (id, context) => context.objects.member(id), unknownRow: { singular: $t('onbekend lid'), plural: $t('onbekende leden') }, readers: [readMemberCondition] };
         case EmailRecipientFilterType.RegistrationMembers:
         case EmailRecipientFilterType.RegistrationParents:
         case EmailRecipientFilterType.RegistrationUnverified:
-            return { count: amount => Formatter.pluralText(amount, $t('inschrijving'), $t('inschrijvingen')), readers: [readRegistrationCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('lid'), $t('leden')), getRow: (id, context) => context.objects.registration(id), unknownRow: { singular: $t('onbekend lid'), plural: $t('onbekende leden') }, readers: [readRegistrationCondition] };
         case EmailRecipientFilterType.Orders:
-            return { count: amount => Formatter.pluralText(amount, $t('bestelling'), $t('bestellingen')), readers: [readOrderCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('bestelling'), $t('bestellingen')), getRow: (id, context) => context.objects.order(id), unknownRow: { singular: $t('onbekende bestelling'), plural: $t('onbekende bestellingen') }, readers: [readOrderCondition] };
         case EmailRecipientFilterType.ReceivableBalances:
             return { count: amount => Formatter.pluralText(amount, $t('openstaand bedrag'), $t('openstaande bedragen')), ...createReceivableBalanceTypeConditions() };
         case EmailRecipientFilterType.Documents:
@@ -463,15 +376,15 @@ function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditi
         case EmailRecipientFilterType.WebshopDiscountCodes:
             return { count: amount => Formatter.pluralText(amount, $t('kortingscode'), $t('kortingscodes')), readers: [readDiscountCodeCondition] };
         case EmailRecipientFilterType.Payment:
-            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [createOtherPaymentReader()] };
+            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [] };
         case EmailRecipientFilterType.PaymentOrganization:
-            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [readOrganizationPaymentCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [] };
     }
     // A type added by a newer version
     return { count: amount => amount.toString(), readers: [] };
 }
 
-function readCondition(key: string, value: unknown, readers: ConditionReader[], context: RecipientConditionContext): UIFilterPillData[] | null {
+function readCondition(key: string, value: unknown, readers: ConditionReader[], context: RecipientConditionContext): RecipientConditionPill[] | null {
     for (const reader of readers) {
         const pills = reader(key, value, context);
         if (pills !== null) {
@@ -481,7 +394,7 @@ function readCondition(key: string, value: unknown, readers: ConditionReader[], 
     return null;
 }
 
-function readFilter(filter: unknown, readers: ConditionReader[], context: RecipientConditionContext): ImplicitRecipientConditions {
+export function readFilter(filter: unknown, readers: ConditionReader[], context: RecipientConditionContext): ImplicitRecipientConditions {
     if (Array.isArray(filter)) {
         return readAll(filter, readers, context);
     }
@@ -490,7 +403,7 @@ function readFilter(filter: unknown, readers: ConditionReader[], context: Recipi
     }
 
     // The keys of one object all have to match, like the filters of an $and
-    const pills: UIFilterPillData[] = [];
+    const pills: RecipientConditionPill[] = [];
     const rest: FilterObject = {};
     for (const [key, value] of Object.entries(filter)) {
         if (key === '$and') {
@@ -521,7 +434,7 @@ function readFilter(filter: unknown, readers: ConditionReader[], context: Recipi
 }
 
 function readAll(filters: unknown[], readers: ConditionReader[], context: RecipientConditionContext): ImplicitRecipientConditions {
-    const pills: UIFilterPillData[] = [];
+    const pills: RecipientConditionPill[] = [];
     const rest: StamhoofdFilter[] = [];
     for (const filter of filters) {
         const read = readFilter(filter, readers, context);
@@ -541,43 +454,7 @@ export function readImplicitRecipientConditions(type: EmailRecipientFilterType, 
     if (filter === null || filter === undefined) {
         return { pills: [], rest: null };
     }
-    const { count, readers, getCombinedPills } = getTypeConditions(type);
-    const { pills, rest } = readFilter(filter, [createSelectionReader(count), ...readers], context);
+    const { count, getRow, unknownRow, readers, getCombinedPills } = getTypeConditions(type);
+    const { pills, rest } = readFilter(filter, [createSelectionReader({ count, getRow, unknownRow }), ...readers], context);
     return { pills: [...pills, ...(getCombinedPills?.() ?? [])], rest };
-}
-
-/**
- * The contacts of each organization that get the email: the administrators or the members with a responsibility.
- * Null when the subfilter is not one the composer creates.
- */
-export function readRecipientContactPills(subfilter: unknown, context: RecipientConditionContext): UIFilterPillData[] | null {
-    if (!isFilterObject(subfilter) || Object.keys(subfilter).length !== 1) {
-        return null;
-    }
-
-    // Contacts of an organization with a payment or an outstanding balance
-    const responsibilityIds = 'responsibilityId' in subfilter
-        ? readIds(subfilter.responsibilityId)
-        : (isFilterObject(subfilter.meta) && Object.keys(subfilter.meta).length === 1 && 'responsibilityIds' in subfilter.meta ? readIds(subfilter.meta.responsibilityIds) : null);
-    if (responsibilityIds) {
-        return [createResponsibilityPill(responsibilityIds, context)];
-    }
-
-    // Administrators of the organizations of the organizations table
-    const permissions = subfilter.permissions;
-    if (!isFilterObject(permissions) || Object.keys(permissions).length !== 1) {
-        return null;
-    }
-    if (permissions.level === PermissionLevel.Full) {
-        return [createPill({ icon: 'user', name: $t('%ZZm') })];
-    }
-    if (Array.isArray(permissions.$or) && permissions.$or.length === 2) {
-        const [full, finance] = permissions.$or;
-        const isFull = isFilterObject(full) && Object.keys(full).length === 1 && full.level === PermissionLevel.Full;
-        const isFinance = isFilterObject(finance) && Object.keys(finance).length === 1 && isFilterObject(finance.accessRights) && finance.accessRights.$elemMatch === AccessRight.OrganizationFinanceDirector;
-        if (isFull && isFinance) {
-            return [createPill({ icon: 'user', name: $t('%ZZs') })];
-        }
-    }
-    return null;
 }

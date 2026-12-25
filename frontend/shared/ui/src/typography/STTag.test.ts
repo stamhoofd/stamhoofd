@@ -1,5 +1,5 @@
 import '@stamhoofd/scss/components/icons.scss';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { drawnColor } from '../../tests/color.ts';
@@ -19,6 +19,17 @@ test('names an icon that adds something to the label', () => {
     const screen = render(STTag, { props: { icon: 'truck', iconLabel: 'Levering', label: 'za 13 feb' } });
     expect(screen.getByRole('img', { name: 'Levering' }).element()).toBeTruthy();
     expect(screen.container.textContent).toBe('za 13 feb');
+});
+
+test('shows the progress of a busy status instead of an icon', async () => {
+    const screen = render(STTag, { props: { label: 'Bezig met verzenden', progress: 0 } });
+    const ring = screen.container.querySelector('.st-progress-ring')!;
+    expect(ring.getAttribute('data-loading')).toBe('');
+    expect(screen.container.querySelector('.icon')).toBeNull();
+
+    await screen.rerender({ label: 'Bezig met verzenden', progress: 0.5 });
+    await vi.waitFor(() => expect(ring.hasAttribute('data-loading')).toBe(false));
+    expect(screen.container.querySelector('.st-tag')!.getBoundingClientRect().height).toBe(24);
 });
 
 test.each([

@@ -1,19 +1,23 @@
 <template>
     <span class="st-tag">
-        <STIcon class="tag-icon" :name="icon" :variant="variant" :label="iconLabel" />
+        <STProgressRing v-if="progress !== undefined" class="tag-progress" :radius="7" :stroke="2" :progress="progress" :loading="progress === 0" />
+        <STIcon v-else-if="icon" class="tag-icon" :name="icon" :variant="variant" :label="iconLabel" />
         <span class="text" :title="iconLabel ? undefined : label">{{ label }}</span>
     </span>
 </template>
 
 <script setup lang="ts">
+import STProgressRing from '../feedback/STProgressRing.vue';
 import type { IconVariant } from './IconVariant.ts';
 import STIcon from './STIcon.vue';
 
 defineProps<{
     /** Full translated text, also available when visually truncated. */
     label: string;
-    /** Decorative icon name from the Stamhoofd icon set. */
-    icon: string;
+    /** Decorative icon name from the Stamhoofd icon set. Only leave it out for a tag with progress. */
+    icon?: string;
+    /** From 0 to 1, for a status that is still busy, such as sending an email: shows a ring instead of the icon. The ring spins at 0. */
+    progress?: number;
     /** Accessible name of an icon that adds something to the label, such as delivery to a date. Then give the tag a tooltip with both, which replaces the title of a truncated label. */
     iconLabel?: string;
     /** Semantic emphasis for a status. Omit for neutral metadata. */
@@ -56,6 +60,10 @@ defineProps<{
 
     > .tag-icon {
         --st-icon-size: 14px;
+    }
+
+    > .tag-progress {
+        flex: none;
     }
 }
 </style>

@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Voegt het icoon iets toe aan de tekst, geef dat dan een naam met `iconLabel`. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
+                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Voegt het icoon iets toe aan de tekst, geef dat dan een naam met `iconLabel`. Gebruik `progress` in plaats van een icoon voor een status die nog bezig is, zoals “Bezig met verzenden”. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
                     '',
                     '### Migratie van `style-tag`',
                     '',
@@ -51,6 +51,14 @@ export const IconWithMeaning: Story = {
 
 export const Status: Story = {
     args: { icon: 'success', variant: 'success', label: 'Voltooid' },
+};
+
+export const Progress: Story = {
+    args: { icon: undefined, progress: 0.4, label: 'Bezig met verzenden' },
+};
+
+export const Waiting: Story = {
+    args: { icon: undefined, progress: 0, label: 'In wachtrij' },
 };
 
 export const LongLabel: Story = {
