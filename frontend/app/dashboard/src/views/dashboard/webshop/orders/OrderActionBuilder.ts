@@ -73,8 +73,8 @@ export class OrderActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 destructive: status === OrderStatus.Canceled,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markAs(orders, status);
+                handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
+                    await this.markAs(orders, status, stillSelected);
                 },
             });
         });
@@ -398,8 +398,62 @@ export class OrderActionBuilder {
         });
     }
 
-    async markAs(orders: PrivateOrder[], status: OrderStatus) {
+    async confirmCancel(orders: PrivateOrder[]) {
+        const description = [
+            this.webshopManager.preview.hasTickets
+                ? $t('De voorraad komt opnieuw vrij en de tickets worden ongeldig.')
+                : $t('De voorraad komt opnieuw vrij.'),
+        ];
+
+        if (orders.some(o => o.openBalance > 0)) {
+            description.push($t('Het openstaande bedrag vervalt.'));
+        }
+
+        if (orders.some(o => o.pricePaid > 0)) {
+            description.push($t('Reeds betaalde bedragen worden niet automatisch terugbetaald: dat moet je zelf doen.'));
+        }
+
+        description.push($t('Hiervan wordt geen e-mail verstuurd: je moet dit zelf communiceren.'));
+
+        let title = $t('{count} bestellingen annuleren?', { count: orders.length });
+        if (orders.length === 1) {
+            const number = orders[0].number?.toString();
+            const customer = orders[0].data.customer.name.trim();
+
+            if (!number) {
+                title = $t('Deze bestelling annuleren?');
+            } else if (!customer) {
+                title = $t('Bestelling {number} annuleren?', { number });
+            } else {
+                title = $t('Bestelling {number} ({customer}) annuleren?', { number, customer });
+            }
+        }
+
+        return await CenteredMessage.confirm({
+            title,
+            description: description.join('\n\n'),
+            confirmText: $t('%1Jy'),
+            cancelText: $t('Niet annuleren'),
+            destructive: true,
+        });
+    }
+
+    async markAs(orders: PrivateOrder[], status: OrderStatus, stillSelected?: () => Promise<boolean>) {
         const signal = this.webshopManager.syncSignal;
+        let didConfirmCancel = false;
+        if (status === OrderStatus.Canceled) {
+            const ordersToCancel = orders.filter(o => o.shouldIncludeStock);
+            if (ordersToCancel.length > 0) {
+                if (!await this.confirmCancel(ordersToCancel)) {
+                    return;
+                }
+                if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
+                    return;
+                }
+                didConfirmCancel = true;
+            }
+        }
+
         try {
             const wasCanceledOrDeleted = !!orders.find(o => o.status === OrderStatus.Canceled || o.status === OrderStatus.Deleted);
             const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
@@ -437,7 +491,7 @@ export class OrderActionBuilder {
                 new Toast($t('%VI'), 'success').setHide(1500).show();
             }
 
-            if (status === OrderStatus.Canceled) {
+            if (status === OrderStatus.Canceled && !didConfirmCancel) {
                 new Toast($t('%VJ'), 'warning yellow').setHide(10 * 1000).show();
             }
             if (wasCanceledOrDeleted !== (status === OrderStatus.Canceled || status === OrderStatus.Deleted)) {

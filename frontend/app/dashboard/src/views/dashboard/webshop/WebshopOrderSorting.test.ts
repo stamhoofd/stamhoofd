@@ -4339,6 +4339,8 @@ describe('Local webshop order sorting', () => {
             manager.closeDatabase();
             return [confirmed];
         });
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        onTestFinished(() => confirm.mockRestore());
         await builder.markAs([displayed], after);
         expect(submit).toHaveBeenCalledOnce();
         expect(displayed.status).toBe(after);
@@ -4446,13 +4448,15 @@ describe('Local webshop order sorting', () => {
             return [canceled];
         });
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValueOnce(true);
+        onTestFinished(() => confirm.mockRestore());
         await builder.markAs([displayed], OrderStatus.Canceled);
         expect(submit).toHaveBeenCalledOnce();
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
         expect(displayed.status).toBe(OrderStatus.Canceled);
         expect(reload).toHaveBeenCalledOnce();
-        expect(resultToasts).toMatchObject([{ icon: 'warning yellow' }, { icon: 'warning yellow', message: $t('%VJ') }]);
+        expect(resultToasts).toMatchObject([{ icon: 'warning yellow' }]);
     });
 
     it.each(['explicit', 'inverse', 'additional filter', 'list', 'count', 'selection'])('recovers a newly matching order before applying a grouped status filter (%s)', async (mode) => {

@@ -225,6 +225,9 @@ export class OrdersTable extends TableHelper {
     async changeStatus(names: string[], statusName: string) {
         await this.selectRows(names);
         await this.clickActions(['Wijzig status', statusName]);
+        if (statusName === 'Geannuleerd') {
+            await this.page.getByRole('button', { name: 'Ja, annuleren', exact: true }).click();
+        }
     }
 
     async changeTicketStatus(names: string[], ticketStatusName: 'Gescand' | 'Niet gescand') {
