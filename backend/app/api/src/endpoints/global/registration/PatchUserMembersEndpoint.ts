@@ -10,6 +10,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import type { Group, Registration } from '@stamhoofd/models';
 import { Member, RateLimiter } from '@stamhoofd/models';
 import { DocumentService } from '../../../services/DocumentService.js';
+import { ProfilePictureService } from '../../../services/ProfilePictureService.js';
 import type { MemberDetails, MembersBlob } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { BooleanStatus, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
@@ -97,6 +98,10 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
             await updateMemberDetailsUitpasNumber(struct.details);
             struct.details.cleanData();
             member.details = struct.details;
+            member.details.profilePicture = await ProfilePictureService.validateChange(
+                null,
+                member.details.profilePicture,
+            );
 
             this.throwIfInvalidDetails(member.details);
 
@@ -127,6 +132,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
             struct = await Context.auth.filterMemberPatch(member, struct);
 
             let shouldCheckDuplicate = false;
+            const previousProfilePicture = member.details.profilePicture;
 
             if (struct.details) {
                 if (struct.details.isPut()) {
@@ -156,6 +162,10 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
                     PatchOrganizationMembersEndpoint.countTaxDependentParents(member.details);
 
                 member.details.patchOrPut(struct.details);
+                member.details.profilePicture = await ProfilePictureService.validateChange(
+                    previousProfilePicture,
+                    member.details.profilePicture,
+                );
 
                 if (
                     struct.details.uitpasNumberDetails ||
@@ -211,11 +221,13 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
 
                     // Add new
                     addedMembers.push(duplicate);
+                    await ProfilePictureService.onChangeMember(duplicate, previousProfilePicture);
                     continue;
                 }
             }
 
             await member.save();
+            await ProfilePictureService.onChangeMember(member, previousProfilePicture);
 
             // If parents changed or emergeny contacts: fetch family and merge data
             if (
@@ -230,6 +242,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
             }
 
             await MemberUserSyncer.onChangeMember(member);
+            await ProfilePictureService.addFromUser(member.id, user.id);
 
             // Update documents
             await DocumentService.updateForMember(member);
@@ -245,6 +258,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
 
             // Make sure we also give access to other parents
             await MemberUserSyncer.onChangeMember(updatedMember);
+            await ProfilePictureService.addFromUser(updatedMember.id, user.id);
 
             if (!updatedMember.users.find((u) => u.id === user.id)) {
                 // Also link the user to the member if the email address is missing in the details

@@ -87,6 +87,7 @@ import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { loadProviderPaymentIds } from './loadProviderPaymentIds.js';
+import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend');
@@ -666,6 +667,7 @@ export class AuthenticatedStructures {
             ...user,
             hasAccount: user.hasAccount(),
             hasPassword: user.hasPasswordBasedAccount(),
+            profilePicture: ProfilePictureService.getForUser(user, filtered),
 
             // Always include the current context organization - because it is possible we switch organization and we don't want to refetch every time
             members: await this.membersBlob(filtered, true, user),
@@ -702,6 +704,7 @@ export class AuthenticatedStructures {
                     ...user,
                     hasAccount: user.hasAccount(),
                     hasPassword: user.hasPasswordBasedAccount(),
+                    profilePicture: ProfilePictureService.getForUser(user, filteredMembers),
                     members: await this.membersBlob(filteredMembers, false),
                 }),
             );

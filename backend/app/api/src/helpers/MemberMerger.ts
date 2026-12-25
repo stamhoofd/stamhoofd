@@ -316,6 +316,8 @@ export function mergeMemberDetails(base: Member, other: Member): void {
 
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'memberNumber');
 
+    baseDetails.profilePicture ??= otherDetails.profilePicture;
+
     // uitpas number
     mergeUitpasNumberDetails(baseDetails, otherDetails, baseDetails);
 

@@ -12,6 +12,7 @@ import { LoginMethod, NewUser, UserPermissions } from '@stamhoofd/structures';
 import { AuthenticatedStructures } from '../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../helpers/Context.js';
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
+import { ProfilePictureService } from '../../services/ProfilePictureService.js';
 import { SessionService } from '../../services/SessionService.js';
 import { VerificationCodeService } from '../../services/VerificationCodeService.js';
 
@@ -85,6 +86,16 @@ export class PatchUserEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         // Checked before anything is written, so a stale session changes nothing at all.
         if (newEmail) {
             await Context.authenticateFresh({ allowWithoutAccount: true });
+        }
+
+        if (request.body.profilePicture !== undefined) {
+            // The picture of an account is personal: administrators change the picture of the member instead
+            Context.assertNotImpersonating();
+            if (editUser.id !== user.id) {
+                throw Context.auth.error();
+            }
+
+            await ProfilePictureService.setForUser(editUser, request.body.profilePicture);
         }
 
         if (await Context.auth.canEditUserName(editUser)) {

@@ -67,6 +67,7 @@ import {
 import { MemberDeletionService } from '../../../services/MemberDeletionService.js';
 import { MemberNumberService } from '../../../services/MemberNumberService.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
+import { ProfilePictureService } from '../../../services/ProfilePictureService.js';
 import { shouldCheckIfMemberIsDuplicateForPatch } from './shouldCheckIfMemberIsDuplicate.js';
 import { throwIfDrasticMemberDetailsChange } from './throwIfDrasticMemberDetailsChange.js';
 import { mergeMemberDetails, mergeTwoMembers } from '../../../helpers/MemberMerger.js';
@@ -242,6 +243,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             await updateMemberDetailsUitpasNumber(struct.details);
             struct.details.cleanData();
             member.details = struct.details;
+            member.details.profilePicture = await ProfilePictureService.validateChange(
+                null,
+                member.details.profilePicture,
+            );
 
             PatchOrganizationMembersEndpoint.throwIfTooManyTaxDependentParents(member.details);
 
@@ -352,6 +357,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                 const previousTaxDependentCount =
                     PatchOrganizationMembersEndpoint.countTaxDependentParents(member.details);
                 member.details.patchOrPut(patch.details);
+                member.details.profilePicture = await ProfilePictureService.validateChange(
+                    originalDetails.profilePicture,
+                    member.details.profilePicture,
+                );
 
                 if (
                     patch.details.uitpasNumberDetails ||
@@ -392,6 +401,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     // Add new
                     members.push(duplicate);
 
+                    await ProfilePictureService.onChangeMember(
+                        duplicate,
+                        originalDetails.profilePicture,
+                    );
                     await MemberUserSyncer.onChangeMember(duplicate);
                     await DocumentService.updateForMember(duplicate);
                     continue;
@@ -403,6 +416,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             } catch (error) {
                 PatchOrganizationMembersEndpoint.throwDuplicateMemberNumberError(error);
             }
+            await ProfilePictureService.onChangeMember(member, originalDetails.profilePicture);
 
             // If parents changed or emergeny contacts: fetch family and merge data
             if (

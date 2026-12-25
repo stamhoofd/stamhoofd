@@ -269,7 +269,7 @@ import type { UseEditWebshopProps } from './useEditWebshop';
 import { useEditWebshop } from './useEditWebshop';
 import { prefersBulkOrderMode } from './orderModeOptions';
 import { getSingleFormProduct } from './singleForm';
-import useIsStamhoofd from '../../../../composables/useIsStamhoofd.ts';
+import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 
 const props = withDefaults(defineProps<UseEditWebshopProps & { forceType: WebshopType | null; isCopy?: boolean }>(), { forceType: null });
 

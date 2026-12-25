@@ -37,6 +37,7 @@ function mountView(member: PlatformMember) {
                 $context: {
                     auth: { hasAccessRight: () => false, canAccessPlatformMember: () => false },
                     organization: null,
+                    platform: Platform.create({}),
                 },
                 [memberViewLoadersKey as symbol]: {
                     member: async () => ({ default: empty }),

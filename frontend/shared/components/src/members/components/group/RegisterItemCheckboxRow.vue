@@ -1,7 +1,11 @@
 <template>
     <STListItem :selectable="!disabled" :disabled="disabled" class="right-stack" @click="toggleRow">
         <template #left>
-            <Checkbox v-model="checked" :disabled="disabled" @click.stop />
+            <div v-if="showProfilePictures" class="checkbox-with-thumbnail">
+                <Checkbox v-model="checked" :disabled="disabled" @click.stop />
+                <MemberThumbnail :member="member" />
+            </div>
+            <Checkbox v-else v-model="checked" :disabled="disabled" @click.stop />
         </template>
 
         <h3 class="style-title-list ">
@@ -51,7 +55,10 @@ import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import RegisterItemChoiceDropdown from './RegisterItemChoiceDropdown.vue';
 
 const props = defineProps<{
@@ -64,6 +71,8 @@ const props = defineProps<{
 const app = useAppContext();
 const isAdmin = app === 'dashboard' || app === 'admin';
 const context = useContext();
+const hasProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
+const showProfilePictures = computed(() => isAdmin && hasProfilePictures.value);
 const owner = useRequestOwner();
 
 // We do some caching here to prevent too many calculations on cart changes
@@ -192,3 +201,11 @@ async function editRegisterItem() {
 }
 
 </script>
+
+<style scoped lang="scss">
+.checkbox-with-thumbnail {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+}
+</style>

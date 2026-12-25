@@ -1,7 +1,8 @@
 <template>
     <button v-if="$user" class="button account-switcher" type="button" @click="showContextMenu">
         <figure>
-            <div v-color="$user.memberId" class="letter-logo" :data-length="letters.length">
+            <STThumbnail v-if="showProfilePicture" size="large" radius="circle" :src="$user.profilePicture?.getPathForSize(36, 36)" :initials="letters" :color="$user.memberId ? ColorHelper.getColorForId($user.memberId) : null" icon="user" data-testid="account-picture" />
+            <div v-else v-color="$user.memberId" class="letter-logo" :data-length="letters.length">
                 {{ letters }}
                 <span v-if="!letters" class="icon tiny user" />
             </div>
@@ -42,8 +43,13 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useOrganization } from '../hooks/useOrganization';
 import { useUser } from '../hooks/useUser';
+import { useFeatureFlagComputed } from '../hooks/useFeatureFlag.ts';
+import { ColorHelper } from '../ColorHelper.ts';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 
 const $user = useUser();
+const showProfilePicture = useFeatureFlagComputed(profilePictureFeatureFlag);
 const $navigate = useNavigate();
 const isNative = AppManager.shared.isNative;
 const isPlatform = STAMHOOFD.userMode === 'platform';

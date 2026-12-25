@@ -9,6 +9,8 @@ import type { Column } from '#tables/classes/Column';
 export interface TableSlots<T> {
     'default'?: () => VNode[];
     'empty'?: () => VNode[];
+    /** Before the content of a row in the list view, such as the avatar of a person. */
+    'list-row-left'?: (props: { row: T }) => VNode[];
     'list-row'?: (props: { row: T; columns: readonly Column<T, any>[] }) => VNode[];
 }
 

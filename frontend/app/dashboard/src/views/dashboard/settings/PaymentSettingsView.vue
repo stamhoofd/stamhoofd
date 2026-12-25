@@ -155,7 +155,7 @@ import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import useIsStamhoofd from '../../../composables/useIsStamhoofd';
+import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue';
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
 import StripeAccountListItem from './payment-accounts/StripeAccountListItem.vue';

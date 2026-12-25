@@ -70,6 +70,9 @@
                 :selection="selection"
                 :name="props.listRowName ?? rowName"
             >
+                <template v-if="$slots['list-row-left']" #left="{ row }">
+                    <slot name="list-row-left" :row="row" />
+                </template>
                 <template #default="{ row }">
                     <slot name="list-row" :row="row" :columns="preferences.listColumns.value" />
                 </template>

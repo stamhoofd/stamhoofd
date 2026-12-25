@@ -14,7 +14,7 @@ import {
     WebauthnChallenge,
     WebauthnCredential,
 } from '@stamhoofd/models';
-import { EmailTemplateType, LoginProviderType, UserMeta } from '@stamhoofd/structures';
+import { EmailTemplateType, File, Image, LoginProviderType, UserMeta } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
 
 import { MFATestHelper } from '../../../tests/helpers/MFATestHelper.js';
@@ -128,5 +128,23 @@ describe('Endpoint.DeleteUser', () => {
         expect(await MFARecoveryCode.getForUser(user.id)).toHaveLength(0);
         expect(await WebauthnCredential.getForUser(user.id)).toHaveLength(0);
         expect(await WebauthnChallenge.getByID(challenge.id)).toBeUndefined();
+    });
+
+    test('the profile picture is removed, so its file can be deleted', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({ organization }).create();
+        const file = new File({
+            id: 'a',
+            server: 'https://files.example.com',
+            path: 'a.png',
+            size: 1,
+        });
+        user.profilePicture = Image.create({ source: file });
+        await user.save();
+        const session = await freshSession(user);
+
+        await deleteAccount(organization.getApiHost(), session.accessToken);
+
+        expect((await User.getByID(user.id))!.profilePicture).toBeNull();
     });
 });

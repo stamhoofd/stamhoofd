@@ -103,7 +103,7 @@ import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { Organization, OrganizationDomains } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import useIsStamhoofd from '../../../composables/useIsStamhoofd.ts';
+import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 
 const context = useContext();
 const organization = useRequiredOrganization();

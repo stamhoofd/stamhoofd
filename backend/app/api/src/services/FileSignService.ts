@@ -8,11 +8,40 @@ import * as jose from 'jose';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
+const minute = 60 * 1000;
+const day = 24 * 60 * minute;
+
+/**
+ * `reuse` is how long the same url is given out, in milliseconds. It is always shorter than `valid`: how long the url works
+ * since the start of that period.
+ */
+const defaultPeriod = { reuse: 15 * minute, valid: 60 * minute };
+const longPeriod = { reuse: day, valid: 2 * day };
+
+const maxReusedSignedUrls = 10_000;
+
 /**
  * This service creates signed urls for valid files
  */
 export class FileSignService {
     static s3: S3Client;
+
+    /**
+     * Signed urls by everything that changes them, oldest first. A list of members shows a picture of every member: signing
+     * them all again for every request is slow.
+     */
+    private static signedUrls = new Map<string, string>();
+
+    private static longCachedFiles = new WeakSet<File>();
+
+    /**
+     * Gives this file the same url for a day, and lets browsers keep it for that long: for small images that are shown
+     * everywhere, such as profile pictures. Everyone who gets the url can open the file for up to two days, so don't use it
+     * for documents. Only for this instance of the file, not for copies.
+     */
+    static cacheLonger(file: File) {
+        this.longCachedFiles.add(file);
+    }
 
     /**
      * Whether the file lives on our own storage server. The server of a public file is client-supplied, so the
@@ -159,7 +188,7 @@ export class FileSignService {
         return 'inline';
     }
 
-    static async withSignedUrl(file: File, duration = 60 * 60) {
+    static async withSignedUrl(file: File) {
         if (file.signedUrl) {
             logger.emit({
                 severityNumber: SeverityNumber.WARN,
@@ -168,12 +197,42 @@ export class FileSignService {
         }
 
         try {
-            const command = new GetObjectCommand({
-                Bucket: STAMHOOFD.SPACES_BUCKET,
-                Key: file.path,
-                ResponseContentDisposition: this.getContentDisposition(file),
-            });
-            const url = await getSignedUrl(this.s3, command, { expiresIn: duration });
+            const contentDisposition = this.getContentDisposition(file);
+            const cacheLonger = this.longCachedFiles.has(file);
+            const { reuse, valid } = cacheLonger ? longPeriod : defaultPeriod;
+
+            // Signed at the start of the period, so every server gives out the same url: with another url the browser
+            // downloads the file again
+            const signingDate = new Date(Math.floor(Date.now() / reuse) * reuse);
+            const key = [
+                STAMHOOFD.SPACES_BUCKET,
+                contentDisposition,
+                valid,
+                signingDate.getTime(),
+                file.path,
+            ].join(' ');
+
+            let url = this.signedUrls.get(key);
+            if (!url) {
+                const command = new GetObjectCommand({
+                    Bucket: STAMHOOFD.SPACES_BUCKET,
+                    Key: file.path,
+                    ResponseContentDisposition: contentDisposition,
+                    ResponseCacheControl: cacheLonger
+                        ? `private, max-age=${valid / 1000}, immutable`
+                        : undefined,
+                });
+                url = await getSignedUrl(this.s3, command, {
+                    expiresIn: valid / 1000,
+                    signingDate,
+                });
+
+                this.signedUrls.set(key, url);
+                if (this.signedUrls.size > maxReusedSignedUrls) {
+                    const [oldest] = this.signedUrls.keys();
+                    this.signedUrls.delete(oldest);
+                }
+            }
 
             return new File({
                 ...file,

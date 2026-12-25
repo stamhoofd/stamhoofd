@@ -11,6 +11,7 @@ import {
 import { Language } from '@stamhoofd/types/Language';
 import { v4 as uuidv4 } from 'uuid';
 
+import { Image } from './files/Image.js';
 import { Permissions } from './Permissions.js';
 import { UserPermissions } from './UserPermissions.js';
 
@@ -123,6 +124,13 @@ export class User extends AutoEncoder {
      */
     @field({ decoder: new EnumDecoder(Language), nullable: true, version: 414 })
     language: Language | null = null;
+
+    /**
+     * Always a private image. Only filled in for the account of the current session: other users see the profile
+     * picture of a member instead (MemberDetails.profilePicture).
+     */
+    @field({ decoder: Image, nullable: true, ...NextVersion })
+    profilePicture: Image | null = null;
 
     get name() {
         if (!this.lastName) {

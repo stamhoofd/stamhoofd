@@ -69,6 +69,7 @@ export class DeleteUserEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         // Soft delete until processed manually
         user.verified = false;
         user.password = null;
+        user.profilePicture = null;
 
         // Without this, hasAccount() stays true and the identity provider can sign the
         // user back in.

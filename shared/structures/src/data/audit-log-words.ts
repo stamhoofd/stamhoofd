@@ -62,6 +62,7 @@ const auditLogWords: Record<string, () => string> = {
     role: () => $t('%a5y'),
     location: () => $t('%a2J'),
     securityCode: () => $t('%a8O'),
+    profilePicture: () => $t('Profielfoto'),
     defaultEmailId: () => $t('%a23'),
     allowRegistrationsByOrganization: () => $t('%a7u'),
     title: () => $t('%a3l'),
