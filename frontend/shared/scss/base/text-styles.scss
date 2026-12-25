@@ -348,7 +348,7 @@
     font-size: 12px;
     line-height: 1.5;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
     text-transform: uppercase;
     margin-bottom: 5px;
 
@@ -370,7 +370,7 @@
     font-size: 11px;
     line-height: 1.5;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
     text-transform: uppercase;
     margin-bottom: 3px;
 
@@ -380,7 +380,7 @@
     }
 
     &.error {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 }
 
@@ -400,7 +400,7 @@
     }
 
     &.red {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 
     @media (max-width: 600px) {
@@ -581,7 +581,7 @@
     }
 
     &.negative {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 }
 
@@ -597,14 +597,14 @@
 %style-price {
     @extend %style-price-base;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
 }
 
 %style-price-big {
     font-size: 20px;
     line-height: 1.4;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
 
     display: flex;
     flex-direction: row;
@@ -653,7 +653,7 @@
 %style-discount-price {
     @extend %style-price-base;
     font-weight: $font-weight-semibold;
-    color: $color-discount;
+    @include color-on-background($color-discount);
     margin-left: 5px;
 }
 
@@ -668,7 +668,7 @@
     font-size: 11px;
     line-height: 1.5;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
     text-transform: uppercase;
     padding-bottom: 2px;
 
@@ -906,7 +906,7 @@
     font-size: 28px;
     line-height: 1.4;
     font-weight: $font-weight-semibold;
-    color: $color-primary;
+    @include color-on-background($color-primary);
 
     + %style-description-small {
         margin-top: 0;
@@ -1493,7 +1493,7 @@
         }
 
         > aside {
-            color: $color-success;
+            @include color-on-background($color-success);
         }
     }
 
@@ -1505,7 +1505,7 @@
         }
 
         > aside {
-            color: $color-secundary;
+            @include color-on-background($color-secundary);
         }
     }
 
@@ -1538,7 +1538,7 @@
         }
 
         > aside {
-            color: $color-tertiary;
+            @include color-on-background($color-tertiary);
         }
     }
 
@@ -1550,7 +1550,7 @@
         }
 
         > aside {
-            color: $color-warning;
+            @include color-on-background($color-warning);
         }
     }
 
@@ -1562,7 +1562,7 @@
         }
 
         > aside {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
     }
 
@@ -1855,7 +1855,7 @@
         &,
         &:link,
         &:visited {
-            color: $color-primary;
+            @include color-on-background($color-primary);
             font-weight: $font-weight-semibold;
             text-decoration: underline;
         }
@@ -1883,13 +1883,13 @@
             &,
             &:link,
             &:visited {
-                color: $color-primary;
+                @include color-on-background($color-primary);
                 text-decoration: none;
 
                 &:hover {
-                    color: $color-primary;
+                    @include color-on-background($color-primary);
                     text-decoration: underline;
-                    text-decoration-color: $color-primary;
+                    text-decoration-color: currentcolor;
                 }
             }
         }

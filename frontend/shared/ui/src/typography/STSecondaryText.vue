@@ -52,11 +52,11 @@ defineProps<{
     color: $color-gray-1;
 
     &[data-variant='warning'] {
-        color: $color-warning;
+        @include color-on-background($color-warning);
     }
 
     &[data-variant='success'] {
-        color: $color-success;
+        @include color-on-background($color-success);
     }
 }
 </style>

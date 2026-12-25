@@ -115,11 +115,11 @@
             }
 
             &.cta {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
 
             &.green {
-                color: $color-success;
+                @include color-on-background($color-success);
             }
 
             > span:not(.left):not(.right) {

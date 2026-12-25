@@ -254,7 +254,7 @@ async function deliver(url: string) {
             line-height: 1.4;
 
             .error {
-                color: $color-error;
+                @include color-on-background($color-error);
             }
         }
     }

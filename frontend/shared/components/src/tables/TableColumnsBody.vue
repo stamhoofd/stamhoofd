@@ -994,7 +994,7 @@ defineExpose({ saveColumnConfiguration, remeasurePosition });
     }
 
     &[data-style="negative"] {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 
     &[data-style="success"], &[data-style="error"], &[data-style="info"], &[data-style="warn"], &[data-style="secundary"], &[data-style="tertiary"], &[data-style="tag-gray"] {

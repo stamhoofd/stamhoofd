@@ -84,7 +84,7 @@ const floating = isIOS || isAndroid;
             }
 
             &.is-active {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
 
             > .style-bubble {
@@ -216,7 +216,7 @@ const floating = isIOS || isAndroid;
                 }
 
                 &.enabled, &.is-active {
-                    color: $color-primary;
+                    @include color-on-background($color-primary);
                 }
 
                 &:disabled {

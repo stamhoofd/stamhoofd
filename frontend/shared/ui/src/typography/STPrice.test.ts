@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/base/text-styles-output.scss';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { drawnColor } from '../../tests/color.ts';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STPrice from './STPrice.vue';
 
@@ -29,7 +30,7 @@ test.each([
     const { container } = render(STPrice, { props: { label: '€ 12,50', variant } });
     setTokens(container);
 
-    expect(getComputedStyle(container.querySelector('.st-price')!).color).toBe(color);
+    expect(drawnColor(getComputedStyle(container.querySelector('.st-price')!).color)).toBe(color);
 });
 
 test.each([['small', '13px'], ['medium', '15px'], ['large', '20px']] as const)('is %s', (size, fontSize) => {
@@ -55,7 +56,7 @@ test('marks the price before a discount as deleted and the new price as inserted
     expect(newPrice.textContent).toBe('€ 8,00');
     expect(getComputedStyle(oldPrice).textDecorationLine).toBe('line-through');
     expect(getComputedStyle(newPrice).textDecorationLine).toBe('none');
-    expect(getComputedStyle(newPrice).color).toBe('rgb(7, 8, 9)');
+    expect(drawnColor(getComputedStyle(newPrice).color)).toBe('rgb(7, 8, 9)');
     expect(getComputedStyle(oldPrice).fontSize).toBe('20px');
     expect(getComputedStyle(newPrice).fontSize).toBe('20px');
     expect(oldPrice.getBoundingClientRect().right).toBeLessThan(newPrice.getBoundingClientRect().left);

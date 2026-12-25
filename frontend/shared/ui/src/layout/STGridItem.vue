@@ -135,7 +135,7 @@ button.st-grid-item {
     }
 
     &.selected {
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     > .left {

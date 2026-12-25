@@ -39,15 +39,15 @@
     }
 
     &:focus-within {
-        color: $color-primary;
+        @include color-on-background($color-primary);
 
         > .content::after {
-            border-bottom-color: $color-primary;
+            border-bottom-color: currentcolor;
         }
     }
 
     &.error {
-        color: $color-error;
+        @include color-on-background($color-error);
 
         > .content::after {
             border-bottom-color: $color-error-border-shade;

@@ -70,11 +70,11 @@ defineProps<{
 }
 
 .st-icon.icon {
-    &[data-variant='primary'] { color: $color-primary; }
-    &[data-variant='secondary'] { color: $color-secundary; }
-    &[data-variant='tertiary'] { color: $color-tertiary; }
-    &[data-variant='success'] { color: $color-success; }
-    &[data-variant='error'] { color: $color-error; }
-    &[data-variant='warning'] { color: $color-warning; }
+    &[data-variant='primary'] { @include color-on-background($color-primary); }
+    &[data-variant='secondary'] { @include color-on-background($color-secundary); }
+    &[data-variant='tertiary'] { @include color-on-background($color-tertiary); }
+    &[data-variant='success'] { @include color-on-background($color-success); }
+    &[data-variant='error'] { @include color-on-background($color-error); }
+    &[data-variant='warning'] { @include color-on-background($color-warning); }
 }
 </style>

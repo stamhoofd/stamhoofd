@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { drawnColor } from '../../tests/color.ts';
 import STSecondaryText from './STSecondaryText.vue';
 
 test('wraps the full label separately from its optional decorative icon', async () => {
@@ -20,7 +21,7 @@ test('wraps the full label separately from its optional decorative icon', async 
 
     await screen.rerender({ label, icon: 'warning', variant: 'warning' });
     expect(detail.querySelector('.detail-icon')?.getAttribute('aria-hidden')).toBe('true');
-    expect(getComputedStyle(detail.querySelector('.detail-icon')!).color).toBe(warning);
+    expect(drawnColor(getComputedStyle(detail.querySelector('.detail-icon')!).color)).toBe(warning);
     expect(getComputedStyle(detail.lastElementChild!).color).toBe(textColor);
     expect(detail.lastElementChild?.textContent).toBe(label);
 

@@ -284,12 +284,12 @@ defineExpose({ shouldNavigateAway });
 
         &:hover {
             border-color: $color-primary-gray-light;
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &:active {
             border-color: $color-primary;
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &.square {

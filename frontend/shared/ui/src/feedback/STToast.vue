@@ -84,6 +84,8 @@ const percentage = computed(() => props.progress === undefined ? null : Math.min
 @use '@stamhoofd/scss/base/text-styles';
 
 .st-toast {
+    @include colored-surface;
+
     position: relative;
     display: flex;
     flex-direction: row;

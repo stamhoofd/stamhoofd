@@ -188,12 +188,12 @@ function changedFile(event: Event) {
 
     &:hover {
         border-color: $color-primary-gray-light;
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &:active {
         border-color: $color-primary;
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &.square {
@@ -226,7 +226,7 @@ function changedFile(event: Event) {
     }
 
     .icon.trash {
-        color: $color-error;
+        @include color-on-background($color-error);
         opacity: 0;
         transition: opacity 0.2s;
 

@@ -415,7 +415,7 @@ $android-effects: spring(1, 0.102, 0.12, 12);
         }
 
         &.destructive {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
 
         &.disabled {
@@ -432,7 +432,7 @@ $android-effects: spring(1, 0.102, 0.12, 12);
 
             &.destructive.hover,
             &.destructive:active {
-                color: $color-error;
+                @include color-on-background($color-error);
             }
         }
     }
@@ -623,7 +623,7 @@ $android-effects: spring(1, 0.102, 0.12, 12);
 
             &.destructive.hover,
             &.destructive:active {
-                color: $color-error;
+                @include color-on-background($color-error);
             }
         }
     }

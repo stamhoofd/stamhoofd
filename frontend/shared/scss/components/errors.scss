@@ -91,6 +91,8 @@
 .loading-box,
 .discount-box,
 .secundary-box {
+    @include colored-surface;
+
     border-radius: $border-radius;
     font-size: 14px;
     line-height: 1.5;

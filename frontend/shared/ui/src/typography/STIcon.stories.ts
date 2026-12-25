@@ -18,6 +18,8 @@ const meta = {
                     '',
                     'Zonder `variant` krijgt het icoon de kleur van de tekst eromheen. Geef een `variant` bij een status of een waarde met een eigen kleur, zoals de status van een bestelling naast haar naam: `primary` (info), `secondary`, `tertiary`, `success`, `error` of `warning`. Dezelfde kleuren gebruikt [STTag](/docs/typography-sttag--docs). Benoem de status altijd in tekst ernaast: kleur alleen is niet toegankelijk. Gebruik geen kleur voor decoratieve iconen, zoals het icoon van een filter of een knop.',
                     '',
+                    'Op een lichte achtergrond is elke kleur automatisch een kleine stap donkerder dan dezelfde kleur op een knop, zodat het icoon goed zichtbaar blijft. Bij een lichte kleur, zoals geel of lichtblauw, is die stap groter. Geel wordt ook iets oranjer. Dat geldt ook voor de eigen hoofdkleur van een vereniging. Gebruik voor gekleurde tekst of een icoon in een andere component de mixin `color-on-background` van `@stamhoofd/scss/base/variables` in plaats van `color: $color-warning`.',
+                    '',
                     'Staan de iconen van meerdere waarden naast elkaar (“Nieuw, In behandeling”), dan zet de omliggende component ze met 2 px tussenruimte op een rij. Voor afbeeldingen van waarden is er [STThumbnail](/docs/typography-stthumbnail--docs).',
                     '',
                     '### Migratie van `span.icon`',

@@ -2,6 +2,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
+import { drawnColor } from '../../tests/color.ts';
 import STTag from './STTag.vue';
 
 test('keeps the full label and hides the decorative icon from assistive technology', () => {
@@ -36,7 +37,7 @@ test.each([
 
     await screen.rerender({ ...props, variant });
 
-    expect(getComputedStyle(icon).color).toBe(accent);
+    expect(drawnColor(getComputedStyle(icon).color)).toBe(accent);
     expect(getComputedStyle(label).color).toBe(text);
 });
 
