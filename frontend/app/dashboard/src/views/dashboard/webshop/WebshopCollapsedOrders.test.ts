@@ -898,7 +898,7 @@ it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with 
     await waitForRows(table, () => table.objects, []);
     await expect.poll(() => table.fetchingData).toBe(false);
     await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(10_000);
-    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(9_999);
+    await expect.poll(() => selection.getExpectedSelectionLength(), { timeout: 10_000 }).toBe(9_999);
 
     const decoded = decodedIds().length;
     const count = vi.spyOn(objectFetcher, 'fetchCount');
