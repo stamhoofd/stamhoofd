@@ -40,6 +40,10 @@ export const GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM
         + 'Rn7JhIJYRobXTF+4bZk=\n'
         + '-----END CERTIFICATE-----\n';
 
+/**
+ * Pins the FOD Justitie organization identifier and the GlobalSign certificate
+ * path used to verify its signed PDFs. This policy accepts files up to 1 MiB.
+ */
 export const FOD_JUSTITIE_SIGNATURE_POLICY: PdfSignaturePolicy = {
     /** The VAT number of FOD Justitie. */
     signerOrganizationIdentifier: 'VATBE-0308357753',

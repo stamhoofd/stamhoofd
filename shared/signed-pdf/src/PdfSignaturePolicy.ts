@@ -1,19 +1,25 @@
+/**
+ * Defines which signer and certificate path {@link verifyPdfSignature} trusts
+ * for a given type of document. Certificates embedded in the PDF must lead
+ * to the root configured here.
+ */
 export interface PdfSignaturePolicy {
-    /** Exact value required in the signer certificate's organizationIdentifier (OID 2.5.4.97). */
+    /** The signer's certificate must contain this exact organization identifier (OID 2.5.4.97). */
     signerOrganizationIdentifier: string;
 
+    /** The PEM-encoded root certificate trusted by this policy. */
     trustAnchorPem: string;
 
-    /** Base64 SHA-256 over the SubjectPublicKeyInfo of the trust anchor. */
+    /** The expected SHA-256 hash of the root certificate's SubjectPublicKeyInfo, encoded in Base64. */
     trustAnchorSpkiHash: string;
 
     /**
-     * Base64 SHA-256 SPKI hashes of the intermediates the validated path has to go through, in any
-     * order. The path's intermediates must be exactly this set, so a valid certificate issued under
-     * another CA under the same anchor is still rejected.
+     * The public key hashes of the required intermediate certificates, in the same
+     * format as `trustAnchorSpkiHash`. The chain must contain exactly these
+     * intermediates. Their order in this list does not matter.
      */
     intermediateSpkiHashes: readonly string[];
 
-    /** Hard limit on the input, checked before anything is parsed. */
+    /** The largest PDF to accept, in bytes. Verification checks this before parsing the file. */
     maximumFileSize: number;
 }

@@ -1,49 +1,32 @@
 # PDF signatures
 
-Verifies that a PDF was digitally signed by a pinned signer and has not been modified since. Uses
-WebCrypto only, so the same code can run in the browser and the backend.
+Use `@stamhoofd/signed-pdf` to check who signed a PDF and whether it has changed since signing. It uses WebCrypto and runs in the browser and on the backend.
+
+## What does a successful check tell me?
+
+For a Belgian judicial record extract (*uittreksel uit het strafregister*), pass the original PDF bytes to `verifyPdfFromFodJustitie`:
 
 ```ts
-import {
-    verifyPdfFromFodJustitie,
-    verifyPdfSignature,
-    FOD_JUSTITIE_SIGNATURE_POLICY,
-} from '@stamhoofd/signed-pdf';
+import { verifyPdfFromFodJustitie } from '@stamhoofd/signed-pdf';
 
-// Resolves when the signature is valid, throws a SimpleError otherwise.
-const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(bytes);
-
-// The same thing, for a signer this package does not pin a shorthand for.
-const verified = await verifyPdfSignature(bytes, FOD_JUSTITIE_SIGNATURE_POLICY);
+const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(pdfBytes);
 ```
 
-- `bytes`: the PDF as a `Uint8Array`.
-- `policy`: the signer to accept, its pinned trust anchor and intermediates, and a file size cap. See
-  `PdfSignaturePolicy`. `FOD_JUSTITIE_SIGNATURE_POLICY` (Belgian _uittreksel uit het strafregister_)
-  is the only one so far, and `verifyPdfFromFodJustitie` is the shorthand that pins it.
-  It answers with `signedAt`, the signing time the signature itself carries — signed along with the
-  document, so it is not a date read off the pdf — and `certificatePath`, the chain that validated,
-  from the signer up to the pinned anchor.
+`pdfBytes` is a `Uint8Array`. If the call succeeds, the signature matches the document and the signer’s certificate meets the FOD Justitie policy. The result contains:
 
-**How old a document may be is not checked here.** That limit differs per caller — a delivery and a
-later review do not want the same number — so this package hands back `signedAt` and the caller
-weighs it. A signature dated in the future is still refused: that is the signature failing to be
-coherent rather than a limit being exceeded.
+- `signedAt`: the time the signer recorded in the signature. The verifier checks the certificate chain as of that time. It allows up to five minutes of clock difference if the signing time is in the future.
+- `certificatePath`: the certificates the verifier used, starting with the signer and ending with the root certificate trusted by the policy.
 
-Every rejection is a `SimpleError` whose `human` message names no signer: this package is never told
-who the signer is, only which certificate to demand. A caller that wants to name one says so itself.
+If the file fails verification, the call rejects with a `SimpleError`. Its `human` message explains the problem without naming the expected signer.
 
-## Limitations
+## What does the caller still need to check?
 
-No revocation check (OCSP/CRL) and no reading of the document's content. Revocation is a network
-lookup, so it never lands here: this package runs in the browser. Do it server side in the package
-that wraps this one, over the `certificatePath` this answers with (the backend should run this step
-again as well!)
+- **Document content and age.** A valid signature does not establish that the file is the required extract, belongs to the member, or is recent enough to accept. Use [`@stamhoofd/judicial-record-check`](../judicial-record-check/README.md) for those checks.
+- **Certificate revocation.** Verify the original bytes again on the backend. Use the `certificatePath` from that verification for the [server-side revocation check](../../backend/shared/certificate-revocation/README.md).
+- **Upload size.** Enforce the upload limit before reading the file into memory. The verifier checks `maximumFileSize` after it receives the bytes.
 
-`maximumFileSize` is verified when the bytes are already in memory, so protect uploads before calling `verifyPdfSignature`.
+For a different signer, call `verifyPdfSignature(pdfBytes, policy)` with a trusted [signature policy](src/PdfSignaturePolicy.ts) for that organization. The only policy bundled with this package is `FOD_JUSTITIE_SIGNATURE_POLICY`.
 
 ## Tests
 
-`stam test signed-pdf`. The suite generates its own certificates and signed PDFs, through
-`src/testing/SignedPdfBuilder.ts` — in `src` rather than beside the tests because the package that
-wraps this one builds the same pdfs to test the revocation lookup it adds.
+Run `stam test signed-pdf`. The tests generate their own certificates and signed PDFs with [`SignedPdfBuilder`](src/testing/SignedPdfBuilder.ts). The revocation tests reuse the same builder.

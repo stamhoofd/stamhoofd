@@ -21,6 +21,11 @@ const DIGEST_NAMES = new Map([
     [SHA512_OID, 'SHA-512'],
 ]);
 
+/**
+ * Reports whether the signed attributes name the certificate used to verify
+ * the signature. `absent` means neither attribute was present; an unreadable
+ * attribute is reported as `does_not_match`.
+ */
 export type SigningCertificateBinding = 'absent' | 'matches' | 'does_not_match';
 
 function readObjectIdentifier(value: unknown): string | null {
