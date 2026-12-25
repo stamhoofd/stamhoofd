@@ -51,7 +51,9 @@ async function mountList(loaded = 10000, mobile = false, options: { groupingSupp
     const collapsedKeys = shallowRef<readonly unknown[]>();
     const onCollapse = vi.fn();
     let selection!: ReturnType<typeof useTableSelection<Item>>;
+    /** Of whole rows: every row is as high as the estimate, unless a test sets another height. */
     const heights = reactive(new Map<string, number>());
+    const rowPadding = 20;
     const result = render(defineComponent({
         setup() {
             const supportsGrouping = !options.groupingSupport || options.groupingSupport === 'unsupported' ? undefined : ref(options.groupingSupport === 'enabled');
@@ -61,7 +63,7 @@ async function mountList(loaded = 10000, mobile = false, options: { groupingSupp
             const main = () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
                 h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, collapsedKeys: collapsedKeys.value, onCollapse, name: (row: Item) => row.id }, {
-                    default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
+                    default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 100) - rowPadding + 'px' } }, row.id),
                 }),
                 fetcher.errorState && h('button', { style: 'height: 60px', onClick: retry }, 'Retry'),
             ]);
@@ -141,13 +143,13 @@ test('anchors by id across late measurements, resize, selection and a reload at 
     const { viewport, fetcher, items, heights, find, top } = await mountList();
     viewport.scrollTop = 1070;
     await expect.poll(() => top('10')).toBe(-20);
-    heights.set('9', 134);
+    heights.set('9', 160);
     await expect.poll(() => viewport.scrollTop).toBe(1130);
     expect(top('10')).toBe(-20);
     viewport.style.height = '320px';
     viewport.style.width = '300px';
-    heights.set('9', 44);
-    heights.set('11', 114);
+    heights.set('9', 70);
+    heights.set('11', 140);
     find('10')!.querySelector('input')!.click();
     await expect.poll(() => top('12')).toBe(220);
     expect(top('10')).toBe(-20);
@@ -864,7 +866,7 @@ test.each(['removed', 'sort', 'filter'])('bounds anchor recovery when the query 
 test('keeps the bottom of a partially loaded grouped list through page arrivals and row measurements', async () => {
     const { viewport, list, items, fetcher, grouping, setVisible, find, heights } = await mountList(20);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
-    heights.set('9999', 134);
+    heights.set('9999', 160);
     await afterScroll();
     viewport.scrollTop = viewport.scrollHeight;
     await expect.poll(() => setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
@@ -894,7 +896,7 @@ test('drops measurements for filtered-out rows once all grouped objects have loa
     const { list, items, fetcher, grouping, heights } = await mountList(20);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     fetcher.totalFilteredCount = 20;
-    heights.set('0', 134);
+    heights.set('0', 160);
     await afterScroll();
     expect(list.clientHeight).toBe(2400);
     fetcher.objects = items.slice(1, 20);

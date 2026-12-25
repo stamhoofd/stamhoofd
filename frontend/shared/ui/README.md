@@ -357,27 +357,30 @@ where clicking the text should toggle the checkbox.
     @click="openOrder"
 >
     <STTableRowTitle :title="customer" :suffix="number" :value="total">
-        <template #right>
-            <STSecondaryText v-if="warning" icon="warning" variant="warning" :label="warning" />
+        <template #description>
+            <STSecondaryText :label="articles" />
+            <STFactLine :facts="[{ value: 'Bancontact' }, { label: 'Tafel', value: '12' }]" />
+        </template>
+        <template v-if="warning" #right>
+            <STTag icon="warning" variant="warning" :label="warning" />
         </template>
     </STTableRowTitle>
-    <STSecondaryText :label="articles" />
-    <STTableRowFooter v-if="time">
-        <STTag icon="date-time" :label="time" />
-    </STTableRowFooter>
 </STTableRow>
 ```
 
-- `STTableRowTitle` keeps the suffix next to the title and the value on the right. For a compact row of two lines, put
-  the secondary text in `#description` and the tags in `#right` instead of below the title.
-- `STSecondaryText` preserves line breaks and supports a decorative icon. Use `loading` to show a small spinner instead of the icon. It also works in filters.
-- `STTableRowFooter` wraps tags. Omit it when there are no tags.
+- `STTableRowTitle` has a fixed place for everything: the suffix after the title, gray lines in `#description`, tags in
+  `#right`, and the value with an optional `note` at the end of the row. The tags move below the text where there is no
+  room next to the title. Only show a tag for what needs attention, not for the normal status.
+- `STFactLine` puts short values on one line with a dot in between. `STSecondaryText` is for a sentence: it preserves
+  line breaks and supports a decorative icon. Use `loading` to show a small spinner instead of the icon. It also works in filters.
+- Put a large `STThumbnail` in `#left` of `STTableRow`: the line between two rows then starts at the text.
+- `STTableRowFooter` wraps tags below the title, for a row that does not put them in `#right`.
 - For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
   Supply formatted visible columns in display order. The first is the title, the rest stack below it.
 - `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox. Put `aria-busy` on the collection.
 
-- The [STTableRow](http://localhost:6006/?path=/docs/layout-sttablerow--docs) stories show the composition of an order, a
-  member, a payment and an organization.
+- The [STTableRow](http://localhost:6006/?path=/docs/layout-sttablerow--docs) and
+  [STTableRowTitle](http://localhost:6006/?path=/docs/layout-sttablerowtitle--docs) stories show every part of a row.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
 
 ### Display preferences

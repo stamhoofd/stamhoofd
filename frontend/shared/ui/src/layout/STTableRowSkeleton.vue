@@ -46,7 +46,7 @@ withDefaults(defineProps<{
     justify-content: space-between;
     gap: 12px;
     font-size: 14px;
-    line-height: 1.4;
+    line-height: 20px;
 
     .heading {
         --st-skeleton-width: min(65%, 180px);

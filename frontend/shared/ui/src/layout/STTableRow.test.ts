@@ -182,7 +182,7 @@ test('stacks title, text and footer without adding controls to a static row', ()
     const title = container.querySelector('.st-table-row-title')!.getBoundingClientRect();
     const [first, second] = [...container.querySelectorAll('.st-secondary-text')].map(element => element.getBoundingClientRect());
     const footer = container.querySelector('.st-table-row-footer')!.getBoundingClientRect();
-    expect(first!.top - title.bottom).toBeCloseTo(5);
+    expect(first!.top - title.bottom).toBeCloseTo(0);
     expect(second!.top - first!.bottom).toBeCloseTo(0);
     expect(footer.top - second!.bottom).toBeCloseTo(5);
 });
@@ -242,4 +242,14 @@ test.each([undefined, 'Selecteer Lotte'])('decorative content sits between the c
     if (selectionLabel) {
         expect(box('input').right).toBeLessThan(box('.photo').left);
     }
+});
+
+test('the line between two rows starts at the text, also after a thumbnail', () => {
+    const { container } = render(() => ['Lotte', 'Jan'].map(name => h(STTableRow, { label: name, selectionLabel: 'Selecteer ' + name }, {
+        left: () => h('span', { style: 'display: block; width: 36px; height: 36px' }),
+        default: () => h('p', { class: 'text' }, name),
+    })));
+    const row = container.querySelectorAll('article')[1]!;
+    const line = getComputedStyle(row, '::before');
+    expect(parseFloat(line.width)).toBeCloseTo(row.querySelector('.text')!.getBoundingClientRect().width);
 });

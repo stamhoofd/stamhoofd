@@ -1,19 +1,30 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STFactLine from '#typography/STFactLine.vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
-import STThumbnail from '#typography/STThumbnail.vue';
 import STTableRowTitle from './STTableRowTitle.vue';
+
+const components = { STTableRowTitle, STFactLine, STSecondaryText, STTag };
+const phone = { viewport: { value: 'phone', isRotated: false } };
 
 const meta = {
     title: 'Layout/STTableRowTitle',
     component: STTableRowTitle,
     tags: ['autodocs'],
-    args: { title: 'Lotte Peeters', suffix: '#1047', value: '€ 46' },
+    args: { title: 'Lotte Peeters' },
     parameters: {
         layout: 'padded',
         docs: {
             description: {
-                component: 'Titel van een tabelrij met optioneel achtervoegsel en een waarde rechts. Gebruik #right voor context zoals een waarschuwing vóór de waarde, en #description voor een compacte rij met tekst onder de titel.',
+                component: [
+                    'De inhoud van een [STTableRow](/docs/layout-sttablerow--docs). Alles heeft een vaste plaats, zodat elke tabel er hetzelfde uitziet:',
+                    '',
+                    '- `title` en `suffix`: wie of wat het is, met een nummer of leeftijd',
+                    '- `#description`: grijze regels onder de titel, met [STFactLine](/docs/typography-stfactline--docs) voor korte gegevens en [STSecondaryText](/docs/typography-stsecondarytext--docs) voor een zin',
+                    '- `#right`: een [STTag](/docs/typography-sttag--docs) voor wat aandacht vraagt. Toon geen tag voor de gewone toestand, zoals “Betaald”',
+                    '- `value`: het bedrag of aantal waar de tabel om draait',
+                    '- `note`: rustige tekst onder dat bedrag, of een datum op die plaats',
+                ].join('\n'),
             },
         },
     },
@@ -22,42 +33,97 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
-export const Warning: Story = {
+export const TitleOnly: Story = {};
+export const Suffix: Story = { args: { suffix: '#1047' } };
+export const Value: Story = { args: { suffix: '#1047', value: '€ 46' } };
+
+/** Without a value, the note takes its place. */
+export const NoteOnly: Story = { args: { note: '12 sep 2026' } };
+
+export const OneLine: Story = {
+    args: { suffix: '8 jaar' },
     render: args => ({
-        components: { STTableRowTitle, STSecondaryText },
+        components,
         setup: () => ({ args }),
-        template: '<STTableRowTitle v-bind="args"><template #right><STSecondaryText icon="warning" variant="warning" label="Niet betaald" /></template></STTableRowTitle>',
-    }),
-};
-export const Thumbnail: Story = {
-    args: { title: 'Scouts Sint-Jan Hasselt', suffix: 'scouts-sint-jan', value: undefined },
-    render: args => ({
-        components: { STTableRowTitle, STThumbnail },
-        setup: () => ({ args }),
-        template: '<STTableRowTitle v-bind="args"><template #left><STThumbnail size="large" initials="SSJ" color="#168163" icon="group" /></template></STTableRowTitle>',
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #description><STFactLine :facts="[{ value: 'Kapoenen' }, { value: 'Verminderd tarief' }]" /></template>
+            </STTableRowTitle>`,
     }),
 };
 
-/** A compact row of two lines: the description beside the thumbnail, the tags on the right. */
-export const Description: Story = {
-    args: { title: '1182734.2612.03', suffix: undefined, value: '€ 2.812,61' },
+export const SeveralLines: Story = {
+    args: { suffix: '#1047', value: '€ 46' },
     render: args => ({
-        components: { STTableRowTitle, STSecondaryText, STTag, STThumbnail },
+        components,
         setup: () => ({ args }),
-        template: '<STTableRowTitle v-bind="args"><template #left><STThumbnail size="large" icon="bank" variant="gray" /></template><template #description><STSecondaryText label="22 december 2026" /></template><template #right><STTag icon="success" variant="success" label="Uitbetaald" /></template></STTableRowTitle>',
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #description>
+                    <STSecondaryText label="2x Spaghetti · Volwassene\n1x Spaghetti · Kind" />
+                    <STSecondaryText icon="feedback-line" label="Graag de saus apart verpakken." />
+                    <STFactLine :facts="[{ label: 'Besteld op', value: '10 dec' }, { label: 'Tafel', value: '12' }]" />
+                </template>
+            </STTableRowTitle>`,
     }),
 };
 
-/** On a phone the tags move below the value. */
-export const DescriptionPhone: Story = {
-    ...Description,
-    globals: { viewport: { value: 'phone', isRotated: false } },
+/** A quiet text below the value, beside the first line of the description. */
+export const ValueWithNote: Story = {
+    args: { value: '€ 40', note: '€ 20 betaald' },
+    render: args => ({
+        components,
+        setup: () => ({ args }),
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #description><STFactLine :facts="[{ value: 'Inschrijving voor Kapoenen' }, { value: '12 sep 2026' }]" /></template>
+            </STTableRowTitle>`,
+    }),
 };
-export const TitleOnly: Story = {
-    args: { suffix: undefined, value: undefined },
+
+export const OneTag: Story = {
+    args: { suffix: '8 jaar' },
+    render: args => ({
+        components,
+        setup: () => ({ args }),
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #description><STFactLine :facts="[{ value: 'Kapoenen' }]" /></template>
+                <template #right><STTag icon="warning" variant="warning" label="Nog € 40" /></template>
+            </STTableRowTitle>`,
+    }),
 };
+
+export const SeveralTags: Story = {
+    args: { suffix: '#1047' },
+    render: args => ({
+        components,
+        setup: () => ({ args }),
+        template: `
+            <STTableRowTitle v-bind="args">
+                <template #description><STSecondaryText label="2x Spaghetti · Volwassene" /></template>
+                <template #right>
+                    <STTag icon="warning" variant="warning" label="Niet betaald" />
+                    <STTag icon="truck" label="za 13 mrt, 18:00 - 18:30" />
+                    <STTag icon="location" label="Kerkstraat 12, Gent" />
+                </template>
+            </STTableRowTitle>`,
+    }),
+};
+
+/** Tags that do not fit next to the full title move below the text together. */
+export const SeveralTagsPhone: Story = { ...SeveralTags, globals: phone };
+
+export const ValueWithTag: Story = {
+    args: { suffix: '#1047', value: '€ 46' },
+    render: OneTag.render,
+};
+
+/** With a value on a phone, a tag is always below the text. */
+export const ValueWithTagPhone: Story = { ...ValueWithTag, globals: phone };
+
 export const LongTitle: Story = {
-    args: { title: 'Familie Janssens-Verbruggen en Van den Broeck' },
-    globals: { viewport: { value: 'phone', isRotated: false } },
+    ...ValueWithTag,
+    args: { title: 'Familie Janssens-Verbruggen en Van den Broeck', suffix: '#1045', value: '€ 1.134,50' },
+    globals: phone,
 };

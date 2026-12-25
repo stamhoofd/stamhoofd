@@ -2,129 +2,87 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTableRowTitle from './STTableRowTitle.vue';
-import STSecondaryText from '../typography/STSecondaryText.vue';
+import STFactLine from '../typography/STFactLine.vue';
 import STTag from '../typography/STTag.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 
-test('keeps the thumbnail and value visible when the title is truncated', () => {
-    const { container } = render(STTableRowTitle, {
-        props: { title: 'Een lange naam voor een vereniging op een smal scherm', value: '€ 12' },
-        slots: { left: () => h(STThumbnail, { initials: 'ABC', size: 'large' }) },
-    });
-    container.style.width = '200px';
-    const thumbnail = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
-    const title = container.querySelector('.title strong')!;
-    expect(thumbnail.width).toBeGreaterThan(0);
-    expect(thumbnail.right).toBeLessThan(title.getBoundingClientRect().left);
-    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
-    expect(container.querySelector('.value')!.getBoundingClientRect().right).toBeCloseTo(container.getBoundingClientRect().right);
-});
+type Slots = Record<string, () => unknown>;
 
-test('omits empty metadata and values', () => {
-    const { container } = render(STTableRowTitle, { props: { title: 'Activiteit' } });
+function renderTitle(width: number, props: { title: string; suffix?: string; value?: string; note?: string }, slots: Slots = {}) {
+    const { container } = render(STTableRowTitle, { props, slots });
+    container.style.width = width + 'px';
+    const find = (selector: string) => container.querySelector(selector)!;
+    return { container, find, rect: (selector: string) => find(selector).getBoundingClientRect() };
+}
+
+function lineCount(element: Element) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+}
+
+const description = () => h(STFactLine, { facts: [{ value: 'Kapoenen' }] });
+const oneTag = () => h(STTag, { icon: 'warning', label: 'Nog € 5' });
+const longTag = () => h(STTag, { icon: 'location', label: 'Afhalen aan de hoofdingang van het ontmoetingscentrum in de Burgemeester Vandenbroeckstraat' });
+const threeTags = () => ['Niet betaald', 'za 13 mrt, 18:00 - 18:30', 'Kerkstraat 12, Gent'].map(label => h(STTag, { icon: 'warning', label }));
+
+test('omits everything that is empty', () => {
+    const { container } = renderTitle(400, { title: 'Activiteit' });
     expect(container.textContent).toBe('Activiteit');
-    expect(container.querySelector('.value, .suffix')).toBeNull();
+    expect(container.querySelector('.value, .suffix, .description, .right, .note')).toBeNull();
 });
 
-test('keeps context next to the value', () => {
-    const { container } = render(STTableRowTitle, {
-        props: { title: 'Activiteit', suffix: '#12', value: '12/20' },
-        slots: { right: () => h('span', { class: 'context' }, 'Open') },
-    });
-    container.style.width = '360px';
-    const title = container.querySelector('.title strong')!;
-    const suffix = document.createRange();
-    suffix.selectNodeContents(container.querySelector('.suffix')!);
-    expect(suffix.getBoundingClientRect().left - title.getBoundingClientRect().right).toBeCloseTo(5);
-
-    const context = container.querySelector('.context')!.getBoundingClientRect();
-    const value = container.querySelector('.value')!.getBoundingClientRect();
-    expect(context.top).toBeLessThan(value.bottom);
-    expect(context.bottom).toBeGreaterThan(value.top);
-    expect(context.right).toBeLessThan(value.left);
-    expect(value.right).toBeCloseTo(container.getBoundingClientRect().right);
-
-    expect(container.querySelector('.title')?.getAttribute('title')).toBe('Activiteit #12');
-    expect(container.textContent?.replace(/\s/g, '')).toBe('Activiteit#12Open12/20');
-});
-
-test('truncates a long title inside its own box and keeps the full value visible', () => {
-    const props = { title: 'Kookatelier voor kinderen en hun grootouders', suffix: 'Groep B', value: '€ 134,00' };
-    const { container } = render(STTableRowTitle, { props });
-    container.style.width = '240px';
-    const title = container.querySelector('.title strong')!;
-    const value = container.querySelector('.value')!;
-    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
-    expect(getComputedStyle(title).textOverflow).toBe('ellipsis');
-    expect(getComputedStyle(title).overflowX).toBe('hidden');
-    expect(container.querySelector('.title')!.getAttribute('title')).toBe(`${props.title} ${props.suffix}`);
-    expect(value.textContent).toBe(props.value);
-    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
-    expect(value.getBoundingClientRect().left).toBeGreaterThan(title.getBoundingClientRect().right);
-    expect(value.getBoundingClientRect().right).toBeCloseTo(container.getBoundingClientRect().right);
-});
-
-test.each(['#123456', '12ab34cd'])('keeps the identifier %s visible beside a long name on a phone', (suffix) => {
-    const { container } = render(STTableRowTitle, {
-        props: { title: 'Alexandra Van den Nieuwenhuysen', suffix, value: '€ 123,45' },
-        slots: { left: () => h(STThumbnail, { icon: 'card', size: 'large' }) },
-    });
-    container.style.width = '240px';
-    const name = container.querySelector('.title strong')!;
-    const identifier = container.querySelector('.suffix')!;
-    const value = container.querySelector('.value')!;
-    const text = document.createRange();
-    text.selectNodeContents(identifier);
-    expect(text.getBoundingClientRect().right).toBeLessThan(value.getBoundingClientRect().left);
-    expect(text.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
-    expect(name.getBoundingClientRect().width).toBeGreaterThan(0);
-    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+test('shows a long title in full, beside the thumbnail and the value', () => {
+    const { container, find, rect } = renderTitle(240, { title: 'Alexandra Van den Nieuwenhuysen', suffix: '#123456', value: '€ 1.123,45' }, { left: () => h(STThumbnail, { icon: 'card', size: 'large' }) });
+    expect(lineCount(find('.title strong'))).toBeGreaterThan(1);
+    expect(lineCount(find('.suffix'))).toBe(1);
+    expect(lineCount(find('.value'))).toBe(1);
+    expect(rect('.title').left).toBeGreaterThan(rect('.st-thumbnail').right);
+    expect(rect('.title').right).toBeLessThan(rect('.value').left);
+    expect(rect('.value').right).toBeCloseTo(container.getBoundingClientRect().right);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });
 
-test('keeps the name readable with an order number, payment warning and total on a phone', () => {
-    const { container } = render(STTableRowTitle, {
-        props: { title: 'Alexandra Willems', suffix: '#123456', value: '€ 134,00' },
-        slots: { right: () => h(STSecondaryText, { icon: 'warning', variant: 'warning', label: 'Nog € 123,45' }) },
-    });
-    container.style.width = '220px';
-    const name = container.querySelector('.title strong')!.getBoundingClientRect();
-    const number = container.querySelector('.suffix')!.getBoundingClientRect();
-    const warning = container.querySelector('.st-secondary-text')!;
-    const total = container.querySelector('.value')!;
-    for (const amount of [warning.lastElementChild!, total]) {
-        const range = document.createRange();
-        range.selectNodeContents(amount);
-        expect.soft(range.getClientRects().length).toBe(1);
+test('uses the full width for the description', () => {
+    const { container, rect } = renderTitle(300, { title: 'Lotte', value: '€ 1.123,45' }, { description });
+    expect(rect('.st-fact-line').left).toBe(rect('.title').left);
+    expect(rect('.st-fact-line').right).toBeCloseTo(container.getBoundingClientRect().right);
+    expect(rect('.st-fact-line').top).toBeGreaterThanOrEqual(rect('.value').bottom);
+});
+
+test('puts a note below the value, or in its place', () => {
+    const below = renderTitle(300, { title: 'Lotte', value: '€ 40', note: '€ 20 betaald' }, { description });
+    expect(below.rect('.note').top).toBeGreaterThanOrEqual(below.rect('.value').bottom);
+    expect(below.rect('.note').right).toBeCloseTo(below.rect('.value').right);
+
+    const instead = renderTitle(300, { title: 'Lotte', note: '12 sep 2026' }, { description });
+    expect(instead.rect('.note').top).toBe(instead.rect('.title').top);
+    expect(instead.rect('.note').right).toBeCloseTo(instead.container.getBoundingClientRect().right);
+});
+
+test('keeps a long note in the place of the value clear of the description', () => {
+    const { container, rect } = renderTitle(350, { title: 'Lotte', note: 'Laatst aangepast op 12 september 2026 door Jan' }, { description });
+    expect(rect('.note').bottom).toBeLessThanOrEqual(rect('.st-fact-line').top);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test.each<{ place: 'right' | 'below'; width: number; value?: string; note?: string; tags: () => unknown; reason: string }>([
+    { place: 'right', width: 900, tags: threeTags, reason: 'they all fit next to the title' },
+    { place: 'right', width: 900, value: '€ 46', tags: threeTags, reason: 'a wide row also has room for the value' },
+    { place: 'right', width: 600, value: '€ 46', tags: longTag, reason: 'a long tag is cut' },
+    { place: 'right', width: 350, tags: oneTag, reason: 'there is no value on a phone' },
+    { place: 'below', width: 350, tags: threeTags, reason: 'they do not all fit' },
+    { place: 'below', width: 350, value: '€ 46', tags: oneTag, reason: 'there is a value on a phone' },
+    { place: 'below', width: 350, note: '12 sep', tags: oneTag, reason: 'there is a note on a phone' },
+])('puts the tags $place at $width px because $reason', ({ place, width, value, note, tags }) => {
+    const { container, rect } = renderTitle(width, { title: 'Lotte', value, note }, { description, right: tags });
+    if (place === 'right') {
+        expect(rect('.right').bottom).toBeLessThanOrEqual(rect('.st-fact-line').bottom);
+        expect(rect('.right').left).toBeGreaterThan(rect('.title strong').right);
+        expect(rect('.right .st-tag:last-child').right).toBeCloseTo(value ? rect('.value').left - 12 : container.getBoundingClientRect().right);
+    } else {
+        expect(rect('.right').top).toBeGreaterThanOrEqual(rect('.st-fact-line').bottom);
+        expect(rect('.right').left).toBe(rect('.title').left);
     }
-    expect.soft(warning.getBoundingClientRect().top).toBeGreaterThanOrEqual(total.getBoundingClientRect().bottom);
-    expect(name.width).toBeGreaterThanOrEqual(60);
-    expect(number.top).toBeGreaterThanOrEqual(name.bottom);
-    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
-});
-
-test('puts the description beside the thumbnail, and the tags next to the value or below it on a phone', () => {
-    const { container } = render(STTableRowTitle, {
-        props: { title: '1234567.2612.01', value: '€ 2.812,61' },
-        slots: {
-            left: () => h(STThumbnail, { icon: 'bank', size: 'large' }),
-            description: () => h(STSecondaryText, { label: '22 december 2026' }),
-            right: () => [h(STTag, { icon: 'success', label: 'Uitbetaald' }), h(STTag, { icon: 'warning', label: 'Verschil: € 66,23' })],
-        },
-    });
-    const rect = (selector: string) => container.querySelector(selector)!.getBoundingClientRect();
-
-    container.style.width = '900px';
-    expect(rect('.st-secondary-text').left).toBe(rect('.title').left);
-    expect(rect('.st-secondary-text').left).toBeGreaterThan(rect('.st-thumbnail').right);
-    expect(rect('.st-secondary-text').top).toBeGreaterThanOrEqual(rect('.title').bottom);
-    expect(rect('.tags').right).toBeLessThan(rect('.value').left);
-    expect(rect('.st-table-row-title').height).toBeLessThan(45);
-
-    container.style.width = '350px';
-    expect(rect('.tags').top).toBeGreaterThanOrEqual(rect('.value').bottom);
-    expect(rect('.tags').right).toBeCloseTo(rect('.value').right);
-    const title = container.querySelector('.title strong')!;
-    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });

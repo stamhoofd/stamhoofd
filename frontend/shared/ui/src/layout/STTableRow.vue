@@ -10,7 +10,7 @@
     <article
         v-else
         class="st-table-row"
-        :class="{ selected, contextual, loading, selectable: selectionLabel || loading === 'selectable', 'has-left': $slots.left }"
+        :class="{ selected, contextual, loading, selectable: selectionLabel || loading === 'selectable' }"
         @contextmenu="$emit('contextmenu', $event)"
     >
         <div v-if="selectionLabel" class="selection" @click="onSelectionClick">
@@ -58,7 +58,7 @@ const emit = defineEmits<{
 defineSlots<{
     /** Non-interactive row content, typically STTableRowTitle. */
     default(): unknown;
-    /** Decorative content before the text, such as an STThumbnail. */
+    /** Decorative content before the text, such as a large STThumbnail. The line between two rows starts after it. */
     left?(): unknown;
 }>();
 
@@ -82,15 +82,21 @@ function onSelectionClick(event: MouseEvent) {
     min-width: 0;
     text-align: left;
 
-    > :deep(* + :not(button, [data-secondary-text] + [data-secondary-text])) {
+    > :deep(* + :not(button, [data-secondary-text])),
+    > :deep([data-with-thumbnail] + [data-secondary-text]) {
         margin-block-start: 5px;
     }
 }
 
 .st-table-row {
+    --selection-width: 0px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    padding: 13px 10px;
+    grid-template-columns: [selection] var(--selection-width) [left] auto [text] minmax(0, 1fr) [end];
+    align-content: center;
+    box-sizing: border-box;
+    // Large enough to tap, also with one line of text
+    min-height: 44px;
+    padding: 10px;
     position: relative;
     border-radius: $border-radius;
     user-select: none;
@@ -98,32 +104,29 @@ function onSelectionClick(event: MouseEvent) {
     --action-start: 0px;
 
     &.selectable {
-        grid-template-columns: 32px minmax(0, 1fr);
+        --selection-width: 32px;
         --action-start: 42px;
     }
 
-    &.has-left {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    &.selectable.has-left {
-        grid-template-columns: 32px auto minmax(0, 1fr);
-    }
-
     > .left {
+        grid-column: left;
+        align-self: start;
         margin-right: 12px;
     }
 
-    // Also the last column when a loading row has no checkbox before it
     > .content {
-        grid-column: -2;
+        grid-column: text;
+        align-self: center;
     }
 
+    // The parent can make a loading row higher than its lines, which then stay at the top like the text of a loaded row
     &.loading {
+        align-content: start;
         pointer-events: none;
     }
 
     .selection {
+        grid-column: selection;
         position: relative;
         margin: -2px 0 -4px -4px;
         align-self: start;
@@ -186,7 +189,8 @@ function onSelectionClick(event: MouseEvent) {
     &:not(.selected, .contextual) + &:not(.selected, .contextual)::before {
         content: '';
         position: absolute;
-        inset: 0 10px auto max(10px, var(--action-start));
+        grid-column: text;
+        inset: 0 0 auto;
         border-top: $border-width-thin solid $color-border;
     }
 
