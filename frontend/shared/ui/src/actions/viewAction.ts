@@ -2,7 +2,7 @@ import type { OperatingSystem } from '@stamhoofd/web-environment/WebEnvironment'
 
 /**
  * The icons a view can add to the text of its main button. A fixed list, so the same action looks the same everywhere: only
- * add one for an action that is not here yet. The next step and sending have their own icon, and never need one.
+ * add one for an action that is not here yet. The types `next` and `send` always have their own icon.
  */
 export type ViewActionIcon = 'basket' | 'calculator' | 'card' | 'copy' | 'download' | 'edit' | 'lock' | 'send' | 'success' | 'sync' | 'trash' | 'undo';
 

@@ -27,6 +27,15 @@ test('another action shows its text on phones', () => {
     expect(button.classList).not.toContain('icon');
 });
 
+test('an action shows its icon before its text on Android, and only its text on iOS', () => {
+    const action: ViewAction = { type: 'action', text: 'Exporteren', icon: 'download' };
+    const describeButton = () => [...renderAction(action).children].map(child => child.classList.contains('download') ? 'icon' : child.textContent);
+    setTestDevice({ platform: 'android', phone: true });
+    expect(describeButton()).toEqual(['icon', 'Exporteren']);
+    setTestDevice({ platform: 'iOS', phone: true });
+    expect(describeButton()).toEqual(['Exporteren']);
+});
+
 test('a destructive action is destructive on every platform', () => {
     const action: ViewAction = { type: 'destructive', text: 'Verwijderen' };
     expect(renderAction(action).classList).toContain('destructive');

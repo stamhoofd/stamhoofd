@@ -22,7 +22,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place or color. It can add an `icon` from a fixed list to the text: every platform shows it, except the navigation bar of iOS, which has an icon or a text. `getViewActionPlacement` decides which bar it goes in.',
+                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place or color. It can add an `icon` from a fixed list to the text: every platform shows it, except the navigation bar of iOS, which has an icon or a text. Saving stays a checkmark in the navigation bar of iOS and Android. `getViewActionPlacement` decides which bar it goes in.',
                     '',
                     '| Type | Use it for | iOS and Android | Small window on web | Desktop |',
                     '| --- | --- | --- | --- | --- |',
