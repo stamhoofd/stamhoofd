@@ -157,6 +157,19 @@ describe('Endpoint.PatchWebshopTicketsEndpoint', () => {
         expect(updated!.updatedAt.getTime()).toBeGreaterThan(ticket.updatedAt.getTime());
     });
 
+    test('updatedAt never goes back when the server that saved the ticket before has a clock that is ahead', async () => {
+        const updatedAt = new Date(Date.now() + 60 * 1000);
+        updatedAt.setMilliseconds(0);
+        await Ticket.update().set('updatedAt', updatedAt).where('id', ticket.id).update();
+
+        const response = await patchTickets({ webshop, user, patches: [scanPatch(ticket)] });
+
+        expect(response.body[0].updatedAt).toEqual(updatedAt);
+        const updated = await Ticket.getByID(ticket.id);
+        expect(updated!.scannedAt).not.toBeNull();
+        expect(updated!.updatedAt).toEqual(updatedAt);
+    });
+
     test('only changes the scan of a ticket', async () => {
         const otherOrder = await new OrderFactory({ webshop }).create();
 
@@ -218,13 +231,18 @@ describe('Endpoint.PatchWebshopTicketsEndpoint', () => {
         scannedAt.setMilliseconds(0);
 
         await patchTickets({ webshop, user, patches: [scanPatch(ticket, { scannedAt })] });
+        await Ticket.update().set('updatedAt', ticket.updatedAt).where('id', ticket.id).update();
         const response = await patchTickets({
             webshop,
             user,
             patches: [scanPatch(ticket, { scannedAt })],
         });
 
-        expect(response.body).toEqual([expect.objectContaining({ id: ticket.id, scannedAt })]);
+        // The updatedAt is not moved either, because devices use it to decide which version is the latest
+        expect(response.body).toEqual([
+            expect.objectContaining({ id: ticket.id, scannedAt, updatedAt: ticket.updatedAt }),
+        ]);
+        expect((await Ticket.getByID(ticket.id))!.updatedAt).toEqual(ticket.updatedAt);
     });
 
     test('rejects tickets of another webshop, but still saves the other scans of the request', async () => {

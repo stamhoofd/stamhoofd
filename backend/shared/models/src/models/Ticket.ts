@@ -109,9 +109,14 @@ export class Ticket extends QueryableModel {
 
     @column({
         type: 'datetime',
-        beforeSave() {
+        beforeSave(old?: Date) {
             const date = new Date();
             date.setMilliseconds(0);
+            // Ticket scanners keep the version with the latest updatedAt, so don't go back when the clock of this server
+            // is behind the clock of the server that saved the loaded version
+            if (old && old > date) {
+                return old;
+            }
             return date;
         },
         skipUpdate: true,

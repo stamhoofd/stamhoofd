@@ -748,7 +748,8 @@ export class Model /* static implements RowInitiable<Model> */ {
 
     /**
      * Inserts a new row or updates changed columns after beforeSave transforms.
-     * Returns false if nothing needs writing, including updates with only skipUpdate changes.
+     * Returns false if nothing needs writing, including updates with only skipUpdate changes. The beforeSave transforms
+     * of skipUpdate columns are undone in that case.
      * By default records the saved values and emits a created/updated event.
      * Loaded relations must reference saved models and agree with their foreign keys.
      */
@@ -815,6 +816,13 @@ export class Model /* static implements RowInitiable<Model> */ {
             }
         }
 
+        const skipUpdateValues = new Map<string, unknown>();
+        for (const column of this.static.columns.values()) {
+            if (column.skipUpdate) {
+                skipUpdateValues.set(column.name, this[column.name]);
+            }
+        }
+
         this.beforeSave();
         const { fields, skipUpdate } = this.getChangedDatabaseProperties();
 
@@ -828,6 +836,11 @@ export class Model /* static implements RowInitiable<Model> */ {
         }
 
         if (this.existsInDatabase && skipUpdate === Object.keys(fields).length) {
+            // Nothing is written, so undo what beforeSave did (e.g. a new updatedAt that isn't in the database)
+            for (const [name, value] of skipUpdateValues) {
+                this[name] = value;
+            }
+
             if (Model.showWarnings)
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
