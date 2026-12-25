@@ -149,7 +149,7 @@
         &:disabled,
         &.disabled {
             color: $color-gray-2;
-            background: $color-background-shade;
+            background: var(--color-current-background-shade, #{$color-background-shade});
             border-color: transparent;
             box-shadow: none;
             cursor: not-allowed;
@@ -879,8 +879,7 @@
             }
         }
 
-        body.native-android .st-navigation-bar &.highlight,
-        body.web-android .st-navigation-bar &.highlight {
+        header[data-bar-style='android'] .st-navigation-bar &.highlight {
             background: $color-primary-background;
             color: $color-dark;
             transition:
@@ -946,8 +945,7 @@
         }
 
         // A little lighter than the title
-        body.native-android .st-navigation-bar &,
-        body.web-android .st-navigation-bar & {
+        header[data-bar-style='android'] .st-navigation-bar & {
             color: $color-dark-lighter;
         }
 
@@ -1214,7 +1212,8 @@
     }
 
     body.native-android &,
-    body.web-android & {
+    body.web-android &,
+    header[data-bar-style='android'] & {
         color: $color-dark;
     }
 
@@ -1241,8 +1240,7 @@ span.button.text {
 }
 
 // The primary button of an Android app bar is filled, like the filled button of Material 3
-body.native-android .st-navigation-bar .button.navigation.highlight:not(.icon),
-body.web-android .st-navigation-bar .button.navigation.highlight:not(.icon) {
+header[data-bar-style='android'] .st-navigation-bar .button.navigation.highlight:not(.icon) {
     height: 40px;
     padding: 0 20px;
     border-radius: 20px;
@@ -1271,8 +1269,7 @@ body.web-android .st-navigation-bar .button.navigation.highlight:not(.icon) {
 }
 
 // The other text buttons of an Android app bar get a background while pressed, instead of fading
-body.native-android .st-navigation-bar .button.navigation:not(.icon, .highlight),
-body.web-android .st-navigation-bar .button.navigation:not(.icon, .highlight) {
+header[data-bar-style='android'] .st-navigation-bar .button.navigation:not(.icon, .highlight) {
     height: 40px;
     // The room for the background, without moving the text
     padding: 0 12px;
@@ -1285,14 +1282,21 @@ body.web-android .st-navigation-bar .button.navigation:not(.icon, .highlight) {
         opacity: 1;
     }
 
+    @media (hover: hover) {
+        &:hover:not(:disabled, .disabled) {
+            background: color-mix(in srgb, #{$color-dark} 6%, transparent);
+        }
+    }
+
     &:active:not(:disabled, .disabled) {
         background: color-mix(in srgb, #{$color-dark} 10%, transparent);
     }
 }
 
 // Text buttons in an Android app bar are a little larger than on the other platforms
-body.native-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .icon),
-body.web-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .icon) {
+header[data-bar-style='android']
+    .st-navigation-bar
+    .button:is(.text, .navigation):not(.small, .icon) {
     font-size: 15px;
 
     @media (max-width: 450px) {

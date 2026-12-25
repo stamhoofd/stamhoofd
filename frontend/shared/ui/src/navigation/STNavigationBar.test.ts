@@ -142,8 +142,23 @@ test.each(['web', 'android'] as const)('does not group buttons on %s', (platform
     expect(container.querySelectorAll('.st-navigation-bar .right > :is(button, a)').length).toBe(6);
 });
 
+test.each([
+    { platform: 'android', width: 400, side: 'left' },
+    { platform: 'web', width: 400, side: 'left' },
+    { platform: 'web', width: 1200, side: 'right' },
+    { platform: 'iOS', width: 400, side: 'right' },
+] as const)('has the close button on the $side in a window of $width px on $platform', ({ platform, width, side }) => {
+    setTestDevice({ platform, phone: platform !== 'web', width });
+    const { container } = render(STNavigationBar, {
+        props: { title: 'Leden' },
+        global: { provide: { reactive_navigation_can_dismiss: ref(true), reactive_navigation_dismiss: vi.fn() } },
+    });
+    expect(container.querySelector(`.st-navigation-bar .${side} .button.icon.close`)).not.toBeNull();
+    expect(container.querySelectorAll('.button.icon.close')).toHaveLength(1);
+});
+
 test.each(['iOS', 'web'] as const)('keeps the close button of the bar apart from a button that appears next to it on %s', async (platform) => {
-    setTestDevice({ platform, phone: true });
+    setTestDevice(platform === 'iOS' ? { platform, phone: true } : { platform, phone: false, width: 1200 });
     const show = ref(false);
     const edit = vi.fn();
     const dismiss = vi.fn().mockResolvedValue(undefined);
