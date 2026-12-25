@@ -3,8 +3,12 @@ import { ArrayDecoder, AutoEncoder, EnumDecoder, getOptionalId, isPatchMap, Symb
 import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, getAuditLogEnumDecoderObject, getAuditLogEnumType, TranslatedString, Version } from '@stamhoofd/structures';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 
+/** Describes how to turn a change to one field into audit log entries. */
 export type PatchExplainer = {
+    /** The field whose old and new values the handler receives. */
     key: string;
+
+    /** Returns the entries to report for the change, or an empty list to report nothing. */
     handler: (oldValue: unknown, value: unknown) => AuditLogPatchItem[];
 };
 
@@ -351,6 +355,12 @@ function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
     return items;
 }
 
+/**
+ * Returns the representation a value supplies for audit comparisons through
+ * its `transformForDiff()` method. Values without that method pass through
+ * unchanged. For example, a file upload answer can expose the file itself
+ * so the diff compares the uploads directly.
+ */
 export function transformValueForDiff(value: unknown) {
     if (typeof value === 'object' && value !== null && 'transformForDiff' in value && typeof value.transformForDiff === 'function') {
         return value.transformForDiff();
@@ -444,7 +454,8 @@ function diffUnknown(oldValue: unknown, value: unknown, key?: AuditLogReplacemen
 };
 
 /**
- * Uses the autoencoder type information to provide a better change handler
+ * Returns null when the decoder has no comparison rule. An empty list means
+ * the rule was applied and found no changes to report.
  */
 function diffDecoder(decoder: Decoder<any>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] | null {
     if (decoder instanceof EnumDecoder) {
@@ -509,7 +520,8 @@ function diffDecoder(decoder: Decoder<any>, oldValue: unknown, value: unknown, k
 }
 
 /**
- * Uses the autoencoder type information to provide a better change handler
+ * Compares the values using the field's decoder. If the decoder has no
+ * comparison rule, compares the values directly.
  */
 function diffField(field: Field<any>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     const items = diffDecoder(field.decoder, oldValue, value, key);
@@ -563,7 +575,22 @@ function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLog
     return items;
 }
 
+/**
+ * Compares values for display in an audit log. It can describe changes within
+ * structures and collections as well as changes to individual field values.
+ */
 export class ObjectDiffer {
+    /**
+     * Describes the changes from the old value to the new value as audit log items.
+     * When comparing a structure with a patch, fields left out of the patch are
+     * left out of the result. An empty list means there are no changes to report.
+     *
+     * @param key - Identifies the field when comparing its values on their own.
+     * Nested changes include this key at the start of their field path.
+     * @param decoder - Supplies the field's type when comparing its values on
+     * their own. For example, this lets the audit log identify a registered enum
+     * rather than treating its values as ordinary strings or numbers.
+     */
     static diff(oldValue: unknown, value: unknown, key?: AuditLogReplacement, decoder?: Decoder<any>): AuditLogPatchItem[] {
         if (decoder) {
             const items = diffDecoder(decoder, oldValue, value, key);
