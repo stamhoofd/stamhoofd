@@ -2,7 +2,7 @@
     <div class="st-table-row-title" :data-with-value="value || note ? '' : undefined">
         <div class="content">
             <div class="text">
-                <div class="title">
+                <div class="title" :class="{ monospace }">
                     <strong>{{ $slots.suffix ? title.slice(0, title.length - titleEnd.length) : title }}<span v-if="$slots.suffix" class="title-end">{{ titleEnd }}<span class="visual-suffix"><slot name="suffix" /></span></span></strong>
                     <template v-if="suffix">
                         {{ ' ' }}<span class="suffix">{{ suffix }}</span>
@@ -28,6 +28,8 @@ import { computed } from 'vue';
 const props = defineProps<{
     /** Who or what the row is about. A long title continues on the next line. */
     title: string;
+    /** For a title that is a code, such as a discount code. */
+    monospace?: boolean;
     /** Gray text directly after the title, such as a number or an age. */
     suffix?: string;
     /** Short text at the end of the title line, such as a count or formatted amount. */
@@ -85,6 +87,10 @@ const titleEnd = computed(() => props.title.match(/\S{1,8}\s*$/u)?.[0] ?? '');
 
 .title {
     overflow-wrap: anywhere;
+
+    &.monospace > strong {
+        font-family: monospace;
+    }
 }
 
 .title-end {
@@ -112,6 +118,13 @@ const titleEnd = computed(() => props.title.match(/\S{1,8}\s*$/u)?.[0] ?? '');
     display: flow-root;
     width: 100cqi;
     margin-right: -100cqi;
+}
+
+// A tag beside the title is higher than that line, so it would almost touch the note below the value
+@container (min-width: 500.02px) {
+    .content:has(> .right) .description:has(> .note) {
+        padding-top: 4px;
+    }
 }
 
 .note {

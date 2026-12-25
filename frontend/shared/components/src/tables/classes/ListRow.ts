@@ -62,6 +62,8 @@ export interface ListRow<Row> {
     getTitle: (row: Row) => string;
     /** Fields that can be the title themselves. A row leaves them out if they repeat it. */
     titleFields?: string[];
+    /** For a title that is a code. */
+    monospace?: boolean;
     thumbnail?: {
         /** The field that turns the thumbnail on or off. Without it, the thumbnail always shows. */
         field?: string;

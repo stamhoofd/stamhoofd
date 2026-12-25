@@ -9,6 +9,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="discountCodeListRow"
+        default-view="columns"
         :prefix-column="allColumns[0]"
         @click="openDiscountCode"
     >
@@ -32,6 +35,7 @@ import { SortItemDirection } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { DiscountCodeActionBuilder } from './DiscountCodeActionBuilder';
+import { discountCodeListRow } from './discountCodeListRow';
 
 const props = defineProps<{
     webshop: PrivateWebshop;
@@ -130,6 +134,8 @@ const allColumns: Column<ObjectType, any>[] = [
         recommendedWidth: 140,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'code');
 </script>
 
 <style lang="scss">

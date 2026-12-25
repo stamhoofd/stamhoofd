@@ -6,6 +6,9 @@
         :column-configuration-id="'registration-invitations'"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="registrationInvitationListRow"
+        default-view="columns"
         :default-sort-column="defaultSortColumn"
         :default-sort-direction="defaultSortDirection"
         :estimated-rows="estimatedRows"
@@ -32,6 +35,7 @@ import { computed, watch } from 'vue';
 import { useRegistrationInvitationsObjectFetcher } from '../fetchers/useRegistrationInvitationsObjectFetcher';
 import { useRegistrationInvitationActionBuilder } from './classes/RegistrationInvitationActionBuilder';
 import { useRegistrationInvitationEventListener } from './classes/useRegistrationInvitationEventListener';
+import { registrationInvitationListRow } from './registrationInvitationListRow';
 
 type ObjectType = RegistrationInvitation;
 
@@ -154,6 +158,8 @@ const allColumns: Column<ObjectType, any>[] = [
         enabled: true,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'memberName');
 
 const defaultSortColumn = allColumns.find(c => c.id === 'createdAt') ?? null;
 const defaultSortDirection = defaultSortColumn ? SortItemDirection.DESC : null;

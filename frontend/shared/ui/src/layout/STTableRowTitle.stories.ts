@@ -53,6 +53,7 @@ export const SuffixThumbnails: Story = {
             </STTableRowTitle>`,
     }),
 };
+export const Code: Story = { args: { title: 'K7PX-29QM', monospace: true, note: '5 van 25 gebruikt' } };
 export const Value: Story = { args: { suffix: '#1047', value: '€ 46' } };
 
 /** Without a value, the note takes its place. */
@@ -134,6 +135,12 @@ export const SeveralTagsPhone: Story = { ...SeveralTags, globals: phone };
 
 export const ValueWithTag: Story = {
     args: { suffix: '#1047', value: '€ 46' },
+    render: OneTag.render,
+};
+
+/** The note keeps its distance from a tag beside the title. */
+export const ValueWithNoteAndTag: Story = {
+    args: { title: 'Inschrijving voor Welpen', value: '€ 60', note: '- € 80 betaald' },
     render: OneTag.render,
 };
 
