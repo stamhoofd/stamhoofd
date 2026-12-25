@@ -127,8 +127,8 @@ test('Shows an error and does not upload when the file is too large', async () =
     const request = vi.fn();
     renderComponent({ modelValue: null }, { optionalAuthenticatedServer: { request } });
 
-    // 6 MB exceeds the 5 MB limit
-    dispatchDrag('drop', [new File([new Uint8Array(6 * 1024 * 1024)], 'big.png', { type: 'image/png' })]);
+    // 11 MB exceeds the 10 MB limit
+    dispatchDrag('drop', [new File([new Uint8Array(11 * 1024 * 1024)], 'big.png', { type: 'image/png' })]);
 
     await vi.waitFor(() => {
         expect(document.querySelector('.error-box')).not.toBeNull();

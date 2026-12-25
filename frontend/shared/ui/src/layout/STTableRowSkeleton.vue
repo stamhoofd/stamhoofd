@@ -1,5 +1,8 @@
 <template>
     <STTableRow class="st-table-row-skeleton" aria-hidden="true" :loading="selectable ? 'selectable' : true">
+        <template v-if="avatar" #left>
+            <STSkeleton class="avatar" />
+        </template>
         <div class="title-line">
             <STSkeleton class="heading" />
             <STSkeleton class="value" />
@@ -19,10 +22,19 @@ withDefaults(defineProps<{
     details?: 0 | 1 | 2;
     /** Leave room for the checkbox of the loaded rows. */
     selectable?: boolean;
+    /** Show a circle before the text, for rows with a large STThumbnail of a person. */
+    avatar?: boolean;
 }>(), { details: 1 });
 </script>
 
 <style scoped lang="scss">
+.avatar {
+    --st-skeleton-width: 36px;
+    --st-skeleton-height: 36px;
+    display: block;
+    border-radius: 50%;
+}
+
 // Lines as high as the text of STTableRowTitle and STSecondaryText, with the bar in the middle
 .title-line, .detail-line {
     display: flex;

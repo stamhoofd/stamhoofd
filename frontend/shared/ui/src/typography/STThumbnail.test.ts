@@ -639,3 +639,23 @@ test('shows another image in dark mode', () => {
     expect(source.media).toBe('(prefers-color-scheme: dark)');
     expect(container.querySelector('img')!.getAttribute('src')).toBe(welpen);
 });
+
+test('a circle is round at every size, with the badge on its edge', () => {
+    const { container } = render(() => (['small', 'medium', 'large'] as const).map(size => h(STThumbnail, { initials: 'JG', size, radius: 'circle', badge: 'clock' })));
+    const thumbnails = [...container.querySelectorAll('.st-thumbnail')];
+
+    expect(thumbnails.map(thumbnail => getComputedStyle(thumbnail).borderRadius)).toEqual(['50%', '50%', '50%']);
+    const circle = thumbnails[2].getBoundingClientRect();
+    const badge = container.querySelector('.badge')!.getBoundingClientRect();
+    const distance = Math.hypot(badge.x + badge.width / 2 - circle.x - circle.width / 2, badge.y + badge.height / 2 - circle.y - circle.height / 2);
+    expect(Math.abs(distance - circle.width / 2)).toBeLessThan(3);
+});
+
+test('tries an image again when the connection returns', async () => {
+    const { container } = render(STThumbnail, { props: { src: brokenImage, initials: 'JG' } });
+    await expect.poll(() => container.querySelector('.initials')).not.toBeNull();
+
+    window.dispatchEvent(new Event('online'));
+
+    await expect.poll(() => container.querySelector('img')).not.toBeNull();
+});

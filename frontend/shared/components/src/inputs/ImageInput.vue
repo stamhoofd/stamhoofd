@@ -1,13 +1,19 @@
 <template>
     <STInputBox :title="title" error-fields="*" :error-box="errorBox">
-        <label class="image-input-box" :class="{square: isSquare, dark, 'auto-height': defaultMaxHeight ? false : showImage}" @click="onClick">
-            <span v-if="!required && modelValue" class="icon trash" />
-            <span v-if="!required && !modelValue && placeholder" class="icon sync" />
+        <template v-if="modelValue && !uploading && hasButtons" #right>
+            <div class="image-input-buttons" :style="{ gap: buttonGap + 'px' }">
+                <STButton v-if="cropFormat !== undefined" v-tooltip="$t('Bijsnijden')" variant="icon" size="small" icon="crop" :label="$t('Bijsnijden')" :touch-area="{ right: buttonGap / 2 }" @click="cropImage(modelValue)" />
+                <STButton v-if="!required" v-tooltip="$t('Foto verwijderen')" variant="icon" size="small" icon="trash" :label="$t('Foto verwijderen')" :touch-area="{ left: buttonGap / 2 }" @click="modelValue = null" />
+            </div>
+        </template>
+        <label class="image-input-box" :class="{square: isSquare, circle, dark, 'auto-height': defaultMaxHeight ? false : showImage}" @click="onClick">
+            <span v-if="!required && modelValue && !hasButtons" class="icon trash" />
+            <span v-if="(!required && !modelValue && placeholder) || (hasButtons && modelValue && !uploading)" class="icon sync" />
 
             <Spinner v-if="uploading" />
             <ImageComponent v-else-if="modelValue === null && placeholder" :image="placeholder" :auto-height="true" :max-height="imageMaxHeight" />
             <span v-else-if="modelValue === null" class="icon upload" />
-            <ImageComponent v-else :image="modelValue" :auto-height="true" :max-height="defaultMaxHeight ? 110 : imageMaxHeight" />
+            <ImageComponent v-else :image="modelValue" :auto-height="true" :max-height="circle ? null : (defaultMaxHeight ? 110 : imageMaxHeight)" />
             <input type="file" class="file-upload" accept="image/png, image/jpeg, image/svg+xml" @change="changedFile">
         </label>
     </STInputBox>
@@ -15,16 +21,18 @@
 
 <script setup lang="ts">
 import { reportBrowserException } from '#errors/reportCaughtException';
-import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { Request } from '@stamhoofd/common-networking';
-import { Image, ResolutionRequest, Version } from '@stamhoofd/structures';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import type { Image } from '@stamhoofd/structures';
+import { ResolutionRequest } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
-import { useContext } from '#hooks/useContext.ts';
+import { useImageUpload } from '#hooks/useImageUpload.ts';
+import type { ImageCropFormat } from '#images/useImageEditor.ts';
+import { useImageEditor } from '#images/useImageEditor.ts';
 import { ErrorBox } from '../errors/ErrorBox';
+import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import Spinner from '../Spinner.vue';
 import ImageComponent from '../views/ImageComponent.vue';
 import STInputBox from './STInputBox.vue';
@@ -38,6 +46,10 @@ const props = withDefaults(
         required?: boolean;
         dark?: boolean;
         isPrivate?: boolean;
+        /** Show the image in a circle, for a picture of a person. Only for square resolutions. */
+        circle?: boolean;
+        /** Lets the user crop the image before it is uploaded, and again afterwards. */
+        cropFormat?: ImageCropFormat;
         /**
          * Maximum height (in pixels) for the displayed image. The image is
          * always shown full width, capped to this height.
@@ -55,6 +67,8 @@ const props = withDefaults(
         required: true,
         dark: false,
         isPrivate: false,
+        circle: false,
+        cropFormat: undefined,
         // Keep undefined as a distinct value (see maxHeight docs above).
         maxHeight: undefined,
     },
@@ -62,11 +76,20 @@ const props = withDefaults(
 
 const modelValue = defineModel<Image | null>({ default: null });
 
-const context = useContext();
-const owner = useRequestOwner();
+const requestedResolutions = computed(() => props.resolutions ?? [ResolutionRequest.create({ height: 720 })]);
+const { upload } = useImageUpload({ resolutions: () => requestedResolutions.value, isPrivate: () => props.isPrivate });
+const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => requestedResolutions.value, circle: () => props.circle, upload });
 
 const errorBox = ref<ErrorBox | null>(null);
 const uploading = ref(false);
+
+/**
+ * A click on the image chooses another one, with a separate button to remove it: a touch screen has no hover to show that a click
+ * would remove it.
+ */
+const hasButtons = computed(() => props.circle || props.cropFormat !== undefined);
+/** Between the buttons, in pixels: enough to not remove the image by accident */
+const buttonGap = 24;
 
 const isSquare = computed(() => {
     if (props.resolutions === null) {
@@ -84,14 +107,28 @@ const showImage = computed(() => !uploading.value && (modelValue.value !== null 
 const defaultMaxHeight = computed(() => props.maxHeight === undefined);
 const imageMaxHeight = computed(() => (typeof props.maxHeight === 'number' ? props.maxHeight : null));
 
+if (props.validator) {
+    // Saving would close the view, which cancels the upload
+    useValidation(props.validator, () => {
+        if (!uploading.value) {
+            return true;
+        }
+        errorBox.value = new ErrorBox(new SimpleError({
+            code: 'uploading',
+            message: $t('Wacht tot de afbeelding geüpload is en probeer daarna opnieuw'),
+        }));
+        return false;
+    });
+}
+
 function onClick(event: Event) {
-    if (!props.required && modelValue.value) {
+    if (!props.required && modelValue.value && !hasButtons.value) {
         event.preventDefault();
         modelValue.value = null;
     }
 }
 
-function changedFile(event: Event) {
+async function changedFile(event: Event) {
     if (!(event.target instanceof HTMLInputElement)) {
         return;
     }
@@ -105,58 +142,43 @@ function changedFile(event: Event) {
     }
 
     const file = target.files[0];
+    await change(() => editor.editFile(file));
 
-    if (file.size > 5 * 1024 * 1024) {
-        errorBox.value = new ErrorBox(new SimpleError({
-            code: 'file_too_large',
-            message: $t('%z3'),
-        }));
-        return;
+    // Clear selection
+    target.value = '';
+}
+
+async function cropImage(image: Image) {
+    if (!uploading.value) {
+        await change(() => editor.editImage(image));
     }
+}
 
-    const resolutions = props.resolutions ?? [ResolutionRequest.create({ height: 720 })];
-
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('resolutions', JSON.stringify(resolutions.map(r => r.encode({ version: Version }))));
-
+async function change(edit: () => Promise<Image | null>) {
     uploading.value = true;
     errorBox.value = null;
 
-    Request.cancelAll(owner);
-    context.value.optionalAuthenticatedServer
-        .request({
-            method: 'POST',
-            path: '/upload-image',
-            body: formData,
-            decoder: Image as Decoder<Image>,
-            timeout: 60 * 1000,
-            shouldRetry: false,
-            owner,
-            query: {
-                private: props.isPrivate ? true : undefined,
-            },
-        })
-        .then((response) => {
-            modelValue.value = response.data;
-        })
-        .catch((e) => {
-            reportBrowserException('browser.components.image_input', e);
-            console.error(e);
-            errorBox.value = new ErrorBox(e);
-        })
-        .finally(() => {
-            uploading.value = false;
-
-            // Clear selection
-            target.value = '';
-        });
+    try {
+        modelValue.value = await edit() ?? modelValue.value;
+        // Saving the form in the meantime showed an error
+        errorBox.value = null;
+    } catch (e) {
+        reportBrowserException('browser.components.image_input', e);
+        console.error(e);
+        errorBox.value = new ErrorBox(e);
+    } finally {
+        uploading.value = false;
+    }
 }
 </script>
 
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use "@stamhoofd/scss/base/text-styles.scss" as *;
+
+.image-input-buttons {
+    display: flex;
+}
 
 .image-input-box {
     @extend %style-input;
@@ -205,6 +227,16 @@ function changedFile(event: Event) {
         height: auto;
         min-height: 120px;
         padding: 5px;
+    }
+
+    &.circle {
+        padding: 0;
+        border-radius: 50%;
+        overflow: hidden;
+
+        .image-component, .icon.sync {
+            border-radius: inherit;
+        }
     }
 
     .file-upload {

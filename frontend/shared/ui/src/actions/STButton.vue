@@ -38,12 +38,13 @@ const props = withDefaults(defineProps<{
     /**
      * Look of the button. `outline` is the small bordered button of `button secundary overlay`, with the border,
      * radius and shadow of an STDropdown.
+     * `photo` is a pill on top of a photo: yellow text on a dark, see-through background, in both themes.
      * `icon` shows only the icon, and needs a `label`.
      */
-    variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'text' | 'icon';
+    variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'photo' | 'text' | 'icon';
     /**
      * Primary, secondary, destructive and outline buttons are 28 px (small), 36 px (medium) or 40 px (large).
-     * Text and icon buttons have a small size, and look the same as medium and large.
+     * Photo buttons always have the same size. Text and icon buttons have a small size, and look the same as medium and large.
      * Only icon buttons have a tiny size: a 16 px icon inside a line of small text.
      */
     size?: 'tiny' | 'small' | 'medium' | 'large';
@@ -94,6 +95,7 @@ const variantClasses = {
     secondary: ['secundary'],
     destructive: ['destructive'],
     outline: ['secundary', 'overlay'],
+    photo: ['photo'],
     text: ['text'],
     icon: ['icon'],
 } as const;
@@ -186,6 +188,54 @@ function onClick(event: MouseEvent) {
 
     &[data-size='large'] {
         height: 40px;
+    }
+}
+
+.button.st-button.photo {
+    @extend %style-button-small;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    // Readable on every photo, light or dark
+    color: #ffd60a;
+    background: rgba(30, 30, 30, 0.65);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    white-space: nowrap;
+    transition: background-color 0.15s;
+
+    // A touch area of 44 px
+    &::after {
+        content: '';
+        position: absolute;
+        inset: -6px;
+    }
+
+    @media (any-hover: hover) and (any-pointer: fine) {
+        &:hover:not(:disabled, .disabled) {
+            background: rgba(30, 30, 30, 0.8);
+        }
+
+        &:focus-visible {
+            outline: 2px solid $color-primary;
+            outline-offset: 1px;
+        }
+    }
+
+    &:active:not(:disabled, .disabled) {
+        background: rgba(30, 30, 30, 0.95);
+    }
+
+    &:disabled,
+    &.disabled {
+        opacity: 0.4;
+        cursor: default;
     }
 }
 
