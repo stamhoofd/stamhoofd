@@ -32,3 +32,29 @@ export const Empty: Story = {
 export const LongLabel: Story = {
     args: { actions: [{ id: 'remove', label: 'Alle geselecteerde gegevens definitief verwijderen', icon: 'trash', destructive: true }] },
 };
+
+const groups = [
+    { id: 'mail', label: 'Bericht sturen', icon: 'email' },
+    { id: 'edit', label: 'Bewerken', icon: 'edit' },
+    { id: 'export', label: 'Exporteren naar Excel', icon: 'download' },
+    { id: 'delete', label: 'Verwijderen', icon: 'trash', destructive: true, separator: true },
+];
+
+/** A glass panel that grows out of the button and opens over it. */
+export const IOS: Story = {
+    name: 'iOS',
+    args: { actions: groups },
+    globals: {
+        platform: 'iOS',
+        viewport: { value: 'phone', isRotated: false },
+    },
+};
+
+/** The menu of Material 3, which scales from the button. */
+export const Android: Story = {
+    args: { actions: groups },
+    globals: {
+        platform: 'android',
+        viewport: { value: 'phone', isRotated: false },
+    },
+};

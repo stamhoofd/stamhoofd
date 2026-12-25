@@ -78,9 +78,17 @@ export class ContextMenu implements ContextMenuLike {
             }
         }
 
+        // A click position inside a wide row is where the menu unfolds from: the row is no button to unfold from
+        const anchor = position.button ?? (position.clickEvent?.type === 'click' && this.focusElement && this.focusElement.offsetWidth <= 200 ? this.focusElement : null);
+        if (anchor) {
+            // The menu highlights its anchor itself, also while a submenu takes its place
+            this.focusElement = null;
+        }
+
         const menuComponent = new ComponentWithProperties(GeneralContextMenuView, {
             menu: this,
             ...position,
+            anchor,
         });
         if (component) {
             component.present({

@@ -487,6 +487,7 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         y: bounds.top + (isOnTop ? el.offsetHeight : 0),
         xPlacement: 'left',
         yPlacement: isOnTop ? 'bottom' : 'top',
+        anchor: el,
         actions,
         ...menuSelection,
     });
@@ -660,6 +661,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
             y: isOnTop ? bounds.bottom : bounds.top,
             xPlacement: 'right',
             yPlacement: isOnTop ? 'bottom' : 'top',
+            anchor: el,
             ...menuSelection,
             actions: action.getChildActions(),
         });

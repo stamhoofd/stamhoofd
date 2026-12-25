@@ -1,18 +1,21 @@
 <template>
     <ContextMenuView v-bind="$attrs" ref="contextMenuView">
-        <ContextMenuItemView v-for="column of sortedColumns" :key="column.id" :context-menu-view="(contextMenuView as any)" @click="setSortByColumn(column)">
-            <template v-if="getSortByColumn(column)" #left>
-                <span :class="'icon '+getSortDirectionIcon()" />
-            </template>
-            <template v-else #left>
-                <span class="icon" />
-            </template>
-            {{ column.name }}
-        </ContextMenuItemView>
+        <ContextMenuGroup>
+            <ContextMenuItemView v-for="column of sortedColumns" :key="column.id" :context-menu-view="(contextMenuView as any)" @click="setSortByColumn(column)">
+                <template v-if="getSortByColumn(column)" #left>
+                    <span :class="'icon '+getSortDirectionIcon()" />
+                </template>
+                <template v-else #left>
+                    <span class="icon" />
+                </template>
+                {{ column.name }}
+            </ContextMenuItemView>
+        </ContextMenuGroup>
     </ContextMenuView>
 </template>
 
 <script lang="ts" setup>
+import ContextMenuGroup from '#overlays/ContextMenuGroup.vue';
 import ContextMenuItemView from '#overlays/ContextMenuItemView.vue';
 import ContextMenuView from '#overlays/ContextMenuView.vue';
 import { SortItemDirection } from '@stamhoofd/structures';
@@ -47,8 +50,8 @@ function getSortDirectionIcon() {
 
 const sortedColumns = computed(() => props.columns.filter(c => c.allowSorting).sort((a, b) => a.index - b.index));
 
-function pop(popParents = false) {
-    contextMenuView.value?.pop(popParents);
+function pop(popParents = false, goesBack = false) {
+    return contextMenuView.value?.pop(popParents, goesBack);
 }
 
 defineExpose({ pop });

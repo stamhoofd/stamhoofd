@@ -229,6 +229,8 @@ function openContextMenu(autoDismiss = true) {
         y: el.getBoundingClientRect().top + el.offsetHeight - 2,
         wrapHeight: el.offsetHeight - 4,
         xPlacement: 'left',
+        anchor: el,
+        keepAnchorVisible: true,
         autoDismiss,
         selectedDay,
         allowClear: !props.required,

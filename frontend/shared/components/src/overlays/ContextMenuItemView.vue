@@ -13,6 +13,14 @@
 </template>
 
 <script lang="ts">
+/** Shown above the submenu of an item on iOS and Android. */
+export interface ContextMenuHeader {
+    title: string;
+    icon?: string | null;
+    /** Keeps the room of an icon when there is none. */
+    indented?: boolean;
+}
+
 /**
  * The public API a ContextMenuItemView exposes to its parent ContextMenuView.
  * The parent reads and mutates these directly while managing hover/child menus.
@@ -21,6 +29,7 @@ export interface ContextMenuItemApi {
     isHovered: boolean;
     clicked: boolean;
     childContextMenu: ComponentWithProperties | null;
+    submenuHeader: ContextMenuHeader | null;
     el: HTMLElement | null;
     present: (component: ComponentWithProperties) => void;
     emitClick: (event: Event) => void;
@@ -41,6 +50,7 @@ const props = withDefaults(defineProps<{
     elementName?: string;
     class?: any;
     childContextMenu?: ComponentWithProperties | null;
+    submenuHeader?: ContextMenuHeader | null;
     contextMenuView: {
         childMenu: ComponentWithProperties | null;
         onHoverItem: (item: ContextMenuItemApi) => void;
@@ -51,6 +61,7 @@ const props = withDefaults(defineProps<{
     elementName: 'button',
     class: '',
     childContextMenu: null,
+    submenuHeader: null,
 });
 
 const emit = defineEmits<{
@@ -82,6 +93,9 @@ const itemApi: ContextMenuItemApi = {
     },
     get childContextMenu() {
         return props.childContextMenu;
+    },
+    get submenuHeader() {
+        return props.submenuHeader;
     },
     get el() {
         return elRef.value;

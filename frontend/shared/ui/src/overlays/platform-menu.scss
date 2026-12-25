@@ -1,0 +1,658 @@
+@use 'sass:list';
+@use 'sass:math';
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/glass' as *;
+
+// The menus of iOS and Android, on top of the panel in context-menu.scss. placeMenu.ts sets the variables.
+
+@function round-to($number, $precision: 1000) {
+    @return math.div(math.round($number * $precision), $precision);
+}
+
+/// The position of a spring at $t seconds: 0 at the start, 1 at rest. $response is the duration of one oscillation without damping.
+@function spring-at($damping, $response, $t) {
+    $frequency: math.div(2 * math.$pi, $response);
+    @if $damping >= 1 {
+        @return 1 - math.pow(math.$e, -$frequency * $t) * (1 + $frequency * $t);
+    }
+    $damped: $frequency * math.sqrt(1 - $damping * $damping);
+    @return 1 - math.pow(math.$e, -$damping * $frequency * $t) *
+        (math.cos($damped * $t) + math.div($damping * $frequency, $damped) * math.sin($damped * $t));
+}
+
+/// A spring as a CSS easing.
+@function spring($damping, $response, $duration, $steps: 40) {
+    $points: ();
+    @for $i from 0 through $steps {
+        $t: math.div($i, $steps) * $duration;
+        $points: list.append(
+            $points,
+            round-to(spring-at($damping, $response, $t)),
+            $separator: comma
+        );
+    }
+    @return linear(#{$points});
+}
+
+/// The value at $t in a list of (time, value) points.
+@function value-at($points, $t) {
+    @for $i from 2 through list.length($points) {
+        $from: list.nth($points, $i - 1);
+        $to: list.nth($points, $i);
+        @if $t <= list.nth($to, 1) {
+            $progress: math.div($t - list.nth($from, 1), list.nth($to, 1) - list.nth($from, 1));
+            @return list.nth($from, 2) + (list.nth($to, 2) - list.nth($from, 2)) * $progress;
+        }
+    }
+    @return list.nth(list.nth($points, -1), 2);
+}
+
+// iOS, measured on every frame of a UIMenu in iOS 26.5
+$ios-open: spring(0.76, 0.34, 0.5);
+$ios-close: spring(0.82, 0.48, 0.3);
+$ios-swing-open: linear(
+    0,
+    0.09 5%,
+    0.3 9%,
+    0.62 14%,
+    0.88 18%,
+    1 22%,
+    0.98 27%,
+    0.82 32%,
+    0.58 37%,
+    0.38 42%,
+    0.2 47%,
+    0.09 52%,
+    0.02 57%,
+    0 62%,
+    0
+);
+$ios-swing-close: linear(
+    0,
+    0.39 8%,
+    0.9 15%,
+    1.1 22%,
+    1.09 29%,
+    0.95 37%,
+    0.75 44%,
+    0.56 51%,
+    0.4 58%,
+    0.28 65%,
+    0.19 73%,
+    0.1 80%,
+    0.05 87%,
+    0
+);
+$ios-radius: 32px;
+// Seconds, and how far the corners are. The menu stays a round drop until it almost has its width.
+$ios-corners: (
+    0 0,
+    0.13 0,
+    0.15 0.4,
+    0.17 0.62,
+    0.19 0.76,
+    0.21 0.86,
+    0.23 0.92,
+    0.26 0.97,
+    0.3 1,
+    0.5 1
+);
+
+// Android, the fast spatial and effects springs of Material 3 Expressive: stiffness 800 and 3800
+$android-spatial: spring(0.6, 0.222, 0.4);
+$android-effects: spring(1, 0.102, 0.12, 12);
+
+@keyframes ios-menu-open {
+    from {
+        translate: var(--menu-x) var(--menu-y);
+        scale: var(--menu-drop-scale);
+    }
+}
+
+@keyframes ios-menu-corners-open {
+    @for $i from 0 through 25 {
+        $corners: value-at($ios-corners, $i * 0.02);
+        #{$i * 4%} {
+            border-radius: calc(
+                var(--menu-width) * #{round-to(math.div(1 - $corners, 2))} +
+                    #{$ios-radius * $corners}
+            );
+        }
+    }
+}
+
+@keyframes ios-menu-close {
+    to {
+        translate: var(--menu-x) var(--menu-y);
+        scale: var(--menu-drop-scale);
+        border-radius: calc(var(--menu-width) / 2);
+    }
+}
+
+@keyframes ios-menu-swing {
+    from {
+        translate: 0 0;
+    }
+
+    to {
+        translate: 0 var(--menu-swing);
+    }
+}
+
+// The drop is round: as high as the menu is wide
+@keyframes ios-menu-glass-open {
+    from {
+        height: var(--menu-width);
+    }
+}
+
+@keyframes ios-menu-glass-close {
+    to {
+        height: var(--menu-width);
+    }
+}
+
+// The glass is a window on the content, which already has almost its full size while the menu is still small. The content is
+// a child of the scaled menu, so it scales back up, and clips itself to the glass.
+@keyframes ios-menu-content-open {
+    @for $i from 0 through 25 {
+        $t: $i * 0.02;
+        $progress: spring-at(0.76, 0.34, $t);
+        $corners: value-at($ios-corners, $t);
+        // The menu grows from 20px, 0.08 of its width
+        $scale: math.clamp(1, math.div(1.02, 0.08 + 0.92 * $progress), 1.6);
+        $x: round-to(50 * (1 - math.div(1, $scale))) * 1%;
+        $y: round-to(50 * (1 - math.div($progress, $scale))) * 1%;
+        $round: round-to(math.div(1 - $corners, 2 * $scale));
+
+        #{$i * 4%} {
+            opacity: round-to(math.clamp(0, $progress, 1));
+            filter: blur(round-to(math.max(0, 1 - $progress) * 10) * 1px);
+            scale: round-to($scale);
+            clip-path: inset(
+                calc(#{$y} - var(--menu-width) * #{round-to(math.div(1 - $progress, 2 * $scale))})
+                    #{$x} round
+                    calc(
+                        var(--menu-width) * #{$round} +
+                            #{round-to(math.div(32 * $corners, $scale)) * 1px}
+                    )
+            );
+        }
+    }
+}
+
+@keyframes ios-menu-content-close {
+    from {
+        clip-path: inset(0 round #{$ios-radius});
+    }
+
+    to {
+        opacity: 0;
+        filter: blur(4px);
+        clip-path: inset(calc(50% - var(--menu-width) / 2) 0 round calc(var(--menu-width) / 2));
+    }
+}
+
+// Only the height grows, so the row stays in place as the header of the submenu
+@keyframes ios-submenu-open {
+    from {
+        translate: 0 var(--menu-row-y);
+        height: var(--menu-row-height);
+    }
+
+    to {
+        height: var(--menu-height);
+    }
+}
+
+@keyframes ios-submenu-close {
+    from {
+        height: var(--menu-height);
+    }
+
+    60% {
+        opacity: 1;
+    }
+
+    to {
+        translate: 0 var(--menu-row-y);
+        height: var(--menu-row-height);
+        opacity: 0;
+    }
+}
+
+@keyframes android-menu-scale-open {
+    from {
+        scale: 0.8;
+    }
+}
+
+@keyframes android-menu-scale-close {
+    to {
+        scale: 0.8;
+    }
+}
+
+@keyframes menu-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes menu-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+// The labels of all items line up when one of the items has an icon or checkbox
+@mixin leading-column($width, $gap: 12px) {
+    .context-menu-item > .left {
+        display: none;
+    }
+
+    &:has(.context-menu-item > .left > *) .context-menu-item > .left {
+        display: flex;
+        justify-content: center;
+        width: $width;
+        padding-right: $gap;
+    }
+}
+
+@mixin ios {
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    border-radius: $ios-radius;
+    background: none;
+    box-shadow: none;
+    color: $ios-glass-label;
+    transform: none;
+    transform-origin: 50% 50% !important;
+
+    // The glass is a layer of its own, so it can be round while the menu grows
+    &::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        transform: translateY(-50%);
+        border-radius: inherit;
+        // Less transparent than the glass of the bars: a menu covers more text, which the blur does not hide as well as real
+        // glass does
+        @include ios-glass(85%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        backdrop-filter: blur(20px) saturate(180%);
+        box-shadow:
+            0 0 0 0.5px rgba(0, 0, 0, 0.06),
+            0 8px 40px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    &::after {
+        @include ios-glass-rim;
+    }
+
+    > .context-menu-content {
+        // For content on the glass, such as the days of a calendar. Not on the menu itself: the dark theme sets them there.
+        --color-current-background: transparent;
+        --color-current-background-shade: #{color-mix(in srgb, $color-dark 9%, transparent)};
+        position: relative;
+        z-index: 1;
+        box-sizing: border-box;
+        height: 100%;
+        max-height: inherit;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-radius: $ios-radius;
+        // Content that is not a list of items, such as a calendar
+        padding: 10px 20px;
+
+        &:has(> .context-menu-group) {
+            padding: 10px 0;
+        }
+    }
+
+    &:has(.context-menu-group) {
+        // UIMenu is always 250px wide. Our font is wider, so longer labels get a little more room.
+        width: max-content;
+        min-width: 250px;
+        max-width: min(290px, calc(100vw - 30px));
+    }
+
+    @include leading-column(24px);
+
+    // Behind its submenu
+    &.has-submenu {
+        scale: 0.97;
+
+        > .context-menu-content {
+            opacity: 0.5;
+        }
+    }
+
+    > .context-menu-content {
+        transition: opacity 0.3s;
+    }
+
+    .context-menu-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        box-sizing: border-box;
+        width: calc(100% - 20px);
+        min-height: 42px;
+        margin: 0 10px;
+        padding: 8px 18px;
+        border-radius: 21px;
+        text-align: left;
+        font-size: 16px;
+        font-weight: $font-weight-semibold;
+        line-height: 22px;
+        cursor: pointer;
+        touch-action: manipulation;
+
+        > .icon {
+            flex: none;
+
+            &:last-child {
+                margin-left: auto;
+            }
+        }
+
+        &:active {
+            background: color-mix(in srgb, #{$color-dark} 9%, transparent);
+        }
+    }
+
+    .context-menu-line {
+        margin: 10px 24px;
+        height: 1px;
+        background: color-mix(in srgb, #{$color-dark} 9%, transparent);
+    }
+
+    .context-menu-item {
+        box-sizing: border-box;
+        width: calc(100% - 20px);
+        min-height: 42px;
+        margin: 0 10px;
+        padding: 8px 18px;
+        border-radius: 21px;
+        color: inherit;
+        // Looks as large as the 17px of the iOS font
+        font-size: 16px;
+        line-height: 22px;
+
+        > .left {
+            > .icon,
+            > .st-icon {
+                width: 24px;
+                height: 24px;
+                font-size: 24px;
+
+                &::before,
+                &::after {
+                    font-size: 24px;
+                }
+            }
+        }
+
+        > .middle {
+            padding: 0;
+            white-space: normal;
+            overflow-wrap: break-word;
+        }
+
+        .description {
+            padding-top: 2px;
+            font-size: 13px;
+            line-height: 16px;
+        }
+
+        > .right {
+            padding-left: 12px;
+        }
+
+        &.destructive {
+            color: $color-error;
+        }
+
+        &.disabled {
+            opacity: 0.45;
+        }
+
+        &:not(.disabled) {
+            &.isOpen,
+            &.hover,
+            &:active {
+                background: color-mix(in srgb, #{$color-dark} 9%, transparent);
+                color: $ios-glass-label;
+            }
+
+            &.destructive.hover,
+            &.destructive:active {
+                color: $color-error;
+            }
+        }
+    }
+}
+
+@mixin ios-open {
+    animation:
+        ios-menu-open 0.5s $ios-open backwards,
+        ios-menu-swing 0.5s $ios-swing-open,
+        ios-menu-corners-open 0.5s linear;
+    animation-composition: replace, add, replace;
+
+    &::before,
+    &::after {
+        animation: ios-menu-glass-open 0.5s $ios-open backwards;
+    }
+
+    > .context-menu-content {
+        animation: ios-menu-content-open 0.5s linear;
+    }
+
+    @include reduced-motion(menu-fade-in);
+}
+
+@mixin ios-submenu-open {
+    animation: ios-submenu-open 0.4s spring(0.9, 0.34, 0.4);
+    animation-composition: replace;
+
+    &::before,
+    &::after,
+    > .context-menu-content {
+        animation: none;
+    }
+
+    > .context-menu-content {
+        overflow: hidden auto;
+    }
+
+    @include reduced-motion(menu-fade-in);
+}
+
+@mixin ios-submenu-close {
+    animation: ios-submenu-close 0.25s ease-out forwards;
+    animation-composition: replace;
+
+    &::before,
+    &::after,
+    > .context-menu-content {
+        animation: none;
+    }
+
+    @include reduced-motion(menu-fade-out);
+}
+
+@mixin ios-close {
+    animation:
+        ios-menu-close 0.3s $ios-close forwards,
+        ios-menu-swing 0.3s $ios-swing-close;
+    animation-composition: replace, add;
+
+    &::before,
+    &::after {
+        animation: ios-menu-glass-close 0.3s $ios-close forwards;
+    }
+
+    > .context-menu-content {
+        animation: ios-menu-content-close 0.3s $ios-close forwards;
+    }
+
+    @include reduced-motion(menu-fade-out);
+}
+
+// The vertical menu of Material 3 Expressive, with a divider between the groups
+@mixin android {
+    border: 0;
+    border-radius: 16px;
+    background: $color-background-shade;
+    box-shadow:
+        0 1px 2px 0 rgba(0, 0, 0, 0.2),
+        0 3px 8px 1px rgba(0, 0, 0, 0.12);
+    transform: none;
+    transform-origin: var(--menu-origin, 0 0) !important;
+
+    &:has(.context-menu-group) {
+        width: max-content;
+        min-width: 112px;
+        max-width: min(280px, calc(100vw - 16px));
+        padding: 4px;
+    }
+
+    @include leading-column(20px, 8px);
+
+    // Not on the menu itself: the dark theme sets them there
+    > .context-menu-content {
+        --color-current-background: #{$color-background-shade};
+        --color-current-background-shade: #{$color-background-shade-darker};
+    }
+
+    // The item that opened the submenu
+    .context-menu-header {
+        padding: 8px 12px 4px;
+        color: $color-gray-4;
+        font-size: 14px;
+        font-weight: $font-weight-medium;
+        line-height: 20px;
+    }
+
+    .context-menu-line {
+        height: 1px;
+        margin: 4px 8px;
+        background: $color-border;
+    }
+
+    // The corners of the first and last item follow those of the menu
+    .context-menu-group:first-child > .context-menu-item:first-child {
+        border-top-left-radius: 12px;
+        border-top-right-radius: 12px;
+    }
+
+    .context-menu-group:last-child > .context-menu-item:last-child {
+        border-bottom-left-radius: 12px;
+        border-bottom-right-radius: 12px;
+    }
+
+    .context-menu-item {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 48px;
+        margin: 0;
+        padding: 8px 12px;
+        border-radius: 4px;
+        font-size: 16px;
+        line-height: 24px;
+        transition: background-color 0.1s;
+
+        > .left {
+            > .icon,
+            > .st-icon {
+                width: 20px;
+                height: 20px;
+                font-size: 20px;
+
+                &::before,
+                &::after {
+                    font-size: 20px;
+                }
+            }
+        }
+
+        > .left,
+        > .right {
+            color: $color-gray-4;
+        }
+
+        > .middle {
+            padding: 0;
+            white-space: normal;
+            overflow-wrap: break-word;
+        }
+
+        .description {
+            padding-top: 0;
+            font-size: 14px;
+            line-height: 20px;
+        }
+
+        &.selected {
+            border-radius: 12px;
+            background: $color-primary-light;
+            color: $color-primary-dark;
+        }
+
+        &.destructive > .left {
+            color: inherit;
+        }
+
+        &.disabled {
+            opacity: 0.38;
+        }
+
+        &:not(.disabled) {
+            &.isOpen,
+            &.hover,
+            &:active {
+                background: color-mix(in srgb, #{$color-dark} 10%, transparent);
+                color: $color-dark;
+            }
+
+            &.destructive.hover,
+            &.destructive:active {
+                color: $color-error;
+            }
+        }
+    }
+}
+
+@mixin android-open {
+    animation:
+        android-menu-scale-open 0.4s $android-spatial backwards,
+        menu-fade-in 0.12s $android-effects backwards;
+
+    @include reduced-motion(menu-fade-in);
+}
+
+@mixin android-close {
+    animation:
+        android-menu-scale-close 0.4s $android-spatial forwards,
+        menu-fade-out 0.12s $android-effects forwards;
+
+    @include reduced-motion(menu-fade-out);
+}
+
+@mixin reduced-motion($name) {
+    @media (prefers-reduced-motion: reduce) {
+        animation: $name 0.12s linear both;
+
+        &::before,
+        &::after,
+        > .context-menu-content {
+            animation: none;
+        }
+    }
+}
