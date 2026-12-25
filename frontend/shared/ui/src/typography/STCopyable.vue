@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
     transition: color 0.2s;
 
     &:focus-visible {
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: 4px;
         border-radius: 2px;
     }

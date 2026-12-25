@@ -111,7 +111,8 @@ function onChangeFile(event: Event) {
         inset: calc(-1 * #{$border-width});
         padding: 1.5px;
         border-radius: inherit;
-        background: radial-gradient(160px circle at var(--pointer-x) var(--pointer-y), $color-primary, transparent);
+        @include color-on-background($color-primary, --glow-color);
+        background: radial-gradient(160px circle at var(--pointer-x) var(--pointer-y), var(--glow-color), transparent);
         mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
         -webkit-mask-composite: xor;
         opacity: 0;
@@ -124,12 +125,14 @@ function onChangeFile(event: Event) {
     }
 
     &.dragging {
+        @include colored-surface;
+
         border-color: $color-primary;
         background: $color-primary-background;
 
         &::before {
             opacity: 1;
-            background: radial-gradient(220px circle at var(--pointer-x) var(--pointer-y), $color-primary, transparent);
+            background: radial-gradient(220px circle at var(--pointer-x) var(--pointer-y), var(--glow-color), transparent);
         }
     }
 

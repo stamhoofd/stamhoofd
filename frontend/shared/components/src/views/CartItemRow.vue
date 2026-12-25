@@ -156,7 +156,7 @@ const maximumRemaining = computed(() => props.cartItem.getMaximumRemaining(props
             content: '';
             position: absolute;
             inset: 0 calc(-1 * var(--added-st-horizontal-padding, 0px));
-            outline: 2px solid $color-primary;
+            @include focus-outline;
             outline-offset: -2px;
             border-radius: $border-radius;
         }

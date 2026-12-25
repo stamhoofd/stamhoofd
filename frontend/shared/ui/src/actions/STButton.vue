@@ -179,8 +179,8 @@ function onClick(event: MouseEvent) {
     @media (any-hover: hover) and (any-pointer: fine) {
         &.focus-visible:not(:disabled),
         &:focus-visible {
-            border-color: $color-primary;
-            box-shadow: 0 0 0 1px $color-primary;
+            @include color-on-background($color-primary, (border-color, --ring-color));
+            box-shadow: 0 0 0 1px var(--ring-color);
         }
     }
 
@@ -226,7 +226,7 @@ function onClick(event: MouseEvent) {
         }
 
         &:focus-visible {
-            outline: 2px solid $color-primary;
+            @include focus-outline;
             outline-offset: 1px;
         }
     }

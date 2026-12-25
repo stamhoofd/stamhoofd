@@ -139,7 +139,7 @@ const description = computed(() => {
         top: 0;
         bottom: 0;
         position: absolute;
-        background: $color-primary;
+        @include color-on-background($color-primary, background-color);
         border-radius: 2px;
         width: 0;
         transition: width 0.2s, background-color 0.2s;
@@ -149,15 +149,15 @@ const description = computed(() => {
         }
 
         &.error {
-            background: $color-error;
+            @include color-on-background($color-error, background-color);
         }
 
         &.warning {
-            background: $color-warning;
+            @include color-on-background($color-warning, background-color);
         }
 
         &.success {
-            background: $color-success;
+            @include color-on-background($color-success, background-color);
         }
     }
 }

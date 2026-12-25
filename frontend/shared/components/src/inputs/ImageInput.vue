@@ -140,8 +140,7 @@ const imageMaxHeight = computed(() => (typeof props.maxHeight === 'number' ? pro
     }
 
     &:active {
-        border-color: $color-primary;
-        @include color-on-background($color-primary);
+        @include color-on-background($color-primary, (border-color, color));
     }
 
     // Square only applies to the empty (placeholder) box. As soon as an image

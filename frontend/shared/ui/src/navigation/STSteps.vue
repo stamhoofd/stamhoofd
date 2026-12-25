@@ -340,7 +340,7 @@ async function selectFromMenu(index: number) {
         > span {
             display: block;
             height: 100%;
-            background: $color-primary;
+            @include color-on-background($color-primary, background-color);
             border-radius: 0 3px 3px 0;
             transition: width 300ms;
         }

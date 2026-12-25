@@ -147,7 +147,7 @@ function onSelectionClick(event: MouseEvent) {
         border-radius: inherit;
 
         &:focus-visible {
-            outline: 2px solid $color-primary;
+            @include focus-outline;
         }
     }
 
@@ -163,7 +163,8 @@ function onSelectionClick(event: MouseEvent) {
         content: '';
         position: absolute;
         inset: 0;
-        border: 1px solid $color-primary;
+        border: 1px solid;
+        @include color-on-background($color-primary, border-color);
         border-radius: inherit;
         pointer-events: none;
     }
@@ -205,6 +206,7 @@ function onSelectionClick(event: MouseEvent) {
 
 .contextual:not(.selected) {
     background: $color-primary-background;
-    box-shadow: inset 0 0 0 1px $color-primary;
+    @include color-on-background($color-primary, --ring-color);
+    box-shadow: inset 0 0 0 1px var(--ring-color);
 }
 </style>

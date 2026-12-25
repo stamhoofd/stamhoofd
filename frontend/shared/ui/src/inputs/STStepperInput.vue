@@ -170,7 +170,7 @@ function step(add: 1 | -1, repeated = false) {
 
         // Primary focus ring, like STCheckbox
         &:focus-visible {
-            outline: 2px solid $color-primary;
+            @include focus-outline;
             outline-offset: 2px;
             z-index: 1;
         }

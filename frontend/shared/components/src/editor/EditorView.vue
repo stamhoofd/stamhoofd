@@ -703,7 +703,8 @@ defineExpose({
                 margin: 0 -15px;
 
                 &.ProseMirror-selectednode {
-                    box-shadow: 0 0 0 2px $color-primary;
+                    @include color-on-background($color-primary, --ring-color);
+                    box-shadow: 0 0 0 2px var(--ring-color);
                     border-radius: $border-radius;
                 }
             }
@@ -719,7 +720,8 @@ defineExpose({
                 margin: 0;
 
                 &.ProseMirror-selectednode {
-                    box-shadow: 0 0 0 2px $color-primary;
+                    @include color-on-background($color-primary, --ring-color);
+                    box-shadow: 0 0 0 2px var(--ring-color);
                     border-radius: $border-radius;
                 }
             }
@@ -742,8 +744,8 @@ defineExpose({
 
                 &.ProseMirror-selectednode {
                     &:after {
-                        background: $color-primary;
-                        box-shadow: 0 0 0 1px $color-primary;
+                        @include color-on-background($color-primary, (background-color, --ring-color));
+                        box-shadow: 0 0 0 1px var(--ring-color);
                         border-radius: 4px;
                     }
                 }

@@ -56,12 +56,13 @@
 
     &:focus,
     &:focus-within {
-        border-color: $color-primary;
-        outline: 1.1px solid $color-primary;
+        outline: 1.1px solid;
         outline-offset: -0.1px;
+        @include color-on-background($color-primary, (border-color, outline-color));
 
         &:hover {
-            border: $border-width solid $color-primary;
+            border: $border-width solid;
+            @include color-on-background($color-primary, border-color);
         }
     }
 }
@@ -1913,8 +1914,8 @@
 
         &.ProseMirror-selectednode {
             &:after {
-                background: $color-primary;
-                box-shadow: 0 0 0 1px $color-primary;
+                @include color-on-background($color-primary, (background-color, --ring-color));
+                box-shadow: 0 0 0 1px var(--ring-color);
                 border-radius: 4px;
             }
         }
@@ -2040,7 +2041,7 @@
 
     li::before {
         content: '';
-        background: $color-primary;
+        @include color-on-background($color-primary, background-color);
         display: inline-block;
         vertical-align: middle;
         width: 5px;

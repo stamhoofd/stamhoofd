@@ -502,7 +502,7 @@ defineRoutes([
 
         &:focus {
             // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
-            border-color: $color-primary;
+            @include color-on-background($color-primary, border-color);
 
             > .icon.floating {
                 @include color-on-background($color-primary);
@@ -511,7 +511,7 @@ defineRoutes([
 
         &:active {
             transform: scale(0.95, 0.95);
-            border-color: $color-primary;
+            @include color-on-background($color-primary, border-color);
 
             > .icon.floating {
                 @include color-on-background($color-primary);

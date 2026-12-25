@@ -288,8 +288,7 @@ useScrollListener(computed(() => imagesContainer.value ?? null), () => {
                 }
 
                 &.active {
-                    border-color: $color-primary;
-                    outline-color: $color-primary;
+                    @include color-on-background($color-primary, (border-color, outline-color));
                 }
 
                 img {

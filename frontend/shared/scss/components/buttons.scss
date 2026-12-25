@@ -199,17 +199,19 @@
         @media (any-hover: hover) and (any-pointer: fine) {
             &.focus-visible:not(:disabled) {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
+                @include color-on-background($color-primary, --ring-color);
                 box-shadow:
                     0 0 0 2px var(--color-current-background, #{$color-background}),
-                    0 0 0 4px $color-primary;
+                    0 0 0 4px var(--ring-color);
             }
 
             // Some weird thing in SCSS doesn't allow to combine this with the one above (it stops working)
             &:focus-visible {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
+                @include color-on-background($color-primary, --ring-color);
                 box-shadow:
                     0 0 0 2px var(--color-current-background, #{$color-background}),
-                    0 0 0 4px $color-primary;
+                    0 0 0 4px var(--ring-color);
             }
         }
 
@@ -302,15 +304,15 @@
         @media (any-hover: hover) and (any-pointer: fine) {
             &.focus-visible:not(:disabled) {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
-                border-color: $color-primary;
-                box-shadow: 0 0 0 1px $color-primary;
+                @include color-on-background($color-primary, (border-color, --ring-color));
+                box-shadow: 0 0 0 1px var(--ring-color);
             }
 
             // Some weird thing in SCSS doesn't allow to combine this with the one above (it stops working)
             &:focus-visible {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
-                border-color: $color-primary;
-                box-shadow: 0 0 0 1px $color-primary;
+                @include color-on-background($color-primary, (border-color, --ring-color));
+                box-shadow: 0 0 0 1px var(--ring-color);
             }
         }
 
@@ -354,13 +356,13 @@
             // Keep the focus ring of the secondary button, which the shadow above would replace
             @media (any-hover: hover) and (any-pointer: fine) {
                 &.focus-visible:not(:disabled) {
-                    border-color: $color-primary;
-                    box-shadow: 0 0 0 1px $color-primary;
+                    @include color-on-background($color-primary, (border-color, --ring-color));
+                    box-shadow: 0 0 0 1px var(--ring-color);
                 }
 
                 &:focus-visible {
-                    border-color: $color-primary;
-                    box-shadow: 0 0 0 1px $color-primary;
+                    @include color-on-background($color-primary, (border-color, --ring-color));
+                    box-shadow: 0 0 0 1px var(--ring-color);
                 }
             }
 
@@ -625,7 +627,8 @@
                 left: -6px;
                 right: -6px;
                 border-radius: $border-radius - 2px;
-                box-shadow: 0 0 0 2px $color-primary;
+                @include color-on-background($color-primary, --ring-color);
+                box-shadow: 0 0 0 2px var(--ring-color);
             }
         }
 
@@ -1071,7 +1074,8 @@
                 // The ring of the secondary button, around the hover box
                 &:focus-visible:after {
                     opacity: 1;
-                    box-shadow: 0 0 0 2px $color-primary;
+                    @include color-on-background($color-primary, --ring-color);
+                    box-shadow: 0 0 0 2px var(--ring-color);
                 }
 
                 &.active,

@@ -61,7 +61,7 @@ const progress = computed(() => {
             left: 0;
             top: 0;
             bottom: 0;
-            background: $color-primary;
+            @include color-on-background($color-primary, background-color);
             border-radius: 10px;
         }
 

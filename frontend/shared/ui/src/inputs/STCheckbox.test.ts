@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
+import { drawnColor } from '../../tests/color.ts';
 import STCheckbox from './STCheckbox.vue';
 
 test('toggles with the visible label and space', async () => {
@@ -323,7 +324,7 @@ test.each([{ onlyLine: false }, { onlyLine: true }])('shows the primary focus ri
     await userEvent.keyboard('[Tab]');
     expect(document.activeElement).toBe(input);
     const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(box);
-    expect([outlineStyle, outlineWidth, outlineColor]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
+    expect([outlineStyle, outlineWidth, drawnColor(outlineColor)]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
 
     await userEvent.keyboard('[Space]');
     expect(selected.value).toBe(true);

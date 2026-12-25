@@ -4,10 +4,14 @@ import '@stamhoofd/scss/components/errors.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import '@stamhoofd/scss/elements/body.scss';
 import { describe, expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
+import STProgressRing from '../src/feedback/STProgressRing.vue';
+import STSpinner from '../src/feedback/STSpinner.vue';
 import STCheckbox from '../src/inputs/STCheckbox.vue';
 import STRadio from '../src/inputs/STRadio.vue';
+import STTableRow from '../src/layout/STTableRow.vue';
 import STIcon from '../src/typography/STIcon.vue';
 import { themes, useTheme } from './theme.ts';
 
@@ -58,6 +62,27 @@ describe.each(themes)('colors on the background: $name', (theme) => {
         for (const box of boxes) {
             expect([box.backgroundColor, box.borderTopColor]).toEqual([icon, icon]);
         }
+    });
+
+    test('give lines, rings and borders the same color as an icon', async () => {
+        await useTheme(theme);
+        const { container } = render(() => [
+            h(STIcon, { name: 'clock', variant: 'primary' }),
+            h(STProgressRing, { radius: 10, stroke: 3, progress: 0.5 }),
+            h(STSpinner),
+            h(STTableRow, { contextual: true }),
+            h(STCheckbox, { modelValue: false }),
+        ]);
+        const style = (selector: string) => getComputedStyle(container.querySelector(selector)!);
+        const icon = style('.st-icon').color;
+
+        expect(style('.st-progress-ring > .bar').stroke).toBe(icon);
+        expect(style('.spinner circle').stroke).toBe(icon);
+        expect(style('.contextual').boxShadow).toContain(icon);
+
+        await userEvent.keyboard('[Tab]');
+        expect(document.activeElement).toBe(container.querySelector('input[type=checkbox]'));
+        expect(style('label > div > div:first-child').outlineColor).toBe(icon);
     });
 
     test('are not used for a disabled checkbox', async () => {

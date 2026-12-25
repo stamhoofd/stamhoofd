@@ -571,7 +571,7 @@ defineExpose({
                 padding: 5px;
                 padding-right: 0; // Fix being able to scroll inside the input
                 overflow: hidden;
-                caret-color: $color-primary;
+                @include color-on-background($color-primary, caret-color);
 
                 -webkit-user-select: none;
         -webkit-touch-callout: none;

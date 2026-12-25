@@ -194,7 +194,7 @@ function formatDateRange(dateRange: ProductDateRange) {
         overflow: hidden;
         width: 4px;
         flex-shrink: 0;
-        background: $color-primary;
+        @include color-on-background($color-primary, background-color);
         align-self: stretch;
         border-radius: $border-radius;
         opacity: 0;

@@ -1477,7 +1477,7 @@ defineExpose({ saveColumnConfiguration, remeasurePosition });
                 right: 0;
                 bottom: 0;
                 width: 2px;
-                background-color: $color-primary;
+                @include color-on-background($color-primary, background-color);
                 z-index: 5;
             }
 
@@ -1488,7 +1488,7 @@ defineExpose({ saveColumnConfiguration, remeasurePosition });
                 left: 0;
                 bottom: 0;
                 width: 2px;
-                background-color: $color-primary;
+                @include color-on-background($color-primary, background-color);
                 z-index: 5;
             }
         }

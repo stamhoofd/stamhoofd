@@ -328,7 +328,7 @@ if (props.variant === 'pill') {
     @include pill.pressable;
 
     &:has(.pill-select:focus-visible) {
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: 1px;
     }
 

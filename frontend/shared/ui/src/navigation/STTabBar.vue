@@ -118,7 +118,7 @@ const isAndroid = useIsAndroid();
     }
 
     &:focus-visible {
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: -4px;
         border-radius: $border-radius;
     }

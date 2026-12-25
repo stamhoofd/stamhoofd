@@ -288,8 +288,7 @@ defineExpose({ shouldNavigateAway });
         }
 
         &:active {
-            border-color: $color-primary;
-            @include color-on-background($color-primary);
+            @include color-on-background($color-primary, (border-color, color));
         }
 
         &.square {

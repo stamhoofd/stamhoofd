@@ -207,13 +207,33 @@ test.each([{ $isAndroid: true }, { $isIOS: true }])('the colors of the buttons, 
     const { container } = renderOnPlatform(message, platform);
     const colors = () => [...container.querySelectorAll('.centered-message button')].map(button => getComputedStyle(button).color);
     const original = colors();
-    const dialog = container.querySelector<HTMLElement>('.centered-message')!;
+    const buttons = container.querySelector<HTMLElement>('.buttons')!;
 
     expect(original).toHaveLength(2);
-    dialog.style.setProperty('--on-background-lighten', '1');
+    buttons.style.setProperty('--on-background-lighten', '1');
     expect(colors()).not.toEqual(original);
-    dialog.style.setProperty('--on-background-lighten', '0');
+    buttons.style.setProperty('--on-background-lighten', '0');
     expect(colors()).toEqual(original);
+});
+
+test.each([{ $isAndroid: true }, { $isIOS: true }, {}])('the focused input of a dialog has the same color as on a page: %o', async (platform) => {
+    document.body.classList.add('dark');
+    onTestFinished(() => document.body.classList.remove('dark'));
+    const message = new CenteredMessage('Title').addButton(new CenteredMessageButton('Opslaan'));
+    message.input = { label: 'API-key', value: '' };
+    const { container } = renderOnPlatform(message, platform);
+    const dialogInput = container.querySelector<HTMLInputElement>('.input-container input')!;
+    // The dialog gives the input the focus itself, a moment after it opens
+    await expect.poll(() => document.activeElement).toBe(dialogInput);
+    const dialogOutline = getComputedStyle(dialogInput).outlineColor;
+
+    const pageInput = document.createElement('input');
+    pageInput.className = 'input';
+    document.body.append(pageInput);
+    onTestFinished(() => pageInput.remove());
+    pageInput.focus();
+
+    expect(dialogOutline).toBe(getComputedStyle(pageInput).outlineColor);
 });
 
 test('the dialog on web has no icon and no platform styles', () => {

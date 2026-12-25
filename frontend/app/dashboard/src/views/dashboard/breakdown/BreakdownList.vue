@@ -116,7 +116,7 @@ function getShare(group: BreakdownGroup): number {
             height: 100%;
             width: calc(var(--share, 0) * 100%);
             border-radius: 2px;
-            background: $color-primary;
+            @include color-on-background($color-primary, background-color);
         }
     }
 }

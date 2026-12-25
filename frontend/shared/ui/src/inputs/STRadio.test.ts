@@ -3,6 +3,7 @@ import { cdp, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import type { Ref } from 'vue';
 import { h, nextTick, ref } from 'vue';
+import { drawnColor } from '../../tests/color.ts';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STRadio from './STRadio.vue';
 
@@ -178,7 +179,7 @@ test('shows the primary focus ring around the circle when reached with Tab', asy
     await userEvent.keyboard('[Tab]');
     expect(document.activeElement).toBe(input(screen, 'Telefoon'));
     const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(circle);
-    expect([outlineStyle, outlineWidth, outlineColor]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
+    expect([outlineStyle, outlineWidth, drawnColor(outlineColor)]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
 });
 
 /** The transform of the circle, once its transition has finished. */

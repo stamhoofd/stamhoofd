@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
                 left: 0;
                 top: 0;
                 height: 100%;
-                background: $color-primary;
+                @include color-on-background($color-primary, background-color);
                 border-top-right-radius: 2px;
                 border-bottom-right-radius: 2px;
 

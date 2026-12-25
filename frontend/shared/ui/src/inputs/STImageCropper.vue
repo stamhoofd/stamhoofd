@@ -520,7 +520,7 @@ function onHandleKeydown(event: KeyboardEvent, handle: CropHandle) {
     }
 
     &:focus-visible {
-        outline: 2px solid $color-primary;
+        @include focus-outline;
         outline-offset: -2px;
     }
 
@@ -645,8 +645,8 @@ function onHandleKeydown(event: KeyboardEvent, handle: CropHandle) {
     }
 
     &:focus-visible::before {
-        border-color: $color-primary;
-        outline: 2px solid $color-primary;
+        @include focus-outline;
+        @include color-on-background($color-primary, border-color);
         outline-offset: 1px;
     }
 
