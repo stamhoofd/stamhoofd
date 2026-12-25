@@ -33,13 +33,15 @@
 
         <RegisterItemChoiceDropdown v-if="checked && singleChoice" :item="registerItem" :choice="singleChoice" />
 
-        <p v-if="checked && registerItem.cartError" class="error-box small">
-            {{ registerItem.cartError.getHuman() }}
-        </p>
-
         <template #right>
             <span v-if="(registerItem?.group.type === GroupType.WaitingList) || (!disabled && validationError)" class="icon tiny clock gray" />
             <button v-if="checked && registerItem?.showItemView" type="button" class="button icon edit gray" @click.stop="editRegisterItem" />
+        </template>
+
+        <template v-if="checked && registerItem.cartError" #footer>
+            <STMessageBox variant="error" size="small">
+                {{ registerItem.cartError.getHuman() }}
+            </STMessageBox>
         </template>
     </STListItem>
 </template>
@@ -48,6 +50,7 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Group, Organization, PlatformMember, RegisterCheckout } from '@stamhoofd/structures';
 import { GroupType, RegisterItem } from '@stamhoofd/structures';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { computed } from 'vue';
 import { registerItemNeedsInput } from '#members/checkout/registerItemInput.ts';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
