@@ -158,7 +158,7 @@ describe('ux helpers', () => {
             process.stdout.write('podman rm -f stamhoofd-mysql\n');
 
             expect(writes.slice(beforeLog).join('')).toContain(
-                '\x1b[5A\x1b[0Jpodman rm -f stamhoofd-mysql',
+                '\x1b[5A\x1b[5M\x1b[0Jpodman rm -f stamhoofd-mysql',
             );
             row.update(['Service', 'running']);
             await table.wait();

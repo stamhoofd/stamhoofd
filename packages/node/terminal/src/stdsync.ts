@@ -135,8 +135,10 @@ export class StdSync {
 
     private clear(): void {
         if (this.lines) {
-            // Move to the start of the rendered block, then erase to the bottom.
-            this.writeStdout(`\x1b[${this.lines}A\x1b[0J`);
+            // Move to the start of the rendered block, delete its rows, then erase to the bottom.
+            // Only erasing keeps xterm.js's markers for hyperlinks in the block. In VS Code these
+            // pile up with every redraw, until resizing the terminal freezes the window.
+            this.writeStdout(`\x1b[${this.lines}A\x1b[${this.lines}M\x1b[0J`);
             this.lines = 0;
         }
     }

@@ -26,8 +26,8 @@ describe('createLiveOutput', () => {
         stdout.stream.write('direct log\n');
         output.stop();
 
-        expect(stdout.writes.join('')).toContain('\x1b[1A\x1b[0Jhello\n');
-        expect(stdout.writes.join('')).toContain('\x1b[1A\x1b[0Jdirect log\n');
+        expect(stdout.writes.join('')).toContain('\x1b[1A\x1b[1M\x1b[0Jhello\n');
+        expect(stdout.writes.join('')).toContain('\x1b[1A\x1b[1M\x1b[0Jdirect log\n');
         expect(stdout.writes.filter((write) => write.includes('instance main'))).toHaveLength(4);
         expect(stderr.writes).toEqual(['boom\n']);
     });
@@ -95,7 +95,7 @@ describe('createLiveOutput', () => {
         output.setStatus([{ label: 'instance main' }]);
         output.stop();
 
-        expect(stdout.writes).toEqual(['instance main\n', '\x1b[1A\x1b[0J']);
+        expect(stdout.writes).toEqual(['instance main\n', '\x1b[1A\x1b[1M\x1b[0J']);
     });
 
     it('clears every terminal line used by a wrapped status', () => {
@@ -110,7 +110,7 @@ describe('createLiveOutput', () => {
         output.log('build started');
         output.stop();
 
-        expect(stdout.writes.join('')).toContain('\x1b[2A\x1b[0Jbuild started\n');
+        expect(stdout.writes.join('')).toContain('\x1b[2A\x1b[2M\x1b[0Jbuild started\n');
     });
 });
 
