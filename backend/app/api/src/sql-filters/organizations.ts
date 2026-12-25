@@ -153,24 +153,16 @@ const baseOrganizationFilterCompilers: SQLFilterDefinitions = new Map([
 ]);
 
 /**
- * Reading the documents of an organization requires full access, also for platform admins.
- */
-async function checkDocumentTemplateAccess() {
-    if (!Context.auth.hasPlatformFullAccess()) {
-        throw Context.auth.error({
-            message:
-                'Filtering on the name or creation date of documents requires full platform access',
-            human: $t('%G2'),
-        });
-    }
-}
-
-/**
  * Relations and configuration of an organization are only readable by platform admins, also when the
  * organization is reached through a relation of another object (member, registration, webshop, ...).
  * Platform admins limited to tags only match organizations with one of those tags, like GetOrganizationsEndpoint.
+ *
+ * @param level The access to the organization that is required to read the relation itself
  */
-function platformOnly(compiler: SQLFilterCompiler): SQLFilterCompiler {
+function platformOnly(
+    compiler: SQLFilterCompiler,
+    level: PermissionLevel = PermissionLevel.Read,
+): SQLFilterCompiler {
     return (filter, parentCompiler, key) => {
         const runner = compiler(filter, parentCompiler, key);
         if (!runner) {
@@ -178,10 +170,10 @@ function platformOnly(compiler: SQLFilterCompiler): SQLFilterCompiler {
         }
 
         return async (column) => {
-            const tags = Context.auth.getPlatformAccessibleOrganizationTags(PermissionLevel.Read);
+            const tags = Context.auth.getPlatformAccessibleOrganizationTags(level);
             if (tags !== 'all' && tags.length === 0) {
                 throw Context.auth.error({
-                    message: 'Filtering on ' + key + ' of an organization requires platform access',
+                    message: `Filtering on ${key} of an organization requires platform access with level ${level}`,
                     human: $t('%Ztn'),
                 });
             }
@@ -444,7 +436,6 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                             ),
                             type: SQLValueType.JSONString,
                             nullable: false,
-                            checkPermission: checkDocumentTemplateAccess,
                         }),
                     ],
                     [
@@ -453,7 +444,6 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                             expression: SQL.column('document_templates', 'createdAt'),
                             type: SQLValueType.Datetime,
                             nullable: false,
-                            checkPermission: checkDocumentTemplateAccess,
                         }),
                     ],
                     [
@@ -509,6 +499,8 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                     ],
                 ]),
             ),
+            // Reading document templates requires full access, see AdminPermissionChecker.canAccessDocumentTemplate
+            PermissionLevel.Full,
         ),
     ],
     [

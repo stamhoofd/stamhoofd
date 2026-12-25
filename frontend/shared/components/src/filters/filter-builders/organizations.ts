@@ -1,6 +1,8 @@
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { CountryHelper, FilterWrapperMarker, OrganizationType, OrganizationTypeHelper, responsibilityPermissionsStepFeatureFlag, SetupStepType, STPackageType, STPackageTypeHelper, UmbrellaOrganization, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { useAuth } from '#hooks/useAuth.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { getOrganizationCompanyFilterBuilders } from '../filterBuilders';
@@ -69,6 +71,7 @@ const getOrganizationAdminUIFilterBuilders: () => UIFilterBuilders = () => {
 export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: boolean } = { onlyBaseFilters: false }) {
     const platform = usePlatform();
     const _user = useUser();
+    const auth = useAuth();
     const documentTemplateFilterBuilders = useDocumentTemplateUIFilterBuilders();
 
     const setupStepFilterNameMap: Record<SetupStepType, string> = {
@@ -95,6 +98,15 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
             return null;
         }
 
+        return filter;
+    }
+
+    // Reading the documents of an organization requires full access to that organization
+    function ifFullAccess(filter: UIFilterBuilder | null) {
+        const tags = auth.getPlatformAccessibleOrganizationTags(PermissionLevel.Full);
+        if (tags !== 'all' && tags.length === 0) {
+            return null;
+        }
         return filter;
     }
 
@@ -383,7 +395,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             },
                         },
                     })),
-                    ifNotBase(new GroupUIFilterBuilder({
+                    ifFullAccess(ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%tw'),
                         icon: 'links',
                         description: $t('%aFS'),
@@ -393,7 +405,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                                 $elemMatch: FilterWrapperMarker,
                             },
                         },
-                    })),
+                    }))),
                 ],
             },
         ];
