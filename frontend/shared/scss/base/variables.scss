@@ -422,15 +422,16 @@ $dark-theme-color-box-shadow: rgba(255, 255, 255, 0.05);
 $color-current-background: var(--color-current-background, #{$color-background});
 $color-current-background-shade: var(--color-current-background-shade, #{$color-background-shade});
 
-// A color as text or icon directly on the background of the page: a small step darker. The step is larger for yellow, which
-// is hard to see on white, than for blue. Yellow also turns a little to orange, because dark yellow looks brown.
+// A color as text or icon directly on the background of the page: a small step darker. The step grows with the lightness,
+// because a light color, such as yellow or light blue, is hard to see on white. Yellow also turns a little to orange,
+// because dark yellow looks brown. Both are smooth curves without limits, so similar colors stay similar.
 // $step is 1 for the whole step and 0 for the color itself.
 @function on-background($color, $step) {
-    // 1 for a saturated yellow, 0 for gray and for blue
-    $yellow: '(max(0, cos((h - 85) * 1deg)) * min(1, c / 0.15))';
-    $lightness: 'min(l * (1 - #{$step} * (0.05 + 0.04 * #{$yellow})), 1 - 0.25 * #{$step})';
-    // The power keeps other colors, such as green and red, at their own hue
-    $hue: 'calc(h - #{$step} * 10 * pow(#{$yellow}, 8))';
+    // 5% for a dark color, 10% for yellow and light blue, 25% for white
+    $lightness: 'calc(l * (1 - #{$step} * (0.05 + 0.2 * pow(l, 6))))';
+    // 1 for yellow. The power brings it close to 0 for other colors, such as green and red, so they keep their hue.
+    $yellow: 'pow(0.5 + 0.5 * cos((h - 95) * 1deg), 14)';
+    $hue: 'calc(h - #{$step} * 80 * c * #{$yellow})';
     @return #{'oklch(from #{$color} #{$lightness} c #{$hue})'};
 }
 

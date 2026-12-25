@@ -18,23 +18,24 @@ function renderIcons(colors: string[], parentClass?: string) {
 }
 
 describe.each(themes)('colors on the background: $name', (theme) => {
-    test('are darker in light mode only, and yellow more than blue', async () => {
+    test('are darker in light mode only, and light colors more than dark colors', async () => {
         await useTheme(theme);
-        const [yellow, green, blue, gray, veryLight] = renderIcons(['oklch(0.7 0.17 73)', 'oklch(0.7 0.17 153)', 'oklch(0.7 0.17 263)', 'oklch(0.7 0 73)', 'oklch(0.95 0.05 220)']);
+        const [blue, lightBlue, yellow, gray, veryLight] = renderIcons(['oklch(0.5 0.26 263)', 'oklch(0.8 0.12 228)', 'oklch(0.8 0.17 73)', 'oklch(0.6 0 73)', 'oklch(0.95 0.05 220)']);
 
-        expect(yellow.l).toBeCloseTo(theme.dark ? 0.7 : 0.638, 3);
-        expect(green.l).toBeCloseTo(theme.dark ? 0.7 : 0.6545, 3);
-        expect(blue.l).toBeCloseTo(theme.dark ? 0.7 : 0.665, 3);
-        expect(gray.l).toBeCloseTo(theme.dark ? 0.7 : 0.665, 3);
-        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.95 : 0.75, 3);
+        expect(blue.l).toBeCloseTo(theme.dark ? 0.5 : 0.4734, 3);
+        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8 : 0.7181, 3);
+        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8 : 0.7181, 3);
+        expect(gray.l).toBeCloseTo(theme.dark ? 0.6 : 0.5644, 3);
+        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.95 : 0.7628, 3);
     });
 
     test('keep their hue, only yellow turns a little to orange in light mode', async () => {
         await useTheme(theme);
-        const [yellow, green, red, blue] = renderIcons(['oklch(0.7 0.17 73)', 'oklch(0.7 0.17 153)', 'oklch(0.6 0.23 21)', 'oklch(0.5 0.26 263)']);
+        const [yellow, paleYellow, green, red, blue] = renderIcons(['oklch(0.7 0.17 73)', 'oklch(0.7 0.05 73)', 'oklch(0.7 0.17 153)', 'oklch(0.6 0.23 21)', 'oklch(0.5 0.26 263)']);
 
-        expect(yellow.hue).toBeCloseTo(theme.dark ? 73 : 64.6, 1);
-        expect(green.hue).toBeCloseTo(153, 1);
+        expect(yellow.hue).toBeCloseTo(theme.dark ? 73 : 64.9, 1);
+        expect(paleYellow.hue).toBeCloseTo(theme.dark ? 73 : 70.6, 1);
+        expect(green.hue).toBeCloseTo(theme.dark ? 153 : 152.7, 1);
         expect(red.hue).toBeCloseTo(21, 1);
         expect(blue.hue).toBeCloseTo(263, 1);
     });
