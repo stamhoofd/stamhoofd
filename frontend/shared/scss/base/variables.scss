@@ -422,34 +422,50 @@ $dark-theme-color-box-shadow: rgba(255, 255, 255, 0.05);
 $color-current-background: var(--color-current-background, #{$color-background});
 $color-current-background-shade: var(--color-current-background-shade, #{$color-background-shade});
 
-// A color as text or icon directly on the background of the page: a small step darker. The step grows with the lightness,
-// because a light color, such as yellow or light blue, is hard to see on white. Yellow also turns a little to orange,
-// because dark yellow looks brown. Both are smooth curves without limits, so similar colors stay similar.
-// $step is 1 for the whole step and 0 for the color itself.
-@function on-background($color, $step) {
-    // 5% for a dark color, 10% for yellow and light blue, 25% for white
-    $lightness: 'calc(l * (1 - #{$step} * (0.05 + 0.2 * pow(l, 6))))';
+// A color as text or icon directly on the background of the page. All changes are smooth curves without limits, so similar
+// colors stay similar.
+// - $darken, for a light background: 1 for the whole step and 0 for the color itself. The step grows with the lightness,
+//   because a light color, such as yellow or light blue, is hard to see on white. Yellow also turns a little to orange,
+//   because dark yellow looks brown.
+// - $lighten, for a dark background: 1 for the whole step and 0 for the color itself. The step grows with the darkness,
+//   because a dark color, such as blue or purple, is hard to see on black. The color also becomes less saturated: a screen
+//   cannot show a light blue as saturated as our blue, and would show another hue instead.
+@function on-background($color, $darken, $lighten) {
+    // Darker: 5% for a dark color, 10% for yellow and light blue, 25% for white
+    $lightness: 'calc(l * (1 - #{$darken} * (0.05 + 0.2 * pow(l, 6))) + #{$lighten} * 0.55 * pow(1 - l, 2))';
+    $chroma: 'calc(c * (1 - #{$lighten} * 0.6 * (1 - l)))';
     // 1 for yellow. The power brings it close to 0 for other colors, such as green and red, so they keep their hue.
     $yellow: 'pow(0.5 + 0.5 * cos((h - 95) * 1deg), 14)';
-    $hue: 'calc(h - #{$step} * 80 * c * #{$yellow})';
-    @return #{'oklch(from #{$color} #{$lightness} c #{$hue})'};
+    $hue: 'calc(h - #{$darken} * 80 * c * #{$yellow})';
+    @return #{'oklch(from #{$color} #{$lightness} #{$chroma} #{$hue})'};
 }
 
 // Color of text or an icon directly on the background of the page. The colors are made for filled surfaces, so on the
-// background they are a bit darker in light mode, also the primary color of an organization. The step is set per theme
-// (body.scss, dark-modus). Older browsers show the color itself.
+// background they are a bit darker in light mode and a bit lighter in dark mode, also the primary color of an organization.
+// The steps are set per theme (body.scss, dark-modus). Older browsers show the color itself.
 // Do not use it in emails: mail clients do not support this notation.
-@mixin color-on-background($color) {
-    color: $color;
+// $properties are the properties that get the color. A checkbox uses it for its background and border: it is as small as an
+// icon and stands next to icons and text with this color.
+@mixin color-on-background($color, $properties: color) {
+    @each $property in $properties {
+        #{$property}: $color;
+    }
 
-    @supports (color: on-background(red, 1)) {
-        color: on-background($color, var(--on-background-step, 0));
+    @supports (color: on-background(red, 1, 1)) {
+        @each $property in $properties {
+            #{$property}: on-background(
+                $color,
+                var(--on-background-darken, 0),
+                var(--on-background-lighten, 0)
+            );
+        }
     }
 }
 
 // A surface with a color, such as a message or a toast. Text and icons on it keep their own color.
 @mixin colored-surface {
-    --on-background-step: 0;
+    --on-background-darken: 0;
+    --on-background-lighten: 0;
 }
 
 // Styles for dark mode only, whether it comes from the system or from the theme class on the body
@@ -567,14 +583,20 @@ $dark-theme-raised-lightness: 9%;
 }
 
 @mixin dark-modus {
+    @include dark-colors;
+
+    --on-background-darken: 0;
+    --on-background-lighten: 1;
+}
+
+// Only the colors of dark mode, for an element inside a dark page that calculates them again from its own hue
+@mixin dark-colors {
     color-scheme: dark;
 
     --rgb-shadow: 255;
     --rgb-background: #{color.channel($dark-theme-color-background, 'red', $space: rgb)};
     --rgb-background-shade: #{color.channel($dark-theme-color-background-shade, 'red', $space: rgb)};
     --is-dark-mode: 1;
-
-    --on-background-step: 0;
 
     // Reduce color a little bit
     --color-saturation-factor: 0.5;

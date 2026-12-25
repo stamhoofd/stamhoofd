@@ -744,6 +744,8 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
 
 .centered-message-container:is(.ios, .android) {
     --dialog-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
+    // The buttons already have a lighter color in dark mode
+    --on-background-lighten: 0;
 
     > .centered-message {
         display: flex;

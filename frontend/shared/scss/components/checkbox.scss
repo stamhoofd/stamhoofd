@@ -165,8 +165,7 @@ $checkbox-size: 18px;
 
     > input:checked + div {
         > div:first-child {
-            border: $border-width solid $color-primary;
-            background: $color-primary;
+            @include color-on-background($color-primary, (background-color, border-color));
             box-shadow: 0px 1px 2px 0px $color-input-shadow;
 
             svg > path {
@@ -177,8 +176,7 @@ $checkbox-size: 18px;
 
     > input[type='checkbox']:indeterminate + div {
         > div:first-child {
-            border: $border-width solid $color-primary;
-            background: $color-primary;
+            @include color-on-background($color-primary, (background-color, border-color));
 
             svg > path {
                 stroke-dashoffset: 30;
@@ -216,7 +214,8 @@ $checkbox-size: 18px;
         }
     }
 
-    > input:disabled:checked + div {
+    > input:disabled:checked + div,
+    > input[type='checkbox']:disabled:indeterminate + div {
         > div:first-child {
             border: $border-width solid $color-border;
             background: $color-border;
