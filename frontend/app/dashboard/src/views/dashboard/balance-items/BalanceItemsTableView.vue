@@ -11,6 +11,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="balanceItemListRow"
+        default-view="columns"
         :route
     >
         <template #empty>
@@ -39,6 +42,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useBreakdown } from '../breakdown/openBreakdown';
+import { balanceItemListRow } from './balanceItemListRow';
 import { useSelectableWorkbook } from './getSelectableWorkbook';
 
 const props = withDefaults(
@@ -283,6 +287,16 @@ const allColumns: Column<ObjectType, any>[] = [
         format: (v, width) => width < 200 ? (width < 140 ? Formatter.dateNumber(v, false) : Formatter.dateNumber(v, true)) : (width > 240 ? Formatter.dateTime(v) : Formatter.date(v, true)),
         minimumWidth: 120,
         recommendedWidth: 160,
+    }),
+];
+
+const listFields = [
+    ...allColumns.filter(column => column.id !== 'itemTitle'),
+    new Column<ObjectType, Date | null>({
+        id: 'dueAt',
+        name: $t('%1J7'),
+        getValue: object => object.dueAt,
+        format: date => date ? Formatter.dateShort(date) : '',
     }),
 ];
 

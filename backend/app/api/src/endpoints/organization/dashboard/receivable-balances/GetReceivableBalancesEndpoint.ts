@@ -16,10 +16,12 @@ import {
     getSortFilter,
     LimitedFilteredRequest,
     PaginatedResponse,
+    ReceivableBalanceType,
 } from '@stamhoofd/structures';
 
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../../helpers/Context.js';
+import { ProfilePictureService } from '../../../../services/ProfilePictureService.js';
 import { receivableBalanceFilterCompilers } from '../../../../sql-filters/receivable-balances.js';
 import { receivableBalanceSorters } from '../../../../sql-sorters/receivable-balances.js';
 
@@ -176,6 +178,18 @@ export class GetReceivableBalancesEndpoint extends Endpoint<Params, Query, Body,
         });
     }
 
+    private static async addProfilePictures(balances: ReceivableBalanceStruct[]) {
+        const members = balances
+            .filter((b) => b.objectType === ReceivableBalanceType.member)
+            .map((b) => b.object);
+        const pictures = await ProfilePictureService.getForMembers(members.map((m) => m.id));
+        for (const { id, picture } of members) {
+            if (picture) {
+                picture.image = pictures.get(id) ?? null;
+            }
+        }
+    }
+
     async handle(request: DecodedRequest<Params, Query, Body>) {
         await Context.setOrganizationScope();
         await Context.authenticate();
@@ -198,6 +212,8 @@ export class GetReceivableBalancesEndpoint extends Endpoint<Params, Query, Body,
             });
         }
 
-        return new Response(await GetReceivableBalancesEndpoint.buildData(request.query));
+        const response = await GetReceivableBalancesEndpoint.buildData(request.query);
+        await GetReceivableBalancesEndpoint.addProfilePictures(response.results);
+        return new Response(response);
     }
 }

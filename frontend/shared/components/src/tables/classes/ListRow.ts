@@ -30,6 +30,10 @@ export interface ListRowThumbnail {
     icon: string;
     iconSize?: 'large';
     variant?: 'gray' | 'white' | 'error';
+    /** For a person. */
+    radius?: 'circle';
+    /** Number in the corner, such as the quantity of an item. */
+    count?: number;
     /** What the picture says if no text of the row says it, such as the payment method of a logo. */
     label?: string;
 }
@@ -61,6 +65,8 @@ export interface ListRow<Row> {
     thumbnail?: {
         /** The field that turns the thumbnail on or off. Without it, the thumbnail always shows. */
         field?: string;
+        /** The shape while a row loads, if most rows have it. */
+        radius?: 'circle';
         get: (row: Row) => ListRowThumbnail;
     };
     /** Most rows have several lines below the title, so the ones that are not loaded yet get more room. */

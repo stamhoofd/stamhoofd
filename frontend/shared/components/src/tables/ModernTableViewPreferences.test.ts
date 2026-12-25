@@ -17,7 +17,7 @@ import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
 import { TableObjectFetcher } from '#tables/classes/TableObjectFetcher';
 import { useTableSelection, VisibleRow } from '#tables/useTableSelection';
-import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
+import { type TableViewMode, useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
@@ -51,7 +51,7 @@ const itemListRow: ListRow<Item> = {
     getContent: () => ({}),
 };
 
-async function useTable(hasListRow: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[], listRow = hasListRow ? itemListRow : undefined } = {}) {
+async function useTable(hasListRow: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[], listRow = hasListRow ? itemListRow : undefined, defaultView = undefined as TableViewMode | undefined } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -90,6 +90,7 @@ async function useTable(hasListRow: boolean, { context = true, initialWidth = 10
             allColumns: [column, extra],
             ...(dynamicFields ? { listFields } : {}),
             listRow,
+            defaultView,
             columnConfigurationId: id,
             tableObjectFetcher,
         },
@@ -136,6 +137,12 @@ function mountedPreferences() {
     expect(useTableViewPreferences).toHaveBeenCalledOnce();
     return vi.mocked(useTableViewPreferences).mock.results[0].value;
 }
+
+test.each([[1000, false], [390, true]])('opens a table with columns as its default view at %i px with a list: %s', async (initialWidth, hasList) => {
+    await useTable(true, { enabled: true, initialWidth, defaultView: 'columns' });
+    expect(document.querySelector('[data-testid=table-list]') !== null).toBe(hasList);
+    expect(page.getByRole('button', { name: 'Weergave' }).query()).not.toBeNull();
+});
 
 test.each([320, 390, 510, 800, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
     const number = new StringFilterBuilder({ key: 'id', name: 'Nummer' });

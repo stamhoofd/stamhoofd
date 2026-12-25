@@ -11,6 +11,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { BalanceItem, BalanceItemWithPayments } from './BalanceItem.js';
 import { Invoice } from './billing/Invoice.js';
+import { Image } from './files/Image.js';
 import { TranslateMethod } from './I18nInterface.js';
 import { PaymentGeneral } from './members/PaymentGeneral.js';
 import { upgradePriceFrom2To4DecimalPlaces } from './upgradePriceFrom2To4DecimalPlaces.js';
@@ -56,6 +57,27 @@ export class ReceivableBalanceObjectContact extends AutoEncoder {
     meta: any = null;
 }
 
+/**
+ * How a list shows a member, account or organization: the image, or else the initials
+ */
+export class ReceivableBalancePicture extends AutoEncoder {
+    /**
+     * The logo of an organization, or the profile picture of a member. The picture is only set in the list of
+     * receivable balances, for a user that has access to the member.
+     */
+    @field({ decoder: Image, nullable: true })
+    image: Image | null = null;
+
+    @field({ decoder: StringDecoder })
+    initials = '';
+
+    /**
+     * Only for an organization
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    color: string | null = null;
+}
+
 export class ReceivableBalanceObject extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;
@@ -68,6 +90,12 @@ export class ReceivableBalanceObject extends AutoEncoder {
      */
     @field({ decoder: StringDecoder, nullable: true, version: 362 })
     uri: string | null = null;
+
+    /**
+     * Readonly
+     */
+    @field({ decoder: ReceivableBalancePicture, nullable: true, ...NextVersion })
+    picture: ReceivableBalancePicture | null = null;
 
     // E-mail addresses to reach out to this entity
     @field({ decoder: new ArrayDecoder(ReceivableBalanceObjectContact) })

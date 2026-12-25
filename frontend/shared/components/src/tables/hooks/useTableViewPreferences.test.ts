@@ -5,7 +5,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
 import { Column } from '#tables/classes/Column';
-import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
+import { type TableViewMode, useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 
 type Row = { status: number };
 
@@ -36,14 +36,30 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasListRow = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string) {
+function useTestTableView(hasListRow = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string, defaultMode?: TableViewMode) {
     const mobile = ref(false);
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasListRow, listConfigurationId)))!;
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasListRow, listConfigurationId, undefined, defaultMode)))!;
     return { ...view, mobile, flags };
 }
+
+test('starts with the columns in a table that asks for them, except on a phone, until the user chooses the list', async () => {
+    const open = async () => {
+        const view = useTestTableView(true, 'test-a', true, undefined, undefined, 'columns');
+        await flushPromises();
+        return view;
+    };
+    const view = await open();
+    expect(view.mode.value).toBe('columns');
+    view.mobile.value = true;
+    expect(view.mode.value).toBe('list');
+    view.mobile.value = false;
+    view.setMode('list');
+    await flushPromises();
+    expect((await open()).mode.value).toBe('list');
+});
 
 test('clears unavailable grouping when refreshed fields no longer support it', async () => {
     const fields = shallowReactive([status, hidden]);
