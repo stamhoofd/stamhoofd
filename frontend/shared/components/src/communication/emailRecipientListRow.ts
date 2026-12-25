@@ -24,7 +24,7 @@ function getName({ name, email }: EmailRecipient): string {
     return name || email || $t('Onbekende ontvanger');
 }
 
-function getFailure({ failError }: EmailRecipient): ListRowPill | undefined {
+export function getFailure({ failError }: EmailRecipient): ListRowPill | undefined {
     if (!failError) {
         return;
     }
@@ -44,7 +44,7 @@ function getFailure({ failError }: EmailRecipient): ListRowPill | undefined {
 }
 
 /** What happened after the message was sent. */
-function getNotification({ spamComplaintError, hardBounceError, softBounceError }: EmailRecipient): ListRowPill | undefined {
+export function getNotification({ spamComplaintError, hardBounceError, softBounceError }: EmailRecipient): ListRowPill | undefined {
     if (spamComplaintError) {
         return { label: $t('Gemeld als spam'), icon: 'error', variant: 'error' };
     }

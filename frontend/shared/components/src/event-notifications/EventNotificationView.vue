@@ -10,7 +10,7 @@
             <STTitle>
                 {{ title }}
                 <template #suffix>
-                    <STTag :label="capitalizeFirstLetter(EventNotificationStatusHelper.getName(notification.status))" :icon="statusIcon.icon" :variant="statusIcon.variant" />
+                    <STTag :label="capitalizeFirstLetter(EventNotificationStatusHelper.getName(notification.status))" :icon="statusVisual.icon" :variant="statusVisual.variant" />
                 </template>
             </STTitle>
             <p>{{ type.description }}</p>
@@ -162,7 +162,6 @@ import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import ViewRecordCategoryAnswersBox from '#records/components/ViewRecordCategoryAnswersBox.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
@@ -176,6 +175,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useErrors } from '../errors/useErrors';
 import type { EventNotificationViewModel } from './classes/EventNotificationViewModel';
+import { eventNotificationStatusVisuals } from './eventNotificationStatusVisuals.ts';
 
 const props = withDefaults(
     defineProps<{
@@ -210,15 +210,7 @@ const title = computed(() => {
     return type.value.title;
 });
 
-const statusIcon = computed<{ icon: string; variant?: IconVariant }>(() => {
-    switch (notification.value.status) {
-        case EventNotificationStatus.Pending: return { icon: 'clock' };
-        case EventNotificationStatus.Rejected: return { icon: 'error', variant: 'error' };
-        case EventNotificationStatus.PartiallyAccepted: return { icon: 'partially', variant: 'secondary' };
-        case EventNotificationStatus.Accepted: return { icon: 'success', variant: 'success' };
-        default: return { icon: 'edit' };
-    }
-});
+const statusVisual = computed(() => eventNotificationStatusVisuals[notification.value.status]);
 
 const recordCategories = computed(() => {
     return RecordCategory.filterCategories(type.value.recordCategories, notification.value);

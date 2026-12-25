@@ -3,8 +3,8 @@
         <div v-if="!loadingDuplicates" class="st-view">
             <STNavigationBar :title="title">
                 <template #right>
-                    <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1Ey')" @click="goBack" />
-                    <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%1Ez')" @click="goForward" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Ey')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Ez')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
             </STNavigationBar>
 
@@ -62,10 +62,20 @@
                     <STDefinitionListItem v-if="recipient.sentAt" icon="clock" :label="$t('%1F5')" :value="formatDateTime(recipient.sentAt)" />
                     <STDefinitionListItem v-if="recipient.failError && isSoftEmailRecipientError(recipient.failError)" icon="send" :label="$t('%1F6')" :value="recipient.failError.getHuman()" variant="warning" />
                     <STDefinitionListItem v-else-if="recipient.failError" icon="send" :label="$t('%1F7')" :value="recipient.failError.getHuman()" variant="error" />
-                    <STDefinitionListItem v-if="recipient.hardBounceError" icon="send" :label="$t('%1F8')" :value="bounceErrorToHuman(recipient.hardBounceError) || recipient.hardBounceError" :description="bounceErrorToHuman(recipient.hardBounceError) ? recipient.hardBounceError : null" variant="error" />
-                    <STDefinitionListItem v-if="recipient.softBounceError" icon="send" :label="$t('%1F9')" :value="bounceErrorToHuman(recipient.softBounceError) || recipient.softBounceError" :description="bounceErrorToHuman(recipient.softBounceError) ? recipient.softBounceError : null" variant="warning" />
+                    <STDefinitionListItem v-if="recipient.hardBounceError" icon="send" :label="$t('%1F8')" :value="bounceErrorToHuman(recipient.hardBounceError) || recipient.hardBounceError" variant="error">
+                        <template v-if="bounceErrorToHuman(recipient.hardBounceError)" #footer>
+                            <STSecondaryText :label="recipient.hardBounceError" />
+                        </template>
+                    </STDefinitionListItem>
+                    <STDefinitionListItem v-if="recipient.softBounceError" icon="send" :label="$t('%1F9')" :value="bounceErrorToHuman(recipient.softBounceError) || recipient.softBounceError" variant="warning">
+                        <template v-if="bounceErrorToHuman(recipient.softBounceError)" #footer>
+                            <STSecondaryText :label="recipient.softBounceError" />
+                        </template>
+                    </STDefinitionListItem>
                     <STDefinitionListItem icon="email" :label="$t('%1FK')" :value="recipient.email" copyable />
-                    <STDefinitionListItem v-for="member of members" :key="member.id" icon="user" :label="$t('%16d')" :value="capitalizeFirstLetter(member.name)" selectable @click="showMember(member.id)" />
+                    <STDefinitionListItem v-for="member of members" :key="member.id" icon="user" :label="$t('%16d')" selectable @click="showMember(member.id)">
+                        <NameWithThumbnail :name="capitalizeFirstLetter(member.name)" icon="user" :picture="memberPictures.get(member.id)" />
+                    </STDefinitionListItem>
                 </STDefinitionList>
 
                 <EmailPreviewBox v-if="email && recipient.sentAt" :email="email" :recipient="recipient" />
@@ -137,17 +147,19 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { EmailPreview } from '@stamhoofd/structures';
 import { bounceErrorToHuman, EmailAddressSettings, EmailRecipient, EmailStatus, isSoftEmailRecipientError, LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
+import NameWithThumbnail from '#thumbnails/NameWithThumbnail.vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import PromiseView from '../containers/PromiseView.vue';
 import { useEmailRecipientsObjectFetcher } from '#fetchers/useEmailRecipientsObjectFetcher.ts';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
+import { useMemberPictures } from '#members/hooks/useMemberPictures.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -156,6 +168,7 @@ import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EmailPreviewBox from './components/EmailPreviewBox.vue';
+import { getFailure, getNotification } from './emailRecipientListRow.ts';
 
 const props = withDefaults(
     defineProps<{
@@ -173,22 +186,17 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
 const present = usePresent();
 
 const title = computed(() => Formatter.capitalizeFirstLetter(props.recipient.name ?? '') || props.recipient.email || $t('%1FA'));
-const statusTag = computed<{ label: string; icon: string; variant: IconVariant } | null>(() => {
-    if (props.recipient.spamComplaintError) {
-        return { label: $t('%1M9'), icon: 'error', variant: 'error' };
+const statusTag = computed(() => {
+    const notification = getNotification(props.recipient);
+    if (notification) {
+        return notification;
     }
-    if (props.recipient.hardBounceError) {
-        return { label: $t('Niet afgeleverd'), icon: 'error', variant: 'error' };
+    const failure = getFailure(props.recipient);
+    if (failure) {
+        // The reason has its own row
+        return { ...failure, label: $t('Niet verzonden') };
     }
-    if (props.recipient.softBounceError) {
-        return { label: $t('Niet afgeleverd'), icon: 'warning', variant: 'warning' };
-    }
-    if (props.recipient.failError) {
-        return isSoftEmailRecipientError(props.recipient.failError)
-            ? { label: $t('Niet verzonden'), icon: 'warning', variant: 'warning' }
-            : { label: $t('Niet verzonden'), icon: 'error', variant: 'error' };
-    }
-    return props.recipient.sentAt ? { label: $t('%1D4'), icon: 'success', variant: 'success' } : null;
+    return props.recipient.sentAt ? { label: $t('%1D4'), icon: 'success', variant: 'success' as const } : null;
 });
 const memberFetcher = useMembersObjectFetcher();
 
@@ -245,6 +253,7 @@ async function retrySending() {
 const members = computed(() => {
     return [props.recipient, ...deduplicatedOf.value].map(r => r.member).filter(m => !!m);
 });
+const memberPictures = useMemberPictures(() => members.value.map(m => m.id));
 loadDuplicates().catch(reportCaughtException('browser.components.email_recipient_view'));
 
 async function loadDuplicates() {
