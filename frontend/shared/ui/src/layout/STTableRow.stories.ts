@@ -125,6 +125,24 @@ export const Member: Story = {
     }),
 };
 
+/** Without a photo, STThumbnail shows the initials. */
+export const WithThumbnail: Story = {
+    args: { label: 'Open Nora Peeters', selectionLabel: 'Selecteer Nora Peeters' },
+    render: args => ({
+        components,
+        setup: () => ({ args }),
+        template: `
+            <STTableRow v-bind="args">
+                <template #left>
+                    <STThumbnail size="large" radius="circle" initials="N" color="#006622" />
+                </template>
+                <STTableRowTitle title="Nora Peeters" value="8 jaar" />
+                <STSecondaryText icon="calendar" label="Inschrijvingsdatum: 24 december 2026" />
+            </STTableRow>
+        `,
+    }),
+};
+
 export const Payment: Story = {
     args: { label: 'Open Lotte Peeters', selectionLabel: 'Selecteer Lotte Peeters' },
     render: args => ({

@@ -14,16 +14,15 @@
 
 <script lang="ts" setup>
 import { reportBrowserException } from '#errors/reportCaughtException';
-import type { Decoder } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
-import { Request } from '@stamhoofd/common-networking';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { Image, ResolutionRequest, Version } from '@stamhoofd/structures';
+import type { Image } from '@stamhoofd/structures';
+import { ResolutionRequest } from '@stamhoofd/structures';
 import type { HTMLAttributes } from 'vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import type { Validator } from '../errors/Validator';
-import { useContext } from '../hooks/useContext.ts';
+import { useImageUpload } from '../hooks/useImageUpload.ts';
+import type { ImageCropFormat } from '../images/useImageEditor.ts';
+import { useImageEditor } from '../images/useImageEditor.ts';
 import LoadingButton from '../navigation/LoadingButton.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -34,19 +33,23 @@ const props = withDefaults(defineProps<{
     text?: string;
     validator?: Validator | null;
     resolutions?: ResolutionRequest[] | null;
+    /** Lets the user crop the image before it is uploaded. Show a CropImageButton to crop it again. */
+    cropFormat?: ImageCropFormat;
 } & /* @vue-ignore */ Pick<HTMLAttributes, 'onMousedown'>>(), {
     elementName: 'label',
     text: '',
     validator: null,
     resolutions: null,
+    cropFormat: undefined,
 });
 
-const context = useContext();
-const owner = useRequestOwner();
+const requestedResolutions = computed(() => props.resolutions ?? [ResolutionRequest.create({ height: 720 })]);
+const { upload } = useImageUpload({ resolutions: () => requestedResolutions.value });
+const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => requestedResolutions.value, upload });
 
 const uploading = ref(false);
 
-function changedFile(event: Event) {
+async function changedFile(event: Event) {
     if (!(event.target instanceof HTMLInputElement)) {
         return;
     }
@@ -57,51 +60,22 @@ function changedFile(event: Event) {
     if (uploading.value) {
         return;
     }
-    Request.cancelAll(owner);
-
     const file = target.files[0];
-
-    if (file.size > 5 * 1024 * 1024) {
-        const error = new SimpleError({
-            code: 'file_too_large',
-            message: $t('%z3'),
-        });
-        Toast.fromError(error).setHide(null).show();
-        return;
-    }
-
-    const resolutions = props.resolutions ?? [ResolutionRequest.create({ height: 720 })];
-
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('resolutions', JSON.stringify(resolutions.map(r => r.encode({ version: Version }))));
 
     uploading.value = true;
 
-    context.value.authenticatedServer
-        .request({
-            method: 'POST',
-            path: '/upload-image',
-            body: formData,
-            decoder: Image as Decoder<Image>,
-            timeout: 60 * 1000,
-            shouldRetry: false,
-            owner,
-        })
-        .then((response) => {
-            model.value = response.data;
-        })
-        .catch((e) => {
-            reportBrowserException('browser.components.upload_button', e);
-            console.error(e);
-            Toast.fromError(e).setHide(null).show();
-        })
-        .finally(() => {
-            uploading.value = false;
+    try {
+        model.value = await editor.editFile(file) ?? model.value;
+    } catch (e) {
+        reportBrowserException('browser.components.upload_button', e);
+        console.error(e);
+        Toast.fromError(e).setHide(null).show();
+    } finally {
+        uploading.value = false;
 
-            // Clear selection
-            target.value = '';
-        });
+        // Clear selection
+        target.value = '';
+    }
 }
 </script>
 

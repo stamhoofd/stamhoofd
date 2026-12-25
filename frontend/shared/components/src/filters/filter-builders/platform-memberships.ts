@@ -68,7 +68,14 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
             new DateFilterBuilder({
                 name: $t('%1J7'),
                 icon: 'calendar',
+                key: 'expireDate',
+            }),
+            // Only reads the previous key, from a URL or a stored filter
+            new DateFilterBuilder({
+                name: $t('%1J7'),
+                icon: 'calendar',
                 key: 'expiredDate',
+                allowCreation: false,
             }),
             new DateFilterBuilder({
                 name: $t('%1Jc'),

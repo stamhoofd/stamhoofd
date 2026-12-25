@@ -5,9 +5,13 @@ import {
     createColumnFilter,
     createExistsFilter,
     SQL,
+    SQLCharLength,
     SQLConcat,
+    SQLGreatest,
+    SQLLpad,
     SQLNow,
     SQLNull,
+    SQLSafeValue,
     SQLScalar,
     SQLValueType,
     SQLWhereAnd,
@@ -20,6 +24,16 @@ import { SetupStepType } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
 
 type SQLFilterCompiler = ReturnType<typeof createExistsFilter>;
+
+/**
+ * The same value as uri.padStart(10, '0'), so numbers of different lengths sort correctly.
+ * LPAD with a fixed length would cut longer uris, and then the next page skips rows.
+ */
+export const organizationUriPadded = new SQLLpad(
+    SQL.column('organizations', 'uri'),
+    new SQLGreatest(new SQLCharLength(SQL.column('organizations', 'uri')), 10),
+    new SQLSafeValue('0'),
+);
 
 /**
  * Only the organization's own columns, which every user that can reach the organization may filter on.
@@ -37,7 +51,7 @@ const baseOrganizationFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'uriPadded',
         createColumnFilter({
-            expression: SQL.lpad(SQL.column('organizations', 'uri'), 10, '0'),
+            expression: organizationUriPadded,
             type: SQLValueType.String,
             nullable: false,
         }),
@@ -137,6 +151,19 @@ const baseOrganizationFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
 ]);
+
+/**
+ * Reading the documents of an organization requires full access, also for platform admins.
+ */
+async function checkDocumentTemplateAccess() {
+    if (!Context.auth.hasPlatformFullAccess()) {
+        throw Context.auth.error({
+            message:
+                'Filtering on the name or creation date of documents requires full platform access',
+            human: $t('%G2'),
+        });
+    }
+}
 
 /**
  * Relations and configuration of an organization are only readable by platform admins, also when the
@@ -408,6 +435,27 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                     ),
                 new Map([
                     ...baseSQLFilterCompilers,
+                    [
+                        'name',
+                        createColumnFilter({
+                            expression: SQL.jsonExtract(
+                                SQL.column('document_templates', 'settings'),
+                                '$.value.name',
+                            ),
+                            type: SQLValueType.JSONString,
+                            nullable: false,
+                            checkPermission: checkDocumentTemplateAccess,
+                        }),
+                    ],
+                    [
+                        'createdAt',
+                        createColumnFilter({
+                            expression: SQL.column('document_templates', 'createdAt'),
+                            type: SQLValueType.Datetime,
+                            nullable: false,
+                            checkPermission: checkDocumentTemplateAccess,
+                        }),
+                    ],
                     [
                         'type',
                         createColumnFilter({

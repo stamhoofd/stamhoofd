@@ -3,7 +3,7 @@
     "version": "2.166.0",
     "private": true,
     "type": "module",
-    "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871",
+    "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9",
     "scripts": {
         "postinstall": "if [ -d frontend/app/mobile ]; then node frontend/app/mobile/scripts/update-native-dependencies.mjs; fi",
         "build:backend:apps": "pnpm exec turbo run build --filter=@stamhoofd/backend --filter=@stamhoofd/backend-renderer --filter=@stamhoofd/backend-backup --filter=@stamhoofd/redirecter --filter=@stamhoofd/backend-statistics-syncer",
@@ -41,7 +41,7 @@
         "jose": "5.10.0",
         "jsvat-next": "3.0.4",
         "jszip": "3.10.2",
-        "libphonenumber-js": "1.13.18",
+        "libphonenumber-js": "1.13.19",
         "lru-cache": "11.6.0",
         "luxon": "3.7.2",
         "otplib": "12.0.1",
@@ -86,7 +86,7 @@
         "vite": "8.4.4",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0",
-        "vue-tsc": "3.4.2",
+        "vue-tsc": "3.4.3",
         "wait-on": "9.5.1"
     },
     "engines": {

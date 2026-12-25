@@ -5,6 +5,7 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { putObject } from '@stamhoofd/node-s3';
 import { QueryableModel } from '@stamhoofd/node-sql';
+import { QueueHandler } from '@stamhoofd/queues';
 import type { ResolutionRequest } from '@stamhoofd/structures';
 import { File, Resolution, ResolutionFit, supportedImageTypes } from '@stamhoofd/structures';
 import type { OutputInfo } from 'sharp';
@@ -49,6 +50,7 @@ export class Image extends QueryableModel {
     static readonly maxInputPixels = 40_000_000;
     static readonly maxOutputPixels = 16_000_000;
     static readonly maxTotalOutputPixels = 32_000_000;
+    static readonly maxParallelRenders = 2;
 
     /**
      * Validates decoded variant requests without opening the image. An empty list
@@ -144,75 +146,18 @@ export class Image extends QueryableModel {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'creating image' });
 
         const supportsTransparency = fileType !== 'jpg';
-        const files: { data: Buffer; info: OutputInfo }[] = [];
+        let files: { data: Buffer; info: OutputInfo }[] = [];
 
         if (resolutions.length) {
-            // Apply the input budget to the detected format, including SVGs with a misleading extension.
-            // SVGs use natural 72 dpi dimensions for metadata and rasterization.
-            let sharpStream = sharp(fileContent, {
-                limitInputPixels: this.maxInputPixels,
-                density: 72,
-            }).rotate();
-            const metadata = await sharpStream.metadata();
-            // Match rotate()'s EXIF axis swap when estimating aspect-ratio-derived sizes.
-            const swapped = metadata.orientation !== undefined && metadata.orientation >= 5;
-            const width = (swapped ? metadata.height : metadata.width)!;
-            const height = (swapped ? metadata.width : metadata.height)!;
-            let totalPixels = 0;
-            for (const r of resolutions) {
-                const scales = [
-                    r.width == null ? null : r.width / width,
-                    r.height == null ? null : r.height / height,
-                ].filter((s) => s !== null);
-                const scale =
-                    r.fit === ResolutionFit.Outside ? Math.max(...scales) : Math.min(...scales);
-                // Cover/contain/fill have a bounded canvas; outside and one-sided requests retain the aspect ratio.
-                const boundedCanvas =
-                    r.width != null && r.height != null && r.fit !== ResolutionFit.Outside;
-                const outputWidth = boundedCanvas ? r.width! : Math.ceil(width * scale);
-                const outputHeight = boundedCanvas ? r.height! : Math.ceil(height * scale);
-                const pixels = outputWidth * outputHeight;
-                totalPixels += pixels;
-                if (
-                    !Number.isFinite(pixels) ||
-                    outputWidth > this.maxDimension ||
-                    outputHeight > this.maxDimension ||
-                    pixels > this.maxOutputPixels ||
-                    totalPixels > this.maxTotalOutputPixels
-                ) {
-                    throw new SimpleError({
-                        code: 'invalid_resolutions',
-                        message: 'Image resolutions exceed the processing limits',
-                        field: 'resolutions',
-                        statusCode: 400,
-                    });
-                }
-            }
-            if (!supportsTransparency) {
-                sharpStream = sharpStream.flatten({ background: { r: 255, g: 255, b: 255 } });
-            }
-
-            for (const r of resolutions) {
-                const size = {
-                    width: r.width ?? undefined,
-                    height: r.height ?? undefined,
-                    fit: r.fit,
-                    withoutEnlargement: fileType !== 'svg',
-                };
-
-                let t = sharpStream.clone().resize(size);
-
-                // Generate the image data
-                if (!supportsTransparency) {
-                    t = t.jpeg({
-                        quality: 80,
-                    });
-                } else {
-                    t = t.png();
-                }
-
-                files.push(await t.toBuffer({ resolveWithObject: true }));
-            }
+            // Rendering a large photo takes 200 MB or more, so this limits the memory of this process. Storing the
+            // files is not included: a slow file storage would hold up the other uploads. In-process on purpose: other
+            // processes have their own memory.
+            files = await QueueHandler.schedule({
+                queue: 'render-image',
+                parallel: this.maxParallelRenders,
+                handler: () =>
+                    this.render(fileContent, resolutions, fileType, supportsTransparency),
+            });
         }
 
         const client = this.getS3Client();
@@ -317,5 +262,86 @@ export class Image extends QueryableModel {
         await Promise.all(uploadPromises);
         await image.save();
         return image;
+    }
+
+    /**
+     * Checks the input and output budgets, and renders the variants one by one.
+     */
+    private static async render(
+        fileContent: string | Buffer,
+        resolutions: ResolutionRequest[],
+        fileType: string,
+        supportsTransparency: boolean,
+    ): Promise<{ data: Buffer; info: OutputInfo }[]> {
+        const files: { data: Buffer; info: OutputInfo }[] = [];
+
+        // Apply the input budget to the detected format, including SVGs with a misleading extension.
+        // SVGs use natural 72 dpi dimensions for metadata and rasterization.
+        let sharpStream = sharp(fileContent, {
+            limitInputPixels: this.maxInputPixels,
+            density: 72,
+        }).rotate();
+        const metadata = await sharpStream.metadata();
+        // Match rotate()'s EXIF axis swap when estimating aspect-ratio-derived sizes.
+        const swapped = metadata.orientation !== undefined && metadata.orientation >= 5;
+        const width = (swapped ? metadata.height : metadata.width)!;
+        const height = (swapped ? metadata.width : metadata.height)!;
+        let totalPixels = 0;
+        for (const r of resolutions) {
+            const scales = [
+                r.width == null ? null : r.width / width,
+                r.height == null ? null : r.height / height,
+            ].filter((s) => s !== null);
+            const scale =
+                r.fit === ResolutionFit.Outside ? Math.max(...scales) : Math.min(...scales);
+            // Cover/contain/fill have a bounded canvas; outside and one-sided requests retain the aspect ratio.
+            const boundedCanvas =
+                r.width != null && r.height != null && r.fit !== ResolutionFit.Outside;
+            const outputWidth = boundedCanvas ? r.width! : Math.ceil(width * scale);
+            const outputHeight = boundedCanvas ? r.height! : Math.ceil(height * scale);
+            const pixels = outputWidth * outputHeight;
+            totalPixels += pixels;
+            if (
+                !Number.isFinite(pixels) ||
+                outputWidth > this.maxDimension ||
+                outputHeight > this.maxDimension ||
+                pixels > this.maxOutputPixels ||
+                totalPixels > this.maxTotalOutputPixels
+            ) {
+                throw new SimpleError({
+                    code: 'invalid_resolutions',
+                    message: 'Image resolutions exceed the processing limits',
+                    field: 'resolutions',
+                    statusCode: 400,
+                });
+            }
+        }
+        if (!supportsTransparency) {
+            sharpStream = sharpStream.flatten({ background: { r: 255, g: 255, b: 255 } });
+        }
+
+        for (const r of resolutions) {
+            const size = {
+                width: r.width ?? undefined,
+                height: r.height ?? undefined,
+                fit: r.fit,
+                withoutEnlargement: fileType !== 'svg',
+            };
+
+            let t = sharpStream.clone().resize(size);
+
+            // Generate the image data
+            if (!supportsTransparency) {
+                t = t.jpeg({
+                    quality: 80,
+                });
+            } else {
+                t = t.png();
+            }
+
+            files.push(await t.toBuffer({ resolveWithObject: true }));
+        }
+
+        return files;
     }
 }

@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-vue';
 import { page } from 'vitest/browser';
 import { h } from 'vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
+import STThumbnail from '#typography/STThumbnail.vue';
 import STList from './STList.vue';
 import STTableRow from './STTableRow.vue';
 import STTableRowSkeleton from './STTableRowSkeleton.vue';
@@ -85,4 +86,22 @@ test('is as high as a loaded row with two descriptions', () => {
     ]));
     const [loaded, loading] = [...container.querySelectorAll('article')].map(row => row.getBoundingClientRect().height);
     expect(loading).toBeCloseTo(loaded!);
+});
+
+test('has a circle where the loaded row has a large thumbnail', () => {
+    const { container } = render(() => h(STList, null, () => [
+        h(STTableRow, { label: 'Lotte' }, {
+            left: () => h(STThumbnail, { initials: 'L', size: 'large', radius: 'circle' }),
+            default: () => [h(STTableRowTitle, { title: 'Lotte' }), h(STSecondaryText, { label: '2x Spaghetti' })],
+        }),
+        h(STTableRowSkeleton, { avatar: true }),
+    ]));
+    const [loaded, loading] = [...container.querySelectorAll('article')];
+    const position = (row: Element, selector: string) => {
+        const box = row.querySelector(selector)!.getBoundingClientRect();
+        return [box.left, box.top - row.getBoundingClientRect().top, box.width, box.height];
+    };
+
+    expect(position(loading, '.avatar')).toEqual(position(loaded, '.st-thumbnail'));
+    expect(loading.getBoundingClientRect().height).toBeCloseTo(loaded.getBoundingClientRect().height);
 });
