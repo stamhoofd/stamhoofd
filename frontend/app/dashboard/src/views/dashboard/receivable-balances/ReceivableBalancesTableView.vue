@@ -8,6 +8,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="receivableBalanceListRow"
+        default-view="columns"
         :prefix-column="null"
         :route
     >
@@ -48,6 +51,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useSelectableWorkbook } from './getSelectableWorkbook';
+import { receivableBalanceListRow } from './receivableBalanceListRow';
 import { getReceivableBalancesRequiredFilter, receivableBalancesDefaultFilter } from './receivableBalancesFilters';
 
 type ObjectType = ReceivableBalance;
@@ -148,6 +152,8 @@ const allColumns: Column<ObjectType, any>[] = [
     }),
 
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const { getSelectableWorkbook } = useSelectableWorkbook();
 const charge = useChargeReceivableBalances();

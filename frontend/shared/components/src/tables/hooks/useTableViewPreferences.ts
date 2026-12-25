@@ -39,7 +39,7 @@ async function readPreference(key: string): Promise<unknown> {
 /**
  * Call before restoring column widths, order and visibility, with the original column definitions.
  */
-export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, hasListRow: boolean, listConfigurationId = configurationId, isDefaultListField: (column: Column<T, any>) => boolean = column => column.enabled) {
+export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, hasListRow: boolean, listConfigurationId = configurationId, isDefaultListField: (column: Column<T, any>) => boolean = column => column.enabled, defaultMode: TableViewMode = 'list') {
     const enabled = useFeatureFlagComputed('table-list-view');
     // Separate keys prevent another open table instance from overwriting unrelated choices.
     const keys = {
@@ -87,7 +87,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
             // A user may already have toggled a newly available group while storage was loading.
             collapsed.value = new Map([...groups, ...collapsed.value]);
             preferences.value ??= {
-                mode: desktopMode === 'columns' ? 'columns' : 'list',
+                mode: desktopMode === 'columns' || desktopMode === 'list' ? desktopMode : defaultMode,
                 listColumnIds: Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : undefined,
             };
         }

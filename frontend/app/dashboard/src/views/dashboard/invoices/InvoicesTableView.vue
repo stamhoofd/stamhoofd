@@ -10,6 +10,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="invoiceListRow"
+        default-view="columns"
         :route
     >
         <template #empty>
@@ -40,6 +43,7 @@ import { InvoiceStruct } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { invoiceListRow } from './invoiceListRow';
 import { InvoicesExcelExport } from './InvoicesExcelExport';
 import InvoiceView from '@stamhoofd/components/payments/InvoiceView.vue';
 
@@ -224,6 +228,8 @@ const allColumns: Column<ObjectType, any>[] = [
         : []),
 
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'customer');
 
 const route = {
     component: async () => (await import('@stamhoofd/components/payments/InvoiceView.vue')).default,

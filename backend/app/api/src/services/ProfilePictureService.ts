@@ -110,6 +110,29 @@ export class ProfilePictureService {
     }
 
     /**
+     * The pictures of members in a list without the members themselves. Only of the members the user has access to.
+     */
+    static async getForMembers(memberIds: string[]): Promise<Map<string, ImageStruct>> {
+        const pictures = new Map<string, ImageStruct>();
+        if (
+            memberIds.length === 0 ||
+            !this.isEnabled(Context.auth.platform, Context.organization)
+        ) {
+            return pictures;
+        }
+        const members = await Member.getByIDs(...memberIds);
+        const membersWithPicture = members.filter((m) => m.details.profilePicture);
+        for (const member of await Member.loadRegistrationsAndUsers(membersWithPicture, true)) {
+            const picture = member.details.profilePicture;
+            if (picture && (await Context.auth.canAccessMember(member))) {
+                this.cacheLonger(picture);
+                pictures.set(member.id, picture);
+            }
+        }
+        return pictures;
+    }
+
+    /**
      * Call for a picture in a response: browsers then keep it for a day, also while they are offline.
      */
     static cacheLonger(picture: ImageStruct | null) {

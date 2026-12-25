@@ -68,6 +68,7 @@ import {
     PrivateWebshop,
     ReceivableBalanceObject,
     ReceivableBalanceObjectContact,
+    ReceivableBalancePicture,
     ReceivableBalance as ReceivableBalanceStruct,
     ReceivableBalanceType,
     RegistrationInvitation as RegistrationInvitationStruct,
@@ -1564,6 +1565,14 @@ export class AuthenticatedStructures {
             ];
         }
 
+        function getPersonPicture(person: { firstName: string | null; lastName: string | null }) {
+            return ReceivableBalancePicture.create({
+                initials:
+                    Formatter.firstLetters(person.firstName ?? '', 1) +
+                    Formatter.firstLetters(person.lastName ?? '', 1),
+            });
+        }
+
         for (const balance of balances) {
             let object = ReceivableBalanceObject.create({
                 id: balance.objectId,
@@ -1593,6 +1602,11 @@ export class AuthenticatedStructures {
                         id: balance.objectId,
                         name: organization.name,
                         uri: organization.uri,
+                        picture: ReceivableBalancePicture.create({
+                            image: organization.meta.squareLogo,
+                            initials: Formatter.firstLetters(organization.name, 3),
+                            color: organization.meta.color,
+                        }),
                         customers: organization.defaultCompanies.map((company) =>
                             PaymentCustomer.create({ company }),
                         ),
@@ -1621,6 +1635,7 @@ export class AuthenticatedStructures {
                     object = ReceivableBalanceObject.create({
                         id: balance.objectId,
                         name: member.details.name,
+                        picture: getPersonPicture(member.details),
                         customers: getMemberCustomers(member),
                         contacts: getMemberContacts(member, balance),
                     });
@@ -1662,6 +1677,7 @@ export class AuthenticatedStructures {
                     object = ReceivableBalanceObject.create({
                         id: balance.objectId,
                         name: user.name || user.email,
+                        picture: getPersonPicture(user),
                         customers: [
                             PaymentCustomer.create({
                                 firstName: user.firstName,

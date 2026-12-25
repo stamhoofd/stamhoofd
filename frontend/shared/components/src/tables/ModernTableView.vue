@@ -69,7 +69,7 @@
                 @collapse="setCollapsed"
                 :selection="selection"
                 :name="listRow.getTitle"
-                :thumbnail="$slots['list-row-left'] ? 'circle' : (listThumbnail ? 'square' : undefined)"
+                :thumbnail="$slots['list-row-left'] ? 'circle' : (listThumbnail ? listThumbnail.radius ?? 'square' : undefined)"
                 :compact="!listRow.hasSeveralLines"
             >
                 <template v-if="$slots['list-row-left'] || listThumbnail" #left="{ row }">
@@ -164,7 +164,7 @@ import type { ListRow } from '#tables/classes/ListRow.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
-import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
+import type { TableSlots, TableViewMode } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, defineRoute, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -205,6 +205,8 @@ const props = withDefaults(
         listFields?: readonly Column<Value, any>[];
         /** What the list view shows of a row. */
         listRow?: ListRow<Value>;
+        /** The view on a wide screen until the user chooses another one. A phone always shows the list. */
+        defaultView?: TableViewMode;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;
@@ -223,6 +225,7 @@ const props = withDefaults(
         backHint: null,
         estimatedRows: null,
         filterBuilders: null,
+        defaultView: 'list',
         prefixColumn: null,
         defaultSortColumn: null,
         defaultSortDirection: null,
@@ -308,7 +311,7 @@ const isMobile = computed(() => deviceWidth.value < 600);
 defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
 const hasListRow = !!props.listRow;
-const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField) : null;
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField, props.defaultView) : null;
 const displayPreferences = computed(() => hasListRow && preferences?.mode.value ? preferences : null);
 const list = computed(() => hasListRow && preferences?.mode.value === 'list');
 const rowColumns = computed(() => {
