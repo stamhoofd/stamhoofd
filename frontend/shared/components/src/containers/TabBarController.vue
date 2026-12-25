@@ -55,9 +55,7 @@ export { useHideTabBar } from '@stamhoofd/ui/navigation/useHideTabBar.ts';
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
-import { filterBottomSheetWidth } from '#filters/components/useFilterListSheet.ts';
-import { returnFocusOnClose, usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, defineRoutes, FramedComponent, HistoryManager, NavigationController, ReactiveUrl, usePresent, useUrl } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
 import type { ComponentPublicInstance, Ref } from 'vue';
@@ -121,7 +119,6 @@ const root: Ref<ComponentWithProperties | null> = ref(null) as any as Ref<Compon
 const mainElement = ref<HTMLElement | null>(null);
 const urlHelpers = useUrl();
 const present = usePresent();
-const presentLoaded = usePresentLoaded();
 const { presentPositionableSheet } = usePositionableSheet();
 
 console.log('Created TabBarController');
@@ -286,13 +283,7 @@ const selectTab = async (event: MouseEvent, tab: TabBarItem | TabBarItemGroup) =
     });
 
     if (!showTopBar.value) {
-        if (deviceWidth.value <= filterBottomSheetWidth) {
-            returnFocusOnClose(dropdown, event.currentTarget as HTMLElement);
-            // The bottom sheet slides up at the height of its first view, so load that view first
-            await presentLoaded({ components: [dropdown], modalDisplayStyle: 'bottom-sheet' });
-            return;
-        }
-        // The tab bar is at the bottom, so the sheet opens above the button
+        // The tab bar is at the bottom, so the sheet opens above the button, or as a bottom sheet on a phone
         await presentPositionableSheet(event, { components: [dropdown] });
         return;
     }

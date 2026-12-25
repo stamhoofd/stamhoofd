@@ -44,8 +44,7 @@ import { getUIFilterPill } from './UIFilterPillData';
 import { UnknownUIFilter } from './UnknownUIFilter';
 
 /**
- * The active filters of a list without filter pills, such as a table on a phone (in a bottom sheet) or a list with
- * only a filter button (see useFilterListSheet). A pill opens the editor of its filter, + Filter the list of filters.
+ * The active filters of a list on a phone, which shows no filter pills there, in a bottom sheet (see useListFilter). A pill opens the editor of its filter, + Filter the list of filters.
  * Both come back here once a filter is added or changed.
  */
 const props = defineProps<{
@@ -77,7 +76,7 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
     if (filter instanceof UnknownUIFilter) {
         return;
     }
-    // Relations and filter groups open the same popovers as below the search bar of a table, over the sheet. They
+    // Relations and filter groups open in a second bottom sheet, over this one. They
     // change the table right away.
     if (isOrGroup.value) {
         if (segment === 'operator') {
@@ -87,7 +86,7 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
         await presentGroupPopover(props.filter, segment, event);
         return;
     }
-    // The operator opens the list of operators over the sheet, like in a table. A choice applies right away.
+    // The operator opens the list of operators in a second bottom sheet. A choice applies right away.
     if (filter instanceof GroupUIFilter || segment === 'operator') {
         await editFilterInGroup(props.filter, filter, segment, event);
         return;

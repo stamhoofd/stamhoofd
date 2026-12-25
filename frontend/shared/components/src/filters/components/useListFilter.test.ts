@@ -197,4 +197,35 @@ describe('useListFilter', () => {
         expect(document.querySelector('.st-bottom-sheet')).not.toBeNull();
         await expect.element(page.getByRole('group', { name: 'Filters', exact: true }).getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
     });
+
+    test('starts the active filters right below the handle on a phone, with Wissen next to the title and the name and value within the pill', async () => {
+        await renderList(390);
+        await filterButton().click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
+
+        const sheet = document.querySelector('.st-bottom-sheet .surface')!.getBoundingClientRect();
+        const title = document.querySelector('.st-bottom-sheet main h2 > :first-child')!.getBoundingClientRect();
+        const clear = page.getByRole('button', { name: 'Wissen', exact: true }).element().getBoundingClientRect();
+        const name = document.querySelector<HTMLElement>('.st-bottom-sheet .name-segment .text')!;
+        const valueText = document.querySelector<HTMLElement>('.st-bottom-sheet .value-segment .text')!;
+        const value = document.querySelector('.st-bottom-sheet .value-segment')!.getBoundingClientRect();
+        const remove = document.querySelector('.st-bottom-sheet .remove-segment')!.getBoundingClientRect();
+
+        expect(title.top - sheet.top).toBeLessThan(45);
+        expect(Math.abs((clear.top + clear.bottom) / 2 - (title.top + title.bottom) / 2)).toBeLessThan(1);
+        // The empty navigation bar above the title does not catch the taps on Wissen
+        expect(document.elementFromPoint((clear.left + clear.right) / 2, (clear.top + clear.bottom) / 2)?.closest('button')).toBe(page.getByRole('button', { name: 'Wissen', exact: true }).element());
+        // The name and the value share the width of the pill and are cut off with “…” when they do not fit
+        expect(name.getBoundingClientRect().width).toBeGreaterThan(4 * 15);
+        expect(valueText.getBoundingClientRect().width).toBeGreaterThan(4 * 15);
+        expect(valueText.getBoundingClientRect().right).toBeLessThanOrEqual(remove.left);
+        expect(getComputedStyle(valueText).textOverflow).toBe('ellipsis');
+        expect(value.right).toBe(remove.left);
+    });
 });

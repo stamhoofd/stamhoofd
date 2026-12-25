@@ -338,6 +338,13 @@ test.describe('Notifications @notifications', () => {
         const view = page.getByTestId('notifications-view');
         await expect(view.getByTestId('notification-row')).toHaveCount(1);
         await expect(view.getByTestId('notification-row')).toContainText('Jan Peeters');
+
+        // In a bottom sheet, which closes with a tap next to it instead of a close button
+        await expect(view.getByTestId('close-button')).toHaveCount(0);
+        const backdrop = page.getByTestId('bottom-sheet-backdrop');
+        await backdrop.click({ position: { x: 20, y: 20 } });
+        await expect(backdrop).toHaveCount(0);
+        await expect(view).toHaveCount(0);
     });
 
     test('the notifications button is hidden without the feature flag', async ({ page }) => {

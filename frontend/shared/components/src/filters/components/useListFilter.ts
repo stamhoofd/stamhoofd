@@ -1,21 +1,21 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { bottomSheetMaxWidth, usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, isEqualFilter } from '@stamhoofd/structures';
 import type { ComponentPublicInstance, MaybeRefOrGetter, Ref } from 'vue';
 import { computed, nextTick, toValue, useTemplateRef } from 'vue';
 import { containsUnknownFilter, GroupUIFilter } from '../GroupUIFilter';
+import { createPhoneFilterSheet } from '../phoneFilterSheet';
 import type { UIFilter, UIFilterBuilders } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 import { filterSheetWidth } from './useEditFilterInGroup';
-import { filterBottomSheetWidth, useFilterListSheet } from './useFilterListSheet';
 
 /**
  * The filter of a table or list with a filter button.
  *
- * Above `filterBottomSheetWidth`, the active filters show as pills below the search bar (ListFilterPills) and the filter
+ * Above `bottomSheetMaxWidth`, the active filters show as pills below the search bar (ListFilterPills) and the filter
  * button opens the compact filter sheet to add one. Up to that width (phones), the filter button shows a dot when a filter is
  * active and opens the active filters in a bottom sheet.
  *
@@ -33,7 +33,6 @@ export function useListFilter(options: {
     defaultFilter?: () => StamhoofdFilter | null;
 }) {
     const deviceWidth = useDeviceWidth();
-    const { presentFilterList } = useFilterListSheet();
     const { presentPositionableSheet } = usePositionableSheet();
     const { selectedUIFilter } = options;
     const filterButton = useTemplateRef<ComponentPublicInstance>('filterButton');
@@ -41,7 +40,7 @@ export function useListFilter(options: {
     const defaultFilter = options.defaultFilter ?? (() => initialFilter);
 
     const canFilter = computed(() => !!toValue(options.filterBuilders)?.length);
-    const showFilterPills = computed(() => canFilter.value && deviceWidth.value > filterBottomSheetWidth);
+    const showFilterPills = computed(() => canFilter.value && deviceWidth.value > bottomSheetMaxWidth);
     const rootFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
 
     /** The root filter to show as pills, or null when there are no pills to show. */
@@ -82,12 +81,12 @@ export function useListFilter(options: {
             selectedUIFilter.value = filter;
         }
 
-        if (!showFilterPills.value) {
-            await presentFilterList(event, filter);
+        // The root filter of a list always comes from a GroupUIFilterBuilder
+        if (!(filter instanceof GroupUIFilter)) {
             return;
         }
-
-        if (!(filter instanceof GroupUIFilter)) {
+        if (!showFilterPills.value) {
+            await presentPositionableSheet(event, { components: [createPhoneFilterSheet(filter)] });
             return;
         }
         await presentPositionableSheet(event, {
