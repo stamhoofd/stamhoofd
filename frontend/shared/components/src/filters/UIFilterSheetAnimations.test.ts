@@ -66,7 +66,7 @@ type Frame = {
 
 /** The sheet below a button, or the bottom sheet on a phone. */
 function sheetSurface() {
-    return document.querySelector<HTMLElement>('.positionable-sheet > div:first-child, .st-bottom-sheet > .surface');
+    return document.querySelector<HTMLElement>('.positionable-sheet > div:first-child, .st-bottom-sheet .surface');
 }
 
 function sheetController() {

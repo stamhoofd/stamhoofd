@@ -13,6 +13,7 @@ const phone = { width: 390, height: 700 };
 const headerHeight = 60;
 const scrollerHeight = 400;
 const sheetHeight = headerHeight + scrollerHeight;
+const stackInset = 20;
 
 let app: App<Element> | null = null;
 let host: HTMLElement | null = null;
@@ -31,7 +32,10 @@ const TestSurface = defineComponent({
         const surface = ref<HTMLElement | null>(null);
         const backdrop = ref<HTMLElement | null>(null);
         const handle = ref<HTMLElement | null>(null);
-        expose({ surface, backdrop, handle });
+        const stack = ref<HTMLElement | null>(null);
+        const shade = ref<HTMLElement | null>(null);
+        const shadow = ref<HTMLElement | null>(null);
+        expose({ surface, backdrop, handle, stack, shade, shadow, stackInset });
         // Like the surface in @stamhoofd/ui: the sheet stays where it is on the screen when the keyboard opens (iOS
         // scrolls the page down by viewport.top), and the content gets the part the keyboard covers (viewport.bottom) as
         // bottom padding.
@@ -42,16 +46,20 @@ const TestSurface = defineComponent({
                 'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none' },
                 'onClick': () => emit('close'),
             }),
-            h('div', {
-                'ref': surface,
-                'data-testid': 'surface',
-                'role': 'dialog',
-                'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', willChange: 'transform' },
-            }, [
-                // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
-                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.bottom}px` } }, slots.default?.()),
-                // Lies over the top of the content
-                h('div', { 'ref': handle, 'data-testid': 'handle', 'style': { position: 'absolute', top: '0', left: '0', right: '0', height: '20px', touchAction: 'none' } }),
+            h('div', { 'ref': stack, 'data-testid': 'stack', 'style': { position: 'absolute', inset: '0', transformOrigin: '50% 100%', pointerEvents: 'none' } }, [
+                h('div', {
+                    'ref': surface,
+                    'data-testid': 'surface',
+                    'role': 'dialog',
+                    'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', willChange: 'transform', pointerEvents: 'auto' },
+                }, [
+                    h('div', { 'ref': shadow, 'data-testid': 'shadow', 'style': { position: 'absolute', inset: '0', pointerEvents: 'none' } }),
+                    // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
+                    h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.bottom}px` } }, slots.default?.()),
+                    // Lies over the top of the content
+                    h('div', { 'ref': handle, 'data-testid': 'handle', 'style': { position: 'absolute', top: '0', left: '0', right: '0', height: '20px', touchAction: 'none' } }),
+                    h('div', { 'ref': shade, 'data-testid': 'shade', 'style': { position: 'absolute', inset: '0', pointerEvents: 'none', opacity: '0' } }),
+                ]),
             ]),
         ]));
     },
@@ -716,6 +724,257 @@ describe('BottomSheet', () => {
         // The second view is shown in the stack after the sheet, so it lies on top of it
         expect(sheet.compareDocumentPosition(views[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(views[1].closest('.popup')).not.toBeNull();
+    });
+
+    describe('stacked', () => {
+        /** How every sheet is drawn, from the lowest to the top one. */
+        function drawn() {
+            const all = (testId: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
+            const opacities = (testId: string) => all(testId).map(element => Number(getComputedStyle(element).opacity));
+            return {
+                rects: all('surface').map(surface => surface.getBoundingClientRect()),
+                visible: opacities('stack'),
+                backdrops: opacities('backdrop'),
+                shades: opacities('shade'),
+                shadows: opacities('shadow'),
+            };
+        }
+
+        async function presentDetail(stack: InstanceType<typeof ModalStackComponent>, height: number) {
+            await stack.present({ components: [new ComponentWithProperties(DetailView, { height })], modalDisplayStyle: 'bottom-sheet' });
+            await waitUntilStill();
+        }
+
+        async function waitUntilStill() {
+            await frames(3);
+            await expect.poll(() => document.getAnimations().length, { timeout: 2_000 }).toBe(0);
+        }
+
+        test('shows at most two covered sheets above the top one, narrower and darker, with one backdrop and one shadow', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            expect(drawn()).toMatchObject({ visible: [1], backdrops: [1], shades: [0], shadows: [1] });
+
+            // Lower and higher than the sheet below it
+            await presentDetail(stack, detailHeight.short);
+            const two = drawn();
+            expect(two.rects[1].top).toBe(phone.height - detailHeight.short);
+            expect(two.rects[0].top).toBeCloseTo(two.rects[1].top - 10, 1);
+            expect(two.rects[0].width).toBeCloseTo(phone.width - 2 * stackInset, 1);
+            expect(two).toMatchObject({ visible: [1, 1], backdrops: [1, 0], shades: [0.5, 0], shadows: [1, 0] });
+
+            await presentDetail(stack, detailHeight.tall);
+            await presentDetail(stack, detailHeight.short);
+            const four = drawn();
+            const top = four.rects[3].top;
+            expect(top).toBe(phone.height - detailHeight.short);
+            expect(four.rects[2].top).toBeCloseTo(top - 10, 1);
+            expect(four.rects[1].top).toBeCloseTo(top - 20, 1);
+            expect(four.rects[1].width).toBeCloseTo(phone.width - 4 * stackInset, 1);
+            expect(four).toMatchObject({ visible: [0, 1, 1, 1], backdrops: [1, 0, 0, 0], shades: [1, 1, 0.5, 0], shadows: [1, 1, 0, 0] });
+        });
+
+        test('moves the sheet below along with the finger and back to its place when the top one closes', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            await presentDetail(stack, detailHeight.short);
+            const before = drawn();
+            const start = { x: phone.width / 2, y: before.rects[1].top + 30 };
+
+            const y = await swipe(start, 100, 10);
+            const dragged = drawn();
+            expect(dragged.rects[1].top).toBeGreaterThan(before.rects[1].top + 40);
+            // Comes back up to its own height, and gets wider and lighter
+            expect(dragged.rects[0].top).toBeLessThan(before.rects[0].top);
+            expect(dragged.rects[0].top).toBeGreaterThan(phone.height - sheetHeight);
+            expect(dragged.rects[0].width).toBeGreaterThan(before.rects[0].width);
+            expect(dragged.shades[0]).toBeLessThan(0.5);
+            expect(dragged.backdrops).toEqual([1, 0]);
+
+            await sleep(150);
+            await touch('touchEnd', start.x, y);
+            await expect.poll(() => drawn().rects.length, { timeout: 2_000 }).toBe(1);
+            await waitUntilStill();
+            const after = drawn();
+            expect(after.rects[0].top).toBe(phone.height - sheetHeight);
+            expect(after.rects[0].width).toBe(phone.width);
+            expect(after).toMatchObject({ visible: [1], backdrops: [1], shades: [0], shadows: [1] });
+        });
+
+        /** Per frame, how far the covered sheet sticks out above the top one, until the returned function is called. */
+        function recordPeeks() {
+            const peeks: { peek: number; top: number }[] = [];
+            let running = true;
+            const sample = () => {
+                // After the frame, when the sheets handled its events
+                setTimeout(() => {
+                    const { rects } = drawn();
+                    if (running && rects.length === 2) {
+                        peeks.push({ peek: rects[1].top - rects[0].top, top: rects[1].top });
+                    }
+                });
+                if (running) {
+                    requestAnimationFrame(sample);
+                }
+            };
+            requestAnimationFrame(sample);
+            return () => {
+                running = false;
+                return peeks;
+            };
+        }
+
+        /** The covered sheet stuck out equally far while the top one moved. */
+        function expectMovedTogether(peeks: { peek: number; top: number }[]) {
+            const trace = peeks.map(({ peek, top }) => `${peek.toFixed(1)} at ${top.toFixed(0)}`).join(', ');
+            expect(new Set(peeks.map(({ top }) => Math.round(top))).size, trace).toBeGreaterThanOrEqual(5);
+            for (const { peek } of peeks) {
+                expect(Math.abs(peek - 10), trace).toBeLessThanOrEqual(2);
+            }
+        }
+
+        test.each([
+            { to: 'higher', from: detailHeight.short, height: detailHeight.tall },
+            { to: 'lower', from: detailHeight.tall, height: detailHeight.short },
+        ])('moves the sheet below along while the top one shows a $to view', async ({ from, height }) => {
+            const stack = await mount();
+            await presentDetail(stack, from);
+            await presentSheet(stack);
+            await waitUntilStill();
+
+            const stop = recordPeeks();
+            query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: height }));
+            await expect.poll(() => drawn().rects[1].top, { timeout: 2_000 }).toBe(phone.height - height);
+            await waitUntilStill();
+            expectMovedTogether(stop());
+        });
+
+        test('moves the sheet below along while the keyboard opens and closes', async () => {
+            const visualViewport = fakeVisualViewport();
+            const stack = await mount();
+            // At its maximum height, so the keyboard only changes the height of the sheet on top of it
+            await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+            await presentDetail(stack, detailHeight.short);
+
+            const stopOpening = recordPeeks();
+            visualViewport.keyboard(250);
+            await expect.poll(() => drawn().rects[1].top, { timeout: 2_000 }).toBe(phone.height - detailHeight.short - 250);
+            await waitUntilStill();
+            expectMovedTogether(stopOpening());
+
+            const stopClosing = recordPeeks();
+            visualViewport.keyboard(0);
+            await expect.poll(() => drawn().rects[1].top, { timeout: 2_000 }).toBe(phone.height - detailHeight.short);
+            await waitUntilStill();
+            expectMovedTogether(stopClosing());
+        });
+
+        test('scrolls the focused field of a covered sheet as far above the keyboard as without a sheet on top of it', async () => {
+            const visualViewport = fakeVisualViewport();
+            const stack = await mount();
+            const scrolled = async (covered: boolean) => {
+                await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+                await waitUntilStill();
+                if (covered) {
+                    await presentDetail(stack, detailHeight.short);
+                }
+                query('field')!.focus({ preventScroll: true });
+                visualViewport.keyboard(300);
+                await waitUntilStill();
+                const { scrollTop } = query('content')!;
+                visualViewport.keyboard(0);
+                for (let open = drawn().rects.length; open > 0; open--) {
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+                    await expect.poll(() => drawn().rects.length, { timeout: 2_000 }).toBe(open - 1);
+                }
+                return scrollTop;
+            };
+
+            const alone = await scrolled(false);
+            expect(alone).toBeGreaterThan(0);
+            expect(Math.abs(await scrolled(true) - alone)).toBeLessThanOrEqual(1);
+        });
+
+        test('stays right when the keyboard closes while the top one shows a lower view', async () => {
+            const visualViewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentDetail(stack, detailHeight.tall);
+            await presentSheet(stack);
+            visualViewport.keyboard(100);
+            await waitUntilStill();
+
+            query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: detailHeight.short }));
+            await sleep(100);
+            visualViewport.keyboard(0);
+            await expect.poll(() => drawn().rects[1].height, { timeout: 2_000 }).toBe(detailHeight.short);
+            await waitUntilStill();
+
+            const { rects } = drawn();
+            expect(rects[1].top).toBe(phone.height - detailHeight.short);
+            expect(rects[0].top).toBeCloseTo(rects[1].top - 10, 1);
+        });
+
+        test('keeps the sheet below against the top one when the content changes its height', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            await presentDetail(stack, detailHeight.short);
+
+            query('detail-view')!.style.height = '320px';
+            await waitUntilStill();
+
+            const { rects } = drawn();
+            expect(rects[1].top).toBe(phone.height - 320);
+            expect(rects[0].top).toBeCloseTo(phone.height - 320 - 10, 1);
+        });
+
+        test('keeps the space next to the sheet below when the screen gets wider', async () => {
+            const stack = await mount();
+            await presentDetail(stack, detailHeight.short);
+            await presentDetail(stack, detailHeight.short);
+
+            await page.viewport(700, phone.height);
+
+            await expect.poll(() => drawn().rects[0].width).toBeCloseTo(700 - 2 * stackInset, 1);
+        });
+
+        test('restores the sheet below when the top one closes without animation', async () => {
+            const stack = await mount();
+            await presentDetail(stack, detailHeight.tall);
+            await presentSheet(stack);
+
+            query('sheet-view')!.dispatchEvent(new CustomEvent('dismiss-without-animation'));
+
+            await expect.poll(() => drawn().rects.length, { timeout: 2_000 }).toBe(1);
+            const { rects, ...rest } = drawn();
+            expect(rects[0].top).toBe(phone.height - detailHeight.tall);
+            expect(rects[0].width).toBe(phone.width);
+            expect(rest).toEqual({ visible: [1], backdrops: [1], shades: [0], shadows: [1] });
+        });
+
+        test('keeps one backdrop when the lowest sheet closes first', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            await presentDetail(stack, detailHeight.short);
+
+            query('sheet-view')!.dispatchEvent(new CustomEvent('dismiss-without-animation'));
+
+            await expect.poll(() => drawn().rects.length, { timeout: 2_000 }).toBe(1);
+            const { rects, ...rest } = drawn();
+            expect(rects[0].top).toBe(phone.height - detailHeight.short);
+            expect(rest).toEqual({ visible: [1], backdrops: [1], shades: [0], shadows: [1] });
+        });
+
+        test('starts a new stack above a popup, with its own backdrop', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            await stack.present({ components: [new ComponentWithProperties(RootView)], modalDisplayStyle: 'popup' });
+            await presentDetail(stack, detailHeight.short);
+
+            const { rects, ...rest } = drawn();
+            expect(rects[0].top).toBe(phone.height - sheetHeight);
+            expect(rects[0].width).toBe(phone.width);
+            expect(rest).toEqual({ visible: [1, 1], backdrops: [1, 1], shades: [0, 0], shadows: [1, 1] });
+        });
     });
 
     test('closes with the back button of the browser', async () => {

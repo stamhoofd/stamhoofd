@@ -26,8 +26,10 @@ import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounte
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
+import { BottomSheetStackEntry, type BottomSheetStack } from './BottomSheetStack.js';
 import { KeyboardFollowSpring } from './KeyboardFollowSpring.js';
 import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, NativeKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
+import { animationStep, bezierMotion, timelineTime, type Bezier } from './sheetMotion.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './NavigationSizeAnimator.js';
@@ -38,6 +40,8 @@ import { reportNavigationException } from './utils/reportNavigationException.js'
 const props = defineProps<{
     /** The presented view, wrapped in a NavigationController so it animates height changes. */
     root: ComponentWithProperties;
+    /** The bottom sheets this one lies on top of, which move along below it. */
+    stack: BottomSheetStack;
 }>();
 
 const surface = inject(bottomSheetSurfaceKey, null) as BottomSheetSurface | null;
@@ -63,13 +67,14 @@ const keyboardSpring = new KeyboardFollowSpring();
 let keyboardAnimation: Animation | null = null;
 
 const gesture = new BottomSheetGesture();
+/** Keeps the stack up to date about how this sheet is drawn. */
+const stackEntry = new BottomSheetStackEntry(() => sheet.value);
+let resizeObserver: ResizeObserver | null = null;
 let frameRequest: number | null = null;
 let openRequest: number | null = null;
 let closeAnimationDone: (() => void) | null = null;
-/** Keyframes every 1/120 s, so the animations stay smooth on displays up to 120 Hz. */
-const animationStep = 1000 / 120;
-/** Web Animations of the surface and the backdrop, for the animation of the gesture with this id. */
-let animations: Animation[] = [];
+/** Web Animation of the surface, for the animation of the gesture with this id. */
+let gestureAnimation: Animation | null = null;
 let animationId: number | null = null;
 
 // State of the current touch. Everything here is measured when the touch starts, never while it moves.
@@ -95,7 +100,7 @@ provide('reactive_navigation_can_dismiss', true);
 
 /** Height changes of the views take as long and follow the same curve as in a sheet on desktop. */
 const sizeAnimationDuration = 250;
-const sizeAnimationEasing = 'cubic-bezier(0.4, 0, 0.2, 1)';
+const sizeAnimationCurve: Bezier = [0.4, 0, 0.2, 1];
 
 /**
  * Animates height changes of the navigation controller in the sheet (a push, a pop, or content that loads) by moving the
@@ -132,8 +137,19 @@ const sizeAnimator: NavigationSizeAnimator = {
             distance > 0
                 ? [{ translate: `0 ${distance}px` }, { translate: '0 0' }]
                 : [{ translate: '0 0' }, { translate: `0 ${-distance}px` }],
-            { duration: sizeAnimationDuration, easing: sizeAnimationEasing, fill: 'forwards' },
+            { duration: sizeAnimationDuration, easing: `cubic-bezier(${sizeAnimationCurve.join(', ')})`, fill: 'both' },
         );
+        // Not earlier than now, so the sheet does not jump ahead when it took long to get here
+        const startTime = performance.now();
+        animation.startTime = startTime;
+        stackEntry.sizeMotion = bezierMotion({ from: Math.max(0, distance), to: Math.max(0, -distance), startTime, duration: sizeAnimationDuration, curve: sizeAnimationCurve });
+        updateStackSize(surfaceElement);
+        const stop = () => {
+            running = false;
+            animation.cancel();
+            stackEntry.sizeMotion = null;
+            updateStackSize(surfaceElement);
+        };
         // This animation replaces the translate of earlier ones: the keyboard animation starts again on top, to add to it
         if (keyboardAnimation) {
             playKeyboardAnimation(surfaceElement, timelineTime());
@@ -143,33 +159,25 @@ const sizeAnimator: NavigationSizeAnimator = {
             if (!running) {
                 return;
             }
-            running = false;
             if (distance < 0) {
                 // In the same frame as the end of the animation, so the sheet does not move
                 apply(to);
             }
-            animation.cancel();
+            stop();
             done();
         };
         return () => {
             if (!running) {
                 return;
             }
-            running = false;
             // The sheet gets the height it is drawn with, so it stays where it is
             const visibleSheetHeight = sheetHeightWhileAnimating - (translateYOf(surfaceElement) - keyboardSpring.at(timelineTime()).position);
             apply({ width: to.width, height: visibleSheetHeight - extraHeight });
-            animation.cancel();
+            stop();
         };
     },
 };
 provide(navigationSizeAnimatorKey, sizeAnimator);
-
-/** The time of the current frame, which Web Animations use. */
-function timelineTime() {
-    const time = document.timeline.currentTime;
-    return typeof time === 'number' ? time : performance.now();
-}
 
 function translateYOf(element: HTMLElement) {
     const [, y] = getComputedStyle(element).translate.split(' ');
@@ -180,30 +188,28 @@ function getSurfaceElement() {
     return sheet.value?.surface ?? null;
 }
 
-function getBackdropElement() {
-    return sheet.value?.backdrop ?? null;
+/** Tells the stack the size of the surface, after a change of its height or of the motions that move it to that height. */
+function updateStackSize(surfaceElement: HTMLElement) {
+    stackEntry.width = surfaceElement.offsetWidth;
+    stackEntry.height = surfaceElement.offsetHeight;
+    props.stack.update();
 }
 
 function transformAt(position: number) {
     return `translate3d(0, ${position}px, 0)`;
 }
 
-/** The backdrop fades out while the sheet moves down. */
-function opacityAt(position: number, sheetHeight: number) {
-    return String(1 - BottomSheetGesture.progressAt(position, sheetHeight));
-}
-
-/** Writes the position of the gesture to the surface and the backdrop, without rendering the surface again. */
+/** Writes the position of the gesture to the surface, without rendering the surface again. */
 function writePosition() {
     const position = gesture.offset - gesture.stretch;
     const surfaceElement = getSurfaceElement();
-    const backdrop = getBackdropElement();
     if (surfaceElement) {
         surfaceElement.style.transform = transformAt(position);
     }
-    if (backdrop) {
-        backdrop.style.opacity = String(1 - gesture.progress);
-    }
+    // The stack fades the backdrop and moves the sheets below this one
+    stackEntry.motion = null;
+    stackEntry.position = position;
+    props.stack.update();
 }
 
 /**
@@ -217,7 +223,7 @@ function update() {
     }
     // The inline style takes over from a running animation, where a finger caught it or where it ended
     writePosition();
-    cancelAnimations();
+    cancelGestureAnimation();
     if (gesture.isTouching) {
         requestFrame();
         return;
@@ -236,24 +242,23 @@ function playAnimation() {
     gesture.startAnimationNoEarlierThan(performance.now());
     const path = gesture.animationPath(animationStep);
     const surfaceElement = getSurfaceElement();
-    const backdrop = getBackdropElement();
     if (!path || !surfaceElement) {
         return;
     }
     const duration = (path.positions.length - 1) * path.step;
-    const options: KeyframeAnimationOptions = { duration: Math.max(1, duration), easing: 'linear', fill: 'both' };
-    const next = [surfaceElement.animate(path.positions.map(position => ({ transform: transformAt(position) })), options)];
-    if (backdrop) {
-        next.push(backdrop.animate(path.positions.map(position => ({ opacity: opacityAt(position, path.sheetHeight) })), options));
-    }
-    for (const animation of next) {
-        animation.startTime = path.startTime;
-    }
-    // The new animations cover the old ones from this frame on
-    cancelAnimations();
-    animations = next;
+    const next = surfaceElement.animate(
+        path.positions.map(position => ({ transform: transformAt(position) })),
+        { duration: Math.max(1, duration), easing: 'linear', fill: 'both' },
+    );
+    next.startTime = path.startTime;
+    stackEntry.motion = path;
+    stackEntry.position = path.positions[path.positions.length - 1];
+    props.stack.update();
+    // The new animation covers the old one from this frame on
+    cancelGestureAnimation();
+    gestureAnimation = next;
     animationId = path.id;
-    next[0].onfinish = () => {
+    next.onfinish = () => {
         if (animationId !== path.id) {
             return;
         }
@@ -262,12 +267,12 @@ function playAnimation() {
     };
 }
 
-function cancelAnimations() {
-    for (const animation of animations) {
-        animation.onfinish = null;
-        animation.cancel();
+function cancelGestureAnimation() {
+    if (gestureAnimation) {
+        gestureAnimation.onfinish = null;
+        gestureAnimation.cancel();
     }
-    animations = [];
+    gestureAnimation = null;
     animationId = null;
 }
 
@@ -350,6 +355,8 @@ function playKeyboardAnimation(surfaceElement: HTMLElement, time: number) {
         { duration: Math.max(1, (positions.length - 1) * animationStep), easing: 'linear', composite: 'add' },
     );
     animation.startTime = time;
+    stackEntry.keyboardMotion = { startTime: time, step: animationStep, positions };
+    updateStackSize(surfaceElement);
     // The new animation covers the old one from this frame on
     keyboardAnimation?.cancel();
     keyboardAnimation = animation;
@@ -376,17 +383,21 @@ function keepFocusVisible() {
         return;
     }
     // Where they are once the sheet rests, not where they are drawn now: the sheet can be halfway an animation that
-    // follows the keyboard, opens it or changes its height. At rest, it lies at the bottom of the surface element's parent.
-    const parent = surfaceElement.parentElement;
-    const drawnOffset = parent ? surfaceElement.getBoundingClientRect().bottom - parent.getBoundingClientRect().bottom : 0;
+    // follows the keyboard, opens it or changes its height, or lie smaller below another sheet. At rest, it lies at the
+    // bottom of the backdrop.
+    const surfaceRect = surfaceElement.getBoundingClientRect();
+    const scale = surfaceRect.width / surfaceElement.offsetWidth || 1;
+    const restBottom = sheet.value?.backdrop?.getBoundingClientRect().bottom ?? surfaceRect.bottom;
+    const atRest = (y: number) => restBottom + (y - surfaceRect.bottom) / scale;
     const fieldRect = field.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
-    const fieldTop = fieldRect.top - drawnOffset;
-    const fieldBottom = fieldRect.bottom - drawnOffset;
+    const fieldTop = atRest(fieldRect.top);
+    const fieldBottom = atRest(fieldRect.bottom);
+    const containerBottom = atRest(containerRect.bottom);
     const { height, top, bottom } = viewport.value;
-    const visibleTop = Math.max(containerRect.top - drawnOffset, top);
+    const visibleTop = Math.max(atRest(containerRect.top), top);
     // The keyboard covers `bottom` of the screen, which starts `top` down the page
-    const visibleBottom = height > 0 ? Math.min(containerRect.bottom - drawnOffset, top + height - bottom) : containerRect.bottom - drawnOffset;
+    const visibleBottom = height > 0 ? Math.min(containerBottom, top + height - bottom) : containerBottom;
     const margin = 16;
     if (fieldBottom + margin > visibleBottom) {
         container.scrollTop += Math.min(fieldBottom + margin - visibleBottom, fieldTop - visibleTop);
@@ -405,17 +416,29 @@ function listenToViewport(listen: boolean) {
 
 onMounted(() => {
     listenToViewport(true);
+    const measured = getSurfaceElement();
+    if (measured) {
+        stackEntry.width = measured.offsetWidth;
+        stackEntry.height = measured.offsetHeight;
+        // Content that changes the height without an animation, or a screen that rotates
+        resizeObserver = new ResizeObserver(() => {
+            if (measured.offsetWidth !== stackEntry.width || measured.offsetHeight !== stackEntry.height) {
+                updateStackSize(measured);
+            }
+        });
+        resizeObserver.observe(measured);
+    }
+    if (!animated) {
+        stackEntry.position = 0;
+    }
+    props.stack.add(stackEntry);
     if (!animated) {
         return;
     }
     // Off screen until the next frame measures the sheet for the enter animation
     const surfaceElement = getSurfaceElement();
-    const backdrop = getBackdropElement();
     if (surfaceElement) {
         surfaceElement.style.transform = transformAt(window.innerHeight);
-    }
-    if (backdrop) {
-        backdrop.style.opacity = '0';
     }
     openRequest = requestAnimationFrame((time) => {
         openRequest = null;
@@ -738,12 +761,14 @@ onBeforeUnmount(() => {
         cancelAnimationFrame(openRequest);
         openRequest = null;
     }
-    if (animations.length > 0) {
+    if (gestureAnimation) {
         // Views unmount when their leave transition starts: keep the sheet where it is drawn until then
         gesture.frame(performance.now());
         writePosition();
     }
-    cancelAnimations();
+    cancelGestureAnimation();
+    resizeObserver?.disconnect();
+    props.stack.remove(stackEntry);
     closeAnimationDone?.();
     closeAnimationDone = null;
 });

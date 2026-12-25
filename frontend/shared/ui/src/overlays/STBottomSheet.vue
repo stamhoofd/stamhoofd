@@ -1,18 +1,22 @@
 <template>
-    <div class="st-bottom-sheet" :style="viewportStyle">
+    <div class="st-bottom-sheet" :class="{ ios: isIOS, android: isAndroid }" :style="viewportStyle">
         <div ref="backdrop" class="backdrop" :style="backdropStyle" data-testid="bottom-sheet-backdrop" @click="emit('close')" />
-        <div
-            ref="surface"
-            class="surface"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="label"
-            :style="surfaceStyle"
-        >
-            <div class="content">
-                <slot />
+        <div ref="stack" class="stack">
+            <div
+                ref="surface"
+                class="surface"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="label"
+                :style="surfaceStyle"
+            >
+                <div ref="shadow" class="shadow" />
+                <div class="content">
+                    <slot />
+                </div>
+                <STSheetHandle ref="handle" />
+                <div ref="shade" class="shade" />
             </div>
-            <STSheetHandle ref="handle" />
         </div>
     </div>
 </template>
@@ -22,6 +26,7 @@ import STSheetHandle from './STSheetHandle.vue';
 import { provideBottomSheet } from './useBottomSheet.ts';
 import { useElementSize } from '#hooks/useElementSize.ts';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { Ref } from 'vue';
 import { computed, inject, provide, unref, useTemplateRef } from 'vue';
 
@@ -68,6 +73,14 @@ const emit = defineEmits<{
 const surface = useTemplateRef('surface');
 const backdrop = useTemplateRef('backdrop');
 const handle = useTemplateRef('handle');
+const stack = useTemplateRef('stack');
+const shade = useTemplateRef('shade');
+const shadow = useTemplateRef('shadow');
+
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+// Goes with the border radius of the platform
+const stackInset = isIOS ? 22 : (isAndroid ? 20 : 16);
 
 // Like a popup, a view in the sheet does not show the top bar of the app (such as the organization switcher) in its
 // navigation bar. That bar would cover the top of the sheet.
@@ -114,6 +127,14 @@ defineExpose({
     backdrop,
     /** The drag handle. A mouse or pen drags the sheet by it. */
     handle: computed(() => handle.value?.element ?? null),
+    /** Around the surface. Moves and scales the sheet while another bottom sheet lies on top of it. */
+    stack,
+    /** Makes the sheet darker while another bottom sheet lies on top of it. */
+    shade,
+    /** The large shadow, which stacked bottom sheets show only once. */
+    shadow,
+    /** How much narrower each covered sheet is on both sides, in px. */
+    stackInset,
 });
 </script>
 
@@ -139,6 +160,9 @@ defineExpose({
     // Fixed space above the sheet, below the top safe area. Resolved here, before the sheet resets the safe area.
     --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
     --st-bottom-sheet-handle-band: 20px;
+    --st-bottom-sheet-handle-side: 0px;
+    // Extra space below the handle for a view without buttons in its navigation bar
+    --st-bottom-sheet-content-gap: 8px;
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
     // Height the content can use: the screen minus the space above. The handle band lies over the content, which pads
     // the bottom safe area and the keyboard itself. The height of the screen comes from the viewport prop: without
@@ -147,10 +171,43 @@ defineExpose({
         var(--st-bottom-sheet-viewport-height, calc(var(--vh, 1vh) * 100)) - var(--st-bottom-sheet-space-top)
     );
 
+    --st-bottom-sheet-radius: #{$border-radius-modals};
+    --st-bottom-sheet-scrim: 0.25;
+    --st-bottom-sheet-edge-shadow: 0 -1px 4px #{rgba(black, 0.08)};
+    --st-bottom-sheet-shadow: 0 -8px 30px #{rgba(black, 0.1)};
+
+    // The sheet of iOS 26 at its full width: large corners, a small handle at the edge and no large shadow
+    &.ios {
+        --st-bottom-sheet-radius: 38px;
+        --st-bottom-sheet-scrim: 0.2;
+        --st-bottom-sheet-shadow: none;
+        // The buttons of a navigation bar lie next to the handle
+        --st-bottom-sheet-handle-side: calc(50% - 50px);
+        --st-sheet-handle-top: 6px;
+        --st-sheet-handle-color: #{rgba(60, 60, 67, 0.25)};
+
+        @include when-dark {
+            --st-sheet-handle-color: #{rgba(235, 235, 245, 0.3)};
+        }
+    }
+
+    // The modal bottom sheet of Material 3. It is flat: only colors separate it from the page and from a covered sheet.
+    &.android {
+        --st-bottom-sheet-radius: 28px;
+        --st-bottom-sheet-scrim: 0.32;
+        --st-bottom-sheet-edge-shadow: none;
+        --st-bottom-sheet-shadow: none;
+        --st-bottom-sheet-handle-band: 28px;
+        --st-sheet-handle-top: 16px;
+        --st-sheet-handle-width: 32px;
+        --st-sheet-handle-height: 4px;
+        --st-sheet-handle-color: #{$color-gray-1};
+    }
+
     > .backdrop {
         position: absolute;
         inset: 0;
-        background: rgba(black, 0.25);
+        background: rgba(0, 0, 0, var(--st-bottom-sheet-scrim));
         touch-action: none;
         will-change: opacity;
 
@@ -159,11 +216,19 @@ defineExpose({
         }
     }
 
-    > .surface {
+    > .stack {
+        position: absolute;
+        inset: 0;
+        transform-origin: 50% 100%;
+        pointer-events: none;
+    }
+
+    > .stack > .surface {
         position: absolute;
         left: 0;
         right: 0;
         bottom: 0;
+        pointer-events: auto;
         display: flex;
         flex-direction: column;
         max-height: var(--st-bottom-sheet-max-height);
@@ -173,14 +238,38 @@ defineExpose({
         --color-current-background-shade: #{$color-background-lighter-shade};
         --color-current-background-shade-darker: #{$color-background-lighter-shade-darker};
 
-        border-radius: $border-radius-modals $border-radius-modals 0 0;
-        box-shadow: 0 -10px 30px rgba(black, 0.12);
+        border-radius: var(--st-bottom-sheet-radius) var(--st-bottom-sheet-radius) 0 0;
+        // Only separates the sheet from a sheet right below it. The shadow on the page is in .shadow.
+        box-shadow: var(--st-bottom-sheet-edge-shadow);
         will-change: transform;
 
         @include raised-surface;
 
         // The sheet does not reach the top of the screen
         --st-safe-area-top: 0px;
+
+        > .shadow {
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            box-shadow: var(--st-bottom-sheet-shadow);
+            pointer-events: none;
+        }
+
+        > .shade {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            border-radius: inherit;
+            background: rgba(black, 0.12);
+            opacity: 0;
+            pointer-events: none;
+
+            // Dark sheets have no visible shadow, so the difference in color separates them
+            @include when-dark {
+                background: rgba(black, 0.4);
+            }
+        }
 
         // Fills the gap below the sheet when it is pulled up (negative offset)
         &::after {
@@ -198,8 +287,8 @@ defineExpose({
         > .handle-band {
             position: absolute;
             top: 0;
-            left: 0;
-            right: 0;
+            left: var(--st-bottom-sheet-handle-side);
+            right: var(--st-bottom-sheet-handle-side);
             z-index: 1;
         }
 

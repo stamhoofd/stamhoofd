@@ -1,3 +1,5 @@
+import type { SheetMotion } from './sheetMotion.js';
+
 export type BottomSheetSpring = {
     /** Spring constant for a mass of 1, in 1/s². Higher values move faster. */
     stiffness: number;
@@ -65,14 +67,9 @@ export type BottomSheetAction = 'wait' | 'ignore' | 'scroll' | 'drag';
  * The release animation as positions (`offset - stretch`) every `step` ms from `startTime` on, for the Web Animations
  * API. The last position is where the sheet comes to rest.
  */
-export type BottomSheetAnimationPath = {
+export type BottomSheetAnimationPath = SheetMotion & {
     /** Changes with every new animation, so a running one does not need to be started again. */
     id: number;
-    startTime: number;
-    step: number;
-    positions: number[];
-    /** Height of the sheet the positions are relative to, e.g. for the opacity of the backdrop. */
-    sheetHeight: number;
 };
 
 export type BottomSheetRelease = {
@@ -389,7 +386,7 @@ export class BottomSheetGesture {
             positions.push(sample.position);
             done = sample.done;
         }
-        return { id: this.animationCount, startTime: animation.startTime, step, positions, sheetHeight: this.sheetHeight };
+        return { id: this.animationCount, startTime: animation.startTime, step, positions };
     }
 
     /**
