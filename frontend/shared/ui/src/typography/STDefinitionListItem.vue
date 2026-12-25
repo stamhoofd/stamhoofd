@@ -82,7 +82,7 @@ const props = withDefaults(defineProps<{
     /** Copies each value with a click, for what people paste elsewhere: an IBAN, reference, email address, phone number or address. */
     copyable?: boolean;
     /** Overrides the layout of the list for this row, such as a long note between short values. */
-    layout?: 'default' | 'stacked';
+    layout?: 'default' | 'stacked' | 'inline';
     /** A problem with this value: adds an icon and colors the description, which explains the problem. */
     variant?: 'warning' | 'error';
     /** Not for a list with size small. Makes the whole row a button that emits `click`. It then has no other buttons: use `actions` on a row that is not selectable. */
@@ -110,9 +110,9 @@ const emit = defineEmits<{
 defineSlots<{
     /** The value, instead of the `value` prop. */
     default?(): any;
-    /** Belongs to the value and follows it, such as an STIcon. */
+    /** Belongs to the value and follows it, such as an STIcon or a tiny STButton with more information. */
     suffix?(): any;
-    /** Small buttons at the end of a row that is not selectable, such as delete or help. */
+    /** Small buttons at the end of a row that is not selectable, such as edit or delete. */
     actions?(): any;
     /** More lines below the value and description, such as several STSecondaryText. */
     footer?(): any;
@@ -331,24 +331,33 @@ dd {
     }
 }
 
+@mixin label-next-to-value($label-width, $gap) {
+    display: grid;
+    grid-template-columns: $label-width minmax(0, 1fr);
+    gap: 0 $gap;
+    align-items: baseline;
+    padding: 9px 0;
+
+    > dd {
+        margin-top: 0;
+    }
+
+    // An input, such as a small STDropdown, is higher than the text of the label
+    &:has(> dd .input) {
+        align-items: center;
+    }
+}
+
 .st-definition-list-item[data-size='medium'] {
-    &[data-layout='default'] {
+    &[data-layout='inline'] {
+        @include label-next-to-value(40%, 12px);
+    }
+
+    &[data-layout='default'],
+    &[data-layout='inline'] {
         @container st-definition-list (min-width: 400px) {
-            display: grid;
             // The same width in every list, so the values of lists below each other line up
-            grid-template-columns: clamp(140px, 33%, 240px) minmax(0, 1fr);
-            gap: 0 24px;
-            align-items: baseline;
-            padding: 9px 0;
-
-            > dd {
-                margin-top: 0;
-            }
-
-            // An input, such as a small STDropdown, is higher than the text of the label
-            &:has(> dd .input) {
-                align-items: center;
-            }
+            @include label-next-to-value(clamp(140px, 33%, 240px), 24px);
         }
     }
 }

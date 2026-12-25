@@ -74,3 +74,14 @@ test('shows the footer below a single value', async () => {
 
     await expect.element(screen.getByRole('definition').last()).toHaveTextContent(/^Geen\s*Toon op zaalplan$/);
 });
+
+test('the footer does not change the width of the columns', async () => {
+    const lefts = [];
+    for (const footer of [undefined, () => 'Toon op zaalplan']) {
+        const { container, unmount } = renderColumns(seat, { size: 'large', footer });
+        lefts.push(boxes(container, 'dt').map(box => Math.round(box.left)));
+        await unmount();
+    }
+
+    expect(lefts[1]).toEqual(lefts[0]);
+});

@@ -3,7 +3,7 @@ import { inject, provide } from 'vue';
 
 type DefinitionListContext = {
     readonly size: 'small' | 'medium' | 'large';
-    readonly layout: 'default' | 'stacked';
+    readonly layout: 'default' | 'stacked' | 'inline';
 };
 
 const key: InjectionKey<DefinitionListContext> = Symbol('STDefinitionList');

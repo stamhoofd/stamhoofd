@@ -13,8 +13,12 @@ const props = withDefaults(defineProps<{
      * such as a ticket: colored labels above large values, without icons.
      */
     size?: 'small' | 'medium' | 'large';
-    /** Stacked always places the label above the value, for questions written by users and long answers. The default only does that in a list narrower than 400 px. */
-    layout?: 'default' | 'stacked';
+    /**
+     * Stacked always places the label above the value, for questions written by users and long answers. The default only
+     * does that in a list narrower than 400 px. Inline never does that, for short labels and values in a narrow list, such
+     * as two lists next to each other in STColumns.
+     */
+    layout?: 'default' | 'stacked' | 'inline';
 }>(), {
     size: 'medium',
     layout: 'default',

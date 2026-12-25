@@ -115,13 +115,13 @@ dd {
     // Without a row it comes after the last value
     margin-top: 6px;
     white-space: normal;
+}
 
-    [data-columns='2'] > & {
-        grid-column: 1 / span 2;
-    }
+.st-definition-list-columns[data-columns='2'] > .st-definition-list-columns-footer {
+    grid-column: 1 / span 2;
+}
 
-    [data-columns='3'] > & {
-        grid-column: 1 / span 3;
-    }
+.st-definition-list-columns[data-columns='3'] > .st-definition-list-columns-footer {
+    grid-column: 1 / span 3;
 }
 </style>

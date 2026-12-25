@@ -43,6 +43,15 @@ test('places the label next to the value in a wide list and above it in a narrow
     expect(boxes[1]!.value.top).toBeGreaterThanOrEqual(boxes[1]!.label.bottom);
 });
 
+test('inline keeps the label next to the value in a narrow list, and lines up the values', () => {
+    const { container } = renderList([{ label: 'Totaal', value: '€ 118,44' }, { label: 'Ingehouden kosten', value: '- € 1,56' }], { width: 280, layout: 'inline' });
+    const labels = [...container.querySelectorAll('dt')].map(element => element.getBoundingClientRect());
+    const values = [...container.querySelectorAll('dd')].map(element => element.getBoundingClientRect());
+
+    expect(values[0]!.left).toBeGreaterThanOrEqual(labels[1]!.right);
+    expect(values[0]!.left).toBe(values[1]!.left);
+});
+
 test('lines up the values, also with those of another list', () => {
     const { container } = render(() => h('div', { style: { width: '600px' } }, [['Naam', 'Lotte'], ['Naam van de contactpersoon in geval van nood', 'An']].map(([label, value]) => h(STDefinitionList, () => h(STDefinitionListItem, { label: label!, value })))));
     const [first, second] = [...container.querySelectorAll('dd')].map(element => element.getBoundingClientRect());

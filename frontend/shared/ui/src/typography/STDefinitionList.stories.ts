@@ -51,6 +51,8 @@ const meta = {
                     '- `copyable` is voor wat mensen elders plakken: een rekeningnummer, mededeling, e-mailadres, gsm-nummer of adres. Niet voor datums en bedragen.',
                     '- Een rij opent iets (`selectable` of `href`), of heeft kleine knoppen in `actions`. Niet allebei.',
                     '- `variant` toont een probleem bij de waarde waar het over gaat. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
+                    '- `layout="inline"` houdt het label ook in een smalle lijst naast de waarde, zoals bij twee lijsten naast elkaar in `STColumns`. Enkel voor korte labels en waarden.',
+                    '- Meer uitleg over een waarde is een `STButton` met `size="tiny"` en het icoon `info-circle` in `suffix`, meteen achter de waarde.',
                     '- `layout="stacked"` is voor vragen die verenigingen zelf schrijven en lange antwoorden. `size="small"` is voor enkele waarden onder de titel van een rij in een `STList`.',
                     '- `size="large"` is voor wat mensen in één oogopslag lezen, zoals een ticket. Gebruik er geen iconen.',
                     '- `STDefinitionListColumns` zet korte waarden die samenhoren naast elkaar, zoals de rij en zetel van een ticket.',
@@ -168,6 +170,19 @@ export const Problemen: Story = {
             <STDefinitionList>
                 <STDefinitionListItem label="E-mailadres" value="lotte@demovereniging.be" variant="error" description="E-mails kwamen niet aan: deze mailbox bestaat niet." />
                 <STDefinitionListItem label="Tweestapsverificatie" value="Uitgeschakeld" variant="warning" description="Beheerders moeten tweestapsverificatie inschakelen." />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Een kleine knop met meer uitleg staat meteen achter de waarde. */
+export const MeerUitleg: Story = {
+    render: () => ({
+        components: { ...components, STButton },
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Transactiekosten" value="€ 0,39" description="Incl. 21% BTW">
+                    <template #suffix><STButton variant="icon" size="tiny" icon="info-circle" label="Meer info" href="https://www.stamhoofd.be" target="_blank" /></template>
+                </STDefinitionListItem>
             </STDefinitionList>`,
     }),
 };
