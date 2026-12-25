@@ -139,6 +139,19 @@ const baseOrganizationFilterCompilers: SQLFilterDefinitions = new Map([
 ]);
 
 /**
+ * Reading the documents of an organization requires full access, also for platform admins.
+ */
+async function checkDocumentTemplateAccess() {
+    if (!Context.auth.hasPlatformFullAccess()) {
+        throw Context.auth.error({
+            message:
+                'Filtering on the name or creation date of documents requires full platform access',
+            human: $t('%G2'),
+        });
+    }
+}
+
+/**
  * Relations and configuration of an organization are only readable by platform admins, also when the
  * organization is reached through a relation of another object (member, registration, webshop, ...).
  * Platform admins limited to tags only match organizations with one of those tags, like GetOrganizationsEndpoint.
@@ -408,6 +421,27 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                     ),
                 new Map([
                     ...baseSQLFilterCompilers,
+                    [
+                        'name',
+                        createColumnFilter({
+                            expression: SQL.jsonExtract(
+                                SQL.column('document_templates', 'settings'),
+                                '$.value.name',
+                            ),
+                            type: SQLValueType.JSONString,
+                            nullable: false,
+                            checkPermission: checkDocumentTemplateAccess,
+                        }),
+                    ],
+                    [
+                        'createdAt',
+                        createColumnFilter({
+                            expression: SQL.column('document_templates', 'createdAt'),
+                            type: SQLValueType.Datetime,
+                            nullable: false,
+                            checkPermission: checkDocumentTemplateAccess,
+                        }),
+                    ],
                     [
                         'type',
                         createColumnFilter({
