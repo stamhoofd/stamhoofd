@@ -220,6 +220,40 @@ describe('Endpoint.GetPlatformMembershipsEndpoint', () => {
         },
     );
 
+    test.each(['expireDate', 'expiredDate'])(
+        'Can filter on the expire date with %s',
+        async (key) => {
+            const organization = await new OrganizationFactory({ period }).create();
+            const member = await new MemberFactory({}).create();
+            const expireDate = new Date(Date.UTC(2023, 5, 1));
+            const membership = await createMembership({
+                memberId: member.id,
+                organization,
+                expireDate,
+            });
+            await createMembership({ memberId: member.id, organization });
+
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: platformHost,
+                    query: new LimitedFilteredRequest({
+                        filter: { member: { id: member.id }, [key]: { $gte: expireDate } },
+                        limit: 10,
+                    }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                }),
+            );
+            expect(response.body.results.map((m) => m.id)).toEqual([membership.id]);
+        },
+    );
+
     test('An organization admin only gets the memberships of their own organization', async () => {
         const organization = await new OrganizationFactory({ period }).create();
         const otherOrganization = await new OrganizationFactory({ period }).create();
