@@ -23,7 +23,7 @@ import {
 } from '@stamhoofd/structures';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initPlatformAdmin } from '../../../../tests/init/index.js';
 import { initMembershipOrganization } from '../../../../tests/init/initMembershipOrganization.js';
@@ -681,6 +681,74 @@ describe('Endpoint.GetOrganizationsEndpoint', () => {
         );
         expect(results).toContain(publishedOrg.id);
         expect(results).not.toContain(draftOrg.id);
+    });
+
+    test('Filters organizations by document template name', async () => {
+        const { adminToken } = await initPlatformAdmin();
+
+        const createOrganization = async (documentName: string) => {
+            const organization = await new OrganizationFactory({}).create();
+            const template = await new DocumentTemplateFactory({
+                groups: [],
+                organizationId: organization.id,
+            }).create();
+            template.settings.name = documentName;
+            await template.save();
+            return organization;
+        };
+        const matchOrg = await createOrganization('Attest zomerkamp');
+        const otherOrg = await createOrganization('Attest weekend');
+
+        const results = await filter(
+            { documentTemplates: { $elemMatch: { name: { $contains: 'zomerkamp' } } } },
+            adminToken,
+        );
+        expect(results).toContain(matchOrg.id);
+        expect(results).not.toContain(otherOrg.id);
+    });
+
+    test('Filters organizations by document template creation date', async () => {
+        const { adminToken } = await initPlatformAdmin();
+
+        const createOrganization = async (createdAt: Date) => {
+            const organization = await new OrganizationFactory({}).create();
+            await new DocumentTemplateFactory({
+                groups: [],
+                organizationId: organization.id,
+                createdAt,
+            }).create();
+            return organization;
+        };
+        const matchOrg = await createOrganization(new Date(Date.UTC(2021, 5, 1)));
+        const otherOrg = await createOrganization(new Date(Date.UTC(2023, 5, 1)));
+
+        const results = await filter(
+            {
+                documentTemplates: {
+                    $elemMatch: { createdAt: { $lt: new Date(Date.UTC(2022, 0, 1)) } },
+                },
+            },
+            adminToken,
+        );
+        expect(results).toContain(matchOrg.id);
+        expect(results).not.toContain(otherOrg.id);
+    });
+
+    test('A platform admin without full access cannot filter on the name or creation date of document templates', async () => {
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+        const filterDocuments = (documentFilter: StamhoofdFilter) =>
+            filter({ documentTemplates: { $elemMatch: documentFilter } }, token);
+
+        expect(await filterDocuments({ year: { $eq: 2024 } })).toEqual(expect.any(Array));
+        await expect(filterDocuments({ name: { $contains: 'a' } })).rejects.toThrow(
+            STExpect.errorWithCode('permission_denied'),
+        );
+        await expect(filterDocuments({ createdAt: { $gt: new Date(0) } })).rejects.toThrow(
+            STExpect.errorWithCode('permission_denied'),
+        );
     });
 
     test('Filters organizations by document template isLocked', async () => {
