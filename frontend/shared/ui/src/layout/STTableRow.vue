@@ -10,12 +10,15 @@
     <article
         v-else
         class="st-table-row"
-        :class="{ selected, contextual, loading, selectable: selectionLabel || loading === 'selectable' }"
+        :class="{ selected, contextual, loading, selectable: selectionLabel || loading === 'selectable', 'has-left': $slots.left }"
         @contextmenu="$emit('contextmenu', $event)"
     >
         <div v-if="selectionLabel" class="selection" @click="onSelectionClick">
             <label :for="checkboxId" />
             <STCheckbox :id="checkboxId" v-model="selected" size="small" :aria-label="selectionLabel" />
+        </div>
+        <div v-if="$slots.left" class="left">
+            <slot name="left" />
         </div>
         <div class="content">
             <slot />
@@ -55,7 +58,7 @@ const emit = defineEmits<{
 defineSlots<{
     /** Non-interactive row content, typically STTableRowTitle. */
     default(): unknown;
-    /** Leading content for a static row. */
+    /** Decorative content before the text, such as an STThumbnail. */
     left?(): unknown;
 }>();
 
@@ -97,6 +100,18 @@ function onSelectionClick(event: MouseEvent) {
     &.selectable {
         grid-template-columns: 32px minmax(0, 1fr);
         --action-start: 42px;
+    }
+
+    &.has-left {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    &.selectable.has-left {
+        grid-template-columns: 32px auto minmax(0, 1fr);
+    }
+
+    > .left {
+        margin-right: 12px;
     }
 
     // Also the last column when a loading row has no checkbox before it

@@ -37,3 +37,9 @@ function flag(direction: 'horizontal' | 'vertical', colors: [string, string, str
 export const belgium = flag('vertical', ['#121212', '#fcd87c', '#e03434']);
 export const france = flag('vertical', ['#1543b9', '#ffffff', '#e03434']);
 export const netherlands = flag('horizontal', ['#ae1c28', '#ffffff', '#21468b']);
+
+/** A photo-sized landscape: hills below a sun. */
+export const landscapePhoto = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="#bfe0f2"/><circle cx="1180" cy="240" r="90" fill="#ffd76a"/><path d="M0 560 Q400 330 800 560 T1600 520 V900 H0Z" fill="#8cc38a"/><path d="M0 700 Q500 520 950 720 T1600 660 V900 H0Z" fill="#4f9a63"/><path d="M420 700 L560 460 L700 700Z" fill="#e4572e"/><path d="M530 700 L560 560 L590 700Z" fill="#7a2c17"/></svg>');
+
+/** A photo-sized portrait of a person who does not fill the picture. */
+export const portraitPhoto = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200"><rect width="900" height="1200" fill="#cfe3d6"/><rect y="820" width="900" height="380" fill="#8fb79b"/><path d="M250 1200 Q270 760 450 750 Q630 760 650 1200Z" fill="#2f6fb2"/><rect x="410" y="640" width="80" height="150" rx="36" fill="#f3c9a5"/><ellipse cx="450" cy="540" rx="115" ry="140" fill="#f3c9a5"/><path d="M330 540 Q310 375 450 370 Q590 375 570 540 Q550 450 450 450 Q350 445 330 540Z" fill="#5b3a21"/><circle cx="408" cy="545" r="12" fill="#2b2b2b"/><circle cx="492" cy="545" r="12" fill="#2b2b2b"/><path d="M405 600 Q450 640 495 600" stroke="#7a3b2e" stroke-width="11" fill="none" stroke-linecap="round"/></svg>');

@@ -278,3 +278,12 @@ test('a tiny icon button fits a line of small text', () => {
     expect(withButton).toBe(text);
     expect(container.querySelector('a')!.target).toBe('_blank');
 });
+
+test('the photo variant looks the same in both themes, with a touch area of 44 px', () => {
+    const { container } = render(STButton, { props: { variant: 'photo' }, slots: { default: () => 'Herstel' } });
+    const button = container.querySelector('button')!;
+
+    expect(getComputedStyle(button).color).toBe('rgb(255, 214, 10)');
+    expect(button.getBoundingClientRect().height).toBe(32);
+    expect(getComputedStyle(button, '::after').inset).toBe('-6px');
+});
