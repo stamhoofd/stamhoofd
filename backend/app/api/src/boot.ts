@@ -131,6 +131,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     logger.emit({ body: 'Loading platform', severityNumber: SeverityNumber.DEBUG });
     await Platform.loadCaches();
 
+    const routerServer = await createApiRouter();
+    return startServer(routerServer, lifecycle, options.killProcess);
+};
+
+export async function createApiRouter() {
     const router = new Router();
 
     logger.emit({ body: 'Loading endpoints', severityNumber: SeverityNumber.DEBUG });
@@ -187,7 +192,14 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);
+    return routerServer;
+}
 
+async function startServer(
+    routerServer: RouterServer,
+    lifecycle: ApplicationLifecycle,
+    killProcess: boolean,
+) {
     logger.emit({ body: 'Loading data loaders', severityNumber: SeverityNumber.DEBUG });
 
     // Register Excel loaders
@@ -355,12 +367,12 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
         await lifecycle.close();
-        if (options.killProcess) {
+        if (killProcess) {
             process.exit(0);
         }
     };
 
-    if (options.killProcess) {
+    if (killProcess) {
         const handleSignal = (signal: NodeJS.Signals) => {
             logger.emit({
                 body: 'Received shutdown signal',
@@ -407,5 +419,5 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     await lifecycle.ready(routerServer.server);
     return { shutdown };
-};
+}
 import { logs, SeverityNumber } from '@opentelemetry/api';

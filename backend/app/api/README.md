@@ -49,6 +49,36 @@ data.
 
 ## Testing
 
+### Two API processes
+
+Run `pnpm stam test api pair.test.ts` from the repository root. See
+[the session test](tests/processes/pair.test.ts) and [its scenario](tests/processes/session.ts).
+Create fixtures as usual, then call `startPair()` inside a test. Each child uses the
+production router and middleware on a private loopback port, with its own pool,
+queues and memory. The parent owns the managed test database. The fixture skips
+startup checks, seeds, cron dispatch, recovery and boot-time listeners.
+
+```ts
+const { a, b } = await startPair(new URL('./session.ts', import.meta.url));
+const request = Request.buildJson('GET', '/user', organization.getApiHost());
+const first = a.request(request, token);
+const hit = await a.waitFor('before authentication');
+expect(await b.request(request, token)).toMatchObject({ status: 200 });
+hit.release();
+expect(await first).toMatchObject({ status: 200 });
+```
+
+Use unversioned paths for the current version. Responses contain the HTTP status,
+headers and body (parsed JSON or a `Buffer`). In the scenario's `setup({ side, pause })`,
+wrap an operation or install a provider mock in the child. `await pause(name, data)`
+sends JSON data to the parent and waits for that hit's release. Never include secrets.
+Email and object storage are mocked locally; Nock blocks unmatched outbound HTTP.
+Use `await pair.a.kill()` for a crash and `await pair.restart('a')` to replace
+the process. Read `pair.a` again after replacement. Test cleanup kills both children,
+including paused requests. Allow 30 seconds for tests with restarts.
+
+### Running tests
+
 From the repository root:
 
 ```bash
