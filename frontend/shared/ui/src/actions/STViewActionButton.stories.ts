@@ -6,10 +6,11 @@ const actions: ViewAction[] = [
     { type: 'save' },
     { type: 'next' },
     { type: 'next', text: 'Doorgaan naar betalen' },
-    { type: 'finish', text: 'Betalen' },
+    { type: 'finish', text: 'Betalen', icon: 'card' },
     { type: 'send' },
-    { type: 'action', text: 'Aanrekenen' },
-    { type: 'destructive', text: 'Verwijderen' },
+    { type: 'action', text: 'Aanrekenen', icon: 'calculator' },
+    { type: 'action', text: 'Aanmaken' },
+    { type: 'destructive', text: 'Verwijderen', icon: 'trash' },
 ];
 
 const meta = {
@@ -21,14 +22,14 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place, color or icon. `getViewActionPlacement` decides which bar it goes in.',
+                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place or color. It can add an `icon` from a fixed list to the text: every platform shows it, except the navigation bar of iOS, which has an icon or a text. `getViewActionPlacement` decides which bar it goes in.',
                     '',
                     '| Type | Use it for | iOS and Android | Small window on web | Desktop |',
                     '| --- | --- | --- | --- | --- |',
                     '| `save` | saving the changes of the view | checkmark in the navigation bar | text in the navigation bar | toolbar |',
                     '| `next` | the next step of a flow | large button in the toolbar | large button in the toolbar | toolbar |',
                     '| `finish` | completing the last step of a flow | large button in the toolbar | large button in the toolbar | toolbar |',
-                    '| `send` | sending a message | send icon in the navigation bar | text in the navigation bar | toolbar |',
+                    '| `send` | sending a message | send icon in the navigation bar | icon and text in the navigation bar | toolbar |',
                     '| `action` | anything else, outside a flow | text in the navigation bar | text in the navigation bar | toolbar |',
                     '| `destructive` | deleting, or what is hard to undo | red button in the navigation bar | red button in the navigation bar | toolbar |',
                     '',

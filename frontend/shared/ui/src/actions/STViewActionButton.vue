@@ -94,7 +94,8 @@ function button() {
             ...attrs,
             class: ['st-view-action-button', attrs.class],
             variant: look.value.color,
-            size: props.placement === 'toolbar' ? 'large' : 'medium',
+            // Small in the navigation bar, so it leaves room above and below it
+            size: props.placement === 'toolbar' ? 'large' : 'small',
             icon: look.value.icon,
             disabled: isDisabled.value,
             loading: props.loading,
@@ -119,6 +120,7 @@ function button() {
         'aria-label': icon ? text.value : undefined,
         onClick,
     }, [
+        look.value.shape === 'pill' && look.value.icon ? h(STIcon, { name: look.value.icon, size: 'medium' }) : undefined,
         icon ? undefined : h('span', text.value),
         count.value ? h('span', { class: 'st-view-action-button-count' }, count.value) : undefined,
         props.loading ? h('span', { class: 'st-view-action-button-spinner' }, h(STSpinner)) : undefined,
@@ -232,6 +234,11 @@ defineExpose({
         border-radius: 20px;
         font-size: 17px;
         transition: background-color 0.2s, border-radius 0.2s;
+
+        // An icon needs less room at its side than text
+        &:has(> .icon:first-child) {
+            padding-left: 16px;
+        }
 
         &:active:not(:disabled) {
             background: color-mix(in srgb, var(--st-view-action-button-color), white 22%);

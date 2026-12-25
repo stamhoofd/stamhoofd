@@ -37,13 +37,28 @@ test.each([
     expect(getViewActionLook(actions[type], 'navigation-bar', 'android')).toEqual(look);
 });
 
-test.each(['save', 'send', 'action', 'destructive'] as const)('%s is a button with only text in the navigation bar on web', (type) => {
+test.each(['save', 'send', 'action', 'destructive'] as const)('%s is a button in the navigation bar on web', (type) => {
     expect(getViewActionLook(actions[type], 'navigation-bar', 'macOS')).toEqual({
         shape: 'button',
         color: type === 'destructive' ? 'destructive' : 'primary',
-        icon: undefined,
+        icon: type === 'send' ? 'send' : undefined,
         suffixIcon: undefined,
     });
+});
+
+test.each([
+    ['toolbar', 'iOS', 'download'],
+    ['toolbar', 'macOS', 'download'],
+    ['navigation-bar', 'macOS', 'download'],
+    ['navigation-bar', 'android', 'download'],
+    // Never an icon next to a text in the navigation bar of iOS
+    ['navigation-bar', 'iOS', undefined],
+] as const)('an action with an icon in the %s on %s', (placement, os, icon) => {
+    expect(getViewActionLook({ type: 'action', text: 'Exporteren', icon: 'download' }, placement, os).icon).toBe(icon);
+});
+
+test('saving stays a checkmark on phones, also with another icon', () => {
+    expect(getViewActionLook({ type: 'save', icon: 'lock' }, 'navigation-bar', 'android').icon).toBe('success');
 });
 
 test('only the next step has an arrow in the toolbar', () => {
