@@ -1,0 +1,64 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
+import { expect, test } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { defineComponent, h } from 'vue';
+import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
+import { usePositionableSheet } from './usePositionableSheet';
+
+/** Keeps the content below the handle of a bottom sheet, like a view does. */
+const viewStyle = { padding: '40px' };
+
+const Second = defineComponent({ render: () => h('p', { style: viewStyle }, 'Tweede sheet') });
+
+const First = defineComponent({
+    setup() {
+        const { presentPositionableSheet } = usePositionableSheet();
+        const open = (event: MouseEvent) => presentPositionableSheet(event, { components: [new ComponentWithProperties(Second)] });
+        return () => h('div', { style: viewStyle }, h('button', { type: 'button', onClick: open }, 'Open tweede'));
+    },
+});
+
+const App = defineComponent({
+    setup() {
+        const { presentPositionableSheet } = usePositionableSheet();
+        const open = (event: MouseEvent) => presentPositionableSheet(event, { components: [new ComponentWithProperties(First)] }, { width: 290 });
+        return () => h('button', { type: 'button', onClick: open }, 'Open eerste');
+    },
+});
+
+const countSheets = () => ({
+    bottom: document.querySelectorAll('.st-bottom-sheet').length,
+    positionable: document.querySelectorAll('.positionable-sheet').length,
+});
+
+test.each([
+    { width: 390, type: 'bottom' as const },
+    { width: 800, type: 'bottom' as const },
+    { width: 801, type: 'positionable' as const },
+])('opens every sheet as a $type sheet at $width px, also from another sheet, and returns the focus', async ({ width, type }) => {
+    await page.viewport(width, 700);
+    render(TestAppWithModalStackComponent, {
+        props: { root: new ComponentWithProperties(App) },
+        global: { provide: { navigation_bottomSheetSurface: STBottomSheet } },
+    });
+    const first = page.getByRole('button', { name: 'Open eerste' });
+    const second = page.getByRole('button', { name: 'Open tweede' });
+
+    await first.click();
+    await expect.element(second).toBeVisible();
+    expect(countSheets()).toEqual({ bottom: 0, positionable: 0, [type]: 1 });
+
+    await second.click();
+    await expect.element(page.getByText('Tweede sheet')).toBeVisible();
+    expect(countSheets()).toEqual({ bottom: 0, positionable: 0, [type]: 2 });
+
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(countSheets).toEqual({ bottom: 0, positionable: 0, [type]: 1 });
+    await expect.element(second).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(countSheets).toEqual({ bottom: 0, positionable: 0 });
+    await expect.element(first).toHaveFocus();
+});

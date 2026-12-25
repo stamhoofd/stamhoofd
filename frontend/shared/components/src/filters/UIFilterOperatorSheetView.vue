@@ -1,5 +1,5 @@
 <template>
-    <STMenu :label="label" @submit="close">
+    <STMenu :title="bottomSheet ? label : undefined" :label="label" @submit="close">
         <STMenuItem
             v-for="choice of choices"
             :key="choice.id"
@@ -15,6 +15,7 @@
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
+import { useBottomSheet } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import { Formatter } from '@stamhoofd/utility';
 import { nextTick } from 'vue';
 import type { StyledDescriptionChoice, UIFilter, UIFilterSheetHandlers } from './UIFilter';
@@ -28,6 +29,7 @@ const props = defineProps<{
 } & UIFilterSheetHandlers>();
 
 const dismiss = useDismiss();
+const bottomSheet = useBottomSheet();
 const show = useShow();
 const label = Formatter.capitalizeFirstLetter(props.filter.builder.name);
 const choices = getOperatorChoices(props.filter);

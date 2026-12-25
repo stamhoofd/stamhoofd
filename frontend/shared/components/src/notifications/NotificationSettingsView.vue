@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <div v-if="preferences" class="st-view" data-testid="notification-settings-view">
-            <STNavigationBar :title="$t('%ZtV')" />
+        <div v-if="preferences" class="st-view" data-testid="notification-settings-view" :style="bottomSheetStyle">
+            <STNavigationBar :title="$t('%ZtV')" :disable-dismiss="!!bottomSheet" />
 
             <main>
                 <h1>{{ $t('%ZtV') }}</h1>
@@ -54,11 +54,14 @@ import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { useBottomSheet, useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import { useNotificationActions } from './useNotificationActions';
 
 const user = useUser();
 const platform = usePlatform();
 const errors = useErrors();
+const bottomSheet = useBottomSheet();
+const bottomSheetStyle = useBottomSheetViewStyle();
 const { fetchPreferences, setPreferences } = useNotificationActions();
 
 const channels = Object.values(NotificationChannel);

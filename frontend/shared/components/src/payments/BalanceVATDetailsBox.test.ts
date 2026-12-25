@@ -1,8 +1,11 @@
 import type { BalanceItemVATSubtotal } from '@stamhoofd/structures';
 import { getVATExcemptInvoiceNote, VATExcemptReason } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
+import { openInBottomSheet } from '../../tests/helpers/openInBottomSheet';
 import BalanceVATDetailsBox from './BalanceVATDetailsBox.vue';
 
 function renderBox(vatBreakdown: BalanceItemVATSubtotal[]) {
@@ -51,4 +54,14 @@ test('shows the exemption note for exempt groups', () => {
     const row = Array.from(document.querySelectorAll('.st-grid-item'))[1];
     expect(row.textContent).toContain(getVATExcemptInvoiceNote(VATExcemptReason.IntraCommunityServices));
     expect(row.textContent).toContain('(0%)');
+});
+
+test('shows a title without close button in a bottom sheet, as high as its content', async () => {
+    await openInBottomSheet(() => new ComponentWithProperties(BalanceVATDetailsBox, {
+        vatBreakdown: [{ VATPercentage: 21, VATExcempt: null, taxablePrice: 4_13_00, VAT: 86_73 }],
+    }));
+
+    await expect.element(page.getByRole('main').getByRole('heading', { name: 'BTW', exact: true })).toBeVisible();
+    expect(page.getByTestId('close-button').query()).toBeNull();
+    expect(document.querySelector('.st-bottom-sheet .surface')!.getBoundingClientRect().height).toBeLessThan(400);
 });

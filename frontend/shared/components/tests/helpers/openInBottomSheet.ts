@@ -23,7 +23,7 @@ export async function openInBottomSheet(sheet: () => ComponentWithProperties) {
         props: { root: new ComponentWithProperties(Opener) },
         // The editor views use globals that the app registers in VueGlobalHelper
         global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
+            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text), formatPrice: Formatter.price.bind(Formatter), formatPercentage: Formatter.percentage.bind(Formatter) } as any },
             components: { STErrorsDefault, STNavigationBar },
             directives: { autofocus: {}, tooltip: {} },
             provide: { navigation_bottomSheetSurface: STBottomSheet },

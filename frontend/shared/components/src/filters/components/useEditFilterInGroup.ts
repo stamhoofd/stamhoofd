@@ -18,7 +18,8 @@ const groupPopoverWidth = 480;
 type OpenPill = { filter: UIFilter; segment: FilterPillSegment };
 
 /**
- * Edits a filter of a relation or filter group from its pill, below the clicked part:
+ * Edits a filter of a relation or filter group from its pill, below the clicked part or in a bottom sheet on a phone (see
+ * usePositionableSheet):
  * - the operator of a relation pill opens the choice between “Heeft” and “Heeft geen”, of a filter group pill between “en” and “of”;
  * - the rest of a relation or filter group pill opens the popover with its conditions;
  * - the operator of another filter opens the list of its operators;

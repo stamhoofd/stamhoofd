@@ -14,15 +14,12 @@
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
-import type { PushOptions } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import type { ConditionMode } from '@stamhoofd/ui/inputs/ConditionList.ts';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STConditionList from '@stamhoofd/ui/inputs/STConditionList.vue';
-import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import type { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
@@ -47,10 +44,8 @@ const props = withDefaults(defineProps<{
     label: undefined,
 });
 
-const presentLoaded = usePresentLoaded();
 const { presentPositionableSheet } = usePositionableSheet();
 const { editFilterInGroup, openSegment } = useEditFilterInGroup();
-const isMobile = useIsMobile();
 
 function read(filter: StamhoofdFilter | null): GroupUIFilter {
     const parsed = filter === null ? null : props.builder.fromFilter(filter);
@@ -88,23 +83,17 @@ const mode = computed<ConditionMode>({
     },
 });
 
-async function presentSheet(event: MouseEvent, sheet: ComponentWithProperties) {
-    const options: PushOptions = {
-        components: [new ComponentWithProperties(NavigationController, { root: sheet })],
-    };
-    if (isMobile) {
-        // The bottom sheet slides up at the height of its first view, so load that view first
-        await presentLoaded({ ...options, modalDisplayStyle: 'bottom-sheet' });
-        return;
-    }
-    await presentPositionableSheet(event, options, { width: filterSheetWidth });
-}
-
 async function add(event: MouseEvent) {
-    await presentSheet(event, AsyncComponent(() => import('../UIFilterSheetRootView.vue'), {
-        filter: root.value,
-        followMode: true,
-    }));
+    await presentPositionableSheet(event, {
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(() => import('../UIFilterSheetRootView.vue'), {
+                    filter: root.value,
+                    followMode: true,
+                }),
+            }),
+        ],
+    }, { width: filterSheetWidth });
 }
 
 function remove(filter: UIFilter) {

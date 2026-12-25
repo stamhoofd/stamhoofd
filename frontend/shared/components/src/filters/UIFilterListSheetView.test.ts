@@ -50,6 +50,7 @@ async function open(filter: GroupUIFilter) {
 }
 
 const pills = () => page.getByTestId('filter-pill');
+const bottomSheets = () => [...document.querySelectorAll('.st-bottom-sheet')];
 const filtersList = () => page.getByRole('group', { name: 'Filters' });
 
 /** + Filter slides to the list of filters, which loads asynchronously. */
@@ -272,10 +273,12 @@ describe('UIFilterListSheetView', () => {
         await open(filter);
 
         await pills().first().getByRole('button', { name: 'is', exact: true }).click();
+        await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+        expect(bottomSheets()).toHaveLength(2);
         await page.getByRole('option', { name: 'is niet', exact: true }).click();
 
         await expect.poll(() => filter.build()).toEqual({ $and: [{ $not: { groupId: { $in: ['welpen'] } } }, { age: { $gte: 7 } }] });
-        await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        await expect.poll(bottomSheets).toHaveLength(1);
         await expect.element(filtersList()).toBeVisible();
         await expect.element(pills().first()).toHaveTextContent(/Leeftijdsgroep\s*is niet\s*Welpen/);
     });
@@ -287,6 +290,30 @@ describe('UIFilterListSheetView', () => {
         await expect.poll(() => pills().elements()).toHaveLength(1);
         await page.getByRole('button', { name: 'Filter verwijderen' }).click();
         await expect.poll(() => filter.filters).toHaveLength(0);
+    });
+
+    test('the pill of a filter group opens its conditions in a second bottom sheet, where + Filter adds a condition', async () => {
+        const filter = readFilter({ $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        (pills().element().querySelector('.value-segment') as HTMLElement).click();
+        const group = page.getByRole('group', { name: 'Filtergroep' });
+        await expect.element(group, { timeout: 10_000 }).toBeVisible();
+        await expect.element(page.getByRole('heading', { name: 'Filtergroep' })).toBeVisible();
+        expect(bottomSheets()).toHaveLength(2);
+
+        // + Filter slides to the filters in the same sheet, and comes back to the group
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await page.getByRole('option', { name: 'Gemeente' }).click();
+        await page.getByTestId('menu-field').fill('Gent');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.element(group.getByTestId('condition-pill').nth(2)).toHaveTextContent(/Gemeente\s*bevat\s*Gent/);
+        expect(filter.build()).toEqual({ $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }, { city: { $contains: 'Gent' } }] });
+        expect(bottomSheets()).toHaveLength(2);
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(bottomSheets).toHaveLength(1);
+        await expect.element(filtersList()).toBeVisible();
     });
 
     test('a long filter stays within the width of the screen', async () => {

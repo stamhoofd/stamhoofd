@@ -1,4 +1,5 @@
 import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
+import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import type { ComponentWithProperties, PushOptions } from '@stamhoofd/browser-navigation';
 import type { VNode } from 'vue';
 import { nextTick } from 'vue';
@@ -11,6 +12,9 @@ export type PositionableSheetOptions = {
     yPlacement?: 'bottom' | 'top';
     minimumHeight?: number;
 };
+
+/** Up to and including this window width, a positionable sheet opens as a bottom sheet. ModalStackComponent only shows bottom sheets up to the same width. */
+export const bottomSheetMaxWidth = 800;
 
 /** Width of a positionable sheet without a width option, and of an STMenu with `width="wide"` in a narrower sheet. */
 const defaultWidth = 400;
@@ -106,7 +110,7 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
  * Once the sheet is gone, the focus goes back to the button or pill that opened it. Not when something else got the
  * focus in the meantime, such as a field that was clicked outside the sheet.
  */
-export function returnFocusOnClose(component: ComponentWithProperties, opener: HTMLElement) {
+function returnFocusOnClose(component: ComponentWithProperties, opener: HTMLElement) {
     const previous = component.properties.onVnodeUnmounted as ((vnode: VNode) => void) | undefined;
     component.properties.onVnodeUnmounted = (vnode: VNode) => {
         previous?.(vnode);
@@ -123,21 +127,26 @@ export function returnFocusOnClose(component: ComponentWithProperties, opener: H
 
 export function usePositionableSheet() {
     const presentLoaded = usePresentLoaded();
+    const deviceWidth = useDeviceWidth();
 
     return {
         /**
-         * Opens the components below the element that was clicked. An AsyncComponent loads first, so the sheet opens
+         * Opens the components below the element that was clicked, or in a bottom sheet on a phone (see
+         * bottomSheetMaxWidth), which ignores `positionOptions`. An AsyncComponent loads first, so the sheet opens
          * at the size of its view instead of at the size of a loading view. Resolves to false when it ignored the call
          * because the previous sheet is still loading (see usePresentLoaded). Once the sheet closes, the focus goes back to
          * the element that was clicked.
          */
         presentPositionableSheet: async (event: MouseEvent, options: PushOptions, positionOptions?: PositionableSheetOptions) => {
             // Before waiting: the event has no currentTarget anymore once it was handled
-            const position = calculateModalPosition(event, positionOptions);
             const component = options.components[options.components.length - 1];
             if (event.currentTarget instanceof HTMLElement && component) {
                 returnFocusOnClose(component, event.currentTarget);
             }
+            if (deviceWidth.value <= bottomSheetMaxWidth) {
+                return await presentLoaded({ ...options, modalDisplayStyle: 'bottom-sheet' });
+            }
+            const position = calculateModalPosition(event, positionOptions);
             return await presentLoaded({
                 modalDisplayStyle: 'popup',
                 modalClass: 'positionable-sheet ' + position.class,

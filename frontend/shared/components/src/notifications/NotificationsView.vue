@@ -1,7 +1,8 @@
 <template>
     <!-- Fixed height (limited to the available height) avoids height jumps while loading more notifications -->
-    <div class="st-view" data-testid="notifications-view" style="height: min(400px, calc(var(--vh, 1vh) * 100))">
-        <STNavigationBar :title="$t('%1FR')">
+    <div class="st-view" data-testid="notifications-view" :style="[bottomSheetStyle, { height: 'min(400px, calc(var(--vh, 1vh) * 100))' }]">
+        <!-- Swiping a bottom sheet away or tapping next to it closes it, so no close button there -->
+        <STNavigationBar :title="$t('%1FR')" :disable-dismiss="!!bottomSheet">
             <template #right>
                 <button class="button icon more" type="button" data-testid="notifications-more-button" @click.prevent="showMoreMenu" @contextmenu.prevent="showMoreMenu" />
             </template>
@@ -39,6 +40,7 @@ import STList from '#layout/STList.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { useBottomSheet, useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
 import NotificationRow from './components/NotificationRow.vue';
@@ -52,6 +54,8 @@ const props = withDefaults(defineProps<{
 });
 
 const show = useShow();
+const bottomSheet = useBottomSheet();
+const bottomSheetStyle = useBottomSheetViewStyle();
 const { markAsRead, markAllAsRead, unsubscribe } = useNotificationActions();
 const getAction = useNotificationActionResolver();
 const fetcher = useInfiniteObjectFetcher<UserNotification>(useNotificationsObjectFetcher());

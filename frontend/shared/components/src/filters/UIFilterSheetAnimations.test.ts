@@ -13,9 +13,9 @@ import type { Component } from 'vue';
 import { defineComponent, h, reactive } from 'vue';
 import { renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { usePositionableSheet } from '../tables/usePositionableSheet';
+import { createPhoneFilterSheet } from './phoneFilterSheet';
 import { filterSheetWidth, useEditFilterInGroup } from './components/useEditFilterInGroup';
 import UIFilterConditionList from './components/UIFilterConditionList.vue';
-import { useFilterListSheet } from './components/useFilterListSheet';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
@@ -239,9 +239,9 @@ function expectOpenAtFinalSize(frames: Frame[]) {
 const OpenFilterList = defineComponent({
     props: { filter: { type: Object, required: true } },
     setup(props) {
-        const { presentFilterList } = useFilterListSheet();
+        const { presentPositionableSheet } = usePositionableSheet();
         // Like the filter button of a table without filter pills
-        const open = (event: MouseEvent) => presentFilterList(event, props.filter as GroupUIFilter);
+        const open = (event: MouseEvent) => presentPositionableSheet(event, { components: [createPhoneFilterSheet(props.filter as GroupUIFilter)] });
         return () => h('button', { type: 'button', onClick: open }, 'Open');
     },
 });

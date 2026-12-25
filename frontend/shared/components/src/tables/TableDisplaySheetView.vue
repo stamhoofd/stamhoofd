@@ -1,5 +1,5 @@
 <template>
-    <STMenu ref="menu" :title="title" :label="$t('%1Zb')">
+    <STMenu ref="menu" :title="bottomSheet ? $t('%1Zb') : undefined" :label="$t('%1Zb')">
         <template #prefix>
             <div class="display-settings">
                 <STSegmentedControl
@@ -64,6 +64,7 @@ import STSegmentedControl from '@stamhoofd/ui/inputs/STSegmentedControl.vue';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
+import { useBottomSheet } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import { computed, onMounted, useTemplateRef } from 'vue';
 import type { TableDisplay } from './useTableDisplaySheet';
 
@@ -77,11 +78,10 @@ const props = defineProps<{
     /** The live state of the table, so the settings follow it while the sheet is open. */
     display: TableDisplay<T>;
     sortHandler: (column: Field, direction: SortItemDirection) => void;
-    /** Shown above the settings, for the bottom sheet on a phone. */
-    title?: string;
 }>();
 
 const menu = useTemplateRef('menu');
+const bottomSheet = useBottomSheet();
 const list = computed(() => props.display.hasListRow && props.display.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.display.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.display.listFields ?? props.display.columns.filter(column => column.id !== 'name') : ordered.value);
