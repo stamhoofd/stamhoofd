@@ -7,6 +7,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="emailRecipientListRow"
+        default-view="columns"
         :estimated-rows="estimatedRows"
         :route
         :default-filter="defaultFilter"
@@ -61,6 +64,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useEmailRecipientsObjectFetcher } from '../fetchers/useEmailRecipientsObjectFetcher';
+import { emailRecipientListRow } from './emailRecipientListRow';
 
 type ObjectType = EmailRecipient;
 
@@ -238,6 +242,8 @@ const allColumns: Column<ObjectType, any>[] = [
         allowSorting: false,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./EmailRecipientView.vue')).default,

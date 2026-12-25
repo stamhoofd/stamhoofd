@@ -1,5 +1,5 @@
 <template>
-    <STTableRowTitle :title="title" :suffix="content.suffix" :value="content.value" :note="content.note">
+    <STTableRowTitle :title="title" :monospace="listRow.monospace" :suffix="content.suffix" :value="content.value" :note="content.note">
         <template v-if="content.titleIcons?.length" #suffix>
             <STThumbnailStack size="medium">
                 <TableListThumbnail v-for="{ icon, label } of content.titleIcons" :key="label" :icon="icon" :label="label" variant="gray" filled />

@@ -7,6 +7,9 @@
         :default-filter="defaultFilter"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="documentListRow"
+        default-view="columns"
         :prefix-column="allColumns[0]"
         :route
         :default-sort-column="allColumns.find(c => c.id === 'createdAt')"
@@ -32,6 +35,7 @@ import { Formatter, Sorter } from '@stamhoofd/utility';
 
 import { useDocumentsObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentsObjectFetcher.ts';
 import { computed } from 'vue';
+import { documentListRow } from './documentListRow';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
 
 const props = defineProps<{
@@ -112,6 +116,8 @@ const allColumns: Column<Document, any>[] = [
     }),
 
     new Column<Document, RecordWarning[]>({
+        id: 'warnings',
+        legacyId: $t('%1UL'),
         name: $t('%1UL'),
         allowSorting: false,
         getValue: (document) => {
@@ -159,6 +165,8 @@ const allColumns: Column<Document, any>[] = [
         enabled: false,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'description');
 
 const context = useContext();
 const navigationActions = useNavigationActions();
