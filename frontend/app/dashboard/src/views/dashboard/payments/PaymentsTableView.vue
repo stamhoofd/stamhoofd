@@ -211,6 +211,7 @@ const allColumns: Column<ObjectType, any>[] = [
         id: 'method',
         name: $t('%M7'),
         getValue: object => object,
+        isListValueEmpty: object => object.method === PaymentMethod.Unknown,
         format: (object) => {
             if (object.method === PaymentMethod.Unknown && object.price === 0) {
                 return $t('%1JK');
@@ -237,6 +238,7 @@ const allColumns: Column<ObjectType, any>[] = [
         id: 'settlement.settledAt',
         name: $t('%MB'),
         getValue: object => object,
+        isListValueEmpty: object => !object.provider,
         format: (object, width) => {
             if (hasSettlementsFlag.value) {
                 const values = object.settlements.map(s => s.settlement.settledAt);
@@ -292,6 +294,7 @@ const allColumns: Column<ObjectType, any>[] = [
         id: 'transferDescription',
         name: $t('%J8'),
         getValue: object => object,
+        isListValueEmpty: object => !object.provider && !object.transferDescription,
         format: (object) => {
             if (hasSettlementsFlag.value) {
                 const values = object.settlements.map(s => s.settlement.reference);
