@@ -7,7 +7,7 @@ import { GroupUIFilter } from '../GroupUIFilter';
 import { createPhoneFilterSheet } from '../phoneFilterSheet';
 import type { UIFilter } from '../UIFilter';
 
-/** Below this width the active filters open in a bottom sheet, and a table shows no filter pills. */
+/** Up to and including this width the active filters open in a bottom sheet, and a table shows no filter pills. */
 export const filterBottomSheetWidth = 800;
 
 /**
@@ -25,7 +25,7 @@ export function useFilterListSheet() {
         if (!(filter instanceof GroupUIFilter)) {
             return;
         }
-        if (deviceWidth.value < filterBottomSheetWidth) {
+        if (deviceWidth.value <= filterBottomSheetWidth) {
             // The bottom sheet slides up at the height of its first view, so load that view first
             await presentLoaded({ components: [createPhoneFilterSheet(filter)], modalDisplayStyle: 'bottom-sheet' });
             return;

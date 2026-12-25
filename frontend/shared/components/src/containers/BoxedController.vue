@@ -29,7 +29,7 @@ defineExpose({
 <style lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-@media (min-width: 800px) {
+@media (min-width: 801px) {
     .boxed-controller:not(.popup .boxed-controller) {
         --tab-bar-header-height: 80px;
         height: calc(var(--vh, 1vh) * 100);
