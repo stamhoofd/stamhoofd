@@ -181,10 +181,11 @@
                                 <STDefinitionListItem v-if="order.data.customer.birthDay" :label="$t('%17w')" :value="formatDate(order.data.customer.birthDay, true)" />
                                 <STDefinitionListItem v-if="order.data.customer.gender !== Gender.Other" :label="$t('%Zd4')" :value="getGenderName(order.data.customer.gender)" />
                                 <STDefinitionListItem v-if="!order.data.address" :label="$t('%Cn')" :value="order.data.customer.address?.toString()" copyable />
-                                <!-- Questions about the customer belong to the customer details: no separate title -->
-                                <STDefinitionListItem v-for="{ record, answer } in customerAnswers" :key="record.id" layout="stacked" :label="record.name.toString()" :value="!answer || (answer.isEmpty && !(answer instanceof RecordCheckboxAnswer)) ? null : answer.stringValue" :placeholder="$t('%1CJ')" />
                                 <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
                             </STDefinitionList>
+
+                            <!-- Questions about the customer belong to the customer details: no separate title -->
+                            <RecordCategoryAnswersBox v-if="customerRecordCategory" :category="customerRecordCategory" :value="order.data" />
                         </template>
 
                         <ViewRecordCategoryAnswersBox v-for="category in recordCategories" :key="'category-'+category.id" :category="category" :value="order.data" />
@@ -240,6 +241,7 @@ import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
+import RecordCategoryAnswersBox from '@stamhoofd/components/records/components/RecordCategoryAnswersBox.vue';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
@@ -249,7 +251,7 @@ import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { Payment, WebshopTakeoutMethod } from '@stamhoofd/structures';
-import { Gender, getGenderName, Order, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PaymentStatus, ProductType, RecordCategory, RecordCheckboxAnswer, TicketOrder, TicketPublic, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { Gender, getGenderName, Order, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PaymentStatus, ProductType, RecordCategory, TicketOrder, TicketPublic, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref, watch } from 'vue';
 
@@ -390,13 +392,9 @@ const recordCategories = computed(() => {
     );
 });
 
-const customerAnswers = computed(() => {
+const customerRecordCategory = computed(() => {
     const category = webshop.value.meta.customerSettings.recordCategory;
-    if (!order.value || !category?.isEnabled(order.value.data)) {
-        return [];
-    }
-    const data = order.value.data;
-    return category.getAllFilteredRecords(data).map(record => ({ record, answer: data.recordAnswers.get(record.id) }));
+    return order.value && category?.isEnabled(order.value.data) ? category : null;
 });
 
 const hasCustomerDetails = computed(() => {
@@ -404,7 +402,7 @@ const hasCustomerDetails = computed(() => {
         return false;
     }
     const { customer, fieldAnswers, address } = order.value.data;
-    return !!customer.name || !!customer.email || !!customer.birthDay || customer.gender !== Gender.Other || (!address && !!customer.address) || customerAnswers.value.length > 0 || fieldAnswers.length > 0;
+    return !!customer.name || !!customer.email || !!customer.birthDay || customer.gender !== Gender.Other || (!address && !!customer.address) || !!customerRecordCategory.value || fieldAnswers.length > 0;
 });
 
 function share() {
