@@ -17,16 +17,19 @@
                     <PlatformMembershipBox :platform-membership="platformMembership" />
                 </div>
 
-                <hr>
-                <h2>{{ $t('%1JH') }}</h2>
+                <!-- Without financial access the balance item is hidden, so we don't know if there are payments -->
+                <template v-if="platformMembership.balanceItem || !platformMembership.balanceItemId">
+                    <hr>
+                    <h2>{{ $t('%1JH') }}</h2>
 
-                <p v-if="!sortedPayments.length" class="info-box">
-                    {{ $t('%1PE') }}
-                </p>
+                    <p v-if="!sortedPayments.length" class="info-box">
+                        {{ $t('%1PE') }}
+                    </p>
 
-                <STList v-else>
-                    <PaymentRow v-for="payment of sortedPayments" :key="payment.id" :payment="payment.payment" :payments="sortedPayments.map(b => b.payment)" :price="payment.payment.isFailed ? 0 : payment.price" />
-                </STList>
+                    <STList v-else>
+                        <PaymentRow v-for="payment of sortedPayments" :key="payment.id" :payment="payment.payment" :payments="sortedPayments.map(b => b.payment)" :price="payment.payment.isFailed ? 0 : payment.price" />
+                    </STList>
+                </template>
             </main>
         </div>
     </LoadingViewTransition>
