@@ -36,7 +36,7 @@ test.each([
         reply(status, body);
         const token = new MollieToken();
         token.refreshToken = 'test-refresh-token';
-        const remove = vi.spyOn(token, 'delete').mockResolvedValue();
+        const remove = vi.spyOn(MollieToken, 'delete');
 
         await expect(token.refresh()).rejects.toMatchObject({ message, statusCode: status });
         expect(remove).not.toHaveBeenCalled();
@@ -46,9 +46,9 @@ test.each([
 test('refresh deletes a Mollie token on invalid_grant without exposing the response', async () => {
     reply(400, JSON.stringify({ error: 'invalid_grant', error_description: privateText }));
     const token = new MollieToken();
+    token.organizationId = 'test-organization';
     token.refreshToken = 'test-refresh-token';
-    token.existsInDatabase = true;
-    const remove = vi.spyOn(token, 'delete').mockResolvedValue();
+    const remove = vi.spyOn(MollieToken, 'delete');
 
     const error: unknown = await token.refresh().catch((error: unknown) => error);
 
