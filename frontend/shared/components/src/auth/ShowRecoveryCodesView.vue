@@ -1,6 +1,6 @@
 <template>
     <div class="st-view show-recovery-codes-view" data-testid="show-recovery-codes-view">
-        <STNavigationBar :title="$t('%ZhY')" />
+        <STNavigationBar :title="$t('%ZhY')" :step="true" />
 
         <main>
             <h1>{{ $t('%ZhY') }}</h1>

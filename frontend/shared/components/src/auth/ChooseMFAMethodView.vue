@@ -1,6 +1,6 @@
 <template>
     <div class="st-view choose-mfa-method-view" data-testid="choose-mfa-method-view">
-        <STNavigationBar :title="title" />
+        <STNavigationBar :title="title" :step="true" />
 
         <main>
             <h1>{{ title }}</h1>

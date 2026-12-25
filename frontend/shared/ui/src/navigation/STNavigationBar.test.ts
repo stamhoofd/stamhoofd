@@ -157,6 +157,19 @@ test.each([
     expect(container.querySelectorAll('.button.icon.close')).toHaveLength(1);
 });
 
+test.each([
+    { name: 'first', canPop: false, close: 1 },
+    { name: 'second', canPop: true, close: 0 },
+])('the $name step of a flow has $close close button(s), on the left on iOS too', ({ canPop, close }) => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const { container } = render(STNavigationBar, {
+        props: { title: 'Jouw gegevens', step: true },
+        global: { provide: { reactive_navigation_can_dismiss: ref(true), reactive_navigation_dismiss: vi.fn(), reactive_navigation_can_pop: ref(canPop), reactive_navigation_pop: vi.fn() } },
+    });
+    expect(container.querySelectorAll('.button.icon.close')).toHaveLength(close);
+    expect(container.querySelectorAll('.st-navigation-bar .left .button.icon.close')).toHaveLength(close);
+});
+
 test.each(['iOS', 'web'] as const)('keeps the close button of the bar apart from a button that appears next to it on %s', async (platform) => {
     setTestDevice(platform === 'iOS' ? { platform, phone: true } : { platform, phone: false, width: 1200 });
     const show = ref(false);

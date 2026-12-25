@@ -142,15 +142,10 @@ test.describe('Onboarding', () => {
             await step1.selectCountry('BE');
             await step1.checkRecommended();
 
-            // A name the validation rejects does not offer the shortcut in the navigation bar
-            await expect(page.getByTestId('signup-next-navigation-button')).toHaveCount(0);
             await step1.goNext();
 
             // check if error is shown
             await expect(page.getByTestId('name-box')).toContainText('Kijk de naam van je organisatie na, deze is te kort. Vul eventueel aan met de gemeente.');
-
-            await step1.fillName('abcd');
-            await expect(page.getByTestId('signup-next-navigation-button')).toHaveCount(1);
         });
 
         test('should show error if too long', async ({ page, pages }) => {
@@ -437,7 +432,7 @@ class SignupGeneralPage {
     }
 
     async goNext() {
-        await this.page.getByTestId('signup-next-button').click();
+        await this.page.getByTestId('signup-form').getByTestId('save-button').click();
     }
 
     async completeHappyFlow({ name, type, city, country }: { name: string; type: string; city: string; country: string }) {
@@ -490,7 +485,7 @@ class SignupAccountPage {
     }
 
     async goNext() {
-        await this.page.getByTestId('signup-account-button').click();
+        await this.page.getByTestId('signup-account-form').getByTestId('save-button').click();
     }
 
     async completeHappyFlow({ firstName, lastName, email, password }: { firstName: string; lastName: string; email: string; password: string }) {

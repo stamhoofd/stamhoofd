@@ -1,28 +1,14 @@
 <template>
-    <form class="st-view verify-recovery-code-view" data-testid="verify-recovery-code-view" novalidate @submit.prevent="submit">
-        <STNavigationBar :title="$t('%ZhI')" />
+    <SaveView class="verify-recovery-code-view" :title="$t('%ZhI')" :loading="loading" :action="{ type: 'finish', text: $t('%X9') }" data-testid="verify-recovery-code-view" @save="submit">
+        <h1>{{ $t('%ZhI') }}</h1>
+        <p>{{ $t('%ZgN') }}</p>
 
-        <main>
-            <h1>{{ $t('%ZhI') }}</h1>
-            <p>{{ $t('%ZgN') }}</p>
+        <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STErrorsDefault :error-box="errors.errorBox" />
-
-            <STInputBox :title="$t('%ZhI')">
-                <input v-model="recoveryCode" class="input" type="text" autocomplete="off" data-testid="mfa-recovery-code" :placeholder="$t('%ZhI')">
-            </STInputBox>
-        </main>
-
-        <STToolbar>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary" type="submit" data-testid="mfa-recovery-submit">
-                        <span>{{ $t('%X9') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </form>
+        <STInputBox :title="$t('%ZhI')">
+            <input v-model="recoveryCode" class="input" type="text" autocomplete="off" data-testid="mfa-recovery-code" :placeholder="$t('%ZhI')">
+        </STInputBox>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -34,11 +20,9 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
 import STInputBox from '#inputs/STInputBox.vue';
-import LoadingButton from '#navigation/LoadingButton.vue';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
+import SaveView from '#navigation/SaveView.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
-import STToolbar from '#navigation/STToolbar.vue';
 
 const props = defineProps<{
     mfaToken: string;

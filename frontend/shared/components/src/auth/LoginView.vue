@@ -1,6 +1,6 @@
 <template>
     <form class="st-view login-view" data-testid="login-view" data-submit-last-field novalidate @submit.prevent="submit">
-        <STNavigationBar :large="true" class="transparent" :title="$t(`%Qg`)" />
+        <STNavigationBar :large="true" class="transparent" :title="$t(`%Qg`)" :step="true" />
 
         <main class="small flex">
             <div class="st-view-vertical-center">

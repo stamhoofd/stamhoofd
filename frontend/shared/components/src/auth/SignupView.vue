@@ -1,51 +1,40 @@
 <template>
-    <form class="signup-view st-view" novalidate @submit.prevent="submit">
-        <STNavigationBar :title="$t(`%ur`)" />
+    <SaveView class="signup-view" :title="$t(`%ur`)" :loading="loading" :action="{ type: 'finish', text: $t(`%ur`), icon: 'lock' }" data-testid="signup-view" @save="submit">
+        <h1 v-if="STAMHOOFD.userMode === 'organization' && $context.organization">
+            {{ $t('%1Ac', {organization: $context.organization.name}) }}
+        </h1>
+        <h1 v-else>
+            {{ $t('%ur') }}
+        </h1>
 
-        <main>
-            <h1 v-if="STAMHOOFD.userMode === 'organization' && $context.organization">
-                {{ $t('%1Ac', {organization: $context.organization.name}) }}
-            </h1>
-            <h1 v-else>
-                {{ $t('%ur') }}
-            </h1>
+        <p v-if="!lock">
+            {{ $t('%Zx') }}
+        </p>
 
-            <p v-if="!lock">
-                {{ $t('%Zx') }}
-            </p>
+        <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STErrorsDefault :error-box="errors.errorBox" />
+        <EmailInput id="username" ref="emailInput" v-model="email" :autofocus="true" name="username" :validator="errors.validator" autocomplete="username" :disabled="lock !== null" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
+        <p v-if="lock" class="style-description-small">
+            {{ lock }}
+        </p>
 
-            <EmailInput id="username" ref="emailInput" v-model="email" :autofocus="true" name="username" :validator="errors.validator" autocomplete="username" :disabled="lock !== null" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
-            <p v-if="lock" class="style-description-small">
-                {{ lock }}
-            </p>
+        <div class="split-inputs">
+            <div>
+                <STInputBox :title="$t(`%WV`)">
+                    <input id="new-password" v-model="password" data-testid="new-password-input" name="new-password" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WV`)" @input="(event: any) => password = event.target.value" @change="(event: any) => password = event.target.value">
+                </STInputBox>
 
-            <div class="split-inputs">
-                <div>
-                    <STInputBox :title="$t(`%WV`)">
-                        <input id="new-password" v-model="password" data-testid="new-password-input" name="new-password" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WV`)" @input="(event: any) => password = event.target.value" @change="(event: any) => password = event.target.value">
-                    </STInputBox>
-
-                    <STInputBox :title="$t(`%WW`)">
-                        <input id="confirm-password" v-model="passwordRepeat" data-testid="confirm-password-input" name="confirm-password" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WW`)" @input="(event: any) => passwordRepeat = event.target.value" @change="(event: any) => passwordRepeat = event.target.value">
-                    </STInputBox>
-                </div>
-                <div>
-                    <PasswordStrength :model-value="password" />
-                </div>
+                <STInputBox :title="$t(`%WW`)">
+                    <input id="confirm-password" v-model="passwordRepeat" data-testid="confirm-password-input" name="confirm-password" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WW`)" @input="(event: any) => passwordRepeat = event.target.value" @change="(event: any) => passwordRepeat = event.target.value">
+                </STInputBox>
             </div>
+            <div>
+                <PasswordStrength :model-value="password" />
+            </div>
+        </div>
 
-            <SignupPoliciesBox :validator="errors.validator">
-                <LoadingButton :loading="loading" class="block input-spacing">
-                    <button id="submit" class="button primary" type="submit" data-testid="signup-account-button">
-                        <span class="icon lock" />
-                        <span>{{ $t('%ur') }}</span>
-                    </button>
-                </LoadingButton>
-            </SignupPoliciesBox>
-        </main>
-    </form>
+        <SignupPoliciesBox :validator="errors.validator" />
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -60,6 +49,7 @@ import { useAppNavigate } from '#hooks/useAppNavigate.ts';
 import { useContext } from '#hooks/useContext.ts';
 import EmailInput from '../inputs/EmailInput.vue';
 import PasswordStrength from '../inputs/PasswordStrength.vue';
+import SaveView from '../navigation/SaveView.vue';
 import SignupPoliciesBox from './components/SignupPoliciesBox.vue';
 
 const props = withDefaults(

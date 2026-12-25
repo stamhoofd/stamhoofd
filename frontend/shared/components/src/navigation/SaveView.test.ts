@@ -1,6 +1,6 @@
 import '@stamhoofd/scss/main.scss';
 import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import type { Ref, VNode } from 'vue';
@@ -87,13 +87,13 @@ test('a view with a transparent photo in the background is dark, so its white bu
     expect(getComputedStyle(document.querySelector('.st-view')!).backgroundColor).toBe('rgb(0, 0, 0)');
 });
 
-function renderAction(action: ViewAction, options: { phone?: boolean } = {}) {
+function renderAction(action: ViewAction, options: { phone?: boolean; canPop?: boolean } = {}) {
     const phone = options.phone ?? false;
     const onSave = vi.fn();
     const screen = render(SaveView, {
         props: { action, onSave },
         global: {
-            provide: { reactive_navigation_pop: vi.fn(), reactive_navigation_dismiss: vi.fn(), reactive_navigation_can_dismiss: ref(true) },
+            provide: { reactive_navigation_pop: vi.fn(), reactive_navigation_dismiss: vi.fn(), reactive_navigation_can_dismiss: ref(true), reactive_navigation_can_pop: ref(options.canPop ?? false) },
             config: {
                 globalProperties: { $t: (key: string) => key, $isMobile: phone, $isPhone: phone, $isIOS: phone, $isAndroid: false } as any,
             },
@@ -135,4 +135,37 @@ test.each([
     { action: { type: 'action', text: 'Aanrekenen' }, buttons: 1 },
 ] satisfies { action: ViewAction; buttons: number }[])('the toolbar of $action.type has $buttons button(s), with a cancel button only when destructive', ({ action, buttons }) => {
     expect(renderAction(action).container.querySelectorAll('.st-toolbar button')).toHaveLength(buttons);
+});
+
+/** Stands in for a touch screen: a headless browser has a mouse */
+function useTouchScreen() {
+    const original = window.matchMedia.bind(window);
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+        return query === '(pointer: coarse)' ? original('all') : original(query);
+    });
+    onTestFinished(() => spy.mockRestore());
+}
+
+test.each([
+    { action: { type: 'next' }, touch: true, behind: true },
+    { action: { type: 'finish', text: 'Betalen' }, touch: true, behind: true },
+    { action: { type: 'confirm', text: 'Verwijderen' }, touch: true, behind: false },
+    { action: { type: 'next' }, touch: false, behind: false },
+] satisfies { action: ViewAction; touch: boolean; behind: boolean }[])('the keyboard covers the button of $action.type (touch screen: $touch): $behind', ({ action, touch, behind }) => {
+    if (touch) {
+        useTouchScreen();
+    }
+    const { container } = renderAction(action, { phone: true });
+    expect(container.querySelectorAll('.st-toolbar')).toHaveLength(1);
+    expect(container.querySelector('main > .st-toolbar.behind-keyboard') !== null).toBe(behind);
+});
+
+test.each([
+    { action: { type: 'next' }, canPop: false, left: true, right: false },
+    { action: { type: 'next' }, canPop: true, left: false, right: false },
+    { action: { type: 'confirm', text: 'Verwijderen' }, canPop: false, left: false, right: true },
+] satisfies { action: ViewAction; canPop: boolean; left: boolean; right: boolean }[])('on iOS, $action.type with a back button ($canPop) has a close button on the left ($left) or right ($right)', ({ action, canPop, left, right }) => {
+    const { container } = renderAction(action, { phone: true, canPop });
+    expect(container.querySelector('.st-navigation-bar .left .close') !== null).toBe(left);
+    expect(container.querySelector('.st-navigation-bar .right .close') !== null).toBe(right);
 });
