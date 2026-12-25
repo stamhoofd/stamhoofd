@@ -1,5 +1,6 @@
 <template>
-    <div class="st-toolbar sticky" :class="{ phone: isPhone }">
+    <div ref="element" class="st-toolbar" :class="{ phone: isPhone, sticky }">
+        <span ref="keyboardProbe" class="keyboard-probe" />
         <div :class="{ 'wrapped': wrapped, 'has-left': hasLeft }">
             <div ref="leftElement">
                 <slot name="left" />
@@ -15,6 +16,7 @@
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
+import { useStaysAboveKeyboard } from './useStaysAboveKeyboard.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
 
 defineSlots<{
@@ -30,6 +32,9 @@ defineSlots<{
 
 useHideTabBar();
 const isPhone = useIsPhone();
+
+// With this class, the toolbar of a view moves up with the virtual keyboard (st-view.scss)
+const sticky = useStaysAboveKeyboard(useTemplateRef<HTMLElement>('element'), useTemplateRef<HTMLElement>('keyboardProbe'));
 
 const leftElement = useTemplateRef<HTMLElement>('leftElement');
 const rightElement = useTemplateRef<HTMLElement>('rightElement');
@@ -194,6 +199,17 @@ function updateSize() {
 
     @media (max-width: 600px) {
         @include end-aligned;
+    }
+
+    // As high as the virtual keyboard, see useStaysAboveKeyboard
+    > .keyboard-probe {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 0;
+        height: var(--keyboard-height, 0px);
+        visibility: hidden;
+        pointer-events: none;
     }
 
     // If embedded inside of a box: add negative margins around

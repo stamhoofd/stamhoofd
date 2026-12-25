@@ -283,6 +283,8 @@ export class CheckoutStepsManager {
                             await this.goNext(id, navigate);
                         },
                         saveText: $t('%16p'),
+                        preferLargeButton: true,
+                        submitLastField: true,
                     });
                 },
                 validate: (checkout, webshop) => {

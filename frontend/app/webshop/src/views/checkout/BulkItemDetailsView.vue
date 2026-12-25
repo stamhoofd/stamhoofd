@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :title="title" data-testid="details-step" class="bulk-item-details-view" @save="goNext">
+    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :prefer-large-button="true" data-submit-last-field :title="title" data-testid="details-step" class="bulk-item-details-view" @save="goNext">
         <h1>{{ title }}</h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
