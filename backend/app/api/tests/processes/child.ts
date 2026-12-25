@@ -19,10 +19,6 @@ EmailMocker.infect();
 await TestUtils.beforeAll();
 const { FileStorageMocker } = await import('../helpers/FileStorageMocker.js');
 new FileStorageMocker().start();
-const { createApiRouter } = await import('../../src/boot.js');
-const { GlobalHelper } = await import('../../src/helpers/GlobalHelper.js');
-await GlobalHelper.load();
-const router = await createApiRouter();
 
 let sequence = 0;
 const pending = new Map<number, () => void>();
@@ -42,24 +38,37 @@ function pause(name: string, data?: unknown) {
     });
 }
 
-if (config.scenario) {
-    if (
-        !/^file:/.test(config.scenario) ||
-        !config.scenario.startsWith(new URL('./', import.meta.url).href) ||
-        !config.scenario.endsWith('.ts')
-    ) {
-        throw new Error('Expected a local scenario under tests/processes');
+async function start() {
+    let scenario;
+    if (config.scenario) {
+        if (
+            !/^file:/.test(config.scenario) ||
+            !config.scenario.startsWith(new URL('./', import.meta.url).href) ||
+            !new URL(config.scenario).pathname.endsWith('.ts')
+        ) {
+            throw new Error('Expected a local scenario under tests/processes');
+        }
+        // eslint-disable-next-line node-security/no-unsafe-dynamic-require, no-unsanitized/method -- Local test module selected by the parent before the listener starts.
+        scenario = await import(config.scenario);
     }
-    // eslint-disable-next-line node-security/no-unsafe-dynamic-require, no-unsanitized/method -- Local test module selected by the parent before the listener starts.
-    const scenario = await import(config.scenario);
-    await scenario.setup({ pause, side: config.side });
-}
+    const context = { pause, side: config.side };
+    if (scenario?.boot) {
+        return scenario.boot(context);
+    }
 
-const server = createServer((req, res) => void router.requestListener(req, res));
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const address = server.address();
-if (!address || typeof address === 'string') {
-    throw new Error('Missing API port');
+    const { createApiRouter } = await import('../../src/boot.js');
+    const { GlobalHelper } = await import('../../src/helpers/GlobalHelper.js');
+    await GlobalHelper.load();
+    const router = await createApiRouter();
+    await scenario?.setup(context);
+
+    const server = createServer((req, res) => void router.requestListener(req, res));
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+        throw new Error('Missing API port');
+    }
+    return address.port;
 }
-process.send!({ name: 'ready', data: address.port });
+process.send!({ name: 'ready', data: await start() });

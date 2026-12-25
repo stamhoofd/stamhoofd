@@ -38,6 +38,16 @@ pnpm stam dev backend
 
 The API exports `@stamhoofd/backend/application`. See [One API, two runners](../../../packages/node/application/README.md#one-api-two-runners) for the development and PM2 entry points and their dependencies.
 
+Leave `STAMHOOFD_API_ROLE` unset for the original combined process. For multiple
+replicas, set the process environment to `STAMHOOFD_API_ROLE=api` on each HTTP
+server and `STAMHOOFD_API_ROLE=worker` on exactly one separate process. The worker
+opens no HTTP listener and owns unique index reconciliation, pending email recovery,
+seeds and cron scheduling. `CRONS_DISABLED` only disables cron dispatch.
+
+Start the worker first on a fresh database. Readiness does not wait for seeds;
+successful seeds unlock cron dispatch. Stop the old worker (including any combined
+process) before starting its replacement. There is no worker election or fencing.
+
 ## Workflow traces
 
 Organization traces separate scope resolution, authentication and assembly.
