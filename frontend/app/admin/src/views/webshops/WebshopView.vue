@@ -2,8 +2,8 @@
     <div class="st-view">
         <STNavigationBar :title="title">
             <template #right>
-                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1O5')" @click="goBack" />
-                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%19q')" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
         </STNavigationBar>
 
@@ -76,12 +76,12 @@ import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import type { WebshopWithOrganization } from '@stamhoofd/structures';
 import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
-import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
+import { webshopStatusVisuals } from './webshopListRow.ts';
 
 const props = defineProps<{
     webshopWithOrganization: WebshopWithOrganization;
@@ -97,12 +97,7 @@ const typeLabel = computed(() => getWebshopTypeName(props.webshopWithOrganizatio
 
 const statusLabel = computed(() => getWebshopStatusName(props.webshopWithOrganization.webshop.meta.status));
 
-const statusVisuals: Record<WebshopStatus, { icon: string; variant?: IconVariant }> = {
-    [WebshopStatus.Open]: { icon: 'success', variant: 'success' },
-    [WebshopStatus.Closed]: { icon: 'disabled', variant: 'error' },
-    [WebshopStatus.Archived]: { icon: 'archive' },
-};
-const statusVisual = computed(() => statusVisuals[props.webshopWithOrganization.webshop.meta.status]);
+const statusVisual = computed(() => webshopStatusVisuals[props.webshopWithOrganization.webshop.meta.status]);
 
 const isArchived = computed(() => props.webshopWithOrganization.webshop.meta.status === WebshopStatus.Archived);
 

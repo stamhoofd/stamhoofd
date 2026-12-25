@@ -266,16 +266,15 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `placeholder` never showed, and now does. Keep `PrefixInput` for `focusPrefix` or `:fade-prefix="false"`, and
   `SuffixInput` for `autofocus`.
 - [Typography/STDefinitionList](http://localhost:6006/?path=/docs/typography-stdefinitionlist--docs) shows the
-  properties of one resource, such as a member, payment or order. The label is next to the value, or above it when the
-  list is narrower than 400 px. The Docs tab describes how to build a detail view with it: the first list directly below
+  properties of one resource, such as a member, payment or order. The label is next to the value. In a list
+  narrower than 400 px it is above the value when a word of one of the labels or values does not fit, and icons are hidden. The Docs tab describes how to build a detail view with it: the first list directly below
   the title of the view (with icons, without its own title), then a level 2 title per topic and no smaller titles.
   Related resources, such as the payments of an order, stay rows in an `STList`, and totals stay a price breakdown.
   Pass text as `value`, which keeps its line breaks, and other content in the default slot, such as an `STPrice`, or an
   `STSkeleton` while it loads. A row without a value is not shown, so it needs no `v-if`, unless it has a `placeholder`.
   Use `copyable` for what people paste elsewhere. In the apps, `EmailAddresses` of `@stamhoofd/components` shows email
   addresses with a warning when emails do not arrive, and `Copyable` also shows the tooltip of `v-copyable`.
-  `layout="inline"` keeps the label next to the value in a narrow list, such as two lists next to each other in
-  `STColumns`. `size="large"` is for what people read at a glance, such as a ticket: colored labels, large values and no icons.
+  `size="large"` is for what people read at a glance, such as a ticket: colored labels, large values and no icons.
   Size an `STSkeleton` with `--st-skeleton-width` and `--st-skeleton-height` on the component itself, for example
   through a class: nested skeletons inherit them from a container.
 - `layout/STSeparator.vue`, `layout/STSplitInputs.vue` and `layout/STButtonBar.vue` render the legacy markup (`hr.style-hr`,

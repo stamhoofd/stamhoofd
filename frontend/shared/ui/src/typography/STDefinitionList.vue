@@ -1,24 +1,26 @@
 <template>
-    <dl class="st-definition-list" :data-size="size">
+    <dl ref="list" class="st-definition-list" :data-size="size">
         <slot />
     </dl>
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue';
 import { provideDefinitionList } from './useDefinitionList.ts';
+import { useLabelsNextToValues } from './useLabelsNextToValues.ts';
 
 const props = withDefaults(defineProps<{
     /**
-     * Small is for a few short values below the title of a row in an STList. Large is for what people read at a glance,
+     * Small is for a few short values below the title of a row in an STList, or in the `footer` of an STDefinitionListItem
+     * for the details of its value. It has the text style of a description. Large is for what people read at a glance,
      * such as a ticket: colored labels above large values, without icons.
      */
     size?: 'small' | 'medium' | 'large';
     /**
      * Stacked always places the label above the value, for questions written by users and long answers. The default only
-     * does that in a list narrower than 400 px. Inline never does that, for short labels and values in a narrow list, such
-     * as two lists next to each other in STColumns.
+     * does that in a list narrower than 400 px where a value does not fit next to its label.
      */
-    layout?: 'default' | 'stacked' | 'inline';
+    layout?: 'default' | 'stacked';
 }>(), {
     size: 'medium',
     layout: 'default',
@@ -30,6 +32,9 @@ defineSlots<{
 }>();
 
 provideDefinitionList(props);
+
+const list = useTemplateRef<HTMLElement>('list');
+useLabelsNextToValues(list, () => props.size === 'medium');
 </script>
 
 <style lang="scss" scoped>

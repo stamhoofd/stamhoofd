@@ -2,6 +2,7 @@ import '../../.storybook/preview.scss';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, nextTick, ref } from 'vue';
+import STTag from './STTag.vue';
 import STTitle from './STTitle.vue';
 
 test('renders a heading without class attribute, so the automatic view styles apply', () => {
@@ -106,4 +107,16 @@ test('centers the actions on the first line of a title that wraps', () => {
 
     expect(title.getBoundingClientRect().height).toBeGreaterThan(lineHeight * 1.5);
     expect((button.top + button.bottom) / 2).toBeCloseTo(title.getBoundingClientRect().top + lineHeight / 2, 0);
+});
+
+test('a tag that does not fit next to the title starts below it at the left edge', () => {
+    const renderTitle = (width: number) => render(() => h('div', { class: 'st-view', style: { width: `${width}px` } }, h('main', h(STTitle, null, { default: () => h('span', 'Uitnodiging ouderfeest'), suffix: () => h(STTag, { label: 'Concept', icon: 'edit' }) })))).container.querySelector('h1')!;
+    const getBoxes = (title: HTMLElement) => ({ title: title.getBoundingClientRect(), tag: title.querySelector('.st-tag')!.getBoundingClientRect(), text: title.querySelector('span')!.getBoundingClientRect() });
+
+    const narrow = getBoxes(renderTitle(200));
+    expect(narrow.tag.left).toBeCloseTo(narrow.title.left, 0);
+
+    const wide = getBoxes(renderTitle(800));
+    expect(wide.tag.left - wide.text.right).toBeCloseTo(10, 0);
+    expect(wide.title.height).toBeLessThan(narrow.title.height);
 });

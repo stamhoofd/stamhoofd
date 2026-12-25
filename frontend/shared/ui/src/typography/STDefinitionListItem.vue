@@ -6,7 +6,6 @@
         </dt>
         <dd>
             <div class="st-definition-list-item-content">
-                <STIcon v-if="variant" class="st-definition-list-item-variant-icon" :name="variant" size="small" :variant="variant" />
                 <component
                     :is="href ? 'a' : 'button'"
                     v-if="interactive"
@@ -47,6 +46,7 @@
             <div v-if="$slots.actions" class="st-definition-list-item-actions">
                 <slot name="actions" />
             </div>
+            <STIcon v-if="variant" class="st-definition-list-item-variant-icon" :name="variant" size="small" :variant="variant" />
             <STIcon v-if="interactive" class="st-definition-list-item-arrow" :name="arrowIcon" :size="arrow === 'external' ? 'medium' : 'large'" />
         </dd>
     </div>
@@ -77,13 +77,13 @@ const props = withDefaults(defineProps<{
     placeholder?: string;
     /** Already translated gray text below the value. Line breaks are preserved. */
     description?: string | null;
-    /** Decorative icon before the label. Only in the first list below the title of a view: there either all rows have one or none. */
+    /** Decorative icon before the label, hidden in a list narrower than 400 px. Only in the first list below the title of a view: there either all rows have one or none. */
     icon?: string;
     /** Copies each value with a click, for what people paste elsewhere: an IBAN, reference, email address, phone number or address. */
     copyable?: boolean;
     /** Overrides the layout of the list for this row, such as a long note between short values. */
-    layout?: 'default' | 'stacked' | 'inline';
-    /** A problem with this value: adds an icon and colors the description, which explains the problem. */
+    layout?: 'default' | 'stacked';
+    /** A problem with this value: adds an icon at the end of the row and colors the description, which explains the problem. */
     variant?: 'warning' | 'error';
     /** Not for a list with size small. Makes the whole row a button that emits `click`. It then has no other buttons: use `actions` on a row that is not selectable. */
     selectable?: boolean;
@@ -160,7 +160,10 @@ dt {
     align-self: baseline;
 }
 
-.st-definition-list-item-label-icon {
+// More specific than the display of STIcon
+.st-definition-list-item dt > .st-definition-list-item-label-icon {
+    // Too busy in a narrow list
+    display: none;
     // Centered on the first line of the label
     margin-top: 1px;
 }
@@ -220,8 +223,7 @@ dd {
 }
 
 .st-definition-list-item-variant-icon {
-    margin-right: 6px;
-    vertical-align: -3px;
+    align-self: center;
 }
 
 .st-definition-list-item-suffix {
@@ -240,6 +242,17 @@ dd {
     margin: -6px 0;
 }
 
+// The buttons stay clickable in a selectable row, and the rest opens the row
+.st-definition-list-item[data-selectable] :is(.st-definition-list-item-suffix, .st-definition-list-item-actions) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+
+    :slotted(:is(a, button, input, select)) {
+        pointer-events: auto;
+    }
+}
+
 .st-definition-list-item-arrow {
     align-self: center;
     // Does not make the row higher
@@ -249,6 +262,8 @@ dd {
 
 .st-definition-list-item-action {
     appearance: none;
+    // Unlike an inline-block, its baseline is that of the first line, which the label lines up with
+    display: inline-flex;
     padding: 0;
     border: 0;
     background: none;
@@ -262,12 +277,32 @@ dd {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 
-    // The whole row is the click area
+    // The whole row is the click area, with a background behind its text
+    &::before,
     &::after {
         content: '';
         position: absolute;
         inset: 0 -10px;
         border-radius: $border-radius;
+    }
+
+    &::before {
+        z-index: -1;
+        background: var(--color-current-background-shade, #{$color-background-shade});
+        opacity: 0;
+        transition: opacity 0.1s;
+    }
+
+    @media (hover: hover) {
+        &:hover::before {
+            opacity: 1;
+        }
+    }
+
+    &:active::before {
+        background: var(--color-current-background-shade-darker, #{$color-background-shade-darker});
+        opacity: 1;
+        transition: none;
     }
 
     &:focus-visible {
@@ -277,30 +312,6 @@ dd {
             @include focus-outline;
             outline-offset: -2px;
         }
-    }
-}
-
-.st-definition-list-item[data-selectable] {
-    &::before {
-        content: '';
-        position: absolute;
-        z-index: -1;
-        inset: 0 -10px;
-        border-radius: $border-radius;
-        background: var(--color-current-background-shade, #{$color-background-shade});
-        opacity: 0;
-        transition: opacity 0.1s;
-    }
-
-    @media (hover: hover) {
-        &:has(.st-definition-list-item-action:hover)::before {
-            opacity: 1;
-        }
-    }
-
-    &:has(.st-definition-list-item-action:active)::before {
-        background: var(--color-current-background-shade-darker, #{$color-background-shade-darker});
-        opacity: 1;
     }
 }
 
@@ -349,15 +360,21 @@ dd {
 }
 
 .st-definition-list-item[data-size='medium'] {
-    &[data-layout='inline'] {
-        @include label-next-to-value(40%, 12px);
+    // Set by useLabelsNextToValues in a list narrower than 400 px, if all the values fit
+    &[data-label-beside] {
+        @include label-next-to-value(var(--st-definition-list-label-width), 20px);
     }
 
-    &[data-layout='default'],
-    &[data-layout='inline'] {
+    &[data-layout='default'] {
         @container st-definition-list (min-width: 400px) {
             // The same width in every list, so the values of lists below each other line up
             @include label-next-to-value(clamp(140px, 33%, 240px), 24px);
+        }
+    }
+
+    @container st-definition-list (min-width: 400px) {
+        .st-definition-list-item-label-icon {
+            display: inline-flex;
         }
     }
 }
@@ -366,9 +383,18 @@ dd {
     // The label and value are cells of the grid of the list
     display: contents;
 
+    // The text style of a description, because it belongs to the row around the list
+    > dt,
+    > dd,
+    .st-definition-list-item-placeholder,
+    .st-definition-list-item-description:not([data-variant]) {
+        color: $color-gray-text;
+    }
+
     > dd {
-        // The click area of a selectable row
+        // The click area of a selectable row, and its background behind the text of only this row
         position: relative;
+        isolation: isolate;
         font-size: 13px;
         line-height: 1.5;
     }

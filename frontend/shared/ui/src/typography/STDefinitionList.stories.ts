@@ -24,7 +24,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'De eigenschappen van één item, zoals een lid, betaling, bestelling of verzonden e-mail. De labels staan links van de waarden, en erboven als de lijst smaller is dan 400 px. Vervangt `<dl class="details-grid">`, `style-definition-label` met `style-definition-text`, en rijen met een icoon zonder label.',
+                    'De eigenschappen van één item, zoals een lid, betaling, bestelling of verzonden e-mail. De labels staan links van de waarden. In een lijst smaller dan 400 px verdwijnen de iconen, en staan de labels erboven als niet alle waarden ernaast passen. Vervangt `<dl class="details-grid">`, `style-definition-label` met `style-definition-text`, en rijen met een icoon zonder label.',
                     '',
                     '```vue',
                     '<STDefinitionList :aria-label="$t(\'Overzicht\')">',
@@ -50,8 +50,7 @@ const meta = {
                     '- Een rij zonder waarde wordt niet getoond. Gebruik `placeholder` als het belangrijk is dat de waarde ontbreekt.',
                     '- `copyable` is voor wat mensen elders plakken: een rekeningnummer, mededeling, e-mailadres, gsm-nummer of adres. Niet voor datums en bedragen.',
                     '- Een rij opent iets (`selectable` of `href`), of heeft kleine knoppen in `actions`. Niet allebei.',
-                    '- `variant` toont een probleem bij de waarde waar het over gaat. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
-                    '- `layout="inline"` houdt het label ook in een smalle lijst naast de waarde, zoals bij twee lijsten naast elkaar in `STColumns`. Enkel voor korte labels en waarden.',
+                    '- `variant` toont een probleem bij de waarde waar het over gaat, met een icoon helemaal rechts. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
                     '- Meer uitleg over een waarde is een `STButton` met `size="tiny"` en het icoon `info-circle` in `suffix`, meteen achter de waarde.',
                     '- `layout="stacked"` is voor vragen die verenigingen zelf schrijven en lange antwoorden. `size="small"` is voor enkele waarden onder de titel van een rij in een `STList`.',
                     '- `size="large"` is voor wat mensen in één oogopslag lezen, zoals een ticket. Gebruik er geen iconen.',
@@ -90,10 +89,22 @@ export const Iconen: Story = {
     }),
 };
 
-/** Dezelfde lijst in een kolom die smaller is dan 400 px. */
+/** Dezelfde lijst in een kolom die smaller is dan 400 px: alle waarden passen naast hun label. */
 export const Smal: Story = {
     ...Iconen,
     decorators: [() => ({ template: '<div style="max-width: 340px"><story /></div>' })],
+};
+
+/** Eén waarde past niet naast haar label, dus staan alle labels erboven. */
+export const SmalMetLangeWaarde: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList style="max-width: 340px">
+                <STDefinitionListItem icon="user" label="Naam" value="Lotte Peeters" />
+                <STDefinitionListItem icon="email" label="E-mailadres" value="lotte.peeters.penningmeester@demovereniging.be" copyable />
+            </STDefinitionList>`,
+    }),
 };
 
 /** Voor vragen die verenigingen zelf schrijven en lange antwoorden. */

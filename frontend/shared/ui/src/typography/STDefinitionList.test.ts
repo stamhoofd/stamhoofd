@@ -1,9 +1,8 @@
-import '@stamhoofd/scss/base/text-styles-output.scss';
-import '@stamhoofd/scss/components/icons.scss';
+import '../../.storybook/preview.scss';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
-import { h } from 'vue';
+import { h, ref } from 'vue';
 import STDefinitionList from './STDefinitionList.vue';
 import STDefinitionListItem from './STDefinitionListItem.vue';
 
@@ -29,27 +28,77 @@ test('renders a description list with a term and a description per row', async (
     await expect.element(screen.getByRole('definition').first()).toHaveTextContent('Lotte Peeters');
 });
 
-test('places the label next to the value in a wide list and above it in a narrow list', async () => {
-    const items = [{ label: 'Naam', value: 'Lotte Peeters' }];
-    const boxes: Record<'label' | 'value', DOMRect>[] = [];
-    for (const width of [400, 399]) {
-        const { container, unmount } = renderList(items, { width });
-        boxes.push({ label: container.querySelector('dt')!.getBoundingClientRect(), value: container.querySelector('dd')!.getBoundingClientRect() });
-        await unmount();
-    }
+function isBeside(container: Element, index = 0) {
+    const label = container.querySelectorAll('dt')[index]!.getBoundingClientRect();
+    const value = container.querySelectorAll('dd')[index]!.getBoundingClientRect();
+    return value.left >= label.right && value.top < label.bottom;
+}
 
-    expect(boxes[0]!.value.left).toBeGreaterThanOrEqual(boxes[0]!.label.right);
-    expect(boxes[1]!.value.left).toBe(boxes[1]!.label.left);
-    expect(boxes[1]!.value.top).toBeGreaterThanOrEqual(boxes[1]!.label.bottom);
+test.each([
+    [600, 'Lotte Peeters', true],
+    [300, 'Lotte Peeters', true],
+    [300, 'Zaterdag 14 maart 2026, 14:00 - 17:00 in het lokaal', true],
+    [300, 'lotte.peeters.penningmeester@demovereniging.be', false],
+    [600, 'lotte.peeters.penningmeester@demovereniging.be', true],
+])('in a list of %i px with "%s", the labels are next to the values: %s', (width, value, beside) => {
+    const { container } = renderList([{ label: 'Naam', value: 'An' }, { label: 'Contact', value }], { width });
+
+    // For all the rows or for none
+    expect([isBeside(container, 0), isBeside(container, 1)]).toEqual([beside, beside]);
 });
 
-test('inline keeps the label next to the value in a narrow list, and lines up the values', () => {
-    const { container } = renderList([{ label: 'Totaal', value: '€ 118,44' }, { label: 'Ingehouden kosten', value: '- € 1,56' }], { width: 280, layout: 'inline' });
-    const labels = [...container.querySelectorAll('dt')].map(element => element.getBoundingClientRect());
+test('a label that does not fit in its column is not broken', () => {
+    const { container } = renderList([{ label: 'Rijksregisternummer', value: '14.05.14-001.23' }], { width: 300 });
+
+    expect(isBeside(container)).toBe(false);
+});
+
+test('shows the icons of a stacked row in a wide list', () => {
+    const { container } = renderList([{ label: 'Notities', value: 'Bel aan.', icon: 'edit', layout: 'stacked' }], { width: 600 });
+
+    expect(container.querySelector('dt .icon')!.checkVisibility()).toBe(true);
+});
+
+test.each([undefined, 'calculator'])('lines up the values of a narrow list behind the longest label, with icon %s', (icon) => {
+    const { container } = renderList([{ label: 'Totaal', value: '€ 118,44', icon }, { label: 'Ingehouden kosten', value: '- € 1,56', icon }], { width: 340 });
+    const labels = [...container.querySelectorAll('dt > .st-definition-list-item-label')].map(element => element.getBoundingClientRect());
     const values = [...container.querySelectorAll('dd')].map(element => element.getBoundingClientRect());
 
-    expect(values[0]!.left).toBeGreaterThanOrEqual(labels[1]!.right);
     expect(values[0]!.left).toBe(values[1]!.left);
+    expect(values[0]!.left - labels[1]!.right).toBeGreaterThanOrEqual(20);
+    expect(values[0]!.left - labels[1]!.right).toBeLessThan(24);
+    // Not broken over several lines
+    expect(labels[1]!.height).toBe(labels[0]!.height);
+});
+
+test('moves the labels when the content or the width changes', async () => {
+    const value = ref('An');
+    const width = ref(300);
+    const { container } = render(() => h('div', { style: { width: `${width.value}px` } }, h(STDefinitionList, () => h(STDefinitionListItem, { label: 'Contact', value: value.value }))));
+    expect(isBeside(container)).toBe(true);
+
+    value.value = 'lotte.peeters.penningmeester@demovereniging.be';
+    await expect.poll(() => isBeside(container)).toBe(false);
+
+    width.value = 600;
+    await expect.poll(() => isBeside(container)).toBe(true);
+});
+
+test('hides the icons in a narrow list', () => {
+    for (const [width, visible] of [[600, true], [300, false]] as const) {
+        const { container } = renderList([{ label: 'Naam', value: 'An', icon: 'user' }], { width });
+        expect(container.querySelector('dt .icon')!.checkVisibility()).toBe(visible);
+    }
+});
+
+test('a list below a value gets the full width of a narrow list', () => {
+    const { container } = render(() => h('div', { style: { width: '300px' } }, h(STDefinitionList, () => [
+        h(STDefinitionListItem, { label: 'Naam', value: 'An' }),
+        h(STDefinitionListItem, { label: 'Facturatiegegevens', value: 'Bakkerij' }, { footer: () => h(STDefinitionList, { size: 'small' }, () => h(STDefinitionListItem, { label: 'E-mailadres', value: 'boekhouding@demovereniging.be' })) }),
+    ])));
+
+    expect(isBeside(container, 0)).toBe(true);
+    expect(isBeside(container, 1)).toBe(false);
 });
 
 test('lines up the values, also with those of another list', () => {
@@ -111,12 +160,22 @@ test('a selectable row is a button named by its label and value that can be clic
     const screen = renderList([{ label: 'Factuur', value: '2026-0142', selectable: true, onClick }]);
     await expect.element(screen.getByRole('button', { name: 'Factuur 2026-0142' })).toBeInTheDocument();
 
+    screen.container.querySelector('dt')!.scrollIntoView({ block: 'center' });
     const label = screen.container.querySelector('dt')!.getBoundingClientRect();
     const target = document.elementFromPoint(label.left + 2, label.top + 2)!;
     expect(target.tagName).toBe('BUTTON');
     (target as HTMLButtonElement).click();
 
     expect(onClick).toHaveBeenCalledOnce();
+});
+
+test('the label of a selectable row lines up with the first line of a long value', () => {
+    const { container } = renderList([{ label: 'Activiteit', value: 'Zomerkamp van de kapoenen en de welpen in de Ardennen met een overnachting in tenten', selectable: true }], { width: 500 });
+    const label = container.querySelector('.st-definition-list-item-label')!.getBoundingClientRect();
+    const value = container.querySelector('.st-definition-list-item-text')!.getBoundingClientRect();
+
+    expect(value.height).toBeGreaterThan(label.height * 1.8);
+    expect(Math.abs(label.top - value.top)).toBeLessThan(6);
 });
 
 test('a row that is not selectable has no button', () => {
@@ -135,6 +194,50 @@ test('a row can be a link, or a button that opens a menu', async () => {
     expect(link.getAttribute('href')).toBe('https://www.stamhoofd.be/');
     expect(link.getAttribute('target')).toBe('_blank');
     await expect.element(screen.getByRole('button', { name: 'Status Nieuw' })).toHaveAttribute('aria-haspopup', 'menu');
+});
+
+test('a variant adds its icon at the end of the row and colors the description', () => {
+    const { container } = renderList([
+        { label: 'Betaald', value: '€ 50', variant: 'warning', description: 'Nog € 31 te ontvangen' },
+        { label: 'Totaal', value: '€ 81', description: 'Incl. btw' },
+    ]);
+    const [warning, plain] = [...container.querySelectorAll('dd')];
+
+    expect(warning!.querySelector('.icon.warning')).not.toBeNull();
+    expect(warning!.querySelector('.icon.warning')!.getBoundingClientRect().right).toBeCloseTo(warning!.getBoundingClientRect().right, 0);
+    expect(plain!.querySelector('.icon')).toBeNull();
+    const color = (row: Element) => getComputedStyle(row.querySelector('.st-definition-list-item-description')!).color;
+    expect(color(warning!)).not.toBe(color(plain!));
+});
+
+test('a button in the suffix or the actions of a selectable row does not open the row', async () => {
+    const onClick = vi.fn();
+    const onSuffix = vi.fn();
+    const onAction = vi.fn();
+    const screen = renderList([{ label: 'Factuur', value: '2026-0142', selectable: true, onClick }], {
+        slots: {
+            suffix: () => h('button', { type: 'button', onClick: onSuffix }, 'Meer info'),
+            actions: () => h('button', { type: 'button', onClick: onAction }, 'Wijzig'),
+        },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Meer info' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Wijzig' }));
+
+    expect(onSuffix).toHaveBeenCalledOnce();
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(onClick).not.toHaveBeenCalled();
+});
+
+test.each(['medium', 'small'] as const)('hovering a selectable row in a %s list only colors that row', async (size) => {
+    const screen = renderList([{ label: 'Lid', value: 'Lotte', selectable: true }, { label: 'Factuur', value: '2026-0142', selectable: true }], { size });
+    const background = (name: string) => getComputedStyle(screen.getByRole('button', { name }).element(), '::before');
+
+    await userEvent.hover(screen.getByRole('button', { name: 'Factuur 2026-0142' }));
+
+    await expect.poll(() => background('Factuur 2026-0142').opacity).toBe('1');
+    expect(background('Lid Lotte').opacity).toBe('0');
+    expect(parseFloat(background('Factuur 2026-0142').height)).toBeLessThan(screen.container.querySelector('dl')!.getBoundingClientRect().height * 0.7);
 });
 
 test('size small lines up the values of several lists', () => {
