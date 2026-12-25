@@ -29,6 +29,19 @@ it('retains other live regions when one finishes', () => {
     expect(text()).toBe(previous);
 });
 
+// Erased lines keep the markers xterm.js adds for hyperlinks, which makes resizing ever slower.
+it('deletes the rows of the live block instead of only erasing them', () => {
+    const { terminal, stream, text } = fixture();
+    stream.columns = 10;
+    const region = terminal.createRegion();
+    region.update('wrapped status\nsecond');
+    terminal.write('log\n');
+    expect(text()).toBe(
+        'wrapped status\nsecond\n\x1b[3A\x1b[3M\x1b[0Jlog\nwrapped status\nsecond\n',
+    );
+    terminal.dispose();
+});
+
 it('defers output and redraws latest progress even when a prompt rejects', async () => {
     const { terminal, text } = fixture();
     const region = terminal.createRegion();
