@@ -108,6 +108,8 @@ export class MergedMember extends QueryableModel {
         mergedMember.createdAt = new Date(member.createdAt);
         mergedMember.updatedAt = new Date(member.updatedAt);
         mergedMember.details = member.details.clone();
+        // A picture that is no longer in use should be deleted from the file storage
+        mergedMember.details.profilePicture = null;
         return mergedMember;
     }
 }

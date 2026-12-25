@@ -30,6 +30,9 @@
                     {{ $t('%1XD') }}
                 </button>
             </p>
+            <template v-if="showProfilePictures" #list-row-left="{ row }">
+                <MemberThumbnail :member="row.member" />
+            </template>
             <template #list-row="{ row, columns }">
                 <MemberListRow :row="row" :columns="columns" />
             </template>
@@ -47,6 +50,7 @@ import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -55,12 +59,14 @@ import MemberListRow from '#members/MemberListRow.vue';
 import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequiredRegistrationsFilter.ts';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import type { Column } from '#tables/classes/Column.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import { SGVSyncStatus, useSGVSync } from '#members/sgvSync.ts';
 import type { Group, GroupCategoryTree, MemberResponsibility, Organization, OrganizationRegistrationPeriod, PlatformRegistration, StamhoofdFilter } from '@stamhoofd/structures';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { GroupType, mergeFilters, SortItemDirection } from '@stamhoofd/structures';
@@ -102,6 +108,7 @@ const props = withDefaults(
 const waitingList = computed(() => props.group && props.group.type === GroupType.WaitingList);
 
 const platform = usePlatform();
+const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 const filterPeriodId = props.periodId ?? props.group?.periodId ?? props.organization?.period?.period?.id ?? platform.value.period.id;
 const filterPeriodName = (filterPeriodId === props.organization?.period.period.id ? props.organization.period.period.name : null) ?? (filterPeriodId === platform.value?.period.id ? platform.value.period.name : null) ?? (filterPeriodId === props.group?.settings.period?.id ? props.group.settings.period?.name : null);
 

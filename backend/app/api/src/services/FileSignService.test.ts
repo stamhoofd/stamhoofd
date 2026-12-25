@@ -135,4 +135,47 @@ describe('FileSignService', () => {
         );
         expect(unknown.get('response-content-disposition')).toBe('attachment');
     });
+
+    describe('reusing urls', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        const signAt = async (file: File, date: string) => {
+            vi.useFakeTimers({ now: new Date(date), toFake: ['Date'] });
+            return (await FileSignService.withSignedUrl(file))!.signedUrl!;
+        };
+
+        test('signs a file again every time, for an hour', async () => {
+            const file = buildFile({ path: 'reuse/photo.png' });
+            const first = await signAt(file, '2026-01-01T10:00:00Z');
+
+            expect(await signAt(file, '2026-01-01T10:00:01Z')).not.toBe(first);
+            const query = new URL(first).searchParams;
+            expect([query.get('X-Amz-Date'), query.get('X-Amz-Expires')]).toEqual([
+                '20260101T100000Z',
+                '3600',
+            ]);
+            expect(query.has('response-cache-control')).toBe(false);
+        });
+
+        test('cacheLonger only gives that instance the same url for a day', async () => {
+            const file = buildFile({ path: 'reuse/profile.png' });
+            FileSignService.cacheLonger(file);
+            const first = await signAt(file, '2026-01-01T00:00:00Z');
+
+            expect(await signAt(file, '2026-01-01T23:59:59Z')).toBe(first);
+            expect(await signAt(file, '2026-01-02T00:00:00Z')).not.toBe(first);
+            const query = new URL(first).searchParams;
+            expect(query.get('X-Amz-Expires')).toBe('172800');
+            expect(query.get('response-cache-control')).toBe('private, max-age=172800, immutable');
+
+            const copy = buildFile({ path: 'reuse/profile.png' });
+            expect(
+                new URL(await signAt(copy, '2026-01-01T00:00:00Z')).searchParams.get(
+                    'X-Amz-Expires',
+                ),
+            ).toBe('3600');
+        });
+    });
 });

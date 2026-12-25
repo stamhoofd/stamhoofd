@@ -4,7 +4,9 @@ import {
     BalanceItemRelationType,
     BooleanStatus,
     EmergencyContact,
+    File,
     Gender,
+    Image,
     MemberDetails,
     NationalRegisterNumberOptOut,
     Parent,
@@ -26,6 +28,7 @@ import {
     CachedBalance,
     Member,
     MemberFactory,
+    MergedMember,
     OrganizationFactory,
 } from '@stamhoofd/models';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -1105,5 +1108,32 @@ describe('mergeTwoMembers lastRegisteredAt', () => {
 
         const reloaded = await Member.getByID(base.id);
         expect(reloaded?.lastRegisteredAt).toEqual(new Date(2025, 0, 1));
+    });
+});
+
+describe('mergeTwoMembers profile picture', () => {
+    const createImage = (path: string) =>
+        Image.create({
+            source: new File({ id: path, server: 'https://files.example.com', path, size: 1 }),
+        });
+
+    test.each([
+        ['base.png', 'other.png', 'base.png'],
+        [null, 'other.png', 'other.png'],
+        ['base.png', null, 'base.png'],
+    ])('%s and %s become %s, and the archived copy has none', async (basePath, otherPath, path) => {
+        const organization = await new OrganizationFactory({}).create();
+        const base = await new MemberFactory({ organization }).create();
+        const other = await new MemberFactory({ organization }).create();
+        base.details.profilePicture = basePath ? createImage(basePath) : null;
+        await base.save();
+        other.details.profilePicture = otherPath ? createImage(otherPath) : null;
+        await other.save();
+
+        await mergeTwoMembers(base, other);
+
+        expect((await Member.getByID(base.id))!.details.profilePicture?.source.path).toBe(path);
+        const archived = await MergedMember.select().where('mergedToId', base.id).first(true);
+        expect(archived.details.profilePicture).toBeNull();
     });
 });

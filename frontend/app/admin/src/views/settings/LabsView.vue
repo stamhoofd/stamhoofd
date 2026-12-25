@@ -110,6 +110,10 @@
             {{ $t('Bestuurders en bankrekening al in Stamhoofd vragen bij een nieuw Stripe-account') }}
         </STCheckbox>
 
+        <STCheckbox v-if="isStamhoofd" :model-value="getFeatureFlag(profilePictureFeatureFlag)" data-testid="profile-pictures" @update:model-value="setFeatureFlag(profilePictureFeatureFlag, $event)">
+            {{ $t('Profielfoto’s van leden en accounts') }}
+        </STCheckbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>
@@ -134,7 +138,9 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 import { judicialRecordFeatureFlag, LoginMethod, LoginMethodConfig, LoginProviderType, PlatformConfig, PlatformPrivateConfig, responsibilityPermissionsStepFeatureFlag } from '@stamhoofd/structures';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { computed, ref } from 'vue';
 
@@ -149,6 +155,8 @@ const present = usePresent();
 
 const { patched, patch, hasChanges, addPatch } = usePatch(platform);
 const saving = ref(false);
+
+const isStamhoofd = useIsStamhoofd();
 
 function getFeatureFlag(flag: string) {
     return patched.value.config.featureFlags.includes(flag) ?? false;

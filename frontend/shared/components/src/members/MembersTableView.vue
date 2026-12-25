@@ -26,6 +26,9 @@
                 </button>
             </p>
 
+            <template v-if="showProfilePictures" #list-row-left="{ row }">
+                <MemberThumbnail :member="row" />
+            </template>
             <template #list-row="{ row, columns }">
                 <MemberListRow :row="row" :columns="columns" />
             </template>
@@ -42,6 +45,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -51,9 +55,11 @@ import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import { SGVSyncStatus, useSGVSync } from '#members/sgvSync.ts';
 import type { Group, GroupCategoryTree, MemberResponsibility, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { GroupType } from '@stamhoofd/structures';
@@ -128,6 +134,7 @@ const app = useAppContext();
 const modernTableView = ref(null) as Ref<null | ComponentExposed<typeof ModernTableView>>;
 const auth = useAuth();
 const platform = usePlatform();
+const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 const filterPeriodId = props.periodId ?? props.group?.periodId ?? organization?.value?.period?.period?.id ?? platform.value.period.id;
 const isPlatform = STAMHOOFD.userMode === 'platform';
 const defaultFilter = isPlatform && app === 'admin' && !props.group && !props.customFilter

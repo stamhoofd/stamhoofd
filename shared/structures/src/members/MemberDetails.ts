@@ -18,6 +18,7 @@ import { Address } from '../addresses/Address.js';
 import { Replacement } from '../endpoints/EmailRequest.js';
 
 import { AuditLogReplacement } from '../AuditLogReplacement.js';
+import { Image } from '../files/Image.js';
 import type { Group } from '../Group.js';
 import { GroupGenderType } from '../GroupGenderType.js';
 import { EmergencyContact } from './EmergencyContact.js';
@@ -286,6 +287,12 @@ export class MemberDetails extends AutoEncoder {
         nullable: true,
     })
     severeDisability: BooleanStatus | null;
+
+    /**
+     * Always a private image. An account that is the same person (User.memberId) shows this picture instead of its own.
+     */
+    @field({ decoder: Image, nullable: true, ...NextVersion })
+    profilePicture: Image | null = null;
 
     /**
      * Call this to clean up capitals in all the available data
@@ -805,6 +812,10 @@ export class MemberDetails extends AutoEncoder {
 
         if (other.memberNumber) {
             this.memberNumber = other.memberNumber;
+        }
+
+        if (other.profilePicture) {
+            this.profilePicture = other.profilePicture;
         }
 
         if (other.parents.length > 0) {

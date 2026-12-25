@@ -8,11 +8,31 @@ import * as jose from 'jose';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
+const secondsPerDay = 24 * 60 * 60;
+const maxLongCachedUrls = 10_000;
+
 /**
  * This service creates signed urls for valid files
  */
 export class FileSignService {
     static s3: S3Client;
+
+    /**
+     * The urls of files marked with cacheLonger, by everything that changes them, oldest first. A list of members shows a
+     * picture of every member: signing them all again for every request is slow.
+     */
+    private static longCachedUrls = new Map<string, string>();
+
+    private static longCachedFiles = new WeakSet<File>();
+
+    /**
+     * Gives this file the same url for a day, and lets browsers keep it for that long: for small images that are shown
+     * everywhere, such as profile pictures. Everyone who gets the url can open the file for up to two days, so don't use it
+     * for documents. Only for this instance of the file, not for copies.
+     */
+    static cacheLonger(file: File) {
+        this.longCachedFiles.add(file);
+    }
 
     /**
      * Whether the file lives on our own storage server. The server of a public file is client-supplied, so the
@@ -159,7 +179,56 @@ export class FileSignService {
         return 'inline';
     }
 
-    static async withSignedUrl(file: File, duration = 60 * 60) {
+    private static async signUrl(
+        file: File,
+        options: { expiresIn: number; signingDate?: Date; cacheControl?: string },
+    ) {
+        const command = new GetObjectCommand({
+            Bucket: STAMHOOFD.SPACES_BUCKET,
+            Key: file.path,
+            ResponseContentDisposition: this.getContentDisposition(file),
+            ResponseCacheControl: options.cacheControl,
+        });
+        return await getSignedUrl(this.s3, command, {
+            expiresIn: options.expiresIn,
+            signingDate: options.signingDate,
+        });
+    }
+
+    private static async getLongCachedUrl(file: File) {
+        // Signed at the start of the day, so every server gives out the same url: with another url the browser downloads
+        // the file again
+        const signingDate = new Date();
+        signingDate.setUTCHours(0, 0, 0, 0);
+        const key = [
+            STAMHOOFD.SPACES_BUCKET,
+            this.getContentDisposition(file),
+            signingDate.getTime(),
+            file.path,
+        ].join(' ');
+
+        const cached = this.longCachedUrls.get(key);
+        if (cached) {
+            return cached;
+        }
+
+        // Also works for a day when it is given out at the end of the day
+        const expiresIn = 2 * secondsPerDay;
+        const url = await this.signUrl(file, {
+            expiresIn,
+            signingDate,
+            cacheControl: `private, max-age=${expiresIn}, immutable`,
+        });
+
+        this.longCachedUrls.set(key, url);
+        if (this.longCachedUrls.size > maxLongCachedUrls) {
+            const [oldest] = this.longCachedUrls.keys();
+            this.longCachedUrls.delete(oldest);
+        }
+        return url;
+    }
+
+    static async withSignedUrl(file: File) {
         if (file.signedUrl) {
             logger.emit({
                 severityNumber: SeverityNumber.WARN,
@@ -168,12 +237,9 @@ export class FileSignService {
         }
 
         try {
-            const command = new GetObjectCommand({
-                Bucket: STAMHOOFD.SPACES_BUCKET,
-                Key: file.path,
-                ResponseContentDisposition: this.getContentDisposition(file),
-            });
-            const url = await getSignedUrl(this.s3, command, { expiresIn: duration });
+            const url = this.longCachedFiles.has(file)
+                ? await this.getLongCachedUrl(file)
+                : await this.signUrl(file, { expiresIn: 60 * 60 });
 
             return new File({
                 ...file,

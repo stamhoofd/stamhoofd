@@ -11,6 +11,9 @@
 
         <main>
             <h1 class="style-navigation-title with-icons">
+                <span v-if="showProfilePictures" class="block-icon">
+                    <MemberThumbnail :member="member" />
+                </span>
                 <span class="icon-spacer">{{ member.member.details.firstName }}</span>
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
@@ -26,6 +29,7 @@
 import SegmentedView from '#containers/SegmentedView.vue';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 
@@ -33,6 +37,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Gender, LimitedFilteredRequest } from '@stamhoofd/structures';
@@ -77,6 +83,7 @@ const auth = useAuth();
 // Pop: the view is shown from a table on a small window, and presented in a popup otherwise
 const pop = usePop();
 const present = usePresent();
+const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 const editMember = useEditMember();
 const organization = useOrganization();
 const memberViewLoaders = useMemberViewLoaders();

@@ -67,6 +67,8 @@ import type { RecordCacheEntry } from '../services/MemberRecordStore.js';
 import { MemberRecordStore } from '../services/MemberRecordStore.js';
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
 import { RecordAnswerHelper } from './RecordAnswerHelper.js';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { SMSService } from '../services/SMSService.js';
 import { addTemporaryMemberAccess, hasTemporaryMemberAccess } from './TemporaryMemberAccess.js';
 
@@ -2753,6 +2755,11 @@ export class AdminPermissionChecker {
     ): Promise<MemberWithRegistrationsBlob> {
         const cloned = data.clone();
 
+        if (!ProfilePictureService.isEnabled(this.platform, this.organization)) {
+            cloned.details.profilePicture = null;
+        }
+        ProfilePictureService.cacheLonger(cloned.details.profilePicture);
+
         await this.loopRecordAnswerSettingsAccess({
             member,
             level: PermissionLevel.Read,
@@ -3228,11 +3235,10 @@ export class AdminPermissionChecker {
     }
 
     checkFeatureFlagChanges(previous: string[], next: string[]) {
-        if (
-            previous.includes('table-list-view') !== next.includes('table-list-view') &&
-            !this.isStamhoofdStaff()
-        ) {
-            throw this.error({ message: 'Only Stamhoofd staff can change table-list-view' });
+        for (const flag of ['table-list-view', profilePictureFeatureFlag]) {
+            if (previous.includes(flag) !== next.includes(flag) && !this.isStamhoofdStaff()) {
+                throw this.error({ message: 'Only Stamhoofd staff can change ' + flag });
+            }
         }
     }
 

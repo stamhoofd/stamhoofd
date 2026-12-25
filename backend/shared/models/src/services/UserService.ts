@@ -10,7 +10,7 @@ export class UserService {
     /**
      * Merges `other` into the surviving `user`, then permanently deletes `other`.
      * If `other` has an account, combines and saves permissions and fills missing
-     * names on `user` in memory; the caller must save those name changes.
+     * names and a missing profile picture on `user` in memory; the caller must save those changes.
      * Links registered members without duplicating existing links, and reassigns
      * balance items, payments, webshop orders, emails, email recipients, event
      * notification authors/submitters and audit logs before deleting `other`.
@@ -39,6 +39,8 @@ export class UserService {
             if (other.lastName && !user.lastName) {
                 user.lastName = other.lastName;
             }
+
+            user.profilePicture ??= other.profilePicture;
         }
 
         // Migrate members before deleting the placeholder account.

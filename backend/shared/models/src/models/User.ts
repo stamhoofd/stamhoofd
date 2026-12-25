@@ -4,6 +4,7 @@ import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import { QueryableModel, SQL, SQLJSONNull } from '@stamhoofd/node-sql';
 import type { LoginProviderType, NewUser } from '@stamhoofd/structures';
 import {
+    Image as ImageStruct,
     Permissions,
     Recipient,
     Replacement,
@@ -55,6 +56,13 @@ export class User extends QueryableModel {
     /** Preferred language. Null falls back to the default language of the platform or tenant. */
     @column({ type: 'string', nullable: true })
     language: Language | null = null;
+
+    /**
+     * What the owner of the account uploaded. Not always the picture to show: use ProfilePictureService.getForUser, and
+     * never return it to others.
+     */
+    @column({ type: 'json', decoder: ImageStruct, nullable: true })
+    profilePicture: ImageStruct | null = null;
 
     @column({ type: 'string' })
     email: string;
@@ -632,6 +640,9 @@ export class User extends QueryableModel {
         this.lastActiveAt = date;
     }
 
+    /**
+     * Leaves out the profile picture: this structure also goes to others, such as everyone who can see a member of this user.
+     */
     getStructure() {
         return UserStruct.create({
             firstName: this.firstName,

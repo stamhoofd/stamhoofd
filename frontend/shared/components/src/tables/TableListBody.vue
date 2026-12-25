@@ -24,9 +24,12 @@
                 @click="onClickRow(row, $event)"
                 @contextmenu.prevent="onRightClickRow(row, $event)"
             >
+                <template v-if="$slots.left" #left>
+                    <slot name="left" :row="row.value" />
+                </template>
                 <slot :row="row.value" />
             </STTableRow>
-            <STTableRowSkeleton v-else :selectable="showSelection" :details="2" :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
+            <STTableRowSkeleton v-else :selectable="showSelection" :avatar="!!$slots.left" :details="2" :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
         </template>
     </STList>
 </template>

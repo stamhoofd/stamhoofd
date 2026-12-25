@@ -165,6 +165,15 @@
                     @update:model-value="setFeatureFlag('table-list-view', $event)"
                 />
 
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes(profilePictureFeatureFlag)"
+                    data-testid="profile-pictures-checkbox"
+                    :title="$t('Profielfoto’s')"
+                    :description="$t('Van leden en accounts. Zichtbaar in de lijstweergave van leden, in de lidfiche en bij het inschrijven')"
+                    :model-value="getFeatureFlag(profilePictureFeatureFlag)"
+                    @update:model-value="setFeatureFlag(profilePictureFeatureFlag, $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />
@@ -296,6 +305,7 @@ import { ObjectData, patchContainsChanges, VersionBox, VersionBoxDecoder } from 
 import { isSimpleError, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -318,7 +328,7 @@ import { Formatter } from '@stamhoofd/utility';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
-import useIsStamhoofd from '../../../composables/useIsStamhoofd.ts';
+import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 
 const context = useContext();
 const baseOrganization = useRequiredOrganization();

@@ -1,4 +1,5 @@
 import { Member } from '@stamhoofd/models';
+import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
 import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@stamhoofd/structures';
 
@@ -24,4 +25,6 @@ export const MemberLogger = new ModelLogger(Member, {
             ],
         ]);
     },
+
+    postProcess: (_event, _options, log) => ProfilePictureService.hideInAuditLog(log),
 });

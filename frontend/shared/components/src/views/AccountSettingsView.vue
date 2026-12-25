@@ -30,9 +30,14 @@
                     </div>
                 </STInputBox>
 
+                <ImageInput v-if="showProfilePicture" v-model="profilePicture" data-testid="profile-picture-input" :title="$t('Profielfoto')" :resolutions="getProfilePictureResolutions()" :required="false" :is-private="true" :validator="errors.validator" :crop-format="1" circle />
+                <p v-if="showProfilePicture" class="style-description-small">
+                    {{ patched.memberId ? $t('Beheerders zien deze foto ook bij jouw gegevens als lid.') : $t('Als je ook lid bent, zien beheerders deze foto bij jouw gegevens.') }}
+                </p>
+
                 <EmailInput v-model="email" :validator="errors.validator" autocomplete="email" :disabled="!usesPassword || !canEditAccount" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
 
-                <div v-if="usesPassword && canEditAccount" class="style-button-bar">
+                <div v-if="(usesPassword || showProfilePicture) && canEditAccount" class="style-button-bar">
                     <LoadingButton :loading="saving">
                         <button id="submit" class="button primary" type="submit" :disabled="!hasChanges">
                             <span>{{ $t('%1Op') }}</span>
@@ -228,11 +233,13 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useValidation } from '#errors/useValidation.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useFreshAction } from '#auth/useFreshAction.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useLoginMethod, useLoginMethodEnabled } from '#hooks/useLoginMethods.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import EmailInput from '#inputs/EmailInput.vue';
+import ImageInput from '#inputs/ImageInput.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
@@ -246,6 +253,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import { LanguageHelper, LoginMethod, LoginProviderType, NewUser, UserMeta } from '@stamhoofd/structures';
+import { getProfilePictureResolutions, hasProfilePictureFeature, profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { computed, onMounted, ref } from 'vue';
 
 import { useSwitchLanguage } from './hooks/useSwitchLanguage';
@@ -296,6 +304,17 @@ const isUserModeOrganization = STAMHOOFD.userMode === 'organization';
 const impersonatedBy = computed(() => $user.value?.impersonatedBy ?? null);
 const canEditAccount = computed(() => !impersonatedBy.value);
 
+const hasProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
+const showProfilePicture = computed(() => {
+    if (!hasProfilePictures.value || !canEditAccount.value) {
+        // Personal: an administrator changes the picture of the member instead
+        return false;
+    }
+    // An account that is not limited to one organization is saved without an organization (identityServer), so the
+    // flag of the current organization doesn't count
+    return hasProfilePictureFeature({ platform: $platform.value }) || (isUserModeOrganization && !!$user.value?.organizationId);
+});
+
 const saving = ref(false);
 const policies = computed(() => $platform.value.config.privacy.policies);
 
@@ -307,6 +326,13 @@ const firstName = computed({
     get: () => patched.value.firstName,
     set: (firstName) => {
         addPatch({ firstName });
+    },
+});
+
+const profilePicture = computed({
+    get: () => patched.value.profilePicture,
+    set: (profilePicture) => {
+        addPatch({ profilePicture });
     },
 });
 
