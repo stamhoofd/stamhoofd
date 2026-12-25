@@ -227,7 +227,7 @@ const allColumns: Column<ObjectType, any>[] = [
             }
 
             if (email.softBounceError) {
-                return 'warning';
+                return 'warn';
             }
 
             return 'success';

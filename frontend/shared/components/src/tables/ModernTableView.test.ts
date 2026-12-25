@@ -26,13 +26,13 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-async function useTestTable(width: number, items: Item[], { routed = false, ios = false, grouped = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] as Item | null, filter = defaultFilter as StamhoofdFilter, matchesFilter = (item: Item) => (item.type ?? 'test') === defaultFilter.type.$eq } = {}) {
+async function useTestTable(width: number, items: Item[], { routed = false, ios = false, grouped = false, withPrefix = true, prefixIndex = 100, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] as Item | null, filter = defaultFilter as StamhoofdFilter, matchesFilter = (item: Item) => (item.type ?? 'test') === defaultFilter.type.$eq } = {}) {
     await page.viewport(width, 800);
     const deviceWidth = useDeviceWidth();
     await expect.poll(() => deviceWidth.value).toBe(width);
     const typeFilter = new StringFilterBuilder({ key: 'type', name: 'Type' });
     const detail = defineComponent({ name: 'Detail' });
-    const prefix = new Column<Item, string>({ name: 'Code', getValue: item => item.id, getStyle: () => 'success' });
+    const prefix = new Column<Item, string>({ name: 'Code', index: prefixIndex, getValue: item => item.id, getStyle: () => 'success' });
     const name = new Column<Item, string>({ name: 'Naam', getValue: item => 'Item ' + item.id });
     function matches({ search, filter: requestFilter }: Pick<CountFilteredRequest, 'search' | 'filter'>) {
         const filtered = isEqualFilter(requestFilter, filter);
@@ -204,6 +204,16 @@ test('retains selection across recycled rows and opens details in sorted order',
     expect(properties.item).toEqual(items[78]);
     expect(properties.getPrevious(properties.item)).toEqual(items[79]);
     expect(properties.getNext(properties.item)).toEqual(items[77]);
+});
+
+test.each([1200, 390])('sorts on the first column by default at %ipx, also when a phone shows it as the prefix', async (width) => {
+    const { table, tableObjectFetcher } = await useTestTable(width, [{ id: 'A' }], { prefixIndex: 0 });
+    expect(table.querySelector('.prefix-column') !== null).toBe(width < 600);
+    expect(tableObjectFetcher.sort).toEqual([{ key: 'Code', order: 'ASC' }]);
+
+    await page.viewport(width < 600 ? 1200 : 390, 800);
+    await expect.poll(() => table.querySelector('.prefix-column') !== null).toBe(width >= 600);
+    expect(tableObjectFetcher.sort).toEqual([{ key: 'Code', order: 'ASC' }]);
 });
 
 test('restores sorting set through the actions menu after reopening the table', async () => {

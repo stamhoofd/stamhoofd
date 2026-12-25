@@ -286,9 +286,8 @@ const $navigate = useNavigate();
 
 const reactiveColumns = reactive(props.allColumns) as Column<Value, any>[];
 const showPrefix = computed(() => props.prefixColumn !== null && wrapColumns.value && props.prefixColumn.enabled);
-const columns = computed(() => {
-    return reactiveColumns.filter(c => c.enabled && (!showPrefix.value || c.id !== props.prefixColumn?.id)).sort((a, b) => a.index - b.index);
-}) as ComputedRef<Column<Value, any>[]>;
+const enabledColumns = computed(() => reactiveColumns.filter(c => c.enabled).sort((a, b) => a.index - b.index)) as ComputedRef<Column<Value, any>[]>;
+const columns = computed(() => enabledColumns.value.filter(c => !showPrefix.value || c.id !== props.prefixColumn?.id));
 
 const canPop = useCanPop();
 const pop = usePop();
@@ -334,7 +333,8 @@ const selection = useTableSelection(props, wrapColumns, hasClickListener, openRo
 const { showSelection, canLeaveSelectionMode, setShowSelection, hasActionSelection, isAllSelected, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
-const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
+// Includes the prefix column, so a table opens with the same order on every screen size
+const sortBy = ref(props.defaultSortColumn ?? enabledColumns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
 const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) as Ref<SortItemDirection>;
 
 const values = computed(() => props.tableObjectFetcher.objects);
