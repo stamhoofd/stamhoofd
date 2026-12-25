@@ -51,7 +51,8 @@ export function useGetPlatformMembershipColumns(organization: Organization | nul
             allowSorting: false,
         }),
         new Column<ObjectType, string>({
-            id: 'member.name',
+            id: 'member.memberNumber',
+            legacyId: 'member.name',
             name: $t('%19j'),
             getValue: m => m.member.memberNumber ?? '',
             format: val => val ? val : $t('%1FW'),
