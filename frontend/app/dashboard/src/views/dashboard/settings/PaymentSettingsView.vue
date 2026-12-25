@@ -724,6 +724,7 @@ async function deleteStripeAccount(account: StripeAccount) {
 
     if (!(await CenteredMessage.confirm({
         title: account.name ? $t('%Zn2', { name: account.name }) : $t('%1ZI'),
+        icon: 'trash',
         confirmText: $t('%CJ'),
         description,
         destructive: true,
