@@ -328,8 +328,7 @@
         font-size: 14px;
     }
 
-    body.web-android &,
-    body.native-android & {
+    header[data-bar-style='android'] & {
         // Increase title size a bit
         font-size: 16px;
         letter-spacing: -0.015em;

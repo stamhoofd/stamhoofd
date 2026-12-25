@@ -1,5 +1,3 @@
-import type { OperatingSystem } from '@stamhoofd/web-environment/WebEnvironment';
-
 /**
  * The icons a view can add to the text of its main button. A fixed list, so the same action looks the same everywhere: only
  * add one for an action that is not here yet. The types `next` and `send` always have their own icon.
@@ -17,14 +15,20 @@ export type ViewAction
     | { type: 'next'; text?: string; count?: number }
     /** Completes a step or a whole flow with its own text, such as "Betalen". */
     | { type: 'finish'; text: string; icon?: ViewActionIcon; count?: number }
-    /** Sends a message. Always reads "Versturen", or shows the send icon on phones. */
+    /** Sends what the view contains, such as a message. Always reads "Versturen", or shows the send icon on phones. */
     | { type: 'send' }
     /** Does something else than saving, outside a flow, such as "Exporteren". */
     | { type: 'action'; text: string; icon?: ViewActionIcon }
-    /** Deletes something, or does something else that is hard to undo. */
+    /** Does something that is hard to undo after filling in a form, such as a refund. */
+    | { type: 'destructive'; text: string; icon?: ViewActionIcon }
+    /**
+     * A last check before something that cannot be undone, such as sending a message or deleting a member. Use another type
+     * when the user first has to put something together, such as the columns of an export.
+     */
     | {
-        type: 'destructive';
+        type: 'confirm';
         text: string;
+        destructive?: boolean;
         icon?: ViewActionIcon;
         count?: number;
         /** Keeps the button disabled for this many milliseconds, with the time left as an outline. */
@@ -35,17 +39,23 @@ export type ViewActionPlacement = 'navigation-bar' | 'toolbar';
 
 /**
  * Where the button goes. On phones and in small windows the steps of a flow keep a large button at the bottom, as the
- * checkmark in the navigation bar would read as "done". Every other action moves to the navigation bar there.
+ * checkmark in the navigation bar would read as "done", and so does a confirmation, like the buttons of a dialog. Every
+ * other action moves to the navigation bar there.
  */
 export function getViewActionPlacement(action: ViewAction, compact: boolean): ViewActionPlacement {
-    if (!compact || action.type === 'next' || action.type === 'finish') {
+    if (!compact || action.type === 'next' || action.type === 'finish' || action.type === 'confirm') {
         return 'toolbar';
     }
     return 'navigation-bar';
 }
 
+/** Whether the action is hard to undo: the button is red, and has a cancel button next to it on desktop. */
+export function isDestructiveViewAction(action: ViewAction): boolean {
+    return action.type === 'destructive' || (action.type === 'confirm' && !!action.destructive);
+}
+
 export type ViewActionLook = {
-    /** `icon` and `pill` are the filled buttons of the navigation bar on iOS and Android, `button` is an STButton. */
+    /** `icon` and `pill` are the filled buttons of the navigation bar, `button` is an STButton in the toolbar. */
     shape: 'icon' | 'pill' | 'button';
     color: 'primary' | 'destructive';
     /** Shown instead of the text for the shape `icon`, and in front of it for the others. */
@@ -54,19 +64,15 @@ export type ViewActionLook = {
     suffixIcon?: string;
 };
 
-export function getViewActionLook(action: ViewAction, placement: ViewActionPlacement, os: OperatingSystem): ViewActionLook {
-    const color = action.type === 'destructive' ? 'destructive' : 'primary';
+export function getViewActionLook(action: ViewAction, placement: ViewActionPlacement): ViewActionLook {
+    const color = isDestructiveViewAction(action) ? 'destructive' : 'primary';
     const icon = action.type === 'send' ? 'send' : ('icon' in action ? action.icon : undefined);
 
-    if (placement === 'navigation-bar' && (os === 'iOS' || os === 'android')) {
+    if (placement === 'navigation-bar') {
         if (action.type === 'save') {
             return { shape: 'icon', color, icon: 'success' };
         }
-        if (action.type === 'send') {
-            return { shape: 'icon', color, icon };
-        }
-        // iOS shows an icon or a text in the navigation bar, never both. The filled button of Material 3 has room for both.
-        return { shape: 'pill', color, icon: os === 'android' ? icon : undefined };
+        return { shape: action.type === 'send' ? 'icon' : 'pill', color, icon };
     }
 
     return {

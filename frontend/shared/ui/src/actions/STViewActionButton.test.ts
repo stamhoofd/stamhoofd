@@ -27,13 +27,10 @@ test('another action shows its text on phones', () => {
     expect(button.classList).not.toContain('icon');
 });
 
-test('an action shows its icon before its text on Android, and only its text on iOS', () => {
-    const action: ViewAction = { type: 'action', text: 'Exporteren', icon: 'download' };
-    const describeButton = () => [...renderAction(action).children].map(child => child.classList.contains('download') ? 'icon' : child.textContent);
-    setTestDevice({ platform: 'android', phone: true });
-    expect(describeButton()).toEqual(['icon', 'Exporteren']);
-    setTestDevice({ platform: 'iOS', phone: true });
-    expect(describeButton()).toEqual(['Exporteren']);
+test.each(['iOS', 'android', 'web'] as const)('an action shows its icon before its text on %s', (platform) => {
+    setTestDevice({ platform, phone: platform !== 'web', width: 400 });
+    const button = renderAction({ type: 'action', text: 'Exporteren', icon: 'download' });
+    expect([...button.children].map(child => child.classList.contains('download') ? 'icon' : child.textContent)).toEqual(['icon', 'Exporteren']);
 });
 
 test('a destructive action is destructive on every platform', () => {
@@ -74,7 +71,7 @@ afterEach(() => {
 });
 
 test('a delay keeps the button disabled, with an outline of the time left', async () => {
-    const button = renderAction({ type: 'destructive', text: 'Verwijderen', delay: 2000 }, { placement: 'toolbar' });
+    const button = renderAction({ type: 'confirm', text: 'Verwijderen', destructive: true, delay: 2000 }, { placement: 'toolbar' });
     expect(button.disabled).toBe(true);
     expect(document.querySelector('.progress-outline-svg')).not.toBeNull();
     vi.advanceTimersByTime(2100);

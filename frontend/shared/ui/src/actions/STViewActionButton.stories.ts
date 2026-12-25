@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STViewActionButton from './STViewActionButton.vue';
+import { useNavigationBarStyle } from '../navigation/navigationBarStyle.ts';
 import type { ViewAction } from './viewAction.ts';
+import { getViewActionPlacement } from './viewAction.ts';
 
 const actions: ViewAction[] = [
     { type: 'save' },
@@ -10,7 +12,8 @@ const actions: ViewAction[] = [
     { type: 'send' },
     { type: 'action', text: 'Aanrekenen', icon: 'calculator' },
     { type: 'action', text: 'Aanmaken' },
-    { type: 'destructive', text: 'Verwijderen', icon: 'trash' },
+    { type: 'destructive', text: 'Terugbetalen', icon: 'undo' },
+    { type: 'confirm', text: 'Verwijderen', icon: 'trash', destructive: true },
 ];
 
 const meta = {
@@ -22,16 +25,17 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place or color. It can add an `icon` from a fixed list to the text: every platform shows it, except the navigation bar of iOS, which has an icon or a text. Saving stays a checkmark in the navigation bar of iOS and Android. `getViewActionPlacement` decides which bar it goes in.',
+                    'The main button of a view, which submits its form. A view says what the button does with `action`, and never chooses a place or color. It can add an `icon` from a fixed list to the text: only saving in the navigation bar ignores it, as that is always a checkmark. `getViewActionPlacement` decides which bar it goes in.',
                     '',
-                    '| Type | Use it for | iOS and Android | Small window on web | Desktop |',
-                    '| --- | --- | --- | --- | --- |',
-                    '| `save` | saving the changes of the view | checkmark in the navigation bar | text in the navigation bar | toolbar |',
-                    '| `next` | the next step of a flow | large button in the toolbar | large button in the toolbar | toolbar |',
-                    '| `finish` | completing the last step of a flow | large button in the toolbar | large button in the toolbar | toolbar |',
-                    '| `send` | sending a message | send icon in the navigation bar | icon and text in the navigation bar | toolbar |',
-                    '| `action` | anything else, outside a flow | text in the navigation bar | text in the navigation bar | toolbar |',
-                    '| `destructive` | deleting, or what is hard to undo | red button in the navigation bar | red button in the navigation bar | toolbar |',
+                    '| Type | Use it for | Phones and small windows | Desktop |',
+                    '| --- | --- | --- | --- |',
+                    '| `save` | saving the changes of the view | checkmark in the navigation bar | toolbar |',
+                    '| `next` | the next step of a flow | large button in the toolbar | toolbar |',
+                    '| `finish` | completing the last step of a flow | large button in the toolbar | toolbar |',
+                    '| `send` | sending a message | send icon in the navigation bar | toolbar |',
+                    '| `action` | anything else, outside a flow | pill with text in the navigation bar | toolbar |',
+                    '| `destructive` | a form for something that is hard to undo, like a refund | red pill in the navigation bar | toolbar |',
+                    '| `confirm` | a view that only asks to confirm something, like a dialog | large button in the toolbar | toolbar |',
                     '',
                     'Use the Platform toolbar button to see iOS and Android.',
                 ].join('\n'),
@@ -74,9 +78,9 @@ export const Toolbar: Story = {
 export const NavigationBar: Story = {
     render: () => ({
         components: { STViewActionButton },
-        setup: () => ({ actions: actions.filter(action => action.type !== 'next' && action.type !== 'finish') }),
+        setup: () => ({ actions: actions.filter(action => getViewActionPlacement(action, true) === 'navigation-bar'), barStyle: useNavigationBarStyle() }),
         template: `
-            <div class="st-navigation-bar" style="padding: 0;">
+            <header :data-bar-style="barStyle"><div class="st-navigation-bar" style="padding: 0;">
                 <div style="display: grid; grid-template-columns: repeat(3, max-content); gap: 16px 24px;">
                     <template v-for="(action, index) of actions" :key="index">
                         <STViewActionButton :action="action" placement="navigation-bar" />
@@ -84,13 +88,13 @@ export const NavigationBar: Story = {
                         <STViewActionButton :action="action" placement="navigation-bar" loading />
                     </template>
                 </div>
-            </div>`,
+            </div></header>`,
     }),
 };
 
-/** A destructive action with a delay stays disabled until the outline is complete. */
+/** A confirmation with a delay stays disabled until the outline is complete. */
 export const Delay: Story = {
     args: {
-        action: { type: 'destructive', text: 'Verwijderen', delay: 5000 },
+        action: { type: 'confirm', text: 'Verwijderen', destructive: true, delay: 5000 },
     },
 };

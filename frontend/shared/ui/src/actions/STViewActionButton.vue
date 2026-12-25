@@ -1,5 +1,5 @@
 <template>
-    <STProgressOutline v-if="delay" class="st-view-action-button-delay" :class="look.color" :progress="progress" :radius="look.shape === 'pill' ? 24 : 13">
+    <STProgressOutline v-if="delay" class="st-view-action-button-delay" :class="look.color" :progress="progress" :radius="13">
         <component :is="button" />
     </STProgressOutline>
     <component :is="button" v-else />
@@ -7,10 +7,10 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { useOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, h, onBeforeUnmount, ref, useAttrs, watch } from 'vue';
 import STProgressOutline from '../feedback/STProgressOutline.vue';
 import STSpinner from '../feedback/STSpinner.vue';
+import { useNavigationBarStyle } from '../navigation/navigationBarStyle.ts';
 import STIcon from '../typography/STIcon.vue';
 import STButton from './STButton.vue';
 import type { ViewAction, ViewActionPlacement } from './viewAction.ts';
@@ -34,10 +34,10 @@ const props = withDefaults(defineProps<{
 });
 
 const $t = useTranslate();
-const os = useOS();
+const barStyle = useNavigationBarStyle();
 const attrs = useAttrs();
 
-const look = computed(() => getViewActionLook(props.action, props.placement, os));
+const look = computed(() => getViewActionLook(props.action, props.placement));
 const count = computed(() => ('count' in props.action ? props.action.count : undefined));
 const text = computed(() => {
     switch (props.action.type) {
@@ -48,7 +48,7 @@ const text = computed(() => {
     }
 });
 
-const delay = computed(() => (props.action.type === 'destructive' ? props.action.delay : undefined));
+const delay = computed(() => (props.action.type === 'confirm' ? props.action.delay : undefined));
 const now = ref(Date.now());
 const availableAt = ref(0);
 let animationFrame: number | null = null;
@@ -94,8 +94,6 @@ function button() {
             ...attrs,
             class: ['st-view-action-button', attrs.class],
             variant: look.value.color,
-            // Small in the navigation bar, so it leaves room above and below it
-            size: props.placement === 'toolbar' ? 'large' : 'small',
             icon: look.value.icon,
             disabled: isDisabled.value,
             loading: props.loading,
@@ -113,7 +111,7 @@ function button() {
     return h('button', {
         ...attrs,
         'class': [icon ? ['button icon navigation highlight', icon] : ['pill', look.value.color], 'st-view-action-button', attrs.class],
-        'data-os': icon ? undefined : os,
+        'data-bar-style': icon ? undefined : barStyle,
         'type': 'submit',
         'disabled': isDisabled.value,
         'aria-busy': props.loading ? 'true' : undefined,
@@ -122,7 +120,6 @@ function button() {
     }, [
         look.value.shape === 'pill' && look.value.icon ? h(STIcon, { name: look.value.icon, size: 'medium' }) : undefined,
         icon ? undefined : h('span', text.value),
-        count.value ? h('span', { class: 'st-view-action-button-count' }, count.value) : undefined,
         props.loading ? h('span', { class: 'st-view-action-button-spinner' }, h(STSpinner)) : undefined,
     ]);
 }
@@ -138,6 +135,11 @@ defineExpose({
 @use '@stamhoofd/scss/base/glass' as *;
 
 .st-view-action-button-delay {
+    // Fills the toolbar of a small window, like a button without a delay
+    @media (max-width: 600px) {
+        flex-grow: 1;
+    }
+
     color: $color-gray-2;
 
     &.destructive {
@@ -168,7 +170,7 @@ defineExpose({
     justify-content: center;
 }
 
-// The text button in the navigation bar of iOS and Android, filled like the save button with an icon
+// The button with text in the navigation bar, filled like the save button with an icon
 .st-view-action-button.pill {
     --st-view-action-button-color: #{$color-primary};
     position: relative;
@@ -204,13 +206,17 @@ defineExpose({
     }
 
     // A glass capsule, as high as the icon buttons next to it
-    &[data-os='iOS'] {
+    &[data-bar-style='iOS'] {
         height: 44px;
         padding: 0 16px;
         border-radius: 22px;
         font-size: 16px;
         @include ios-glass-shadow;
         transition: background-color 0.2s, transform 0.2s;
+
+        &:has(> .icon:first-child) {
+            padding-left: 13px;
+        }
 
         &::after {
             @include ios-glass-rim;
@@ -228,7 +234,7 @@ defineExpose({
     }
 
     // The filled button of Material 3: lighter while pressed, with less round corners
-    &[data-os='android'] {
+    &:not([data-bar-style='iOS']) {
         height: 40px;
         padding: 0 20px;
         border-radius: 20px;
@@ -240,6 +246,12 @@ defineExpose({
             padding-left: 16px;
         }
 
+        @media (hover: hover) {
+            &:hover:not(:disabled, :active) {
+                background: color-mix(in srgb, var(--st-view-action-button-color), white 12%);
+            }
+        }
+
         &:active:not(:disabled) {
             background: color-mix(in srgb, var(--st-view-action-button-color), white 22%);
             border-radius: 10px;
@@ -247,14 +259,19 @@ defineExpose({
     }
 }
 
-.st-view-action-button-count {
-    min-width: 20px;
-    padding: 0 6px;
-    box-sizing: border-box;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.25);
-    font-size: 13px;
-    line-height: 20px;
-    text-align: center;
+// The icon buttons of the navigation bar have no ring or hover box of their own while filled. The class is repeated to
+// win from the background in buttons.scss.
+header[data-bar-style='android'] .st-view-action-button.st-view-action-button.button.icon.highlight {
+    &:focus-visible {
+        outline: 2px solid $color-primary;
+        outline-offset: 2px;
+    }
+
+    @media (hover: hover) {
+        &:hover:not(:disabled, :active) {
+            opacity: 1;
+            background: color-mix(in srgb, #{$color-primary}, white 12%);
+        }
+    }
 }
 </style>

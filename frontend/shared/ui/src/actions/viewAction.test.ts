@@ -8,7 +8,8 @@ const actions: Record<ViewAction['type'], ViewAction> = {
     finish: { type: 'finish', text: 'Betalen' },
     send: { type: 'send' },
     action: { type: 'action', text: 'Aanrekenen' },
-    destructive: { type: 'destructive', text: 'Verwijderen' },
+    destructive: { type: 'destructive', text: 'Terugbetalen' },
+    confirm: { type: 'confirm', text: 'Verwijderen', destructive: true },
 };
 
 test.each([
@@ -18,6 +19,7 @@ test.each([
     ['send', 'navigation-bar'],
     ['action', 'navigation-bar'],
     ['destructive', 'navigation-bar'],
+    ['confirm', 'toolbar'],
 ] as const)('in a small window %s goes in the %s', (type, placement) => {
     expect(getViewActionPlacement(actions[type], true)).toBe(placement);
 });
@@ -30,38 +32,26 @@ test.each([
     // A checkmark means done, so only saving gets it
     ['save', { shape: 'icon', color: 'primary', icon: 'success' }],
     ['send', { shape: 'icon', color: 'primary', icon: 'send' }],
-    ['action', { shape: 'pill', color: 'primary' }],
-    ['destructive', { shape: 'pill', color: 'destructive' }],
-] as const)('%s in the navigation bar of iOS and Android', (type, look) => {
-    expect(getViewActionLook(actions[type], 'navigation-bar', 'iOS')).toEqual(look);
-    expect(getViewActionLook(actions[type], 'navigation-bar', 'android')).toEqual(look);
+    ['action', { shape: 'pill', color: 'primary', icon: undefined }],
+    ['destructive', { shape: 'pill', color: 'destructive', icon: undefined }],
+] as const)('%s in the navigation bar', (type, look) => {
+    expect(getViewActionLook(actions[type], 'navigation-bar')).toEqual(look);
 });
 
-test.each(['save', 'send', 'action', 'destructive'] as const)('%s is a button in the navigation bar on web', (type) => {
-    expect(getViewActionLook(actions[type], 'navigation-bar', 'macOS')).toEqual({
-        shape: 'button',
-        color: type === 'destructive' ? 'destructive' : 'primary',
-        icon: type === 'send' ? 'send' : undefined,
-        suffixIcon: undefined,
-    });
+test('an action keeps its icon in both bars, and saving stays a checkmark in the navigation bar', () => {
+    const exportAction: ViewAction = { type: 'action', text: 'Exporteren', icon: 'download' };
+    expect(getViewActionLook(exportAction, 'navigation-bar').icon).toBe('download');
+    expect(getViewActionLook(exportAction, 'toolbar').icon).toBe('download');
+    expect(getViewActionLook({ type: 'save', icon: 'lock' }, 'toolbar').icon).toBe('lock');
+    expect(getViewActionLook({ type: 'save', icon: 'lock' }, 'navigation-bar').icon).toBe('success');
 });
 
-test.each([
-    ['toolbar', 'iOS', 'download'],
-    ['toolbar', 'macOS', 'download'],
-    ['navigation-bar', 'macOS', 'download'],
-    ['navigation-bar', 'android', 'download'],
-    // Never an icon next to a text in the navigation bar of iOS
-    ['navigation-bar', 'iOS', undefined],
-] as const)('an action with an icon in the %s on %s', (placement, os, icon) => {
-    expect(getViewActionLook({ type: 'action', text: 'Exporteren', icon: 'download' }, placement, os).icon).toBe(icon);
-});
-
-test('saving stays a checkmark on phones, also with another icon', () => {
-    expect(getViewActionLook({ type: 'save', icon: 'lock' }, 'navigation-bar', 'android').icon).toBe('success');
+test('a confirmation is only red when it is destructive', () => {
+    expect(getViewActionLook(actions.confirm, 'toolbar').color).toBe('destructive');
+    expect(getViewActionLook({ type: 'confirm', text: 'Bevestigen' }, 'toolbar').color).toBe('primary');
 });
 
 test('only the next step has an arrow in the toolbar', () => {
-    const withArrow = Object.values(actions).filter(action => getViewActionLook(action, 'toolbar', 'iOS').suffixIcon === 'arrow-right');
+    const withArrow = Object.values(actions).filter(action => getViewActionLook(action, 'toolbar').suffixIcon === 'arrow-right');
     expect(withArrow.map(action => action.type)).toEqual(['next']);
 });

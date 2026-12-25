@@ -1,5 +1,5 @@
 <template>
-    <button v-if="isIOS || isAndroid" class="button icon navigation arrow-back" type="button" />
+    <button v-if="barStyle !== 'desktop'" class="button icon navigation arrow-back" type="button" :aria-label="backText" />
 
     <button v-else class="button navigation" type="button">
         <span class="icon arrow-back" />
@@ -11,10 +11,9 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { useNavigationBarStyle } from './navigationBarStyle.ts';
 
 const $t = useTranslate();
-const isIOS = useIsIOS();
-const isAndroid = useIsAndroid();
+const barStyle = useNavigationBarStyle();
 const backText = $t('%Vz');
 </script>
