@@ -214,7 +214,9 @@ $gap: 30px;
         bottom: 0;
         height: 3px;
         border-radius: 1.5px;
-        background: $color-primary;
+        // The color of the selected tab
+        @include color-on-background($color-primary);
+        background: currentcolor;
         transition: width 0.2s, transform 0.2s, opacity 0.2s;
         contain: style paint;
         pointer-events: none;
@@ -266,7 +268,7 @@ $gap: 30px;
     }
 
     &.selected {
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &:active {

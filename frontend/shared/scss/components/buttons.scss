@@ -24,7 +24,7 @@
     &:link,
     &:active,
     &:visited {
-        color: $color-primary;
+        @include color-on-background($color-primary);
         font-weight: $font-weight-semibold;
         text-decoration: none;
     }
@@ -45,7 +45,7 @@
         &:link,
         &:active,
         &:visited {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
     }
 
@@ -548,7 +548,7 @@
         align-items: center;
 
         &.error {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
 
         &.inline {
@@ -646,7 +646,7 @@
         }
 
         &.selected {
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &.enabled {
@@ -776,7 +776,7 @@
         position: relative;
 
         &.selected {
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &.small {
@@ -950,7 +950,7 @@
         }
 
         &.red {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
 
         &.enabled {
@@ -976,7 +976,7 @@
             }
 
             &:before {
-                color: $color-primary;
+                @include color-on-background($color-primary);
                 transition: color 0s;
             }
         }
@@ -1167,7 +1167,7 @@
 
     body.native-iOS &,
     body.web-iOS & {
-        color: $color-primary;
+        @include color-on-background($color-primary);
 
         // Visually correct back button
         &:first-child > .icon.arrow-back:first-child {

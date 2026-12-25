@@ -172,7 +172,7 @@ const maximumRemaining = computed(() => props.cartItem.getMaximumRemaining(props
         font-size: 14px;
         line-height: 1.4;
         font-weight: 600;
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     .amount {

@@ -114,7 +114,7 @@ const isAndroid = useIsAndroid();
     -webkit-tap-highlight-color: transparent;
 
     &.selected {
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &:focus-visible {
@@ -236,7 +236,7 @@ const isAndroid = useIsAndroid();
         // The selected item lies a little deeper in the glass
         &.selected {
             background: color-mix(in srgb, #{$color-dark} 8%, transparent);
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &:active:not(.selected) {

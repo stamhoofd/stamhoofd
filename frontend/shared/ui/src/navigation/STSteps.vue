@@ -256,7 +256,7 @@ async function selectFromMenu(index: number) {
             }
 
             &.current {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
 
             > .step-number {
@@ -282,7 +282,7 @@ async function selectFromMenu(index: number) {
             }
 
             &.current {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
 
             &:not(.disable-active):hover {

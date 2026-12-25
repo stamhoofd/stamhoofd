@@ -187,7 +187,7 @@ async function openSignup() {
         }
 
         strong {
-            color: $color-primary;
+            @include color-on-background($color-primary);
             margin-left: 5px;
         }
     }
@@ -224,7 +224,7 @@ async function openSignup() {
             li::before {
                 content: counter(li)".";
                 @extend %style-normal;
-                color: $color-primary;
+                @include color-on-background($color-primary);
                 display: inline-block;
                 width: 30px;
                 margin-left: -30px;;

@@ -618,7 +618,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             }
 
             &.destructive {
-                color: $platform-dialog-error;
+                @include color-on-background($platform-dialog-error);
             }
 
             &:disabled, &.disabled {
@@ -697,7 +697,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             padding: 9px 11px;
             border-radius: 20px;
             background: none;
-            color: $platform-dialog-primary;
+            @include color-on-background($platform-dialog-primary);
             // Label large
             font-size: 14px;
             font-weight: $font-weight-semibold;
@@ -719,7 +719,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             }
 
             &.destructive {
-                color: $platform-dialog-error;
+                @include color-on-background($platform-dialog-error);
             }
 
             // The state layer
@@ -783,7 +783,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
         }
 
         > .message-content > p > .inline-link {
-            color: $platform-dialog-primary;
+            @include color-on-background($platform-dialog-primary);
         }
 
         .buttons .button {

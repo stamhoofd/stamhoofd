@@ -1513,7 +1513,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         &.error {
             border: $color-error-border;
             box-shadow: 0 0 0 1px $color-error-border;
-            color: $color-error;
+            @include color-on-background($color-error);
         }
     }
 
@@ -1524,7 +1524,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         height: 24px;
         contain: layout size;
         z-index: 1;
-        color: $color-primary;
+        @include color-on-background($color-primary);
 
         &.left {
             left: -29px;

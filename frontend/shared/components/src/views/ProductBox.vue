@@ -240,7 +240,7 @@ function formatDateRange(dateRange: ProductDateRange) {
                     font-size: 14px;
                     line-height: 1.4;
                     font-weight: 600;
-                    color: $color-primary;
+                    @include color-on-background($color-primary);
 
                     transform: translateX(-30px);
                     transition: opacity 0.2s;
@@ -269,7 +269,7 @@ function formatDateRange(dateRange: ProductDateRange) {
                 line-height: 1.4;
                 font-weight: 600;
                 padding-top: 10px;
-                color: $color-primary;
+                @include color-on-background($color-primary);
                 display: flex;
                 flex-direction: row;
                 flex-wrap: wrap;

@@ -472,7 +472,7 @@ defineExpose({
         cursor: pointer;
 
         &:focus {
-            color: $color-primary;
+            @include color-on-background($color-primary);
             outline: none;
         }
     }

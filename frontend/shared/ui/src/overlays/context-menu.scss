@@ -119,7 +119,7 @@
         }
 
         &.destructive {
-            color: $color-error;
+            @include color-on-background($color-error);
         }
 
         &:not(.disabled) {

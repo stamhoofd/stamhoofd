@@ -271,7 +271,7 @@ defineExpose({
             line-height: 1.4;
             font-weight: 600;
             padding-top: 10px;
-            color: $color-primary;
+            @include color-on-background($color-primary);
             display: flex;
             flex-direction: row;
 

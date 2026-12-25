@@ -505,7 +505,7 @@ defineRoutes([
             border-color: $color-primary;
 
             > .icon.floating {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
         }
 
@@ -514,7 +514,7 @@ defineRoutes([
             border-color: $color-primary;
 
             > .icon.floating {
-                color: $color-primary;
+                @include color-on-background($color-primary);
             }
         }
     }

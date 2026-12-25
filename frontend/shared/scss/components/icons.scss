@@ -117,7 +117,7 @@
     }
 
     &.green {
-        color: $color-success;
+        @include color-on-background($color-success);
     }
 
     &.stripe {
@@ -125,31 +125,31 @@
     }
 
     &.red {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 
     &.blue {
-        color: $color-primary-original;
+        @include color-on-background($color-primary-original);
     }
 
     &.pink {
-        color: $color-tertiary;
+        @include color-on-background($color-tertiary);
     }
 
     &.primary {
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &.yellow {
-        color: $color-warning;
+        @include color-on-background($color-warning);
     }
 
     &.secundary {
-        color: $color-secundary;
+        @include color-on-background($color-secundary);
     }
 
     &.tertiary {
-        color: $color-tertiary;
+        @include color-on-background($color-tertiary);
     }
 
     &.color-word {

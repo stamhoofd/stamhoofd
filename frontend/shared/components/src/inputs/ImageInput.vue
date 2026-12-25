@@ -130,7 +130,7 @@ const imageMaxHeight = computed(() => (typeof props.maxHeight === 'number' ? pro
 
     &:hover {
         border-color: $color-primary-gray-light;
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     &.dragging {
@@ -141,7 +141,7 @@ const imageMaxHeight = computed(() => (typeof props.maxHeight === 'number' ? pro
 
     &:active {
         border-color: $color-primary;
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     // Square only applies to the empty (placeholder) box. As soon as an image

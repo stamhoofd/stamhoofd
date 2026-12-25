@@ -422,6 +422,25 @@ $dark-theme-color-box-shadow: rgba(255, 255, 255, 0.05);
 $color-current-background: var(--color-current-background, #{$color-background});
 $color-current-background-shade: var(--color-current-background-shade, #{$color-background-shade});
 
+// Color of text or an icon directly on the background of the page. The colors are made for filled surfaces, so this is one
+// small step darker in light mode. Every color gets the same step, also the primary color of an organization, so the colors
+// keep matching each other. A very light color gets a larger step, down to the maximum lightness. The values are set per
+// theme (body.scss, dark-modus). Older browsers show the color itself.
+// Do not use it in emails: mail clients do not support this notation.
+@mixin color-on-background($color) {
+    color: $color;
+
+    @supports (color: oklch(from red min(l * 1, 1) c h)) {
+        color: #{'oklch(from #{$color} min(l * var(--on-background-lightness-factor, 1), var(--on-background-max-lightness, 1)) c h)'};
+    }
+}
+
+// A surface with a color, such as a message or a toast. Text and icons on it keep their own color.
+@mixin colored-surface {
+    --on-background-lightness-factor: 1;
+    --on-background-max-lightness: 1;
+}
+
 // Styles for dark mode only, whether it comes from the system or from the theme class on the body
 @mixin when-dark {
     @media (prefers-color-scheme: dark) {
@@ -543,6 +562,9 @@ $dark-theme-raised-lightness: 9%;
     --rgb-background: #{color.channel($dark-theme-color-background, 'red', $space: rgb)};
     --rgb-background-shade: #{color.channel($dark-theme-color-background-shade, 'red', $space: rgb)};
     --is-dark-mode: 1;
+
+    --on-background-lightness-factor: 1;
+    --on-background-max-lightness: 1;
 
     // Reduce color a little bit
     --color-saturation-factor: 0.5;

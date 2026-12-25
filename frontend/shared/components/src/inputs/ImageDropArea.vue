@@ -119,6 +119,8 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
     }
 
     &.dragging {
+        @include colored-surface;
+
         border-color: $color-primary;
         background: $color-primary-background;
 
@@ -146,7 +148,7 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
     }
 
     &:hover > .empty > .icon, &.dragging > .empty > .icon {
-        color: $color-primary;
+        @include color-on-background($color-primary);
     }
 
     // Always fill the full width like the webshop does, crop when the photo exceeds maxHeight

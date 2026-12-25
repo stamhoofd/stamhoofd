@@ -170,15 +170,15 @@ const description = computed(() => {
     }
 
     &.error {
-        color: $color-error;
+        @include color-on-background($color-error);
     }
 
     &.warning {
-        color: $color-warning;
+        @include color-on-background($color-warning);
     }
 
     &.success {
-        color: $color-success;
+        @include color-on-background($color-success);
     }
 }
 </style>

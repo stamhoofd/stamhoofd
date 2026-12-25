@@ -2,6 +2,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { drawnColor } from '../../tests/color.ts';
 import STIcon from './STIcon.vue';
 
 test('hides a decorative icon from assistive technology', () => {
@@ -64,7 +65,34 @@ test.each([
     const accent = 'rgb(67, 45, 205)';
     screen.container.style.setProperty(token, accent);
 
-    expect(getComputedStyle(screen.container.querySelector('.icon')!).color).toBe(accent);
+    expect(drawnColor(getComputedStyle(screen.container.querySelector('.icon')!).color)).toBe(accent);
+});
+
+test.each([
+    ['primary', 'primary', '--color-primary'],
+    ['secondary', 'secundary', '--color-secundary'],
+    ['tertiary', 'tertiary', '--color-tertiary'],
+    ['success', 'green', '--color-success'],
+    ['error', 'red', '--color-error'],
+    ['warning', 'yellow', '--color-warning'],
+] as const)('makes the %s variant darker by the same step as every color, like the legacy %s class', (variant, legacyClass, token) => {
+    const { container } = render(STIcon, { props: { name: 'clock', variant } });
+    const legacy = document.createElement('span');
+    legacy.className = 'icon clock ' + legacyClass;
+    container.append(legacy);
+    container.style.setProperty('--on-background-lightness-factor', '0.5');
+    container.style.setProperty('--on-background-max-lightness', '0.4');
+
+    const lightness = (color: string) => {
+        container.style.setProperty(token, color);
+        const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
+        expect(getComputedStyle(legacy).color).toBe(icon);
+        return Number(/^oklch\(([\d.]+) /.exec(icon)?.[1]);
+    };
+
+    expect(lightness('oklch(0.6 0.1 80)')).toBeCloseTo(0.3);
+    // A very light color goes down to the maximum
+    expect(lightness('oklch(0.9 0.1 80)')).toBeCloseTo(0.4);
 });
 
 test.each([

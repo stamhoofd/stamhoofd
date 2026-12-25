@@ -66,7 +66,7 @@
         margin: 0 auto;
 
         &.is-active {
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         &:after {

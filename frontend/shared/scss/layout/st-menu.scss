@@ -173,7 +173,7 @@
         }
 
         &.cta {
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
 
         .split-view-controller[data-has-detail='true'] > .master &.selected {
@@ -189,6 +189,7 @@
                 background-color: $color-gray-3;
 
                 &.cta {
+                    @include colored-surface;
                     background-color: $color-primary-light;
                 }
             }
@@ -196,7 +197,7 @@
 
         > button {
             margin-left: auto;
-            color: $color-primary;
+            @include color-on-background($color-primary);
         }
     }
 
