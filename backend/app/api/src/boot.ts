@@ -103,6 +103,11 @@ const bootTime = process.hrtime();
  * before closing the database and telemetry providers.
  */
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
+    const role = process.env.STAMHOOFD_API_ROLE;
+    if (role !== undefined && role !== 'api' && role !== 'worker') {
+        throw new Error('STAMHOOFD_API_ROLE must be api, worker or unset');
+    }
+    const runWorker = role !== 'api';
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('api');
     // Make sure we use the current environment for connecting to the database
     await Database.reload({});
@@ -123,16 +128,18 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     AutoEncoder.skipDefaultValuesVersion = 10000; // todo
 
     await GlobalHelper.load();
-    await UniqueUserService.check();
-    await UniqueMemberNumberService.check();
+    if (runWorker) {
+        await UniqueUserService.check();
+        await UniqueMemberNumberService.check();
+    }
     await BootChecksService.checkDatabaseCollation();
 
     // Init platform shared struct: otherwise permissions won't work with missing responsibilities
     logger.emit({ body: 'Loading platform', severityNumber: SeverityNumber.DEBUG });
     await Platform.loadCaches();
 
-    const routerServer = await createApiRouter();
-    return startServer(routerServer, lifecycle, options.killProcess);
+    const routerServer = role === 'worker' ? undefined : await createApiRouter();
+    return startServer(routerServer, lifecycle, options.killProcess, runWorker);
 };
 
 export async function createApiRouter() {
@@ -196,9 +203,10 @@ export async function createApiRouter() {
 }
 
 async function startServer(
-    routerServer: RouterServer,
+    routerServer: RouterServer | undefined,
     lifecycle: ApplicationLifecycle,
     killProcess: boolean,
+    runWorker: boolean,
 ) {
     logger.emit({ body: 'Loading data loaders', severityNumber: SeverityNumber.DEBUG });
 
@@ -219,25 +227,29 @@ async function startServer(
     // Before the first request: every audit log stores the IP address of its request
     AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
-    routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server, matchedEndpointName);
+    if (routerServer) {
+        routerServer.listen(STAMHOOFD.PORT ?? 9090);
+        observeHttpServer(routerServer.server, matchedEndpointName);
 
-    const hrend = process.hrtime(bootTime);
-    logger.emit({
-        body: 'Opening API listener',
-        severityNumber: SeverityNumber.INFO,
-        attributes: { elapsedMs: Math.ceil(hrend[0] * 1000 + hrend[1] / 1000000) },
-    });
-
-    resumeEmails().catch((error) => {
-        void reportException({
-            error,
-            boundary: 'backend.email.load_pending',
-            logger,
-            body: 'Failed to resume pending emails',
-            attributes: { errorType: errorDiagnostics(error).errorType },
+        const hrend = process.hrtime(bootTime);
+        logger.emit({
+            body: 'Opening API listener',
+            severityNumber: SeverityNumber.INFO,
+            attributes: { elapsedMs: Math.ceil(hrend[0] * 1000 + hrend[1] / 1000000) },
         });
-    });
+    }
+
+    if (runWorker) {
+        resumeEmails().catch((error) => {
+            void reportException({
+                error,
+                boundary: 'backend.email.load_pending',
+                logger,
+                body: 'Failed to resume pending emails',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
+        });
+    }
 
     if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {
         // Tune SQL slow-query logging based on CPU load: under heavy load timings are unreliable,
@@ -260,7 +272,7 @@ async function startServer(
         SQLLogger.explainAllAndLogInefficient = true;
     }
 
-    if (routerServer.server) {
+    if (routerServer?.server) {
         // Default timeout is a bit too short
         // RegisterMembersEndpoint refuses queued checkouts in time to answer before this timeout
         routerServer.server.timeout = 61000;
@@ -279,10 +291,8 @@ async function startServer(
         QueryableModel.shutdownMigrations = true;
         logger.emit({ body: 'Shutting down API', severityNumber: SeverityNumber.INFO });
         // Disable keep alive
-        routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, {
-            Connection: 'close',
-        });
-        if (routerServer.server) {
+        if (routerServer?.server) {
+            routerServer.defaultHeaders.Connection = 'close';
             routerServer.server.headersTimeout = 1000;
             routerServer.server.keepAliveTimeout = 1;
         }
@@ -304,8 +314,10 @@ async function startServer(
         }
 
         try {
-            await routerServer.close();
-            logger.emit({ body: 'HTTP server stopped', severityNumber: SeverityNumber.INFO });
+            if (routerServer) {
+                await routerServer.close();
+                logger.emit({ body: 'HTTP server stopped', severityNumber: SeverityNumber.INFO });
+            }
         } catch (err) {
             await reportException({
                 error: err,
@@ -396,7 +408,9 @@ async function startServer(
     }
 
     // Register crons
-    await import('./crons.js');
+    if (runWorker) {
+        await import('./crons.js');
+    }
 
     // Audit logs
     await import('./audit-logs/init.js');
@@ -408,8 +422,8 @@ async function startServer(
     SetupStepUpdater.listen();
     UitpasService.listen();
 
-    startCrons();
-    if (!shuttingDown) {
+    if (runWorker && !shuttingDown) {
+        startCrons();
         seedRun = traceMigrationRun('seed', seeds).catch(() => {
             if (STAMHOOFD.environment === 'test' || STAMHOOFD.environment === 'development') {
                 void shutdown();
@@ -417,7 +431,7 @@ async function startServer(
         });
     }
 
-    await lifecycle.ready(routerServer.server);
+    await lifecycle.ready(routerServer?.server);
     return { shutdown };
 }
 import { logs, SeverityNumber } from '@opentelemetry/api';

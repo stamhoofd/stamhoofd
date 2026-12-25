@@ -23,6 +23,7 @@ type Hit = { name: string; id: number; data: unknown };
 class ApiProcess {
     private child = fork(new URL('./child.ts', import.meta.url), {
         execArgv: [
+            '--experimental-test-module-mocks',
             '--experimental-loader',
             new URL('../../../../../tests/api-source-loader.mjs', import.meta.url).href,
         ],
@@ -131,6 +132,11 @@ class ApiProcess {
     async kill() {
         this.child.kill('SIGKILL');
         await this.closed;
+    }
+
+    async terminate() {
+        this.child.kill('SIGTERM');
+        return this.closed;
     }
 }
 
