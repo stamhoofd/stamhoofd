@@ -9,8 +9,9 @@ import {
     shouldReportError,
     SimpleError,
 } from '@stamhoofd/common-errors';
-import { Organization, Platform, Token, User, Webshop } from '@stamhoofd/models';
-import type { SessionMetaData, StartOpenIDFlowStruct } from '@stamhoofd/structures';
+import type { SSOSessionContext } from '@stamhoofd/models';
+import { Organization, Platform, SSOHandoff, Token, User, Webshop } from '@stamhoofd/models';
+import type { StartOpenIDFlowStruct } from '@stamhoofd/structures';
 import {
     getAppHost,
     LoginMethod,
@@ -44,53 +45,10 @@ async function randomBytes(size: number): Promise<Buffer> {
     });
 }
 
-type SSOSessionContext = {
-    expires: Date;
-    code_verifier: string;
-    state: string;
-    nonce: string;
-    redirectUri: string;
-    spaState: string;
-    providerType: LoginProviderType;
-    organizationId?: string | null;
-    clientType: SessionClientType;
-    sessionMetaData?: SessionMetaData;
-
-    /**
-     * Link this method to this existing user and don't create a new token
-     */
-    userId?: string | null;
-
-    /**
-     * The session (access token) that has to count as freshly authenticated again once the
-     * provider confirms the identity of `userId`. Only set for a reauthentication flow.
-     */
-    reauthenticateAccessToken?: string | null;
-};
-
-export class SSOAuthToken {
-    validUntil: Date;
-    token: string;
-    userId: string;
-
-    /**
-     * The session this token was requested with, so a reauthentication can mark it fresh
-     * again. Null for API users and other sessionless callers.
-     */
-    accessToken: string | null = null;
-}
-
 export class SSOService {
     provider: LoginProviderType;
     platform: Platform;
     organization: Organization | null;
-
-    static sessionStorage = new Map<string, SSOSessionContext>();
-
-    /**
-     * Maps auth token to user id + expiry information
-     */
-    static authTokens = new Map<string, SSOAuthToken>();
 
     constructor(data: {
         provider: LoginProviderType;
@@ -106,15 +64,7 @@ export class SSOService {
         }
     }
 
-    static async clearExpiredTokensOrFromUser(userId: string | null = null) {
-        const d = new Date();
-        for (const [key, value] of this.authTokens) {
-            if (value.userId === userId || value.validUntil < d) {
-                this.authTokens.delete(key);
-            }
-        }
-    }
-
+    /** Issue a five-minute linking token, replacing any earlier token for this user. */
     static async createToken(sessionToken: Token | null = null) {
         if (!Context.user) {
             throw new SimpleError({
@@ -124,30 +74,28 @@ export class SSOService {
             });
         }
 
-        const token = new SSOAuthToken();
-        token.validUntil = new Date(Date.now() + 1000 * 60 * 5);
-        token.token = (await randomBytes(192)).toString('base64').toUpperCase();
-        token.userId = Context.user.id;
-        token.accessToken = sessionToken?.accessToken ?? null;
-
-        await this.clearExpiredTokensOrFromUser(token.userId);
-        this.authTokens.set(token.token, token);
-
-        return token.token;
+        const token = (await randomBytes(192)).toString('base64').toUpperCase();
+        await SSOHandoff.store(token, {
+            userId: Context.user.id,
+            accessToken: sessionToken?.accessToken ?? null,
+        });
+        return token;
     }
 
+    /**
+     * Consume a linking token. Only the API that deletes the unexpired row
+     * receives the user context; subsequent attempts fail with `invalid_token`.
+     */
     static async validateToken(token: string) {
-        const authToken = this.authTokens.get(token);
-        if (!authToken || authToken.validUntil < new Date()) {
-            this.authTokens.delete(token);
-            throw new SimpleError({
-                code: 'invalid_token',
-                message: 'Invalid token',
-                statusCode: 401,
-            });
+        const authToken = await SSOHandoff.consumeAuthToken(token);
+        if (authToken) {
+            return authToken;
         }
-        this.authTokens.delete(token);
-        return authToken;
+        throw new SimpleError({
+            code: 'invalid_token',
+            message: 'Invalid token',
+            statusCode: 401,
+        });
     }
 
     /**
@@ -332,17 +280,11 @@ export class SSOService {
         return client;
     }
 
+    /** Persist the pending sign-in before setting the cookie used by the callback on any API. */
     static async storeSession(response: Response<any>, data: SSOSessionContext) {
         const sessionId = (await randomBytes(192)).toString('base64');
 
-        // Delete expired sessions
-        for (const [key, value] of this.sessionStorage) {
-            if (value.expires < new Date()) {
-                this.sessionStorage.delete(key);
-            }
-        }
-
-        this.sessionStorage.set(sessionId, data);
+        await SSOHandoff.store(sessionId, data);
 
         // Store
         CookieHelper.setCookie(response, 'oid_session_id', sessionId, {
@@ -352,22 +294,14 @@ export class SSOService {
         });
     }
 
-    static getSession(request: ObjectWithHeaders): SSOSessionContext | null {
+    /** Read the pending sign-in without consuming it. Missing or expired sessions return `null`. */
+    static async getSession(request: ObjectWithHeaders): Promise<SSOSessionContext | null> {
         const sessionId = CookieHelper.getCookie(request, 'oid_session_id');
         if (!sessionId) {
             return null;
         }
 
-        const session = this.sessionStorage.get(sessionId);
-        if (!session) {
-            return null;
-        }
-
-        if (session.expires < new Date()) {
-            return null;
-        }
-
-        return session;
+        return SSOHandoff.getSession(sessionId);
     }
 
     async validateAndStartAuthCodeFlow(data: StartOpenIDFlowStruct) {
@@ -625,7 +559,7 @@ export class SSOServiceWithSession {
     static async fromSession(
         request: DecodedRequest<any, any, any>,
     ): Promise<SSOServiceWithSession> {
-        const session = SSOService.getSession(request);
+        const session = await SSOService.getSession(request);
 
         if (!session) {
             throw new Error('Missing session');
@@ -646,11 +580,7 @@ export class SSOServiceWithSession {
     }
 
     async callback(): Promise<Response<undefined>> {
-        const session = SSOService.getSession(Context.request);
-
-        if (!session) {
-            throw new Error('Missing session');
-        }
+        const session = this.session;
 
         try {
             const response = new Response(undefined);

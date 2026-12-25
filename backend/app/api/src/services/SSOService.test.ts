@@ -1,6 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/node-endpoints';
-import { Platform } from '@stamhoofd/models';
+import { Platform, UserFactory } from '@stamhoofd/models';
 import {
     LoginMethod,
     LoginMethodConfig,
@@ -16,8 +16,36 @@ import { SSOService } from './SSOService.js';
 
 describe('SSOService', () => {
     afterEach(() => {
-        SSOService.sessionStorage.clear();
+        vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it('accepts only the latest linking token once and rejects expired tokens', async () => {
+        const user = await new UserFactory({}).create();
+        await runWithContext(async () => {
+            ContextInstance.current.user = user;
+            const first = await SSOService.createToken();
+            const latest = await SSOService.createToken();
+            await expect(SSOService.validateToken(first)).rejects.toMatchObject({
+                code: 'invalid_token',
+            });
+            const attempts = await Promise.allSettled([
+                SSOService.validateToken(latest),
+                SSOService.validateToken(latest),
+            ]);
+            expect(attempts.find((a) => a.status === 'fulfilled')?.value).toEqual({
+                userId: user.id,
+                accessToken: null,
+            });
+            expect(attempts.find((a) => a.status === 'rejected')?.reason).toMatchObject({
+                code: 'invalid_token',
+            });
+            const expired = await SSOService.createToken();
+            vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+            await expect(SSOService.validateToken(expired)).rejects.toMatchObject({
+                code: 'invalid_token',
+            });
+        });
     });
 
     describe('fromContext', () => {
@@ -99,15 +127,21 @@ describe('SSOService', () => {
                 authorizationUrl: vi.fn().mockReturnValue('https://idp.example/authorize'),
             } as any);
 
-            await service.validateAndStartAuthCodeFlow(
+            const store = vi.spyOn(SSOService, 'storeSession');
+            const response = await service.validateAndStartAuthCodeFlow(
                 StartOpenIDFlowStruct.create({
                     spaState: 'a-valid-spa-state',
                     clientPlatform,
                 }),
             );
 
-            expect([...SSOService.sessionStorage.values()]).toHaveLength(1);
-            expect([...SSOService.sessionStorage.values()][0].clientType).toBe(expectedClientType);
+            expect(store).toHaveBeenCalledOnce();
+            const cookie = response.headers['set-cookie']![0].split(';')[0];
+            const request = { headers: { cookie } };
+            const session = await SSOService.getSession(request);
+            expect(session?.clientType).toBe(expectedClientType);
+            vi.setSystemTime(new Date(session!.expires.getTime() + 1));
+            expect(await SSOService.getSession({ headers: { cookie } })).toBeNull();
         },
     );
 });

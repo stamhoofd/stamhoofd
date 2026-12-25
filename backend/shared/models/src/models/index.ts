@@ -12,6 +12,7 @@ export * from './ImpersonationToken.js';
 export * from './MFAToken.js';
 export * from './MFATOTP.js';
 export * from './MFARecoveryCode.js';
+export * from './SSOHandoff.js';
 export * from './WebauthnCredential.js';
 export * from './WebauthnChallenge.js';
 
