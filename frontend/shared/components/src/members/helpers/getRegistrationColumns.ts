@@ -629,6 +629,37 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
         );
     }
 
+    // An activity or waiting list is open to several age groups: show in which ones the member is registered.
+    if (group && group.type !== GroupType.Membership) {
+        allColumns.push(
+            new Column<ObjectType, Group[]>({
+                id: 'member.groups',
+                allowSorting: false,
+                name: $t('%P4'),
+                description: waitingList
+                    ? $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze wachtlijst')
+                    : $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze activiteit'),
+                getValue: (registration) => {
+                    let memberGroups = registration.member.filterGroups({ periodId: filterPeriodId, types: [GroupType.Membership] });
+                    if (app === 'admin') {
+                        memberGroups = memberGroups.filter(g => g.defaultAgeGroupId !== null);
+                    }
+                    return memberGroups.sort((a, b) => Sorter.byStringValue(a.settings.name.toString(), b.settings.name.toString()));
+                },
+                format: (groups) => {
+                    if (groups.length === 0) {
+                        return $t('%1FW');
+                    }
+                    return groups.map(g => g.settings.name.toString()).join(', ');
+                },
+                getStyle: groups => groups.length === 0 ? 'gray' : '',
+                minimumWidth: 100,
+                recommendedWidth: 300,
+                enabled: false,
+            }),
+        );
+    }
+
     if (!group) {
         allColumns.push(...[
             new Column<ObjectType, string | null>({
