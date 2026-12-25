@@ -2,11 +2,12 @@ import '@stamhoofd/scss/main.scss';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { h, KeepAlive } from 'vue';
 import Checkbox from '../inputs/Checkbox.vue';
 import { CenteredMessage, CenteredMessageButton } from './CenteredMessage';
 import CenteredMessageView from './CenteredMessageView.vue';
+import { ViewportHelper } from '../ViewportHelper';
 
 test('a link button only works after accepting the checkbox', async () => {
     const action = vi.fn().mockResolvedValue(undefined);
@@ -142,7 +143,7 @@ test('a message without a description has no empty line', () => {
         props: { centeredMessage: new CenteredMessage('Title').addCloseButton() },
         global: { provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) } },
     });
-    expect(container.querySelector('h1 + p')!.textContent).toBe('');
+    expect(container.querySelector('.message-content > p')!.textContent).toBe('');
 });
 
 test('a confirmation shows the differences to check', async () => {
@@ -163,8 +164,8 @@ test('a confirmation shows the differences to check', async () => {
 });
 
 function renderOnPlatform(message: CenteredMessage, platform: { $isAndroid?: boolean; $isIOS?: boolean }) {
-    return render(CenteredMessageView, {
-        props: { centeredMessage: message },
+    // The dialog only listens to the keyboard in a KeepAlive, as in the app
+    return render({ render: () => h(KeepAlive, () => h(CenteredMessageView, { centeredMessage: message })) }, {
         global: {
             provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
             config: { globalProperties: platform as any },
@@ -204,4 +205,109 @@ test('the dialog on web has no icon and no platform styles', () => {
     expect(container.querySelector('.centered-message-container')!.className).toBe('centered-message-container');
     expect(container.querySelector('.centered-message')!.classList.contains('few-buttons')).toBe(true);
     expect(container.querySelector('.icon.trash')).toBeNull();
+});
+
+test.each([{ $isAndroid: true }, { $isIOS: true }])('only the content scrolls when a prompt does not fit above the keyboard: %o', async (platform) => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(375, 667);
+    onTestFinished(async () => {
+        document.documentElement.style.removeProperty('--keyboard-height');
+        await page.viewport(innerWidth, innerHeight);
+    });
+    const message = new CenteredMessage('API-key wijzigen', 'Vul je API-key in om betalingen te ontvangen. '.repeat(12))
+        .addButton(new CenteredMessageButton('Opslaan'))
+        .addCloseButton('Annuleren');
+    message.input = { label: 'API-key', value: '' };
+    const result = renderOnPlatform(message, platform);
+    const input = result.getByRole('textbox', { name: 'API-key' });
+    await expect.element(input).toHaveFocus();
+    document.documentElement.style.setProperty('--keyboard-height', '300px');
+
+    const title = result.getByRole('heading', { name: 'API-key wijzigen' });
+    const visible = [title, input, ...result.getByTestId('centered-message-button').all()];
+    const bounds = () => visible.map(l => l.element().getBoundingClientRect());
+    await expect.poll(() => Math.max(...bounds().map(b => b.bottom))).toBeLessThanOrEqual(667 - 300);
+    expect(Math.min(...bounds().map(b => b.top))).toBeGreaterThanOrEqual(0);
+
+    const dialog = result.getByTestId('centered-message').element();
+    expect(dialog.scrollHeight).toBe(dialog.clientHeight);
+    const content = result.container.querySelector('.message-content')!;
+    await expect.poll(() => input.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+    expect(input.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+
+    // The buttons are not in the scroll area, so the browser does not scroll it with the keyboard
+    (result.getByTestId('centered-message-button').elements()[1] as HTMLElement).focus();
+    content.scrollTop = 0;
+    await userEvent.keyboard('{PageDown}');
+    expect(content.scrollTop).toBeGreaterThan(0);
+});
+
+test.each([{ $isAndroid: true }, { $isIOS: true }])('the whole dialog scrolls to the input on a phone in landscape with a keyboard: %o', async (platform) => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(667, 375);
+    onTestFinished(async () => {
+        document.documentElement.style.removeProperty('--keyboard-height');
+        await page.viewport(innerWidth, innerHeight);
+    });
+    const message = new CenteredMessage('API-key wijzigen', 'Vul je API-key in om betalingen te ontvangen. '.repeat(4))
+        .addButton(new CenteredMessageButton('Opslaan'))
+        .addCloseButton('Annuleren');
+    message.input = { label: 'API-key', value: '' };
+    const result = renderOnPlatform(message, platform);
+    const input = result.getByRole('textbox', { name: 'API-key' });
+    await expect.element(input).toHaveFocus();
+    document.documentElement.style.setProperty('--keyboard-height', '190px');
+
+    const dialog = result.getByTestId('centered-message').element();
+    await expect.poll(() => dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(375 - 190);
+    await expect.poll(() => {
+        const { top, bottom } = input.element().getBoundingClientRect();
+        const bounds = dialog.getBoundingClientRect();
+        return top >= bounds.top && bottom <= bounds.bottom;
+    }).toBe(true);
+
+    // One scroll area, that also reaches the buttons
+    const content = result.container.querySelector('.message-content')!;
+    expect(content.scrollHeight).toBe(content.clientHeight);
+    dialog.scrollTop = dialog.scrollHeight;
+    for (const button of result.getByTestId('centered-message-button').elements()) {
+        expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom);
+    }
+});
+
+test.each([{ $isAndroid: true }, { $isIOS: true }])('the checkbox of a dialog with many buttons is reachable on a phone in landscape: %o', async (platform) => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(667, 320);
+    onTestFinished(async () => {
+        await page.viewport(innerWidth, innerHeight);
+    });
+    const message = new CenteredMessage('Ben je zeker dat je deze gegevens van alle leden wilt verwijderen?', 'Je kan dit niet ongedaan maken.')
+        .addButton(new CenteredMessageButton('Verwijderen', { type: 'destructive' }))
+        .addButton(new CenteredMessageButton('Bewaren'))
+        .addCloseButton('Annuleren');
+    message.checkbox = { text: 'Ik begrijp het' };
+    const result = renderOnPlatform(message, platform);
+
+    const content = result.container.querySelector('.message-content')!;
+    await expect.poll(() => content.clientHeight).toBe(content.scrollHeight);
+    // Errors are scrolled into view with this element
+    expect(ViewportHelper.getScrollElement(content as HTMLElement)).toBe(result.getByTestId('centered-message').element());
+});
+
+test('a dialog on web does not scroll when its size changes', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(900, 400);
+    onTestFinished(async () => {
+        await page.viewport(innerWidth, innerHeight);
+    });
+    const message = new CenteredMessage('API-key wijzigen', 'Vul je API-key in om betalingen te ontvangen. '.repeat(30))
+        .addButton(new CenteredMessageButton('Opslaan'));
+    message.input = { label: 'API-key', value: '' };
+    const result = renderOnPlatform(message, {});
+    await expect.element(result.getByRole('textbox', { name: 'API-key' })).toHaveFocus();
+    const dialog = result.getByTestId('centered-message').element();
+    dialog.scrollTop = 0;
+    await page.viewport(900, 350);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(dialog.scrollTop).toBe(0);
 });

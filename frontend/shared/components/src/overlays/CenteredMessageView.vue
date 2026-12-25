@@ -1,6 +1,6 @@
 <template>
     <form class="centered-message-container" :class="{ ios: isIOS, android: isAndroid }" @submit.prevent @mousedown="onClickOutside" @touchdown="onClickOutside">
-        <div class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': !isIOS && !isAndroid && centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
+        <div ref="dialog" class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': !isIOS && !isAndroid && centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
             <div class="header">
                 <Spinner v-if="centeredMessage.type === 'loading'" class="loading-spinner" />
                 <img v-else-if="centeredMessage.type === 'clock'" class="center" src="@stamhoofd/assets/images/illustrations/clock.svg">
@@ -13,23 +13,26 @@
             <h1>
                 {{ centeredMessage.title }}
             </h1>
-            <!-- Whitespace is visible here (pre-wrap), so without a description the paragraph has to stay empty -->
-            <p>{{ centeredMessage.docs ? centeredMessage.description + ' ' : centeredMessage.description }}<a v-if="centeredMessage.docs" ref="docsLink" class="inline-link" :href="centeredMessage.docs" target="_blank">{{ $t('%19t') }}</a></p>
+            <!-- On iOS and Android, only this part scrolls when the dialog does not fit, except on low screens -->
+            <div ref="content" class="message-content">
+                <!-- Whitespace is visible here (pre-wrap), so without a description the paragraph has to stay empty -->
+                <p>{{ centeredMessage.docs ? centeredMessage.description + ' ' : centeredMessage.description }}<a v-if="centeredMessage.docs" ref="docsLink" class="inline-link" :href="centeredMessage.docs" target="_blank">{{ $t('%19t') }}</a></p>
 
-            <div v-if="centeredMessage.diff" class="diff-container">
-                <STDiff v-for="item of centeredMessage.diff.items" :key="item.label" v-bind="item" :before-label="centeredMessage.diff.beforeLabel" :after-label="centeredMessage.diff.afterLabel" />
-            </div>
+                <div v-if="centeredMessage.diff" class="diff-container">
+                    <STDiff v-for="item of centeredMessage.diff.items" :key="item.label" v-bind="item" :before-label="centeredMessage.diff.beforeLabel" :after-label="centeredMessage.diff.afterLabel" />
+                </div>
 
-            <div v-if="input" class="input-container" data-disable-enter-focus>
-                <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
-            </div>
+                <div v-if="input" class="input-container" data-disable-enter-focus>
+                    <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
+                </div>
 
-            <STErrorsDefault :error-box="errors.errorBox" />
+                <STErrorsDefault :error-box="errors.errorBox" />
 
-            <div v-if="centeredMessage.checkbox" class="checkbox-container">
-                <Checkbox v-model="isChecked">
-                    {{ centeredMessage.checkbox.text }}
-                </Checkbox>
+                <div v-if="centeredMessage.checkbox" class="checkbox-container">
+                    <Checkbox v-model="isChecked">
+                        {{ centeredMessage.checkbox.text }}
+                    </Checkbox>
+                </div>
             </div>
 
             <div class="buttons" :class="{'single-button': centeredMessage.buttons.length === 1, 'multiple-buttons': centeredMessage.buttons.length > 2}">
@@ -58,6 +61,8 @@ import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironmen
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STDiff from '@stamhoofd/ui/typography/STDiff.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
+import { ViewportHelper } from '../ViewportHelper';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import LoadingButton from '../navigation/LoadingButton.vue';
@@ -80,6 +85,8 @@ const outlineRadius = isIOS ? 28 : (isAndroid ? 24 : 13);
 const buttonsRef = useTemplateRef<HTMLButtonElement[] | HTMLButtonElement | null>('buttons');
 const inputElement = useTemplateRef('inputElement');
 const docsLink = useTemplateRef('docsLink');
+const dialog = useTemplateRef<HTMLElement>('dialog');
+const content = useTemplateRef<HTMLElement>('content');
 const isChecked = ref(false);
 const input = props.centeredMessage.input;
 const now = ref(Date.now());
@@ -145,6 +152,14 @@ onMounted(() => {
         }
         focusNextButton();
     }, 200);
+});
+
+// The keyboard makes the dialog smaller after the input got the focus
+useResizeObserver(dialog, () => {
+    const focused = document.activeElement;
+    if ((isIOS || isAndroid) && focused instanceof HTMLInputElement && dialog.value?.contains(focused)) {
+        ViewportHelper.scrollIntoView(focused, 'center').catch(console.error);
+    }
 });
 
 function onClickOutside() {
@@ -280,6 +295,12 @@ function onKey(event: KeyboardEvent) {
     if (key === 'Tab') {
         focusNextButton();
         event.preventDefault();
+        return;
+    }
+
+    // The browser does not scroll the content while a button outside of it has the focus
+    if ((key === 'PageDown' || key === 'PageUp') && content.value && !content.value.contains(document.activeElement)) {
+        content.value.scrollBy({ top: content.value.clientHeight * (key === 'PageDown' ? 0.8 : -0.8) });
         return;
     }
 
@@ -453,11 +474,11 @@ $centered-message-position: translate(calc(-50% + (var(--st-safe-area-left, 0px)
         padding-bottom: 10px;
         text-align: left;
         @extend %style-title-2;
+    }
 
-        + p {
-            @extend %style-description-small;
-            white-space: pre-wrap;
-        }
+    > .message-content > p {
+        @extend %style-description-small;
+        white-space: pre-wrap;
     }
 }
 
@@ -517,17 +538,17 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
         max-height: calc(100% - 40px - var(--st-safe-area-top, 0px) - #{$centered-message-bottom});
         padding: 22px 16px 16px;
         border-radius: 34px;
-        @include ios-glass(82%);
+        @include ios-glass(94%);
         -webkit-backdrop-filter: blur(20px) saturate(180%);
         backdrop-filter: blur(20px) saturate(180%);
-        // The rim is a shadow, because an :after would scroll along with a long message
+        // The rim is a shadow, because an :after would scroll along when the whole dialog scrolls
         box-shadow:
             inset 0 0 0 0.5px rgba(255, 255, 255, calc(1 - var(--is-dark-mode, 0) * 0.85)),
             0 0 0 0.5px rgba(0, 0, 0, 0.08),
             0 10px 40px 0 rgba(0, 0, 0, 0.12);
 
         // The text lies deeper than the buttons and the input
-        > .header, > h1, > p, > .diff-container, > .checkbox-container {
+        > .header, > h1, > .message-content > :is(p, .diff-container, .checkbox-container) {
             margin-left: 14px;
             margin-right: 14px;
         }
@@ -543,7 +564,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
             line-height: 1.25;
         }
 
-        > p {
+        > .message-content > p {
             font-size: 15px;
             line-height: 1.3;
         }
@@ -646,7 +667,7 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
         }
 
         // Body medium
-        > p {
+        > .message-content > p {
             font-size: 14px;
             line-height: 20px;
         }
@@ -725,16 +746,43 @@ $platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-
     --dialog-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
 
     > .centered-message {
+        display: flex;
+        flex-direction: column;
+
+        > * {
+            flex-shrink: 0;
+        }
+
         > .header {
             margin-top: 0;
         }
 
         // Without a description, the buttons follow the title
-        > h1:has(+ p:empty) {
+        > h1:has(+ .message-content > p:empty) {
             padding-bottom: 0;
         }
 
-        > p > .inline-link {
+        > .message-content {
+            flex-shrink: 1;
+            min-height: 0;
+            overflow: hidden auto;
+            // Room for the border of a focused input, which would be cut off
+            margin: 0 -4px -4px;
+            padding: 0 4px 4px;
+
+            // An input stays visible when the keyboard leaves hardly any room, such as on a tablet in landscape
+            &:has(> .input-container) {
+                min-height: 60px;
+            }
+
+            // A phone in landscape has no room for the title and the buttons next to the content: the whole dialog scrolls
+            @media (max-height: 500px) {
+                flex-shrink: 0;
+                overflow: visible;
+            }
+        }
+
+        > .message-content > p > .inline-link {
             color: $platform-dialog-primary;
         }
 
