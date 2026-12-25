@@ -2,7 +2,7 @@
     <STInputBox :title="$t('Profielfoto')" :error-box="null">
         <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="model" :save="save" :validator="validator" menu class="profile-picture-input" data-testid="profile-picture-input">
             <STThumbnail
-                :src="model?.getPathForSize(size, size)"
+                :src="model?.getPathForSize(92, 92)"
                 icon="camera"
                 icon-size="large"
                 variant="gray"
@@ -33,8 +33,6 @@ defineProps<{
 const model = defineModel<Image | null>({ default: null });
 // A touch screen has no hover to show that the picture is a button
 const isTouch = useCoarsePointer();
-/** In pixels */
-const size = 88;
 
 function save(image: Image | null) {
     model.value = image;
@@ -42,8 +40,10 @@ function save(image: Image | null) {
 </script>
 
 <style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
 .profile-picture-input {
-    // The size of a large STThumbnail
-    --block-width: v-bind("size + 'px'");
+    // The size of a large STThumbnail: as high as the two inputs for the name beside it
+    --block-width: calc(2 * #{$input-height} + 6px);
 }
 </style>

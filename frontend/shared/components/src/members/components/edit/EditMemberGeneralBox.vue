@@ -6,7 +6,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
         <div class="split-inputs">
             <div>
-                <PersonNameInput v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%1Os`)" :validator="validator" :picture-description="hasProfilePictureFeature({ platform }) ? $t('De foto is zichtbaar voor beheerders. Het account van dit lid toont dezelfde foto.') : $t('De foto is zichtbaar voor beheerders.')" />
+                <PersonNameInput v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%1Os`)" :validator="validator" />
 
                 <BirthDayInput v-if="isPropertyEnabled('birthDay') || birthDay" v-model="birthDay" :title="isPropertyRequired('birthDay', true) ? $t(`%17w`) : $t(`%fN`)" :validator="validator" :required="isPropertyRequired('birthDay')">
                     <template v-if="!trackingYear && isAdmin" #right>
@@ -102,13 +102,12 @@
 
 <script setup lang="ts">
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
-import { usePlatform } from '#hooks/usePlatform.ts';
 import { useShowMemberLanguage } from '#members/hooks/useShowMemberLanguage.ts';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { Gender, LanguageHelper } from '@stamhoofd/structures';
-import { hasProfilePictureFeature, profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { computed } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { ErrorBox } from '../../../errors/ErrorBox';
@@ -152,7 +151,6 @@ const showLanguage = useShowMemberLanguage(computed(() => props.member));
 const availableLanguages = I18nController.shared.availableLanguages;
 const canEditEmails = useCanEditEmails(props.member);
 const getFeatureFlag = useFeatureFlag();
-const platform = usePlatform();
 const canEditMemberNumber = computed(() => isAdmin && getFeatureFlag('edit-member-number'));
 
 const showProfilePicture = computed(() => !props.member.isNew && getFeatureFlag(profilePictureFeatureFlag));

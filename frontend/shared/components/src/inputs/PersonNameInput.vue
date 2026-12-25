@@ -12,9 +12,6 @@
             </div>
         </STInputBox>
     </div>
-    <p v-if="picture !== undefined && pictureDescription" class="style-description-small picture-description">
-        {{ pictureDescription }}
-    </p>
 </template>
 
 <script setup lang="ts">
@@ -31,8 +28,6 @@ defineProps<{
     /** Only for the names */
     disabled?: boolean;
     validator?: Validator | null;
-    /** Who sees the picture */
-    pictureDescription?: string;
 }>();
 
 const firstName = defineModel<string>('firstName', { required: true });
@@ -62,16 +57,11 @@ const picture = defineModel<Image | null>('picture');
     }
 }
 
-// The same room as a description below an STInputBox
-.picture-description {
-    margin-top: -5px;
-    padding-bottom: 15px;
-}
-
 // Below each other, because two fields next to a picture are too narrow for most names
 .names {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    // The same as between the inputs of an address
+    gap: 6px;
 }
 </style>

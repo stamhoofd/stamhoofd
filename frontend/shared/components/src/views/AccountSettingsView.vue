@@ -19,13 +19,8 @@
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <form novalidate @submit.prevent="save">
-                <PersonNameInput v-if="firstName || lastName || usesPassword" v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%jx`)" :disabled="!usesPassword || !canEditAccount" :validator="errors.validator" :picture-description="profilePictureDescription" />
-                <template v-else-if="showProfilePicture">
-                    <ProfilePictureInput v-model="profilePicture" :validator="errors.validator" />
-                    <p class="style-description-small">
-                        {{ profilePictureDescription }}
-                    </p>
-                </template>
+                <PersonNameInput v-if="firstName || lastName || usesPassword" v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%jx`)" :disabled="!usesPassword || !canEditAccount" :validator="errors.validator" />
+                <ProfilePictureInput v-else-if="showProfilePicture" v-model="profilePicture" :validator="errors.validator" />
 
                 <EmailInput v-model="email" :validator="errors.validator" autocomplete="email" :disabled="!usesPassword || !canEditAccount" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
 
@@ -306,8 +301,6 @@ const showProfilePicture = computed(() => {
     // flag of the current organization doesn't count
     return hasProfilePictureFeature({ platform: $platform.value }) || (isUserModeOrganization && !!$user.value?.organizationId);
 });
-
-const profilePictureDescription = computed(() => patched.value.memberId ? $t('Beheerders zien deze foto ook bij jouw gegevens als lid.') : $t('Als je ook lid bent, zien beheerders deze foto bij jouw gegevens.'));
 
 const saving = ref(false);
 const policies = computed(() => $platform.value.config.privacy.policies);
