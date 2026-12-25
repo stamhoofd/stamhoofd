@@ -54,8 +54,8 @@
                     <span class="icon trash" />
                     <span>{{ $t('%CJ') }}</span>
                 </button>
-                <CropImageButton v-model="banner" :resolutions="resolutions" />
-                <UploadButton v-model="banner" :validator="errors.validator" :text="banner ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
+                <CropImageButton v-model="banner" :formats="sponsorBannerFormats" :resolutions="resolutions" />
+                <UploadButton v-model="banner" :formats="sponsorBannerFormats" :validator="errors.validator" :text="banner ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
             </div>
         </h2>
         <p>{{ $t('%4E') }}</p>
@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { sponsorBannerFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';

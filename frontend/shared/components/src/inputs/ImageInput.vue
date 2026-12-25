@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import type { ImageFormat } from '#images/imageFormats.ts';
 import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
 import { computed } from 'vue';
@@ -34,6 +35,8 @@ const props = withDefaults(
         title?: string;
         validator?: Validator | null;
         resolutions?: ResolutionRequest[] | null;
+        /** Suggested while cropping, instead of the general list */
+        formats?: ImageFormat[] | null;
         placeholder?: Image | null;
         required?: boolean;
         dark?: boolean;
@@ -51,6 +54,7 @@ const props = withDefaults(
         title: '',
         validator: null,
         resolutions: null,
+        formats: null,
         placeholder: null,
         required: true,
         dark: false,
@@ -66,6 +70,7 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
     name: 'image_input',
     model: modelValue,
     resolutions: () => props.resolutions,
+    formats: () => props.formats,
     isPrivate: () => props.isPrivate,
     validator: props.validator,
 });

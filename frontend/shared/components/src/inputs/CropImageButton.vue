@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts" setup>
+import type { ImageFormat } from '#images/imageFormats.ts';
 import { useImageErrorToast } from '#images/useImageErrorToast.ts';
 import { useImageInput } from '#images/useImageInput.ts';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
@@ -16,11 +17,14 @@ const model = defineModel<Image | null>({ required: true });
 const props = withDefaults(defineProps<{
     /** The same resolutions as the UploadButton */
     resolutions: ResolutionRequest[];
+    /** The same formats as the UploadButton */
+    formats?: ImageFormat[] | null;
     variant?: 'text' | 'icon';
 }>(), {
+    formats: null,
     variant: 'text',
 });
 
-const { loading, errorBox, crop } = useImageInput({ name: 'crop_image_button', model, resolutions: () => props.resolutions });
+const { loading, errorBox, crop } = useImageInput({ name: 'crop_image_button', model, resolutions: () => props.resolutions, formats: () => props.formats });
 useImageErrorToast(errorBox);
 </script>

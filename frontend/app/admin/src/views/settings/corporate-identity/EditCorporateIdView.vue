@@ -35,12 +35,12 @@
 
         <LogoEditor :meta-data="patched.config" :dark-mode="DarkMode.Auto" :validator="errors.validator" @patch="addPatch(Platform.patch({config: $event}))" />
 
-        <ImageInput v-model="logoDocuments" :placeholder="patched.config.horizontalLogo ?? patched.config.squareLogo" :validator="errors.validator" :resolutions="printLogoResolutions" :required="false" :title="$t(`%Hd`)" />
+        <ImageInput v-model="logoDocuments" :formats="[...horizontalLogoFormats, ...squareImageFormats]" :placeholder="patched.config.horizontalLogo ?? patched.config.squareLogo" :validator="errors.validator" :resolutions="printLogoResolutions" :required="false" :title="$t(`%Hd`)" />
 
         <div>
             <div class="split-inputs">
                 <div>
-                    <ImageInput v-model="organizationLogo" :placeholder="patched.config.squareLogo ?? patched.config.horizontalLogo" :validator="errors.validator" :resolutions="organizationLogoResolutions" :required="false" :title="$t(`%1EL`)" />
+                    <ImageInput v-model="organizationLogo" :placeholder="patched.config.squareLogo ?? patched.config.horizontalLogo" :validator="errors.validator" :resolutions="organizationLogoResolutions" :formats="squareImageFormats" :required="false" :title="$t(`%1EL`)" />
 
                     <p class="style-description-small">
                         {{ $t('%1EK') }}
@@ -48,7 +48,7 @@
                 </div>
 
                 <div>
-                    <ImageInput v-model="organizationLogoDark" :placeholder="patched.config.squareLogoDark ?? patched.config.horizontalLogoDark" :validator="errors.validator" :resolutions="organizationLogoResolutions" :required="false" :dark="true" :title="$t(`%1EM`)" />
+                    <ImageInput v-model="organizationLogoDark" :placeholder="patched.config.squareLogoDark ?? patched.config.horizontalLogoDark" :validator="errors.validator" :resolutions="organizationLogoResolutions" :formats="squareImageFormats" :required="false" :dark="true" :title="$t(`%1EM`)" />
                 </div>
             </div>
         </div>
@@ -61,8 +61,8 @@
                     <span class="icon trash" />
                     <span>{{ $t('%CJ') }}</span>
                 </button>
-                <CropImageButton v-model="coverPhoto" :resolutions="resolutions" />
-                <UploadButton v-model="coverPhoto" :validator="errors.validator" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
+                <CropImageButton v-model="coverPhoto" :formats="loginCoverFormats" :resolutions="resolutions" />
+                <UploadButton v-model="coverPhoto" :formats="loginCoverFormats" :validator="errors.validator" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
             </div>
         </h2>
         <p>
@@ -110,6 +110,7 @@
 </template>
 
 <script lang="ts" setup>
+import { horizontalLogoFormats, loginCoverFormats, squareImageFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';

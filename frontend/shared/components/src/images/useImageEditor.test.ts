@@ -4,10 +4,12 @@ import type { ImageCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h } from 'vue';
+import type { ImageFormat } from './imageFormats.ts';
+import { defaultImageFormats, squareImageFormats } from './imageFormats.ts';
 import { providePickedPhotos, useImageEditor } from './useImageEditor.ts';
 
 type Editor = ReturnType<typeof useImageEditor>;
-type EditorProps = { initialCrop: ImageCrop | null; save: (crop: ImageCrop) => Promise<void>; onClose: () => void };
+type EditorProps = { initialCrop: ImageCrop | null; formats: ImageFormat[]; save: (crop: ImageCrop) => Promise<void>; onClose: () => void };
 
 const crop = { x: 100, y: 50, width: 200, height: 200 };
 let uploads = 0;
@@ -27,7 +29,7 @@ async function createPhoto() {
 }
 
 /** Two inputs for the same image in one view. The view of the editor itself is not shown. */
-function setup(options: { share: boolean }) {
+function setup(options: { share: boolean; formats?: ImageFormat[] }) {
     const upload = vi.fn((_file: File, _crop: ImageCrop | null) => Promise.resolve(createImage()));
     const request = vi.fn().mockRejectedValue(new Error('No access'));
     const present = vi.fn((_options: { components: ComponentWithProperties[] }) => Promise.resolve());
@@ -35,7 +37,7 @@ function setup(options: { share: boolean }) {
     const editors: Editor[] = [];
 
     const Input = defineComponent(() => {
-        editors.push(useImageEditor({ aspectRatio: 1, resolutions: () => [ResolutionRequest.create({ width: 100, height: 100 })], upload, save }));
+        editors.push(useImageEditor({ aspectRatio: 1, formats: () => options.formats ?? null, resolutions: () => [ResolutionRequest.create({ width: 100, height: 100 })], upload, save }));
         return () => null;
     });
     const Form = defineComponent(() => {
@@ -163,4 +165,17 @@ test('an uploaded vector is cropped from its original, and not from a small reso
     const bitmap = await createImageBitmap(upload.mock.calls[0][0]);
     expect([bitmap.width, bitmap.height]).toEqual([3000, 1500]);
     vi.restoreAllMocks();
+});
+
+test.each([
+    { formats: squareImageFormats, suggested: squareImageFormats },
+    { formats: undefined, suggested: defaultImageFormats },
+])('suggests the formats of the input, or the general list without them', async ({ formats, suggested }) => {
+    const { editors: [editor], opened } = setup({ share: false, formats });
+
+    void editor.editFile(await createPhoto());
+
+    const view = await opened(1);
+    expect(view.formats).toEqual(suggested);
+    view.onClose();
 });

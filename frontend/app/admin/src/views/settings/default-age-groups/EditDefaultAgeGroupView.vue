@@ -25,7 +25,7 @@
             {{ $t('%9O') }}
         </p>
 
-        <ImageInput v-model="squarePhoto" :validator="errors.validator" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
+        <ImageInput v-model="squarePhoto" :formats="squareImageFormats" :validator="errors.validator" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
         <p class="style-description-small">
             {{ $t('%aGt') }}
         </p>
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+import { squareImageFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';

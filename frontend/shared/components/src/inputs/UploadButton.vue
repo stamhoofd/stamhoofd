@@ -14,6 +14,7 @@
 
 <script lang="ts" setup>
 import type { Validator } from '#errors/Validator.ts';
+import type { ImageFormat } from '#images/imageFormats.ts';
 import { useImageErrorToast } from '#images/useImageErrorToast.ts';
 import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
@@ -31,17 +32,21 @@ const props = withDefaults(defineProps<{
     /** The validator of the form that saves the image */
     validator?: Validator | null;
     resolutions?: ResolutionRequest[] | null;
+    /** Suggested while cropping, instead of the general list */
+    formats?: ImageFormat[] | null;
 } & /* @vue-ignore */ Pick<HTMLAttributes, 'onMousedown'>>(), {
     elementName: 'label',
     text: '',
     validator: null,
     resolutions: null,
+    formats: null,
 });
 
 const { loading, errorBox, dragging, dropHandlers, onChangeFile } = useImageInput({
     name: 'upload_button',
     model,
     resolutions: () => props.resolutions,
+    formats: () => props.formats,
     validator: props.validator,
 });
 useImageErrorToast(errorBox);

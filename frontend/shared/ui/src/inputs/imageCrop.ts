@@ -59,8 +59,46 @@ export function zoomCrop(crop: ImageCrop, factor: number, image: ImageSize, maxZ
     }, image);
 }
 
-/** Moves the edges of a handle, while the opposite edges stay where they are */
-export function resizeCrop(crop: ImageCrop, handle: CropHandle, dx: number, dy: number, image: ImageSize, maxZoom: number): ImageCrop {
+/** The crop with another ratio (width / height), equally zoomed in and around the same point */
+export function changeCropRatio(crop: ImageCrop, ratio: number, image: ImageSize): ImageCrop {
+    const width = getLargestCrop(image, ratio).width / getCropZoom(crop, image);
+    const height = width / ratio;
+    return keepInside({ x: crop.x + (crop.width - width) / 2, y: crop.y + (crop.height - height) / 2, width, height }, image);
+}
+
+/**
+ * Moves the edges of a handle, while the opposite edges stay where they are. A corner always keeps the ratio. An edge only does
+ * with `keepRatio`: the other direction then grows or shrinks on both sides.
+ */
+export function resizeCrop(crop: ImageCrop, handle: CropHandle, dx: number, dy: number, image: ImageSize, maxZoom: number, keepRatio = false): ImageCrop {
+    return keepRatio || (handle.x !== 0 && handle.y !== 0)
+        ? resizeWithRatio(crop, handle, dx, dy, image, maxZoom)
+        : resizeFreely(crop, handle, dx, dy, image, maxZoom);
+}
+
+function resizeWithRatio(crop: ImageCrop, handle: CropHandle, dx: number, dy: number, image: ImageSize, maxZoom: number): ImageCrop {
+    const { x, y, width, height } = crop;
+    // A corner follows the pointer along the diagonal of the crop
+    const moved = handle.x * dx * width + handle.y * dy * height;
+    const scale = 1 + moved / ((handle.x * width) ** 2 + (handle.y * height) ** 2);
+
+    const getRoom = (start: number, size: number, direction: -1 | 0 | 1, max: number) => ({ '-1': start + size, '0': max, '1': max - start })[direction];
+    const maxScale = Math.min(getRoom(x, width, handle.x, image.width) / width, getRoom(y, height, handle.y, image.height) / height);
+    // As small as zooming in can make it
+    const minScale = getLargestCrop(image, width / height).width / maxZoom / width;
+    const newScale = clamp(scale, Math.min(1, minScale), maxScale);
+
+    const newWidth = width * newScale;
+    const newHeight = height * newScale;
+    return keepInside({
+        x: x + (width - newWidth) * (1 - handle.x) / 2,
+        y: y + (height - newHeight) * (1 - handle.y) / 2,
+        width: newWidth,
+        height: newHeight,
+    }, image);
+}
+
+function resizeFreely(crop: ImageCrop, handle: CropHandle, dx: number, dy: number, image: ImageSize, maxZoom: number): ImageCrop {
     const minSize = Math.min(image.width, image.height) / maxZoom;
 
     const resize = (start: number, size: number, direction: -1 | 0 | 1, delta: number, max: number): [number, number] => {

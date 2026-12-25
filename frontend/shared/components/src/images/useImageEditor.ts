@@ -13,6 +13,8 @@ import { getLargestCrop, isSameCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
 import type { InjectionKey } from 'vue';
 import { inject, provide } from 'vue';
 import ImageEditorView from './ImageEditorView.vue';
+import type { ImageFormat } from './imageFormats.ts';
+import { defaultImageFormats } from './imageFormats.ts';
 
 /** Without a crop: the whole photo */
 type EditedImage = { file: File; crop: ImageCrop | null };
@@ -38,6 +40,8 @@ export function providePickedPhotos() {
 export function useImageEditor(options: {
     /** Fixed width divided by height. Without it, the user chooses the format. */
     aspectRatio?: number;
+    /** Suggested to a user who chooses the format, instead of the general list */
+    formats?: () => ImageFormat[] | null;
     resolutions: () => ResolutionRequest[];
     /** The photo is shown in a circle */
     circle?: boolean;
@@ -77,6 +81,7 @@ export function useImageEditor(options: {
                             src,
                             background: createThumbnail(image, size),
                             aspectRatio,
+                            formats: options.formats?.() ?? defaultImageFormats,
                             circle: options.circle ?? false,
                             maxZoom: getMaxZoom(size, aspectRatio, options.resolutions()),
                             initialCrop: previous?.crop ?? null,

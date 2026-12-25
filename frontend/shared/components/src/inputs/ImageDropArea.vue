@@ -48,6 +48,7 @@
 
 <script setup lang="ts">
 import type { Validator } from '#errors/Validator.ts';
+import type { ImageFormat } from '#images/imageFormats.ts';
 import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
 
@@ -61,12 +62,15 @@ const props = withDefaults(
         description?: string;
         validator?: Validator | null;
         resolutions?: ResolutionRequest[] | null;
+        /** Suggested while cropping, instead of the general list */
+        formats?: ImageFormat[] | null;
         maxHeight?: number | null;
         isPrivate?: boolean;
     }>(), {
         description: '',
         validator: null,
         resolutions: null,
+        formats: null,
         maxHeight: 300,
         isPrivate: false,
     },
@@ -78,6 +82,7 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
     name: 'image_drop_area',
     model: modelValue,
     resolutions: () => props.resolutions,
+    formats: () => props.formats,
     isPrivate: () => props.isPrivate,
     validator: props.validator,
 });

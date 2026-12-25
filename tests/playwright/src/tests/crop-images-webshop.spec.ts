@@ -102,9 +102,39 @@ test.describe('Cropping the images of a webshop', () => {
         await cropHalf(page);
         await page.getByTestId('save-view').getByTestId('save-button').click();
         await expect.poll(async () => getRatio((await Webshop.getByID(webshop.id))!.meta.horizontalLogo)).toBeCloseTo(1200 / 450, 1);
+        // Closing the view also navigates, which would abort the reload
+        await expect(page.getByTestId('save-view')).toHaveCount(0);
 
         await openSettings(page, 'Omslagfoto, beschrijving, kleur, en externe links');
         await expect(page.locator('.image-input-box').first().locator('img')).toBeVisible();
         await expect(page.getByTestId('save-view').getByRole('button', { name: 'Bijsnijden' })).toHaveCount(1);
+    });
+
+    test('the square logo suggests a square format', async ({ page }) => {
+        await openSettings(page, 'Omslagfoto, beschrijving, kleur, en externe links');
+        // Already off when the previous test chose a logo for this webshop
+        const useOrganizationLogo = page.locator('label').filter({ hasText: 'Logo van vereniging gebruiken' });
+        await expect(useOrganizationLogo).toBeVisible();
+        if (await useOrganizationLogo.locator('input').isChecked()) {
+            await useOrganizationLogo.click();
+        }
+        const logos = page.locator('.image-input-box input[type=file]');
+        await logos.nth(1).setInputFiles(await createPhoto(page));
+        const editor = getImageEditor(page);
+        await expect(editor.frame).toBeVisible();
+
+        await editor.view.getByRole('button', { name: 'Formaat' }).click();
+        const formats = page.getByTestId('context-menu-item-title');
+        await expect(formats).toHaveText(['Vierkant']);
+        await formats.click();
+        await expect.poll(async () => {
+            const box = (await editor.frame.boundingBox())!;
+            return box.width / box.height;
+        }).toBeCloseTo(1, 2);
+        await editor.save.click();
+        await expect(editor.view).toHaveCount(0);
+
+        await page.getByTestId('save-view').getByTestId('save-button').click();
+        await expect.poll(async () => getRatio((await Webshop.getByID(webshop.id))!.meta.squareLogo)).toBeCloseTo(1, 2);
     });
 });

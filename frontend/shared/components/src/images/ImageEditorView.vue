@@ -1,9 +1,12 @@
 <template>
     <SaveView class="image-editor-view" :title="$t('Afbeelding bijsnijden')" show-title fill add-extra-cancel :hide-bars="cropper?.moving" :background-photo="background" :save-text="$t('%bt')" :disabled="!crop" :loading="saving" @save="saveCrop">
-        <!-- On a phone, two fingers zoom -->
-        <template v-if="!isMobile && !isPhone" #navigation-buttons>
-            <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />
-            <STButton v-tooltip="$t('Inzoomen')" variant="icon" icon="zoom-in" :label="$t('Inzoomen')" :disabled="!cropper?.canZoomIn" @click="cropper?.zoomIn()" />
+        <template #navigation-buttons>
+            <STButton v-if="aspectRatio === null" v-tooltip="$t('Formaat')" variant="icon" icon="aspect-ratio" :label="$t('Formaat')" :disabled="!crop || saving" @click="chooseFormat" />
+            <!-- On a phone, two fingers zoom -->
+            <template v-if="!isMobile && !isPhone">
+                <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />
+                <STButton v-tooltip="$t('Inzoomen')" variant="icon" icon="zoom-in" :label="$t('Inzoomen')" :disabled="!cropper?.canZoomIn" @click="cropper?.zoomIn()" />
+            </template>
         </template>
 
         <div v-if="errorBox" class="image-editor-error">
@@ -17,7 +20,9 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import type { ImageFormat } from '#images/imageFormats.ts';
 import SaveView from '#navigation/SaveView.vue';
+import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { ImageCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
@@ -35,6 +40,8 @@ const props = defineProps<{
     background: string;
     /** Width divided by height. Null: the user chooses the format. */
     aspectRatio: number | null;
+    /** Suggested when the user chooses the format */
+    formats: ImageFormat[];
     circle: boolean;
     maxZoom: number;
     initialCrop: ImageCrop | null;
@@ -52,6 +59,23 @@ const crop = ref<ImageCrop | null>(props.initialCrop);
 const saving = ref(false);
 const errorBox = ref<ErrorBox | null>(null);
 let closed = false;
+
+async function chooseFormat(event: MouseEvent) {
+    const current = crop.value!.width / crop.value!.height;
+    const getItems = (orientation: number) => props.formats
+        .filter(({ width, height }) => Math.sign(width - height) === orientation)
+        .map(({ width, height }) => {
+            const ratio = `${width}:${height}`;
+            return new ContextMenuItem({
+                name: width === height ? $t('Vierkant') : ratio,
+                rightText: width === height ? ratio : null,
+                selected: Math.abs(current / (width / height) - 1) < 0.01,
+                action: () => cropper.value?.changeRatio(width / height),
+            });
+        });
+    // Square, landscape and portrait
+    await new ContextMenu([0, 1, -1].map(getItems)).show({ button: event.currentTarget as HTMLElement, xPlacement: 'left', yOffset: 5 });
+}
 
 async function saveCrop() {
     if (saving.value || !crop.value) {

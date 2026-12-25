@@ -7,7 +7,7 @@
             </template>
             <h1>{{ viewTitle }}</h1>
             <STErrorsDefault :error-box="errors.errorBox" />
-            <ImageDropArea v-model="coverPhoto" :validator="errors.validator" :title="$t('%7M')" :description="$t('%ZzY')" :resolutions="hs" />
+            <ImageDropArea v-model="coverPhoto" :formats="coverPhotoFormats" :validator="errors.validator" :title="$t('%7M')" :description="$t('%ZzY')" :resolutions="hs" />
             <STInputBox error-fields="meta.title" :error-box="errors.errorBox" :title="$t(`%vC`)">
                 <input v-model="title" class="input" type="text" autocomplete="off" :placeholder="webshop.meta.name">
             </STInputBox>
@@ -200,6 +200,7 @@
 </template>
 
 <script lang="ts" setup>
+import { coverPhotoFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';

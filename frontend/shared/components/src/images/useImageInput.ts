@@ -9,6 +9,7 @@ import type { Image } from '@stamhoofd/structures';
 import { ResolutionRequest } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
+import type { ImageFormat } from './imageFormats.ts';
 import { useImageEditor } from './useImageEditor.ts';
 
 /** The images a user can choose in an image input */
@@ -28,6 +29,8 @@ export function useImageInput(options: {
     validator?: Validator | null;
     /** Fixed width divided by height. Without it, the user chooses the format. */
     aspectRatio?: number;
+    /** Suggested to a user who chooses the format, instead of the general list */
+    formats?: () => ImageFormat[] | null;
     /** The image is shown in a circle */
     circle?: boolean;
     /** Saves the uploaded image while the editor is still open, instead of setting the model */
@@ -35,7 +38,7 @@ export function useImageInput(options: {
 }) {
     const resolutions = () => options.resolutions() ?? [ResolutionRequest.create({ height: 720 })];
     const { upload } = useImageUpload({ resolutions, isPrivate: options.isPrivate });
-    const editor = useImageEditor({ aspectRatio: options.aspectRatio, resolutions, circle: options.circle, upload, save: options.save });
+    const editor = useImageEditor({ aspectRatio: options.aspectRatio, formats: options.formats, resolutions, circle: options.circle, upload, save: options.save });
 
     const loading = ref(false);
     const errorBox = ref<ErrorBox | null>(null);

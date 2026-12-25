@@ -142,6 +142,46 @@ test('a handle changes the format, and the crop fills the room again after relea
     await expect.poll(() => Math.round((frame().left + frame().right) / 2)).toBe(350);
 });
 
+test('an edge keeps the ratio while shift is pressed', async () => {
+    allowSyntheticPointers();
+    const { crop, size, frame } = await renderCropper();
+    const handle = document.querySelector('[data-handle="right"]')!;
+    const { right } = frame();
+    const move = async (shiftKey: boolean) => {
+        handle.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: right - 200, clientY: 250, button: -1, shiftKey }));
+        await nextTick();
+        return crop.value!.width / crop.value!.height;
+    };
+
+    await touch(handle, 'pointerdown', 1, right, 250);
+    expect(await move(false)).toBeLessThan(size.width / size.height - 0.1);
+    expect(await move(true)).toBeCloseTo(size.width / size.height, 5);
+
+    // Without moving the pointer
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+    expect(crop.value!.width / crop.value!.height).toBeLessThan(size.width / size.height - 0.1);
+});
+
+test('an arrow key moves a corner over the full distance, also of a wide crop', async () => {
+    const { crop, frame } = await renderCropper({}, { x: 0, y: 200, width: 800, height: 100 });
+    const start = crop.value!;
+    const scale = frame().height / start.height;
+
+    document.querySelector<HTMLElement>('[data-handle="bottom-right"]')!.focus();
+    await userEvent.keyboard('{ArrowUp}');
+
+    expect(crop.value!.height).toBeCloseTo(start.height - 10 / scale, 1);
+    expect(crop.value!.width / crop.value!.height).toBeCloseTo(8, 5);
+});
+
+test('changes the format at once', async () => {
+    const { crop, size, cropper } = await renderCropper();
+
+    cropper().changeRatio(1);
+
+    expect(crop.value).toEqual(getLargestCrop(size, 1));
+});
+
 test('only zooms with the scroll wheel while a modifier key is pressed', async () => {
     const { crop, stage } = await renderCropper({ aspectRatio: 1 });
     const start = crop.value!;
