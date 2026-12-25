@@ -113,7 +113,7 @@ const isEnabled = computed(() => {
 const deviceWidth = useDeviceWidth();
 
 const columnsEnabled = computed(() => {
-    return attrs.columns && deviceWidth.value >= 800;
+    return attrs.columns && deviceWidth.value > 800;
 });
 
 const saveViewProps = computed(() => {
@@ -392,7 +392,8 @@ $categorized-view-transition: $categorized-view-transition-duration cubic-bezier
 
     --saved-vw: var(--vw, 1vw);
 
-    @media (min-width: 800px) {
+    // Browser zoom gives widths between 800 and 801 px, where min-width: 801px does not match yet
+    @media not all and (max-width: 800px) {
         grid-template-columns: 350px 1fr;
 
         .scroll-column {

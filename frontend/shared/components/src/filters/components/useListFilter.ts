@@ -15,8 +15,8 @@ import { filterBottomSheetWidth, useFilterListSheet } from './useFilterListSheet
 /**
  * The filter of a table or list with a filter button.
  *
- * From `filterBottomSheetWidth`, the active filters show as pills below the search bar (ListFilterPills) and the filter
- * button opens the compact filter sheet to add one. Below it (phones), the filter button shows a dot when a filter is
+ * Above `filterBottomSheetWidth`, the active filters show as pills below the search bar (ListFilterPills) and the filter
+ * button opens the compact filter sheet to add one. Up to that width (phones), the filter button shows a dot when a filter is
  * active and opens the active filters in a bottom sheet.
  *
  * `selectedUIFilter` is the root filter of the list. The filter button creates it from the first builder when it is
@@ -41,7 +41,7 @@ export function useListFilter(options: {
     const defaultFilter = options.defaultFilter ?? (() => initialFilter);
 
     const canFilter = computed(() => !!toValue(options.filterBuilders)?.length);
-    const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= filterBottomSheetWidth);
+    const showFilterPills = computed(() => canFilter.value && deviceWidth.value > filterBottomSheetWidth);
     const rootFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
 
     /** The root filter to show as pills, or null when there are no pills to show. */

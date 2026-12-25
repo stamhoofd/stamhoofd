@@ -34,7 +34,7 @@ export function useTableDisplaySheet() {
         const createSheet = (title?: string) => new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('./TableDisplaySheetView.vue'), { display, sortHandler, title }),
         });
-        if (deviceWidth.value < filterBottomSheetWidth) {
+        if (deviceWidth.value <= filterBottomSheetWidth) {
             const sheet = createSheet($t('%1Zb'));
             returnFocusOnClose(sheet, event.currentTarget as HTMLElement);
             // The bottom sheet slides up at the height of its first view, so load that view first

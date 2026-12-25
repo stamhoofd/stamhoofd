@@ -130,7 +130,7 @@ function mountedPreferences() {
     return vi.mocked(useTableViewPreferences).mock.results[0].value;
 }
 
-test.each([320, 390, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
+test.each([320, 390, 510, 800, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
     const number = new StringFilterBuilder({ key: 'id', name: 'Nummer' });
     const filterBuilders = [new GroupUIFilterBuilder({ icon: 'category', builders: [number] })];
     const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders });
@@ -161,7 +161,7 @@ test.each([320, 390, 510, 2561])('aligns the full list and spaces the search act
     await page.getByRole('button', { name: 'Filter' }).click();
     // The filter sheet opens once its view loaded
     await expect.poll(() => present.mock.calls.length).toBe(1);
-    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
+    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth <= 800 ? 'bottom-sheet' : 'popup');
 
     if (initialWidth < 600) {
         expect.soft(content.left).toBeCloseTo(search.left);
@@ -174,7 +174,7 @@ test.each([320, 390, 510, 2561])('aligns the full list and spaces the search act
     expect(indicator.getBoundingClientRect().left).toBeCloseTo(search.left);
 });
 
-test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
+test.each([320, 800, 801])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
     const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
     const display = page.getByRole('button', { name: 'Weergave' });
     await expect.element(display).toBeVisible();
@@ -184,7 +184,7 @@ test.each([320, 1000])('only offers display settings beside search for an empty 
     await display.click();
     // The sheet opens once its view loaded
     await expect.poll(() => present.mock.calls.length).toBe(1);
-    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
+    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth <= 800 ? 'bottom-sheet' : 'popup');
     expect(search.getBoundingClientRect().width).toBe(width);
 });
 

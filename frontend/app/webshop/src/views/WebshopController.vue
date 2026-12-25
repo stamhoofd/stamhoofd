@@ -205,7 +205,7 @@ defineExpose({
     }
 
     // Also on low screens (phones in landscape, iPads with browser chrome): the bar takes too much height there
-    @media (max-width: 799px), (max-height: 700px) {
+    @media (max-width: 800px), (max-height: 700px) {
         // Pushed views bring their own navigation bar: they only keep the browser inset and the bar slides away
         // POC: the root view is recognised by its class until the navigation controller marks the stack index itself
         .navigation-controller > div:not(:has(.modern-webshop-view, .order-view)) {

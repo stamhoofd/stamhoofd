@@ -422,13 +422,13 @@ test('an action that stops because the table was closed shows no error, other er
 });
 
 test('switches between a filter dot and pills and remeasures the table when the header changes', async () => {
-    const { table, present, tableObjectFetcher } = await useTestTable(799, [{ id: 'A' }], { grouped: true });
+    const { table, present, tableObjectFetcher } = await useTestTable(800, [{ id: 'A' }], { grouped: true });
     const header = document.querySelector<HTMLElement>('.table-view main > .container')!;
     const pill = () => header.querySelector('[data-testid="filter-pill"]');
     expect(header.querySelector('.icon.dot')).not.toBeNull();
     expect(pill()).toBeNull();
 
-    await page.viewport(800, 800);
+    await page.viewport(801, 800);
     await expect.poll(pill).not.toBeNull();
     expect(header.querySelector('.icon.dot')).toBeNull();
     expect(pill()?.textContent).toContain('test');
