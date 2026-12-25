@@ -1,8 +1,8 @@
 <template>
     <span class="email-address">
-        <STButton v-if="emailWarningMessage && canManageEmailAddress" v-tooltip="emailWarningMessage" variant="icon" size="tiny" icon="warning" :label="emailWarningMessage" @click="onClickEmail" />
-        <STIcon v-else-if="emailWarningMessage" v-tooltip="emailWarningMessage" name="warning" size="small" variant="warning" :label="emailWarningMessage" />
-        <Copyable :value="email" show-icon>{{ email }}</Copyable>
+        <STCopyable :value="email" show-icon>{{ email }}</STCopyable>
+        <STButton v-if="emailWarningMessage && canManageEmailAddress" v-tooltip="emailWarningMessage" class="email-warning email-warning-button" variant="icon" size="tiny" icon="warning" :label="emailWarningMessage" @click="onClickEmail" />
+        <STIcon v-else-if="emailWarningMessage" v-tooltip="emailWarningMessage" class="email-warning" name="warning" size="small" variant="warning" :label="emailWarningMessage" />
     </span>
 </template>
 
@@ -12,9 +12,9 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { EmailInformation } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STCopyable from '@stamhoofd/ui/typography/STCopyable.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
-import Copyable from '#typography/Copyable.vue';
 
 import { useEmailInformation } from '../hooks/useEmailInformation';
 import { useEmailWarning } from '../hooks/useEmailWarning';
@@ -53,11 +53,22 @@ async function presentEmailInformation(emailInformation: EmailInformation) {
 </script>
 
 <style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
 .email-address {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 6px;
-    max-width: 100%;
-    overflow-wrap: anywhere;
+    gap: 12px;
+}
+
+// At the end of the row, like the icon of an STDefinitionListItem with a problem
+.email-warning {
+    margin-left: auto;
+}
+
+// The same color as the icon for someone that cannot manage the address
+.email-address > .email-warning-button {
+    --color-icon: #{$color-warning};
+    color: $color-warning;
 }
 </style>

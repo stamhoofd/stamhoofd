@@ -1,7 +1,9 @@
 <template>
-    <div class="hover-box container">
-        <hr>
-        <h2>{{ $t('Administratief') }}</h2>
+    <div class="container">
+        <STSeparator />
+        <STTitle :level="2">
+            {{ $t('Administratief') }}
+        </STTitle>
 
         <STDefinitionList>
             <STDefinitionListItem :label="$t('%19j')" :value="details.memberNumber" copyable />
@@ -19,8 +21,10 @@
 import { useSGVSync } from '#members/sgvSync.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { LanguageHelper, NationalRegisterNumberOptOut } from '@stamhoofd/structures';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
 import { useShowMemberLanguage } from '../../hooks/useShowMemberLanguage';
 

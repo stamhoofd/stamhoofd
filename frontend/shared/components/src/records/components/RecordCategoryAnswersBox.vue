@@ -59,7 +59,7 @@ const downloadingFiles = ref(new Set<string>());
 const sections = useRecordAnswerSections(props);
 
 /** What people paste elsewhere, such as in an email or on a map. */
-const copyableTypes = [RecordType.Address, RecordType.Phone, RecordType.Email];
+const copyableTypes = [RecordType.Text, RecordType.Textarea, RecordType.Address, RecordType.Phone, RecordType.Email];
 
 /**
  * A private file can only be read with a signed url, and that url expires - it is also cleared when the answer

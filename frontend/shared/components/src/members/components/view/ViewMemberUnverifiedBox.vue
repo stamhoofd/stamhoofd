@@ -1,10 +1,10 @@
 <template>
     <div v-if="shouldShow">
-        <div class="hover-box container">
-            <hr>
-            <h2 class="style-with-button">
-                <div>{{ $t('%f0') }}</div>
-            </h2>
+        <div class="container">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('%f0') }}
+            </STTitle>
             <p>{{ $t('%g4') }}</p>
             <STDefinitionList>
                 <STDefinitionListItem v-for="email of unverifiedEmails" :key="email" :label="$t('%1FK')" :value="email" copyable>
@@ -33,8 +33,11 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import type { Address, PlatformMember } from '@stamhoofd/structures';
 import { MemberDetails, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useFormatAddress } from '#hooks/useFormatAddress.ts';
@@ -59,8 +62,8 @@ const deleting = ref(new Set<string>());
 
 const memberDetails = computed(() => props.member.patchedMember.details);
 const unverifiedAddresses = computed(() => memberDetails.value.unverifiedAddresses ?? []);
-const unverifiedPhones = computed(() => memberDetails.value.unverifiedPhones ?? []);
-const unverifiedEmails = computed(() => memberDetails.value.unverifiedEmails ?? []);
+const unverifiedPhones = computed(() => Formatter.uniqueArray(memberDetails.value.unverifiedPhones ?? []));
+const unverifiedEmails = computed(() => Formatter.uniqueArray(memberDetails.value.unverifiedEmails ?? []));
 
 const shouldShow = computed(() => unverifiedAddresses.value.length > 0 || unverifiedPhones.value.length > 0 || unverifiedEmails.value.length > 0);
 
@@ -103,7 +106,12 @@ async function deleteFromMemberDetails<T extends string | number | (AutoEncoder 
 
         if (typeof valueToDelete === 'string' || typeof valueToDelete === 'number') {
             const arrayPatch = new PatchableArray<typeof valueToDelete, typeof valueToDelete, typeof valueToDelete>();
-            arrayPatch.addDelete(valueToDelete);
+            // One delete only removes the first of equal values, and they are shown as one row
+            for (const value of memberDetails.value[key] as unknown[]) {
+                if (value === valueToDelete) {
+                    arrayPatch.addDelete(valueToDelete);
+                }
+            }
             detailsPatch = arrayPatch;
         } else {
             const arrayPatch = new PatchableArray() as PatchableArrayAutoEncoder<AutoEncoder & { id: string }>;

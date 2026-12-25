@@ -3,8 +3,8 @@
         <div class="st-view">
             <STNavigationBar :title="title">
                 <template #right>
-                    <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1Pc')" @click="goBack" />
-                    <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%1Pb')" @click="goForward" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Pc')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Pb')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
             </STNavigationBar>
 
@@ -13,23 +13,21 @@
                     {{ title }}
                 </h1>
 
-                <div>
-                    <PlatformMembershipBox :platform-membership="platformMembership" />
-                </div>
+                <PlatformMembershipBox :platform-membership="platformMembership">
+                    <!-- Without financial access the balance item is hidden, so we don't know if there are payments -->
+                    <template v-if="platformMembership.balanceItem || !platformMembership.balanceItemId">
+                        <hr>
+                        <h2>{{ $t('%1JH') }}</h2>
 
-                <!-- Without financial access the balance item is hidden, so we don't know if there are payments -->
-                <template v-if="platformMembership.balanceItem || !platformMembership.balanceItemId">
-                    <hr>
-                    <h2>{{ $t('%1JH') }}</h2>
+                        <p v-if="!sortedPayments.length" class="info-box">
+                            {{ $t('%1PE') }}
+                        </p>
 
-                    <p v-if="!sortedPayments.length" class="info-box">
-                        {{ $t('%1PE') }}
-                    </p>
-
-                    <STList v-else>
-                        <PaymentRow v-for="payment of sortedPayments" :key="payment.id" :payment="payment.payment" :payments="sortedPayments.map(b => b.payment)" :price="payment.payment.isFailed ? 0 : payment.price" />
-                    </STList>
-                </template>
+                        <STList v-else>
+                            <PaymentRow v-for="payment of sortedPayments" :key="payment.id" :payment="payment.payment" :payments="sortedPayments.map(b => b.payment)" :price="payment.payment.isFailed ? 0 : payment.price" />
+                        </STList>
+                    </template>
+                </PlatformMembershipBox>
             </main>
         </div>
     </LoadingViewTransition>
