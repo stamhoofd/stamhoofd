@@ -2,7 +2,6 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { DocumentStatus, DocumentStatusHelper, FilterWrapperMarker } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { useAppContext } from '#context/appContext.ts';
-import { useAuth } from '#hooks/useAuth.ts';
 import { DateFilterBuilder } from '../DateUIFilter';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
@@ -20,18 +19,13 @@ export const notDeletedDocumentTemplatesFilter: StamhoofdFilter = { $not: delete
 
 export function useDocumentTemplateUIFilterBuilders(): [GroupUIFilterBuilder, ...UIFilterBuilder[]] {
     const app = useAppContext();
-    const auth = useAuth();
-    // The API refuses these filters on the documents of other organizations without full access
-    const canFilterOnDetails = app !== 'admin' || auth.hasPlatformFullAccess();
 
     const all: UIFilterBuilder<UIFilter>[] = [
-        ...(canFilterOnDetails
-            ? [new StringFilterBuilder({
-                    name: $t('%1Os'),
-                    icon: 'text-style',
-                    key: 'name',
-                })]
-            : []),
+        new StringFilterBuilder({
+            name: $t('%1Os'),
+            icon: 'text-style',
+            key: 'name',
+        }),
         new NumberFilterBuilder({
             name: $t('%1Ic'),
             icon: 'calendar',
@@ -56,13 +50,11 @@ export function useDocumentTemplateUIFilterBuilders(): [GroupUIFilterBuilder, ..
                 },
             },
         }),
-        ...(canFilterOnDetails
-            ? [new DateFilterBuilder({
-                    name: $t('%1JJ'),
-                    icon: 'calendar',
-                    key: 'createdAt',
-                })]
-            : []),
+        new DateFilterBuilder({
+            name: $t('%1JJ'),
+            icon: 'calendar',
+            key: 'createdAt',
+        }),
         new MultipleChoiceFilterBuilder({
             name: $t('%17'),
             icon: 'flag',

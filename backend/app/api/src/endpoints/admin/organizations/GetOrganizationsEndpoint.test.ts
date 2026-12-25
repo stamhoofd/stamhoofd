@@ -3,10 +3,12 @@ import type { Organization, Token } from '@stamhoofd/models';
 import {
     DocumentTemplateFactory,
     OrganizationFactory,
+    OrganizationTagFactory,
     STPackageFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     DocumentStatus,
     LimitedFilteredRequest,
@@ -17,6 +19,7 @@ import {
     RecordCategory,
     RecordSettings,
     RecordType,
+    ResourcePermissions,
     SortItemDirection,
     STPackageBundle,
     TranslatedString,
@@ -775,21 +778,60 @@ describe('Endpoint.GetOrganizationsEndpoint', () => {
         expect(results).not.toContain(otherOrg.id);
     });
 
-    test('A platform admin without full access cannot filter on the name or creation date of document templates', async () => {
+    test('A platform admin without full access cannot filter on document templates', async () => {
         const admin = await new UserFactory({
             globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
         }).create();
         const token = await SessionService.createSession(admin);
-        const filterDocuments = (documentFilter: StamhoofdFilter) =>
-            filter({ documentTemplates: { $elemMatch: documentFilter } }, token);
 
-        expect(await filterDocuments({ year: { $eq: 2024 } })).toEqual(expect.any(Array));
-        await expect(filterDocuments({ name: { $contains: 'a' } })).rejects.toThrow(
-            STExpect.errorWithCode('permission_denied'),
-        );
-        await expect(filterDocuments({ createdAt: { $gt: new Date(0) } })).rejects.toThrow(
-            STExpect.errorWithCode('permission_denied'),
-        );
+        const documentFilters: StamhoofdFilter[] = [
+            { name: { $contains: 'a' } },
+            { createdAt: { $gt: new Date(0) } },
+            { type: { $in: ['fiscal'] } },
+            { year: { $eq: 2024 } },
+            { status: { $in: [DocumentStatus.Published] } },
+            { isLocked: { $eq: true } },
+            { updatesEnabled: { $eq: true } },
+            { deletedAt: { $neq: null } },
+        ];
+        for (const documentFilter of documentFilters) {
+            await expect(
+                filter({ documentTemplates: { $elemMatch: documentFilter } }, token),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+        }
+    });
+
+    test('A platform admin with full access to a tag only matches document templates of organizations with that tag', async () => {
+        const tag = await new OrganizationTagFactory({}).create();
+        const taggedOrg = await new OrganizationFactory({ tags: [tag.id] }).create();
+        const otherOrg = await new OrganizationFactory({}).create();
+        for (const organization of [taggedOrg, otherOrg]) {
+            await new DocumentTemplateFactory({
+                groups: [],
+                organizationId: organization.id,
+                year: 2019,
+            }).create();
+        }
+
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({
+                level: PermissionLevel.Read,
+                resources: new Map([
+                    [
+                        PermissionsResourceType.OrganizationTags,
+                        new Map([
+                            [tag.id, ResourcePermissions.create({ level: PermissionLevel.Full })],
+                        ]),
+                    ],
+                ]),
+            }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+
+        expect(await filter({ id: { $in: [taggedOrg.id, otherOrg.id] } }, token)).toHaveLength(2);
+        expect(
+            await filter({ documentTemplates: { $elemMatch: { year: { $eq: 2019 } } } }, token),
+        ).toEqual([taggedOrg.id]);
     });
 
     test('Filters organizations by document template isLocked', async () => {

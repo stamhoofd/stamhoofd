@@ -548,7 +548,7 @@ export class ContextPermissions {
             }
         }
 
-        if (tags.length === allTags.length) {
+        if (tags.length > 0 && tags.length === allTags.length) {
             return 'all';
         }
 
