@@ -16,36 +16,43 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STDefinitionList :aria-label="$t('%YI')">
-            <STDefinitionListItem icon="receive" :label="settlement.status === SettlementStatus.Paid ? $t('Uitbetaald bedrag') : $t('Bedrag')">
-                <STPrice :label="formatPrice(settlement.amount)" :variant="settlement.amount < 0 ? 'negative' : undefined" />
-            </STDefinitionListItem>
-            <STDefinitionListItem icon="calendar" :label="$t('Datum')" :value="formatDate(settlement.settledAt, true)" />
-            <STDefinitionListItem icon="feedback-line" :label="$t('Mededeling')" :value="settlement.reference" :placeholder="$t('Geen')" copyable />
-            <STDefinitionListItem icon="card" :label="$t('Betaalprovider')">
-                <STThumbnail v-bind="getPaymentProviderVisual(settlement.provider)" size="small" />
-                {{ getPaymentProviderName(settlement.provider) }}
-            </STDefinitionListItem>
-        </STDefinitionList>
+        <STColumns>
+            <div class="container">
+                <STTitle :level="2">
+                    {{ $t('Algemeen') }}
+                </STTitle>
 
-        <template v-if="details ? !missingContents : !errors.errorBox">
-            <STSeparator />
-            <STTitle :level="2">
-                {{ $t('Controle') }}
-            </STTitle>
+                <STDefinitionList layout="inline">
+                    <STDefinitionListItem :label="settlement.status === SettlementStatus.Paid ? $t('Uitbetaald bedrag') : $t('Bedrag')">
+                        <STPrice :label="formatPrice(settlement.amount)" :variant="settlement.amount < 0 ? 'negative' : undefined" />
+                    </STDefinitionListItem>
+                    <STDefinitionListItem :label="$t('Betaalprovider')">
+                        <STThumbnail v-bind="getPaymentProviderVisual(settlement.provider)" size="small" />
+                        {{ getPaymentProviderName(settlement.provider) }}
+                    </STDefinitionListItem>
+                    <STDefinitionListItem :label="$t('Mededeling')" :value="settlement.reference" :placeholder="$t('Geen')" copyable />
+                    <STDefinitionListItem :label="$t('Datum')" :value="formatDate(settlement.settledAt, true)" />
+                </STDefinitionList>
+            </div>
 
-            <STDefinitionList v-if="details">
-                <STDefinitionListItem :label="$t('Opbrengsten')" :value="formatPrice(revenueTotal)" />
-                <STDefinitionListItem :label="$t('Ingehouden kosten')" :value="formatPrice(-costsTotal)" />
-                <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(revenueTotal - costsTotal)" />
-                <STDefinitionListItem :label="$t('Uitbetaald bedrag')" :value="formatPrice(details.amount)">
-                    <template v-if="difference === 0" #suffix>
-                        <STIcon v-tooltip="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" name="success" size="small" variant="success" :label="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" />
-                    </template>
-                </STDefinitionListItem>
-            </STDefinitionList>
-            <STSpinner v-else />
-        </template>
+            <div v-if="details ? !missingContents : !errors.errorBox" class="container">
+                <STTitle :level="2">
+                    {{ $t('Controle') }}
+                </STTitle>
+
+                <STDefinitionList v-if="details" layout="inline">
+                    <STDefinitionListItem :label="$t('Opbrengsten')" :value="formatPrice(revenueTotal)" />
+                    <STDefinitionListItem :label="$t('Ingehouden kosten')" :value="formatPrice(-costsTotal)" />
+                    <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(revenueTotal - costsTotal)" />
+                    <STDefinitionListItem :label="$t('Uitbetaald bedrag')" :value="formatPrice(details.amount)">
+                        <template v-if="difference === 0" #suffix>
+                            <STIcon v-tooltip="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" name="success" size="small" variant="success" :label="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" />
+                        </template>
+                    </STDefinitionListItem>
+                </STDefinitionList>
+                <STSpinner v-else />
+            </div>
+        </STColumns>
 
         <template v-if="missingContents">
             <STSeparator />
@@ -130,6 +137,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
+import STColumns from '@stamhoofd/ui/layout/STColumns.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';

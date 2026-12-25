@@ -64,13 +64,13 @@
                 <STDefinitionListItem v-else icon="clock" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
                 <STDefinitionListItem v-if="payment.settlement" icon="receive" :label="$t('%hL')" :value="formatDate(payment.settlement.settledAt, true)" />
                 <STDefinitionListItem v-if="payment.transferFee" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFee)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
-                    <template #actions>
-                        <STButton variant="icon" size="small" icon="help" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
+                    <template #suffix>
+                        <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="payment.serviceFeePayout" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeePayout)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
-                    <template #actions>
-                        <STButton variant="icon" size="small" icon="help" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
+                    <template #suffix>
+                        <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="payment.serviceFeeManualCharged" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeeManualCharged)" :description="$t('%1by')" />

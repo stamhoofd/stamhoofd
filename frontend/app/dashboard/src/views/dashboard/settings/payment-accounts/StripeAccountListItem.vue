@@ -19,8 +19,8 @@
                 <template v-else>
                     {{ payout.text }}
                 </template>
-                <template v-if="index === 0 && !isPhoneWidth && !isTouch" #actions>
-                    <STButton variant="icon" size="small" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
+                <template v-if="index === 0 && !isPhoneWidth && !isTouch" #suffix>
+                    <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
                 </template>
             </STDefinitionListItem>
         </STDefinitionList>
