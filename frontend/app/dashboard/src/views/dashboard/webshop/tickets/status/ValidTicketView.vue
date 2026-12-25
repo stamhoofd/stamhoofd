@@ -47,12 +47,12 @@
                 {{ $t('%YI') }}
             </STTitle>
 
-            <STDefinitionList :aria-label="$t('%YI')">
-                <STDefinitionListItem v-long-press="(e: MouseEvent) => (hasWrite ? markAs(e) : null)" icon="flag" :label="$t('%1A')" :value="statusName" :selectable="hasWrite" arrow="down" data-testid="order-status-row" @click="markAs" />
-                <STDefinitionListItem v-if="order.totalToPay || !webshop?.isAllFree" icon="receipt" :label="$t('%VQ')" :value="formatPrice(order.totalToPay)" />
-                <STDefinitionListItem v-if="(order.totalToPay || !webshop?.isAllFree) && (order.pricePaid > 0 && order.pricePaid !== order.totalToPay)" icon="receive" :label="$t('%1OD')" :value="formatPrice(order.pricePaid)" />
-                <STDefinitionListItem v-if="order.data.administrationFee > 0" icon="calculator" :label="$t('%xK')" :value="formatPrice(order.data.administrationFee)" />
-                <STDefinitionListItem v-if="order.validAt" icon="clock" :label="$t('%VR')" :value="formatDateTime(order.validAt)" />
+            <STDefinitionList>
+                <STDefinitionListItem v-long-press="(e: MouseEvent) => (hasWrite ? markAs(e) : null)" :label="$t('%1A')" :value="statusName" :selectable="hasWrite" arrow="down" data-testid="order-status-row" @click="markAs" />
+                <STDefinitionListItem v-if="order.totalToPay || !webshop?.isAllFree" :label="$t('%VQ')" :value="formatPrice(order.totalToPay)" />
+                <STDefinitionListItem v-if="(order.totalToPay || !webshop?.isAllFree) && (order.pricePaid > 0 && order.pricePaid !== order.totalToPay)" :label="$t('%1OD')" :value="formatPrice(order.pricePaid)" />
+                <STDefinitionListItem v-if="order.data.administrationFee > 0" :label="$t('%xK')" :value="formatPrice(order.data.administrationFee)" />
+                <STDefinitionListItem v-if="order.validAt" :label="$t('%VR')" :value="formatDateTime(order.validAt)" />
             </STDefinitionList>
 
             <template v-if="order.payments.length">
@@ -63,7 +63,7 @@
 
                 <STList>
                     <STListItem v-for="(payment, index) in order.payments" :key="payment.id" v-long-press="(e: MouseEvent) => (hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus(e) : null)" data-testid="order-payment-row" :selectable="hasPaymentsWrite" right-layout="stack" @click="openPayment(payment)" @contextmenu.prevent="hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus($event) : null">
-                        <STListItemTitle :title="getPaymentTitle(payment, index)">
+                        <STListItemTitle :title="getOrderPaymentTitle(payment, index, order.payments)">
                             <template #suffix>
                                 <STIcon v-if="payment.status === 'Succeeded'" name="success" size="small" variant="success" :label="$t('%1OD')" />
                                 <STIcon v-else name="hourglass" size="small" :label="$t('%1OL')" />
@@ -97,11 +97,7 @@
                 </STTitle>
 
                 <STDefinitionList>
-                    <STDefinitionListItem v-if="order.data.timeSlot" :label="$t('%ag')" :value="capitalizeFirstLetter(order.data.timeSlot.toString())" />
-                    <STDefinitionListItem :label="order.data.checkoutMethod.type === 'Takeout' || order.data.checkoutMethod.type === 'OnSite' ? $t('%8a') : $t('%Va')" :value="order.data.checkoutMethod.name || locationAddress" :description="order.data.checkoutMethod.name ? locationAddress : null" />
-                    <STDefinitionListItem :label="$t('%Us')" :value="order.data.address?.toString()" copyable />
-                    <STDefinitionListItem v-if="order.data.deliveryPrice > 0" :label="$t('%Sn')" :value="formatPrice(order.data.deliveryPrice)" />
-                    <STDefinitionListItem layout="stacked" :label="$t('%YT')" :value="order.data.checkoutMethod.description" />
+                    <CheckoutMethodDefinitionListItems :data="order.data" />
                 </STDefinitionList>
             </template>
 
@@ -206,6 +202,8 @@ import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/componen
 
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import EmailAddresses from '@stamhoofd/components/email/EmailAddresses.vue';
+import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
+import CheckoutMethodDefinitionListItems from '@stamhoofd/components/views/CheckoutMethodDefinitionListItems.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
@@ -218,7 +216,7 @@ import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import type { Payment, PrivateOrder, ProductDateRange, TicketPublicPrivate, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import type { Payment, PrivateOrder, ProductDateRange, TicketPublicPrivate } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, PrivateOrderWithTickets, RecordCategory, RecordWarning, TicketPrivate } from '@stamhoofd/structures';
@@ -278,16 +276,10 @@ const warnings = computed(() => {
 });
 
 const sortedWarnings = computed(() => warnings.value.slice().sort(RecordWarning.sort));
-const locationAddress = computed(() => (props.order.data.checkoutMethod as WebshopTakeoutMethod | null)?.address?.toString());
 const item = computed(() => publicTicket.value.isSingle ? publicTicket.value.items[0] : null);
 
 function formatDateRange(dateRange: ProductDateRange) {
     return Formatter.capitalizeFirstLetter(dateRange.toString());
-}
-
-function getPaymentTitle(payment: Payment, index: number): string {
-    const title = payment.price >= 0 ? $t('%kP') : $t('%ZdS');
-    return props.order.payments.length > 1 ? `${title} ${index + 1}` : title;
 }
 
 function getName(paymentMethod: PaymentMethod): string {
@@ -494,18 +486,10 @@ function createPayment() {
 
     > main {
         > h1 {
+            // The title is a flex container because of the icon
+            justify-content: center;
             text-align: center;
             padding-bottom: 0 !important;
-
-            span {
-                display: block;
-
-                &.icon {
-                    display: inline-block;
-                    font-size: 64px;
-                    width: 64px;
-                }
-            }
         }
     }
 

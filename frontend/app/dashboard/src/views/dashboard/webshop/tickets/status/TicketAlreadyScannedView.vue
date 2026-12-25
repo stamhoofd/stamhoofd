@@ -98,18 +98,10 @@ function viewTicket() {
     > main {
         > h1 {
             color: $color-warning-dark;
+            // The title is a flex container because of the icon
+            justify-content: center;
             text-align: center;
             padding-bottom: 0 !important;
-
-            span {
-                display: block;
-
-                &.icon {
-                    display: inline-block;
-                    font-size: 64px;
-                    width: 64px;
-                }
-            }
 
             + p {
                 text-align: center;

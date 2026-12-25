@@ -131,7 +131,8 @@
                         <STDefinitionList :aria-label="$t('%YI')">
                             <STDefinitionListItem v-if="!success && order.createdAt < new Date(Date.now() - 1000 * 60 * 60 * 24 * 31)" :label="$t('%1AV')" :value="webshop.meta.name" />
                             <STDefinitionListItem v-if="order.number && !isDeleted" :label="$t('%xA')" :value="order.number.toString()" copyable data-testid="order-number" />
-                            <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" :label="getPaymentTitle(payment, index)" :value="getName(payment.method)" :description="order.payments.length > 1 ? formatPrice(payment.price) : null" :selectable="isPaymentTransfer(payment)" data-testid="order-payment-row" @click="openTransferView(payment)">
+                            <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" :label="getOrderPaymentTitle(payment, index, order.payments)" :description="order.payments.length > 1 ? formatPrice(payment.price) : null" :selectable="isPaymentTransfer(payment)" data-testid="order-payment-row" @click="openTransferView(payment)">
+                                <PaymentMethodName :name="getName(payment.method)" :method="payment.method" :type="payment.type" />
                                 <template #suffix>
                                     <STIcon v-if="payment.status === 'Succeeded'" name="success" size="small" variant="success" :label="$t('%1OD')" />
                                     <STIcon v-else-if="isPaymentTransfer(payment)" name="help" size="small" />
@@ -161,11 +162,7 @@
                             </STTitle>
 
                             <STDefinitionList>
-                                <STDefinitionListItem v-if="order.data.timeSlot" :label="$t('%ag')" :value="capitalizeFirstLetter(order.data.timeSlot.toString())" />
-                                <STDefinitionListItem :label="order.data.checkoutMethod.type === 'Takeout' || order.data.checkoutMethod.type === 'OnSite' ? $t('%8a') : $t('%Va')" :value="order.data.checkoutMethod.name || locationAddress" :description="order.data.checkoutMethod.name ? locationAddress : null" />
-                                <STDefinitionListItem :label="$t('%Us')" :value="order.data.address?.toString()" copyable />
-                                <STDefinitionListItem v-if="order.data.deliveryPrice > 0" :label="$t('%Sn')" :value="formatPrice(order.data.deliveryPrice)" />
-                                <STDefinitionListItem layout="stacked" :label="$t('%YT')" :value="order.data.checkoutMethod.description" />
+                                <CheckoutMethodDefinitionListItems :data="order.data" />
                             </STDefinitionList>
                         </template>
 
@@ -243,6 +240,9 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import RecordCategoryAnswersBox from '@stamhoofd/components/records/components/RecordCategoryAnswersBox.vue';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
+import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
+import PaymentMethodName from '@stamhoofd/components/payments/components/PaymentMethodName.vue';
+import CheckoutMethodDefinitionListItems from '@stamhoofd/components/views/CheckoutMethodDefinitionListItems.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
@@ -250,7 +250,7 @@ import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import type { Payment, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import type { Payment } from '@stamhoofd/structures';
 import { Gender, getGenderName, Order, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PaymentStatus, ProductType, RecordCategory, TicketOrder, TicketPublic, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -379,7 +379,6 @@ const statusName = computed(() => {
     return order.value ? OrderStatusHelper.getName(order.value.status) : '';
 });
 const statusStyle = computed(() => orderStatusGroup.getStyle(order.value!.status));
-const locationAddress = computed(() => (order.value?.data.checkoutMethod as WebshopTakeoutMethod | null | undefined)?.address?.toString());
 
 const publicTickets = computed(() => tickets.value);
 const recordCategories = computed(() => {
@@ -411,11 +410,6 @@ function share() {
         text: $t('%a7a', { webshop: webshopManager.webshop.meta.name }),
         url: 'https://' + webshopManager.webshop.getUrl(organization.value) + '/order/' + order.value!.id,
     }).catch(e => console.error(e));
-}
-
-function getPaymentTitle(payment: Payment, index: number): string {
-    const title = payment.price >= 0 ? $t('%kP') : $t('%ZdS');
-    return order.value!.payments.length > 1 ? `${title} ${index + 1}` : title;
 }
 
 function getName(paymentMethod: PaymentMethod): string {

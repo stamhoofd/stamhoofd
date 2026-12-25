@@ -31,7 +31,8 @@
                     <STDefinitionListItem v-if="order.totalToPay || !webshop.isAllFree" icon="receipt" :label="$t('%VQ')" :value="formatPrice(order.totalToPay)" />
                     <STDefinitionListItem v-if="(order.totalToPay || !webshop.isAllFree) && (isMissingPayments || (order.pricePaid > 0 && order.pricePaid !== order.totalToPay))" icon="receive" :label="$t('%1OD')" :value="formatPrice(order.pricePaid)" :variant="order.openBalance > 0 ? 'warning' : undefined" :description="order.openBalance > 0 ? $t('Nog {price} te ontvangen', {price: formatPrice(order.openBalance)}) : null" />
                     <STDefinitionListItem v-if="order.validAt" icon="clock" :label="$t('%VR')" :value="formatDateTime(order.validAt)" />
-                    <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" v-long-press="(e: MouseEvent) => (hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus(e) : null)" icon="card" :label="getPaymentTitle(payment, index)" :value="getName(payment.method)" :description="order.payments.length > 1 ? formatPrice(payment.price) : null" :selectable="hasPaymentsWrite" data-testid="order-payment-row" @click="openPayment(payment)" @contextmenu.prevent="hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus($event) : null">
+                    <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" v-long-press="(e: MouseEvent) => (hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus(e) : null)" icon="card" :label="getOrderPaymentTitle(payment, index, order.payments)" :description="order.payments.length > 1 ? formatPrice(payment.price) : null" :selectable="hasPaymentsWrite" data-testid="order-payment-row" @click="openPayment(payment)" @contextmenu.prevent="hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus($event) : null">
+                        <PaymentMethodName :name="getName(payment.method)" :method="payment.method" :type="payment.type" />
                         <template v-if="payment.status !== 'Succeeded'" #suffix>
                             <STIcon name="hourglass" size="small" :label="$t('%1OL')" />
                         </template>
@@ -83,11 +84,7 @@
                 </STTitle>
 
                 <STDefinitionList>
-                    <STDefinitionListItem v-if="order.data.timeSlot" :label="$t('%ag')" :value="capitalizeFirstLetter(order.data.timeSlot.toString())" />
-                    <STDefinitionListItem :label="order.data.checkoutMethod.type === 'Takeout' || order.data.checkoutMethod.type === 'OnSite' ? $t('%8a') : $t('%Va')" :value="order.data.checkoutMethod.name || locationAddress" :description="order.data.checkoutMethod.name ? locationAddress : null" />
-                    <STDefinitionListItem :label="$t('%Us')" :value="order.data.address?.toString()" copyable />
-                    <STDefinitionListItem v-if="order.data.deliveryPrice > 0" :label="$t('%Sn')" :value="formatPrice(order.data.deliveryPrice)" />
-                    <STDefinitionListItem layout="stacked" :label="$t('%YT')" :value="order.data.checkoutMethod.description" />
+                    <CheckoutMethodDefinitionListItems :data="order.data" />
                 </STDefinitionList>
             </template>
 
@@ -147,6 +144,9 @@ import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/componen
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
+import PaymentMethodName from '@stamhoofd/components/payments/components/PaymentMethodName.vue';
+import CheckoutMethodDefinitionListItems from '@stamhoofd/components/views/CheckoutMethodDefinitionListItems.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
@@ -154,7 +154,7 @@ import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Gender, getGenderName, LanguageHelper, OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
@@ -305,8 +305,6 @@ const ticketStatus = computed(() => {
 
 const statusName = computed(() => OrderStatusHelper.getName(order.value.status));
 const statusStyle = computed(() => orderStatusGroup.getStyle(order.value.status));
-
-const locationAddress = computed(() => (order.value.data.checkoutMethod as WebshopTakeoutMethod | null)?.address?.toString());
 
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
@@ -471,11 +469,6 @@ watch(order, async (current, _, onCleanup) => {
         downloadNewTickets();
     }
 }, { immediate: true });
-
-function getPaymentTitle(payment: PrivatePayment, index: number): string {
-    const title = payment.price >= 0 ? $t('%kP') : $t('%ZdS');
-    return order.value.payments.length > 1 ? `${title} ${index + 1}` : title;
-}
 
 function getName(paymentMethod: PaymentMethod): string {
     return Formatter.capitalizeFirstLetter(PaymentMethodHelper.getName(paymentMethod, order.value.data.paymentContext));
