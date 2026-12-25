@@ -251,8 +251,8 @@ test('Uploads a vector as it is, because it can not be cropped', async () => {
     expect(await ((request.mock.calls[0][0].body as FormData).get('file') as File).text()).toBe(await file.text());
 });
 
-test('A circle keeps its image when it is clicked, and has buttons to crop and remove it', async () => {
-    const result = renderComponent({ modelValue: createImage('person.png'), required: false, circle: true, cropFormat: 1 });
+test('With a crop format, a click keeps the image, and there are buttons to crop and remove it', async () => {
+    const result = renderComponent({ modelValue: createImage('person.png'), required: false, cropFormat: 1 });
 
     document.querySelector('.image-input-box')!.dispatchEvent(new MouseEvent('click', { cancelable: true }));
     expect(lastEmittedModelValue(result)).toBeUndefined();

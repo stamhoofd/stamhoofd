@@ -31,10 +31,11 @@ function setup(options: { share: boolean }) {
     const upload = vi.fn((_file: File, _crop: ImageCrop | null) => Promise.resolve(createImage()));
     const request = vi.fn().mockRejectedValue(new Error('No access'));
     const present = vi.fn((_options: { components: ComponentWithProperties[] }) => Promise.resolve());
+    const save = vi.fn((_image: ImageStruct) => Promise.resolve());
     const editors: Editor[] = [];
 
     const Input = defineComponent(() => {
-        editors.push(useImageEditor({ format: () => 1, resolutions: () => [ResolutionRequest.create({ width: 100, height: 100 })], upload }));
+        editors.push(useImageEditor({ format: () => 1, resolutions: () => [ResolutionRequest.create({ width: 100, height: 100 })], upload, save }));
         return () => null;
     });
     const Form = defineComponent(() => {
@@ -50,7 +51,7 @@ function setup(options: { share: boolean }) {
         await expect.poll(() => present.mock.calls.length).toBe(count);
         return present.mock.calls[count - 1][0].components[0].properties as EditorProps;
     }
-    return { upload, request, editors, opened };
+    return { upload, save, request, editors, opened };
 }
 
 test('uploads the chosen part, and starts from the whole photo and that part afterwards', async () => {
@@ -96,6 +97,34 @@ test('the user can save again after a failed upload', async () => {
     await view.save(crop);
 
     expect(await result).toBeInstanceOf(ImageStruct);
+});
+
+test('saves the image before the editor closes, so the user can try again when that fails', async () => {
+    const { save, editors: [editor], opened } = setup({ share: false });
+    save.mockRejectedValueOnce(new Error('Offline'));
+
+    const result = editor.editFile(await createPhoto());
+    const view = await opened(1);
+    await expect(view.save(crop)).rejects.toThrow('Offline');
+    await view.save(crop);
+
+    expect(save).toHaveBeenLastCalledWith(await result);
+});
+
+test('closing the editor during the upload saves nothing', async () => {
+    const { upload, save, editors: [editor], opened } = setup({ share: false });
+    let finish = (_image: ImageStruct) => {};
+    upload.mockReturnValueOnce(new Promise(resolve => finish = resolve));
+
+    const result = editor.editFile(await createPhoto());
+    const view = await opened(1);
+    const saving = view.save(crop);
+    view.onClose();
+    finish(createImage());
+    await saving;
+
+    expect(await result).toBeNull();
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('inputs of one view only share the picked photo when the view provides it', async () => {

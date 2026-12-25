@@ -12,7 +12,7 @@
         <main>
             <h1 class="style-navigation-title with-icons">
                 <span v-if="showProfilePictures" class="block-icon">
-                    <MemberThumbnail :member="member" />
+                    <MemberProfilePicture :member="member" :editable="hasWrite" />
                 </span>
                 <span class="icon-spacer">{{ member.member.details.firstName }}</span>
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
@@ -37,7 +37,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
-import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
+import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';

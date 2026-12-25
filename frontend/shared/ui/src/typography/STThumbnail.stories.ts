@@ -35,7 +35,7 @@ const meta = {
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
-                    'Gebruik STThumbnail niet voor een status zonder resource (gebruik [STIcon](/docs/typography-sticon--docs) met een `variant`), of voor een klikbare afbeelding: de thumbnail heeft geen eigen actie.',
+                    'Gebruik STThumbnail niet voor een status zonder resource (gebruik [STIcon](/docs/typography-sticon--docs) met een `variant`), en geef de thumbnail zelf geen actie: zet ze in een knop met een eigen naam. `hover-icon` toont dan een icoon over de thumbnail zolang de muis erop staat, zoals een camera op een foto die je kan wijzigen, en `loading` een spinner tijdens het bewaren. Een touchscreen heeft geen hover: toon daar een `badge`.',
                     '',
                     '```vue',
                     '<STThumbnail :src="group.squarePhotoUrl" :initials="initials.letters" :color="initials.color" size="small" />',
@@ -70,6 +70,24 @@ export const Circle: Story = {
                 <STThumbnail :src="leiding" radius="circle" size="large" badge="clock" badge-variant="gray" />
                 <STThumbnail initials="AM" :color="memberColor" radius="circle" size="large" badge="canceled" badge-variant="error" />
                 <STThumbnail initials="AM" :color="memberColor" radius="circle" />
+            </div>
+        `,
+    }),
+};
+
+/** Move the mouse over a thumbnail to see the icon. */
+export const HoverIcon: Story = {
+    name: 'Hover icon and loading',
+    render: () => ({
+        components: { STThumbnail },
+        setup: () => ({ leiding, memberColor }),
+        template: `
+            <div class="st-thumbnail-stories-row">
+                <STThumbnail :src="leiding" radius="circle" size="large" hover-icon="camera" />
+                <STThumbnail initials="AM" :color="memberColor" radius="circle" size="large" hover-icon="camera" />
+                <STThumbnail icon="camera" icon-size="large" variant="gray" radius="circle" size="large" hover-icon="camera" style="--block-width: 88px" />
+                <STThumbnail :src="leiding" radius="circle" size="large" hover-icon="camera" loading />
+                <STThumbnail :src="leiding" radius="circle" size="large" hover-icon="camera" badge="camera" badge-variant="gray" />
             </div>
         `,
     }),

@@ -19,21 +19,13 @@
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <form novalidate @submit.prevent="save">
-                <STInputBox v-if="firstName || lastName || usesPassword" error-fields="firstName,lastName" :error-box="errors.errorBox" :title="$t(`%jx`)">
-                    <div class="input-group">
-                        <div>
-                            <input v-model="firstName" class="input" type="text" autocomplete="given-name" :disabled="!usesPassword || !canEditAccount" :placeholder="$t(`%1MT`)">
-                        </div>
-                        <div>
-                            <input v-model="lastName" class="input" type="text" autocomplete="family-name" :disabled="!usesPassword || !canEditAccount" :placeholder="$t(`%1MU`)">
-                        </div>
-                    </div>
-                </STInputBox>
-
-                <ImageInput v-if="showProfilePicture" v-model="profilePicture" data-testid="profile-picture-input" :title="$t('Profielfoto')" :resolutions="getProfilePictureResolutions()" :required="false" :is-private="true" :validator="errors.validator" :crop-format="1" circle />
-                <p v-if="showProfilePicture" class="style-description-small">
-                    {{ patched.memberId ? $t('Beheerders zien deze foto ook bij jouw gegevens als lid.') : $t('Als je ook lid bent, zien beheerders deze foto bij jouw gegevens.') }}
-                </p>
+                <PersonNameInput v-if="firstName || lastName || usesPassword" v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%jx`)" :disabled="!usesPassword || !canEditAccount" :validator="errors.validator" :picture-description="profilePictureDescription" />
+                <template v-else-if="showProfilePicture">
+                    <ProfilePictureInput v-model="profilePicture" :validator="errors.validator" />
+                    <p class="style-description-small">
+                        {{ profilePictureDescription }}
+                    </p>
+                </template>
 
                 <EmailInput v-model="email" :validator="errors.validator" autocomplete="email" :disabled="!usesPassword || !canEditAccount" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
 
@@ -239,8 +231,8 @@ import { usePatch } from '#hooks/usePatch.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import EmailInput from '#inputs/EmailInput.vue';
-import ImageInput from '#inputs/ImageInput.vue';
-import STInputBox from '#inputs/STInputBox.vue';
+import PersonNameInput from '#inputs/PersonNameInput.vue';
+import ProfilePictureInput from '#inputs/ProfilePictureInput.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
@@ -253,7 +245,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import { LanguageHelper, LoginMethod, LoginProviderType, NewUser, UserMeta } from '@stamhoofd/structures';
-import { getProfilePictureResolutions, hasProfilePictureFeature, profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { hasProfilePictureFeature, profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { computed, onMounted, ref } from 'vue';
 
 import { useSwitchLanguage } from './hooks/useSwitchLanguage';
@@ -315,6 +307,8 @@ const showProfilePicture = computed(() => {
     return hasProfilePictureFeature({ platform: $platform.value }) || (isUserModeOrganization && !!$user.value?.organizationId);
 });
 
+const profilePictureDescription = computed(() => patched.value.memberId ? $t('Beheerders zien deze foto ook bij jouw gegevens als lid.') : $t('Als je ook lid bent, zien beheerders deze foto bij jouw gegevens.'));
+
 const saving = ref(false);
 const policies = computed(() => $platform.value.config.privacy.policies);
 
@@ -323,21 +317,21 @@ onMounted(() => {
 });
 
 const firstName = computed({
-    get: () => patched.value.firstName,
+    get: () => patched.value.firstName ?? '',
     set: (firstName) => {
         addPatch({ firstName });
     },
 });
 
 const profilePicture = computed({
-    get: () => patched.value.profilePicture,
+    get: () => showProfilePicture.value ? patched.value.profilePicture : undefined,
     set: (profilePicture) => {
         addPatch({ profilePicture });
     },
 });
 
 const lastName = computed({
-    get: () => patched.value.lastName,
+    get: () => patched.value.lastName ?? '',
     set: (lastName) => {
         addPatch({ lastName });
     },
