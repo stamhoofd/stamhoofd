@@ -51,7 +51,8 @@ export function useGetPlatformMembershipColumns(organization: Organization | nul
             allowSorting: false,
         }),
         new Column<ObjectType, string>({
-            id: 'member.name',
+            id: 'member.memberNumber',
+            legacyId: 'member.name',
             name: $t('%19j'),
             getValue: m => m.member.memberNumber ?? '',
             format: val => val ? val : $t('%1FW'),
@@ -136,7 +137,8 @@ export function useGetPlatformMembershipColumns(organization: Organization | nul
             allowSorting: true,
         }),
         new Column<ObjectType, Date | null>({
-            id: 'expiredDate',
+            id: 'expireDate',
+            legacyId: 'expiredDate',
             description: $t('%Zg9'),
             name: $t('%1J7'),
             getValue: m => m.expireDate,

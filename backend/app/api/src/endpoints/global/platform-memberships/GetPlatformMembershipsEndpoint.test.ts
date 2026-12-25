@@ -50,9 +50,11 @@ describe('Endpoint.GetPlatformMembershipsEndpoint', () => {
     async function createMembership({
         memberId,
         organization,
+        expireDate = null,
     }: {
         memberId: string;
         organization: Organization;
+        expireDate?: Date | null;
     }) {
         const membership = new MemberPlatformMembership();
         membership.memberId = memberId;
@@ -61,6 +63,7 @@ describe('Endpoint.GetPlatformMembershipsEndpoint', () => {
         membership.periodId = period.id;
         membership.startDate = period.startDate;
         membership.endDate = period.endDate;
+        membership.expireDate = expireDate;
         membership.price = 3000;
         membership.priceWithoutDiscount = 4000;
         await membership.save();
@@ -157,6 +160,99 @@ describe('Endpoint.GetPlatformMembershipsEndpoint', () => {
             otherOrganizationMembership.id,
         ]);
     });
+
+    test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
+        'Keeps every membership when paging through memberships sorted on expire date %s',
+        async (order) => {
+            const organization = await new OrganizationFactory({ period }).create();
+            const member = await new MemberFactory({}).create();
+            const early = new Date(Date.UTC(2023, 5, 1));
+            const late = new Date(Date.UTC(2023, 8, 1));
+
+            const idsByDate: string[][] = [];
+            for (const dates of [
+                [null, null],
+                [early, early],
+                [late, late],
+            ]) {
+                const ids: string[] = [];
+                for (const expireDate of dates) {
+                    const { id } = await createMembership({
+                        memberId: member.id,
+                        organization,
+                        expireDate,
+                    });
+                    ids.push(id);
+                }
+                idsByDate.push(ids.sort());
+            }
+            const ascending = idsByDate.flat();
+
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            // One result per page, so a page also ends between and after equal and missing dates
+            const pages: string[][] = [];
+            let query: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({
+                filter: { member: { id: member.id } },
+                sort: [{ key: 'expireDate', order }],
+                limit: 1,
+            });
+            while (query && pages.length <= ascending.length) {
+                const response = await testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        host: platformHost,
+                        query,
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                );
+                pages.push(response.body.results.map((m) => m.id));
+                query = response.body.next;
+            }
+
+            expect(pages.flat()).toEqual(
+                order === SortItemDirection.ASC ? ascending : ascending.toReversed(),
+            );
+        },
+    );
+
+    test.each(['expireDate', 'expiredDate'])(
+        'Can filter on the expire date with %s',
+        async (key) => {
+            const organization = await new OrganizationFactory({ period }).create();
+            const member = await new MemberFactory({}).create();
+            const expireDate = new Date(Date.UTC(2023, 5, 1));
+            const membership = await createMembership({
+                memberId: member.id,
+                organization,
+                expireDate,
+            });
+            await createMembership({ memberId: member.id, organization });
+
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: platformHost,
+                    query: new LimitedFilteredRequest({
+                        filter: { member: { id: member.id }, [key]: { $gte: expireDate } },
+                        limit: 10,
+                    }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                }),
+            );
+            expect(response.body.results.map((m) => m.id)).toEqual([membership.id]);
+        },
+    );
 
     test('An organization admin only gets the memberships of their own organization', async () => {
         const organization = await new OrganizationFactory({ period }).create();

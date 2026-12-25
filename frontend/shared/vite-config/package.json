@@ -8,7 +8,7 @@
     },
     "devDependencies": {
         "@opentelemetry/api": "1.10.0",
-        "playwright": "1.66.0"
+        "playwright": "1.66.1"
     },
     "exports": {
         ".": "./vite.config.shared.ts",

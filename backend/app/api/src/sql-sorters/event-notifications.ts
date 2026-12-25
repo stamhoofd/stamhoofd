@@ -7,6 +7,7 @@ import type {
 import { SQL, SQLOrderBy } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { organizationJoin } from '../sql-filters/event-notifications.js';
+import { organizationUriPadded } from '../sql-filters/organizations.js';
 
 export const eventNotificationsSorters: SQLSortDefinitions<SQLResultNamespacedRow> = new Map<
     string,
@@ -116,7 +117,7 @@ export const eventNotificationsSorters: SQLSortDefinitions<SQLResultNamespacedRo
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: SQL.lpad(SQL.column('organizations', 'uri'), 10, '0'),
+                    column: organizationUriPadded,
                     direction,
                 });
             },

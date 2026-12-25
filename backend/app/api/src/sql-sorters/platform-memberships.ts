@@ -15,6 +15,7 @@ const columnsToFilterOn: KeysOfType<PlatformMembership, PlainObject | Date>[] = 
     'id',
     'startDate',
     'endDate',
+    'expireDate',
     'membershipTypeId',
     'price',
     'createdAt',

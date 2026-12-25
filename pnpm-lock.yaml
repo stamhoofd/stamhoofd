@@ -270,8 +270,8 @@ importers:
         specifier: 3.10.2
         version: 3.10.2
       libphonenumber-js:
-        specifier: 1.13.18
-        version: 1.13.18
+        specifier: 1.13.19
+        version: 1.13.19
       lru-cache:
         specifier: 11.6.0
         version: 11.6.0
@@ -341,7 +341,7 @@ importers:
         version: 6.1.1(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@vitest/browser-playwright':
         specifier: 4.1.12
-        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
+        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/coverage-v8':
         specifier: 4.1.12
         version: 4.1.12(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
@@ -607,8 +607,8 @@ importers:
         specifier: 9.0.3
         version: 9.0.3
       libphonenumber-js:
-        specifier: 1.13.18
-        version: 1.13.18
+        specifier: 1.13.19
+        version: 1.13.19
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -619,8 +619,8 @@ importers:
         specifier: 3.0.5
         version: 3.0.5
       mollie-api-typescript:
-        specifier: 1.13.6
-        version: 1.13.6
+        specifier: 1.13.7
+        version: 1.13.7
       mysql2:
         specifier: 3.27.0
         version: 3.27.0(@types/node@22.20.4)
@@ -1358,7 +1358,7 @@ importers:
         version: 12.11.1
       docus:
         specifier: 5.15.1
-        version: 5.15.1(08fb1d967298e674b9acbf59822e0237)
+        version: 5.15.1(239d7f4444a1a85e7c682260709b4889)
       nuxt:
         specifier: 4.7.1
         version: 4.7.1(52056ebc424cdb5b78410a234313e2d0)
@@ -1682,8 +1682,8 @@ importers:
         specifier: 3.10.2
         version: 3.10.2
       libphonenumber-js:
-        specifier: 1.13.18
-        version: 1.13.18
+        specifier: 1.13.19
+        version: 1.13.19
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -2351,8 +2351,8 @@ importers:
         specifier: 3.0.4
         version: 3.0.4
       libphonenumber-js:
-        specifier: 1.13.18
-        version: 1.13.18
+        specifier: 1.13.19
+        version: 1.13.19
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -2962,7 +2962,7 @@ importers:
         version: 6.1.1(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@vitest/browser-playwright':
         specifier: 4.1.12
-        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
+        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       postcss-discard-duplicates:
         specifier: 8.0.4
         version: 8.0.4(postcss@8.5.35)
@@ -2980,8 +2980,8 @@ importers:
         specifier: 1.10.0
         version: 1.10.0
       playwright:
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
 
   frontend/shared/web-environment:
     dependencies:
@@ -3046,7 +3046,7 @@ importers:
         version: 5.2.4(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@vitest/browser-playwright':
         specifier: 4.1.12
-        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
+        version: 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vue/runtime-core':
         specifier: 3.5.47
         version: 3.5.47
@@ -3054,8 +3054,8 @@ importers:
         specifier: workspace:*
         version: link:../../../shared/eslint
       playwright:
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
       sass:
         specifier: 1.109.0
         version: 1.109.0
@@ -4020,8 +4020,8 @@ importers:
         version: 10.4.0
     devDependencies:
       '@playwright/test':
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
       '@stamhoofd/test-utils':
         specifier: workspace:*
         version: link:../../shared/test-utils
@@ -7560,8 +7560,8 @@ packages:
   '@plausible-analytics/tracker@0.4.7':
     resolution: {integrity: sha512-majmq1uion4uLo88Tr0eMCMfi7TY00okp3I0Vql9egFaAz6DYCW4bJaV3t5LB3BfcvW5exJpmqzROU0a1b6nAA==}
 
-  '@playwright/test@1.66.0':
-    resolution: {integrity: sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==}
+  '@playwright/test@1.66.1':
+    resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -12258,8 +12258,8 @@ packages:
     resolution: {integrity: sha512-2mbKYlwUP2mWys7kUE0MBHNdOndOe++8TIdmGXtt/hMYWSgbjHkSIXyC4jCpVSc/sAox3GSxWn1dSmyiQimLNA==}
     engines: {node: '>=20.0.0'}
 
-  libphonenumber-js@1.13.18:
-    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
+  libphonenumber-js@1.13.19:
+    resolution: {integrity: sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw==}
 
   libqp@3.0.2:
     resolution: {integrity: sha512-24oL5vCMpFd6lGLbD3vPrmcAEGFScDPX9eARY8TXsRVBSde93xP2iG7+8pg5M56Yiu9Uy14hCVN1E+yj5LMtyQ==}
@@ -12725,8 +12725,8 @@ packages:
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
 
-  mollie-api-typescript@1.13.6:
-    resolution: {integrity: sha512-naUcU93uK4S8bLnnpptPSooSo8Xlnasltq1BUQA73d+CTIM3DIe9E4vv33+dsgV5aZBt+IG7+ZN9YqixwiXJxw==}
+  mollie-api-typescript@1.13.7:
+    resolution: {integrity: sha512-VX+qRZHB1ioGHwvPlmX4Ywwlx6Eqda2cG84in1GIfVGAwz11f8pWRH1ISPAkj4/ICeWjyUcUf24tiWkIcjutEw==}
 
   motion-dom@14.14.0:
     resolution: {integrity: sha512-IAxcKhYkuQA2W0Tlx1AvVgImfqEoF3/t3IovbPQJlYkefmGsmrXjn967lMII5VmFmLpQEab4+ZkHo/ijJ4Esig==}
@@ -13469,13 +13469,13 @@ packages:
     peerDependencies:
       asn1js: ^4.0.0
 
-  playwright-core@1.66.0:
-    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.66.0:
-    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -19629,9 +19629,9 @@ snapshots:
 
   '@plausible-analytics/tracker@0.4.7': {}
 
-  '@playwright/test@1.66.0':
+  '@playwright/test@1.66.1':
     dependencies:
-      playwright: 1.66.0
+      playwright: 1.66.1
 
   '@polka/url@1.0.0-next.29': {}
 
@@ -21282,11 +21282,11 @@ snapshots:
       vite: 8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)
       vue: 3.5.47(typescript@6.0.3)
 
-  '@vitest/browser-playwright@4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)':
+  '@vitest/browser-playwright@4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)':
     dependencies:
       '@vitest/browser': 4.1.12(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/mocker': 4.1.12(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
-      playwright: 1.66.0
+      playwright: 1.66.1
       tinyrainbow: 3.2.0
       vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
     transitivePeerDependencies:
@@ -21297,11 +21297,11 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@vitest/browser-playwright@4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)':
+  '@vitest/browser-playwright@4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)':
     dependencies:
       '@vitest/browser': 4.1.12(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/mocker': 4.1.12(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
-      playwright: 1.66.0
+      playwright: 1.66.1
       tinyrainbow: 3.2.0
       vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
     transitivePeerDependencies:
@@ -22836,7 +22836,7 @@ snapshots:
 
   doctypes@1.1.0: {}
 
-  docus@5.15.1(08fb1d967298e674b9acbf59822e0237):
+  docus@5.15.1(239d7f4444a1a85e7c682260709b4889):
     dependencies:
       '@ai-sdk/gateway': 4.0.156(zod@4.6.7)
       '@ai-sdk/mcp': 2.0.106(zod@4.6.7)
@@ -22866,7 +22866,7 @@ snapshots:
       nuxt: 4.7.1(52056ebc424cdb5b78410a234313e2d0)
       nuxt-agent-discovery: 0.8.3(bd88b7f6800485f4eafa000d5c809684)
       nuxt-llms: 0.3.2(@nuxt/schema@4.7.1)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.5.0)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)))
-      nuxt-og-image: 7.2.0(ce6945f0423b03a8661c32560a3a5fb8)
+      nuxt-og-image: 7.2.0(bc189be9bbab7475301e1454f37c5938)
       nuxt-schema-org: 7.1.1(@nuxt/schema@4.7.1)(@unhead/vue@3.5.5(@oxc-project/types@0.160.0)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@0.155.0)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(nuxt@4.7.1(52056ebc424cdb5b78410a234313e2d0))(oxc-parser@0.155.0)(rolldown@1.5.0)(unhead@3.5.5(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)))(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)))(vue@3.5.47(typescript@6.0.3))(zod@4.6.7)
       pathe: 2.0.3
       pkg-types: 2.4.0
@@ -24942,7 +24942,7 @@ snapshots:
       libbase64: 1.4.1
       libqp: 3.0.2
 
-  libphonenumber-js@1.13.18: {}
+  libphonenumber-js@1.13.19: {}
 
   libqp@3.0.2: {}
 
@@ -25589,7 +25589,7 @@ snapshots:
 
   module-details-from-path@1.0.4: {}
 
-  mollie-api-typescript@1.13.6:
+  mollie-api-typescript@1.13.7:
     dependencies:
       zod: 4.6.7
 
@@ -26082,7 +26082,7 @@ snapshots:
       - rolldown
       - unplugin
 
-  nuxt-og-image@7.2.0(ce6945f0423b03a8661c32560a3a5fb8):
+  nuxt-og-image@7.2.0(bc189be9bbab7475301e1454f37c5938):
     dependencies:
       '@clack/prompts': 1.8.1
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.1)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.5.0)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)))
@@ -26119,7 +26119,7 @@ snapshots:
     optionalDependencies:
       '@takumi-rs/core': 2.22.1(csstype@3.2.4)(react@19.3.1)
       fontless: 1.4.0(devframe@1.4.0(cac@7.1.0)(srvx@1.0.8))(esbuild@0.28.2)(jiti@2.7.0)(lightningcss@1.33.0)(postcss@8.5.34)(rolldown@1.5.0)(rollup@4.68.8)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
-      playwright-core: 1.66.0
+      playwright-core: 1.66.1
       sharp: 0.35.6(@types/node@22.20.4)
       tailwindcss: 4.3.5
       unifont: 1.0.3
@@ -27000,11 +27000,11 @@ snapshots:
       asn1js: 4.1.0
       bytestreamjs: 3.0.0
 
-  playwright-core@1.66.0: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.66.0:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.66.0
+      playwright-core: 1.66.1
 
   plist@3.1.1:
     dependencies:
@@ -29209,7 +29209,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 22.20.4
-      '@vitest/browser-playwright': 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
+      '@vitest/browser-playwright': 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/coverage-v8': 4.1.12(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(vite@6.4.6(@types/node@22.20.4)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
     transitivePeerDependencies:
       - '@vitest/browser'
@@ -29240,7 +29240,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 22.20.4
-      '@vitest/browser-playwright': 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.0)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
+      '@vitest/browser-playwright': 4.1.12(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(playwright@1.66.1)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
       '@vitest/coverage-v8': 4.1.12(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@4.1.12)
     transitivePeerDependencies:
       - '@vitest/browser'

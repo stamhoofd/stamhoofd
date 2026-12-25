@@ -21,6 +21,12 @@ const memberJoin = SQL.join(SQL.table('members')).where(
     SQL.column(MemberPlatformMembership.table, 'memberId'),
 );
 
+const expireDateFilter = createColumnFilter({
+    expression: SQL.column(MemberPlatformMembership.table, 'expireDate'),
+    type: SQLValueType.Datetime,
+    nullable: true,
+});
+
 export const platformMembershipFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
     [
@@ -71,6 +77,9 @@ export const platformMembershipFilterCompilers: SQLFilterDefinitions = new Map([
             nullable: false,
         }),
     ],
+    ['expireDate', expireDateFilter],
+    // Previous key of the dashboard, still used in old URLs
+    ['expiredDate', expireDateFilter],
     [
         'trialUntil',
         createColumnFilter({
