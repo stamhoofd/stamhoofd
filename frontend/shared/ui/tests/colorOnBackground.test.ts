@@ -1,10 +1,13 @@
 import '@stamhoofd/scss/base/dark-modus.scss';
+import '@stamhoofd/scss/components/checkbox.scss';
 import '@stamhoofd/scss/components/errors.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import '@stamhoofd/scss/elements/body.scss';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
+import STCheckbox from '../src/inputs/STCheckbox.vue';
+import STRadio from '../src/inputs/STRadio.vue';
 import STIcon from '../src/typography/STIcon.vue';
 import { themes, useTheme } from './theme.ts';
 
@@ -22,11 +25,11 @@ describe.each(themes)('colors on the background: $name', (theme) => {
         await useTheme(theme);
         const [blue, lightBlue, yellow, gray, veryLight] = renderIcons(['oklch(0.5 0.26 263)', 'oklch(0.8 0.12 228)', 'oklch(0.8 0.17 73)', 'oklch(0.6 0 73)', 'oklch(0.95 0.05 220)']);
 
-        expect(blue.l).toBeCloseTo(theme.dark ? 0.6875 : 0.4734, 3);
-        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8300 : 0.7181, 3);
-        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8300 : 0.7181, 3);
-        expect(gray.l).toBeCloseTo(theme.dark ? 0.7200 : 0.5644, 3);
-        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.9519 : 0.7628, 3);
+        expect(blue.l).toBeCloseTo(theme.dark ? 0.6375 : 0.4734, 3);
+        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8220 : 0.7181, 3);
+        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8220 : 0.7181, 3);
+        expect(gray.l).toBeCloseTo(theme.dark ? 0.6880 : 0.5644, 3);
+        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.9514 : 0.7628, 3);
     });
 
     test('keep their hue, only yellow turns a little to orange in light mode', async () => {
@@ -40,6 +43,37 @@ describe.each(themes)('colors on the background: $name', (theme) => {
         expect(blue.hue).toBeCloseTo(263, 1);
     });
 
+    test('give a selected checkbox and radio button the same color as an icon', async () => {
+        await useTheme(theme);
+        const { container } = render(() => [
+            h(STIcon, { name: 'clock', variant: 'primary' }),
+            h(STCheckbox, { modelValue: true }),
+            h(STCheckbox, { indeterminate: true }),
+            h(STRadio, { modelValue: 'a', value: 'a' }),
+        ]);
+        const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
+        const boxes = [...container.querySelectorAll('label > div > div:first-child')].map(box => getComputedStyle(box));
+
+        expect(boxes).toHaveLength(3);
+        for (const box of boxes) {
+            expect([box.backgroundColor, box.borderTopColor]).toEqual([icon, icon]);
+        }
+    });
+
+    test('are not used for a disabled checkbox', async () => {
+        await useTheme(theme);
+        const { container } = render(() => [
+            h(STIcon, { name: 'clock', variant: 'primary' }),
+            h(STCheckbox, { modelValue: true, disabled: true }),
+            h(STCheckbox, { indeterminate: true, disabled: true }),
+        ]);
+        const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
+        const [checked, indeterminate] = [...container.querySelectorAll('label > div > div:first-child')].map(box => getComputedStyle(box).backgroundColor);
+
+        expect(checked).not.toBe(icon);
+        expect(indeterminate).toBe(checked);
+    });
+
     test('stay the same on a colored surface', async () => {
         await useTheme(theme);
         const [yellow] = renderIcons(['oklch(0.7 0.17 73)'], 'info-box');
@@ -49,4 +83,20 @@ describe.each(themes)('colors on the background: $name', (theme) => {
         expect(yellow).toEqual({ l: 0.7, c: 0.17, hue: 73 });
         expect(ownColor).toEqual({ l: 0.7, c: 0.17, hue: 73 });
     });
+});
+
+// A color outside the range of a screen is shown with another hue
+test.each(themes.filter(theme => theme.dark))('the colors of icons fit on a screen: $name', async (theme) => {
+    await useTheme(theme);
+    const variants = ['primary', 'secondary', 'tertiary', 'success', 'error', 'warning'] as const;
+    const { container } = render(() => variants.map(variant => h(STIcon, { name: 'clock', variant })));
+    const probe = document.createElement('div');
+    container.append(probe);
+
+    for (const icon of container.querySelectorAll('.st-icon')) {
+        probe.style.color = `color(from ${getComputedStyle(icon).color} srgb r g b)`;
+        const channels = /^color\(srgb (\S+) (\S+) (\S+)\)$/.exec(getComputedStyle(probe).color)!.slice(1).map(Number);
+        expect(Math.min(...channels)).toBeGreaterThan(-0.05);
+        expect(Math.max(...channels)).toBeLessThan(1.05);
+    }
 });
