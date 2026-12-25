@@ -1,34 +1,52 @@
 <template>
-    <div ref="containerEl" class="context-menu-container" :class="{ hasParent: !!parentMenu, disableDismiss: !autoDismiss }" @click="pop()" @contextmenu.prevent>
+    <div ref="containerEl" class="context-menu-container" :class="{ hasParent: !!parentMenu, disableDismiss: !autoDismiss, replaced: isReplaced, back: isGoingBack }" @click="pop()" @contextmenu.prevent>
         <div
             ref="context"
             class="context-menu"
-            :class="usedXPlacement+' '+usedYPlacement"
-            :style="{ transformOrigin, top: top !== null ? top + 'px' : undefined, left: left !== null ? (left + 'px') : undefined, right: right !== null ? (right + 'px') : undefined, bottom: bottom !== null ? (bottom + 'px') : undefined, width: usedPreferredWidth !== null ? (usedPreferredWidth + 'px') : undefined, height: usedPreferredHeight !== null ? (usedPreferredHeight + 'px') : undefined }"
-            @click.stop=""
+            :class="[usedXPlacement, usedYPlacement, platform, { submenu: isIOS && !!parentMenu, 'has-submenu': isIOS && !!childMenu }]"
+            :style="{ ...platformVariables, transformOrigin, top: top !== null ? top + 'px' : undefined, left: left !== null ? (left + 'px') : undefined, right: right !== null ? (right + 'px') : undefined, bottom: bottom !== null ? (bottom + 'px') : undefined, width: usedPreferredWidth !== null ? (usedPreferredWidth + 'px') : undefined, height: usedPreferredHeight !== null ? (usedPreferredHeight + 'px') : undefined }"
+            @click.stop="onClickMenu"
         >
             <div v-if="STAMHOOFD.environment === 'development' && (ComponentWithProperties.debug || HistoryManager.debug)" class="debug-overlay">
                 {{ url.getUrl() }} {{ url.getQuery() }} @ {{ historyIndex }} (own: {{ component?.ownsHistoryIndex() }}) (focus: {{ focused }})
             </div>
-            <slot />
+            <div class="context-menu-content" :class="{ scrollable: usedPreferredHeight !== null }">
+                <template v-if="header && platform">
+                    <button v-if="isIOS && parentMenu" type="button" class="context-menu-header" @click.stop="goBack">
+                        <span v-if="header.icon || header.indented" :class="['icon', header.icon]" />
+                        <span>{{ header.title }}</span>
+                        <span class="icon arrow-down-small" />
+                    </button>
+                    <p v-else class="context-menu-header">
+                        {{ header.title }}
+                    </p>
+                    <ContextMenuLine v-if="isIOS" />
+                </template>
+                <slot />
+            </div>
         </div>
     </div>
 </template>
 
 <script lang="ts" setup>
 import { reportCaughtException } from '#errors/reportCaughtException';
+import type { MenuAnchor } from '@stamhoofd/ui/overlays/placeMenu.ts';
+import { placeMenu } from '@stamhoofd/ui/overlays/placeMenu.ts';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, HistoryManager, useCurrentComponent, useFocused, usePop, useUrl } from '@stamhoofd/browser-navigation';
-import { inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useTemplateRef } from 'vue';
 import type { Ref } from 'vue';
 
 import { ViewportHelper } from '../ViewportHelper';
-import type { ContextMenuItemApi } from './ContextMenuItemView.vue';
+import type { ContextMenuHeader, ContextMenuItemApi } from './ContextMenuItemView.vue';
+import ContextMenuLine from './ContextMenuLine.vue';
 
 /**
  * The public surface a parent ContextMenuView exposes to its child menus.
  */
 interface ParentMenuApi {
     pop: (popParents?: boolean) => Promise<void>;
+    popChildMenu: () => Promise<void>;
     isPopped: boolean;
     el: HTMLElement | null;
 }
@@ -70,6 +88,15 @@ const props = withDefaults(defineProps<{
      */
     wrapHeight?: number | null;
     autoDismiss?: boolean;
+    /**
+     * The button that opened the menu, or its bounds. On iOS and Android the menu is placed at this button and unfolds from it.
+     * Without it, the menu unfolds from x and y.
+     */
+    anchor?: HTMLElement | MenuAnchor | null;
+    /** The item that opened this submenu, shown above it on iOS and Android. */
+    header?: ContextMenuHeader | null;
+    /** Keeps the anchor visible on iOS, where a menu normally opens over its button. For an input that stays in use. */
+    keepAnchorVisible?: boolean;
 }>(), {
     x: 0,
     preferredWidth: null,
@@ -80,7 +107,20 @@ const props = withDefaults(defineProps<{
     wrapWidth: null,
     wrapHeight: null,
     autoDismiss: true,
+    anchor: null,
+    header: null,
+    keepAnchorVisible: false,
 });
+
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+const platform = computed(() => isIOS ? 'ios' : (isAndroid ? 'android' : null));
+const platformVariables = ref<Record<string, string>>({});
+// The submenu takes the place of this menu, so it fades out instead of going back to its button
+const isReplaced = ref(false);
+// Only this submenu closes: it folds back into the item that opened it
+const isGoingBack = ref(false);
+const originButton = computed(() => props.anchor instanceof HTMLElement ? props.anchor : null);
 
 const parentPop = usePop();
 
@@ -126,9 +166,11 @@ onMounted(() => {
         clientWidth = win.innerWidth || docElem.clientWidth || body.clientWidth,
         clientHeight = win.innerHeight || docElem.clientHeight || body.clientHeight;
 
-    const viewPadding = 15;
+    // The margin that Material 3 keeps
+    const viewPadding = isAndroid ? 8 : 15;
     const viewPaddingBottom = Math.max(clientHeight < 900 ? 5 : 15, ViewportHelper.getBottomPadding());
-    const viewPaddingTop = clientHeight < 900 ? 5 : 15;
+    const safeAreaTop = parseFloat(getComputedStyle(body).getPropertyValue('--st-safe-area-top')) || 0;
+    const viewPaddingTop = Math.max(clientHeight < 900 ? 5 : 15, safeAreaTop);
 
     if (width > clientWidth - viewPadding * 2) {
         usedPreferredWidth.value = clientWidth - viewPadding * 2;
@@ -140,97 +182,103 @@ onMounted(() => {
         height = usedPreferredHeight.value;
     }
 
-    if (width > clientWidth / 2) {
-        // Screen is too small to fit multiple context menus
+    if (platform.value || width > clientWidth / 2) {
+        // Screen is too small to fit multiple context menus. iOS and Android never show them next to each other.
         disableHoverChildMenus = true;
     }
 
-    let usedX = props.x;
+    if (platform.value) {
+        const anchor = props.anchor instanceof HTMLElement ? props.anchor.getBoundingClientRect() : props.anchor;
+        const placement = placeMenu({
+            coversAnchor: isIOS && !props.keepAnchorVisible,
+            anchor: anchor ?? { left: props.x, top: props.y, width: 0, height: 0 },
+            menu: { width, height },
+            viewport: { width: clientWidth, height: clientHeight },
+            margin: { horizontal: viewPadding, top: viewPaddingTop, bottom: viewPaddingBottom },
+        });
+        left.value = placement.left;
+        top.value = placement.top;
+        platformVariables.value = placement.variables;
+    } else {
+        let usedX = props.x;
 
-    if (props.xPlacement === 'right') {
-        left.value = props.x;
+        if (props.xPlacement === 'right') {
+            left.value = props.x;
 
-        // If the remaining space is too small, we need to wrap
-        if (width > clientWidth - viewPadding - props.x) {
-            left.value = null;
-            usedXPlacement.value = 'left';
+            // If the remaining space is too small, we need to wrap
+            if (width > clientWidth - viewPadding - props.x) {
+                left.value = null;
+                usedXPlacement.value = 'left';
 
-            if (props.wrapWidth !== null) {
-                // Wrap instead of sticking to right
-                usedX = usedX - props.wrapWidth;
-                right.value = Math.min(clientWidth - usedX, clientWidth - viewPadding - width);
+                if (props.wrapWidth !== null) {
+                    // Wrap instead of sticking to right
+                    usedX = usedX - props.wrapWidth;
+                    right.value = Math.min(clientWidth - usedX, clientWidth - viewPadding - width);
 
-                if (right.value < viewPadding) {
+                    if (right.value < viewPadding) {
+                        right.value = viewPadding;
+                    }
+                } else {
                     right.value = viewPadding;
                 }
             } else {
+                if (left.value < viewPadding) {
+                    left.value = viewPadding;
+                }
+            }
+            // - Math.max(0, width - (clientWidth - viewPadding - usedX);
+        } else {
+            right.value = Math.min(clientWidth - usedX, clientWidth - viewPadding - width);
+
+            if (right.value < viewPadding) {
                 right.value = viewPadding;
             }
-        } else {
-            if (left.value < viewPadding) {
-                left.value = viewPadding;
-            }
         }
-        // - Math.max(0, width - (clientWidth - viewPadding - usedX);
-    } else {
-        right.value = Math.min(clientWidth - usedX, clientWidth - viewPadding - width);
 
-        if (right.value < viewPadding) {
-            right.value = viewPadding;
-        }
-    }
+        let usedY = props.y;
 
-    let usedY = props.y;
+        if (props.yPlacement === 'bottom') {
+            top.value = props.y;// - Math.max(0, height - (clientHeight - viewPadding - props.y)); // remove border
 
-    if (props.yPlacement === 'bottom') {
-        top.value = props.y;// - Math.max(0, height - (clientHeight - viewPadding - props.y)); // remove border
+            // If the remaining space is too small, we need to wrap
+            if (height > clientHeight - viewPaddingBottom - props.y) {
+                top.value = null;
+                usedYPlacement.value = 'top';
 
-        // If the remaining space is too small, we need to wrap
-        if (height > clientHeight - viewPaddingBottom - props.y) {
-            top.value = null;
-            usedYPlacement.value = 'top';
+                if (props.wrapHeight !== null && height <= usedY - props.wrapHeight - viewPaddingTop) {
+                    // Wrap instead of sticking to bottom
+                    usedY = usedY - props.wrapHeight;
+                    bottom.value = Math.min(clientHeight - usedY, clientHeight - viewPaddingTop - height);
 
-            if (props.wrapHeight !== null && height <= usedY - props.wrapHeight - viewPaddingTop) {
-                // Wrap instead of sticking to bottom
-                usedY = usedY - props.wrapHeight;
-                bottom.value = Math.min(clientHeight - usedY, clientHeight - viewPaddingTop - height);
-
-                if (bottom.value < viewPaddingBottom) {
+                    if (bottom.value < viewPaddingBottom) {
+                        bottom.value = viewPaddingBottom;
+                    }
+                } else {
                     bottom.value = viewPaddingBottom;
                 }
             } else {
-                bottom.value = viewPaddingBottom;
+                if (top.value < viewPaddingTop) {
+                    top.value = viewPaddingTop;
+                }
             }
         } else {
-            if (top.value < viewPaddingTop) {
-                top.value = viewPaddingTop;
+            bottom.value = Math.min(clientHeight - usedY, clientHeight - viewPaddingTop - height); // remove border
+
+            if (bottom.value < viewPaddingBottom) {
+                bottom.value = viewPaddingBottom;
             }
         }
-    } else {
-        bottom.value = Math.min(clientHeight - usedY, clientHeight - viewPaddingTop - height); // remove border
 
-        if (bottom.value < viewPaddingBottom) {
-            bottom.value = viewPaddingBottom;
-        }
+        const objLeft = left.value ? left.value : (clientWidth - right.value! - width);
+        const xTransform = ((usedX - objLeft) / width * 100).toFixed(2);
+
+        const objTop = top.value ? top.value : (clientHeight - bottom.value! - height);
+        const yTransform = ((usedY - objTop) / height * 100).toFixed(2);
+
+        transformOrigin.value = xTransform + '% ' + yTransform + '%';
     }
 
-    const objLeft = left.value ? left.value : (clientWidth - right.value! - width);
-    const xTransform = ((usedX - objLeft) / width * 100).toFixed(2);
-
-    const objTop = top.value ? top.value : (clientHeight - bottom.value! - height);
-    const yTransform = ((usedY - objTop) / height * 100).toFixed(2);
-
-    transformOrigin.value = xTransform + '% ' + yTransform + '%';
-
-    if (!usedPreferredHeight.value) {
-        // Only assign drag selectors if we actually  have context items
-        if (context.value!.querySelector('.context-menu-item')) {
-            // Allow scrolling if height is restricted, else add touch listeners to allow selection by dragging
-            window.addEventListener('touchstart', onTouchStart, { passive: false });
-            window.addEventListener('touchmove', onTouchMove, { passive: false });
-            window.addEventListener('touchend', onTouchUp, { passive: false });
-        }
-    }
+    originButton.value?.classList.add('open-context-menu');
 
     if (isPopped.value || props.parentMenu?.isPopped || (props.parentMenu && (!props.parentMenu.el || !props.parentMenu.el.isConnected))) {
         // Pop was dismissed before we could mount this context menu
@@ -240,19 +288,19 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    if (!isReplaced.value) {
+        originButton.value?.classList.remove('open-context-menu');
+    }
     popChildMenu().catch(reportCaughtException('browser.components.context_menu_view'));
-    window.removeEventListener('touchstart', onTouchStart);
-    window.removeEventListener('touchmove', onTouchMove);
-    window.removeEventListener('touchend', onTouchUp);
 });
 
-async function popChildMenu() {
+async function popChildMenu(goesBack = false) {
     if (childMenu.value) {
         const instance = childMenu.value.componentInstance() as any;
 
         if (instance) {
             console.log('Pop child menu');
-            await instance.pop(false);
+            await instance.pop(false, goesBack);
         } else (
             console.warn('Missing instance for childMenu')
         );
@@ -305,6 +353,10 @@ function endIgnoreHover() {
 }
 
 function onHoverItem(item: ContextMenuItemApi) {
+    if (isIOS && childMenu.value) {
+        // The items behind a submenu can't be chosen
+        return;
+    }
     currentlyHoveredItem = item;
 
     if (shouldIgnoreHover()) {
@@ -373,8 +425,48 @@ function onMouseLeaveItem(item: ContextMenuItemApi) {
     item.isHovered = false;
 }
 
+/** On iOS the submenu lies over this menu, which stays visible behind it. */
+function openSubmenuOverItem(item: ContextMenuItemApi) {
+    const submenu = item.childContextMenu;
+    if (!submenu || !item.el || !context.value || isPopped.value) {
+        return;
+    }
+    // Not getBoundingClientRect: that includes the scale of a running animation
+    const width = parseFloat(getComputedStyle(context.value).width);
+    const rowTop = (top.value ?? 0) + item.el.offsetTop - (item.el.offsetParent?.scrollTop ?? 0);
+    // The padding of a menu above and below its rows
+    const padding = 10;
+    submenu.properties.anchor = { left: left.value ?? 0, top: rowTop - padding, width, height: item.el.offsetHeight + padding * 2 };
+    submenu.properties.preferredWidth = width;
+    submenu.properties.parentMenu = selfApi;
+    // The title stays where it is in the row, also when only other rows have an icon
+    const indented = !!item.el.querySelector<HTMLElement>(':scope > .left')?.offsetWidth;
+    submenu.properties.header = item.submenuHeader && { ...item.submenuHeader, indented };
+    childMenu.value = submenu;
+    item.present(submenu.setDisplayStyle('overlay'));
+}
+
+function onClickMenu() {
+    if (isIOS) {
+        // A tap on the menu behind the submenu goes back to it
+        popChildMenu(true).catch(reportCaughtException('browser.components.context_menu_view'));
+    }
+}
+
+function goBack() {
+    props.parentMenu?.popChildMenu().catch(reportCaughtException('browser.components.context_menu_view'));
+}
+
 function onClickItem(item: ContextMenuItemApi, event: Event) {
-    if (item.clicked) {
+    if (isIOS && childMenu.value) {
+        onClickMenu();
+        return;
+    }
+    if (item.clicked || (item.childContextMenu && item.el?.classList.contains('disabled'))) {
+        return;
+    }
+    if (isIOS && item.childContextMenu) {
+        openSubmenuOverItem(item);
         return;
     }
     item.clicked = true;
@@ -385,6 +477,8 @@ function onClickItem(item: ContextMenuItemApi, event: Event) {
             // Show child menu and replace self
 
             if (!item.childContextMenu.componentInstance() && !shouldIgnoreHover()) {
+                // Only on Android the submenu gets the same anchor, and keeps it marked
+                isReplaced.value = isAndroid;
                 pop(true).catch(reportCaughtException('browser.navigation.pop'));
 
                 // Present child context menu + send close event to parent
@@ -397,6 +491,10 @@ function onClickItem(item: ContextMenuItemApi, event: Event) {
                 item.childContextMenu.properties.xPlacement = 'right';
                 item.childContextMenu.properties.yPlacement = 'bottom';
                 item.childContextMenu.properties.parentMenu = null;
+                if (isAndroid) {
+                    // The submenu opens in the same place
+                    Object.assign(item.childContextMenu.properties, { x: props.x, y: props.y, anchor: props.anchor, header: item.submenuHeader });
+                }
                 item.present(item.childContextMenu.setDisplayStyle('overlay'));
             }
         }
@@ -539,83 +637,6 @@ function onMouseMove(event: MouseEvent) {
     }
 }
 
-function getSelectedElementAt(x: number, y: number): HTMLElement | null {
-    // Check which one is hovered, and manually add a hover state to it
-    let selectedElement = document.elementFromPoint(x, y);
-
-    // Get parent until class is context-menu-item or stop when parent is document, or context-menu-container class
-    while (selectedElement && !selectedElement.classList.contains('context-menu-item') && !selectedElement.classList.contains('context-menu-container')) {
-        selectedElement = selectedElement.parentElement;
-    }
-    if (selectedElement && selectedElement.classList.contains('context-menu-item')) {
-        return selectedElement as HTMLElement;
-    }
-    return null;
-}
-
-function getSelectedElement(event: TouchEvent): HTMLElement | null {
-    // Check which one is hovered, and manually add a hover state to it
-    return getSelectedElementAt(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
-}
-
-function isInsideMenu(x: number, y: number): boolean {
-    // Check which one is hovered, and manually add a hover state to it
-    const selectedElement = document.elementFromPoint(x, y);
-
-    if (selectedElement && selectedElement.closest('.context-menu')) {
-        return true;
-    }
-
-    return false;
-}
-
-function isEventInsideMenu(event: TouchEvent): boolean {
-    // Check which one is hovered, and manually add a hover state to it
-    return isInsideMenu(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
-}
-
-function onTouchMove(event: TouchEvent) {
-    // Check which one is hovered, and manually add a hover state to it
-    const selectedElement = getSelectedElement(event);
-
-    containerEl.value!.querySelectorAll('.context-menu-item').forEach((item) => {
-        item.classList.remove('hover');
-        item.classList.add('disable-active');
-    });
-
-    if (selectedElement) {
-        selectedElement.classList.add('hover');
-    }
-
-    event.preventDefault();
-}
-
-function onTouchStart(event: TouchEvent) {
-    if (!isEventInsideMenu(event)) {
-        // Allow to trigger 'click' to close the context menu
-        return;
-    }
-    event.preventDefault();
-}
-
-function onTouchUp(event: TouchEvent) {
-    if (isPopped.value) {
-        // We're already popped, so we don't need to do anything
-        return;
-    }
-
-    const selectedElement = getSelectedElement(event);
-    if (selectedElement) {
-        // Prevent the touch up event from triggering a click event later
-        event.preventDefault();
-
-        // Add a delay because the browser otherwise will trigger a click event on possible child menus
-        setTimeout(() => {
-            selectedElement.click();
-        }, 50);
-    }
-}
-
 function delayPop(popParents = false) {
     if (isPopped.value) {
         // Ignore
@@ -632,11 +653,12 @@ function delayPop(popParents = false) {
     }, 80);
 }
 
-async function pop(popParents = false) {
+async function pop(popParents = false, goesBack = false) {
     if (isPopped.value || hide.value) {
         // Ignore
         return;
     }
+    isGoingBack.value = goesBack;
     console.log('Popping ContextMenuView');
     isPopped.value = true;
     await popChildMenu();
@@ -679,6 +701,7 @@ onDeactivated(() => {
 // holding a ref to this component.
 const selfApi: ParentMenuApi = {
     pop,
+    popChildMenu: () => popChildMenu(true),
     get isPopped() {
         return isPopped.value;
     },
@@ -707,6 +730,7 @@ defineExpose({
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use '@stamhoofd/ui/overlays/context-menu.scss' as menu;
+@use '@stamhoofd/ui/overlays/platform-menu.scss';
 
 .context-menu-container {
     position: fixed;
@@ -716,7 +740,7 @@ defineExpose({
     bottom: 0;
     right: 0;
 
-    // Allow dragging over the whole screen on touch devices
+    // The view below does not scroll while the menu is open
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -736,6 +760,11 @@ defineExpose({
         .context-menu {
             pointer-events: auto;
         }
+    }
+
+    // A scroll container has a touch-action of its own, also when there is nothing to scroll
+    .context-menu-content:not(.scrollable) {
+        touch-action: none;
     }
 
     .context-menu {
@@ -794,5 +823,51 @@ defineExpose({
 
 .context-menu {
     @include menu.panel;
+
+    &.ios {
+        @include platform-menu.ios;
+        @include platform-menu.ios-open;
+    }
+
+    &.ios.submenu {
+        @include platform-menu.ios-submenu-open;
+    }
+
+    &.android {
+        @include platform-menu.android;
+        @include platform-menu.android-open;
+    }
+}
+
+.context-menu-container:has(> .ios, > .android) {
+    // The menu has its own animation. An opacity on the container would also turn off the blur of the glass.
+    &.show-enter-active,
+    &.show-leave-active {
+        transition: none;
+        opacity: 1;
+    }
+
+    > .context-menu {
+        transition: scale 0.3s;
+        transform: none;
+    }
+
+    &.show-leave-active > .ios {
+        @include platform-menu.ios-close;
+    }
+
+    &.show-leave-active > .android {
+        @include platform-menu.android-close;
+    }
+
+    // Back to the menu below, or together with it
+    &.back.show-leave-active > .submenu {
+        @include platform-menu.ios-submenu-close;
+    }
+
+    &.show-leave-active:not(.back) > .submenu,
+    &.replaced.show-leave-active > .context-menu {
+        animation: menu-fade-out 0.15s linear forwards;
+    }
 }
 </style>

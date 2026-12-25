@@ -3,6 +3,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
+import { setTestDevice } from '../../tests/environment.ts';
 import STContextMenu from './STContextMenu.vue';
 
 function useFallback() {
@@ -404,4 +405,33 @@ test('opens at the pointer for an ordinary row click', async () => {
     const rect = getPanel().getBoundingClientRect();
     expect(rect.left).toBe(92);
     expect(rect.top).toBe(76);
+});
+
+test.each([
+    { platform: 'iOS' as const, covers: true },
+    { platform: 'android' as const, covers: false },
+])('opens at its button like $platform', async ({ platform, covers }) => {
+    setTestDevice({ platform, phone: true });
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const screen = render(() => h('div', { style: 'padding: 20px' }, [
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [
+                { id: 'edit', label: 'Bewerken', icon: 'edit' },
+                { id: 'delete', label: 'Verwijderen', icon: 'trash', destructive: true, separator: true },
+            ],
+        }),
+    ]));
+    const button = screen.getByRole('button', { name: 'Meer' });
+    await button.click();
+    await Promise.all(getPanel().getAnimations({ subtree: true }).map(animation => animation.finished));
+
+    const bounds = button.element().getBoundingClientRect();
+    const panel = getPanel().getBoundingClientRect();
+    expect(panel.top).toBeCloseTo(covers ? bounds.top : bounds.bottom, 0);
+    expect(panel.left).toBeCloseTo(bounds.left, 0);
+    expect(getPanel().querySelectorAll('.context-menu-group')).toHaveLength(2);
+    expect(getPanel().querySelectorAll('hr')).toHaveLength(1);
 });

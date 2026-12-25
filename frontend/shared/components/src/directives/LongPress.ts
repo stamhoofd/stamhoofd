@@ -24,7 +24,8 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }) {
     return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
 }
 
-const LongPressDirective: ObjectDirective<HTMLElement & { $longPressTimer: ReturnType<typeof setTimeout> | null; $didTriggerLongPress: boolean }, (event: MouseEvent) => void> = {
+/** Return `null` or `false` from the callback when there is nothing to open: releasing the finger is then still a tap. */
+const LongPressDirective: ObjectDirective<HTMLElement & { $longPressTimer: ReturnType<typeof setTimeout> | null; $didTriggerLongPress: boolean }, (event: MouseEvent) => unknown> = {
     beforeMount(el, binding) {
         // If we are on Android or Desktop, we can ignore this listener
         if (!(binding.instance?.$.proxy?.$isIOS)) {
@@ -110,8 +111,6 @@ const LongPressDirective: ObjectDirective<HTMLElement & { $longPressTimer: Retur
 
                     el.$longPressTimer = null;
 
-                    AppManager.shared.hapticTap();
-
                     // Call listener
                     const callback = binding.value;
 
@@ -121,7 +120,12 @@ const LongPressDirective: ObjectDirective<HTMLElement & { $longPressTimer: Retur
                         changedTouches: event.changedTouches,
                         touches: event.touches,
                     } as any as MouseEvent;
-                    callback(customEvent);
+                    const result = callback(customEvent);
+                    if (result === null || result === false) {
+                        return;
+                    }
+
+                    AppManager.shared.hapticTap();
 
                     // Cancel all move events
                     el.$didTriggerLongPress = true;
@@ -143,10 +147,14 @@ const LongPressDirective: ObjectDirective<HTMLElement & { $longPressTimer: Retur
         // Add a hover listener
         el.addEventListener(
             'touchend',
-            (_event) => {
+            (event) => {
+                if (el.$didTriggerLongPress && event.cancelable) {
+                    // Releasing the finger is not a tap on the element, or on the menu that opened over it
+                    event.preventDefault();
+                }
                 cancelLongPress();
             },
-            { passive: true },
+            { passive: false },
         );
 
         // Add a hover listener

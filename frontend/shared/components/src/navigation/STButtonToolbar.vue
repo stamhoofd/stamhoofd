@@ -192,6 +192,13 @@ const floating = isIOS || isAndroid;
             // A strong blur: a bar covers text, which stays out of the way without hiding the content below
             -webkit-backdrop-filter: blur(20px) saturate(180%);
             backdrop-filter: blur(20px) saturate(180%);
+            transition: opacity 0.2s, scale 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+
+            // A menu grows out of the glass around its button, so that glass is gone until the menu closes
+            &:has(> :only-child):has(.open-context-menu) {
+                opacity: 0;
+                scale: 0.25;
+            }
 
             &:after {
                 @include ios-glass-rim;

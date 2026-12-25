@@ -3,6 +3,7 @@
         <div
             ref="menu"
             class="st-context-menu"
+            :class="platform"
             :popover="native ? 'auto' : undefined"
             hidden
             @keydown.esc.prevent="closeAndRestoreFocus"
@@ -13,20 +14,27 @@
             @keydown.down.prevent="move(1)"
             @keydown.up.prevent="move(-1)"
         >
-            <template v-for="action in actions" :key="action.id">
-                <hr v-if="action.separator" class="context-menu-line" @mousedown.prevent>
-                <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
-                    <span class="left"><STIcon :name="action.icon" size="small" /></span>
-                    <span class="middle">{{ action.label }}</span>
-                </button>
-            </template>
+            <div class="context-menu-content">
+                <template v-for="(group, index) in groups" :key="group[0].id">
+                    <hr v-if="index > 0" class="context-menu-line" @mousedown.prevent>
+                    <div class="context-menu-group" role="group">
+                        <button v-for="action in group" :key="action.id" type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
+                            <span class="left"><STIcon :name="action.icon" size="small" /></span>
+                            <span class="middle">{{ action.label }}</span>
+                        </button>
+                    </div>
+                </template>
+            </div>
         </div>
     </Teleport>
 </template>
 
 <script setup lang="ts">
 import STIcon from '#typography/STIcon.vue';
-import { nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import type { MenuAnchor } from './placeMenu.ts';
+import { placeMenu } from './placeMenu.ts';
 
 const props = defineProps<{
     /** Accessible name of the action group. */
@@ -39,6 +47,21 @@ const emit = defineEmits<{
     select: [id: string];
     close: [];
 }>();
+
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+const platform = isIOS ? 'ios' : (isAndroid ? 'android' : undefined);
+
+const groups = computed(() => {
+    const groups: (typeof props.actions[number])[][] = [];
+    for (const action of props.actions) {
+        if (action.separator || groups.length === 0) {
+            groups.push([]);
+        }
+        groups[groups.length - 1].push(action);
+    }
+    return groups;
+});
 
 // Contained views clip fixed descendants. Native popovers already use the top layer.
 const native = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
@@ -146,11 +169,11 @@ function open(event: MouseEvent, placement: 'pointer' | 'anchor' = event.type ==
     opening = true;
     void nextTick(() => {
         opening = false;
-        show(x, y, pointer ? y : rect.top, pointer, opener);
+        show(x, y, pointer ? y : rect.top, pointer, opener, pointer ? { left: x, top: y, width: 0, height: 0 } : rect);
     });
 }
 
-function show(x: number, y: number, above: number, pointer: boolean, opener: HTMLElement) {
+function show(x: number, y: number, above: number, pointer: boolean, opener: HTMLElement, anchor: MenuAnchor) {
     const panel = menu.value;
     const first = panel?.querySelector('button');
     if (!panel || !first) {
@@ -173,7 +196,25 @@ function show(x: number, y: number, above: number, pointer: boolean, opener: HTM
         document.addEventListener('keydown', onBodyKeydown);
     }
     panel.style.removeProperty('--menu-top');
-    const { width, height } = panel.getBoundingClientRect();
+    // Without the scale of the animation
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    if (platform) {
+        const placement = placeMenu({
+            coversAnchor: isIOS,
+            anchor,
+            menu: { width, height },
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            margin: { horizontal: 8, top: 8, bottom: 8 },
+        });
+        panel.style.left = placement.left + 'px';
+        panel.style.setProperty('--menu-top', placement.top + 'px');
+        for (const [name, value] of Object.entries(placement.variables)) {
+            panel.style.setProperty(name, value);
+        }
+        first.focus({ preventScroll: true });
+        return;
+    }
     const left = pointer ? x : x - width;
     const top = y + height + 12 <= window.innerHeight ? y + 4 : above - height - 4;
     panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
@@ -188,6 +229,7 @@ defineExpose({ open });
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 @use './context-menu.scss' as menu;
+@use './platform-menu.scss';
 
 .st-context-menu {
     @include menu.panel;
@@ -206,15 +248,32 @@ defineExpose({ open });
             overflow-wrap: anywhere;
         }
 
-        &:hover {
-            background: $color-primary;
-            color: $color-primary-contrast;
-        }
-
         &:focus-visible {
             outline: 2px solid currentColor;
             outline-offset: -2px;
         }
+    }
+
+    &:not(.ios, .android) .context-menu-item:hover {
+        background: $color-primary;
+        color: $color-primary-contrast;
+    }
+
+    // For a mouse or trackpad on a tablet
+    @media (hover: hover) {
+        &:is(.ios, .android) .context-menu-item:hover {
+            background: color-mix(in srgb, #{$color-dark} 9%, transparent);
+        }
+    }
+
+    &.ios {
+        @include platform-menu.ios;
+        @include platform-menu.ios-open;
+    }
+
+    &.android {
+        @include platform-menu.android;
+        @include platform-menu.android-open;
     }
 }
 </style>

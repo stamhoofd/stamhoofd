@@ -1,29 +1,32 @@
 <template>
     <ContextMenuView v-bind="$attrs" ref="contextMenuView">
-        <template v-for="(actions, groupIndex) of groupedActions">
-            <ContextMenuLine v-if="groupIndex > 0" :key="groupIndex+'-line'" />
-            <ContextMenuItemView v-for="(action, index) of actions" :key="groupIndex+'-'+index" :context-menu-view="(contextMenuView as any)" :class="{'disabled': isDisabled(action), destructive: action.destructive}" :child-context-menu="getChildContextMenu(action)" @click="handleAction(action)">
-                <template v-if="action.icon" #left>
-                    <span :class="'icon tiny '+action.icon" />
-                </template>
+        <template v-for="(actions, groupIndex) of groupedActions" :key="groupIndex">
+            <ContextMenuLine v-if="groupIndex > 0" />
+            <ContextMenuGroup>
+                <ContextMenuItemView v-for="(action, index) of actions" :key="groupIndex+'-'+index" :context-menu-view="(contextMenuView as any)" :class="{'disabled': isDisabled(action), destructive: action.destructive}" :child-context-menu="getChildContextMenu(action)" :submenu-header="{ title: action.name, icon: action.icon }" @click="handleAction(action)">
+                    <template v-if="action.icon" #left>
+                        <span :class="'icon tiny '+action.icon" />
+                    </template>
 
-                <p data-testid="context-menu-item-title">
-                    {{ action.name }}
-                </p>
-                <p v-if="action.description" class="description">
-                    {{ action.description }}
-                </p>
+                    <p data-testid="context-menu-item-title">
+                        {{ action.name }}
+                    </p>
+                    <p v-if="action.description" class="description">
+                        {{ action.description }}
+                    </p>
 
-                <template v-if="action.hasChildActions" #right>
-                    <span class="icon arrow-right-small" />
-                </template>
-            </ContextMenuItemView>
+                    <template v-if="action.hasChildActions" #right>
+                        <span class="icon arrow-right-small" />
+                    </template>
+                </ContextMenuItemView>
+            </ContextMenuGroup>
         </template>
     </ContextMenuView>
 </template>
 
 <script lang="ts" setup>
 import { reportBrowserException } from '#errors/reportCaughtException';
+import ContextMenuGroup from '#overlays/ContextMenuGroup.vue';
 import ContextMenuItemView from '#overlays/ContextMenuItemView.vue';
 import ContextMenuLine from '#overlays/ContextMenuLine.vue';
 import ContextMenuView from '#overlays/ContextMenuView.vue';
@@ -136,8 +139,8 @@ function getChildContextMenu(action: TableAction<any>) {
     }).setDisplayStyle('overlay');
 }
 
-function pop(popParents = false) {
-    contextMenuView.value?.pop(popParents);
+function pop(popParents = false, goesBack = false) {
+    return contextMenuView.value?.pop(popParents, goesBack);
 }
 
 defineExpose({ pop });

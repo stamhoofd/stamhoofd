@@ -157,6 +157,7 @@ async function showContextMenu(event: MouseEvent) {
         y: bounds.bottom,
         xPlacement: 'right',
         yPlacement: 'bottom',
+        anchor: el,
         actions,
         selection,
     });

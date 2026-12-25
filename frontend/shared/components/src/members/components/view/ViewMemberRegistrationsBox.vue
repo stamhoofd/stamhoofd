@@ -200,6 +200,7 @@ async function editRegistration(registration: Registration, event: MouseEvent) {
         y: bounds.bottom,
         xPlacement: 'left',
         yPlacement: 'bottom',
+        anchor: el,
         actions,
         selection,
     });
@@ -258,6 +259,7 @@ async function editInvitation(memberRegistrationInvitation: MemberRegistrationIn
         y: bounds.bottom,
         xPlacement: 'left',
         yPlacement: 'bottom',
+        anchor: el,
         actions,
         selection,
     });

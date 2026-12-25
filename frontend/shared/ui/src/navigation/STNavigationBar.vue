@@ -534,6 +534,26 @@ onDeactivated(() => {
         }
     }
 
+    body.web-iOS .st-navigation-bar-container &, body.native-iOS .st-navigation-bar-container & {
+        .st-navigation-bar-button-group {
+            transition:
+                background-color 0.2s,
+                transform 0.2s,
+                box-shadow 0.2s,
+                opacity 0.2s,
+                scale 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+
+            // A menu grows out of the glass around its button, so that glass is gone until the menu closes
+            &:has(.open-context-menu) {
+                opacity: 0;
+
+                &:has(> :only-child) {
+                    scale: 0.25;
+                }
+            }
+        }
+    }
+
     //&.large::before {
     //    box-shadow: 0px 2px 5px $color-shadow;
     //    border-bottom-color: transparent;
