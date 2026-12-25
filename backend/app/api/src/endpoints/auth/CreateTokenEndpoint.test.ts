@@ -1,4 +1,5 @@
 import { Request } from '@stamhoofd/node-endpoints';
+import { Database } from '@stamhoofd/node-database';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory, Token, User, UserFactory, UserSession } from '@stamhoofd/models';
 import { SESSION_DURATIONS } from '@stamhoofd/models/constants/sessions.js';
@@ -20,9 +21,7 @@ describe('Endpoint.CreateToken', () => {
     const endpoint = new CreateTokenEndpoint();
 
     beforeEach(() => {
-        // Rate limiters are in-memory singletons, reset them between tests
         passwordLoginIPLimiter.reset();
-        passwordLoginUsernameLimiter.reset();
     });
 
     test('Can get a token via password flow', async () => {
@@ -377,6 +376,15 @@ describe('Endpoint.CreateToken', () => {
     describe('rate limits', () => {
         const password = 'test-password-1234';
 
+        beforeEach(async () => {
+            await Database.delete('DELETE FROM `auth_rate_limits`');
+            vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2035, 0, 1) });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
         function attempt(organization: Organization, username: string, ip: string) {
             const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
                 grant_type: 'password',
@@ -542,7 +550,8 @@ describe('Endpoint.CreateToken', () => {
             }
 
             // Nothing was counted for the account
-            expect(passwordLoginUsernameLimiter.windows[0]!.windows.size).toBe(0);
+            const [rows] = await Database.select('SELECT 1 FROM `auth_rate_limits` LIMIT 1');
+            expect(rows).toHaveLength(0);
         });
 
         test('a username that is not an email address is refused in platform mode', async () => {
@@ -622,6 +631,7 @@ describe('Endpoint.CreateToken', () => {
         test('the longer windows keep counting after a shorter window ends', async () => {
             const organization = await new OrganizationFactory({}).create();
             const [fiveMinutes, hour] = passwordLoginUsernameLimiter.windows;
+            const start = Date.now();
 
             const fail = () =>
                 testServer.test(endpoint, attempt(organization, 'nobody@example.com', '1.2.3.4'));
@@ -630,19 +640,18 @@ describe('Endpoint.CreateToken', () => {
             for (let i = 0; i < 30; i++) {
                 if (i % 10 === 0) {
                     passwordLoginIPLimiter.reset();
-                    fiveMinutes!.reset();
+                    vi.setSystemTime(start + (i / 10) * fiveMinutes.duration);
                 }
                 await expect(fail()).rejects.toMatchObject({
                     code: 'invalid_username_or_password',
                 });
             }
 
-            fiveMinutes!.reset();
+            vi.setSystemTime(start + 3 * fiveMinutes.duration);
             await expect(fail()).rejects.toMatchObject({ code: 'rate_limit' });
 
             // 40 per 12 hours
-            fiveMinutes!.reset();
-            hour!.reset();
+            vi.setSystemTime(start + hour.duration);
             passwordLoginIPLimiter.reset();
             for (let i = 0; i < 10; i++) {
                 await expect(fail()).rejects.toMatchObject({
@@ -650,8 +659,7 @@ describe('Endpoint.CreateToken', () => {
                 });
             }
 
-            fiveMinutes!.reset();
-            hour!.reset();
+            vi.setSystemTime(start + 2 * hour.duration);
             await expect(fail()).rejects.toMatchObject({ code: 'rate_limit' });
         });
 
