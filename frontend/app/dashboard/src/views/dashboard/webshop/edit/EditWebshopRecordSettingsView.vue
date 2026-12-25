@@ -1,10 +1,13 @@
 <template>
     <SaveView :loading="saving" :disabled="!hasChanges" :title="title" @save="save">
         <template #navigation-buttons>
-            <button v-if="customerSettingsBox?.canAdd" class="button text only-icon-smartphone" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)">
-                <span class="icon add" />
-                <span>{{ $t('%SN') }}</span>
-            </button>
+            <template v-if="customerSettingsBox?.canAdd">
+                <STButton v-if="$isMobile || $isPhone" v-tooltip="$t('%SN')" variant="icon" icon="add" :label="$t('%SN')" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)" />
+                <button v-else class="button text only-icon-smartphone" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)">
+                    <span class="icon add" />
+                    <span>{{ $t('%SN') }}</span>
+                </button>
+            </template>
             <button v-tooltip="$t('%jH')" class="button icon eye" type="button" data-testid="customer-settings-preview-button" @click="showExample" />
         </template>
         <h1>
@@ -47,6 +50,7 @@ import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { useCheckoutInMemoryFilterBuilders } from '@stamhoofd/components/filters/filter-builders/checkout.ts';
 import { GroupUIFilterBuilder } from '@stamhoofd/components/filters/GroupUIFilter.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';

@@ -8,9 +8,11 @@
         <div class="st-navigation-bar" :class="{ scrolled, large, 'show-title': showTitle, negative: !!($slots.default && isValidVnodes($slots.default())), 'safe-area-only': safeAreaOnly}">
             <div v-if="!safeAreaOnly" ref="bar" class="header" :class="{ large, 'show-title': showTitle}" :style="{'grid-template-columns': templateColumns}">
                 <div v-if="hasLeft || hasRight" class="left">
-                    <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
-                    <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
-                    <slot name="left" />
+                    <GroupedButtons>
+                        <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
+                        <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <slot name="left" />
+                    </GroupedButtons>
                 </div>
 
                 <slot v-if="hasMiddle" name="middle">
@@ -20,8 +22,10 @@
                 </slot>
 
                 <div v-if="hasLeft || hasRight" class="right">
-                    <slot name="right" />
-                    <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <GroupedButtons>
+                        <slot name="right" />
+                        <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    </GroupedButtons>
                 </div>
             </div>
             <div v-if="$slots.default && isValidVnodes($slots.default())" ref="footer" class="footer" :class="{ scrolled }">
@@ -36,13 +40,14 @@
 </template>
 
 <script setup lang="ts">
-import { useIsAndroid } from '@stamhoofd/web-environment/WebEnvironment';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
-import type { Ref } from 'vue';
-import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
+import type { FunctionalComponent, Ref, VNode } from 'vue';
+import { cloneVNode, Comment, computed, Fragment, getCurrentInstance, h, inject, isVNode, normalizeClass, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 
 import { useElementSize } from '#hooks/useElementSize.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
+import STButton from '../actions/STButton.vue';
 import STInheritComponent from '../containers/STInheritComponent.vue';
 import STBackButton from './STBackButton.vue';
 import { useBottomSheet } from '../overlays/useBottomSheet.ts';
@@ -91,6 +96,7 @@ const canPop = useCanPop();
 const dismiss = useDismiss();
 const pop = usePop();
 const isAndroid = useIsAndroid();
+const isIOS = useIsIOS();
 const bottomSheet = useBottomSheet();
 const isDevelopment = import.meta.env.DEV;
 
@@ -153,6 +159,95 @@ watch([parentElement, heightPx], ([el, h]) => {
         el?.style.setProperty('--st-navigation-bar-height', h);
     }
 }, { immediate: true });
+
+/**
+ * The elements a slot renders, without the fragments of v-for, v-if and nested slots, and without their placeholders.
+ * The compiler numbers the keys of v-if per parent, so every element gets a key with its path: elements of different
+ * fragments would share a key otherwise, and Vue would reuse one for the other.
+ */
+function flattenVnodes(vnodes: unknown[], path = ''): VNode[] {
+    return vnodes.flatMap((child, index) => {
+        if (!isVNode(child) || child.type === Comment) {
+            return [];
+        }
+        const key = `${path}/${String(child.key ?? index)}`;
+        if (child.type === Fragment) {
+            return Array.isArray(child.children) ? flattenVnodes(child.children, key) : [];
+        }
+        return [cloneVNode(child, { key })];
+    });
+}
+
+/**
+ * An icon button that is not filled: on iOS these are glass, and share a group when they are next to each other. Only
+ * knows STButton, plain elements and a component that passes one of them through its default slot: an icon button
+ * that another component renders itself (STBackButton) stays apart.
+ */
+function isGlassIconButton(vnode: VNode): boolean {
+    if (vnode.type === STButton) {
+        return vnode.props?.variant === 'icon';
+    }
+    if (typeof vnode.type === 'object') {
+        return isGlassIconButtonWrapper(vnode);
+    }
+    if (vnode.type !== 'button' && vnode.type !== 'a') {
+        return false;
+    }
+    const classes = normalizeClass(vnode.props?.class).split(' ');
+    return classes.includes('button') && classes.includes('icon') && !classes.includes('highlight');
+}
+
+/**
+ * A component that only wraps one glass icon button in its default slot, such as a loading button around a delete
+ * button, counts as that button. This assumes the component renders its slot in place.
+ */
+function isGlassIconButtonWrapper(vnode: VNode): boolean {
+    const slots = vnode.children;
+    if (!slots || typeof slots !== 'object' || Array.isArray(slots) || typeof slots.default !== 'function') {
+        return false;
+    }
+    let content: VNode[];
+    try {
+        content = flattenVnodes(slots.default());
+    } catch {
+        // A slot that needs properties from its component can only be rendered by that component
+        return false;
+    }
+    return content.length === 1 && isGlassIconButton(content[0]);
+}
+
+/**
+ * On iOS, icon buttons next to each other share one glass pill: they are wrapped in a group that has the glass and
+ * reacts as a whole while one of them is hovered or pressed. A single icon button gets a group too, so it is not
+ * mounted again when a button appears next to it. Text buttons and filled buttons stay apart.
+ */
+const GroupedButtons: FunctionalComponent = (_, context) => {
+    const content = context.slots.default?.() ?? [];
+    if (!isIOS) {
+        return content;
+    }
+
+    const result: VNode[] = [];
+    let group: VNode[] = [];
+    const closeGroup = () => {
+        if (group.length > 0) {
+            // Without a key: the group is reused when its first button changes, and only its buttons move
+            result.push(h('div', { class: 'st-navigation-bar-button-group' }, group));
+        }
+        group = [];
+    };
+
+    for (const button of flattenVnodes(content)) {
+        if (isGlassIconButton(button)) {
+            group.push(button);
+            continue;
+        }
+        closeGroup();
+        result.push(button);
+    }
+    closeGroup();
+    return result;
+};
 
 // Helps detect empty nodes
 function isValidVnodes(vnodes: any) {
@@ -515,9 +610,7 @@ onDeactivated(() => {
                 gap: 25px;
 
                 body.web-iOS &, body.native-iOS & {
-                    // Buttons next to each other use the gap to merge into one pill
-                    --st-navigation-bar-gap: 10px;
-                    gap: var(--st-navigation-bar-gap);
+                    gap: 10px;
                 }
 
                 body.web-android &, body.native-android & {
@@ -549,8 +642,7 @@ onDeactivated(() => {
                 gap: 16px;
 
                 body.web-iOS &, body.native-iOS & {
-                    --st-navigation-bar-gap: 12px;
-                    gap: var(--st-navigation-bar-gap);
+                    gap: 12px;
                 }
 
                 // Icon buttons have no background on Android, and need more room between them
