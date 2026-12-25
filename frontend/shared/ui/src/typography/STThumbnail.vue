@@ -16,7 +16,7 @@
     >
         <picture v-if="kind === 'image'" class="picture">
             <source v-if="srcDark" :srcset="srcDark" media="(prefers-color-scheme: dark)">
-            <img class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
+            <img class="image" :src="src" :srcset="srcset" alt="" @error="onError">
         </picture>
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import STProgressRing from '../feedback/STProgressRing.vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
@@ -75,8 +75,8 @@ const props = defineProps<{
     variant?: IconVariant | 'gray' | 'white' | 'transparent';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, such as a wide logo. The color of a variant shows around it, except for white. */
     fit?: 'cover' | 'contain' | 'full';
-    /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. */
-    radius?: 'scaled' | 'fixed';
+    /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. Circle is for people, at every size. */
+    radius?: 'scaled' | 'fixed' | 'circle';
     /** Icon in the bottom right corner, such as a status or a waiting list, with an outline in the background color and the bold variant of the icon where there is one. Only shown at large size. */
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the variant. Gray is the light gray of a pending status. */
@@ -104,6 +104,18 @@ const failed = ref(false);
 watch([() => props.src, () => props.srcset, () => props.srcDark], () => {
     failed.value = false;
 });
+
+function onError() {
+    failed.value = true;
+    // The url often stays the same, so without this an image that could not load offline would never appear
+    window.addEventListener('online', retry, { once: true });
+}
+
+function retry() {
+    failed.value = false;
+}
+
+onBeforeUnmount(() => window.removeEventListener('online', retry));
 
 const badgeIcons = computed(() => props.badges ?? (props.badge ? [{ icon: props.badge, variant: props.badgeVariant }] : []));
 
@@ -355,6 +367,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
+    // After every other radius
+    &[data-size][data-radius='circle'] {
+        border-radius: 50%;
+    }
+
     &[data-size='large'] > .initials {
         font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
         // Centered in a line of the full height, like the legacy avatars, so the letters land on the same pixels at an odd size
@@ -430,6 +447,12 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         @supports (transform: scale(calc(10px / 15px))) {
             --st-thumbnail-badge-scale: min(1, calc(var(--st-thumbnail-size) / 36px));
         }
+    }
+
+    // The corner of the square lies outside a circle: center them on the edge of the circle
+    &[data-radius='circle'] > :is(.badge, .count, .progress) {
+        right: 14.6%;
+        bottom: 14.6%;
     }
 
     // Block layout like the aside of the legacy avatars: several icons stack from top to bottom, and each glyph sits on

@@ -115,7 +115,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
-| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay` with the look of `STDropdown` |
+| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
+| `inputs/STImageCropper.vue`                  | New: chooses the part of a photo to keep, with a fixed or free format; the view around it zooms with buttons and saves                       |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |

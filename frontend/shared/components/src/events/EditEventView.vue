@@ -188,7 +188,8 @@
                         <span class="icon trash" />
                         <span>{{ $t('%CJ') }}</span>
                     </button>
-                    <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
+                    <CropImageButton v-model="coverPhoto" format="free" :resolutions="resolutions" />
+                    <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" crop-format="free" />
                 </div>
             </h2>
 
@@ -262,7 +263,7 @@
                     <span class="icon camera gray" />
                 </template>
 
-                <UploadButton v-model="coverPhoto" :resolutions="resolutions" element-name="div">
+                <UploadButton v-model="coverPhoto" :resolutions="resolutions" crop-format="free" element-name="div">
                     <h3 class="style-title-list">
                         {{ $t('%4Z') }}
                     </h3>
@@ -296,6 +297,8 @@ import DateSelection from '#inputs/DateSelection.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import TagIdsInput from '#inputs/TagIdsInput.vue';
 import TimeInput from '#inputs/TimeInput.vue';
+import { providePickedPhotos } from '#images/useImageEditor.ts';
+import CropImageButton from '#inputs/CropImageButton.vue';
 import UploadButton from '#inputs/UploadButton.vue';
 import WYSIWYGTextInput from '#inputs/WYSIWYGTextInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
@@ -337,6 +340,8 @@ const props = withDefaults(
 );
 
 const errors = useErrors();
+// Uploading and cropping the cover photo are separate buttons
+providePickedPhotos();
 const { hasChanges, patched, addPatch, patch } = usePatch(props.event);
 const title = computed(() => props.isNew ? $t('%vO') : $t('%vP'));
 const saving = ref(false);

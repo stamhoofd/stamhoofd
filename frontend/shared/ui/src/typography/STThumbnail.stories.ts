@@ -31,7 +31,7 @@ const meta = {
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
                     '',
-                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw, `variant="transparent"` toont een icoon zonder vierkant. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
+                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw, `variant="transparent"` toont een icoon zonder vierkant. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s. `radius="circle"` is voor personen, zoals de profielfoto of initialen van een lid.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
@@ -57,6 +57,23 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Image: Story = {};
+
+/** A person, such as the profile picture or the initials of a member. */
+export const Circle: Story = {
+    render: () => ({
+        components: { STThumbnail },
+        setup: () => ({ leiding, memberColor }),
+        template: `
+            <div class="st-thumbnail-stories-row">
+                <STThumbnail :src="leiding" radius="circle" size="large" />
+                <STThumbnail initials="AM" :color="memberColor" radius="circle" size="large" />
+                <STThumbnail :src="leiding" radius="circle" size="large" badge="clock" badge-variant="gray" />
+                <STThumbnail initials="AM" :color="memberColor" radius="circle" size="large" badge="canceled" badge-variant="error" />
+                <STThumbnail initials="AM" :color="memberColor" radius="circle" />
+            </div>
+        `,
+    }),
+};
 
 export const Sizes: Story = {
     render: () => ({

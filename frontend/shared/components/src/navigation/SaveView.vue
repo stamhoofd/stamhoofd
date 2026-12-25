@@ -1,7 +1,10 @@
 <template>
     <LoadingViewTransition :loading="loadingView" :error-box="errorBox">
-        <form class="st-view" data-testid="save-view" v-bind="$attrs" novalidate @submit.prevent="$emit('save')">
-            <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :disable-pop="true" :disable-dismiss="true">
+        <form class="st-view" :class="{'save-view-photo': backgroundPhoto, 'save-view-fill': fill, 'save-view-hide-bars': hideBars}" data-testid="save-view" v-bind="$attrs" novalidate @submit.prevent="$emit('save')">
+            <div v-if="backgroundPhoto" class="save-view-background" aria-hidden="true">
+                <img :src="backgroundPhoto" alt="">
+            </div>
+            <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
                 <template v-if="canPop || (!preferLargeButton && ($isMobile || $isPhone))" #left>
                     <BackButton v-if="canPop" @click="pop()" />
                     <button v-else-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
@@ -167,6 +170,78 @@ async function saveWithShortcut() {
 
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
+
+form.st-view.save-view-photo {
+    @include dark-modus;
+    // The bars are see-through, without a line between the photo and the toolbar
+    --color-current-background: transparent;
+    // Buttons under the pointer: the popup around the view sets the colors of the light theme
+    --color-current-background-shade: rgba(255, 255, 255, 0.12);
+    --color-current-background-shade-darker: rgba(255, 255, 255, 0.2);
+    // The save button: visible on every photo, in the yellow of the photo variant of STButton
+    --color-primary: #ffd60a;
+    --color-primary-contrast: #1a1a1a;
+    // Icons and disabled buttons: see-through white instead of gray
+    --color-background-shade: rgba(255, 255, 255, 0.15);
+    --color-gray-1: rgba(255, 255, 255, 0.4);
+    --color-gray-2: rgba(255, 255, 255, 0.4);
+    --color-gray-3: rgba(255, 255, 255, 0.15);
+    --color-gray-4: rgba(255, 255, 255, 0.9);
+    --st-view-toolbar-border-color: transparent;
+    --st-view-toolbar-border-animation: none;
+    color: $color-dark;
+}
+
+.save-view-background {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: black;
+
+    > img {
+        // Larger than the view: a blur fades out at the edges, over three times its radius
+        position: absolute;
+        left: -120px;
+        top: -120px;
+        width: calc(100% + 240px);
+        height: calc(100% + 240px);
+        max-width: none;
+        object-fit: cover;
+        // Dark enough for white text on a white photo
+        filter: blur(40px) saturate(1.4) brightness(0.4);
+    }
+}
+
+// The content may continue behind the bars, up to the edges of the view
+form.st-view.save-view-fill {
+    overflow: clip;
+}
+
+// The element makes it more specific than the padding of st-view.scss
+form.st-view.save-view-fill > main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: var(--st-navigation-bar-correction, 0px) var(--st-safe-area-right, 0px) var(--st-safe-area-bottom, 0px) var(--st-safe-area-left, 0px);
+    overflow: visible;
+    // Scrollbars that take up space, such as on Windows, would leave an empty strip on the right
+    scrollbar-gutter: auto;
+}
+
+.save-view-fill {
+    > .st-navigation-bar-container,
+    > .st-toolbar {
+        transition: opacity 0.2s;
+    }
+
+    &.save-view-hide-bars {
+        > .st-navigation-bar-container,
+        > .st-toolbar {
+            opacity: 0;
+            pointer-events: none;
+        }
+    }
+}
 
 .save-button-progress-outline {
     &.primary, &.secundary {

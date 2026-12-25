@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { landscapePhoto } from '../../tests/sampleImages.ts';
 import STButton from './STButton.vue';
 
 const variants = ['primary', 'secondary', 'destructive', 'outline', 'text'] as const;
@@ -20,6 +21,7 @@ const meta = {
                     '| `secondary` | `button secundary` |',
                     '| `destructive` | `button destructive` |',
                     '| `outline` | `button secundary overlay`, with the border, radius and shadow of an `STDropdown` |',
+                    '| `photo` | A pill on top of a photo: yellow text on a dark, see-through background |',
                     '| `text` | `button text` |',
                     '| `icon` | `button icon <name>` |',
                     '',
@@ -39,7 +41,7 @@ const meta = {
         loading: false,
     },
     argTypes: {
-        variant: { control: 'select', options: [...variants, 'icon'] },
+        variant: { control: 'select', options: [...variants, 'photo', 'icon'] },
         size: { control: 'inline-radio', options: ['small', 'medium', 'large'] },
         width: { control: 'inline-radio', options: ['auto', 'full'] },
     },
@@ -107,6 +109,19 @@ export const Sizes: Story = {
             <p style="margin: 30px 0 0; font-size: 13px; line-height: 20px;">
                 Tiny staat in een regel met kleine tekst <STButton variant="icon" size="tiny" icon="info-circle" label="Meer info" href="https://www.stamhoofd.be" target="_blank" />
             </p>`,
+    }),
+};
+
+/** On top of a photo, such as the reset button of STImageCropper. */
+export const OnPhoto: Story = {
+    render: () => ({
+        components: { STButton },
+        setup: () => ({ landscapePhoto }),
+        template: `
+            <div style="display: flex; gap: 20px; align-items: center; justify-content: center; height: 200px; background-size: cover;" :style="{ backgroundImage: 'url(' + JSON.stringify(landscapePhoto) + ')' }">
+                <STButton variant="photo">Herstel</STButton>
+                <STButton variant="photo" disabled>Herstel</STButton>
+            </div>`,
     }),
 };
 

@@ -230,3 +230,16 @@ test.each(['selected', 'contextual'] as const)('keeps the %s background on hover
     await row.hover();
     expect(getComputedStyle(row.element()).backgroundColor).toBe(before);
 });
+
+test.each([undefined, 'Selecteer Lotte'])('decorative content sits between the checkbox and the text (%s)', (selectionLabel) => {
+    const { container } = render(STTableRow, {
+        props: { label: 'Lotte', selectionLabel },
+        slots: { left: () => h('span', { class: 'photo', style: 'display: block; width: 36px; height: 36px' }), default: () => h('p', { class: 'text' }, 'Lotte') },
+    });
+    const box = (selector: string) => container.querySelector(selector)!.getBoundingClientRect();
+
+    expect(box('.text').left - box('.photo').right).toBe(12);
+    if (selectionLabel) {
+        expect(box('input').right).toBeLessThan(box('.photo').left);
+    }
+});
