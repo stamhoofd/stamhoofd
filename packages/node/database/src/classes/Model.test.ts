@@ -140,6 +140,31 @@ describe('Model', () => {
         expect(m.createdOn).toBe(date);
     });
 
+    test('locking reads require a transaction and exclude competing writers until commit', async () => {
+        const dog = new Dog();
+        dog.name = 'Rex';
+        dog.updatedAt = new Date();
+        await dog.save();
+        const id = dog.id!;
+        await expect(Dog.getByIDsForUpdate(id)).rejects.toThrow('requires a transaction');
+
+        const available = () =>
+            Database.instance.beginTransaction(async () => {
+                const [rows] = await Database.select(
+                    'SELECT id FROM dogs WHERE id = ? FOR UPDATE SKIP LOCKED',
+                    [id],
+                );
+                return rows.length;
+            });
+        await Database.instance.beginTransaction(async () => {
+            expect(await Dog.getByIDsForUpdate()).toEqual([]);
+            const locked = await Dog.getByIDsForUpdate(id, id, -1);
+            expect(locked.map((d) => d.name)).toEqual(['Rex']);
+            expect(await available()).toBe(0);
+        });
+        expect(await available()).toBe(1);
+    });
+
     test('Skip update fields', async () => {
         const now = new Date();
         now.setMilliseconds(0);

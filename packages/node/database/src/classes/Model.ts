@@ -462,6 +462,25 @@ export class Model /* static implements RowInitiable<Model> */ {
         return this.fromRows(rows, this.table);
     }
 
+    /** Read current rows in primary-key order and hold their locks until the transaction ends. */
+    static async getByIDsForUpdate<T extends typeof Model>(
+        this: T,
+        ...ids: (number | string)[]
+    ): Promise<InstanceType<T>[]> {
+        if (!Database.instance.isInTransaction()) {
+            throw new Error('Locking rows requires a transaction');
+        }
+        if (!ids.length) {
+            return [];
+        }
+        const key = `\`${this.primary.name}\``;
+        const [rows] = await Database.select(
+            `SELECT ${this.getDefaultSelect()} FROM \`${this.table}\` WHERE ${key} IN (?) ORDER BY ${key} FOR UPDATE`,
+            [ids],
+        );
+        return this.fromRows(rows, this.table);
+    }
+
     static buildWhereOperator(key: string, value: SQLWhere): [string, any[]] {
         let whereQuery: string;
         const params: any[] = [];
