@@ -3,7 +3,6 @@ import { column, Database } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { EmailInterfaceRecipient } from '@stamhoofd/email';
-import { QueueHandler } from '@stamhoofd/queues';
 import { QueryableModel, SQL, SQLWhereExists } from '@stamhoofd/node-sql';
 import type { OrganizationEmail, PrivatePaymentConfiguration } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -341,49 +340,34 @@ export class Organization extends QueryableModel {
 
     private _cachedPeriod?: OrganizationRegistrationPeriod;
 
+    /**
+     * Load or create the registration period for this organization and period ID.
+     * If another API inserts it first, reuse that row. Repeated calls on this
+     * instance return the cached model.
+     */
     async getPeriod() {
         if (this._cachedPeriod) {
             return this._cachedPeriod;
         }
 
-        const oPeriods = await OrganizationRegistrationPeriod.where(
-            { periodId: this.periodId, organizationId: this.id },
-            { limit: 1 },
-        );
+        let period = await OrganizationRegistrationPeriod.select()
+            .where('organizationId', this.id)
+            .andWhere('periodId', this.periodId)
+            .first(false);
 
-        let oPeriod: OrganizationRegistrationPeriod;
-        if (oPeriods.length == 0) {
-            // Automatically create a period
-            oPeriod = await QueueHandler.schedule({
-                queue: 'create-missing-organization-period',
-                handler: async () => {
-                    // Race condition check
-                    const updatedPeriods = await OrganizationRegistrationPeriod.where(
-                        { periodId: this.periodId, organizationId: this.id },
-                        { limit: 1 },
-                    );
-
-                    if (updatedPeriods.length) {
-                        return updatedPeriods[0];
-                    }
-
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Automatically creating new organization registration period for organization and period - organization period is missing',
-                    });
-                    const created = new OrganizationRegistrationPeriod();
-                    created.organizationId = this.id;
-                    created.periodId = this.periodId;
-                    await created.save();
-                    return created;
-                },
+        if (!period) {
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Automatically creating new organization registration period for organization and period - organization period is missing',
             });
-        } else {
-            oPeriod = oPeriods[0];
+            const candidate = new OrganizationRegistrationPeriod();
+            candidate.organizationId = this.id;
+            candidate.periodId = this.periodId;
+            period = await candidate.insertOrGet(['organizationId', 'periodId']);
         }
 
-        this._cachedPeriod = oPeriod;
-        return oPeriod;
+        this._cachedPeriod = period;
+        return period;
     }
 
     getBaseStructure(): OrganizationStruct {
