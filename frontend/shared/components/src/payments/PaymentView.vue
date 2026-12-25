@@ -18,10 +18,7 @@
             <STTitle>
                 {{ title }}
                 <template #suffix>
-                    <STTag v-if="payment.isPending" :label="$t('%1OL')" icon="hourglass" variant="primary" />
-                    <STTag v-else-if="payment.isFailed" :label="$t('%1D5')" icon="disabled" variant="error" />
-                    <STTag v-else-if="payment.isSucceeded && payment.type === PaymentType.Payment" :label="$t('%1OD')" icon="success" variant="success" />
-                    <STTag v-else-if="payment.isSucceeded && payment.type === PaymentType.Refund" :label="$t('Terugbetaald')" icon="success" variant="success" />
+                    <STTag v-if="statusLabel" :label="statusLabel" :icon="getPaymentStatusStyle(payment.status).icon" :variant="getPaymentStatusStyle(payment.status).color" />
                 </template>
             </STTitle>
 
@@ -62,6 +59,9 @@
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem v-if="showPaidAt" icon="clock" :label="paidAtLabel" :value="formatDateTime(payment.paidAt!)" />
                 <STDefinitionListItem v-else icon="clock" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
+                <STDefinitionListItem v-for="balance in receivableBalances" :key="balance.objectType + '/' + balance.objectId" :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" :label="capitalizeFirstLetter(getReceivableBalanceTypeName(balance.objectType))" selectable @click="openReceivableBalance(balance)">
+                    <NameWithThumbnail :name="balance.name" :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" :picture="getPicture(balance)" />
+                </STDefinitionListItem>
                 <STDefinitionListItem v-if="payment.settlement" icon="receive" :label="$t('%hL')" :value="formatDate(payment.settlement.settledAt, true)" />
                 <STDefinitionListItem v-if="payment.transferFee" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFee)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
                     <template #suffix>
@@ -84,6 +84,19 @@
                         <STIcon name="success" size="small" variant="success" />
                     </template>
                 </STDefinitionListItem>
+                <!-- With access to its outstanding balance, the paying organization already has a row above -->
+                <STDefinitionListItem v-if="payment.payingOrganization && !receivableBalances.some(b => b.objectId === payment.payingOrganizationId)" icon="company" :label="$t('%1PI')" :value="payment.payingOrganization.name" copyable>
+                    <template #actions>
+                        <OrganizationThumbnail :organization="payment.payingOrganization" />
+                    </template>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="payment.customer" icon="file-filled" :label="$t('%1Ke')" :value="payment.customer.dynamicName" copyable>
+                    <template #footer>
+                        <STDefinitionList size="small">
+                            <CustomerDefinitionListItems :customer="payment.customer" hide-name />
+                        </STDefinitionList>
+                    </template>
+                </STDefinitionListItem>
             </STDefinitionList>
 
             <template v-if="payment.balanceItemPayments.length">
@@ -91,41 +104,7 @@
                 <PaymentItemsBox :payment="payment" :can-write="canWrite" />
             </template>
 
-            <template v-if="receivableBalances.length">
-                <hr>
-                <h2>{{ $t('%1aB') }}</h2>
-                <STList>
-                    <STListItem v-for="balance in receivableBalances" :key="balance.objectType + '/' + balance.objectId" :selectable="true" @click="openReceivableBalance(balance)">
-                        <template #left>
-                            <STThumbnail size="large" :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ balance.name }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ capitalizeFirstLetter(getReceivableBalanceTypeName(balance.objectType)) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </template>
-
-            <template v-if="payment.customer || payment.payingOrganization">
-                <STSeparator />
-                <STTitle :level="2">
-                    {{ $t('%1Ke') }}
-                </STTitle>
-                <STDefinitionList>
-                    <STDefinitionListItem :label="$t('%1PI')" :value="payment.payingOrganization?.name" copyable>
-                        <template v-if="payment.payingOrganization" #actions>
-                            <OrganizationThumbnail :organization="payment.payingOrganization" />
-                        </template>
-                    </STDefinitionListItem>
-                    <CustomerDefinitionListItems v-if="payment.customer" :customer="payment.customer" />
-                </STDefinitionList>
-            </template>
+            <ActionButtonsBox :title="$t('%16X')" :actions="paymentActions" />
 
             <template v-if="showPaidAt || (payment.provider && payment.providerPaymentId) || payment.payingOrganization">
                 <STSeparator />
@@ -138,8 +117,6 @@
                     <STDefinitionListItem v-if="showPaidAt" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
                 </STDefinitionList>
             </template>
-
-            <ActionButtonsBox :title="$t('%16X')" :actions="paymentActions" />
         </main>
     </div>
 </template>
@@ -154,16 +131,16 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import STList from '#layout/STList.vue';
-import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { BalanceItem } from '@stamhoofd/structures';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { BalanceItemPaymentDetailed, BalanceItemRelationType, Company, DetailedReceivableBalance, getPaymentProviderName, getReceivableBalanceTypeName, Invoice, LimitedFilteredRequest, Payment, PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentProvider, PaymentStatus, PaymentType, PaymentTypeHelper, ReceivableBalanceType } from '@stamhoofd/structures';
@@ -174,8 +151,10 @@ import { useInvoicesObjectFetcher } from '#fetchers/useInvoicesObjectFetcher.ts'
 import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useMemberPictures } from '#members/hooks/useMemberPictures.ts';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
+import NameWithThumbnail from '../thumbnails/NameWithThumbnail.vue';
 import OrganizationThumbnail from '../thumbnails/OrganizationThumbnail.vue';
 
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -184,10 +163,10 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { ActionButton } from './components/ActionButtonsBox.vue';
 import ActionButtonsBox from './components/ActionButtonsBox.vue';
+import { getPaymentStatusStyle } from './paymentIcons.ts';
 import PaymentItemsBox from './PaymentItemsBox.vue';
 import CustomerDefinitionListItems from './components/CustomerDefinitionListItems.vue';
 
@@ -212,6 +191,22 @@ const paidAtLabel = computed(() => {
         return $t('%16v');
     }
     return props.payment.price > 0 ? $t('%wY') : $t('%h1');
+});
+const statusLabel = computed(() => {
+    if (props.payment.isPending) {
+        return $t('%1OL');
+    }
+    if (props.payment.isFailed) {
+        return $t('%1D5');
+    }
+    if (!props.payment.isSucceeded) {
+        return null;
+    }
+    switch (props.payment.type) {
+        case PaymentType.Payment: return $t('%1OD');
+        case PaymentType.Refund: return $t('Terugbetaald');
+        default: return null;
+    }
 });
 const auth = useAuth();
 const app = useAppContext();
@@ -537,6 +532,17 @@ const receivableBalances = computed<ReceivableBalanceRef[]>(() => {
 
     return [...map.values()];
 });
+
+const hasProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
+const memberPictures = useMemberPictures(() => receivableBalances.value.filter(b => b.objectType === ReceivableBalanceType.member).map(b => b.objectId));
+
+function getPicture({ objectType, objectId }: ReceivableBalanceRef) {
+    if (objectType === ReceivableBalanceType.member) {
+        return memberPictures.value.get(objectId);
+    }
+    // The picture of an account is only visible for its owner
+    return hasProfilePictures.value && context.value.user?.id === objectId ? context.value.user.profilePicture : null;
+}
 
 async function openReceivableBalance(balance: ReceivableBalanceRef) {
     await present({

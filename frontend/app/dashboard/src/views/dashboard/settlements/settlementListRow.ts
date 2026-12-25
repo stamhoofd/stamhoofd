@@ -7,7 +7,7 @@ import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import { Formatter } from '@stamhoofd/utility';
 import { getSettlementTitle } from './getSettlementTitle';
 
-const statusIcons: Record<Exclude<SettlementStatus, SettlementStatus.Paid>, { icon: string; iconVariant: IconVariant }> = {
+export const settlementStatusVisuals: Record<Exclude<SettlementStatus, SettlementStatus.Paid>, { icon: string; iconVariant: IconVariant }> = {
     [SettlementStatus.Pending]: { icon: 'clock', iconVariant: 'warning' },
     [SettlementStatus.Failed]: { icon: 'error', iconVariant: 'error' },
     [SettlementStatus.Canceled]: { icon: 'canceled', iconVariant: 'error' },
@@ -27,7 +27,7 @@ export const settlementListRow: ListRow<Settlement> = {
         return {
             facts: [
                 fields.text('settledAt'),
-                settlement.status === SettlementStatus.Paid ? '' : { value: status, ...statusIcons[settlement.status] },
+                settlement.status === SettlementStatus.Paid ? '' : { value: status, ...settlementStatusVisuals[settlement.status] },
             ],
             value: fields.text('amount'),
             pills: hasDifference ? [{ label: $t('Verschil {amount}', { amount: Formatter.price(settlement.unexplainedAmount) }), icon: 'warning', variant: 'warning' }] : [],

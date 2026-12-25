@@ -2,8 +2,8 @@
     <div class="st-view document-view">
         <STNavigationBar :title="$t(`%1U`)">
             <template #right>
-                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%Ko')" @click="goBack" />
-                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%Kp')" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%Ko')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%Kp')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 <button v-long-press="(e: MouseEvent) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
@@ -63,9 +63,8 @@ import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
 import type { Document, DocumentTemplatePrivate } from '@stamhoofd/structures';
-import { DocumentStatus, DocumentStatusHelper, RecordCategory, RecordWarning } from '@stamhoofd/structures';
+import { DocumentStatusHelper, RecordCategory, RecordWarning } from '@stamhoofd/structures';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
-import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
@@ -74,6 +73,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { computed } from 'vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
+import { documentStatusVisuals } from './documentListRow';
 
 const props = withDefaults(defineProps<{
     document: Document;
@@ -128,13 +128,7 @@ const actionBuilder = computed(() => {
     });
 });
 
-const statusVisuals: Record<DocumentStatus, { icon: string; variant?: IconVariant }> = {
-    [DocumentStatus.Draft]: { icon: 'edit' },
-    [DocumentStatus.MissingData]: { icon: 'partially', variant: 'warning' },
-    [DocumentStatus.Published]: { icon: 'success', variant: 'success' },
-    [DocumentStatus.Deleted]: { icon: 'trash', variant: 'error' },
-};
-const statusVisual = computed(() => statusVisuals[props.document.status]);
+const statusVisual = computed(() => documentStatusVisuals[props.document.status]);
 
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;

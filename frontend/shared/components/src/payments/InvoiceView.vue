@@ -34,17 +34,14 @@
                 <STDefinitionListItem v-if="invoice.invoicedAt" icon="calendar" :label="$t('%7R')" :value="formatDate(invoice.invoicedAt, true)" />
                 <STDefinitionListItem v-if="invoice.dueAt" icon="calendar" :label="$t('%1J7')" :value="formatDate(invoice.dueAt, true)" />
                 <STDefinitionListItem icon="feedback-line" :label="$t('%YT')" :value="invoice.comments" />
+                <STDefinitionListItem v-if="invoice.customer" icon="file-filled" :label="$t('%1J1')" :value="invoice.customer.dynamicName" copyable>
+                    <template #footer>
+                        <STDefinitionList size="small">
+                            <CustomerDefinitionListItems :customer="invoice.customer" hide-name />
+                        </STDefinitionList>
+                    </template>
+                </STDefinitionListItem>
             </STDefinitionList>
-
-            <template v-if="invoice.customer">
-                <STSeparator />
-                <STTitle :level="2">
-                    {{ $t('%1J1') }}
-                </STTitle>
-                <STDefinitionList>
-                    <CustomerDefinitionListItems :customer="invoice.customer" />
-                </STDefinitionList>
-            </template>
 
             <STSeparator />
 
@@ -111,7 +108,6 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
-import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import CustomerDefinitionListItems from './components/CustomerDefinitionListItems.vue';
 
 const props = withDefaults(

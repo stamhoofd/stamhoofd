@@ -9,7 +9,7 @@
             <STTitle>
                 {{ title }}
                 <template v-if="statusVisual" #suffix>
-                    <STTag :label="getSettlementStatusName(settlement.status)" :icon="statusVisual.icon" :variant="statusVisual.variant" />
+                    <STTag :label="getSettlementStatusName(settlement.status)" :icon="statusVisual.icon" :variant="statusVisual.iconVariant" />
                 </template>
             </STTitle>
         </template>
@@ -22,7 +22,7 @@
                     {{ $t('Algemeen') }}
                 </STTitle>
 
-                <STDefinitionList layout="inline">
+                <STDefinitionList>
                     <STDefinitionListItem :label="settlement.status === SettlementStatus.Paid ? $t('Uitbetaald bedrag') : $t('Bedrag')">
                         <STPrice :label="formatPrice(settlement.amount)" :variant="settlement.amount < 0 ? 'negative' : undefined" />
                     </STDefinitionListItem>
@@ -40,7 +40,7 @@
                     {{ $t('Controle') }}
                 </STTitle>
 
-                <STDefinitionList v-if="details" layout="inline">
+                <STDefinitionList v-if="details">
                     <STDefinitionListItem :label="$t('Opbrengsten')" :value="formatPrice(revenueTotal)" />
                     <STDefinitionListItem :label="$t('Ingehouden kosten')" :value="formatPrice(-costsTotal)" />
                     <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(revenueTotal - costsTotal)" />
@@ -136,7 +136,6 @@ import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
-import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STColumns from '@stamhoofd/ui/layout/STColumns.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
@@ -151,6 +150,7 @@ import { computed, ref } from 'vue';
 import type { Ref } from 'vue';
 import { getSettlementLineThumbnail } from './getSettlementLineThumbnail';
 import { getSettlementTitle } from './getSettlementTitle';
+import { settlementStatusVisuals } from './settlementListRow';
 
 /**
  * One payout of a payment provider: what was paid out, and the revenue and costs that add up to it.
@@ -180,13 +180,7 @@ const tabs = [Tab.Revenue, Tab.Costs];
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('settlement', props, computed(() => ({ initialTab: tab.value })));
 
 const title = computed(() => getSettlementTitle(props.settlement));
-const statusVisuals: Record<SettlementStatus, { icon: string; variant: IconVariant } | null> = {
-    [SettlementStatus.Pending]: { icon: 'clock', variant: 'warning' },
-    [SettlementStatus.Failed]: { icon: 'error', variant: 'error' },
-    [SettlementStatus.Canceled]: { icon: 'canceled', variant: 'error' },
-    [SettlementStatus.Paid]: null,
-};
-const statusVisual = computed(() => statusVisuals[props.settlement.status]);
+const statusVisual = computed(() => props.settlement.status === SettlementStatus.Paid ? null : settlementStatusVisuals[props.settlement.status]);
 const lines = computed(() => details.value ? getSettlementLines(details.value, { platformName: platform.value.config.name }) : { revenue: [], costs: [], revenueTotal: 0, costsTotal: 0 });
 const visibleLines = computed(() => tab.value === Tab.Revenue ? lines.value.revenue : lines.value.costs);
 const tabCounts = computed(() => [Formatter.integer(lines.value.revenue.length), Formatter.integer(lines.value.costs.length)]);

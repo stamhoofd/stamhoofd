@@ -49,6 +49,11 @@ defineProps<{
 
     position: relative;
 
+    // Shows the difference between similar characters
+    dd {
+        font-family: monospace;
+    }
+
     @media (max-width: 450px) {
         margin: 15px calc(-1 * var(--st-horizontal-padding, 40px));
         padding: 11px var(--st-horizontal-padding, 40px);
