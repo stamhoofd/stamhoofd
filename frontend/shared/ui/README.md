@@ -274,7 +274,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `STSkeleton` while it loads. A row without a value is not shown, so it needs no `v-if`, unless it has a `placeholder`.
   Use `copyable` for what people paste elsewhere. In the apps, `EmailAddresses` of `@stamhoofd/components` shows email
   addresses with a warning when emails do not arrive, and `Copyable` also shows the tooltip of `v-copyable`.
-  `size="large"` is for what people read at a glance, such as a ticket: colored labels, large values and no icons.
+  `layout="inline"` keeps the label next to the value in a narrow list, such as two lists next to each other in
+  `STColumns`. `size="large"` is for what people read at a glance, such as a ticket: colored labels, large values and no icons.
   Size an `STSkeleton` with `--st-skeleton-width` and `--st-skeleton-height` on the component itself, for example
   through a class: nested skeletons inherit them from a container.
 - `layout/STSeparator.vue`, `layout/STSplitInputs.vue` and `layout/STButtonBar.vue` render the legacy markup (`hr.style-hr`,
