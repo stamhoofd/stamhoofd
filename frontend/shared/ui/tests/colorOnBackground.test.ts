@@ -2,26 +2,47 @@ import '@stamhoofd/scss/base/dark-modus.scss';
 import '@stamhoofd/scss/components/errors.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import '@stamhoofd/scss/elements/body.scss';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STIcon from '../src/typography/STIcon.vue';
 import { themes, useTheme } from './theme.ts';
 
-function getLightness(element: Element) {
-    return Number(/^oklch\(([\d.]+) /.exec(getComputedStyle(element).color)?.[1]);
+/** The lightness, chroma and hue of an icon with this color. */
+function renderIcons(colors: string[], parentClass?: string) {
+    const { container } = render(() => colors.map(color => h('div', { style: '--color-warning: ' + color, class: parentClass }, h(STIcon, { name: 'clock', variant: 'warning' }))));
+    return [...container.querySelectorAll('.st-icon')].map((icon) => {
+        const [l, c, hue] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(getComputedStyle(icon).color)!.slice(1).map(Number);
+        return { l, c, hue };
+    });
 }
 
-test.each(themes)('colors on the background are a step darker in light mode only, and never on a colored surface: $name', async (theme) => {
-    await useTheme(theme);
-    const { container } = render(() => [
-        h('div', { style: '--color-warning: oklch(0.6 0.1 80)' }, h(STIcon, { name: 'clock', variant: 'warning' })),
-        h('div', { style: '--color-warning: oklch(0.95 0.1 80)' }, h(STIcon, { name: 'clock', variant: 'warning' })),
-        h('div', { style: '--color-warning: oklch(0.6 0.1 80)', class: 'info-box' }, h(STIcon, { name: 'clock', variant: 'warning' })),
-    ]);
-    const [normal, veryLight, colored] = [...container.querySelectorAll('.st-icon')].map(getLightness);
+describe.each(themes)('colors on the background: $name', (theme) => {
+    test('are darker in light mode only, and yellow more than blue', async () => {
+        await useTheme(theme);
+        const [yellow, green, blue, gray, veryLight] = renderIcons(['oklch(0.7 0.17 73)', 'oklch(0.7 0.17 153)', 'oklch(0.7 0.17 263)', 'oklch(0.7 0 73)', 'oklch(0.95 0.05 220)']);
 
-    expect(normal).toBeCloseTo(theme.dark ? 0.6 : 0.558, 3);
-    expect(veryLight).toBeCloseTo(theme.dark ? 0.95 : 0.75, 3);
-    expect(colored).toBeCloseTo(0.6, 3);
+        expect(yellow.l).toBeCloseTo(theme.dark ? 0.7 : 0.638, 3);
+        expect(green.l).toBeCloseTo(theme.dark ? 0.7 : 0.6545, 3);
+        expect(blue.l).toBeCloseTo(theme.dark ? 0.7 : 0.665, 3);
+        expect(gray.l).toBeCloseTo(theme.dark ? 0.7 : 0.665, 3);
+        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.95 : 0.75, 3);
+    });
+
+    test('keep their hue, only yellow turns a little to orange in light mode', async () => {
+        await useTheme(theme);
+        const [yellow, green, red, blue] = renderIcons(['oklch(0.7 0.17 73)', 'oklch(0.7 0.17 153)', 'oklch(0.6 0.23 21)', 'oklch(0.5 0.26 263)']);
+
+        expect(yellow.hue).toBeCloseTo(theme.dark ? 73 : 64.6, 1);
+        expect(green.hue).toBeCloseTo(153, 1);
+        expect(red.hue).toBeCloseTo(21, 1);
+        expect(blue.hue).toBeCloseTo(263, 1);
+    });
+
+    test('stay the same on a colored surface', async () => {
+        await useTheme(theme);
+        const [yellow] = renderIcons(['oklch(0.7 0.17 73)'], 'info-box');
+
+        expect(yellow).toEqual({ l: 0.7, c: 0.17, hue: 73 });
+    });
 });

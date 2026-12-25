@@ -75,24 +75,17 @@ test.each([
     ['success', 'green', '--color-success'],
     ['error', 'red', '--color-error'],
     ['warning', 'yellow', '--color-warning'],
-] as const)('makes the %s variant darker by the same step as every color, like the legacy %s class', (variant, legacyClass, token) => {
+] as const)('makes the %s variant darker on the background, like the legacy %s class', (variant, legacyClass, token) => {
     const { container } = render(STIcon, { props: { name: 'clock', variant } });
     const legacy = document.createElement('span');
     legacy.className = 'icon clock ' + legacyClass;
     container.append(legacy);
-    container.style.setProperty('--on-background-lightness-factor', '0.5');
-    container.style.setProperty('--on-background-max-lightness', '0.4');
+    container.style.setProperty('--on-background-step', '1');
+    container.style.setProperty(token, 'rgb(67, 45, 205)');
+    const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
 
-    const lightness = (color: string) => {
-        container.style.setProperty(token, color);
-        const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
-        expect(getComputedStyle(legacy).color).toBe(icon);
-        return Number(/^oklch\(([\d.]+) /.exec(icon)?.[1]);
-    };
-
-    expect(lightness('oklch(0.6 0.1 80)')).toBeCloseTo(0.3);
-    // A very light color goes down to the maximum
-    expect(lightness('oklch(0.9 0.1 80)')).toBeCloseTo(0.4);
+    expect(drawnColor(icon)).not.toBe('rgb(67, 45, 205)');
+    expect(getComputedStyle(legacy).color).toBe(icon);
 });
 
 test.each([

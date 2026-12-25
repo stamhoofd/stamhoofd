@@ -26,12 +26,12 @@ test.each([
     ['warning', '--color-warning'],
 ] as const)('colors the icon of a %s toast and hides it from assistive technology', (variant, token) => {
     const screen = render(STToast, { props: { label: 'Bericht', icon: 'info', variant } });
-    screen.container.style.setProperty(token, 'rgb(1, 2, 3)');
+    screen.container.style.setProperty(token, 'rgb(67, 45, 205)');
     // The toast is a colored surface, so the icon is not darker than its own color
-    screen.container.style.setProperty('--on-background-lightness-factor', '0.5');
+    screen.container.style.setProperty('--on-background-step', '1');
     const icon = screen.container.querySelector('.icon.info')!;
 
-    expect(drawnColor(getComputedStyle(icon).color)).toBe('rgb(1, 2, 3)');
+    expect(drawnColor(getComputedStyle(icon).color)).toBe('rgb(67, 45, 205)');
     expect(icon.getAttribute('aria-hidden')).toBe('true');
 });
 
