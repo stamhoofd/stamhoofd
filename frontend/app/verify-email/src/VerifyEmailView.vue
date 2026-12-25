@@ -1,44 +1,29 @@
 <template>
-    <form class="verify-email-view st-view" data-testid="verify-email-view" :data-token="token" @submit.prevent="submit">
-        <STNavigationBar>
-            <template #right>
-                <LoadingButton :loading="retrying">
-                    <button class="button text" type="button" @click="retry">
-                        <span class="icon retry" />
-                        <span>{{ $t('%Y9') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STNavigationBar>
+    <SaveView class="verify-email-view" :title="$t('%ZS')" :loading="loading" :action="{ type: 'next' }" data-testid="verify-email-view" :data-token="token" @save="submit">
+        <template #navigation-buttons>
+            <LoadingButton :loading="retrying">
+                <button class="button text" type="button" @click="retry">
+                    <span class="icon retry" />
+                    <span>{{ $t('%Y9') }}</span>
+                </button>
+            </LoadingButton>
+        </template>
 
-        <main>
-            <img src="@stamhoofd/assets/images/illustrations/email.svg" class="email-illustration">
+        <img src="@stamhoofd/assets/images/illustrations/email.svg" class="email-illustration">
 
-            <h1 class="style-navigation-title">
-                {{ $t('%ZS') }}
-            </h1>
-            <div><STErrorsDefault :error-box="errorBox" /></div>
+        <h1 class="style-navigation-title">
+            {{ $t('%ZS') }}
+        </h1>
+        <div><STErrorsDefault :error-box="errorBox" /></div>
 
-            <div class="code-input-container">
-                <CodeInput v-model="codeInput" :code-length="codeLength" @complete="submit" />
-            </div>
+        <div class="code-input-container">
+            <CodeInput v-model="codeInput" :code-length="codeLength" @complete="submit" />
+        </div>
 
-            <p v-if="email" class="style-description-small">
-                {{ $t('%ZU', { email }) }}
-            </p>
-        </main>
-
-        <STToolbar>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary full" type="submit" data-testid="verify-email-submit">
-                        <span>{{ $t('%16p') }}</span>
-                        <span class="icon arrow-right" />
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </form>
+        <p v-if="email" class="style-description-small">
+            {{ $t('%ZU', { email }) }}
+        </p>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -52,9 +37,8 @@ import { useAppNavigate } from '@stamhoofd/components/hooks/useAppNavigate';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import CodeInput from '@stamhoofd/components/inputs/CodeInput.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
+import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions';
-import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
@@ -225,7 +209,7 @@ async function presentMFAFlow(result: { mfaChallenge?: MFAChallengeResponse; mfa
 .verify-email-view {
     text-align: center;
 
-    h1 {
+    > main > h1 {
         padding-bottom: 20px;
     }
 

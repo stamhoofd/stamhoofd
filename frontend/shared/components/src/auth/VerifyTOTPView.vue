@@ -1,28 +1,14 @@
 <template>
-    <form class="st-view verify-totp-view" data-testid="verify-totp-view" @submit.prevent="submit">
-        <STNavigationBar :title="$t('%ZgY')" />
+    <SaveView class="verify-totp-view" :title="$t('%ZgY')" :loading="loading" :action="{ type: 'finish', text: $t('%X9') }" data-testid="verify-totp-view" @save="submit">
+        <h1>{{ $t('%ZgY') }}</h1>
+        <p>{{ $t('%ZhL') }}</p>
 
-        <main>
-            <h1>{{ $t('%ZgY') }}</h1>
-            <p>{{ $t('%ZhL') }}</p>
+        <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STErrorsDefault :error-box="errors.errorBox" />
-
-            <div class="code-input-container">
-                <CodeInput v-model="code" data-testid="mfa-totp-code" @complete="submit" />
-            </div>
-        </main>
-
-        <STToolbar>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary" type="submit" data-testid="mfa-totp-submit">
-                        <span>{{ $t('%X9') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </form>
+        <div class="code-input-container">
+            <CodeInput v-model="code" data-testid="mfa-totp-code" @complete="submit" />
+        </div>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -34,11 +20,9 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
 import CodeInput from '#inputs/CodeInput.vue';
-import LoadingButton from '#navigation/LoadingButton.vue';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
+import SaveView from '#navigation/SaveView.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
-import STToolbar from '#navigation/STToolbar.vue';
 
 const props = defineProps<{
     mfaToken: string;

@@ -5,7 +5,7 @@
         <div v-if="policy.richText.html" class="style-wysiwyg" v-html="policy.richText.html" /><span v-else>{{ policy.name }}</span>
     </Checkbox>
 
-    <footer class="signup-policies-footer">
+    <footer v-if="$slots.default" class="signup-policies-footer">
         <slot />
     </footer>
 
