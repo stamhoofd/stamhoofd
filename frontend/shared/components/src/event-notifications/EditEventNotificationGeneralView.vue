@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="viewModel.type.title" :loading="saving" :action="viewModel.isNew ? { type: 'next', text: $t('%bB') } : { type: 'finish', text: $t('%1Op') }" @save="save">
+    <SaveView :title="viewModel.type.title" :loading="saving" :action="viewModel.isNew ? { type: 'next', text: $t('%bB') } : { type: 'save' }" @save="save">
         <h1>
             {{ viewModel.type.title }}
         </h1>

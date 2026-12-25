@@ -217,14 +217,14 @@ Items can be made draggable. Add a drag icon to the right side of your list item
 
 A form with one main button. The view only says what that button does with `action`; the design system decides its place, color and icon on every platform. There are no props to change those separately.
 
-| `action`                        | Use it for                                       | iOS and Android                 | Small window on the web           | Desktop                       |
-| ------------------------------- | ------------------------------------------------ | ------------------------------- | --------------------------------- | ----------------------------- |
-| `{ type: 'save' }` (default)    | saving changes                                   | checkmark in the navigation bar | "Opslaan" in the navigation bar   | toolbar                       |
-| `{ type: 'next' }`              | going to the next step of a flow                 | large button at the bottom      | large button at the bottom        | toolbar                       |
-| `{ type: 'finish', text }`      | the last step of a flow, like paying             | large button at the bottom      | large button at the bottom        | toolbar                       |
-| `{ type: 'send' }`              | sending a message                                | send icon in the navigation bar | "Versturen" in the navigation bar | toolbar                       |
-| `{ type: 'action', text }`      | anything else that is not saving, like exporting | text in the navigation bar      | text in the navigation bar        | toolbar                       |
-| `{ type: 'destructive', text }` | deleting or refunding                            | red text in the navigation bar  | red text in the navigation bar    | toolbar, with a cancel button |
+| `action`                        | Use it for                                                 | iOS and Android                   | Small window on the web           | Desktop                       |
+| ------------------------------- | ---------------------------------------------------------- | --------------------------------- | --------------------------------- | ----------------------------- |
+| `{ type: 'save' }` (default)    | saving changes                                             | checkmark in the navigation bar   | "Opslaan" in the navigation bar   | toolbar                       |
+| `{ type: 'next' }`              | going to the next step of a flow                           | large button at the bottom        | large button at the bottom        | toolbar                       |
+| `{ type: 'finish', text }`      | completing a step or a flow with its own text, like paying | large button at the bottom        | large button at the bottom        | toolbar                       |
+| `{ type: 'send' }`              | sending a message                                          | send icon in the navigation bar   | "Versturen" in the navigation bar | toolbar                       |
+| `{ type: 'action', text }`      | anything else that is not saving, like exporting           | blue button in the navigation bar | blue button in the navigation bar | toolbar                       |
+| `{ type: 'destructive', text }` | deleting or refunding                                      | red button in the navigation bar  | red button in the navigation bar  | toolbar, with a cancel button |
 
 ```html
 <SaveView :title="title" :action="{ type: 'next' }" @save="goNext">

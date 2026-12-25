@@ -54,7 +54,7 @@ test('the save button works again after the save handler failed', async () => {
     await button.click();
 
     await expect.element(page.getByText('Er ging iets mis')).toBeVisible();
-    expect(document.querySelector('.loading-button.loading')).toBeNull();
+    expect(document.querySelector('button[type=submit][aria-busy=true]')).toBeNull();
 
     await button.click();
     await vi.waitFor(() => expect(saveHandler).toHaveBeenCalledTimes(2));

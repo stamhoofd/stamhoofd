@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading-view="loading" :error-box="errors.errorBox" :title="viewTitle" :loading="saving" @save="save">
+    <SaveView :loading-view="loading" :error-box="errors.errorBox" :title="viewTitle" :loading="saving" :action="onSelect ? { type: 'action', text: $t('%9b') } : { type: 'save' }" @save="save">
         <h1>{{ viewTitle }}</h1>
         <SegmentedControl v-if="tabItems.length > 1" v-model="tab" :items="tabItems.map(i => i.id)" :labels="tabItems.map(i => i.label)" />
 

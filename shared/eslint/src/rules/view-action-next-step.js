@@ -11,7 +11,8 @@ function isNextStepText(node) {
         return isNextStepText(node.consequent) || isNextStepText(node.alternate);
     }
     const text = node?.type === 'CallExpression' && node.callee.name === '$t' ? node.arguments[0] : node;
-    return text?.type === 'Literal' && typeof text.value === 'string' && (nextStepIds.has(text.value) || nextStepText.test(text.value));
+    const value = text?.type === 'TemplateLiteral' && text.expressions.length === 0 ? text.quasis[0].value.cooked : text?.value;
+    return typeof value === 'string' && (nextStepIds.has(value) || nextStepText.test(value));
 }
 
 export default {

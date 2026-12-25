@@ -134,6 +134,7 @@ const isOnlyDeleting = computed(() => props.checkout.cart.items.length === 0 && 
 const hasDeleteRegistrations = computed(() => props.checkout.cart.deleteRegistrations.length > 0);
 const action = computed<ViewAction>(() => {
     const count = cartLength.value;
+    // Also when a payment follows: deleting registrations needs the warning more than the place of a next step
     if (hasDeleteRegistrations.value) {
         return { type: 'destructive', text: $t('%X9'), count, delay: 2_000 };
     }
