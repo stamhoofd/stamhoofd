@@ -666,7 +666,7 @@ test.describe('Webshop order list @table-list-view', () => {
 
         await showUnpaidOrdersByStatus();
         await expect(headings).toHaveText([/^Nieuw\s*2$/]);
-        await expect(anne).toContainText('Niet betaald');
+        await expect(anne).toContainText(Formatter.price(30_0000) + ' te betalen');
         await anne.getByRole('checkbox').check();
         await table.clickActions(['Wijzig betaalstatus', 'Betaald']);
         await expect(table.getResultCount()).toHaveText('1 van 2');
@@ -675,17 +675,16 @@ test.describe('Webshop order list @table-list-view', () => {
 
         await page.getByRole('button', { name: 'Betaalstatus verwijderen' }).click();
         await expect(anne).toBeVisible();
-        await expect(anne).not.toContainText('Niet betaald');
+        await expect(anne).not.toContainText('te betalen');
         await anne.getByRole('checkbox').check();
         await table.clickActions(['Wijzig betaalstatus', 'Niet betaald']);
-        await expect(anne).toContainText('Niet betaald');
+        await expect(anne).toContainText(Formatter.price(30_0000) + ' te betalen');
 
         await openWebshopOrders(page, organization, webshop.meta.name);
         await showUnpaidOrdersByStatus();
         await expect(headings).toHaveText([/^Nieuw\s*2$/]);
         await expect(rows).toHaveCount(2);
-        await expect(anne).toContainText('Niet betaald');
-        await expect(anne).toContainText(Formatter.price(30_0000));
+        await expect(anne).toContainText(Formatter.price(30_0000) + ' te betalen');
     });
 
     test('keeps both orders when a second tab scans a ticket during deletion', async ({ page }) => {

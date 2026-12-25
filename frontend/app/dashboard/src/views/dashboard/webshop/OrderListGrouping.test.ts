@@ -73,7 +73,7 @@ test('keeps row fields available without offering unavailable grouping options',
     for (const id of ['timeSlot', 'checkoutMethod']) {
         const field = getOrderListFields([]).find(column => column.id === id)!;
         expect(field.group).toBeUndefined();
-        expect(field.getFormattedValue(first)).toBe(fields().list.find(column => column.id === id)!.getFormattedValue(first));
+        expect(field.getListField(first)).toEqual(fields().list.find(column => column.id === id)!.getListField(first));
     }
 });
 
@@ -105,13 +105,11 @@ test('preserves row details and visibility independently of the group key', () =
     expect(paid.group!.getKey(first)).toBe(PaymentMethod.Transfer);
     expect(paid.group!.menuLabel).toBe('Oorspronkelijke betaalmethode');
     expect(paid.getFormattedValue(first)).toBe('Bancontact, iDEAL');
-    expect(time.getFormattedValue(empty)).toBe('');
-    expect(method.getFormattedValue(empty)).toBe('');
+    expect(time.getListField(empty)).toBeUndefined();
+    expect(method.getListField(empty)).toBeUndefined();
     expect(time.group!.getName(time.group!.getKey(first))).toBe(first.data.timeSlot!.timeRangeString());
-    for (const column of [time, method]) {
-        expect(column.doCompare(first, second)).toBe(0);
-        expect(column.getFormattedValue(first)).not.toBe(column.getFormattedValue(second));
-    }
+    expect(time.doCompare(first, second)).toBe(0);
+    expect(time.getFormattedValue(first)).not.toBe(time.getFormattedValue(second));
 });
 
 test('sorts method groups by their visible names instead of enum keys', () => {

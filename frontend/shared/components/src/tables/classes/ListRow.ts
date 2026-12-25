@@ -11,6 +11,15 @@ export interface ListRowFact {
     iconVariant?: IconVariant;
 }
 
+export interface ListRowPill {
+    label: string;
+    icon: string;
+    /** What the icon adds to the label, such as delivery to a date. Also in the tooltip. */
+    iconLabel?: string;
+    /** Omit for neutral information. */
+    variant?: IconVariant;
+}
+
 /** Props of a large STThumbnail. */
 export interface ListRowThumbnail {
     src?: string;
@@ -33,21 +42,27 @@ export interface ListRowContent {
     titleIcons?: { icon: string; label: string }[];
     /** The most important ones on one line, in this order. */
     facts?: (string | ListRowFact)[];
+    /** Sentences or lists that each start on their own line, such as the articles of an order. */
+    details?: { label: string; icon?: string }[];
     /** At the end of the title line. */
     value?: string;
     /** Only what deviates or needs action, not the normal status. */
-    pills?: { label: string; icon: string; variant: IconVariant }[];
+    pills?: (ListRowPill | undefined)[];
 }
 
 /** Which value of a table goes where in its list view. TableListRow does the layout. */
 export interface ListRow<Row> {
     /** Who or what the row is about. Also the accessible name of the row. */
     getTitle: (row: Row) => string;
+    /** Fields that can be the title themselves. A row leaves them out if they repeat it. */
+    titleFields?: string[];
     thumbnail?: {
         /** The field that turns the thumbnail on or off. Without it, the thumbnail always shows. */
         field?: string;
         get: (row: Row) => ListRowThumbnail;
     };
+    /** Most rows have several lines below the title, so the ones that are not loaded yet get more room. */
+    hasSeveralLines?: boolean;
     /** The fields that show until the user changes them. */
     isDefaultField: (column: Column<Row, any>) => boolean;
     getContent: (row: Row, fields: ListRowFields<Row>) => ListRowContent;
@@ -72,7 +87,16 @@ export class ListRowFields<Row> {
         return column ? this.read(column) : '';
     }
 
-    /** The fields that were not asked for with has or text. */
+    /** Leaves out the fields that only repeat the title. */
+    skip(ids: string[], title: string) {
+        for (const column of this.columns) {
+            if (ids.includes(column.id) && this.read(column) === title) {
+                this.placed.add(column.id);
+            }
+        }
+    }
+
+    /** The fields that were not asked for with has or text, and not skipped. */
     rest(): ListRowFact[] {
         return this.columns.filter(column => !this.placed.has(column.id)).map(column => ({ label: column.name, value: this.read(column) }));
     }

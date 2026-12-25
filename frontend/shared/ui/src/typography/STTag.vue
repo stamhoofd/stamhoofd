@@ -1,7 +1,7 @@
 <template>
     <span class="st-tag">
-        <STIcon class="tag-icon" :name="icon" :variant="variant" />
-        <span class="text" :title="label">{{ label }}</span>
+        <STIcon class="tag-icon" :name="icon" :variant="variant" :label="iconLabel" />
+        <span class="text" :title="iconLabel ? undefined : label">{{ label }}</span>
     </span>
 </template>
 
@@ -14,6 +14,8 @@ defineProps<{
     label: string;
     /** Decorative icon name from the Stamhoofd icon set. */
     icon: string;
+    /** Accessible name of an icon that adds something to the label, such as delivery to a date. Then give the tag a tooltip with both, which replaces the title of a truncated label. */
+    iconLabel?: string;
     /** Semantic emphasis for a status. Omit for neutral metadata. */
     variant?: IconVariant;
 }>();

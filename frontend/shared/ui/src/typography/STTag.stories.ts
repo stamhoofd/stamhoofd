@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
+                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Voegt het icoon iets toe aan de tekst, geef dat dan een naam met `iconLabel`. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
                     '',
                     '### Migratie van `style-tag`',
                     '',
@@ -44,6 +44,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Neutral: Story = {};
+
+export const IconWithMeaning: Story = {
+    args: { icon: 'truck', iconLabel: 'Levering', label: 'za 13 feb, 16-18u' },
+};
 
 export const Status: Story = {
     args: { icon: 'success', variant: 'success', label: 'Voltooid' },

@@ -70,7 +70,7 @@
                 :selection="selection"
                 :name="props.listRow?.getTitle ?? props.listRowName ?? rowName"
                 :thumbnail="$slots['list-row-left'] ? 'circle' : (listThumbnail ? 'square' : undefined)"
-                :compact="!!listRow"
+                :compact="listRow && !listRow.hasSeveralLines"
             >
                 <template v-if="$slots['list-row-left'] || listThumbnail" #left="{ row }">
                     <slot name="list-row-left" :row="row">
@@ -78,8 +78,8 @@
                     </slot>
                 </template>
                 <template #default="{ row }">
-                    <slot name="list-row" :row="row" :columns="preferences.listColumns.value">
-                        <TableListRow v-if="listRow" :row="row" :columns="preferences.listColumns.value" :list-row="listRow" />
+                    <slot name="list-row" :row="row" :columns="rowColumns">
+                        <TableListRow v-if="listRow" :row="row" :columns="rowColumns" :list-row="listRow" />
                     </slot>
                 </template>
             </TableListBody>
@@ -315,6 +315,11 @@ const hasListRow = !!props.listRow || !!slots['list-row'];
 const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField) : null;
 const displayPreferences = computed(() => hasListRow && preferences?.mode.value ? preferences : null);
 const list = computed(() => hasListRow && preferences?.mode.value === 'list');
+const rowColumns = computed(() => {
+    const grouped = preferences?.grouping.value?.column;
+    const fields = preferences?.listColumns.value ?? [];
+    return grouped?.group?.replacesField ? fields.filter(column => column.id !== grouped.id) : fields;
+});
 const listThumbnail = computed(() => {
     const thumbnail = props.listRow?.thumbnail;
     const isVisible = !thumbnail?.field || preferences?.listColumns.value.some(column => column.id === thumbnail.field);

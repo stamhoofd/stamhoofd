@@ -13,7 +13,7 @@ function createColumn(id: string, enabled = false, getValue: (payment: PaymentGe
 function getContent(data: Partial<PaymentGeneral>, ...columns: (string | Column<PaymentGeneral, unknown>)[]) {
     const payment = PaymentGeneral.create({ method: PaymentMethod.Bancontact, ...data });
     const content = paymentListRow.getContent(payment, new ListRowFields(payment, columns.map(column => typeof column === 'string' ? createColumn(column) : column)));
-    return { ...content, facts: content.facts?.filter(Boolean), pills: content.pills?.map(pill => pill.label) };
+    return { ...content, facts: content.facts?.filter(Boolean), pills: content.pills?.map(pill => pill?.label) };
 }
 
 test.each<[PaymentStatus, PaymentType, { pill?: 'status' | 'type'; typeAsText?: true }]>([

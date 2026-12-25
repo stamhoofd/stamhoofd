@@ -3,6 +3,8 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 export interface ColumnGroup<Key> {
     /** Use when the group key describes a different value than the visible field. */
     readonly menuLabel?: string;
+    /** The heading says all that the field says, so the rows in the group leave the field out. */
+    readonly replacesField?: boolean;
     /** Query key when the stored list field ID differs from the sort index. */
     readonly sortKey?: string;
     getDirectionLabels?: () => { ASC: string; DESC: string };
@@ -103,6 +105,7 @@ export class Column<T, ValueType> {
         if (group) {
             this.group = {
                 menuLabel: group.menuLabel,
+                replacesField: group.replacesField,
                 sortKey: group.sortKey,
                 getDirectionLabels: group.getDirectionLabels?.bind(group),
                 isValidKey: group.isValidKey?.bind(group),
