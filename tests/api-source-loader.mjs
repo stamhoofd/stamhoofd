@@ -6,6 +6,10 @@ import { transformWithOxc } from 'vite';
 
 const root = new URL('../backend/app/api/', import.meta.url).href;
 
+/**
+ * Resolve relative `.js` imports from the API to their TypeScript sources.
+ * Leave package imports to Node so each checkout uses its own built dependencies.
+ */
 export function resolve(specifier, context, next) {
     if (context.parentURL?.startsWith(root) && specifier.startsWith('.') && specifier.endsWith('.js')) {
         return next(specifier.slice(0, -3) + '.ts', context);
@@ -13,6 +17,7 @@ export function resolve(specifier, context, next) {
     return next(specifier, context);
 }
 
+/** Transform API TypeScript with legacy decorator support before Node evaluates it. */
 export async function load(url, context, next) {
     if (!url.startsWith(root) || !url.endsWith('.ts')) {
         return next(url, context);
