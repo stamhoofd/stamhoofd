@@ -216,10 +216,19 @@ function isGlassIconButtonWrapper(vnode: VNode): boolean {
     return content.length === 1 && isGlassIconButton(content[0]);
 }
 
+/** The close button leaves the view, so it stays apart from the buttons that do something with its content. */
+function isCloseButton(vnode: VNode): boolean {
+    if (vnode.type === STButton) {
+        return vnode.props?.icon === 'close';
+    }
+    return vnode.type === 'button' && normalizeClass(vnode.props?.class).split(' ').includes('close');
+}
+
 /**
  * On iOS, icon buttons next to each other share one glass pill: they are wrapped in a group that has the glass and
  * reacts as a whole while one of them is hovered or pressed. A single icon button gets a group too, so it is not
- * mounted again when a button appears next to it. Text buttons and filled buttons stay apart.
+ * mounted again when a button appears next to it. Text buttons, filled buttons and the
+ * close button stay apart.
  */
 const GroupedButtons: FunctionalComponent = (_, context) => {
     const content = context.slots.default?.() ?? [];
@@ -229,17 +238,25 @@ const GroupedButtons: FunctionalComponent = (_, context) => {
 
     const result: VNode[] = [];
     let group: VNode[] = [];
-    const closeGroup = () => {
+    const closeGroup = (key?: string) => {
         if (group.length > 0) {
             // Without a key: the group is reused when its first button changes, and only its buttons move
-            result.push(h('div', { class: 'st-navigation-bar-button-group' }, group));
+            result.push(h('div', { class: 'st-navigation-bar-button-group', key }, group));
         }
         group = [];
     };
 
     for (const button of flattenVnodes(content)) {
+        const isClose = isCloseButton(button);
+        if (isClose) {
+            closeGroup();
+        }
         if (isGlassIconButton(button)) {
             group.push(button);
+            if (isClose) {
+                // With a key, so the close button is not mounted again when a button appears next to it
+                closeGroup('close');
+            }
             continue;
         }
         closeGroup();
