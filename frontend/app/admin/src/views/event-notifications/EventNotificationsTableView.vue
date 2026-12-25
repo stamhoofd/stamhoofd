@@ -7,6 +7,9 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="eventNotificationListRow"
+        default-view="columns"
         :prefix-column="allColumns[0]"
         :estimated-rows="estimatedRows"
         :route
@@ -40,6 +43,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
+import { eventNotificationListRow } from './eventNotificationListRow';
 
 type ObjectType = EventNotification;
 
@@ -177,6 +181,8 @@ const allColumns: Column<ObjectType, any>[] = [
         recommendedWidth: 200,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'event.name');
 
 const route = {
     component: async () => (await import('@stamhoofd/components/event-notifications/EventNotificationView.vue')).default,

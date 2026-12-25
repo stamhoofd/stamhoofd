@@ -7,7 +7,7 @@
             <STSkeleton class="heading" />
             <STSkeleton class="value" />
         </div>
-        <div v-for="line in details" :key="line" class="detail-line" data-secondary-text>
+        <div v-for="line in details" :key="line" class="detail-line">
             <STSkeleton class="detail" />
         </div>
     </STTableRow>

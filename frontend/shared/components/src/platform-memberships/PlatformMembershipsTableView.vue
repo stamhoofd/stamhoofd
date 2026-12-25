@@ -8,6 +8,9 @@
         :default-filter="defaultFilter"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="platformMembershipListRow"
+        default-view="columns"
         :default-sort-column="defaultSortColumn"
         :default-sort-direction="defaultSortDirection"
         :route
@@ -32,6 +35,7 @@ import { usePlatformMemberhipsObjectFetcher } from '../fetchers/usePlatformMembe
 import { useGetPlatformMembershipsUIFilterBuilders } from '../filters/filter-builders/platform-memberships';
 import { usePlatformMembershipActions } from './classes/PlatformMembershipActionBuilder';
 import { useGetPlatformMembershipColumns } from './classes/PlatformMembershipColumns';
+import { platformMembershipListRow } from './platformMembershipListRow';
 
 type ObjectType = PlatformMembership;
 
@@ -88,6 +92,8 @@ const objectFetcher = usePlatformMemberhipsObjectFetcher({
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 
 const allColumns = useGetPlatformMembershipColumns(organization.value);
+
+const listFields = allColumns.filter(column => column.id !== 'member.name');
 
 const defaultSortColumn = allColumns.find(c => c.id === 'createdAt') ?? null;
 const defaultSortDirection = defaultSortColumn ? SortItemDirection.DESC : null;

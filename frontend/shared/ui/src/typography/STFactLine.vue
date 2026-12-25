@@ -1,5 +1,5 @@
 <template>
-    <div class="st-fact-line" data-secondary-text>
+    <div class="st-fact-line">
         <template v-for="(fact, index) of facts" :key="index">
             <span v-if="index > 0" class="separator">{{ ' ' }}</span>
             <span class="fact"><STIcon v-if="fact.icon" class="fact-icon" :name="fact.icon" :variant="fact.iconVariant" /><span v-if="fact.label" class="label">{{ fact.label + ' ' }}</span>{{ fact.value }}</span>

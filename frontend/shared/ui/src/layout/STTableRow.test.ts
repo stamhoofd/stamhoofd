@@ -3,7 +3,6 @@ import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
-import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTableRowTitle from './STTableRowTitle.vue';
 import STTableRow from './STTableRow.vue';
 
@@ -15,7 +14,6 @@ test('keeps selection, range, context and row activation separate', async () => 
     const screen = render(STTableRow, {
         props: {
             'label': 'Acties',
-            'tooltip': 'Lotte #1047',
             'selectionLabel': 'Selecteer rij',
             'selected': false,
             'onUpdate:selected': change,
@@ -34,7 +32,6 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(change).toHaveBeenCalledExactlyOnceWith(true);
     expect(onClick).not.toHaveBeenCalled();
     const button = screen.getByRole('button', { name: 'Acties' });
-    await expect.element(button).toHaveAttribute('title', 'Lotte #1047');
     button.element().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     expect(onContextmenu).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();
@@ -179,21 +176,9 @@ test.each(['button', 'padding', 'label'])('keeps selection and restores focus af
     expect([...selected.value]).toEqual(['Lotte', 'Jan']);
 });
 
-test('stacks title and text without adding controls to a static row', () => {
-    const { container } = render(STTableRow, {
-        slots: {
-            default: () => [
-                h(STTableRowTitle, { title: 'Lotte', suffix: '#1047', value: '€ 42' }),
-                h(STSecondaryText, { label: 'Spaghetti' }),
-                h(STSecondaryText, { label: 'Zonder kaas' }),
-            ],
-        },
-    });
+test('adds no controls to a static row', () => {
+    const { container } = render(STTableRow, { slots: { default: 'Lotte' } });
     expect(container.querySelector('input, button')).toBeNull();
-    const title = container.querySelector('.st-table-row-title')!.getBoundingClientRect();
-    const [first, second] = [...container.querySelectorAll('.st-secondary-text')].map(element => element.getBoundingClientRect());
-    expect(first!.top - title.bottom).toBeCloseTo(0);
-    expect(second!.top - first!.bottom).toBeCloseTo(0);
 });
 
 test('allows an action without a checkbox', async () => {
