@@ -43,7 +43,7 @@ export class OptionMenuColumn<Row> extends Column<Row, RegisterItemOption[]> {
     override getListField(row: Row) {
         const choices = this.registrations(row).flatMap(registration => registration.options.filter(o => o.optionMenu.id === this.menu.id));
         const label = formatOptions(choices).trim();
-        return label ? { label, style: '' } : undefined;
+        return label ? { label } : undefined;
     }
 }
 
@@ -655,6 +655,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                 name: $t('%m0'),
                 description: $t('%183'),
                 allowSorting: false,
+                isListValueEmpty: amount => amount === 0,
                 getValue: v => v.filterRegistrations({ groups: groups }).flatMap(r => r.balances).reduce((sum, r) => sum + (r.amountOpen + r.amountPending), 0),
                 format: (outstandingBalance) => {
                     if (outstandingBalance < 0) {

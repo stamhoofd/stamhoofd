@@ -8,10 +8,11 @@ import { devices, expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { User } from '@stamhoofd/models';
-import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, PlatformResponsibilityFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
-import { appToUri, GroupCategory, GroupCategorySettings, GroupPrice, judicialRecordFeatureFlag, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { BalanceItemFactory, CachedBalance, GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, PlatformResponsibilityFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
+import { appToUri, BalanceItemType, GroupCategory, GroupCategorySettings, GroupPrice, judicialRecordFeatureFlag, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { Formatter } from '@stamhoofd/utility';
 import { WorkerData } from '../helpers/index.js';
 
 const judicialRecord = 'Uittreksel uit het strafregister';
@@ -56,6 +57,9 @@ async function seedMember() {
     await new MemberResponsibilityRecordFactory({
         member, responsibility, organizationId: organization.id, startDate: new Date(2024, 0, 1),
     }).create();
+
+    await new BalanceItemFactory({ organizationId: organization.id, memberId: member.id, type: BalanceItemType.Other, amount: 1, unitPrice: 15_0000 }).create();
+    await CachedBalance.updateForMembers(organization.id, [member.id]);
 
     const user = await new UserFactory({ organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
     return { organization, user, group, other, member, registration };
@@ -193,23 +197,26 @@ for (const mobile of [false, true]) {
                 await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/${path}`);
                 const row = await enableList(page, 'Nora Peeters');
                 await openDisplay(page, mobile);
-                const financial = table === 'members' ? 'Openstaand bedrag' : 'Prijs';
+                const [financial, amount] = table === 'members' ? ['Openstaand bedrag', Formatter.price(15_0000) + ' te betalen'] : ['Prijs', 'Prijs Gratis'];
                 for (const name of ['Geboortedatum', financial, judicialRecord]) {
                     const option = field(page, name);
-                    await expect(option).toHaveAttribute('aria-checked', 'false');
-                    await option.click();
+                    // The open amount shows by default
+                    if (name !== 'Openstaand bedrag') {
+                        await expect(option).toHaveAttribute('aria-checked', 'false');
+                        await option.click();
+                    }
                     await expect(option).toHaveAttribute('aria-checked', 'true');
                 }
                 await closeDisplay(page, mobile);
-                await expect(row).toContainText('Geboortedatum: 10/03/1992');
-                await expect(row).toContainText(table === 'members' ? 'Openstaand bedrag:' : 'Prijs: Gratis');
-                await expect(row).toContainText(judicialRecord + ': Ontbreekt');
+                await expect(row).toContainText('Geboortedatum 10 mrt 1992');
+                await expect(row).toContainText(amount);
+                await expect(row).toContainText(judicialRecord + ' Ontbreekt');
 
                 user.permissions!.organizationPermissions.set(organization.id, Permissions.create({ level: PermissionLevel.Read }));
                 await user.save();
                 await page.reload({ waitUntil: 'domcontentloaded' });
-                await expect(row).toContainText('Geboortedatum: 10/03/1992');
-                await expect(row).not.toContainText(financial + ':');
+                await expect(row).toContainText('Geboortedatum 10 mrt 1992');
+                await expect(row).not.toContainText(amount);
                 await expect(row).not.toContainText(judicialRecord);
                 await openDisplay(page, mobile);
                 await expect(field(page, 'Geboortedatum')).toHaveAttribute('aria-checked', 'true');

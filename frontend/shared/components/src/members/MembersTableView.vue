@@ -12,6 +12,7 @@
             :actions="actions"
             :all-columns="allColumns"
             :list-fields="listFields"
+            :list-row="memberListRow"
             :estimated-rows="estimatedRows"
             :route
         >
@@ -28,9 +29,6 @@
 
             <template v-if="showProfilePictures" #list-row-left="{ row }">
                 <MemberThumbnail :member="row" />
-            </template>
-            <template #list-row="{ row, columns }">
-                <MemberListRow :row="row" :columns="columns" />
             </template>
             <template #empty>
                 {{ $t('%e3') }}
@@ -70,7 +68,7 @@ import { getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuil
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { useDirectMemberActions } from './classes/MemberActionBuilder';
 import { getMemberColumns } from '#members/helpers/getMemberColumns.ts';
-import MemberListRow from '#members/MemberListRow.vue';
+import { memberListRow } from '#members/memberListRow.ts';
 
 type ObjectType = PlatformMember;
 
@@ -280,7 +278,8 @@ const allColumns = getMemberColumns({
     financialRead: financialRead.value,
 });
 
-const listFields = allColumns.filter(column => column.id !== 'name');
+// Without an organization, the server does not send the balances of a member
+const listFields = allColumns.filter(column => column.id !== 'name' && (organization.value || column.id !== 'memberCachedBalance.amountOpen'));
 
 const route = {
     component: async () => (await import('./MemberSegmentedView.vue')).default,

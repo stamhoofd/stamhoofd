@@ -62,15 +62,15 @@
             </div>
 
             <TableListBody
-                v-if="list && preferences"
+                v-if="list && preferences && listRow"
                 :fetcher="tableObjectFetcher"
                 :grouping="preferences.grouping.value"
                 :collapsed-keys="preferences.collapsedKeys.value"
                 @collapse="setCollapsed"
                 :selection="selection"
-                :name="props.listRow?.getTitle ?? props.listRowName ?? rowName"
+                :name="listRow.getTitle"
                 :thumbnail="$slots['list-row-left'] ? 'circle' : (listThumbnail ? 'square' : undefined)"
-                :compact="listRow && !listRow.hasSeveralLines"
+                :compact="!listRow.hasSeveralLines"
             >
                 <template v-if="$slots['list-row-left'] || listThumbnail" #left="{ row }">
                     <slot name="list-row-left" :row="row">
@@ -78,9 +78,7 @@
                     </slot>
                 </template>
                 <template #default="{ row }">
-                    <slot name="list-row" :row="row" :columns="rowColumns">
-                        <TableListRow v-if="listRow" :row="row" :columns="rowColumns" :list-row="listRow" />
-                    </slot>
+                    <TableListRow :row="row" :columns="rowColumns" :list-row="listRow" />
                 </template>
             </TableListBody>
             <TableColumnsBody
@@ -203,12 +201,10 @@ const props = withDefaults(
 
         // warning: do not use as these are not reactive
         allColumns: Column<Value, any>[];
-        /** Configurable fields of the custom row, independent of the legacy column configuration. */
+        /** Configurable fields of a list row, independent of the legacy column configuration. */
         listFields?: readonly Column<Value, any>[];
         /** What the list view shows of a row. */
         listRow?: ListRow<Value>;
-        /** Accessible row name when there is no name column, for a table with its own #list-row. */
-        listRowName?: (row: Value) => string;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;
@@ -309,9 +305,9 @@ const present = usePresent();
 
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
-const slots = defineSlots<TableSlots<Value>>();
+defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
-const hasListRow = !!props.listRow || !!slots['list-row'];
+const hasListRow = !!props.listRow;
 const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField) : null;
 const displayPreferences = computed(() => hasListRow && preferences?.mode.value ? preferences : null);
 const list = computed(() => hasListRow && preferences?.mode.value === 'list');
@@ -326,9 +322,6 @@ const listThumbnail = computed(() => {
     return isVisible ? thumbnail : undefined;
 });
 const supportsGrouping = computed(() => hasListRow && !!preferences?.mode.value && listFields.some(column => column.group));
-function rowName(row: Value) {
-    return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
-}
 
 const wrapColumns = isMobile;
 

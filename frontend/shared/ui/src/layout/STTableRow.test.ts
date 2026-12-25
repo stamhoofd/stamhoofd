@@ -4,7 +4,6 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
-import STTableRowFooter from './STTableRowFooter.vue';
 import STTableRowTitle from './STTableRowTitle.vue';
 import STTableRow from './STTableRow.vue';
 
@@ -180,24 +179,21 @@ test.each(['button', 'padding', 'label'])('keeps selection and restores focus af
     expect([...selected.value]).toEqual(['Lotte', 'Jan']);
 });
 
-test('stacks title, text and footer without adding controls to a static row', () => {
+test('stacks title and text without adding controls to a static row', () => {
     const { container } = render(STTableRow, {
         slots: {
             default: () => [
                 h(STTableRowTitle, { title: 'Lotte', suffix: '#1047', value: '€ 42' }),
                 h(STSecondaryText, { label: 'Spaghetti' }),
                 h(STSecondaryText, { label: 'Zonder kaas' }),
-                h(STTableRowFooter, null, () => 'Afhalen'),
             ],
         },
     });
     expect(container.querySelector('input, button')).toBeNull();
     const title = container.querySelector('.st-table-row-title')!.getBoundingClientRect();
     const [first, second] = [...container.querySelectorAll('.st-secondary-text')].map(element => element.getBoundingClientRect());
-    const footer = container.querySelector('.st-table-row-footer')!.getBoundingClientRect();
     expect(first!.top - title.bottom).toBeCloseTo(0);
     expect(second!.top - first!.bottom).toBeCloseTo(0);
-    expect(footer.top - second!.bottom).toBeCloseTo(5);
 });
 
 test('allows an action without a checkbox', async () => {

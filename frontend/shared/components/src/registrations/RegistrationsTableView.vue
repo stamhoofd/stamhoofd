@@ -12,7 +12,7 @@
             :actions="actions"
             :all-columns="allColumns"
             :list-fields="listFields"
-            :list-row-name="registration => registration.member.member.name"
+            :list-row="registrationListRow"
             :estimated-rows="estimatedRows"
             :route
             :default-sort-column="defaultSortColumn"
@@ -33,9 +33,6 @@
             <template v-if="showProfilePictures" #list-row-left="{ row }">
                 <MemberThumbnail :member="row.member" />
             </template>
-            <template #list-row="{ row, columns }">
-                <MemberListRow :row="row" :columns="columns" />
-            </template>
             <template #empty>
                 {{ $t('%173') }}
             </template>
@@ -55,7 +52,7 @@ import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseOrganizationMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
-import MemberListRow from '#members/MemberListRow.vue';
+import { registrationListRow } from '#members/memberListRow.ts';
 import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequiredRegistrationsFilter.ts';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import ModernTableView from '#tables/ModernTableView.vue';

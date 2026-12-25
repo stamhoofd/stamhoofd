@@ -46,6 +46,8 @@ export interface ListRowContent {
     details?: { label: string; icon?: string }[];
     /** At the end of the title line. */
     value?: string;
+    /** Quiet text at the end of the title line, such as a date. */
+    note?: string;
     /** Only what deviates or needs action, not the normal status. */
     pills?: (ListRowPill | undefined)[];
 }
@@ -87,6 +89,20 @@ export class ListRowFields<Row> {
         return column ? this.read(column) : '';
     }
 
+    /** The value itself, for a table that shows it in another way than its column. */
+    value<Value>(id: string): Value | undefined {
+        this.placed.add(id);
+        return this.columns.find(column => column.id === id)?.getListField(this.row)?.value as Value | undefined;
+    }
+
+    /** The fields of a table with a varying number of them, such as one per option menu. */
+    startingWith(prefix: string): ListRowFact[] {
+        return this.columns.filter(column => column.id.startsWith(prefix)).map((column) => {
+            this.placed.add(column.id);
+            return { label: column.name, value: this.read(column) };
+        });
+    }
+
     /** Leaves out the fields that only repeat the title. */
     skip(ids: string[], title: string) {
         for (const column of this.columns) {
@@ -96,7 +112,7 @@ export class ListRowFields<Row> {
         }
     }
 
-    /** The fields that were not asked for with has or text, and not skipped. */
+    /** The fields that did not get a place with one of the methods above. */
     rest(): ListRowFact[] {
         return this.columns.filter(column => !this.placed.has(column.id)).map(column => ({ label: column.name, value: this.read(column) }));
     }
