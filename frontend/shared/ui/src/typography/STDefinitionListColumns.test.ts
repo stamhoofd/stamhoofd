@@ -38,11 +38,11 @@ test('lines up the second column with the values of the other rows in a wide lis
     expect(boxes(container, 'dd')[1]!.left).toBeCloseTo(container.querySelector('.st-definition-list-item dd')!.getBoundingClientRect().left, 0);
 });
 
-test('shows a single value as a normal row and nothing without values', () => {
+test('shows a single value as a normal row and nothing without values', async () => {
     const single = renderColumns([{ label: 'Plaats', value: 'Geen' }, { label: 'Rij', value: null }]);
     expect(single.container.querySelector('.st-definition-list-columns')).toBeNull();
     expect([...single.container.querySelectorAll('dt')].map(element => element.textContent)).toEqual(['Tarief', 'Plaats']);
-    single.unmount();
+    await single.unmount();
 
     const { container } = renderColumns([], { footer: () => 'Toon op zaalplan' });
     expect(container.querySelectorAll('dl > *')).toHaveLength(1);
@@ -54,4 +54,23 @@ test('shows the footer below all the columns', () => {
 
     expect(button.top).toBeGreaterThanOrEqual(boxes(container, 'dd')[0]!.bottom);
     expect(button.left).toBeCloseTo(boxes(container, 'dt')[0]!.left, 0);
+});
+
+test('fits four values with a long word on a phone', () => {
+    const { container } = renderColumns([...seat, { label: 'Categorie', value: 'Rolstoelplaatsen' }], { width: 295, size: 'large', footer: () => 'Toon op zaalplan' });
+    const row = container.querySelector('.st-definition-list-columns')!;
+    const values = boxes(container, 'dd');
+
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    expect(values[2]!.top).toBeGreaterThan(values[0]!.bottom);
+    expect(values[3]!.top).toBe(values[2]!.top);
+    // On one line, so the word is not broken
+    expect(values[3]!.height).toBe(values[0]!.height);
+    expect(values[4]!.top).toBeGreaterThanOrEqual(values[3]!.bottom);
+});
+
+test('shows the footer below a single value', async () => {
+    const screen = renderColumns([{ label: 'Plaats', value: 'Geen' }], { footer: () => 'Toon op zaalplan' });
+
+    await expect.element(screen.getByRole('definition').last()).toHaveTextContent(/^Geen\s*Toon op zaalplan$/);
 });

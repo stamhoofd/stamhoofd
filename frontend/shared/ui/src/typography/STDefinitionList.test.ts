@@ -29,15 +29,14 @@ test('renders a description list with a term and a description per row', async (
     await expect.element(screen.getByRole('definition').first()).toHaveTextContent('Lotte Peeters');
 });
 
-test('places the label next to the value in a wide list and above it in a narrow list', () => {
+test('places the label next to the value in a wide list and above it in a narrow list', async () => {
     const items = [{ label: 'Naam', value: 'Lotte Peeters' }];
-    const boxes = [400, 399].map((width) => {
+    const boxes: Record<'label' | 'value', DOMRect>[] = [];
+    for (const width of [400, 399]) {
         const { container, unmount } = renderList(items, { width });
-        const label = container.querySelector('dt')!.getBoundingClientRect();
-        const value = container.querySelector('dd')!.getBoundingClientRect();
-        unmount();
-        return { label, value };
-    });
+        boxes.push({ label: container.querySelector('dt')!.getBoundingClientRect(), value: container.querySelector('dd')!.getBoundingClientRect() });
+        await unmount();
+    }
 
     expect(boxes[0]!.value.left).toBeGreaterThanOrEqual(boxes[0]!.label.right);
     expect(boxes[1]!.value.left).toBe(boxes[1]!.label.left);

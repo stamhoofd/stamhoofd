@@ -1,9 +1,17 @@
 <template>
-    <STDefinitionListItem v-if="visibleItems.length === 1 && !$slots.footer" :label="visibleItems[0].label" :value="visibleItems[0].value" />
-    <div v-else-if="visibleItems.length" class="st-definition-list-columns" :data-size="list.size" :data-layout="list.layout" :style="{ '--st-definition-list-columns': visibleItems.length }">
+    <STDefinitionListItem v-if="visibleItems.length === 1" :label="visibleItems[0].label" :value="visibleItems[0].value">
+        <template v-if="$slots.footer" #footer>
+            <slot name="footer" />
+        </template>
+    </STDefinitionListItem>
+    <div v-else-if="visibleItems.length" class="st-definition-list-columns" :data-size="list.size" :data-layout="list.layout" :data-columns="columns">
         <template v-for="(item, index) of visibleItems" :key="index">
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
+            <dt :style="getPosition(index, 1)">
+                {{ item.label }}
+            </dt>
+            <dd :style="getPosition(index, 2)">
+                {{ item.value }}
+            </dd>
         </template>
         <dd v-if="$slots.footer" class="st-definition-list-columns-footer">
             <slot name="footer" />
@@ -28,6 +36,13 @@ defineSlots<{
 
 const list = useDefinitionList();
 const visibleItems = computed(() => props.items.filter(item => item.value));
+// More than three values do not fit next to each other on a phone
+const columns = computed(() => visibleItems.value.length > 3 ? 2 : visibleItems.value.length);
+
+/** Every label with its value below it is one cell. */
+function getPosition(index: number, line: 1 | 2) {
+    return { gridColumn: index % columns.value + 1, gridRow: Math.floor(index / columns.value) * 2 + line };
+}
 </script>
 
 <style lang="scss" scoped>
@@ -35,14 +50,11 @@ const visibleItems = computed(() => props.items.filter(item => item.value));
 
 .st-definition-list-columns {
     display: grid;
-    // Every label with its value below it is one column
-    grid-template-rows: auto auto;
-    grid-auto-flow: column;
-    // Equally wide, but a long word is not broken as long as it fits
-    grid-auto-columns: minmax(min-content, 1fr);
+    // As wide as their value: a long word only breaks when the columns do not fit
+    grid-auto-columns: auto;
     column-gap: 24px;
     padding: 10px 0;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
 
     &:not(:first-child) {
         border-top: $border-width-thin solid $color-border-lighter;
@@ -100,9 +112,16 @@ dd {
 }
 
 .st-definition-list-columns > .st-definition-list-columns-footer {
-    grid-row: 3;
-    grid-column: 1 / span var(--st-definition-list-columns);
+    // Without a row it comes after the last value
     margin-top: 6px;
     white-space: normal;
+
+    [data-columns='2'] > & {
+        grid-column: 1 / span 2;
+    }
+
+    [data-columns='3'] > & {
+        grid-column: 1 / span 3;
+    }
 }
 </style>
