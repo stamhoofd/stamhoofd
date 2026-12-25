@@ -3,6 +3,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { RecordCategory, RegisterItem } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { markRaw } from 'vue';
+import { provideFilledStep } from '../../../navigation/useStepButton';
 import type { NavigationActions } from '../../../types/NavigationActions';
 import EditMemberRecordCategoryBox from '../../components/edit/EditMemberRecordCategoryBox.vue';
 import type { EditMemberStep, MemberStepManager } from '../MemberStepManager';
@@ -52,7 +53,7 @@ export class MemberRecordCategoryStep implements EditMemberStep {
 
         const recordCategory = enabledCategories.find(c => c.id === this.recordCategory.id) ?? this.recordCategory;
 
-        return AsyncComponent(() => import('#members/MemberStepView.vue'), {
+        const component = AsyncComponent(() => import('#members/MemberStepView.vue'), {
             title: recordCategory.name,
             member: manager.member,
             component: markRaw(EditMemberRecordCategoryBox),
@@ -62,5 +63,8 @@ export class MemberRecordCategoryStep implements EditMemberStep {
                 await manager.saveHandler(this, navigate);
             },
         });
+        // Opened to check answers that were given before
+        provideFilledStep(recordCategory.isComplete(member, null, { level: PermissionLevel.Write }), component);
+        return component;
     }
 }

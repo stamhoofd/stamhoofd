@@ -110,7 +110,7 @@ export class WebshopOrderFlow {
             await seatsView.getByTestId('seat-button').nth(this.seatCounter.get(productName) ?? 0).click();
             this.seatCounter.set(productName, (this.seatCounter.get(productName) ?? 0) + 1);
         }
-        await seatsView.getByTestId('confirm-seats-button').click();
+        await seatsView.getByTestId('save-button').click();
     }
 
     detailsStep() {

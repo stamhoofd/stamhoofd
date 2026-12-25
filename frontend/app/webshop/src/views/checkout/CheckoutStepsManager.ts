@@ -2,6 +2,7 @@ import { reportBrowserException, reportCaughtException } from '@stamhoofd/compon
 import type { SimpleErrors } from '@stamhoofd/common-errors';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, ReactiveUrl } from '@stamhoofd/browser-navigation';
+import { provideFilledStep } from '@stamhoofd/components/navigation/useStepButton.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
@@ -469,6 +470,22 @@ export class CheckoutStepsManager {
     }
 
     /**
+     * Whether the step has nothing left to fill in when it opens, e.g. with the details of a previous order
+     */
+    private isFilled(step: CheckoutStep): boolean {
+        // This step does not validate its own details
+        if (step.id === (CheckoutStepType.Details as string)) {
+            return false;
+        }
+        try {
+            step.validate(this.$checkoutManager.checkout, this.$webshopManager.webshop, this.$webshopManager.organization.meta);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /**
      * The component to push for a step, carrying the step url
      */
     async getStepComponent(step: CheckoutStep): Promise<ComponentWithProperties> {
@@ -476,6 +493,7 @@ export class CheckoutStepsManager {
         component.provide.reactive_navigation_url = new ReactiveUrl({
             url: step.url,
         });
+        provideFilledStep(this.isFilled(step), component);
         return component;
     }
 }

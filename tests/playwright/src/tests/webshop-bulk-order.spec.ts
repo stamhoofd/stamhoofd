@@ -269,7 +269,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         const seatsView = page.getByTestId('bulk-seats-view');
         await expect(seatsView).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('order-view')).toHaveCount(0);
-        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
+        await expect(seatsView.getByTestId('save-button')).toBeDisabled();
         await flow.chooseBulkSeats('Voorstelling', 1);
 
         // The details are kept: the order below still has the meal choice
@@ -323,13 +323,13 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await model.save();
 
         // There is no details step that checks the seats later: the seats step itself does, before the contact details
-        await seatsView.getByTestId('confirm-seats-button').click();
+        await seatsView.getByTestId('save-button').click();
         await expect(seatsView.locator('.error-box').first()).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('customer-step')).toHaveCount(0);
-        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
+        await expect(seatsView.getByTestId('save-button')).toBeDisabled();
 
         await seatsView.getByTestId('seat-button').nth(1).click();
-        await seatsView.getByTestId('confirm-seats-button').click();
+        await seatsView.getByTestId('save-button').click();
         await flow.fillCustomer();
         await flow.confirmPayment();
         await flow.expectTicketsDownloadable();
@@ -387,9 +387,9 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await progress.getByRole('button', { name: 'Voorstelling' }).click();
         const seatsView = page.getByTestId('bulk-seats-view');
         await expect(seatsView).toContainText('Voorstelling');
-        await seatsView.getByTestId('confirm-seats-button').click();
+        await seatsView.getByTestId('save-button').click();
         await expect(seatsView).toContainText('Nabespreking');
-        await seatsView.getByTestId('confirm-seats-button').click();
+        await seatsView.getByTestId('save-button').click();
 
         await flow.fillDetails(0, { option: 'Vegetarisch' });
         await flow.submitDetails();

@@ -153,7 +153,7 @@ test.describe('Registration', () => {
                 });
 
                 await test.step('should apply reduced price', async () => {
-                    await registrationFlow.expectTotalText('Totaal: € 40');
+                    await registrationFlow.expectTotal('€ 40');
                 });
 
                 await test.step('should show success', async () => {
@@ -246,7 +246,7 @@ test.describe('Registration', () => {
                     });
 
                     await test.step('should not apply reduced price', async () => {
-                        await registrationFlow.expectTotalText('Totaal: € 50');
+                        await registrationFlow.expectTotal('€ 50');
                     });
 
                     await test.step('should show success', async () => {
@@ -542,7 +542,7 @@ test.describe('Registration', () => {
                 });
 
                 await test.step('payment step should be a confirmation page showing zero total', async () => {
-                    await registrationFlow.expectTotalText('Totaal: € 0');
+                    await registrationFlow.expectTotal('€ 0');
                 });
 
                 await test.step('should show success view after confirming', async () => {
@@ -646,7 +646,7 @@ test.describe('Registration', () => {
 
                 await test.step('should go to checkout with a zero total', async () => {
                     await registrationFlow.goToCheckout();
-                    await registrationFlow.expectTotalText('Totaal: € 0');
+                    await registrationFlow.expectTotal('€ 0');
                 });
 
                 await test.step('should show success view after confirming', async () => {
@@ -762,7 +762,7 @@ test.describe('Registration', () => {
 
                 await registrationFlow.continueMemberStep();
                 await registrationFlow.goToCheckout();
-                await registrationFlow.expectTotalText('Totaal: € 25');
+                await registrationFlow.expectTotal('€ 25');
 
                 await test.step('should select Bancontact and confirm', async () => {
                     await registrationFlow.selectPaymentMethod('Bancontact');

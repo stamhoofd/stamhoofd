@@ -104,9 +104,9 @@ export class MemberPortalRegistrationFlow {
         await this.page.getByTestId('toast-box').click();
     }
 
-    async expectTotalText(text: string) {
-        const totalText = this.page.getByTestId('total-text');
-        await test.expect(totalText).toContainText(text);
+    async expectTotal(price: string) {
+        const total = this.page.getByTestId('payment-price-breakdown').locator('.right').last();
+        await test.expect(total).toHaveText(price);
     }
 
     private cartCreditRow() {
@@ -146,7 +146,7 @@ export class MemberPortalRegistrationFlow {
     }
 
     async confirmPaymentMethod() {
-        await this.page.getByTestId('confirm-payment-method-button').click();
+        await this.page.getByTestId('payment-selection-view').getByTestId('save-button').click();
     }
 
     async expectSuccessView() {
