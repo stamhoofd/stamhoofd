@@ -47,27 +47,33 @@
             </footer>
         </template>
 
-        <p v-if="missingData.length" class="error-box small" data-testid="register-item-missing-data">
-            {{ $t('Ontbrekende gegevens: {fields}', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
-
-            <span class="button text">
-                <span>{{ $t('Aanvullen') }}</span>
-                <span class="icon arrow-right-small" />
-            </span>
-        </p>
-
-        <p v-if="item.cartError" class="error-box small">
-            {{ item.cartError.getHuman() }}
-
-            <span v-if="canEdit" class="button text">
-                <span>{{ $t('%fe') }}</span>
-                <span class="icon arrow-right-small" />
-            </span>
-        </p>
-
         <template #right>
             <button class="button icon trash gray" type="button" @click.stop="deleteMe()" />
             <button v-if="canEdit" class="button icon edit gray" type="button" />
+        </template>
+
+        <template v-if="missingData.length || item.cartError" #footer>
+            <!-- In separate blocks, because the footer can't space message boxes that are next to each other -->
+            <div v-if="missingData.length">
+                <STMessageBox variant="error" size="small" data-testid="register-item-missing-data">
+                    {{ $t('Ontbrekende gegevens: {fields}', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
+                    <template #button>
+                        <STButton variant="outline" size="small">
+                            {{ $t('Aanvullen') }}
+                        </STButton>
+                    </template>
+                </STMessageBox>
+            </div>
+            <div v-if="item.cartError">
+                <STMessageBox variant="error" size="small">
+                    {{ item.cartError.getHuman() }}
+                    <template v-if="canEdit" #button>
+                        <STButton variant="outline" size="small">
+                            {{ $t('%fe') }}
+                        </STButton>
+                    </template>
+                </STMessageBox>
+            </div>
         </template>
     </STListItem>
 </template>
@@ -75,6 +81,8 @@
 <script setup lang="ts">
 import type { RegisterItem } from '@stamhoofd/structures';
 import { GroupType } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useAppContext } from '#context/appContext.ts';

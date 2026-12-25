@@ -35,19 +35,21 @@
             </div>
         </footer>
 
-        <p v-if="cartItem.cartError" class="error-box small">
-            {{ cartItem.cartError.getHuman() }}
-
-            <span v-if="editable" class="button text">
-                <span>{{ $t('%fe') }}</span>
-                <span class="icon arrow-right-small" />
-            </span>
-        </p>
-
         <template #right>
             <figure v-if="cartItem.product.images[0]">
                 <ImageComponent :image="cartItem.product.images[0]" :auto-height="true" />
             </figure>
+        </template>
+
+        <template v-if="cartItem.cartError" #footer>
+            <STMessageBox variant="error" size="small">
+                {{ cartItem.cartError.getHuman() }}
+                <template v-if="editable" #button>
+                    <STButton variant="outline" size="small">
+                        {{ $t('%fe') }}
+                    </STButton>
+                </template>
+            </STMessageBox>
         </template>
     </STListItem>
 </template>
@@ -55,6 +57,8 @@
 <script lang="ts" setup>
 import type { Cart, CartItem, Webshop } from '@stamhoofd/structures';
 import { Gender, getGenderName, RecordCategory } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 

@@ -25,10 +25,6 @@
                             </p>
                         </div>
 
-                        <p v-for="error of getErrors(product)" :key="error" class="error-box small">
-                            {{ error }}
-                        </p>
-
                         <div v-if="getPrices(product).length > 1" class="stacked-box">
                             <STList>
                                 <STListItem v-for="price of getPrices(product)" :key="price.id" class="no-border" :class="{ 'amount-focused': focusedAmountKey === amountKey(product, price) }" :selectable="!webshop.allowsMultiple(product) && canOrderProduct(product)" :element-name="!webshop.allowsMultiple(product) ? 'label' : 'article'">
@@ -60,6 +56,15 @@
                         <template v-else-if="!webshop.allowsMultiple(product) && getSelectedPriceId(product)" #right>
                             <button class="button icon trash gray" type="button" :aria-label="$t('Keuze wissen')" data-testid="bulk-clear-product" @click="clearProduct(product)" />
                         </template>
+
+                        <template v-if="getErrors(product).length > 0" #footer>
+                            <!-- In separate blocks, because the footer can't space message boxes that are next to each other -->
+                            <div v-for="error of getErrors(product)" :key="error">
+                                <STMessageBox variant="error" size="small">
+                                    {{ error }}
+                                </STMessageBox>
+                            </div>
+                        </template>
                     </STListItem>
                 </STList>
             </div>
@@ -77,6 +82,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getProductStockTag } from '@stamhoofd/components/views/productStockTag.ts';
 import type { Product } from '@stamhoofd/structures';
 import { Cart, CartItem, CartStockHelper, ProductPrice } from '@stamhoofd/structures';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref, useId } from 'vue';
@@ -286,10 +292,6 @@ onMounted(() => {
 
     .custom-price-box {
         padding-top: 10px;
-    }
-
-    .error-box.small {
-        margin-top: 10px;
     }
 
     .amount-input {
