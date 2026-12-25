@@ -20,7 +20,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, reactive } from 'vue';
+import { reactive } from 'vue';
 import { SheetJsWriterAdapter } from '../../../classes/SheetJsWriterAdapter';
 import { IndexBoxDecoder } from './IndexBox';
 import { WebshopManager } from './WebshopManager';
@@ -2931,10 +2931,10 @@ async function useRenderedOrders({ deletion = false, offline = true, partial = f
             tableObjectFetcher: table,
             allColumns: [number, grouping.column],
             listFields: [grouping.column],
+            listRow: { getTitle: item => item.id, isDefaultField: () => false, getContent: () => ({}) },
             filterBuilders: getWebshopOrderUIFilterBuilders(preview),
             defaultFilter: { ticketScanStatus: { $in: ['none'] } },
         },
-        slots: { 'list-row': ({ row }: { row: PrivateOrderWithTickets }) => [h('div', { style: 'height: 330px' }, row.id)] },
         global: {
             provide: {
                 $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
@@ -2948,6 +2948,9 @@ async function useRenderedOrders({ deletion = false, offline = true, partial = f
     });
     const viewport = view.container.querySelector('main')!;
     viewport.style.cssText = 'height: 400px; flex: none; overflow: auto';
+    const style = document.createElement('style');
+    style.textContent = '.st-table-row-title { height: 330px; }';
+    view.container.append(style);
     const title = () => viewport.querySelector('.title-suffix')?.textContent?.trim();
     const headings = () => Array.from(viewport.querySelectorAll('.st-table-group-header'), el => el.querySelector('.count')?.textContent?.trim());
     const rows = () => Array.from(viewport.querySelectorAll('[data-testid=table-row]'), el => el.textContent?.trim());

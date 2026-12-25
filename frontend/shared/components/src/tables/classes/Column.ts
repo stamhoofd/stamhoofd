@@ -147,15 +147,15 @@ export class Column<T, ValueType> {
         return this.format(this.getValue(val), this.renderWidth ?? this.recommendedWidth);
     }
 
-    /** Resolve expensive values only once for the list label, its style and the value itself. */
-    getListField(row: T): { value?: unknown; label: string; style?: string } | undefined {
+    /** Resolves an expensive value only once, for both the list label and the value itself. */
+    getListField(row: T): { value?: unknown; label: string } | undefined {
         const value = this.getValue(row);
         if (this.isListValueEmpty?.(value) ?? (value == null || value === '' || (Array.isArray(value) && !value.length))) {
             return;
         }
         const label = this.format(value, this.listFormatWidth).trim();
         if (label) {
-            return { value, label, style: this.getStyleForObject?.(row, false) ?? this.getStyle?.(value, false) };
+            return { value, label };
         }
     }
 

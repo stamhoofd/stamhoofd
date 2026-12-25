@@ -2175,8 +2175,7 @@ test('offers deselect all after a partial search hides the only exclusion and re
     vi.spyOn(table, 'setVisible').mockImplementation(() => {});
     table.currentEndIndex = 9;
     render(ModernTableView<Item>, {
-        props: { title: 'Orders', allColumns: [groupColumn], tableObjectFetcher: table, columnConfigurationId: crypto.randomUUID() },
-        slots: { 'list-row': ({ row }: { row: Item }) => [h('span', row.id)] },
+        props: { title: 'Orders', allColumns: [groupColumn], tableObjectFetcher: table, columnConfigurationId: crypto.randomUUID(), listRow: { getTitle: item => item.id, isDefaultField: () => false, getContent: () => ({}) } },
         global: {
             provide: {
                 $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },

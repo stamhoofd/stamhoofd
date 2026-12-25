@@ -587,6 +587,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
                 name: $t('%76'),
                 description: $t('%184'),
                 allowSorting: true,
+                isListValueEmpty: amount => amount === 0,
                 getValue: v => v.member.member.balances.reduce((sum, r) => sum + (r.amountOpen), 0),
                 format: (outstandingBalance) => {
                     return Formatter.price(outstandingBalance);

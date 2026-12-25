@@ -27,7 +27,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, reactive, ref, shallowReactive, toRaw } from 'vue';
+import { defineComponent, reactive, ref, shallowReactive, toRaw } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 vi.mock('#tables/useTableSelection', { spy: true });
@@ -44,14 +44,20 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[], listRow = undefined as ListRow<Item> | undefined } = {}) {
+const itemListRow: ListRow<Item> = {
+    getTitle: item => item.id,
+    titleFields: ['name'],
+    isDefaultField: column => column.enabled,
+    getContent: () => ({}),
+};
+
+async function useTable(hasListRow: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[], listRow = hasListRow ? itemListRow : undefined } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
     const flags = reactive<string[]>(enabled ? ['table-list-view'] : []);
     const present = vi.fn();
     const focused = ref(true);
-    const row = vi.fn(({ row, columns }: { row: Item; columns: readonly Column<Item, any>[] }) => [h('span', columns.map(c => c.getFormattedValue(row)).join(', '))]);
     const open = vi.fn();
     function matching(filter: StamhoofdFilter | null) {
         const matches = compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers);
@@ -87,7 +93,6 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
             columnConfigurationId: id,
             tableObjectFetcher,
         },
-        slots: hasSlot ? { 'list-row': row } : {},
         global: {
             provide: {
                 ...(context ? { $context: { platform: { config: { featureFlags: flags } }, organization: null } } : {}),
@@ -146,7 +151,7 @@ test.each([320, 390, 510, 800, 2561])('aligns the full list and spaces the searc
     }
     const row = document.querySelector<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')!;
     const bounds = bar.getBoundingClientRect();
-    const content = row.querySelector('span')!.getBoundingClientRect();
+    const content = row.querySelector('.st-table-row-title')!.getBoundingClientRect();
     expect.soft(row.getBoundingClientRect().top - search.bottom).toBeGreaterThanOrEqual(10);
     expect.soft(content.right).toBeCloseTo(bounds.right);
     const main = bar.closest('main')!;

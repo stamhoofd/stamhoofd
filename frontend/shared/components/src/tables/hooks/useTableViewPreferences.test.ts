@@ -2,15 +2,12 @@ import { getMemberListConfigurationId } from '#members/helpers/getMemberListConf
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
-import { afterAll, afterEach, expect, expectTypeOf, test, vi } from 'vitest';
+import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
 import { Column } from '#tables/classes/Column';
-import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 
 type Row = { status: number };
-type ListRowProps = Parameters<NonNullable<TableSlots<Row>['list-row']>>[0];
-expectTypeOf<ListRowProps>().toEqualTypeOf<{ row: Row; columns: readonly Column<Row, any>[] }>();
 
 const status = new Column<Row, number>({
     name: 'status',
@@ -39,12 +36,12 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string) {
+function useTestTableView(hasListRow = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string) {
     const mobile = ref(false);
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot, listConfigurationId)))!;
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasListRow, listConfigurationId)))!;
     return { ...view, mobile, flags };
 }
 
@@ -94,7 +91,7 @@ test('group keys use the same ordering as rows', () => {
     expect(status.group!.getStyle!(key)).toEqual({ icon: 'new', color: 'success' });
 });
 
-test.each([true, false])('desktop with list slot %s and forced mobile list', async (slot) => {
+test.each([true, false])('desktop with list row %s and forced mobile list', async (slot) => {
     const view = useTestTableView(slot);
     expect(view.mode.value).toBeNull();
     view.flags.push(flag);
