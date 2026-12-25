@@ -19,23 +19,6 @@ function articles(order: PrivateOrderWithTickets) {
     return lines.join('\n');
 }
 
-function warning(order: PrivateOrderWithTickets) {
-    const balance = order.openBalance;
-    if (balance <= 0) {
-        return '';
-    }
-    return balance === order.data.totalPrice ? $t('%18v') : $t('%aFp', { amount: Formatter.price(balance) });
-}
-
-function method(order: PrivateOrderWithTickets) {
-    const checkout = order.data.checkoutMethod;
-    if (!checkout) {
-        return '';
-    }
-    const location = checkout.type === CheckoutMethodType.Delivery ? order.data.address?.shortString() : checkout.name;
-    return location && location !== checkout.typeName ? checkout.typeName + ' · ' + location : checkout.typeName;
-}
-
 // The row can show more detail than its index key, e.g. a date as well as a time range.
 class GroupedOrderField<Key> extends Column<PrivateOrderWithTickets, Key> {
     constructor(settings: ConstructorParameters<typeof Column<PrivateOrderWithTickets, Key>>[0], private readonly formatOrder: (order: PrivateOrderWithTickets) => string) {
@@ -44,6 +27,12 @@ class GroupedOrderField<Key> extends Column<PrivateOrderWithTickets, Key> {
 
     override getFormattedValue(order: PrivateOrderWithTickets) {
         return this.formatOrder(order);
+    }
+
+    override getListField(order: PrivateOrderWithTickets) {
+        const label = this.formatOrder(order).trim();
+        // Gray is a text for no value
+        return label && this.getStyleFor(order) !== 'gray' ? { label } : undefined;
     }
 }
 
@@ -75,6 +64,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             compare: (a, b) => Sorter.byEnumValue(a, b, OrderStatus),
             group: {
                 ...orderStatusGroup,
+                replacesField: true,
                 getDirectionLabels: () => ({ ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') }),
                 isValidKey: key => Object.values(OrderStatus).some(value => value === key),
                 getFilter: status => ({ status: { $eq: status } }),
@@ -99,12 +89,11 @@ function groupedField(column: OrderColumn): OrderColumn {
     return column;
 }
 
-// The table column adapts its date to the column width. A tag has no room for the long date.
+// The table column adapts its date to the column width. A row in the list has no room for the long date.
 function orderedAt({ id, name, icon, enabled }: OrderColumn) {
-    return new Column<PrivateOrderWithTickets, Date | null>({
+    return new Column<PrivateOrderWithTickets, string>({
         id, name, icon, enabled,
-        getValue: order => order.validAt,
-        format: date => date ? Formatter.dateWithDayShort(date) : '',
+        getValue: order => order.validAt ? Formatter.dateWithDayShort(order.validAt) : '',
     });
 }
 
@@ -122,9 +111,10 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
             getValue: order => order.number,
             format: number => number == null ? '' : '#' + number,
         }),
-        new Column<PrivateOrderWithTickets, string>({ id: 'openBalance', name: $t('%M6'), getValue: warning }),
+        new Column<PrivateOrderWithTickets, number>({ id: 'openBalance', name: $t('%M6'), getValue: order => order.openBalance }),
         new Column<PrivateOrderWithTickets, number>({
             id: 'totalPrice', name: $t('%xL'),
+            enabled: false,
             getValue: order => order.data.totalPrice,
             format: price => Formatter.price(price),
         }),
@@ -150,7 +140,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
             const date = Formatter.dateWithDayShort(timeSlot.date);
             return needsTimeRange.value(timeSlot) ? date + ', ' + Formatter.minutesRangeShort(timeSlot.startTime, timeSlot.endTime) : date;
         }),
-        new GroupedOrderField<CheckoutMethodType | null>({
+        new Column<PrivateOrderWithTickets, CheckoutMethodType | null>({
             id: 'checkoutMethod', name: $t('%Zop'), icon: 'location',
             getValue: order => order.data.checkoutMethod?.type ?? null,
             compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
@@ -162,7 +152,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
                         getFilter: key => ({ checkoutMethod: { $eq: key } }),
                     }
                 : undefined,
-        }, method),
+        }),
         ...columns.filter(column => !replaced.includes(column.id)).map(column => column.id === 'validAt' ? orderedAt(column) : groupedField(column)),
     ];
 }

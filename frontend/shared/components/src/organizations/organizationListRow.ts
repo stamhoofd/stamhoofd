@@ -8,6 +8,7 @@ const defaults = ['city', 'type', 'activePackages', 'status', 'setupSteps'];
 
 export const organizationListRow: ListRow<Organization> = {
     getTitle: organization => organization.name,
+    titleFields: ['name'],
     thumbnail: {
         get(organization) {
             const initials = getOrganizationInitials(organization);

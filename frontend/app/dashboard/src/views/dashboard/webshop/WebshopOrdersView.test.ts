@@ -10,7 +10,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, UserWithMembers, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, Product, SortItemDirection, TicketPrivate, UserWithMembers, WebshopOnSiteMethod, WebshopOrderMode, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -41,7 +41,7 @@ async function openDisplaySettings() {
         props: { display, sortHandler },
         global: { config: { globalProperties: { $t: (globalThis as any).$t } as any } },
     });
-    return { close: unmount };
+    return { close: unmount, display };
 }
 
 test('updates grouping for distinct time ranges, checkout types and payment methods as the webshop changes', async () => {
@@ -97,7 +97,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(button[aria-expanded] .label, [data-testid=table-row])')].map(item => item.textContent);
     const rows = (hours: boolean) => slots.map((slot, i) => {
         const time = hours || i === 2 ? ', ' + Formatter.minutesRangeShort(slot.startTime, slot.endTime) : '(?!,)';
-        return expect.stringMatching(new RegExp(`#${i + 1}\\b.*${Formatter.dateWithDayShort(slot.date)}${time}`, 's'));
+        return expect.stringMatching(new RegExp(`#${i + 1}.*${Formatter.dateWithDayShort(slot.date)}${time}`, 's'));
     });
     await expect.poll(contents).toEqual([
         slots[0].timeRangeString(), rows(true)[1], rows(true)[0],
@@ -139,6 +139,50 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);
     }
+});
+
+test('leaves out the fields of an order that have no value in the list', async () => {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    preview.meta.ticketType = WebshopTicketType.Tickets;
+    preview.meta.orderMode = WebshopOrderMode.Single;
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const props = { webshopManager: manager };
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const { display } = await openDisplaySettings();
+    const createItem = (name: string) => {
+        const product = Product.create({ name });
+        return CartItem.create({ product, productPrice: product.prices[0], amount: 1 });
+    };
+    const getFields = (items: CartItem[], tickets: TicketPrivate[] = []) => {
+        const order = PrivateOrderWithTickets.create({ tickets });
+        order.data.cart.items = items;
+        const wanted = [$t('%1AU'), $t('%Sc'), $t('%6o'), 'amount'];
+        return display.listFields!.filter(field => wanted.includes(field.id) && field.getListField(order)).map(field => field.id);
+    };
+    expect(getFields([])).toEqual([]);
+    expect(getFields([createItem('Pasta'), createItem('Soep')])).toEqual(['amount']);
+    expect(getFields([createItem('Pasta')], [TicketPrivate.create({ secret: 'ticket', index: 1, total: 1 })])).toEqual([$t('%1AU'), $t('%Sc'), 'amount']);
 });
 
 test.each([false, true, 'rejected'] as const)('deletes the searched order only after server confirmation (%s)', async (list) => {

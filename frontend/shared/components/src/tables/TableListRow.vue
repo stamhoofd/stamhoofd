@@ -5,11 +5,13 @@
                 <TableListThumbnail v-for="{ icon, label } of content.titleIcons" :key="label" :icon="icon" :label="label" variant="gray" filled />
             </STThumbnailStack>
         </template>
-        <template v-if="content.lines.length" #description>
-            <STFactLine v-for="(facts, index) of content.lines" :key="index" :facts="facts" />
+        <template v-if="content.facts.length || content.details.length || content.rest.length" #description>
+            <STFactLine v-if="content.facts.length" :facts="content.facts" />
+            <STSecondaryText v-for="(detail, index) of content.details" :key="index" v-bind="detail" />
+            <STFactLine v-if="content.rest.length" :facts="content.rest" />
         </template>
-        <template v-if="content.pills?.length" #right>
-            <STTag v-for="pill of content.pills" :key="pill.label" v-bind="pill" />
+        <template v-if="content.pills.length" #right>
+            <STTag v-for="(pill, index) of content.pills" :key="index" v-tooltip="pill.iconLabel && pill.iconLabel + ' · ' + pill.label" :class="{ labelled: pill.iconLabel }" v-bind="pill" />
         </template>
     </STTableRowTitle>
 </template>
@@ -19,6 +21,7 @@ import type { Column } from '#tables/classes/Column';
 import { ListRowFields, type ListRow, type ListRowFact } from '#tables/classes/ListRow';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STFactLine from '@stamhoofd/ui/typography/STFactLine.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnailStack from '@stamhoofd/ui/typography/STThumbnailStack.vue';
 import { computed } from 'vue';
@@ -38,13 +41,27 @@ const content = computed(() => {
     if (listRow.thumbnail?.field) {
         fields.has(listRow.thumbnail.field);
     }
-    const { facts = [], ...content } = listRow.getContent(row, fields);
-    // A name that is also the title adds nothing
-    const rest = fields.rest().filter(fact => fact.value !== title.value);
-    return { ...content, lines: [facts, rest].map(getVisibleFacts).filter(line => line.length) };
+    fields.skip(listRow.titleFields ?? [], title.value);
+    const { facts = [], details = [], pills = [], ...content } = listRow.getContent(row, fields);
+    return {
+        ...content,
+        facts: getVisibleFacts(facts),
+        details: details.filter(detail => detail.label),
+        pills: pills.filter(pill => !!pill),
+        rest: getVisibleFacts(fields.rest()),
+    };
 });
 
 function getVisibleFacts(facts: (string | ListRowFact)[]): ListRowFact[] {
     return facts.map(fact => typeof fact === 'string' ? { value: fact } : fact).filter(fact => fact.value);
 }
 </script>
+
+<style scoped lang="scss">
+// Above the button of the row, for the tooltip. STTableRow passes a click on.
+.labelled {
+    position: relative;
+    z-index: 1;
+    cursor: pointer;
+}
+</style>

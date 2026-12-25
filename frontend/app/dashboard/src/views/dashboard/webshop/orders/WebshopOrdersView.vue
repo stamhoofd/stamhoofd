@@ -8,14 +8,12 @@
         :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
+        :list-row="orderListRow"
         :prefix-column="allColumns[0]"
         :default-sort-column="preview.privateMeta.numberingType === WebshopNumberingType.Random ? allColumns.find(c => c.id === 'validAt') : allColumns.find(c => c.id === 'number')"
         :default-sort-direction="SortItemDirection.DESC"
         :route="route"
     >
-        <template #list-row="{ row, columns }">
-            <OrderListRow :order="row" :columns="columns" />
-        </template>
         <template #empty>
             {{ $t('%75') }}
         </template>
@@ -35,7 +33,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
-import OrderListRow from '@stamhoofd/components/webshops/OrderListRow.vue';
+import { orderListRow } from '@stamhoofd/components/webshops/orderListRow.ts';
 import { getOrderRecordColumn } from '@stamhoofd/components/webshops/getOrderRecordColumn';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
@@ -402,6 +400,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
                 name: hasSingleTickets.value ? $t('%Zee') : $t('%1AU'),
                 allowSorting: false,
                 enabled: true,
+                isListValueEmpty: stat => stat.total === 0,
                 getValue: (order) => {
                     return {
                         scanned: order.tickets.filter(t => !!t.scannedAt).length,
@@ -446,6 +445,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
                 allowSorting: false,
                 enabled: false,
                 grow: true,
+                isListValueEmpty: value => !value || value === $t('%Zo5'),
                 getValue: (order) => {
                     if (order.data.cart.items.length > 1) {
                         return $t('%Zo5');
@@ -483,6 +483,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
                 allowSorting: false,
                 enabled: false,
                 grow: true,
+                isListValueEmpty: value => !value || value === $t('%Zo5'),
                 getValue: (order) => {
                     if (order.data.cart.items.length > 1) {
                         return $t('%Zo5');
@@ -521,6 +522,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
             id: 'amount',
             name: $t('%M4'),
             enabled: false,
+            isListValueEmpty: amount => amount === 0,
             getValue: order => order.data.amount,
             format: (stat) => {
                 if (!stat) {

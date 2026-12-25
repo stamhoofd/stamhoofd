@@ -15,6 +15,7 @@ const statusIcons: Record<Exclude<SettlementStatus, SettlementStatus.Paid>, { ic
 
 export const settlementListRow: ListRow<Settlement> = {
     getTitle: getSettlementTitle,
+    titleFields: ['reference'],
     thumbnail: {
         field: 'provider',
         get: ({ provider }) => ({ ...getPaymentProviderThumbnail(provider), label: getPaymentProviderName(provider) }),

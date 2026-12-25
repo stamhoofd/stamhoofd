@@ -10,6 +10,7 @@ type Row = { name: string; city: string; note: string; logo: string; createdAt: 
 const row: Row = { name: 'Lotte', city: 'Gent', note: '', logo: 'logo', createdAt: new Date('2020-03-10T12:00:00Z') };
 const listRow: ListRow<Row> = {
     getTitle: row => row.name,
+    titleFields: ['name'],
     thumbnail: { field: 'logo', get: () => ({ icon: 'card' }) },
     isDefaultField: () => true,
     getContent: (_, fields) => ({ facts: [fields.text('city'), fields.text('note')] }),
@@ -30,19 +31,27 @@ test('gives everything its place in the row', () => {
         suffix: '#12',
         titleIcons: [{ icon: 'group', label: 'Ledenadministratie' }],
         facts: [{ value: 'Mislukt', icon: 'error', iconVariant: 'error' }],
+        details: [{ label: '2x Pasta\n1x Soep' }, { label: '' }],
         value: '€ 5',
-        pills: [{ label: 'Inactief', icon: 'canceled', variant: 'error' }],
+        pills: [undefined, { label: 'za 13 feb', icon: 'truck', iconLabel: 'Levering' }],
     }) } } });
     expect(wrapper.get('.title').text()).toBe('Lotte #12');
     expect(wrapper.get('.title [role="img"]').attributes('aria-label')).toBe('Ledenadministratie');
-    expect(wrapper.get('.description').text()).toBe('Mislukt');
+    expect(wrapper.get('.description .st-fact-line').text()).toBe('Mislukt');
+    expect(wrapper.findAll('.description .st-secondary-text').map(detail => detail.text())).toEqual(['2x Pasta\n1x Soep']);
     expect(wrapper.find('.description .icon.error').exists()).toBe(true);
-    expect(wrapper.get('.right').text()).toBe('Inactief');
+    expect(wrapper.get('.right').text()).toBe('za 13 feb');
+    expect(wrapper.get('.right [role="img"]').attributes('aria-label')).toBe('Levering');
     expect(wrapper.get('.value').text()).toBe('€ 5');
 });
 
 test('leaves out empty values, what the thumbnail shows and what repeats the title', () => {
     expect(getLines([name, note, logo])).toEqual([]);
+});
+
+test('keeps a field that happens to have the same value as the title', () => {
+    const answer = new Column<Row, string>({ id: 'answer', name: 'Naam leerling', getValue: () => row.name });
+    expect(getLines([answer])).toEqual(['Naam leerling Lotte']);
 });
 
 test('hides a field that is not chosen', () => {

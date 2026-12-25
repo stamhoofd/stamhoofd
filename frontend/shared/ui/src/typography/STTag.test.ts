@@ -14,6 +14,12 @@ test('keeps the full label and hides the decorative icon from assistive technolo
     expect(container.querySelector('[data-variant]')).toBeNull();
 });
 
+test('names an icon that adds something to the label', () => {
+    const screen = render(STTag, { props: { icon: 'truck', iconLabel: 'Levering', label: 'za 13 feb' } });
+    expect(screen.getByRole('img', { name: 'Levering' }).element()).toBeTruthy();
+    expect(screen.container.textContent).toBe('za 13 feb');
+});
+
 test.each([
     ['primary', '--color-primary'],
     ['secondary', '--color-secundary'],

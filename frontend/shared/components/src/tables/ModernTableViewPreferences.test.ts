@@ -337,6 +337,28 @@ test('only tracks nested order changes for column widths while columns are visib
     expect(readDetails).toHaveBeenCalled();
 });
 
+test.each([true, false])('leaves a field out of the rows while the heading of its group replaces it (%s)', async (replacesField) => {
+    const { listFields } = await useTable(true, { enabled: true, dynamicFields: true });
+    const status = new Column<Item, string>({
+        id: 'status', name: 'status', getValue: () => 'Voltooid',
+        compare: (a, b) => a.localeCompare(b),
+        group: { replacesField, getName: key => key, getFilter: key => ({ status: key }) },
+    });
+    listFields.push(status);
+    const preferences = mountedPreferences();
+    const row = page.getByTestId('table-row');
+    await expect.element(row).toHaveTextContent('Voltooid');
+    preferences.setGrouping({ column: status, direction: SortItemDirection.ASC });
+    await expect.element(page.getByTestId('table-list').getByRole('button', { name: 'Voltooid' })).toBeVisible();
+    if (replacesField) {
+        await expect.element(row).not.toHaveTextContent('Voltooid');
+    } else {
+        await expect.element(row).toHaveTextContent('Voltooid');
+    }
+    preferences.setGrouping(null);
+    await expect.element(row).toHaveTextContent('Voltooid');
+});
+
 test('groups by a hidden field and removes the group sort outside the active list', async () => {
     const { flags, tableObjectFetcher, column, extra } = await useTable(true, { enabled: true });
     const rowSort = [{ key: 'name', order: SortItemDirection.ASC }];

@@ -8,6 +8,7 @@ const defaults = ['description', 'createdAt', 'price', 'status', 'type'];
 
 export const paymentListRow: ListRow<PaymentGeneral> = {
     getTitle: payment => payment.customer?.dynamicName || $t('%kP'),
+    titleFields: ['customer', 'customer.name', 'customer.company.name'],
     thumbnail: {
         field: 'method',
         get(payment) {
