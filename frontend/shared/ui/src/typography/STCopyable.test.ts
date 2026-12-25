@@ -149,3 +149,15 @@ test('looks like the text around it', () => {
     expect(style.padding).toBe('0px');
     expect(style.cursor).toBe('copy');
 });
+
+test('shows a decorative icon after the text that is not copied', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const { container } = render(STCopyable, { props: { showIcon: true }, slots: { default: () => 'BE68 5390 0754 7034' } });
+    const button = container.querySelector('button')!;
+
+    expect(button.querySelector('.icon.copy')?.getAttribute('aria-hidden')).toBe('true');
+    await userEvent.click(button);
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('BE68 5390 0754 7034');
+    await vi.waitFor(() => expect(button.querySelector('.icon.success')).not.toBeNull());
+});

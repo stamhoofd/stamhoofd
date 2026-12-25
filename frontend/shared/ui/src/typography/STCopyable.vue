@@ -1,6 +1,7 @@
 <template>
-    <button type="button" class="st-copyable style-copyable" :class="{ copied }" @click="copy">
+    <button type="button" class="st-copyable style-copyable" :class="{ copied }" :data-show-icon="showIcon ? '' : undefined" @click="copy">
         <span ref="content" class="st-copyable-content"><slot /></span>
+        <STIcon v-if="showIcon" class="st-copyable-icon" :name="copied ? 'success' : 'copy'" size="small" />
         <span class="st-copyable-hint">{{ hint }}</span>
         <span class="st-copyable-hint" aria-live="polite">{{ copied ? copiedText : '' }}</span>
     </button>
@@ -9,10 +10,13 @@
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import STIcon from './STIcon.vue';
 
 const props = defineProps<{
     /** Text that is copied. Defaults to the visible text, with its line breaks. */
     value?: string | null;
+    /** Shows an icon after the text: always on a touch screen, and while hovering or focusing with a mouse. */
+    showIcon?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -131,7 +135,6 @@ onBeforeUnmount(() => {
         border-radius: 2px;
     }
 
-    // Like dd.copied of .details-grid in @stamhoofd/scss
     &.copied {
         color: $color-primary;
 
@@ -141,6 +144,39 @@ onBeforeUnmount(() => {
             opacity: 1;
         }
     }
+}
+
+// The icon follows the first line, which also lines up with a label next to it
+.st-copyable[data-show-icon] {
+    display: inline-flex;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.st-copyable[data-show-icon] > .st-copyable-content {
+    align-self: baseline;
+    min-width: 0;
+}
+
+.st-copyable-icon {
+    align-self: flex-start;
+    // Centered on the first line
+    margin-top: calc((1lh - 16px) / 2 - 2px);
+    color: $color-gray-text;
+
+    // Always takes its room, so the text does not move
+    @media (hover: hover) {
+        opacity: 0;
+        transition: opacity 0.1s;
+    }
+}
+
+.st-copyable:is(:hover, :focus-visible, .copied) .st-copyable-icon {
+    opacity: 1;
+}
+
+.st-copyable.copied .st-copyable-icon {
+    color: inherit;
 }
 
 .st-copyable-hint {

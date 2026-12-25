@@ -8,35 +8,19 @@
         </STNavigationBar>
 
         <main>
-            <h1 class="larger">
+            <STTitle size="large">
                 {{ title }}
-            </h1>
+                <template #suffix>
+                    <STTag :label="statusLabel" :icon="statusVisual.icon" :variant="statusVisual.variant" />
+                </template>
+            </STTitle>
 
-            <STList class="info">
-                <STListItem>
-                    <STDefinition :label="$t('%1JM')" :value="statusLabel">
-                        <template v-if="statusIcon" #suffix>
-                            <STIcon :name="statusIcon.name" :variant="statusIcon.variant" size="medium" />
-                        </template>
-                    </STDefinition>
-                </STListItem>
-
-                <STListItem>
-                    <STDefinition :label="$t('%1PI')" :value="props.webshopWithOrganization.organization.name" />
-                </STListItem>
-
-                <STListItem>
-                    <STDefinition :label="$t('%1LP')" :value="typeLabel" />
-                </STListItem>
-
-                <STListItem>
-                    <STDefinition :label="$t('%1JJ')" :value="formatDate(props.webshopWithOrganization.webshop.createdAt)" />
-                </STListItem>
-
-                <STListItem v-if="props.webshopWithOrganization.orderCount !== null">
-                    <STDefinition :label="$t('%1JX')" :value="props.webshopWithOrganization.orderCount.toString()" />
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDate(props.webshopWithOrganization.webshop.createdAt)" />
+                <STDefinitionListItem icon="company" :label="$t('%1PI')" :value="props.webshopWithOrganization.organization.name" />
+                <STDefinitionListItem icon="label" :label="$t('%1LP')" :value="typeLabel" />
+                <STDefinitionListItem icon="basket" :label="$t('%1JX')" :value="props.webshopWithOrganization.orderCount?.toString()" />
+            </STDefinitionList>
 
             <hr>
             <h2>{{ $t('%16X') }}</h2>
@@ -93,8 +77,10 @@ import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import type { WebshopWithOrganization } from '@stamhoofd/structures';
 import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
-import STDefinition from '@stamhoofd/ui/typography/STDefinition.vue';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -111,14 +97,12 @@ const typeLabel = computed(() => getWebshopTypeName(props.webshopWithOrganizatio
 
 const statusLabel = computed(() => getWebshopStatusName(props.webshopWithOrganization.webshop.meta.status));
 
-const statusIcon = computed((): { name: string; variant?: IconVariant } | null => {
-    switch (props.webshopWithOrganization.webshop.meta.status) {
-        case WebshopStatus.Open: return { name: 'success', variant: 'success' };
-        case WebshopStatus.Closed: return { name: 'disabled', variant: 'error' };
-        case WebshopStatus.Archived: return { name: 'archive' };
-        default: return null;
-    }
-});
+const statusVisuals: Record<WebshopStatus, { icon: string; variant?: IconVariant }> = {
+    [WebshopStatus.Open]: { icon: 'success', variant: 'success' },
+    [WebshopStatus.Closed]: { icon: 'disabled', variant: 'error' },
+    [WebshopStatus.Archived]: { icon: 'archive' },
+};
+const statusVisual = computed(() => statusVisuals[props.webshopWithOrganization.webshop.meta.status]);
 
 const isArchived = computed(() => props.webshopWithOrganization.webshop.meta.status === WebshopStatus.Archived);
 

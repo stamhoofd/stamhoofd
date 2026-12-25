@@ -1,39 +1,69 @@
 <template>
-    <dl class="st-definition-list" :class="{ 'details-grid': size === 'medium' }" :data-size="size">
+    <dl class="st-definition-list" :data-size="size">
         <slot />
     </dl>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
-    /** Small has the text style of a description, for a few short values below the title of a row in an STList. */
-    size?: 'small' | 'medium';
+import { provideDefinitionList } from './useDefinitionList.ts';
+
+const props = withDefaults(defineProps<{
+    /**
+     * Small is for a few short values below the title of a row in an STList. Large is for what people read at a glance,
+     * such as a ticket: colored labels above large values, without icons.
+     */
+    size?: 'small' | 'medium' | 'large';
+    /** Stacked always places the label above the value, for questions written by users and long answers. The default only does that in a list narrower than 400 px. */
+    layout?: 'default' | 'stacked';
 }>(), {
     size: 'medium',
+    layout: 'default',
 });
 
 defineSlots<{
-    /** The STDefinitionListItem rows. */
+    /** The STDefinitionListItem and STDefinitionListColumns rows. */
     default?(): any;
 }>();
+
+provideDefinitionList(props);
 </script>
 
 <style lang="scss" scoped>
-@use '@stamhoofd/scss/base/text-styles' as *;
+@use '@stamhoofd/scss/base/variables' as *;
 
-.st-definition-list[data-size='small'] {
-    @extend %style-description-small;
-    display: grid;
-    // The minimum lines up the values of lists below each other, such as in the rows of an STList
-    grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
-    align-items: baseline;
-    gap: 6px 12px;
+.st-definition-list {
     margin: 0;
     overflow-wrap: anywhere;
 
-    // STListItemTitle already has space below it, a description does not
-    :not(h2, h3, h4) + & {
-        padding-top: 8px;
+    &[data-size='medium'] {
+        // The rows react to the width of the list, not of the window
+        container: st-definition-list / inline-size;
+    }
+
+    &[data-size='medium'],
+    &[data-size='large'] {
+        // A list below a list continues it, such as the answers to extra questions
+        & + & {
+            border-top: $border-width-thin solid $color-border-lighter;
+        }
+
+        // The text of a view has no space below it, a title does
+        p + & {
+            padding-top: 8px;
+        }
+    }
+
+    &[data-size='small'] {
+        display: grid;
+        // The minimum lines up the values of lists below each other, such as in the rows of an STList
+        grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
+        align-items: baseline;
+        gap: 6px 12px;
+
+        // STListItemTitle already has space below it, a description does not
+        :not(h2, h3, h4) + & {
+            padding-top: 8px;
+        }
     }
 
     &:empty {

@@ -1,48 +1,59 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STSkeleton from '../feedback/STSkeleton.vue';
 import STDropdown from '../inputs/STDropdown.vue';
 import STListItemTitle from '../layout/STListItemTitle.vue';
 import STCopyable from './STCopyable.vue';
 import STDefinitionList from './STDefinitionList.vue';
+import STDefinitionListColumns from './STDefinitionListColumns.vue';
 import STDefinitionListItem from './STDefinitionListItem.vue';
+import STIcon from './STIcon.vue';
 import STPrice from './STPrice.vue';
 import STSecondaryText from './STSecondaryText.vue';
 
-const components = { STDefinitionList, STDefinitionListItem, STCopyable, STPrice, STSkeleton };
+const components = { STDefinitionList, STDefinitionListColumns, STDefinitionListItem, STCopyable, STPrice, STSkeleton };
 
 const meta = {
     title: 'Typography/STDefinitionList',
     component: STDefinitionList,
-    subcomponents: { STDefinitionListItem },
+    subcomponents: { STDefinitionListItem, STDefinitionListColumns },
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
         docs: {
             description: {
                 component: [
-                    'Een compacte lijst met de namen links en de waarden rechts, zoals de gegevens van een lid of een factuur. Vervangt `<dl class="details-grid">` met `dt` en `dd`.',
+                    'De eigenschappen van één item, zoals een lid, betaling, bestelling of verzonden e-mail. De labels staan links van de waarden, en erboven als de lijst smaller is dan 400 px. Vervangt `<dl class="details-grid">`, `style-definition-label` met `style-definition-text`, en rijen met een icoon zonder label.',
                     '',
                     '```vue',
-                    '<!-- Oud -->',
-                    '<dl class="details-grid">',
-                    '    <template v-if="phone">',
-                    '        <dt>{{ $t(\'GSM-nummer\') }}</dt>',
-                    '        <dd><span v-copyable class="style-copyable">{{ phone }}</span></dd>',
-                    '    </template>',
-                    '</dl>',
+                    '<STDefinitionList :aria-label="$t(\'Overzicht\')">',
+                    '    <STDefinitionListItem icon="flag" :label="$t(\'Status\')" :value="status" selectable arrow="down" @click="changeStatus" />',
+                    '    <STDefinitionListItem icon="smartphone" :label="$t(\'GSM-nummer\')" :value="phone" copyable />',
+                    '</STDefinitionList>',
                     '',
-                    '<!-- Nieuw -->',
-                    '<STDefinitionList>',
-                    '    <STDefinitionListItem v-if="phone" :label="$t(\'GSM-nummer\')">',
-                    '        <STCopyable>{{ phone }}</STCopyable>',
-                    '    </STDefinitionListItem>',
+                    '<STTitle :level="2" :title="$t(\'Vragen\')" />',
+                    '<STDefinitionList layout="stacked">',
+                    '    <STDefinitionListItem v-for="answer of answers" :key="answer.id" :label="answer.question" :value="answer.text" :placeholder="$t(\'Niet ingevuld\')" />',
                     '</STDefinitionList>',
                     '```',
                     '',
-                    'Geef een gewone tekst door in `value`: regeleindes blijven behouden, zoals met `pre-wrap`. Gebruik de standaardslot voor een `STCopyable`, een `STPrice` of een `STSkeleton` tijdens het laden. De kolom met de namen is hoogstens 40% breed. De lijst houdt de ruimte boven en onder van `details-grid` (10 px), zodat een gemigreerde view er hetzelfde uitziet.',
+                    '**Opbouw van een view**',
                     '',
-                    'De markering bij hover (`details-grid hover`), `dd.description` over de volle breedte en `dt.center` hebben geen equivalent. Gebruik `STDefinition` in een `STListItem` voor een waarde met haar naam erboven.',
+                    '- De eerste lijst staat meteen onder de titel van de view, zonder eigen titel, met hoogstens een zestal rijen. Geef ze een `aria-label`. Enkel hier staan iconen: alle rijen hebben er een, of geen enkele. Het label blijft altijd staan.',
+                    '- Een volgend onderwerp krijgt een titel van niveau 2 en een eigen lijst. Kleinere titels daaronder gebruiken we niet.',
+                    '- Volgorde: bedragen en datums, personen en contact, antwoorden op vragen, technische gegevens.',
+                    '- Gerelateerde items, zoals de betalingen of tickets van een bestelling, zijn rijen in een `STList`. Totalen blijven een prijsoverzicht.',
+                    '',
+                    '**Waarden**',
+                    '',
+                    '- Een rij zonder waarde wordt niet getoond. Gebruik `placeholder` als het belangrijk is dat de waarde ontbreekt.',
+                    '- `copyable` is voor wat mensen elders plakken: een rekeningnummer, mededeling, e-mailadres, gsm-nummer of adres. Niet voor datums en bedragen.',
+                    '- Een rij opent iets (`selectable` of `href`), of heeft kleine knoppen in `actions`. Niet allebei.',
+                    '- `variant` toont een probleem bij de waarde waar het over gaat. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
+                    '- `layout="stacked"` is voor vragen die verenigingen zelf schrijven en lange antwoorden. `size="small"` is voor enkele waarden onder de titel van een rij in een `STList`.',
+                    '- `size="large"` is voor wat mensen in één oogopslag lezen, zoals een ticket. Gebruik er geen iconen.',
+                    '- `STDefinitionListColumns` zet korte waarden die samenhoren naast elkaar, zoals de rij en zetel van een ticket.',
                 ].join('\n'),
             },
         },
@@ -63,15 +74,118 @@ type Story = StoryObj<typeof meta>;
 
 export const Standaard: Story = {};
 
+/** De eerste lijst van een view, meteen onder de titel. */
+export const Iconen: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList aria-label="Overzicht">
+                <STDefinitionListItem icon="calendar" label="Wanneer" value="Zaterdag 14 maart 2026, 14:00 - 17:00" />
+                <STDefinitionListItem icon="location" label="Waar" value="Lokaal De Kring" description="Schoolstraat 4, 9000 Gent" href="https://www.google.com/maps" arrow="external" />
+                <STDefinitionListItem icon="group" label="Voor wie" value="Kapoenen en wouters" description="6 tot 10 jaar" />
+                <STDefinitionListItem icon="edit" label="Inschrijven" value="Kan tot 10 maart 2026" selectable />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Dezelfde lijst in een kolom die smaller is dan 400 px. */
+export const Smal: Story = {
+    ...Iconen,
+    decorators: [() => ({ template: '<div style="max-width: 340px"><story /></div>' })],
+};
+
+/** Voor vragen die verenigingen zelf schrijven en lange antwoorden. */
+export const Gestapeld: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList layout="stacked">
+                <STDefinitionListItem label="Zijn er zaken waar we tijdens het kamp rekening mee moeten houden?" value="Allergisch voor noten. De EpiPen zit altijd in de rugzak.\nBel bij twijfel meteen naar de ouders." />
+                <STDefinitionListItem label="Mag je kind zwemmen?" value="Ja" description="Onder begeleiding" />
+                <STDefinitionListItem label="Heeft je kind een dieet?" placeholder="Niet ingevuld" />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Eén lange notitie tussen korte waarden. */
+export const EenGestapeldeRij: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Naam" value="Lotte Peeters" />
+                <STDefinitionListItem label="Geboortedatum" value="12 maart 2014" />
+                <STDefinitionListItem layout="stacked" label="Notities" value="Lotte is allergisch voor noten en heeft altijd een EpiPen bij in haar rugzak. Bel bij twijfel meteen naar haar ouders." />
+            </STDefinitionList>`,
+    }),
+};
+
 export const Kopieerbaar: Story = {
     render: () => ({
         components,
         template: `
             <STDefinitionList>
-                <STDefinitionListItem label="Naam"><STCopyable>Lotte Peeters</STCopyable></STDefinitionListItem>
-                <STDefinitionListItem label="Geboortedatum"><STCopyable>12 maart 2014</STCopyable> (12 jaar)</STDefinitionListItem>
-                <STDefinitionListItem label="GSM-nummer"><STCopyable>0470 12 34 56</STCopyable></STDefinitionListItem>
-                <STDefinitionListItem label="Adres"><STCopyable>Kerkstraat 12<br>9000 Gent</STCopyable></STDefinitionListItem>
+                <STDefinitionListItem label="Rekeningnummer" value="BE68 5390 0754 7034" description="Op naam van Lotte Peeters" copyable />
+                <STDefinitionListItem label="E-mailadres" :value="['lotte@demovereniging.be', 'lotte.peeters@demovereniging.be']" copyable />
+                <STDefinitionListItem label="Adres" value="Kerkstraat 12\n9000 Gent" copyable />
+                <STDefinitionListItem label="Mededeling" placeholder="Geen" copyable />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Een rij die iets opent, een status die je wijzigt in een menu en een link naar een andere website. */
+export const Aanklikbaar: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Factuur" value="2026-0142" selectable />
+                <STDefinitionListItem label="Status" value="In verwerking" selectable arrow="down" />
+                <STDefinitionListItem label="Website" value="www.demovereniging.be" href="https://www.stamhoofd.be" arrow="external" />
+            </STDefinitionList>`,
+    }),
+};
+
+export const Knoppen: Story = {
+    render: () => ({
+        components: { ...components, STButton },
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="E-mailadres" value="lotte@demovereniging.be" copyable>
+                    <template #actions><STButton variant="icon" size="small" icon="trash" label="Verwijderen" /></template>
+                </STDefinitionListItem>
+                <STDefinitionListItem label="GSM-nummer" value="0470 12 34 56" copyable>
+                    <template #actions><STButton variant="icon" size="small" icon="trash" label="Verwijderen" /></template>
+                </STDefinitionListItem>
+            </STDefinitionList>`,
+    }),
+};
+
+export const Problemen: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="E-mailadres" value="lotte@demovereniging.be" variant="error" description="E-mails kwamen niet aan: deze mailbox bestaat niet." />
+                <STDefinitionListItem label="Tweestapsverificatie" value="Uitgeschakeld" variant="warning" description="Beheerders moeten tweestapsverificatie inschakelen." />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Meerdere waarden onder één label, elk met een toelichting. */
+export const MeerdereWaarden: Story = {
+    render: () => ({
+        components: { ...components, STIcon },
+        setup: () => ({
+            allergies: [{ value: 'Noten', description: 'De EpiPen zit altijd in de rugzak.' }, { value: 'Gluten' }],
+        }),
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Allergieën" :value="allergies" />
+                <STDefinitionListItem label="Dieet" placeholder="Geen" />
+                <STDefinitionListItem label="Tweestapsverificatie" value="Ingeschakeld">
+                    <template #suffix><STIcon name="success" size="small" variant="success" /></template>
+                </STDefinitionListItem>
             </STDefinitionList>`,
     }),
 };
@@ -82,11 +196,9 @@ export const LangeInhoud: Story = {
         template: `
             <STDefinitionList>
                 <STDefinitionListItem label="Naam van de contactpersoon in geval van nood" value="Lotte Peeters" />
-                <STDefinitionListItem label="E-mailadres" value="lotte.peeters.penningmeester@scoutsengidsen-sint-martinus-voorbeeld.example" />
-                <STDefinitionListItem label="Opmerkingen" value="Lotte is allergisch voor noten en heeft altijd een EpiPen bij in haar rugzak.\nBel bij twijfel meteen naar haar ouders." />
+                <STDefinitionListItem label="E-mailadres" value="lotte.peeters.penningmeester@scoutsengidsen-sint-martinus-demovereniging.be" copyable />
             </STDefinitionList>`,
     }),
-    globals: { viewport: { value: 'phone', isRotated: false } },
 };
 
 export const Bedragen: Story = {
@@ -114,13 +226,6 @@ export const Laden: Story = {
     }),
 };
 
-export const Leeg: Story = {
-    render: () => ({
-        components,
-        template: '<div><p class="style-description">Een lijst zonder rijen neemt geen ruimte in:</p><STDefinitionList /><p class="style-description">Einde.</p></div>',
-    }),
-};
-
 /** Voor enkele korte waarden onder de titel van een rij in een STList. Een keuzelijst staat gecentreerd naast haar naam. */
 export const Klein: Story = {
     render: () => ({
@@ -144,5 +249,38 @@ export const Klein: Story = {
                     </STDefinitionListItem>
                 </STDefinitionList>
             </div>`,
+    }),
+};
+
+/** Korte waarden die samenhoren, zoals de plaats in een zaal, staan naast elkaar. */
+export const Kolommen: Story = {
+    render: () => ({
+        components,
+        setup: () => ({ seat: [{ label: 'Zone', value: 'Parterre' }, { label: 'Rij', value: 'C' }, { label: 'Zetel', value: '6' }] }),
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Wanneer" value="Zaterdag 20 maart 2027, 20:00 - 22:30" />
+                <STDefinitionListColumns :items="seat" />
+                <STDefinitionListItem label="Tarief" value="Standaard" />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Voor wat mensen in één oogopslag lezen, zoals een ticket. */
+export const Groot: Story = {
+    render: () => ({
+        components: { ...components, STButton, STIcon },
+        setup: () => ({ seat: [{ label: 'Zone', value: 'Parterre' }, { label: 'Rij', value: 'C' }, { label: 'Zetel', value: '6' }] }),
+        template: `
+            <STDefinitionList size="large" style="max-width: 340px">
+                <STDefinitionListItem label="Locatie" value="Zaal De Lantaarn" description="Marktplein 3, 9000 Gent" />
+                <STDefinitionListColumns :items="seat">
+                    <template #footer>
+                        <STButton variant="text">Toon op zaalplan<template #suffix><STIcon name="arrow-right-small" /></template></STButton>
+                    </template>
+                </STDefinitionListColumns>
+                <STDefinitionListItem label="Wanneer" value="Zaterdag 20 maart 2027, 20:00 - 22:30" />
+                <STDefinitionListItem label="Prijs" value="€ 12" />
+            </STDefinitionList>`,
     }),
 };

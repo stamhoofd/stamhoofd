@@ -1,5 +1,5 @@
 <template>
-    <STCopyable ref="copyable" :value="value" @copy="onCopy">
+    <STCopyable ref="copyable" :value="value" :show-icon="showIcon" @copy="onCopy">
         <slot />
     </STCopyable>
 </template>
@@ -16,6 +16,8 @@ defineOptions({ name: 'Copyable' });
 defineProps<{
     /** Text that is copied. Defaults to the visible text, with its line breaks. */
     value?: string | null;
+    /** Shows an icon after the text: always on a touch screen, and while hovering or focusing with a mouse. */
+    showIcon?: boolean;
 }>();
 
 const emit = defineEmits<{
