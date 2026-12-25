@@ -149,12 +149,13 @@ export function useGetPlatformMembershipColumns(organization: Organization | nul
             enabled: false,
             allowSorting: true,
         }),
-        new Column<ObjectType, Date | null>({
+        new Column<ObjectType, Date | string | null>({
             id: 'balanceItem.createdAt',
             name: $t('%1OM'),
-            getValue: m => m.balanceItem?.createdAt ?? null,
-            format: formatDate($t('%1OR')),
-            getStyle: styleDate,
+            // Without financial access the balance item is hidden, but its ID tells that the membership is charged
+            getValue: m => m.balanceItem?.createdAt ?? (m.balanceItemId ? $t('%BO') : null),
+            format: (v, width) => typeof v === 'string' ? v : formatDate($t('%1OR'))(v, width),
+            getStyle: v => v ? '' : 'gray',
             minimumWidth: 100,
             recommendedWidth: 200,
             enabled: true,

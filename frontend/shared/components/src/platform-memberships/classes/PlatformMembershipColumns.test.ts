@@ -4,7 +4,7 @@ import ModernTableView from '#tables/ModernTableView.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Platform, PlatformMembership, PlatformMembershipMemberDetails, PlatformMembershipOrganizationDetails, UserWithMembers, Version } from '@stamhoofd/structures';
+import { BalanceItemWithPayments, Platform, PlatformMembership, PlatformMembershipMemberDetails, PlatformMembershipOrganizationDetails, UserWithMembers, Version } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -18,7 +18,7 @@ afterEach(async () => {
     await Storage.keyValue.removeItem(storageKey);
 });
 
-async function openTable() {
+async function openTable({ balanceItem = null, balanceItemId = balanceItem?.id ?? null }: { balanceItem?: BalanceItemWithPayments | null; balanceItemId?: string | null } = {}) {
     await page.viewport(1200, 800);
     const platform = Platform.create({});
     const membership = PlatformMembership.create({
@@ -27,7 +27,8 @@ async function openTable() {
         organizationId: 'organization',
         periodId: 'period',
         member: PlatformMembershipMemberDetails.create({ firstName: 'Anne', lastName: 'Peeters', memberNumber: '0012' }),
-        balanceItem: null,
+        balanceItem,
+        balanceItemId,
         organization: PlatformMembershipOrganizationDetails.create({ name: 'Scouts', uri: 'scouts' }),
     });
     const tableObjectFetcher = reactive(new TableObjectFetcher<PlatformMembership>({
@@ -100,4 +101,24 @@ test('restores the member number from a choice saved when it shared its ID with 
     await Storage.keyValue.setItem(storageKey, JSON.stringify({ data: { columns }, version: Version }));
     const { visibleColumns } = await openTable();
     await expect.poll(visibleColumns).toEqual(['Naam lid', 'Lidnummer', 'Startdatum']);
+});
+
+test('shows if a membership is charged when the balance item is hidden', async () => {
+    await openTable({ balanceItemId: 'balance-item' });
+    const row = document.querySelector('.table-with-columns .table-row')!;
+    await expect.poll(() => row.textContent).toContain('Aangerekend');
+    expect(row.textContent).not.toContain('Nog niet aangerekend');
+});
+
+test('shows that a membership is not charged yet', async () => {
+    await openTable();
+    const row = document.querySelector('.table-with-columns .table-row')!;
+    await expect.poll(() => row.textContent).toContain('Nog niet aangerekend');
+});
+
+test('shows the charge date when the balance item is visible', async () => {
+    await openTable({ balanceItem: BalanceItemWithPayments.create({ createdAt: new Date('2026-10-15T12:00:00Z') }) });
+    const row = document.querySelector('.table-with-columns .table-row')!;
+    await expect.poll(() => row.textContent).toContain('15/10');
+    expect(row.textContent).not.toContain('angerekend');
 });
