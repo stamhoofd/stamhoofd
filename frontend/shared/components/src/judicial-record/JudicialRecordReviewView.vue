@@ -128,7 +128,7 @@ import JudicialRecordCheckList from '../members/components/judicial-record/Judic
 import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
 import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
-import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './useJudicialRecordPdfSelection';
+import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './judicialRecordLimits';
 import { JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS, useJudicialRecordDocument, useJudicialRecordReviewView, useSubmitJudicialRecordReview } from './useJudicialRecordReview';
 
 const props = withDefaults(defineProps<{

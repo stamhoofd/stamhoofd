@@ -14,7 +14,6 @@
     >
         <div class="st-image-cropper-outside">
             <img
-                ref="image"
                 :key="src"
                 :src="src"
                 alt=""
@@ -58,7 +57,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, 
 import STButton from '../actions/STButton.vue';
 import { useElementSize } from '../hooks/useElementSize.ts';
 import type { CropHandle, ImageCrop, ImageSize } from './imageCrop.ts';
-import { getCropZoom, getLargestCrop, isSameCrop, moveCrop, resizeCrop, zoomCrop } from './imageCrop.ts';
+import { changeCropRatio, getCropZoom, getLargestCrop, isSameCrop, moveCrop, resizeCrop, zoomCrop } from './imageCrop.ts';
 
 const props = withDefaults(defineProps<{
     /** Url of the image, such as an object url of a file. */
@@ -104,13 +103,13 @@ const handles: (CropHandle & { name: string; label: string })[] = [
 ];
 
 const stage = useTemplateRef<HTMLElement>('stage');
-const image = useTemplateRef<HTMLImageElement>('image');
 const { width: stageWidth, height: stageHeight } = useElementSize(stage);
 
 const imageSize = shallowRef<ImageSize | null>(null);
 
-function onLoad() {
-    const { naturalWidth: width, naturalHeight: height } = image.value!;
+function onLoad(event: Event) {
+    // Not the template ref: the image can finish loading right after the view closed
+    const { naturalWidth: width, naturalHeight: height } = event.target as HTMLImageElement;
     if (!width || !height) {
         emit('error');
         return;
@@ -251,6 +250,14 @@ function zoomOut() {
     zoomBy(1 / zoomStep);
 }
 
+/** Changes the format at once. The user can still change it with the handles. */
+function changeRatio(ratio: number) {
+    if (model.value && imageSize.value) {
+        animate.value = true;
+        model.value = changeCropRatio(model.value, ratio, imageSize.value);
+    }
+}
+
 // --- Back to the largest possible crop ---
 
 const changed = computed(() => model.value && imageSize.value && !isSameCrop(model.value, getLargestCrop(imageSize.value, props.aspectRatio)));
@@ -270,6 +277,7 @@ defineExpose({
     moving: computed(() => moving.value),
     zoomIn,
     zoomOut,
+    changeRatio,
     canZoomIn: computed(() => zoom.value < props.maxZoom - 0.001),
     canZoomOut: computed(() => zoom.value > 1.001),
 });
@@ -322,13 +330,21 @@ function onPointerMove(event: PointerEvent) {
     clearTimeout(wheelTimeout);
     // Not yet on pointer down: a click changes nothing
     moving.value = true;
+    updateGesture(event.shiftKey);
+}
+
+/** Always from the crop at the start of the gesture, so releasing shift changes the format again */
+function updateGesture(keepRatio: boolean) {
+    if (!gesture || !imageSize.value) {
+        return;
+    }
     const { crop, scale, handle, origin } = gesture;
     const { middle, distance } = measurePointers();
     const dx = (middle.x - gesture.middle.x) / scale;
     const dy = (middle.y - gesture.middle.y) / scale;
 
     if (handle) {
-        model.value = resizeCrop(crop, handle, dx, dy, imageSize.value, props.maxZoom);
+        model.value = resizeCrop(crop, handle, dx, dy, imageSize.value, props.maxZoom, keepRatio);
     } else if (pointers.size === 1) {
         model.value = moveCrop(crop, -dx, -dy, imageSize.value);
     } else if (gesture.distance > 0 && distance > 0) {
@@ -351,27 +367,58 @@ const listeners = new AbortController();
 /** Wheel events have no end: the gesture is over when they stop */
 let wheelTimeout: ReturnType<typeof setTimeout> | undefined;
 
-function zoomWithWheel(factor: number, point: { x: number; y: number }) {
+function startWheel() {
     animate.value = false;
     moving.value = true;
-    zoomBy(factor, positionInFrame(point));
     clearTimeout(wheelTimeout);
     wheelTimeout = setTimeout(() => {
         moving.value = false;
     }, 300);
 }
 
+function zoomWithWheel(factor: number, point: { x: number; y: number }) {
+    startWheel();
+    zoomBy(factor, positionInFrame(point));
+}
+
+function scrollWithWheel(dx: number, dy: number) {
+    // Dragging already moves the image
+    if (pointers.size || !model.value || !imageSize.value || !view.value) {
+        return;
+    }
+    const moved = moveCrop(model.value, dx / view.value.scale, dy / view.value.scale, imageSize.value);
+    if (moved.x === model.value.x && moved.y === model.value.y) {
+        return;
+    }
+    startWheel();
+    model.value = moved;
+}
+
 onMounted(() => {
     const element = stage.value!;
 
-    // A trackpad pinch is a wheel event with ctrlKey in Chrome and Firefox. A scroll without a key is left to the page.
+    // Shift also works while the pointer stands still
+    for (const type of ['keydown', 'keyup'] as const) {
+        window.addEventListener(type, (event) => {
+            if (event.key === 'Shift' && moving.value && gesture?.handle) {
+                updateGesture(type === 'keydown');
+            }
+        }, { signal: listeners.signal });
+    }
+
+    // A scroll moves the image. A trackpad pinch is a wheel event with ctrlKey in Chrome and Firefox.
     element.addEventListener('wheel', (event) => {
-        if (!frame.value || (!event.ctrlKey && !event.metaKey && !event.shiftKey)) {
+        if (!frame.value) {
             return;
         }
         event.preventDefault();
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 30;
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            scrollWithWheel(event.deltaX * unit, event.deltaY * unit);
+            return;
+        }
         // Browsers turn a scroll with shift into a horizontal one
-        const delta = (event.deltaY || event.deltaX) * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 30);
+        const delta = (event.deltaY || event.deltaX) * unit;
         // One notch of a mouse wheel is 100 or more, a trackpad sends many small steps
         zoomWithWheel(Math.exp(-Math.min(Math.max(delta, -20), 20) / 100), { x: event.clientX, y: event.clientY });
     }, { passive: false, signal: listeners.signal });
@@ -441,6 +488,12 @@ function onKeydown(event: KeyboardEvent) {
 function onHandleKeydown(event: KeyboardEvent, handle: CropHandle) {
     const movement = getArrowMovement(event);
     if (movement && model.value && imageSize.value) {
+        if (handle.x !== 0 && handle.y !== 0) {
+            // A corner moves along the diagonal: the full distance in the direction of the arrow
+            const slope = handle.x * handle.y * model.value.height / model.value.width;
+            movement.x ||= movement.y / slope;
+            movement.y ||= movement.x * slope;
+        }
         model.value = resizeCrop(model.value, handle, movement.x, movement.y, imageSize.value, props.maxZoom);
     }
 }
@@ -500,6 +553,8 @@ function onHandleKeydown(event: KeyboardEvent, handle: CropHandle) {
     inset: 0;
     overflow: hidden;
     border-radius: inherit;
+    // Behind transparent parts: gray, so both a dark and a white logo are visible
+    background: repeating-conic-gradient(#b8b8b8 0 25%, #989898 0 50%) 0 0 / 16px 16px;
 }
 
 .st-image-cropper-frame {

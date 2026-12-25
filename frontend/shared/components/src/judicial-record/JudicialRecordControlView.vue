@@ -84,7 +84,7 @@ import { useNavigationActions } from '../types/NavigationActions';
 import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
 import type { JudicialRecordStepProps } from './JudicialRecordStepProps';
 import { useDeliverJudicialRecord } from './useDeliverJudicialRecord';
-import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MAX_PDF_SIZE } from './useJudicialRecordPdfSelection';
+import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MAX_PDF_SIZE } from './judicialRecordLimits';
 
 const props = defineProps<JudicialRecordStepProps>();
 

@@ -2,7 +2,7 @@
     <div>
         <div v-if="darkMode === 'Off' || darkMode === 'Auto'" class="split-inputs">
             <div>
-                <ImageInput v-model="horizontalLogo" :placeholder="horizontalLogoPlaceholder" :validator="validator" :resolutions="horizontalLogoResolutions" :required="false" :title="$t(`%kB`)" />
+                <ImageInput v-model="horizontalLogo" :placeholder="horizontalLogoPlaceholder" :validator="validator" :resolutions="horizontalLogoResolutions" :formats="horizontalLogoFormats" :required="false" :title="$t(`%kB`)" />
 
                 <p class="style-description-small">
                     {{ $t('%k7') }}
@@ -10,7 +10,7 @@
             </div>
 
             <div>
-                <ImageInput v-model="squareLogo" :placeholder="squareLogoPlaceholder" :validator="validator" :resolutions="squareLogoResolutions" :required="false" :title="$t(`%kC`)" />
+                <ImageInput v-model="squareLogo" :placeholder="squareLogoPlaceholder" :validator="validator" :resolutions="squareLogoResolutions" :formats="squareImageFormats" :required="false" :title="$t(`%kC`)" />
                 <p class="style-description-small">
                     {{ $t('%k8') }}
                 </p>
@@ -18,7 +18,7 @@
         </div>
         <div v-if="darkMode === 'On' || darkMode === 'Auto'" class="split-inputs">
             <div>
-                <ImageInput v-model="horizontalLogoDark" :placeholder="horizontalLogoDarkPlaceholder" :validator="validator" :resolutions="horizontalLogoResolutions" :required="false" :dark="true" :title="$t(`%kD`)" />
+                <ImageInput v-model="horizontalLogoDark" :placeholder="horizontalLogoDarkPlaceholder" :validator="validator" :resolutions="horizontalLogoResolutions" :formats="horizontalLogoFormats" :required="false" :dark="true" :title="$t(`%kD`)" />
 
                 <p class="style-description-small">
                     {{ $t('%k9') }}
@@ -26,7 +26,7 @@
             </div>
 
             <div>
-                <ImageInput v-model="squareLogoDark" :placeholder="squareLogoDarkPlaceholder" :validator="validator" :resolutions="squareLogoResolutions" :required="false" :dark="true" :title="$t(`%kC`)" />
+                <ImageInput v-model="squareLogoDark" :placeholder="squareLogoDarkPlaceholder" :validator="validator" :resolutions="squareLogoResolutions" :formats="squareImageFormats" :required="false" :dark="true" :title="$t(`%kC`)" />
                 <p class="style-description-small">
                     {{ $t('%kA') }}
                 </p>
@@ -40,6 +40,7 @@
 </template>
 
 <script lang="ts" setup>
+import { horizontalLogoFormats, squareImageFormats } from '#images/imageFormats.ts';
 import type { Image, OrganizationMetaData, PlatformConfig, WebshopMetaData } from '@stamhoofd/structures';
 import { DarkMode, ResolutionFit, ResolutionRequest } from '@stamhoofd/structures';
 import { computed } from 'vue';

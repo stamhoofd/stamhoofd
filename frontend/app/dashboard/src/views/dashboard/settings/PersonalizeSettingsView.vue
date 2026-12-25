@@ -9,7 +9,7 @@
 
         <div class="split-inputs">
             <div>
-                <ImageInput v-model="horizontalLogo" :validator="validator" :resolutions="horizontalLogoResolutions" :required="false" :title="$t(`%OO`)" />
+                <ImageInput v-model="horizontalLogo" :validator="validator" :resolutions="horizontalLogoResolutions" :formats="horizontalLogoFormats" :required="false" :title="$t(`%OO`)" />
 
                 <p class="style-description-small">
                     {{ $t('%OB') }}
@@ -17,7 +17,7 @@
             </div>
 
             <div>
-                <ImageInput v-model="squareLogo" :validator="validator" :resolutions="squareLogoResolutions" :required="false" :title="$t(`%OP`)" />
+                <ImageInput v-model="squareLogo" :validator="validator" :resolutions="squareLogoResolutions" :formats="squareImageFormats" :required="false" :title="$t(`%OP`)" />
                 <p class="style-description-small">
                     {{ $t('%OC') }}
                 </p>
@@ -96,6 +96,7 @@
 </template>
 
 <script lang="ts" setup>
+import { horizontalLogoFormats, squareImageFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import type { AutoEncoder, AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
 import { patchContainsChanges } from '@stamhoofd/common-encoding';
 import { SimpleErrors } from '@stamhoofd/common-errors';

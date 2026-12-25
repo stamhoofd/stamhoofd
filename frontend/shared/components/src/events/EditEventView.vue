@@ -188,8 +188,8 @@
                         <span class="icon trash" />
                         <span>{{ $t('%CJ') }}</span>
                     </button>
-                    <CropImageButton v-model="coverPhoto" format="free" :resolutions="resolutions" />
-                    <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" crop-format="free" />
+                    <CropImageButton v-model="coverPhoto" :formats="coverPhotoFormats" :resolutions="resolutions" />
+                    <UploadButton v-model="coverPhoto" :formats="coverPhotoFormats" :validator="errors.validator" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
                 </div>
             </h2>
 
@@ -263,7 +263,7 @@
                     <span class="icon camera gray" />
                 </template>
 
-                <UploadButton v-model="coverPhoto" :resolutions="resolutions" crop-format="free" element-name="div">
+                <UploadButton v-model="coverPhoto" :formats="coverPhotoFormats" :validator="errors.validator" :resolutions="resolutions" element-name="div">
                     <h3 class="style-title-list">
                         {{ $t('%4Z') }}
                     </h3>
@@ -285,6 +285,7 @@
 
 <script setup lang="ts">
 
+import { coverPhotoFormats } from '#images/imageFormats.ts';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';

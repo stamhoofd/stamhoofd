@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { useFileDrop } from '#hooks/useFileDrop.ts';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePopup } from '@stamhoofd/browser-navigation';
 import { computed, onActivated, unref } from 'vue';
@@ -152,7 +153,6 @@ import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import { useNavigationActions } from '../types/NavigationActions';
 import type { JudicialRecordStepProps } from './JudicialRecordStepProps';
-import { useJudicialRecordPdfSelection } from './useJudicialRecordPdfSelection';
 
 const props = defineProps<JudicialRecordStepProps>();
 
@@ -181,7 +181,7 @@ async function continueWith(file: File, url: string | null = null) {
     await props.saveHandler(navigate);
 }
 
-const { dragging, dropHandlers } = useJudicialRecordPdfSelection((file) => {
+const { dragging, dropHandlers } = useFileDrop(([file]) => {
     continueWith(file).catch(reportCaughtException('browser.components.judicial_record_delivery_view'));
 });
 

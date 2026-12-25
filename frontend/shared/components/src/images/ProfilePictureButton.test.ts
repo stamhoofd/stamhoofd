@@ -54,3 +54,15 @@ test('the form can not be saved while a photo uploads', async () => {
     await vi.waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith(image));
     await vi.waitFor(async () => expect(await validator.validate()).toBe(true));
 });
+
+test('a photo can be dropped on the button', async () => {
+    const { request, save, button } = setup({ image: null });
+    const image = createImage();
+    request.mockResolvedValue({ data: image });
+
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'photo.svg', { type: 'image/svg+xml' }));
+    button.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+
+    await vi.waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith(image));
+});

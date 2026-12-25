@@ -4,17 +4,14 @@
             class="image-drop-area"
             :class="{ dragging, 'has-image': !!modelValue }"
             data-testid="image-drop-area"
-            @dragenter.prevent="onDragEnter"
-            @dragover.prevent
-            @dragleave="onDragLeave"
-            @drop.prevent="onDrop"
+            v-on="dropHandlers"
         >
-            <input type="file" class="file-upload" :accept="accept" @change="onChangeFile">
+            <input type="file" class="file-upload" :accept="acceptedImages" @change="onChangeFile">
 
             <template v-if="modelValue">
                 <ImageComponent :image="modelValue" :auto-height="true" :max-height="maxHeight" />
                 <div class="actions">
-                    <button v-if="cropFormat !== undefined" class="button text" type="button" data-testid="image-drop-area-crop" @click.prevent.stop="cropImage(modelValue)">
+                    <button class="button text" type="button" data-testid="image-drop-area-crop" @click.prevent.stop="crop">
                         <span class="icon crop" />
                         <span>{{ $t('Bijsnijden') }}</span>
                     </button>
@@ -41,7 +38,7 @@
                 </p>
             </div>
 
-            <div v-if="uploading || editing" class="uploading">
+            <div v-if="loading" class="uploading">
                 <Spinner />
             </div>
         </label>
@@ -50,15 +47,12 @@
 </template>
 
 <script setup lang="ts">
-import { reportBrowserException } from '#errors/reportCaughtException';
+import type { Validator } from '#errors/Validator.ts';
+import type { ImageFormat } from '#images/imageFormats.ts';
+import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
-import { ref } from 'vue';
 
-import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
-import { useImageUpload } from '../hooks/useImageUpload.ts';
-import type { ImageCropFormat } from '../images/useImageEditor.ts';
-import { useImageEditor } from '../images/useImageEditor.ts';
 import Spinner from '../Spinner.vue';
 import ImageComponent from '../views/ImageComponent.vue';
 
@@ -66,97 +60,32 @@ const props = withDefaults(
     defineProps<{
         title: string;
         description?: string;
+        validator?: Validator | null;
         resolutions?: ResolutionRequest[] | null;
+        /** Suggested while cropping, instead of the general list */
+        formats?: ImageFormat[] | null;
         maxHeight?: number | null;
         isPrivate?: boolean;
-        /** Lets the user crop the image before it is uploaded, and again afterwards. */
-        cropFormat?: ImageCropFormat;
     }>(), {
         description: '',
+        validator: null,
         resolutions: null,
+        formats: null,
         maxHeight: 300,
         isPrivate: false,
-        cropFormat: undefined,
     },
 );
 
 const modelValue = defineModel<Image | null>({ default: null });
 
-const accept = 'image/png, image/jpeg, image/svg+xml, image/webp';
-const errorBox = ref<ErrorBox | null>(null);
-
-// dragenter and dragleave also fire when moving over child elements, so count them
-const dragDepth = ref(0);
-const dragging = ref(false);
-
-const { uploading, upload } = useImageUpload({
+const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useImageInput({
+    name: 'image_drop_area',
+    model: modelValue,
     resolutions: () => props.resolutions,
+    formats: () => props.formats,
     isPrivate: () => props.isPrivate,
+    validator: props.validator,
 });
-
-const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => props.resolutions ?? [], upload });
-const editing = ref(false);
-
-async function uploadFile(file: File) {
-    await change(() => editor.editFile(file));
-}
-
-async function cropImage(image: Image) {
-    await change(() => editor.editImage(image));
-}
-
-async function change(edit: () => Promise<Image | null>) {
-    if (uploading.value || editing.value) {
-        return;
-    }
-    editing.value = true;
-    errorBox.value = null;
-    try {
-        modelValue.value = await edit() ?? modelValue.value;
-    } catch (e) {
-        reportBrowserException('browser.components.image_drop_area', e);
-        console.error(e);
-        errorBox.value = new ErrorBox(e);
-    } finally {
-        editing.value = false;
-    }
-}
-
-async function onChangeFile(event: Event) {
-    if (!(event.target instanceof HTMLInputElement)) {
-        return;
-    }
-    const target = event.target;
-    const file = target.files?.[0];
-    if (!file) {
-        return;
-    }
-    await uploadFile(file);
-    target.value = '';
-}
-
-function onDragEnter() {
-    dragDepth.value += 1;
-    dragging.value = true;
-}
-
-function onDragLeave() {
-    dragDepth.value = Math.max(0, dragDepth.value - 1);
-    if (dragDepth.value === 0) {
-        dragging.value = false;
-    }
-}
-
-async function onDrop(event: DragEvent) {
-    dragDepth.value = 0;
-    dragging.value = false;
-
-    const file = event.dataTransfer?.files[0];
-    if (!file) {
-        return;
-    }
-    await uploadFile(file);
-}
 </script>
 
 <style lang="scss">

@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { RenderResult } from 'vitest-browser-vue';
+import { Validator } from '../errors/Validator';
 import ImageDropArea from './ImageDropArea.vue';
 
 const validImageSrc = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -53,7 +54,7 @@ function dropArea() {
     return document.querySelector<HTMLElement>('[data-testid="image-drop-area"]')!;
 }
 
-function dispatchDrag(type: 'dragenter' | 'dragleave' | 'drop', files: File[] = []) {
+function dispatchDrag(type: 'dragenter' | 'dragleave' | 'drop', files: File[] = [new File(['a'], 'file.txt')]) {
     const dataTransfer = new DataTransfer();
     for (const file of files) {
         dataTransfer.items.add(file);
@@ -174,4 +175,42 @@ test('Shows the image full width and crops it at the max height', async () => {
     const imageComponent = document.querySelector<HTMLElement>('.image-component')!;
     expect(imageComponent.style.maxHeight).toBe('200px');
     expect(getComputedStyle(document.querySelector('img')!).objectFit).toBe('cover');
+});
+
+test('Ignores dragged text', () => {
+    renderComponent({ modelValue: null });
+
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/plain', 'hello');
+    const event = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer });
+    dropArea().dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+});
+
+test('Shows an error when several files are dropped, because only one would be used', async () => {
+    const request = vi.fn();
+    renderComponent({ modelValue: null }, { optionalAuthenticatedServer: { request } });
+
+    const image = new File([new Uint8Array(10)], 'cover.png', { type: 'image/png' });
+    dispatchDrag('drop', [image, image]);
+
+    await vi.waitFor(() => {
+        expect(document.querySelector('.error-box')).not.toBeNull();
+    });
+    expect(request).not.toHaveBeenCalled();
+});
+
+test('The form can not be saved while uploading', async () => {
+    const validator = new Validator();
+    let finish = (_: unknown) => {};
+    const request = vi.fn().mockReturnValue(new Promise(resolve => finish = resolve));
+    renderComponent({ modelValue: null, validator }, { optionalAuthenticatedServer: { request } });
+
+    dispatchDrag('drop', [new File([new Uint8Array(10)], 'cover.png', { type: 'image/png' })]);
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    expect(await validator.validate()).toBe(false);
+
+    finish({ data: createImage('uploaded.png') });
+    await vi.waitFor(async () => expect(await validator.validate()).toBe(true));
 });

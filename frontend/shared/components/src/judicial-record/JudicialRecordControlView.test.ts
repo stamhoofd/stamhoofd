@@ -6,7 +6,7 @@ import { reactive } from 'vue';
 import { ContextMenu } from '../overlays/ContextMenu';
 import JudicialRecordControlView from './JudicialRecordControlView.vue';
 import type { JudicialRecordDelivery } from './JudicialRecordStepProps';
-import { JUDICIAL_RECORD_MAX_PDF_SIZE } from './useJudicialRecordPdfSelection';
+import { JUDICIAL_RECORD_MAX_PDF_SIZE } from './judicialRecordLimits';
 
 /**
  * The checks themselves are covered by @stamhoofd/judicial-record-check, which builds its own signed

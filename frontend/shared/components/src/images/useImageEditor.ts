@@ -1,6 +1,7 @@
 import { editableImageTypes } from '#helpers/prepareImageUpload.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
+import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -12,9 +13,8 @@ import { getLargestCrop, isSameCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
 import type { InjectionKey } from 'vue';
 import { inject, provide } from 'vue';
 import ImageEditorView from './ImageEditorView.vue';
-
-/** The format of the cropped photo: a fixed width divided by height, or `free` when the user chooses it. */
-export type ImageCropFormat = number | 'free';
+import type { ImageFormat } from './imageFormats.ts';
+import { defaultImageFormats } from './imageFormats.ts';
 
 /** Without a crop: the whole photo */
 type EditedImage = { file: File; crop: ImageCrop | null };
@@ -38,11 +38,13 @@ export function providePickedPhotos() {
  * Lets the user crop a photo before it is uploaded, or a photo that was uploaded before.
  */
 export function useImageEditor(options: {
-    /** Without a format, photos are not cropped */
-    format: () => ImageCropFormat | undefined;
+    /** Fixed width divided by height. Without it, the user chooses the format. */
+    aspectRatio?: number;
+    /** Suggested to a user who chooses the format, instead of the general list */
+    formats?: () => ImageFormat[] | null;
     resolutions: () => ResolutionRequest[];
     /** The photo is shown in a circle */
-    circle?: () => boolean;
+    circle?: boolean;
     /** Called while the editor is still open: when it fails, the user can try again without cropping again */
     upload: (file: File, crop: ImageCrop | null) => Promise<ImageStruct>;
     /** Saves the uploaded image, also while the editor is still open. Not called when the user closed the editor during the upload. */
@@ -51,13 +53,13 @@ export function useImageEditor(options: {
     const present = usePresent();
     const context = useContext();
     const owner = useRequestOwner();
+    const isPhone = useIsPhone();
     // Not as the default of inject: views always claim to provide every key
     const pickedPhotos = inject(pickedPhotosKey, null) ?? new Map<string, EditedImage>();
 
     /** Returns the uploaded image, or null when the user closes the editor or changes nothing */
     async function open(file: File, previous: EditedImage | null): Promise<ImageStruct | null | 'unreadable'> {
-        const format = options.format();
-        const aspectRatio = typeof format === 'number' ? format : null;
+        const aspectRatio = options.aspectRatio ?? null;
         const src = URL.createObjectURL(file);
         try {
             const image = new Image();
@@ -79,7 +81,8 @@ export function useImageEditor(options: {
                             src,
                             background: createThumbnail(image, size),
                             aspectRatio,
-                            circle: options.circle?.() ?? false,
+                            formats: options.formats?.() ?? defaultImageFormats,
+                            circle: options.circle ?? false,
                             maxZoom: getMaxZoom(size, aspectRatio, options.resolutions()),
                             initialCrop: previous?.crop ?? null,
                             save: async (result: ImageCrop) => {
@@ -102,7 +105,8 @@ export function useImageEditor(options: {
                             },
                         }),
                     ],
-                    modalDisplayStyle: 'popup',
+                    // A phone in landscape is wide enough for a sheet, but too low
+                    modalDisplayStyle: isPhone ? 'popup' : 'sheet',
                 }).catch(reject);
             });
         } finally {
@@ -115,7 +119,7 @@ export function useImageEditor(options: {
      * cropped, such as an SVG, is uploaded as it is.
      */
     async function editFile(file: File): Promise<ImageStruct | null> {
-        if (options.format() === undefined || !editableImageTypes.includes(file.type)) {
+        if (!editableImageTypes.includes(file.type)) {
             return await uploadWhole(file);
         }
         const result = await open(file, null);
@@ -165,6 +169,9 @@ export function useImageEditor(options: {
             if (editableImageTypes.includes(original.type)) {
                 return original;
             }
+            if (original.type === 'image/svg+xml') {
+                return await rasterizeVector(original);
+            }
         } catch (e) {
             if (Request.isNetworkError(e)) {
                 throw e;
@@ -191,7 +198,7 @@ function createDownloadError() {
     return new SimpleError({
         code: 'download_failed',
         message: 'Could not download the image',
-        human: $t('Deze foto kan niet geopend worden. Kies de foto opnieuw om ze bij te snijden.'),
+        human: $t('Deze afbeelding kan niet geopend worden. Kies de afbeelding opnieuw om ze bij te snijden.'),
     });
 }
 
@@ -204,6 +211,28 @@ async function downloadFile(file: FileStruct): Promise<File> {
     const blob = await response.blob();
     const type = supportedImageTypes.resolveUpload({ contentType: blob.type, filename: file.path });
     return new File([blob], 'image.' + (type?.extension ?? 'png'), { type: type?.contentType ?? blob.type });
+}
+
+/** Pixels of a vector, enough to stay sharp in every resolution after cropping it. Throws when the vector has no size of its own. */
+async function rasterizeVector(file: File): Promise<File> {
+    const src = URL.createObjectURL(file);
+    try {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const scale = 3000 / Math.max(image.naturalWidth, image.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.naturalWidth * scale);
+        canvas.height = Math.round(image.naturalHeight * scale);
+        canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) {
+            throw new Error('Could not rasterize the vector');
+        }
+        return new File([blob], 'image.png', { type: 'image/png' });
+    } finally {
+        URL.revokeObjectURL(src);
+    }
 }
 
 /** Blurring a tiny version is a lot faster than the photo itself. */

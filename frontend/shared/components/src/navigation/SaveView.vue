@@ -141,6 +141,8 @@ async function saveWithShortcut() {
 
 form.st-view.save-view-photo {
     @include dark-modus;
+    // Behind the photo, which can be transparent
+    background: black;
     // The bars are see-through, without a line between the photo and the toolbar
     --color-current-background: transparent;
     // Buttons under the pointer: the popup around the view sets the colors of the light theme
@@ -160,12 +162,8 @@ form.st-view.save-view-photo {
     color: $color-dark;
 }
 
+// Not positioned itself: st-view.scss makes every child static, so the photo is positioned in the view
 .save-view-background {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    background: black;
-
     > img {
         // Larger than the view: a blur fades out at the edges, over three times its radius
         position: absolute;

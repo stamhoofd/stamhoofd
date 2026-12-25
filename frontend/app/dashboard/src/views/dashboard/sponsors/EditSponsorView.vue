@@ -34,8 +34,12 @@
         <h2 class="style-with-button">
             <div>{{ $t('%2D') }}</div>
             <div>
-                <button v-if="logo" type="button" class="button icon trash" @click="logo = null" />
-                <UploadButton v-model="logo" :text="logo ? $t(`%He`) : $t(`%Hf`)" :resolutions="logoResolutions" />
+                <button v-if="logo" type="button" class="button text only-icon-smartphone" @click="logo = null">
+                    <span class="icon trash" />
+                    <span>{{ $t('%CJ') }}</span>
+                </button>
+                <CropImageButton v-model="logo" :resolutions="logoResolutions" />
+                <UploadButton v-model="logo" :validator="errors.validator" :text="logo ? $t(`%He`) : $t(`%Hf`)" :resolutions="logoResolutions" />
             </div>
         </h2>
         <p>{{ $t('%4D') }}</p>
@@ -46,8 +50,12 @@
         <h2 class="style-with-button">
             <div>{{ $t('%22') }}</div>
             <div>
-                <button v-if="banner" type="button" class="button icon trash" @click="logo = null" />
-                <UploadButton v-model="banner" :text="banner ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
+                <button v-if="banner" type="button" class="button text only-icon-smartphone" @click="banner = null">
+                    <span class="icon trash" />
+                    <span>{{ $t('%CJ') }}</span>
+                </button>
+                <CropImageButton v-model="banner" :formats="sponsorBannerFormats" :resolutions="resolutions" />
+                <UploadButton v-model="banner" :formats="sponsorBannerFormats" :validator="errors.validator" :text="banner ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
             </div>
         </h2>
         <p>{{ $t('%4E') }}</p>
@@ -69,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { sponsorBannerFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -81,6 +90,8 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
+import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
+import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
 import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -98,6 +109,7 @@ const props = defineProps<{
 }>();
 
 const errors = useErrors();
+providePickedPhotos();
 const pop = usePop();
 
 const { patch: patchSponsor, patched: patchedSponsor, addPatch, hasChanges } = usePatch(props.sponsor);
