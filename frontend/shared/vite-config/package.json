@@ -21,7 +21,7 @@
         "@stamhoofd/cli": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@stamhoofd/types": "workspace:*",
-        "@vitejs/plugin-vue": "6.1.1",
+        "@vitejs/plugin-vue": "6.1.2",
         "@vitest/browser-playwright": "4.1.12",
         "postcss-discard-duplicates": "8.0.4",
         "vite": "8.4.4",
