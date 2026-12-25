@@ -1,11 +1,11 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="title">
+        <ViewNavigationBar :title="title" :actions="actions">
             <template #right>
                 <button v-if="showBackForward" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
-        </STNavigationBar>
+        </ViewNavigationBar>
 
         <main>
             <h1 v-copyable class="style-navigation-title style-copyable">
@@ -28,6 +28,18 @@
                     </template>
                 </STDefinitionListItem>
             </STDefinitionList>
+
+            <STList v-if="canImpersonate(user)">
+                <STListItem selectable left-align="center" data-testid="impersonate-account" @click="impersonate(user)">
+                    <template #left>
+                        <STIcon name="eye" />
+                    </template>
+                    <STListItemTitle :title="$t('%ZnL')" :level="2" />
+                    <template #right>
+                        <STListItemArrow />
+                    </template>
+                </STListItem>
+            </STList>
 
             <template v-if="userAccount.members.length">
                 <hr>
@@ -77,8 +89,6 @@
                     </STListItem>
                 </STList>
             </template>
-
-            <ActionButtonsBox :title="$t('%16X')" :actions="actions" />
         </main>
     </div>
 </template>
@@ -100,8 +110,11 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { useUser } from '@stamhoofd/components/hooks/useUser.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
-import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import type { BaseOrganization, Permissions } from '@stamhoofd/structures';
 import type { UserAccountMember } from '@stamhoofd/structures/users/UserAccount.js';
@@ -109,7 +122,6 @@ import { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { getLoginMethodNames } from './getLoginMethodNames';
@@ -189,36 +201,9 @@ const permissionRows = computed(() => {
     return rows;
 });
 
-const actions = computed<ActionButton[]>(() => [
-    {
-        name: $t('%ZnL'),
-        description: $t('%a9q'),
-        icon: 'eye',
-        asideIcon: 'key tiny stroke',
-        testId: 'impersonate-account',
-        enabled: canImpersonate(user.value),
-        action: () => impersonate(user.value),
-    },
-    {
-        name: $t('%aA2'),
-        description: $t('%a9z'),
-        icon: 'key',
-        iconClass: 'error',
-        listItemClass: 'theme-error',
-        testId: 'reset-two-factor',
-        enabled: !isMe.value && user.value.hasTwoFactor,
-        action: resetTwoFactor,
-    },
-    {
-        name: $t('%jp'),
-        description: $t('%aAI'),
-        icon: 'trash',
-        iconClass: 'error',
-        listItemClass: 'theme-error',
-        testId: 'delete-account',
-        enabled: !isMe.value,
-        action: deleteAccount,
-    },
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%aA2'), icon: 'key', destructive: true, enabled: !isMe.value && user.value.hasTwoFactor, action: resetTwoFactor },
+    { name: $t('%jp'), icon: 'trash', destructive: true, enabled: !isMe.value, action: deleteAccount },
 ]);
 
 async function openMember(accountMember: UserAccountMember) {

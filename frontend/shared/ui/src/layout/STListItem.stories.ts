@@ -114,6 +114,24 @@ export const LeftCenter: Story = {
     }),
 };
 
+/** One row between the sections of a view, for an important function that opens another screen. */
+export const OpensScreen: Story = {
+    args: {
+        selectable: true,
+        leftAlign: 'center',
+    },
+    render: args => ({
+        components: { STIcon, STListItem, STListItemArrow, STListItemTitle },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <template #left><STIcon name="eye" /></template>
+                <STListItemTitle title="Inloggen als deze beheerder" />
+                <template #right><STListItemArrow /></template>
+            </STListItem>`,
+    }),
+};
+
 /** Places the items of the right slot side by side with space between them. Replaces the `right-stack` class. */
 export const RightStack: Story = {
     args: {

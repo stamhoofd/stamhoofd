@@ -1,16 +1,22 @@
 <template>
     <div class="st-button-toolbar" :class="{ floating, ios: isIOS, android: isAndroid }">
         <template v-if="floating">
-            <div>
+            <div v-if="$slots.default">
                 <slot />
             </div>
             <div v-if="$slots.right">
                 <slot name="right" />
             </div>
+            <div v-if="$slots.main" class="main-button">
+                <slot name="main" />
+            </div>
         </template>
         <div v-else>
             <slot />
             <slot name="right" />
+            <div v-if="$slots.main" class="main-button">
+                <slot name="main" />
+            </div>
         </div>
     </div>
 </template>
@@ -26,6 +32,8 @@ defineSlots<{
     default?(): any;
     /** An action that stays apart from the others at the right, such as the button that opens a menu with more actions. */
     right?(): any;
+    /** The main button of the view, with text: a pill at the right, next to the icon buttons. */
+    main?(): any;
 }>();
 
 // On iOS and Android the buttons float above the content: the actions in one group, the right slot in its own group
@@ -94,6 +102,11 @@ const floating = isIOS || isAndroid;
                 bottom: 50%;
                 transform: translate(6px, 0);
             }
+        }
+
+        > .main-button {
+            align-self: center;
+            padding: 0 15px;
         }
     }
 }
@@ -174,6 +187,15 @@ const floating = isIOS || isAndroid;
         }
     }
 
+    > .main-button {
+        height: auto;
+        // Overrides the extra padding that st-view.scss gives the content of a toolbar
+        padding: 0;
+        background: none;
+        // Also at the right without icon buttons
+        margin-left: auto;
+    }
+
     // iOS: glass capsules, the actions at the bottom left and the right slot at the bottom right
     &.ios {
         // The content fades out behind the buttons
@@ -183,7 +205,7 @@ const floating = isIOS || isAndroid;
             color-mix(in srgb, var(--color-current-background, #{$color-background}) 80%, transparent)
         );
 
-        > div {
+        > div:not(.main-button) {
             height: 48px;
             padding: 0 4px;
             gap: 4px;
@@ -231,8 +253,18 @@ const floating = isIOS || isAndroid;
         justify-content: center;
         padding-bottom: calc(var(--st-safe-area-bottom, 0px) + 12px);
 
+        > .main-button {
+            // 56px high, in the middle of the toolbar of 64px next to it
+            margin: 0 0 4px;
+
+            // On its own it is a floating action button, at the end of the screen
+            &:only-child {
+                margin-left: auto;
+            }
+        }
+
         // A container of 64px with 8px around buttons of 48px, 4px apart
-        > div {
+        > div:not(.main-button) {
             height: 64px;
             padding: 0 8px;
             gap: 4px;

@@ -1,13 +1,11 @@
 <template>
     <div class="st-view payment-view" data-testid="payment-view">
-        <STNavigationBar :title="title">
+        <ViewNavigationBar :actions="paymentActions" has-toolbar :title="title">
             <template #right>
                 <button v-if="showBackForward" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%hB')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
-                <button v-if="canWrite" v-tooltip="$t('%1Ki')" type="button" class="button icon edit" @click="editPayment" />
-                <button v-if="auth.hasFullAccess() && payment.organizationId === organization?.id" v-tooltip="$t('%1KS')" type="button" class="button icon history" @click="viewAudit" />
             </template>
-        </STNavigationBar>
+        </ViewNavigationBar>
 
         <main>
             <p v-if="payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown" :class="'style-title-prefix ' + payment.theme">
@@ -104,8 +102,6 @@
                 <PaymentItemsBox :payment="payment" :can-write="canWrite" />
             </template>
 
-            <ActionButtonsBox :title="$t('%16X')" :actions="paymentActions" />
-
             <template v-if="showPaidAt || (payment.provider && payment.providerPaymentId) || payment.payingOrganization">
                 <STSeparator />
                 <STTitle :level="2">
@@ -118,6 +114,8 @@
                 </STDefinitionList>
             </template>
         </main>
+
+        <ViewActionsToolbar :actions="paymentActions" />
     </div>
 </template>
 
@@ -134,7 +132,6 @@ import { useContext } from '#hooks/useContext.ts';
 import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
@@ -164,9 +161,10 @@ import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import type { ActionButton } from './components/ActionButtonsBox.vue';
-import ActionButtonsBox from './components/ActionButtonsBox.vue';
 import { getPaymentStatusStyle } from './paymentIcons.ts';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewActionsToolbar from '#navigation/ViewActionsToolbar.vue';
 import PaymentItemsBox from './PaymentItemsBox.vue';
 import CustomerDefinitionListItems from './components/CustomerDefinitionListItems.vue';
 
@@ -225,66 +223,63 @@ const canRefundOnline = computed(() => {
 // The action buttons are only shown for manual methods, when invoices are enabled or when an online refund is possible
 const canShowActions = computed(() => canWrite.value && (isManualMethod.value || !!organization.value?.meta.invoicesEnabled || canRefundOnline.value));
 
-const paymentActions = computed<ActionButton[]>(() => {
+const paymentActions = computed<SecondaryViewAction[]>(() => {
     const payment = props.payment;
     const canShow = canShowActions.value;
 
     return [
         {
-            name: $t('%ZaM'),
-            description: $t('%Zaj'),
-            icon: 'card',
-            iconClass: 'error',
-            asideIcon: 'undo small',
-            listItemClass: 'theme-error',
-            testId: 'refund-online-button',
-            enabled: canShow && canRefundOnline.value,
-            action: refundOnline,
-        },
-        {
-            name: $t('%hP'),
-            description: $t('%hW'),
-            icon: 'bank',
-            iconClass: 'primary',
-            asideIcon: 'hourglass small',
-            enabled: canShow && payment.isFailed && payment.type === PaymentType.Payment,
-            action: markPending,
-        },
-        {
             name: $t('%1JQ'),
-            description: payment.webshopIds.length ? $t('%hQ') : undefined,
-            icon: 'bank',
-            iconClass: 'success',
-            asideIcon: 'success small',
+            placement: 'main',
+            icon: 'success',
+            loading: markingPaid.value,
             enabled: canShow && ((payment.canChangeStatus && payment.isPending && payment.type === PaymentType.Payment) || (payment.isFailed && payment.type !== PaymentType.Payment)),
             action: markPaid,
         },
         {
+            name: $t('%1Ki'),
+            placement: 'icon',
+            icon: 'edit',
+            enabled: canWrite.value,
+            action: editPayment,
+        },
+        {
+            name: $t('%1K2'),
+            icon: 'receipt',
+            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId,
+            action: createInvoice,
+        },
+        {
+            name: $t('%hP'),
+            icon: 'undo',
+            enabled: canShow && payment.isFailed && payment.type === PaymentType.Payment,
+            action: markPending,
+        },
+        {
             name: $t('%hR'),
-            description: payment.method === PaymentMethod.Transfer ? $t('%hS') : $t('%hT'),
-            icon: 'bank',
-            iconClass: 'primary',
-            asideIcon: 'hourglass small',
+            icon: 'undo',
             enabled: canShow && payment.isSucceeded && payment.type === PaymentType.Payment && payment.canChangeStatus,
             action: markPending,
         },
         {
-            name: $t('%1Lh'),
-            description: payment.type !== PaymentType.Payment ? $t('%hU') : (payment.method === PaymentMethod.Transfer ? $t('%1K0') : $t('%1K1')),
-            icon: 'bank',
-            iconClass: 'error',
-            asideIcon: 'canceled small',
-            enabled: canShow && !payment.invoiceId && payment.canChangeStatus && (payment.isPending || (payment.isSucceeded && payment.type !== PaymentType.Payment && payment.type !== PaymentType.Reallocation)),
-            action: markFailed,
+            name: $t('%1KS'),
+            icon: 'history',
+            enabled: auth.hasFullAccess() && payment.organizationId === organization.value?.id,
+            action: viewAudit,
         },
         {
-            name: $t('%1K2'),
-            description: $t('%1K3'),
-            icon: 'receipt',
-            iconClass: 'primary',
-            asideIcon: 'add small',
-            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId,
-            action: createInvoice,
+            name: $t('%ZaM'),
+            icon: 'undo',
+            destructive: true,
+            enabled: canShow && canRefundOnline.value,
+            action: refundOnline,
+        },
+        {
+            name: $t('%1Lh'),
+            icon: 'canceled',
+            destructive: true,
+            enabled: canShow && !payment.invoiceId && payment.canChangeStatus && (payment.isPending || (payment.isSucceeded && payment.type !== PaymentType.Payment && payment.type !== PaymentType.Reallocation)),
+            action: markFailed,
         },
     ];
 });
@@ -331,6 +326,7 @@ async function markPaid() {
     if (!await CenteredMessage.confirm({
         title: $t('%1K5'),
         confirmText: $t('%1K6'),
+        description: props.payment.webshopIds.length ? $t('%hQ') : undefined,
         destructive: false,
     })) {
         return;

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :disabled="!hasChanges && !isNew" class="edit-seating-plan-view" :loading="saving" @save="save">
+    <SaveView :title="title" :actions="actions" :disabled="!hasChanges && !isNew" class="edit-seating-plan-view" :loading="saving" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -73,32 +73,6 @@
                 <span>{{ $t('%Uc') }}</span>
             </button>
         </p>
-
-        <template v-if="!isNew">
-            <hr>
-            <h2>{{ $t('%16X') }}</h2>
-
-            <STList class="illustration-list">
-                <STListItem :selectable="true" class="left-center" @click="downloadSettings">
-                    <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/box-download.svg">
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ $t('%Ud') }}
-                    </h2>
-                    <p class="style-description">
-                        {{ $t('%Ue') }}
-                    </p>
-
-                    <template #right>
-                        <LoadingButton :loading="downloadingSettings">
-                            <span class="icon download gray" />
-                        </LoadingButton>
-                    </template>
-                </STListItem>
-            </STList>
-        </template>
     </SaveView>
 </template>
 
@@ -112,7 +86,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
@@ -263,6 +237,10 @@ async function shouldNavigateAway() {
 }
 
 const downloadingSettings = ref(false);
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%Ud'), icon: 'download', loading: downloadingSettings.value, enabled: !props.isNew, action: downloadSettings },
+]);
 
 async function downloadSettings() {
     if (downloadingSettings.value) {

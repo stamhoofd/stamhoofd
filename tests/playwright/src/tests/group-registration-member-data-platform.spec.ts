@@ -28,6 +28,7 @@ import {
     ReduceablePrice,
     TranslatedString,
 } from '@stamhoofd/structures';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { DashboardTab, TableHelper, TestMembers, TestOrganizations, WorkerData } from '../helpers/index.js';
 import type { Pages, YouthOrganization1Context } from '../helpers/index.js';
 
@@ -129,7 +130,7 @@ test.describe('Group registrations @group-registration-member-data', () => {
         expect(await pages.dashboard.openOrganizationDashboard({ organizationUri: organization.uri })).toBe('dashboard');
         await pages.dashboard.openTab(DashboardTab.Events);
         await page.locator('#settings-view .st-list-item:visible h3 span').filter({ hasText: eventName }).click();
-        await page.locator('.st-list-item:visible h2').filter({ hasText: 'Handmatig leden inschrijven' }).click();
+        await chooseViewAction(page, 'Handmatig leden inschrijven');
         await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
         // By title, because the registration flow opens other views on top of it
         return page.getByTestId('save-view').filter({ hasText: 'Zoek bestaande leden voor' });

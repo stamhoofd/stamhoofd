@@ -1,11 +1,14 @@
 import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import type { TranslatedString } from '@stamhoofd/structures';
 import type { ErrorBox } from '../errors/ErrorBox';
+import type { SecondaryViewAction } from './viewActions.ts';
 
 /** Props for the responsive save/delete form container; button placement follows the device's platform conventions. */
 export type SaveViewProps = {
     /** What the main button does. Decides its place, text, icon and color: saves by default. */
     action?: ViewAction;
+    /** Other actions than saving and deleting, in the navigation bar. A SaveView has no toolbar for them, so it ignores `main`. */
+    actions?: SecondaryViewAction[];
     loading?: boolean;
     loadingView?: boolean;
     errorBox?: ErrorBox | null;
@@ -28,6 +31,7 @@ export type SaveViewProps = {
 
 export const SaveViewDefaults = {
     action: () => ({ type: 'save' } as const),
+    actions: () => [],
     loading: false,
     loadingView: false,
     errorBox: null,

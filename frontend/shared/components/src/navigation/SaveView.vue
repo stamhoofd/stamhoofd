@@ -4,7 +4,7 @@
             <div v-if="backgroundPhoto" class="save-view-background" aria-hidden="true">
                 <img :src="backgroundPhoto" alt="">
             </div>
-            <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
+            <ViewNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :actions="actions" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
                 <template v-if="canPop || closeOnLeft" #left>
                     <BackButton v-if="canPop" @click="pop()" />
                     <button v-else class="button icon close" type="button" :aria-label="$t('%9b')" data-testid="close-button" @click="canDismiss ? dismiss() : pop()" />
@@ -17,11 +17,13 @@
                     <LoadingButton v-if="canDelete" :loading="deleting">
                         <button v-tooltip="$t('%CJ')" class="button icon trash" type="button" :disabled="deleting" @click="$emit('delete')" />
                     </LoadingButton>
+                </template>
+                <template #end>
                     <STViewActionButton v-if="inNavigationBar" ref="actionButton" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
                     <button v-else-if="canDismiss && !closeOnLeft && !isStep && barStyle !== 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </template>
                 <slot name="fixed" />
-            </STNavigationBar>
+            </ViewNavigationBar>
             <main :class="mainClass">
                 <slot />
                 <SaveViewToolbar v-if="hasToolbar && behindKeyboard" ref="toolbar" :behind-keyboard="true" v-bind="toolbarProps" @cancel="pop()">
@@ -64,8 +66,8 @@ import { defineEditorContext } from '../inputs/hooks/useEditorContext';
 import BackButton from './BackButton.vue';
 import LoadingButton from './LoadingButton.vue';
 import STButtonToolbar from './STButtonToolbar.vue';
-import STNavigationBar from './STNavigationBar.vue';
 import SaveViewToolbar from './SaveViewToolbar.vue';
+import ViewNavigationBar from './ViewNavigationBar.vue';
 import type { SaveViewProps } from './SaveViewProps';
 import { SaveViewDefaults } from './SaveViewProps';
 

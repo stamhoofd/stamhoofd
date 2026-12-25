@@ -3,7 +3,7 @@
         <ExternalOrganizationContainer :organization-id="event.group?.organizationId ?? null" :organization-hint="eventOrganization" @update="setGroupOrganization">
             <LoadingViewTransition>
                 <div v-if="invitationsCount !== null" class="st-view event-overview">
-                    <STNavigationBar :title="title" />
+                    <ViewNavigationBar :actions="eventActions" :title="title" />
 
                     <main>
                         <ImageComponent v-if="event.meta.coverPhoto" :image="event.meta.coverPhoto" :auto-height="true" class="style-cover-photo" />
@@ -118,6 +118,36 @@
                                     </template>
                                 </STListItem>
 
+                                <STListItem v-if="!event.group && !event.webshopId" :selectable="true" class="left-center" @click="createGroup">
+                                    <template #left>
+                                        <img src="@stamhoofd/assets/images/illustrations/list.svg">
+                                    </template>
+                                    <h2 class="style-title-list">
+                                        {{ $t('%1Aj') }}
+                                    </h2>
+                                    <p class="style-description-small">
+                                        {{ $t('%16Z') }}
+                                    </p>
+                                    <template #right>
+                                        <span class="icon arrow-right-small gray" />
+                                    </template>
+                                </STListItem>
+
+                                <STListItem v-if="!event.group && !event.webshopId" :selectable="true" class="left-center" @click="linkWebshop">
+                                    <template #left>
+                                        <img src="@stamhoofd/assets/images/illustrations/cart.svg">
+                                    </template>
+                                    <h2 class="style-title-list">
+                                        {{ $t('%1Ak') }}
+                                    </h2>
+                                    <p class="style-description-small">
+                                        {{ $t('%1Al') }}
+                                    </p>
+                                    <template #right>
+                                        <span class="icon arrow-right-small gray" />
+                                    </template>
+                                </STListItem>
+
                                 <STListItem v-if="event.group" :selectable="true" class="left-center" @click="$navigate(Routes.EditGroup)">
                                     <template #left>
                                         <img src="@stamhoofd/assets/images/illustrations/list.svg">
@@ -178,94 +208,6 @@
                                 </template>
                             </STList>
                         </div>
-
-                        <hr>
-                        <h2>{{ $t('%16X') }}</h2>
-                        <STList>
-                            <STListItem v-if="!event.group && !event.webshopId && canWriteEvent" :selectable="true" class="left-center" @click="createGroup">
-                                <template #left>
-                                    <STThumbnail size="large" icon="group" variant="success" badge="success" badge-variant="success" badge-size="medium" badge-outlined />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ $t('%1Aj') }}
-                                </h2>
-                                <p class="style-description-small">
-                                    {{ $t('%16Z') }}
-                                </p>
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </STListItem>
-
-                            <STListItem v-if="!event.group && !event.webshopId && canWriteEvent" :selectable="true" class="left-center" @click="linkWebshop">
-                                <template #left>
-                                    <STThumbnail size="large" icon="basket" variant="success" badge="success" badge-variant="success" badge-size="medium" badge-outlined />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ $t('%1Ak') }}
-                                </h2>
-                                <p class="style-description-small">
-                                    {{ $t('%1Al') }}
-                                </p>
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </STListItem>
-
-                            <STListItem v-if="event.group && auth.canRegisterMembersInGroup(event.group, groupOrganization)" :selectable="true" class="left-center" @click="addMembers">
-                                <template #left>
-                                    <STThumbnail size="large" icon="group" badge="add" badge-size="medium" badge-outlined />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ $t('%b0') }}
-                                </h2>
-                                <p v-if="organization && event.organizationId === organization.id" class="style-description-small">
-                                    {{ $t('%BJ') }}
-                                </p>
-                                <p v-else-if="!event.group.settings.isFree" class="style-description-small">
-                                    {{ $t('%BK') }}
-                                </p>
-                                <p v-else class="style-description-small">
-                                    {{ $t('%BL') }}
-                                </p>
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </STListItem>
-
-                            <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent().catch(reportCaughtException('browser.events.duplicate'))">
-                                <template #left>
-                                    <STThumbnail size="large" icon="copy" />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ $t('%1Ka') }}
-                                </h2>
-                                <p class="style-description-small">
-                                    {{ $t('%1Kb') }}
-                                </p>
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </STListItem>
-
-                            <STListItem v-if="event.meta.visible" v-copyable="link" :selectable="true" class="left-center">
-                                <template #left>
-                                    <STThumbnail size="large" icon="link" />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ $t('%az') }}
-                                </h2>
-                                <p class="style-description-small">
-                                    {{ $t("%7l") }}
-                                </p>
-                                <div class="split-inputs option">
-                                    <input class="input" :value="link" readonly>
-                                </div>
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </STListItem>
-                        </STList>
                     </main>
                 </div>
             </LoadingViewTransition>
@@ -300,6 +242,8 @@ import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useRegistrationInvitationsObjectFetcher } from '../fetchers/useRegistrationInvitationsObjectFetcher';
 
 import { useAuth } from '#hooks/useAuth.ts';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
@@ -307,7 +251,6 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseOrganizationMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
 import RegistrationCountSpan from '#members/components/RegistrationCountSpan.vue';
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequiredRegistrationsFilter.ts';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
@@ -881,6 +824,17 @@ async function createGroup() {
     } catch (e) {
         Toast.fromError(e).show();
     }
+}
+
+const eventActions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
+    { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },
+    { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate, action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },
+]);
+
+async function copyLink() {
+    await navigator.clipboard.writeText(link.value);
+    Toast.success($t('%V7')).show();
 }
 
 async function addMembers() {

@@ -1,12 +1,11 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="title">
+        <ViewNavigationBar :title="title" :actions="actions">
             <template #right>
-                <button v-if="hasWrite" v-tooltip="$t(`%Go`)" class="button icon edit" type="button" @click="editOrganization" />
                 <button v-if="showBackForward" v-tooltip="$t('%Gk')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%Gl')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
             </template>
-        </STNavigationBar>
+        </ViewNavigationBar>
 
         <main>
             <aside v-copyable class="style-title-prefix style-copyable">
@@ -153,18 +152,6 @@
                 <h2>{{ $t('%6Z') }}</h2>
                 <SetupStepRows :steps="setupSteps" list-type="review" />
             </div>
-
-            <hr>
-            <h2>
-                {{ $t('%31') }}
-            </h2>
-
-            <LoadingButton :loading="deleting">
-                <button class="button secundary danger" type="button" @click="deleteMe">
-                    <span class="icon trash" />
-                    <span>{{ $t('%CJ') }}</span>
-                </button>
-            </LoadingButton>
         </main>
     </div>
 </template>
@@ -194,6 +181,8 @@ import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
 
 import ViewOrganizationRecordCategoriesBox from './components/ViewOrganizationRecordCategoriesBox.vue';
 import { useWrapOrganization } from '../../useWrapOrganization';
@@ -288,6 +277,11 @@ async function editOrganization() {
         ],
     });
 }
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%Go'), placement: 'icon', icon: 'edit', enabled: hasWrite.value, action: editOrganization },
+    { name: $t('%CJ'), icon: 'trash', destructive: true, loading: deleting.value, action: deleteMe },
+]);
 
 async function deleteMe() {
     if (deleting.value) {

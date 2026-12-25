@@ -1,12 +1,12 @@
 <template>
     <LoadingViewTransition>
         <div v-if="!loadingDuplicates" class="st-view">
-            <STNavigationBar :title="title">
+            <ViewNavigationBar :title="title" :actions="actions" has-toolbar>
                 <template #right>
                     <button v-if="showBackForward" v-tooltip="$t('%1Ey')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                     <button v-if="showBackForward" v-tooltip="$t('%1Ez')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
-            </STNavigationBar>
+            </ViewNavigationBar>
 
             <main>
                 <STTitle>
@@ -79,60 +79,9 @@
                 </STDefinitionList>
 
                 <EmailPreviewBox v-if="email && recipient.sentAt" :email="email" :recipient="recipient" />
-
-                <template v-if="email && email.status === EmailStatus.Sent && (!recipient.sentAt || (emailAddresSettings && (emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll))) && auth.hasPlatformFullAccess()">
-                    <hr>
-                    <h2>{{ $t('%16X') }}</h2>
-
-                    <STList>
-                        <STListItem v-if="emailAddresSettings && (emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll)" :selectable="true" element-name="button" @click="unblockEmailAddress">
-                            <template #left>
-                                <STThumbnail size="large" icon="email" variant="error" badge="unlock" badge-variant="error" />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ $t('%1Gg') }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ $t('%1Gh') }}
-                            </p>
-
-                            <template #right>
-                                <Spinner v-if="isUnblockingEmailAddress" />
-                                <span v-else class="icon arrow-right-small gray" />
-                            </template>
-                        </STListItem>
-
-                        <STListItem v-if="emailAddresSettings && !(emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll)">
-                            <template #left>
-                                <STThumbnail size="large" icon="email" variant="success" badge="success" />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ $t('%1Gi') }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ $t('%1Gj') }}
-                            </p>
-                        </STListItem>
-
-                        <STListItem v-if="!recipient.sentAt && email && email.status === EmailStatus.Sent && (!emailAddresSettings || !(emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll))" :selectable="true" element-name="button" @click="retrySending">
-                            <template #left>
-                                <STThumbnail size="large" icon="email" variant="secondary" badge="retry" />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ $t('%1Gk') }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ $t('%1Gl') }}
-                            </p>
-
-                            <template #right>
-                                <Spinner v-if="isRetrying" />
-                                <span v-else class="icon arrow-right-small gray" />
-                            </template>
-                        </STListItem>
-                    </STList>
-                </template>
             </main>
+
+            <ViewActionsToolbar :actions="actions" />
         </div>
     </LoadingViewTransition>
 </template>
@@ -163,7 +112,9 @@ import { useMemberPictures } from '#members/hooks/useMemberPictures.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { useContext } from '#hooks/useContext.ts';
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import ViewActionsToolbar from '#navigation/ViewActionsToolbar.vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -209,6 +160,14 @@ const context = useContext();
 const auth = useAuth();
 const owner = useRequestOwner();
 const isRetrying = ref(false);
+
+const isBlocked = computed(() => !!emailAddresSettings.value && (emailAddresSettings.value.markedAsSpam || emailAddresSettings.value.hardBounce || emailAddresSettings.value.unsubscribedAll));
+const canManage = computed(() => props.email?.status === EmailStatus.Sent && auth.hasPlatformFullAccess());
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%1Gg'), placement: 'main', icon: 'unlock', loading: isUnblockingEmailAddress.value, enabled: canManage.value && isBlocked.value, action: unblockEmailAddress },
+    { name: $t('%1Gk'), placement: 'main', icon: 'retry', loading: isRetrying.value, enabled: canManage.value && !isBlocked.value && !props.recipient.sentAt, action: retrySending },
+]);
 
 async function retrySending() {
     if (isRetrying.value) {

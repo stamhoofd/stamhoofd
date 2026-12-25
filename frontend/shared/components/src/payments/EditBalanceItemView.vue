@@ -1,8 +1,5 @@
 <template>
-    <SaveView :title="title" :disabled="!hasChanges && !isNew" class="edit-balance-item-view" :loading="loading" @save="save">
-        <template v-if="!isNew && auth.hasFullAccess()" #buttons>
-            <button v-tooltip="$t('%1KS')" type="button" class="button icon history" @click="viewAudit" />
-        </template>
+    <SaveView :actions="isNew ? [] : balanceItemActions" :title="title" :disabled="!hasChanges && !isNew" class="edit-balance-item-view" :loading="loading" @save="save" v-on="canDelete ? { delete: doDelete } : {}">
         <h1>
             {{ title }}
         </h1>
@@ -144,8 +141,6 @@
                     </STListItem>
                 </STList>
             </template>
-
-            <ActionButtonsBox :title="$t('%16X')" :actions="balanceItemActions" />
         </template>
     </SaveView>
 </template>
@@ -154,6 +149,7 @@
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
@@ -183,8 +179,6 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import NumberInputBox from '../inputs/NumberInputBox.vue';
 import { useLoadFamilyFromId } from '../members/hooks/useLoadFamily';
-import ActionButtonsBox from './components/ActionButtonsBox.vue';
-import type { ActionButton } from './components/ActionButtonsBox.vue';
 import PaymentRow from './components/PaymentRow.vue';
 import VATIncludedToggle from './components/VATIncludedToggle.vue';
 import VATPercentageInput from './components/VATPercentageInput.vue';
@@ -312,39 +306,23 @@ const outstanding = computed(() => {
     };
 });
 
-const balanceItemActions = computed<ActionButton[]>(() => {
-    const canDelete = outstanding.value.pending === 0 && outstanding.value.paid === 0;
+const canDelete = computed(() => !props.isNew && outstanding.value.pending === 0 && outstanding.value.paid === 0);
 
-    return [
-        {
-            name: $t('%1Jn'),
-            description: $t('%1Jo'),
-            icon: 'receive',
-            asideIcon: 'undo stroke small',
-            enabled: balanceItem.value.status === BalanceItemStatus.Canceled,
-            action: markDue,
-        },
-        {
-            name: $t('%go'),
-            icon: 'receive',
-            iconClass: 'error',
-            asideIcon: 'trash small stroke',
-            listItemClass: 'theme-error',
-            enabled: canDelete,
-            action: doDelete,
-        },
-        {
-            name: $t('%1Jp'),
-            description: $t('%1Jq'),
-            icon: 'receive',
-            iconClass: 'error',
-            asideIcon: 'disabled small',
-            listItemClass: 'theme-error',
-            enabled: !canDelete && balanceItem.value.status !== BalanceItemStatus.Canceled,
-            action: doCancel,
-        },
-    ];
-});
+const balanceItemActions = computed<SecondaryViewAction[]>(() => [
+    {
+        name: $t('%1KS'),
+        icon: 'history',
+        enabled: auth.hasFullAccess(),
+        action: viewAudit,
+    },
+    {
+        name: $t('%1Jp'),
+        icon: 'canceled',
+        destructive: true,
+        enabled: !canDelete.value && balanceItem.value.status !== BalanceItemStatus.Canceled,
+        action: doCancel,
+    },
+]);
 
 async function viewAudit() {
     await present({

@@ -1,13 +1,13 @@
 <template>
     <div id="webshop-overview" class="st-view background">
-        <STNavigationBar :title="title">
+        <ViewNavigationBar :actions="webshopActions" :title="title">
             <template #right>
                 <button type="button" class="button text selected" @click="openWebshopUrl()">
                     <span>{{ $t('%1OZ') }}</span>
                     <span class="icon external" />
                 </button>
             </template>
-        </STNavigationBar>
+        </ViewNavigationBar>
 
         <main>
             <h1 class="style-navigation-title with-icons">
@@ -341,122 +341,6 @@
                         </template>
                     </STListItem>
                 </STList>
-
-                <hr>
-                <h2>{{ $t('%16X') }}</h2>
-
-                <STList>
-                    <STListItem v-if="isOpen" :selectable="true" @click="closeWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Px') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Py') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary danger hide-smartphone">
-                                <span class="icon power" />
-                                <span>{{ $t('%9b') }}</span>
-                            </button>
-                            <button type="button" class="button icon power only-smartphone" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="!isOpen && !isArchive" :selectable="true" @click="openWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Pz') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Q0') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary green hide-smartphone">
-                                <span class="icon power" />
-                                <span>{{ $t('%Ob') }}</span>
-                            </button>
-                            <button type="button" class="button icon power only-smartphone" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="!isOpen && !isArchive" :selectable="true" @click="archiveWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Q1') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Q2') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary hide-smartphone">
-                                <span class="icon archive" />
-                                <span>{{ $t('%Q3') }}</span>
-                            </button>
-                            <button type="button" class="button icon archive only-smartphone" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="isArchive" :selectable="true" @click="closeWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Q4') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Q5') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary hide-smartphone">
-                                <span class="icon undo" />
-                                <span>{{ $t('%KL') }}</span>
-                            </button>
-                            <button type="button" class="button icon undo only-smartphone" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem :selectable="true" @click="duplicateWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Q6') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Q7') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary hide-smartphone">
-                                <span class="icon copy" />
-                                <span>{{ $t('%KK') }}</span>
-                            </button>
-                            <button type="button" class="button icon copy only-smartphone" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem class="hoverable" :selectable="true" element-name="a" :href="webshopQrCodeUrl" target="_blank">
-                        <h2 class="style-title-list">
-                            {{ $t('%1Gb') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%1Gc') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary hide-smartphone">
-                                <span class="icon qr-code" />
-                                <span>{{ $t('%1Gd') }}</span>
-                            </button>
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="isArchive" :selectable="true" @click="deleteWebshop()">
-                        <h2 class="style-title-list">
-                            {{ $t('%Q8') }}
-                        </h2>
-                        <p class="style-description">
-                            {{ $t('%Q9') }}
-                        </p>
-                        <template #right>
-                            <button type="button" class="button secundary danger hide-smartphone">
-                                <span class="icon trash" />
-                                <span>{{ $t('%CJ') }}</span>
-                            </button>
-                            <button type="button" class="button icon trash only-smartphone" />
-                        </template>
-                    </STListItem>
-                </STList>
             </template>
         </main>
     </div>
@@ -464,6 +348,8 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -474,7 +360,6 @@ import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
@@ -822,6 +707,16 @@ function duplicateWebshop() {
 
     $navigate(Routes.Duplicate).catch(reportCaughtException('browser.dashboard.webshop_overview'));
 }
+
+const webshopActions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%1Gb'), icon: 'qr-code', action: () => window.open(webshopQrCodeUrl.value, '_blank') },
+    { name: $t('%Q6'), icon: 'copy', action: duplicateWebshop },
+    { name: $t('%Pz'), icon: 'power', enabled: !isOpen.value && !isArchive.value, action: openWebshop },
+    { name: $t('%Q1'), icon: 'archive', enabled: !isOpen.value && !isArchive.value, action: archiveWebshop },
+    { name: $t('%Q4'), icon: 'undo', enabled: isArchive.value, action: closeWebshop },
+    { name: $t('%Px'), icon: 'power', destructive: true, enabled: isOpen.value, action: closeWebshop },
+    { name: $t('%Q8'), icon: 'trash', destructive: true, enabled: isArchive.value, action: deleteWebshop },
+].map(action => ({ ...action, enabled: hasFullPermissions.value && action.enabled !== false })));
 
 async function closeWebshop() {
     if (isArchive.value) {

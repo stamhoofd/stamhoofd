@@ -1,10 +1,6 @@
 <template>
     <div class="st-view" data-testid="member-view">
-        <STNavigationBar :title="member.member.details.name">
-            <template #right>
-                <button v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="doEdit" />
-            </template>
-        </STNavigationBar>
+        <ViewNavigationBar :actions="actions" has-toolbar :title="member.member.details.name" />
 
         <main>
             <h1 class="style-navigation-title with-icons">
@@ -29,18 +25,21 @@
 
                 <div>
                     <ViewMemberJudicialRecordBox v-if="judicialRecordAsksForAction" :member="member" />
-                    <ViewMemberActionsBox :member="member" />
                     <ViewMemberAccountsBox :member="member" />
                 </div>
             </div>
         </main>
+
+        <ViewActionsToolbar :actions="actions" />
     </div>
 </template>
 
 <script setup lang="ts">
 import ViewMemberAccountsBox from '@stamhoofd/components/members/components/view/ViewMemberAccountsBox.vue';
-import ViewMemberActionsBox from '@stamhoofd/components/members/components/view/ViewMemberActionsBox.vue';
 import ViewMemberAdministrativeBox from '@stamhoofd/components/members/components/view/ViewMemberAdministrativeBox.vue';
+import { useMemberViewActions } from '@stamhoofd/components/members/hooks/useMemberViewActions.ts';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
+import ViewActionsToolbar from '@stamhoofd/components/navigation/ViewActionsToolbar.vue';
 import ViewMemberEmergencyContactsBox from '@stamhoofd/components/members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberGeneralBox from '@stamhoofd/components/members/components/view/ViewMemberGeneralBox.vue';
 import ViewMemberJudicialRecordBox from '@stamhoofd/components/members/components/view/ViewMemberJudicialRecordBox.vue';
@@ -50,7 +49,6 @@ import ViewMemberRegistrationsBox from '@stamhoofd/components/members/components
 import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import MemberProfilePicture from '@stamhoofd/components/members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
-import { useEditMember } from '@stamhoofd/components/members/hooks/useEditMember.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { Gender, JudicialRecordStatus } from '@stamhoofd/structures';
 import { computed } from 'vue';
@@ -59,7 +57,7 @@ const props = defineProps<{
     member: PlatformMember;
 }>();
 
-const editMember = useEditMember();
+const actions = useMemberViewActions(props.member);
 const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 
 /** An extract the member still has to deliver is the first thing to see; any other status can wait below the rest. */
@@ -67,9 +65,5 @@ const judicialRecordAsksForAction = computed(() => {
     const status = props.member.judicialRecord.status;
     return status === JudicialRecordStatus.Required || status === JudicialRecordStatus.TemporarilyRejected;
 });
-
-async function doEdit() {
-    await editMember(props.member, { title: $t('%XO') });
-}
 
 </script>

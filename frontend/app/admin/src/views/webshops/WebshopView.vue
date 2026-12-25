@@ -23,7 +23,7 @@
             </STDefinitionList>
 
             <hr>
-            <h2>{{ $t('%16X') }}</h2>
+            <h2>{{ $t('Links') }}</h2>
 
             <STList>
                 <STListItem

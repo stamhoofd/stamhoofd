@@ -379,6 +379,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             if (!saveHandler && !await CenteredMessage.confirm({
                 title: $t('%1WO'),
                 confirmText: $t('%1YT'),
+                description: $t('%1QD'),
             })) {
                 return false;
             }

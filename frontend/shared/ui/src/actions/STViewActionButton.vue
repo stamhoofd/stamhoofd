@@ -25,10 +25,13 @@ const props = withDefaults(defineProps<{
     action: ViewAction;
     /** The bar the button is in, from `getViewActionPlacement`. */
     placement: ViewActionPlacement;
+    /** `large` is for a button with text next to or instead of a floating toolbar: a capsule of the same height on iOS, the extended floating action button of Material 3 on Android. */
+    size?: 'medium' | 'large';
     disabled?: boolean;
     /** Shows a spinner and does not submit. */
     loading?: boolean;
 }>(), {
+    size: 'medium',
     disabled: false,
     loading: false,
 });
@@ -112,6 +115,7 @@ function button() {
         ...attrs,
         'class': [icon ? ['button icon navigation highlight', icon] : ['pill', look.value.color], 'st-view-action-button', attrs.class],
         'data-bar-style': icon ? undefined : barStyle,
+        'data-size': icon ? undefined : props.size,
         'type': 'submit',
         'disabled': isDisabled.value,
         'aria-busy': props.loading ? 'true' : undefined,
@@ -219,6 +223,11 @@ defineExpose({
             padding-left: 13px;
         }
 
+        &[data-size='large'] {
+            height: 48px;
+            border-radius: 24px;
+        }
+
         &::after {
             @include ios-glass-rim;
         }
@@ -247,6 +256,19 @@ defineExpose({
             padding-left: 16px;
         }
 
+        &[data-size='large'] {
+            height: 56px;
+            padding: 0 20px 0 16px;
+            border-radius: 16px;
+            box-shadow:
+                0 1px 2px 0 rgba(0, 0, 0, 0.2),
+                0 3px 8px 1px rgba(0, 0, 0, 0.12);
+
+            &:not(:has(> .icon:first-child)) {
+                padding-left: 20px;
+            }
+        }
+
         @media (hover: hover) {
             &:hover:not(:disabled, :active) {
                 background: color-mix(in srgb, var(--st-view-action-button-color), white 12%);
@@ -256,6 +278,10 @@ defineExpose({
         &:active:not(:disabled) {
             background: color-mix(in srgb, var(--st-view-action-button-color), white 22%);
             border-radius: 10px;
+
+            &[data-size='large'] {
+                border-radius: 16px;
+            }
         }
     }
 }
