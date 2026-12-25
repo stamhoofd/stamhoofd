@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('Foto bijsnijden')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :save-text="$t('%bt')" :disabled="!crop" :loading="saving" @save="saveCrop">
+    <SaveView class="image-editor-view" :title="$t('Afbeelding bijsnijden')" show-title fill add-extra-cancel :hide-bars="cropper?.moving" :background-photo="background" :save-text="$t('%bt')" :disabled="!crop" :loading="saving" @save="saveCrop">
         <!-- On a phone, two fingers zoom -->
         <template v-if="!isMobile && !isPhone" #navigation-buttons>
             <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />
@@ -9,7 +9,7 @@
         <div v-if="errorBox" class="image-editor-error">
             <STErrorsDefault :error-box="errorBox" />
         </div>
-        <STImageCropper ref="cropper" v-model="crop" :src="src" :aspect-ratio="aspectRatio" :shape="circle ? 'circle' : 'rectangle'" :max-zoom="maxZoom" :inert="saving" />
+        <STImageCropper ref="cropper" v-model="crop" class="image-editor-cropper" :src="src" :aspect-ratio="aspectRatio" :shape="circle ? 'circle' : 'rectangle'" :max-zoom="maxZoom" :inert="saving" />
     </SaveView>
 </template>
 
@@ -81,7 +81,19 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<style lang="scss">
+// Not scoped: SaveView puts the class on an element inside its root
+.image-editor-view {
+    --st-sheet-width: min(900px, 100vw - 40px);
+}
+</style>
+
 <style lang="scss" scoped>
+// A sheet is as high as its content, and the cropper has no height of its own. With the bars, the sheet is 900 by 720 pixels (5:4).
+.sheet .image-editor-cropper {
+    height: min(611px, var(--vh, 1vh) * 100 - 200px);
+}
+
 // The view has no padding of its own, and the photo continues behind it
 .image-editor-error {
     position: relative;

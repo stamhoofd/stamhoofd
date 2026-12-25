@@ -1,24 +1,20 @@
 <template>
     <span class="profile-picture-button">
-        <button v-tooltip="label" type="button" :aria-label="label" :aria-busy="loading ? 'true' : undefined" data-testid="profile-picture-button" @click="onClick">
+        <button v-tooltip="label" type="button" :aria-label="label" :aria-busy="loading ? 'true' : undefined" :class="{ dragging }" data-testid="profile-picture-button" @click="onClick" v-on="dropHandlers">
             <slot hover-icon="camera" :loading="loading" />
         </button>
-        <input ref="fileInput" type="file" hidden accept="image/png, image/jpeg, image/svg+xml" @change="changedFile">
+        <input ref="fileInput" type="file" hidden :accept="acceptedImages" @change="onChangeFile">
     </span>
 </template>
 
 <script setup lang="ts">
-import { reportBrowserException } from '#errors/reportCaughtException';
-import { useImageUpload } from '#hooks/useImageUpload.ts';
-import { useImageEditor } from '#images/useImageEditor.ts';
+import { useImageErrorToast } from '#images/useImageErrorToast.ts';
+import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { SimpleError } from '@stamhoofd/common-errors';
-import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Image } from '@stamhoofd/structures';
 import { getProfilePictureResolutions } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, toRef, useTemplateRef } from 'vue';
 import type { Validator } from '../errors/Validator';
-import { useValidation } from '../errors/useValidation';
 
 /** Makes the profile picture in the slot a button to choose and crop another one. */
 const props = defineProps<{
@@ -36,34 +32,20 @@ defineSlots<{
     default(props: { hoverIcon: string; loading: boolean }): unknown;
 }>();
 
-const resolutions = getProfilePictureResolutions;
-const { upload } = useImageUpload({ resolutions, isPrivate: () => true });
-const editor = useImageEditor({
-    format: () => 1,
-    resolutions,
-    circle: () => true,
-    upload,
+const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useImageInput({
+    name: 'profile_picture_button',
+    model: toRef(() => props.image),
+    resolutions: getProfilePictureResolutions,
+    isPrivate: () => true,
+    validator: props.validator,
+    aspectRatio: 1,
+    circle: true,
     save: image => props.save(image),
 });
+useImageErrorToast(errorBox);
 
-const loading = ref(false);
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
 const label = computed(() => props.image ? $t('Profielfoto wijzigen') : $t('Profielfoto toevoegen'));
-
-if (props.validator) {
-    // Saving would close the view, which cancels the upload
-    useValidation(props.validator, () => {
-        if (loading.value) {
-            Toast.fromError(new SimpleError({
-                code: 'uploading',
-                message: 'Image is still uploading',
-                human: $t('Wacht tot de afbeelding geüpload is en probeer daarna opnieuw'),
-            })).show();
-            return false;
-        }
-        return true;
-    });
-}
 
 async function onClick(event: MouseEvent) {
     if (loading.value) {
@@ -77,7 +59,7 @@ async function onClick(event: MouseEvent) {
     await new ContextMenu([
         [
             new ContextMenuItem({ name: $t('Andere foto kiezen'), icon: 'camera', action: chooseFile }),
-            new ContextMenuItem({ name: $t('Bijsnijden'), icon: 'crop', action: () => edit(() => editor.editImage(image)) }),
+            new ContextMenuItem({ name: $t('Bijsnijden'), icon: 'crop', action: crop }),
         ],
         [
             new ContextMenuItem({ name: $t('Foto verwijderen'), icon: 'trash', destructive: true, action: () => props.save(null) }),
@@ -87,31 +69,6 @@ async function onClick(event: MouseEvent) {
 
 function chooseFile() {
     fileInput.value?.click();
-}
-
-async function changedFile() {
-    const file = fileInput.value?.files?.[0];
-    if (!file || loading.value) {
-        return;
-    }
-    await edit(() => editor.editFile(file));
-    if (fileInput.value) {
-        // Otherwise choosing the same file again does nothing
-        fileInput.value.value = '';
-    }
-}
-
-async function edit(run: () => Promise<Image | null>) {
-    loading.value = true;
-    try {
-        await run();
-    } catch (e) {
-        reportBrowserException('browser.components.profile_picture_button', e);
-        console.error(e);
-        Toast.fromError(e).setHide(null).show();
-    } finally {
-        loading.value = false;
-    }
 }
 </script>
 
@@ -138,6 +95,7 @@ async function edit(run: () => Promise<Image | null>) {
             }
         }
 
+        &.dragging,
         &:focus-visible {
             box-shadow: 0 0 0 2px $color-background, 0 0 0 4px $color-primary;
         }

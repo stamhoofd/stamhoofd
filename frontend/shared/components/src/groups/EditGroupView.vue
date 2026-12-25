@@ -118,12 +118,12 @@
             </CategorizedBox>
 
             <CategorizedBox v-if="type === GroupType.Membership || type === GroupType.WaitingList" icon="camera" :title="$t('%1bf')">
-                <ImageInput v-model="squarePhoto" :title="$t('%Ls')" :resolutions="hsSquare" :required="false" />
+                <ImageInput v-model="squarePhoto" :validator="errors.validator" :title="$t('%Ls')" :resolutions="hsSquare" :required="false" />
                 <p class="style-description-small">
                     {{ $t('%Lt') }}
                 </p>
 
-                <ImageInput v-model="coverPhoto" :title="$t('%7M')" :resolutions="hs" :required="false" class="max" :max-height="null" crop-format="free" />
+                <ImageInput v-model="coverPhoto" :validator="errors.validator" :title="$t('%7M')" :resolutions="hs" :required="false" class="max" :max-height="null" />
                 <p class="style-description-small">
                     {{ $t('%ZzY') }}
                 </p>

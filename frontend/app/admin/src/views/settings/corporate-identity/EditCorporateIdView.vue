@@ -61,8 +61,8 @@
                     <span class="icon trash" />
                     <span>{{ $t('%CJ') }}</span>
                 </button>
-                <CropImageButton v-model="coverPhoto" format="free" :resolutions="resolutions" />
-                <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" crop-format="free" />
+                <CropImageButton v-model="coverPhoto" :resolutions="resolutions" />
+                <UploadButton v-model="coverPhoto" :validator="errors.validator" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
             </div>
         </h2>
         <p>
@@ -83,7 +83,8 @@
                     <span class="icon trash" />
                     <span>{{ $t('%CJ') }}</span>
                 </button>
-                <UploadButton v-model="coverBottomLeftOverlayImage" :text="coverBottomLeftOverlayImage ? $t(`%He`) : $t(`%Hf`)" :resolutions="overlayResolutions" />
+                <CropImageButton v-model="coverBottomLeftOverlayImage" :resolutions="overlayResolutions" />
+                <UploadButton v-model="coverBottomLeftOverlayImage" :validator="errors.validator" :text="coverBottomLeftOverlayImage ? $t(`%He`) : $t(`%Hf`)" :resolutions="overlayResolutions" />
             </div>
         </h2>
         <p>{{ $t('%HZ') }}</p>

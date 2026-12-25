@@ -351,27 +351,49 @@ const listeners = new AbortController();
 /** Wheel events have no end: the gesture is over when they stop */
 let wheelTimeout: ReturnType<typeof setTimeout> | undefined;
 
-function zoomWithWheel(factor: number, point: { x: number; y: number }) {
+function startWheel() {
     animate.value = false;
     moving.value = true;
-    zoomBy(factor, positionInFrame(point));
     clearTimeout(wheelTimeout);
     wheelTimeout = setTimeout(() => {
         moving.value = false;
     }, 300);
 }
 
+function zoomWithWheel(factor: number, point: { x: number; y: number }) {
+    startWheel();
+    zoomBy(factor, positionInFrame(point));
+}
+
+function scrollWithWheel(dx: number, dy: number) {
+    // Dragging already moves the image
+    if (pointers.size || !model.value || !imageSize.value || !view.value) {
+        return;
+    }
+    const moved = moveCrop(model.value, dx / view.value.scale, dy / view.value.scale, imageSize.value);
+    if (moved.x === model.value.x && moved.y === model.value.y) {
+        return;
+    }
+    startWheel();
+    model.value = moved;
+}
+
 onMounted(() => {
     const element = stage.value!;
 
-    // A trackpad pinch is a wheel event with ctrlKey in Chrome and Firefox. A scroll without a key is left to the page.
+    // A scroll moves the image. A trackpad pinch is a wheel event with ctrlKey in Chrome and Firefox.
     element.addEventListener('wheel', (event) => {
-        if (!frame.value || (!event.ctrlKey && !event.metaKey && !event.shiftKey)) {
+        if (!frame.value) {
             return;
         }
         event.preventDefault();
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 30;
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            scrollWithWheel(event.deltaX * unit, event.deltaY * unit);
+            return;
+        }
         // Browsers turn a scroll with shift into a horizontal one
-        const delta = (event.deltaY || event.deltaX) * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 30);
+        const delta = (event.deltaY || event.deltaX) * unit;
         // One notch of a mouse wheel is 100 or more, a trackpad sends many small steps
         zoomWithWheel(Math.exp(-Math.min(Math.max(delta, -20), 20) / 100), { x: event.clientX, y: event.clientY });
     }, { passive: false, signal: listeners.signal });
@@ -500,6 +522,8 @@ function onHandleKeydown(event: KeyboardEvent, handle: CropHandle) {
     inset: 0;
     overflow: hidden;
     border-radius: inherit;
+    // Behind transparent parts: gray, so both a dark and a white logo are visible
+    background: repeating-conic-gradient(#b8b8b8 0 25%, #989898 0 50%) 0 0 / 16px 16px;
 }
 
 .st-image-cropper-frame {

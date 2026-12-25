@@ -7,7 +7,7 @@ import { defineComponent, h, KeepAlive, reactive, ref } from 'vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import { ModalStackEventBus } from '../overlays/ModalStackEventBus';
 import type { NavigationActions } from '../types/NavigationActions';
-import { JUDICIAL_RECORD_MAX_PDF_SIZE } from './useJudicialRecordPdfSelection';
+import { JUDICIAL_RECORD_MAX_PDF_SIZE } from './judicialRecordLimits';
 import JudicialRecordDeliveryView from './JudicialRecordDeliveryView.vue';
 import type { JudicialRecordDelivery } from './JudicialRecordStepProps';
 
@@ -123,7 +123,7 @@ function createPdf(name = 'uittreksel.pdf', size = 1024) {
     return new File([new Uint8Array(size)], name, { type: 'application/pdf' });
 }
 
-function dispatchDrag(type: 'dragenter' | 'dragleave' | 'drop', files: File[] = []) {
+function dispatchDrag(type: 'dragenter' | 'dragleave' | 'drop', files: File[] = [new File(['a'], 'file.txt')]) {
     const dataTransfer = new DataTransfer();
     for (const file of files) {
         dataTransfer.items.add(file);

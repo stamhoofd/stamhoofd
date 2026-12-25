@@ -1,7 +1,8 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
-import { Image, ResolutionRequest, Version } from '@stamhoofd/structures';
+import type { ResolutionRequest } from '@stamhoofd/structures';
+import { Image, Version } from '@stamhoofd/structures';
 import type { ImageCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
 import { ref } from 'vue';
 
@@ -13,7 +14,7 @@ import { useContext } from './useContext.ts';
  * Uploads a single image file to /upload-image and returns the resulting Image.
  * Throws a SimpleError when the file is too large or is not an image.
  */
-export function useImageUpload(options: { resolutions: () => ResolutionRequest[] | null; isPrivate?: () => boolean }) {
+export function useImageUpload(options: { resolutions: () => ResolutionRequest[]; isPrivate?: () => boolean }) {
     const context = useContext();
     const owner = useRequestOwner();
     const uploading = ref(false);
@@ -26,7 +27,7 @@ export function useImageUpload(options: { resolutions: () => ResolutionRequest[]
             });
         }
 
-        const resolutions = options.resolutions() ?? [ResolutionRequest.create({ height: 720 })];
+        const resolutions = options.resolutions();
 
         Request.cancelAll(owner);
         uploading.value = true;

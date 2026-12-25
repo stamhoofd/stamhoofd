@@ -146,9 +146,6 @@ test('only zooms with the scroll wheel while a modifier key is pressed', async (
     const { crop, stage } = await renderCropper({ aspectRatio: 1 });
     const start = crop.value!;
 
-    expect((await wheel(stage, { deltaY: -100, clientX: 350, clientY: 280 })).defaultPrevented).toBe(false);
-    expect(crop.value).toEqual(start);
-
     // Browsers turn a scroll with shift into a horizontal one
     expect((await wheel(stage, { deltaX: -100, shiftKey: true, clientX: 350, clientY: 280 })).defaultPrevented).toBe(true);
     const shift = crop.value!.width;
@@ -157,6 +154,22 @@ test('only zooms with the scroll wheel while a modifier key is pressed', async (
     // A trackpad pinch
     await wheel(stage, { deltaY: -5, ctrlKey: true, clientX: 350, clientY: 280 });
     expect(crop.value!.width).toBeLessThan(shift);
+});
+
+test('scrolls the image with a mouse or trackpad, up to its edges', async () => {
+    const { crop, size, frame, stage } = await renderCropper({}, { x: 400, y: 200, width: 400, height: 200 });
+    const start = crop.value!;
+    const scale = frame().width / start.width;
+
+    expect((await wheel(stage, { deltaY: 30, clientX: 350, clientY: 280 })).defaultPrevented).toBe(true);
+    expect(crop.value!.y).toBeCloseTo(start.y + 30 / scale, 1);
+    expect(crop.value).toMatchObject({ x: start.x, width: start.width, height: start.height });
+
+    await wheel(stage, { deltaX: -30, clientX: 350, clientY: 280 });
+    expect(crop.value!.x).toBeCloseTo(start.x - 30 / scale, 1);
+
+    await wheel(stage, { deltaY: 100_000, clientX: 350, clientY: 280 });
+    expect(crop.value!.y).toBeCloseTo(size.height - start.height, 1);
 });
 
 test('tells when the crop is changing, until the gesture ends', async () => {

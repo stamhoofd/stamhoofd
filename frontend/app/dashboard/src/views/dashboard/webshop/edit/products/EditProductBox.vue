@@ -237,7 +237,7 @@
                     <span class="icon camera gray" />
                 </template>
 
-                <UploadButton v-model="newImage" :resolutions="resolutions" element-name="div">
+                <UploadButton v-model="newImage" :validator="validator" :resolutions="resolutions" element-name="div">
                     <h3 class="style-title-list">
                         {{ $t('%Tf') }}
                     </h3>
@@ -258,7 +258,7 @@
                         <span>{{ $t('%Zqe') }}</span>
                     </button>
 
-                    <UploadButton v-model="newImage" :text="$t(`%Zqn`)" :resolutions="resolutions" />
+                    <UploadButton v-model="newImage" :validator="validator" :text="$t(`%Zqn`)" :resolutions="resolutions" />
                 </div>
             </h2>
             <p>{{ $t('%Zqu') }}</p>
@@ -277,6 +277,7 @@
                         </h3>
 
                         <template #right>
+                            <CropImageButton variant="icon" :model-value="image" :resolutions="resolutions" @update:model-value="replaceImage(image, $event)" />
                             <button type="button" class="button icon trash gray" @click="removeImage(image)" />
                             <span v-if="images.length > 1" class="button icon drag gray" @click.stop @contextmenu.stop />
                         </template>
@@ -480,6 +481,8 @@ import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import TimeInput from '@stamhoofd/components/inputs/TimeInput.vue';
+import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
+import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -909,6 +912,14 @@ const images = computed<Image[]>({
 
 const removeImage = (image: Image) => {
     images.value = images.value.filter(i => i.id !== image.id);
+};
+
+providePickedPhotos();
+
+const replaceImage = (image: Image, replacement: Image | null) => {
+    if (replacement) {
+        images.value = images.value.map(i => i.id === image.id ? replacement : i);
+    }
 };
 
 const newImage = computed({

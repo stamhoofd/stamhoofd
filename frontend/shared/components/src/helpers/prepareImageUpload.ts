@@ -29,7 +29,7 @@ export async function prepareImageUpload(file: File, resolutions: ResolutionRequ
                 // Never upload the parts the user removed
                 throw new SimpleError({
                     code: 'crop_failed',
-                    message: $t('Het bijsnijden van deze foto is niet gelukt. Probeer het opnieuw of kies een andere foto.'),
+                    message: $t('Het bijsnijden van deze afbeelding is niet gelukt. Probeer het opnieuw of kies een andere afbeelding.'),
                 });
             }
             // The API decides whether the file is valid

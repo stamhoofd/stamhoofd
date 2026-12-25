@@ -7,7 +7,7 @@
             </template>
             <h1>{{ viewTitle }}</h1>
             <STErrorsDefault :error-box="errors.errorBox" />
-            <ImageDropArea v-model="coverPhoto" :title="$t('%7M')" :description="$t('%ZzY')" :resolutions="hs" crop-format="free" />
+            <ImageDropArea v-model="coverPhoto" :validator="errors.validator" :title="$t('%7M')" :description="$t('%ZzY')" :resolutions="hs" />
             <STInputBox error-fields="meta.title" :error-box="errors.errorBox" :title="$t(`%vC`)">
                 <input v-model="title" class="input" type="text" autocomplete="off" :placeholder="webshop.meta.name">
             </STInputBox>

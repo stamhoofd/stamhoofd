@@ -95,32 +95,22 @@ test('Shows the uploaded image when there is a value', async () => {
     expect(renderedPaths()).toContain('logo.png');
 });
 
-test('Shows the trash icon for an optional input with a value', () => {
-    renderComponent({ modelValue: createImage('logo.png'), required: false });
-
-    expect(document.querySelector('.icon.trash')).not.toBeNull();
-});
-
-test('Does not show the trash icon for a required input', () => {
-    renderComponent({ modelValue: createImage('logo.png'), required: true });
-
-    expect(document.querySelector('.icon.trash')).toBeNull();
-});
-
-test('Removes the value when clicking an optional input that has a value', async () => {
+test('A click keeps the image, and there are buttons to crop and remove it', async () => {
     const result = renderComponent({ modelValue: createImage('logo.png'), required: false });
 
-    await userEvent.click(document.querySelector('.image-input-box')!);
+    document.querySelector('.image-input-box')!.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    expect(lastEmittedModelValue(result)).toBeUndefined();
+    await expect.element(result.getByRole('button', { name: 'Bijsnijden' })).toBeVisible();
 
+    await userEvent.click(document.querySelector('.st-button.trash')!);
     expect(lastEmittedModelValue(result)).toBeNull();
 });
 
-test('Does not remove the value when clicking a required input', async () => {
+test('A required image can not be removed', async () => {
     const result = renderComponent({ modelValue: createImage('logo.png'), required: true });
 
-    await userEvent.click(document.querySelector('.image-input-box')!);
-
-    expect(result.emitted()).not.toHaveProperty('update:modelValue');
+    await expect.element(result.getByRole('button', { name: 'Bijsnijden' })).toBeVisible();
+    expect(document.querySelector('.st-button.trash')).toBeNull();
 });
 
 test('Adds the square class when a square resolution is requested', () => {
@@ -240,7 +230,7 @@ test('Passes the private flag in the upload query when isPrivate is set', async 
 test('Uploads a vector as it is, because it can not be cropped', async () => {
     const uploadedImage = createImage('uploaded.png');
     const request = vi.fn().mockResolvedValue({ data: uploadedImage });
-    const result = renderComponent({ modelValue: null, cropFormat: 1 }, { optionalAuthenticatedServer: { request } });
+    const result = renderComponent({ modelValue: null }, { optionalAuthenticatedServer: { request } });
 
     const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' });
     await userEvent.upload(document.querySelector('input[type="file"]')!, file);
@@ -251,15 +241,18 @@ test('Uploads a vector as it is, because it can not be cropped', async () => {
     expect(await ((request.mock.calls[0][0].body as FormData).get('file') as File).text()).toBe(await file.text());
 });
 
-test('With a crop format, a click keeps the image, and there are buttons to crop and remove it', async () => {
-    const result = renderComponent({ modelValue: createImage('person.png'), required: false, cropFormat: 1 });
+test('Uploads a dropped file', async () => {
+    const uploadedImage = createImage('uploaded.png');
+    const request = vi.fn().mockResolvedValue({ data: uploadedImage });
+    const result = renderComponent({ modelValue: null }, { optionalAuthenticatedServer: { request } });
 
-    document.querySelector('.image-input-box')!.dispatchEvent(new MouseEvent('click', { cancelable: true }));
-    expect(lastEmittedModelValue(result)).toBeUndefined();
-    await expect.element(result.getByRole('button', { name: 'Bijsnijden' })).toBeVisible();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' }));
+    document.querySelector('.image-input-box')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
 
-    await userEvent.click(result.getByRole('button', { name: 'Foto verwijderen' }));
-    expect(lastEmittedModelValue(result)).toBeNull();
+    await vi.waitFor(() => {
+        expect(lastEmittedModelValue(result)).toBe(uploadedImage);
+    });
 });
 
 test('The form can not be saved while uploading, and the error disappears afterwards', async () => {

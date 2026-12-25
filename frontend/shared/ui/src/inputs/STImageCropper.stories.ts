@@ -18,7 +18,7 @@ const meta = {
                     '',
                     'Met `aspect-ratio` ligt het formaat vast en beweegt de foto onder een vast kader, zoals bij een profielfoto. De component heeft geen achtergrond en vult de hoogte van de container: toon hem in een donkere view. De rest van de foto is donker en loopt door tot buiten de component: de container of view knipt die af. Zonder `aspect-ratio` kiest de gebruiker het formaat met de randen en hoeken; na het loslaten vult de uitsnede opnieuw het vlak. `shape="circle"` toont een rond kader.',
                     '',
-                    'Slepen verplaatst de foto. Zoomen kan met twee vingers, een trackpad, shift of ctrl met het scrollwiel, en met eigen knoppen via `zoomIn` en `zoomOut` op de component. Met het toetsenbord verplaatsen de pijltjes de uitsnede en zoomen plus en min; de randen en hoeken zijn bereikbaar met Tab en volgen ook de pijltjes.',
+                    'Slepen en scrollen verplaatsen de foto. Zoomen kan met twee vingers, een trackpad, shift of ctrl met het scrollwiel, en met eigen knoppen via `zoomIn` en `zoomOut` op de component. Met het toetsenbord verplaatsen de pijltjes de uitsnede en zoomen plus en min; de randen en hoeken zijn bereikbaar met Tab en volgen ook de pijltjes.',
                 ].join('\n'),
             },
         },

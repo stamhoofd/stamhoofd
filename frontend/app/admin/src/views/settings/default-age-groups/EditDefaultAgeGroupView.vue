@@ -25,7 +25,7 @@
             {{ $t('%9O') }}
         </p>
 
-        <ImageInput v-model="squarePhoto" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
+        <ImageInput v-model="squarePhoto" :validator="errors.validator" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
         <p class="style-description-small">
             {{ $t('%aGt') }}
         </p>

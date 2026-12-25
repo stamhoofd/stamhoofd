@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/main.scss';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -6,13 +7,14 @@ import { h, nextTick, ref } from 'vue';
 import SaveView from './SaveView.vue';
 
 /** A form with one field. The save button is disabled until the value is changed. */
-function renderForm(field: (value: Ref<string>) => VNode) {
+function renderForm(field: (value: Ref<string>) => VNode, props: { backgroundPhoto?: string } = {}) {
     const value = ref('old');
     const saved = vi.fn();
     render(() => h(SaveView, {
         title: 'Bewerken',
         disabled: value.value === 'old',
         onSave: () => saved(value.value),
+        ...props,
     }, { default: () => field(value) }), {
         global: {
             provide: {
@@ -75,4 +77,11 @@ test('the save shortcut does nothing without changes, and saves with the focus s
     await userEvent.keyboard('new{Control>}s{/Control}');
     await vi.waitFor(() => expect(saved).toHaveBeenCalledExactlyOnceWith('new'));
     expect(document.activeElement).toBe(editor);
+});
+
+test('a view with a transparent photo in the background is dark, so its white buttons stay readable', () => {
+    const transparent = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    renderForm(() => h('p'), { backgroundPhoto: transparent });
+
+    expect(getComputedStyle(document.querySelector('.st-view')!).backgroundColor).toBe('rgb(0, 0, 0)');
 });
