@@ -63,7 +63,7 @@ const emit = defineEmits<{
     'add': [category: RecordCategory | undefined];
 }>();
 
-const filterBuilder = computed(() => filterBuilderForCategory());
+const filterBuilder = computed(() => props.settings.filterBuilder(props.categories));
 const { addArrayPatch } = useEmitPatchArray<typeof props, 'categories', RecordCategory>(props, emit, 'categories' as const);
 const { up, down } = usePatchMoveUpDownSingle(props.category.id, props.categories, addArrayPatch);
 
@@ -173,14 +173,5 @@ function editCategory() {
 
 async function addCategory(base?: RecordCategory) {
     emit('add', base);
-}
-
-function filterBuilderForCategory() {
-    const rootIndex = props.categories.findIndex(c => c.id === props.category.id);
-    if (rootIndex === -1) {
-        return props.settings.filterBuilder([]);
-    }
-    const rootCategories = props.categories.slice(0, rootIndex + 1);
-    return props.settings.filterBuilder(rootCategories);
 }
 </script>

@@ -30,7 +30,7 @@
             <p v-if="property.value.description" class="style-description-small">
                 {{ property.value.description }}
             </p>
-            <PropertyFilterPills v-if="property.value.configuration" :filter="property.value.configuration" :builder="filterBuilder" :customized="isCustomized(property.value.configuration, property.value.parentConfiguration)" />
+            <PropertyFilterPills v-if="property.value.configuration" :filter="property.value.configuration" :builder="readingFilterBuilder" :customized="isCustomized(property.value.configuration, property.value.parentConfiguration)" />
 
             <p v-if="!groupLevel && property.value.configuration && property.value.configuration.isAlwaysEnabledAndRequired && property.value.options?.preventAlways" class="error-box">
                 {{ property.value.options?.warning ?? $t('%jG') }}
@@ -50,7 +50,7 @@
                 {{ getRefForInheritedCategory(category.id).value.title }}
                 <span v-if="getRefForInheritedCategory(category.id).value.requiresDataPermissions" v-tooltip="$t('%jF')" class="gray icon privacy text-size" />
             </p>
-            <PropertyFilterPills v-if="getRefForInheritedCategory(category.id).value.configuration" :filter="getRefForInheritedCategory(category.id).value.configuration!" :builder="filterBuilder" />
+            <PropertyFilterPills v-if="getRefForInheritedCategory(category.id).value.configuration" :filter="getRefForInheritedCategory(category.id).value.configuration!" :builder="readingFilterBuilder" />
             <template #right>
                 <button class="button gray icon eye" type="button" @click.stop="previewCategory(category)" />
                 <button v-if="!getRefForInheritedCategory(category.id).value.locked && getRefForInheritedCategory(category.id).value.enabled" class="button gray icon settings" type="button" @click.stop="getRefForInheritedCategory(category.id).value.edit" />
@@ -74,10 +74,10 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { isMultilingual } from '#members/helpers/isMultilingual.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import type { MemberPropertyWithFilter, Organization, OrganizationRecordsConfiguration, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
-import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
+import type { MemberPropertyWithFilter, Organization, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
+import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, OrganizationRecordsConfiguration, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
-import { getMemberFilterBuildersForInheritedRecords } from '../../filters/filter-builders/members';
+import { getMemberFilterBuildersForInheritedRecords, usePlatformMemberFilterBuilders } from '../../filters/filter-builders/members';
 
 import { RecordEditorSettings, RecordEditorType } from '../RecordEditorSettings';
 
@@ -102,8 +102,10 @@ const baseOrg = useOrganization();
 const organization = computed(() => props.overrideOrganization ?? baseOrg.value);
 const platform = usePlatform();
 const present = usePresent();
-const filterBuilders = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) });
-const filterBuilder = filterBuilders[0];
+const filterBuilder = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) })[0];
+// Reads all stored conditions, also those on the answers to inherited questions. The editor doesn't offer those.
+const getPlatformMemberFilterBuilders = usePlatformMemberFilterBuilders();
+const readingFilterBuilder = computed(() => getPlatformMemberFilterBuilders(props.inheritedRecordsConfiguration ?? OrganizationRecordsConfiguration.create({}))[0]);
 const { financialSupportSettings } = useFinancialSupportSettings();
 
 const family = new PlatformFamily({

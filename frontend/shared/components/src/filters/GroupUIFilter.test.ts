@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
-import { StringFilterBuilder } from './StringUIFilter';
+import { StringFilterBuilder, StringFilterMode } from './StringUIFilter';
 
 function createTypeBuilder(name: string, types: string[]) {
     return new MultipleChoiceFilterBuilder({
@@ -18,6 +18,34 @@ describe('GroupUIFilterBuilder', () => {
         const members = createTypeBuilder('Leden', ['MemberAdded', 'MemberDeleted']);
         const builder = new GroupUIFilterBuilder({ name: 'Type', builders: [members] });
         expect(builder.create().mode).toBe(GroupUIFilterMode.And);
+    });
+
+    test('reads “is leeg” of a text filter in a list of filters as one filter', () => {
+        const firstName = new StringFilterBuilder({ name: 'Voornaam', key: 'firstName' });
+        const names = new GroupUIFilterBuilder({ name: 'Naam', builders: [firstName] });
+        const root = new GroupUIFilterBuilder({ builders: [names] });
+        const empty = firstName.create();
+        empty.mode = StringFilterMode.Empty;
+
+        const read = root.fromFilter(empty.build()) as GroupUIFilter;
+
+        expect(read.filters).toHaveLength(1);
+        expect(read.filters[0]).toMatchObject({ builder: firstName, mode: StringFilterMode.Empty });
+        expect(read.build()).toEqual(empty.build());
+    });
+
+    test('still splits an “of” that only a filter inside a relation could read as one filter', () => {
+        const relation = new GroupUIFilterBuilder({
+            name: 'ouder',
+            builders: [new StringFilterBuilder({ name: 'Voornaam', key: 'firstName' })],
+            wrapper: { parent: FilterWrapperMarker },
+        });
+        const root = new GroupUIFilterBuilder({ builders: [relation] });
+
+        const read = root.fromFilter({ $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] }) as GroupUIFilter;
+
+        expect(read.mode).toBe(GroupUIFilterMode.Or);
+        expect(read.filters).toHaveLength(2);
     });
 });
 

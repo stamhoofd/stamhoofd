@@ -1,3 +1,4 @@
+import { Language } from '@stamhoofd/types/Language';
 import { compileToInMemoryFilter } from './InMemoryFilter.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import {
@@ -340,5 +341,38 @@ describe('memberWithRegistrationsBlobInMemoryFilterCompilers', () => {
             true,
             true,
         ]);
+    });
+
+    it('filters on the name and language', () => {
+        const jan = {
+            details: MemberDetails.create({
+                firstName: 'Jan',
+                lastName: 'Peeters',
+                language: Language.French,
+            }),
+        };
+        const nameless = { details: MemberDetails.create({}) };
+        const filters: StamhoofdFilter[] = [
+            { name: { $contains: 'jan peet' } },
+            { firstName: { $eq: 'Jan' } },
+            { lastName: { $eq: 'Peeters' } },
+            { language: { $in: [Language.French] } },
+            // The form of “Voornaam is niet leeg”
+            { $not: { $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] } },
+        ];
+
+        for (const filter of filters) {
+            const matches = compileToInMemoryFilter(
+                filter,
+                memberWithRegistrationsBlobInMemoryFilterCompilers,
+            );
+            expect([jan, nameless].map(matches), JSON.stringify(filter)).toEqual([true, false]);
+        }
+
+        const withoutFirstName = compileToInMemoryFilter(
+            { $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([jan, nameless].map(withoutFirstName)).toEqual([false, true]);
     });
 });

@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Event, EventMeta, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, DefaultAgeGroup, Event, EventMeta, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberDetails, MemberResponsibility, MemberWithRegistrationsBlob, memberWithRegistrationsBlobInMemoryFilterCompilers, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
@@ -13,13 +13,13 @@ import { defineComponent, reactive } from 'vue';
 import { openFilterSheet } from '../../../tests/helpers/openFilterSheet';
 import FilterOptionIcon from '../components/FilterOptionIcon.vue';
 import { DateFilterBuilder, DateUIFilter } from '../DateUIFilter';
-import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
-import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
-import { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
+import { containsUnknownFilter, GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
+import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
 import type { RelationUIFilter } from '../RelationUIFilter';
 import { NumberFilterBuilder, NumberUIFilter } from '../NumberUIFilter';
 import { UINumberFilterMode } from '../UINumberFilterMode';
 import { RelationFilterBuilder } from '../RelationUIFilter';
+import { StringFilterMode, StringUIFilter } from '../StringUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
 import { useBalanceItemRelationFilterBuilders } from '../filterBuilders';
 import type { MemberTableScope } from './members';
@@ -735,6 +735,64 @@ describe('conditions of member data', () => {
 
         expect(creatableNames(conditions)).toEqual(creatableNames(table));
         expect(creatableNames(table)).toEqual([$t('%1MS'), $t('%1MT'), $t('%1MU')]);
+    });
+});
+
+describe('conditions of questionnaires', () => {
+    const allergies = RecordSettings.create({ name: TranslatedString.create('Allergieën'), type: RecordType.Checkbox });
+    const doctor = RecordSettings.create({ name: TranslatedString.create('Huisarts'), type: RecordType.Text });
+    const medical = RecordCategory.create({ name: TranslatedString.create('Medische fiche'), records: [allergies, doctor] });
+
+    function getRoot(recordsConfiguration: OrganizationRecordsConfiguration) {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const [root] = createBuilders({ platform: createPlatform(), organization: Organization.create({ name: 'Scouts Gent' }), app: 'dashboard', useBuilders: () => useMemberWithRegistrationsBlobFilterBuilders()(recordsConfiguration) });
+        return root as GroupUIFilterBuilder;
+    }
+
+    function getOfferedBuilders(builder: UIFilterBuilder): UIFilterBuilder[] {
+        return builder instanceof GroupUIFilterBuilder ? builder.creatableBuilderGroups.flatMap(group => group.builders).flatMap(getOfferedBuilders) : [builder];
+    }
+
+    function getLeaf(filter: UIFilter): UIFilter {
+        return filter instanceof GroupUIFilter ? getLeaf(filter.filters[0]) : filter;
+    }
+
+    test('every offered filter reads back and can be checked for a member', () => {
+        const root = getRoot(OrganizationRecordsConfiguration.create({ recordCategories: [medical], birthDay: PropertyFilter.createDefault(), gender: PropertyFilter.createDefault() }));
+        const builders = getOfferedBuilders(root);
+        expect(builders.map(builder => builder.name)).toEqual(expect.arrayContaining([$t('%1MT'), $t('%17w'), $t('%1d'), 'Medische fiche → Allergieën']));
+        const member = MemberWithRegistrationsBlob.create({ details: MemberDetails.create({}), users: [] });
+
+        for (const builder of builders) {
+            const filter = builder.create();
+            if (filter instanceof StringUIFilter) {
+                filter.mode = StringFilterMode.Empty;
+            }
+            if (filter instanceof MultipleChoiceUIFilter) {
+                filter.selectedOptions = [filter.builder.multipleChoiceOptions[0]];
+            }
+            const stored = filter.build()!;
+
+            expect(readFilter(root, stored).builder, builder.name).toBe(builder);
+            expect(() => compileToInMemoryFilter(stored, memberWithRegistrationsBlobInMemoryFilterCompilers)(member), builder.name).not.toThrow();
+        }
+    });
+
+    test.each<[string, StamhoofdFilter]>([
+        ['a gender that is not asked', { gender: { $in: ['Female'] } }],
+        ['an age that is not asked', { age: { $gte: 12 } }],
+        ['a birth year that is not asked', { birthYear: { $gte: 2015 } }],
+        ['a birth date that is not asked', new DateFilterBuilder({ name: 'Geboortedatum', key: 'birthDay' }).create().build()!],
+        ['a group', { registrations: { $elemMatch: { groupId: { $: '$rel', value: 'group-1', name: 'Kapoenen', type: GroupType.Membership } } } }],
+        ['the id of a group', { registrations: { $elemMatch: { group: { id: { $eq: 'group-1' } } } } }],
+    ])('still reads a condition on %s, but does not offer it', (_, stored) => {
+        const root = getRoot(OrganizationRecordsConfiguration.create({}));
+
+        const read = root.fromFilter(stored) as GroupUIFilter;
+
+        expect(containsUnknownFilter(read)).toBe(false);
+        expect(read.build()).toEqual(stored);
+        expect(getOfferedBuilders(root)).not.toContain(getLeaf(read).builder);
     });
 });
 
