@@ -285,7 +285,7 @@ async function signupViaUI(page: Page, { email, password }: { email: string; pas
         await policies.nth(i).check();
     }
 
-    await page.getByTestId('signup-account-button').click();
+    await form.getByTestId('save-button').click();
 }
 
 /**
@@ -302,7 +302,7 @@ async function signupNewOrganizationViaUI(page: Page, { name, email, password }:
     await page.getByTestId('city-only-input').fill('Wetteren');
     await selectCountry(page, page, 'BE');
     await page.getByTestId('acquisition-' + AcquisitionType.Recommended).check();
-    await page.getByTestId('signup-next-button').click();
+    await page.getByTestId('signup-form').getByTestId('save-button').click();
 
     // Step 2: account details
     await page.getByTestId('first-name-input').fill('voornaam');
@@ -312,7 +312,7 @@ async function signupNewOrganizationViaUI(page: Page, { name, email, password }:
     await page.getByTestId('accept-privacy-input').check();
     await page.getByTestId('accept-terms-input').check();
     await page.getByTestId('accept-data-agreement-input').check();
-    await page.getByTestId('signup-account-button').click();
+    await page.getByTestId('signup-account-form').getByTestId('save-button').click();
 }
 
 /**
@@ -628,7 +628,7 @@ test.describe('Verify email routing @verify-email', () => {
             await expectVerifyEmailView(page);
 
             await fillCode(page, '123');
-            await page.getByTestId('verify-email-submit').click();
+            await page.locator(VERIFY_EMAIL_VIEW).getByTestId('save-button').click();
 
             await expect(page.locator(VERIFY_EMAIL_VIEW).locator('.st-errors-default')).toContainText('volledige code');
             expect(verifyRequests).toEqual([]);
@@ -652,7 +652,7 @@ test.describe('Verify email routing @verify-email', () => {
             await expect(page.locator(VERIFY_EMAIL_VIEW).locator('.st-errors-default')).toContainText('Tijdelijke fout');
             await page.unroute(isVerifyRequest);
 
-            await page.getByTestId('verify-email-submit').click();
+            await page.locator(VERIFY_EMAIL_VIEW).getByTestId('save-button').click();
 
             await expectVerifiedToast(page);
             await expectUserVerified(user.id);

@@ -1,63 +1,49 @@
 <template>
-    <form class="st-view setup-totp-view" data-testid="setup-totp-view" data-submit-last-field novalidate @submit.prevent="submit">
-        <STNavigationBar :title="$t('%ZhV')" />
+    <SaveView class="setup-totp-view" :title="$t('%ZhV')" :loading="loading" :action="{ type: 'finish', text: $t('%X9') }" data-testid="setup-totp-view" data-submit-last-field @save="submit">
+        <h1>{{ $t('%ZhV') }}</h1>
 
-        <main>
-            <h1>{{ $t('%ZhV') }}</h1>
+        <p v-if="showQRCode">
+            <I18nComponent :t="$t('%Ziq')">
+                <template #button="{content}">
+                    <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
+                        {{ content }}
+                    </a>
+                </template>
+            </I18nComponent>
+        </p>
+        <p v-else>
+            <I18nComponent :t="$t('%Zin')">
+                <template #button="{content}">
+                    <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
+                        {{ content }}
+                    </a>
+                </template>
+            </I18nComponent>
+        </p>
 
-            <p v-if="showQRCode">
-                <I18nComponent :t="$t('%Ziq')">
-                    <template #button="{content}">
-                        <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
-                            {{ content }}
-                        </a>
-                    </template>
-                </I18nComponent>
+        <div class="totp-setup" :class="{ 'no-qr': !showQRCode }">
+            <img v-if="showQRCode && qrCodeUrl" :src="qrCodeUrl" class="qr-code" :alt="$t('%Zf9')">
+            <p class="totp-secret">
+                <span v-copyable="totpSetup.secret" class="secret style-copyable">{{ totpSetup.secret }}</span>
             </p>
-            <p v-else>
-                <I18nComponent :t="$t('%Zin')">
-                    <template #button="{content}">
-                        <a class="inline-link" :href="LocalizedDomains.getDocs('tweestapsverificatie')" target="_blank">
-                            {{ content }}
-                        </a>
-                    </template>
-                </I18nComponent>
-            </p>
+        </div>
 
-            <div class="totp-setup" :class="{ 'no-qr': !showQRCode }">
-                <img v-if="showQRCode && qrCodeUrl" :src="qrCodeUrl" class="qr-code" :alt="$t('%Zf9')">
-                <p class="totp-secret">
-                    <span v-copyable="totpSetup.secret" class="secret style-copyable">{{ totpSetup.secret }}</span>
-                </p>
-            </div>
+        <p class="style-button-bar">
+            <a :href="totpSetup.otpauthUri" class="button text" data-testid="open-authenticator-app">
+                <span class="icon external" />
+                <span>{{ $t('%ZjY') }}</span>
+            </a>
+        </p>
 
-            <p class="style-button-bar">
-                <a :href="totpSetup.otpauthUri" class="button text" data-testid="open-authenticator-app">
-                    <span class="icon external" />
-                    <span>{{ $t('%ZjY') }}</span>
-                </a>
-            </p>
+        <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STErrorsDefault :error-box="errors.errorBox" />
-
-            <STInputBox :title="$t('%ZgZ')" class="max" error-fields="name" :error-box="errors.errorBox">
-                <input v-model="name" data-op-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$isIOS || $isMac ? $t('%Zhm') : $t('%Zgr')">
-            </STInputBox>
-            <STInputBox :title="$t('%ZgP')" class="max" error-fields="code" :error-box="errors.errorBox">
-                <CodeInput v-model="code" data-testid="mfa-setup-totp-code" :code-length="6" :space-length="6" @complete="submit" />
-            </STInputBox>
-        </main>
-
-        <STToolbar>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary" type="submit" data-testid="mfa-setup-totp-submit">
-                        <span>{{ $t('%X9') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </form>
+        <STInputBox :title="$t('%ZgZ')" class="max" error-fields="name" :error-box="errors.errorBox">
+            <input v-model="name" data-op-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$isIOS || $isMac ? $t('%Zhm') : $t('%Zgr')">
+        </STInputBox>
+        <STInputBox :title="$t('%ZgP')" class="max" error-fields="code" :error-box="errors.errorBox">
+            <CodeInput v-model="code" data-testid="mfa-setup-totp-code" :code-length="6" :space-length="6" @complete="submit" />
+        </STInputBox>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -76,11 +62,9 @@ import { useIsAndroid } from '#hooks/useIsAndroid.ts';
 import { useIsIOS } from '#hooks/useIsIOS.ts';
 import CodeInput from '#inputs/CodeInput.vue';
 import STInputBox from '#inputs/STInputBox.vue';
-import LoadingButton from '#navigation/LoadingButton.vue';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
+import SaveView from '#navigation/SaveView.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
-import STToolbar from '#navigation/STToolbar.vue';
 
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { FreshAction } from './FreshAction';

@@ -1,6 +1,6 @@
 <template>
     <div class="st-view setup-mfa-view" data-testid="setup-mfa-view">
-        <STNavigationBar :title="$t('%Zgx')" />
+        <STNavigationBar :title="$t('%Zgx')" :step="true" />
 
         <main>
             <h1>{{ $t('%Zgx') }}</h1>

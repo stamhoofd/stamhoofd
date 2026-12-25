@@ -1,107 +1,84 @@
 <template>
-    <LoadingViewTransition>
-        <form v-if="!loadingRegisterCode" id="signup-general-view" ref="formEl" class="st-view" :class="{complete: isComplete}" data-testid="signup-form" @submit.prevent="goNext">
-            <STNavigationBar title="Registreren">
-                <template #right>
-                    <button v-if="isComplete" type="button" class="button text selected" data-testid="signup-next-navigation-button" @click.prevent="goNext">
-                        Volgende
-                    </button>
-                </template>
-            </STNavigationBar>
+    <SaveView id="signup-general-view" :title="$t('%5W')" :loading="loading" :loading-view="loadingRegisterCode" :action="{ type: 'next' }" main-class="small" data-testid="signup-form" @save="goNext">
+        <aside class="style-title-prefix">
+            {{ $t('%1PQ', {current: 1, total: 2}) }}
+        </aside>
+        <h1>
+            {{ $t("%5W") }}
+        </h1>
+        <p>
+            {{ $t('%WY') }} <a v-if="validatedRegisterCode" :href="'https://'+ $domains.marketing" target="_blank" class="inline-link">{{ $t("%5V") }}</a>
+        </p>
 
-            <main class="small">
-                <aside class="style-title-prefix">
-                    {{ $t('%1PQ', {current: 1, total: 2}) }}
-                </aside>
-                <h1>
-                    {{ $t("%5W") }}
-                </h1>
-                <p>
-                    {{ $t('%WY') }} <a v-if="validatedRegisterCode" :href="'https://'+ $domains.marketing" target="_blank" class="inline-link">{{ $t("%5V") }}</a>
-                </p>
+        <p v-if="validatedRegisterCode && !validatedRegisterCode.customMessage" class="success-box icon gift" data-testid="referrer-success-message">
+            {{ $t('%Wa', {value: formatPrice(validatedRegisterCode.value), organization: validatedRegisterCode.organizationName ?? ''}) }}
+        </p>
+        <p v-else-if="validatedRegisterCode" class="success-box icon gift">
+            {{ validatedRegisterCode.customMessage }}
+        </p>
 
-                <p v-if="validatedRegisterCode && !validatedRegisterCode.customMessage" class="success-box icon gift" data-testid="referrer-success-message">
-                    {{ $t('%Wa', {value: formatPrice(validatedRegisterCode.value), organization: validatedRegisterCode.organizationName ?? ''}) }}
-                </p>
-                <p v-else-if="validatedRegisterCode" class="success-box icon gift">
-                    {{ validatedRegisterCode.customMessage }}
-                </p>
+        <p v-if="reuseRegisterCode" class="warning-box">
+            {{ $t('%4F') }}
+        </p>
 
-                <p v-if="reuseRegisterCode" class="warning-box">
-                    {{ $t('%4F') }}
-                </p>
+        <STErrorsDefault />
 
-                <STErrorsDefault />
-
-                <STInputBox :title="$t(`%1P9`)" error-fields="type" class="max">
-                    <div class="illustration-radio-container">
-                        <label v-for="{value, title, imgSrc} in typeOptions" :key="value" class="illustration-radio-box" data-testid="organization-type-option">
-                            <div>
-                                <Radio v-model="type" :value="value" />
-                            </div>
-                            <figure>
-                                <img :src="imgSrc">
-                            </figure>
-                            <h3>{{ title }}</h3>
-                        </label>
+        <STInputBox :title="$t(`%1P9`)" error-fields="type" class="max">
+            <div class="illustration-radio-container">
+                <label v-for="{value, title, imgSrc} in typeOptions" :key="value" class="illustration-radio-box" data-testid="organization-type-option">
+                    <div>
+                        <Radio v-model="type" :value="value" />
                     </div>
-                </STInputBox>
+                    <figure>
+                        <img :src="imgSrc">
+                    </figure>
+                    <h3>{{ title }}</h3>
+                </label>
+            </div>
+        </STInputBox>
 
-                <STInputBox :title="$t('%8B')" error-fields="name" data-testid="name-box" class="max">
-                    <input
-                        id="organization-name"
-                        ref="firstInput"
-                        v-model="name"
-                        data-testid="organization-name-input"
-                        class="input"
-                        type="text"
-                        :placeholder="$t('%8C')"
-                        autocomplete="off"
-                        enterkeyhint="next"
-                    >
-                </STInputBox>
+        <STInputBox :title="$t('%8B')" error-fields="name" data-testid="name-box" class="max">
+            <input
+                id="organization-name"
+                ref="firstInput"
+                v-model="name"
+                data-testid="organization-name-input"
+                class="input"
+                type="text"
+                :placeholder="$t('%8C')"
+                autocomplete="off"
+                enterkeyhint="next"
+            >
+        </STInputBox>
 
-                <AddressInput v-model="address" enterkeyhint="done" :city-only="true" class="max" :title="$t('%8a')" :validator="errors.validator" :link-country-to-locale="true" />
-                <p class="style-description-small">
-                    {{ $t('%Wb') }}
-                </p>
+        <AddressInput v-model="address" enterkeyhint="done" :city-only="true" class="max" :title="$t('%8a')" :validator="errors.validator" :link-country-to-locale="true" />
+        <p class="style-description-small">
+            {{ $t('%Wb') }}
+        </p>
 
-                <template v-if="!validatedRegisterCode">
-                    <hr>
-                    <h2 data-testid="acquisition-title">
-                        {{ $t('%Wd') }}
-                    </h2>
+        <template v-if="!validatedRegisterCode">
+            <hr>
+            <h2 data-testid="acquisition-title">
+                {{ $t('%Wd') }}
+            </h2>
 
-                    <Checkbox :model-value="getBooleanType(AcquisitionType.Recommended)" data-testid="acquisition-Recommended" @update:model-value="setBooleanType(AcquisitionType.Recommended, $event)">
-                        {{ $t('%We') }}
-                    </Checkbox>
-                    <Checkbox :model-value="getBooleanType(AcquisitionType.Seen)" data-testid="acquisition-Seen" @update:model-value="setBooleanType(AcquisitionType.Seen, $event)">
-                        {{ $t('%Wf') }}
-                    </Checkbox>
-                    <Checkbox :model-value="getBooleanType(AcquisitionType.SocialMedia)" data-testid="acquisition-SocialMedia" @update:model-value="setBooleanType(AcquisitionType.SocialMedia, $event)">
-                        {{ $t('%Wg') }}
-                    </Checkbox>
-                    <Checkbox :model-value="getBooleanType(AcquisitionType.Search)" data-testid="acquisition-Search" @update:model-value="setBooleanType(AcquisitionType.Search, $event)">
-                        {{ $t('%Wh') }}
-                    </Checkbox>
-                    <Checkbox :model-value="getBooleanType(AcquisitionType.Other)" data-testid="acquisition-Other" @update:model-value="setBooleanType(AcquisitionType.Other, $event)">
-                        {{ $t('%1JG') }}
-                    </Checkbox>
-                </template>
-            </main>
-
-            <STToolbar class="center">
-                <template #right>
-                    <LoadingButton :loading="loading" class="max">
-                        <button class="button primary" type="submit" data-testid="signup-next-button" @click.prevent="goNext">
-                            <span>{{ $t("%19q") }}</span>
-                            <span class="icon arrow-right" />
-                        </button>
-                    </LoadingButton>
-                </template>
-            </STToolbar>
-        </form>
-    </LoadingViewTransition>
+            <Checkbox :model-value="getBooleanType(AcquisitionType.Recommended)" data-testid="acquisition-Recommended" @update:model-value="setBooleanType(AcquisitionType.Recommended, $event)">
+                {{ $t('%We') }}
+            </Checkbox>
+            <Checkbox :model-value="getBooleanType(AcquisitionType.Seen)" data-testid="acquisition-Seen" @update:model-value="setBooleanType(AcquisitionType.Seen, $event)">
+                {{ $t('%Wf') }}
+            </Checkbox>
+            <Checkbox :model-value="getBooleanType(AcquisitionType.SocialMedia)" data-testid="acquisition-SocialMedia" @update:model-value="setBooleanType(AcquisitionType.SocialMedia, $event)">
+                {{ $t('%Wg') }}
+            </Checkbox>
+            <Checkbox :model-value="getBooleanType(AcquisitionType.Search)" data-testid="acquisition-Search" @update:model-value="setBooleanType(AcquisitionType.Search, $event)">
+                {{ $t('%Wh') }}
+            </Checkbox>
+            <Checkbox :model-value="getBooleanType(AcquisitionType.Other)" data-testid="acquisition-Other" @update:model-value="setBooleanType(AcquisitionType.Other, $event)">
+                {{ $t('%1JG') }}
+            </Checkbox>
+        </template>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -116,16 +93,13 @@ import educationIllustration from '@stamhoofd/assets/images/illustrations/educat
 import stageIllustration from '@stamhoofd/assets/images/illustrations/stage.svg';
 import teamIllustration from '@stamhoofd/assets/images/illustrations/team.svg';
 import tentIllustration from '@stamhoofd/assets/images/illustrations/tent.svg';
-import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { MetaKey, useMetaInfo } from '@stamhoofd/components/helpers/useMetaInfo';
 import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
+import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
@@ -134,7 +108,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { AcquisitionType, Address, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationType, RecordConfigurationFactory, RegisterCode } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { onMounted, ref } from 'vue';
 import { logger } from './logger';
 
 useMetaInfo({
@@ -159,7 +133,6 @@ const props = withDefaults(defineProps<{
     initialRegisterCode: null,
 });
 
-const formEl = useTemplateRef<HTMLElement>('formEl');
 const name = ref('');
 const errors = useErrors();
 const show = useShow();
@@ -244,20 +217,6 @@ onMounted(async () => {
         loadingRegisterCode.value = false;
     }
 });
-
-watch(formEl, (el) => {
-    if (el) {
-        el.querySelectorAll('input, textarea, select').forEach((el) => {
-            el.addEventListener('focus', () => {
-                setTimeout(() => {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'start' });
-                }, 300); // wait for keyboard animation
-            });
-        });
-    }
-});
-
-const isComplete = computed(() => name.value.length >= 4 && address.value !== null && type.value !== null && address.value.city.length >= 3);
 
 async function loadRegisterCode() {
     if (props.initialRegisterCode) {

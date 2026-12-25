@@ -1,60 +1,45 @@
 <template>
-    <form id="signup-account-view" class="st-view" @submit.prevent="goNext">
-        <STNavigationBar :title="$t(`%WQ`)" />
+    <SaveView id="signup-account-view" :title="$t(`%WQ`)" :loading="loading" :action="{ type: 'finish', text: $t('%1Pz'), icon: 'success' }" main-class="small" data-testid="signup-account-form" @save="goNext">
+        <aside class="style-title-prefix">
+            {{ $t('%1PQ', {current: 2, total: 2}) }}
+        </aside>
+        <h1>
+            {{ $t('%WQ') }}
+        </h1>
+        <p>
+            {{ $t('%WR') }}
+        </p>
 
-        <main class="small">
-            <aside class="style-title-prefix">
-                {{ $t('%1PQ', {current: 2, total: 2}) }}
-            </aside>
-            <h1>
-                {{ $t('%WQ') }}
-            </h1>
-            <p>
-                {{ $t('%WR') }}
-            </p>
+        <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STErrorsDefault :error-box="errors.errorBox" />
-
-            <STInputBox :title="$t(`%Uy`)" error-fields="firstName,lastName" :error-box="errors.errorBox" class="max">
-                <div class="input-group">
-                    <div>
-                        <input v-model="firstName" data-testid="first-name-input" enterkeyhint="next" name="given-name" class="input" type="text" :placeholder="$t(`%1MT`)" autocomplete="given-name">
-                    </div>
-                    <div>
-                        <input v-model="lastName" data-testid="last-name-input" enterkeyhint="next" name="family-name" class="input" type="text" :placeholder="$t(`%1MU`)" autocomplete="family-name">
-                    </div>
+        <STInputBox :title="$t(`%Uy`)" error-fields="firstName,lastName" :error-box="errors.errorBox" class="max">
+            <div class="input-group">
+                <div>
+                    <input v-model="firstName" data-testid="first-name-input" enterkeyhint="next" name="given-name" class="input" type="text" :placeholder="$t(`%1MT`)" autocomplete="given-name">
                 </div>
-            </STInputBox>
-            <EmailInput v-model="email" class="max" enterkeyhint="next" data-testid="email-input" name="username" :validator="errors.validator" autocomplete="username" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
-
-            <PasswordInput v-model="password" :error-box="errors.errorBox" :nullable="false" enterkeyhint="next" class="max" :validator="errors.validator" />
-
-            <STErrorsInput class="checkbox-box" error-fields="acceptPrivacy,acceptTerms,acceptDataAgreement" :error-box="errors.errorBox">
-                <Checkbox v-model="acceptPrivacy" class="long-text" data-testid="accept-privacy-input">
-                    {{ $t('%Jg') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/privacy'" target="_blank">{{ $t('%Jh') }}</a>.
-                </Checkbox>
-
-                <Checkbox v-model="acceptTerms" class="long-text" data-testid="accept-terms-input">
-                    {{ $t('%Ji') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/algemene-voorwaarden'" target="_blank">{{ $t('%Jj') }}</a> {{ $t('%Jk') }}
-                </Checkbox>
-
-                <Checkbox v-model="acceptDataAgreement" class="long-text" data-testid="accept-data-agreement-input">
-                    {{ $t('%Ji') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/verwerkersovereenkomst'" target="_blank">{{ $t('%Jl') }}</a> {{ $t('%Jk') }}
-                </Checkbox>
-            </STErrorsInput>
-
-            <hr>
-
-            <div class="style-button-bar">
-                <LoadingButton :loading="loading" class="max">
-                    <button class="button primary" type="button" data-testid="signup-account-button" @click.prevent="goNext">
-                        <span>{{ $t('%1Pz') }}</span>
-                        <span class="icon arrow-right" />
-                    </button>
-                </LoadingButton>
+                <div>
+                    <input v-model="lastName" data-testid="last-name-input" enterkeyhint="next" name="family-name" class="input" type="text" :placeholder="$t(`%1MU`)" autocomplete="family-name">
+                </div>
             </div>
-        </main>
-    </form>
+        </STInputBox>
+        <EmailInput v-model="email" class="max" enterkeyhint="next" data-testid="email-input" name="username" :validator="errors.validator" autocomplete="username" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
+
+        <PasswordInput v-model="password" :error-box="errors.errorBox" :nullable="false" enterkeyhint="next" class="max" :validator="errors.validator" />
+
+        <STErrorsInput class="checkbox-box" error-fields="acceptPrivacy,acceptTerms,acceptDataAgreement" :error-box="errors.errorBox">
+            <Checkbox v-model="acceptPrivacy" class="long-text" data-testid="accept-privacy-input">
+                {{ $t('%Jg') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/privacy'" target="_blank">{{ $t('%Jh') }}</a>.
+            </Checkbox>
+
+            <Checkbox v-model="acceptTerms" class="long-text" data-testid="accept-terms-input">
+                {{ $t('%Ji') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/algemene-voorwaarden'" target="_blank">{{ $t('%Jj') }}</a> {{ $t('%Jk') }}
+            </Checkbox>
+
+            <Checkbox v-model="acceptDataAgreement" class="long-text" data-testid="accept-data-agreement-input">
+                {{ $t('%Ji') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/verwerkersovereenkomst'" target="_blank">{{ $t('%Jl') }}</a> {{ $t('%Jk') }}
+            </Checkbox>
+        </STErrorsInput>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -69,8 +54,7 @@ import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import EmailInput from '@stamhoofd/components/inputs/EmailInput.vue';
 import PasswordInput from '@stamhoofd/components/inputs/PasswordInput.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
+import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import { SessionManager } from '@stamhoofd/frontend-application/SessionManager';
 import { AppRoute } from '@stamhoofd/structures';

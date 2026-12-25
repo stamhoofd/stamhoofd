@@ -6,6 +6,7 @@ const restore: (() => void)[] = [];
 afterEach(() => {
     restore.splice(0).reverse().forEach(fn => fn());
     document.documentElement.style.removeProperty('--keyboard-height');
+    document.documentElement.style.removeProperty('--keyboard-open');
 });
 
 function replace(target: object, key: string, value: unknown) {
@@ -48,6 +49,7 @@ test('pads the autofill bar of Chrome on Android above a keyboard that lies over
     await nextFrame();
     await nextFrame();
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('300px');
+    expect(document.documentElement.style.getPropertyValue('--keyboard-open')).toBe('1');
 
     // After the keyboard animation, Chrome shrinks the visual viewport by its autofill bar above the keyboard, without
     // moving it (offsetTop 0) and without changing innerHeight
@@ -69,6 +71,7 @@ test('pads the autofill bar of Chrome on Android above a keyboard that lies over
     await nextFrame();
     // Back to env(keyboard-inset-height) from body.scss
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--keyboard-open')).toBe('0');
 });
 
 test('does not pad a smaller visual viewport without a keyboard, like a scrollbar on desktop', async () => {
@@ -84,4 +87,16 @@ test('does not pad a smaller visual viewport without a keyboard, like a scrollba
     await nextFrame();
 
     expect(document.documentElement.style.getPropertyValue('--keyboard-height')).toBe('');
+});
+
+test('scrolls an element above a toolbar that lies over the content', async () => {
+    const view = document.createElement('main');
+    // Not inline: the scroll animation resets the inline overflow
+    view.innerHTML = '<style>main { position: fixed; top: 0; left: 0; width: 300px; height: 400px; overflow-y: auto; scroll-padding-bottom: 80px; }</style><div style="height: 380px"></div><input style="display: block; height: 20px"><div style="height: 1000px"></div>';
+    document.body.append(view);
+    restore.push(() => view.remove());
+    const input = view.querySelector('input')!;
+
+    await ViewportHelper.scrollIntoView(input, 'bottom');
+    expect(input.getBoundingClientRect().bottom).toBeLessThanOrEqual(400 - 80);
 });

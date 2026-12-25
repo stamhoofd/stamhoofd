@@ -89,33 +89,6 @@ function updateSize() {
 // the context selectors (.sheet, .modal, .st-view.small). Replace them with props or a context once the toolbars use
 // STButton (STA-1905).
 
-@mixin center {
-    > div:first-child {
-        display: none;
-    }
-
-    > div .button, > div .loading-button {
-        margin-left: 0;
-        margin-right: 0;
-        margin-top: 10px;
-
-        &:first-child {
-            margin-top: 0;
-        }
-    }
-
-    > div:last-child {
-        max-width: 400px;
-        margin: 0 auto;
-        width: 100%;
-
-        &> .button {
-            width: 100%;
-            box-sizing: border-box;
-        }
-    }
-}
-
 // Buttons (except text buttons) take up the full width of the toolbar when stacked
 @mixin full-width-buttons {
     > .loading-button {
@@ -217,12 +190,6 @@ function updateSize() {
     .box > & {
         margin-left: calc(-1 * var(--st-horizontal-padding, 20px));
         margin-right: calc(-1 * var(--st-horizontal-padding, 20px));
-    }
-
-        &.center {
-        > div {
-            @include center;
-        }
     }
 
     &.behind-keyboard {

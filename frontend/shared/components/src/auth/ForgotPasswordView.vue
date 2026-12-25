@@ -1,6 +1,6 @@
 <template>
     <form class="st-view forgot-password-view" data-submit-last-field novalidate @submit.prevent="submit">
-        <STNavigationBar :title="$t(`%uz`)" />
+        <STNavigationBar :title="$t(`%uz`)" :step="true" />
         <main class="small">
             <h1>{{ $t('%uz') }}</h1>
             <p>{{ $t('%ZW') }}</p>
