@@ -137,6 +137,31 @@ describe('TableScroll', () => {
         expect(scroll.scrollTop).toBe(end + 30);
     });
 
+    test('keeps the anchor for a scroll in a list that is too short for a moment', () => {
+        const scroll = new TableScroll(rows(100), 120);
+        const apply = scroll.beginFrame(2000);
+        const loading = Array.from({ length: 10 }, (_, index) => ({ id: 'loading:' + index, estimatedHeight: 40 }));
+        apply({ items: loading });
+        expect(scroll.scrollTop).toBe(280);
+        expect(scroll.isTooShort).toBe(true);
+        scroll.moveFrame(230);
+        // Another part of the reload does not undo the scroll
+        apply({ items: [...rows(1), ...loading] });
+        expect(scroll.scrollTop).toBe(270);
+        apply({ items: [{ id: 'new', estimatedHeight: 40 }, ...rows(100)] });
+        expect(positions(scroll)[1]).toEqual(['49', 10]);
+        expect(scroll.isTooShort).toBe(false);
+    });
+
+    test('does not scroll past the end after a scroll down from an explicit heading', () => {
+        const scroll = setup();
+        const apply = scroll.beginFrame(120, '4');
+        apply({ items: rows(4) });
+        scroll.moveFrame(200);
+        apply({ items: rows(5) });
+        expect(scroll.scrollTop).toBe(80);
+    });
+
     test('clamps both ends, including empty and short lists', () => {
         const scroll = setup();
         scroll.beginFrame(-10);

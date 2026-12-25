@@ -377,7 +377,13 @@ export function useTableListScroll<Value extends TableListable>(
             return;
         }
         const offset = listOffset(root);
-        if (Math.abs(offset - scroll.scrollTop) > 0.5) {
+        const distance = Math.abs(offset - scroll.scrollTop);
+        const isLoadingCount = fetcher().visibleCount === null;
+        if (pendingAnchor && isLoadingCount && scroll.isTooShort && distance > 0.5 && distance < viewportHeight) {
+            // The list is only a few loading rows high now. Scroll from the row the user was looking at once it is back.
+            scroll.moveFrame(offset);
+            renderWindow();
+        } else if (distance > 0.5) {
             apply = scroll.beginFrame(offset);
             pendingAnchor = undefined;
             const visible = scroll.visible;

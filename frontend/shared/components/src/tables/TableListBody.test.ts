@@ -835,6 +835,65 @@ test('loads beyond overscan to restore the anchor after a delayed count and seve
     expect(fetcher.objects.length).toBeLessThan(190);
 });
 
+test('keeps the place in the list when scrolling up while it reloads', async () => {
+    const { viewport, fetcher, top, list, release } = await pagedList();
+    fetcher.reset(true, true);
+    await afterScroll();
+    expect(list.clientHeight).toBe(2000);
+    viewport.scrollTop -= 120;
+    await afterScroll();
+    release();
+    await afterScroll();
+    expect(top('80')).toBe(-17 + 120);
+});
+
+test('keeps the visible row in place after scrolling up to it while the end of the list reloads', async () => {
+    const { viewport, items, fetcher, grouping, top } = await mountList(200);
+    fetcher.totalFilteredCount = 200;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    viewport.scrollTop = viewport.scrollHeight;
+    await afterScroll();
+    fetcher.objects = items.slice(0, 180);
+    await afterScroll();
+    for (let step = 0; step < 8; step++) {
+        viewport.scrollTop -= 300;
+        await afterScroll();
+    }
+    const before = top('174');
+    expect(before).toBeGreaterThan(0);
+    fetcher.objects = items.slice(0, 200);
+    await afterScroll();
+    expect(top('174')).toBe(before);
+});
+
+test('stays at the start when scrolling back to it while the list reloads with new rows', async () => {
+    const { viewport, items, fetcher, top, release } = await pagedList();
+    viewport.scrollTop = 250;
+    await afterScroll();
+    items.unshift(...Array.from({ length: 10 }, (_, i) => ({ id: String(i - 10) })));
+    fetcher.reset(true, true);
+    await afterScroll();
+    viewport.scrollTop = 0;
+    await afterScroll();
+    release();
+    await afterScroll();
+    expect(viewport.scrollTop).toBe(0);
+    expect(top('-10')).toBe(50 + 34);
+});
+
+test('stays at the start after a jump to it while the list reloads', async () => {
+    const { viewport, fetcher, top, release } = await pagedList();
+    fetcher.reset(true, true);
+    await afterScroll();
+    viewport.scrollTop = 0;
+    await afterScroll();
+    release();
+    await afterScroll();
+    expect(viewport.scrollTop).toBe(0);
+    expect(top('0')).toBe(50 + 34);
+});
+
 test('caps recovery at five extra pages when a removed anchor coincides with a large increase', async () => {
     const { items, fetcher, release } = await pagedList();
     items.splice(80, 1);

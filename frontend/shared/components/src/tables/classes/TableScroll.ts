@@ -35,6 +35,9 @@ export class TableScroll {
     private viewportHeight = 0;
     private offset = 0;
     private pinnedId?: string;
+    private frameStart = 0;
+    /** How far the user scrolled since the frame began. */
+    private moved = 0;
 
     constructor(items: readonly TableScrollItem[], viewportHeight: number) {
         this.update({ items, viewportHeight });
@@ -114,6 +117,8 @@ export class TableScroll {
         const keepPrevious = target > 0 && target < this.offset && previous && previous.top < target + this.viewportHeight;
         const anchor = pinned ?? (keepPrevious ? previous : this.items[this.firstIndex(target)]);
         this.offset = target;
+        this.frameStart = target;
+        this.moved = 0;
         const initial = this.byId;
         let pending = new Map<string, number | null>();
 
@@ -135,9 +140,22 @@ export class TableScroll {
             if (!current) {
                 this.pinnedId = undefined;
             }
-            const desired = current ? current.top + (target - anchor.top) : target;
-            this.offset = Math.max(0, pinned && current ? desired : Math.min(desired, this.contentHeight - viewportHeight));
+            const end = this.contentHeight - viewportHeight;
+            // Until the anchor is back, the list can be too short for the place where the frame began
+            const desired = this.moved + (current ? current.top + (target - anchor.top) : Math.min(target, end));
+            this.offset = Math.max(0, pinned && current && this.moved <= 0 ? desired : Math.min(desired, end));
         };
+    }
+
+    /** Whether the list no longer reaches the place where the frame began, such as while it reloads. */
+    get isTooShort() {
+        return this.frameStart > this.contentHeight - this.viewportHeight;
+    }
+
+    /** Scrolls without choosing another anchor. */
+    moveFrame(scrollTop: number) {
+        this.moved += scrollTop - this.offset;
+        this.offset = scrollTop;
     }
 
     private layout(items: readonly TableScrollItem[], initial: ReadonlyMap<string, PositionedItem>, measurements: ReadonlyMap<string, number | null>) {
