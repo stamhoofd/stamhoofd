@@ -13,7 +13,7 @@ const meta = {
         layout: 'fullscreen',
         docs: {
             description: {
-                component: 'Groepeert rijen in een [STMenu](/docs/overlays-stmenu--docs). Een lijn van rand tot rand scheidt een sectie van de sectie ervoor. `title` toont een kleine grijze titel.',
+                component: 'Groepeert rijen in een [STMenu](/docs/overlays-stmenu--docs). Een lijn van rand tot rand scheidt een sectie van de sectie ervoor. `title` toont een kleine grijze titel, en met `title-variant="label"` een titel zoals het label van een [STInputBox](/docs/inputs-stinputbox--docs).',
             },
         },
     },
@@ -38,6 +38,21 @@ export const Sections: Story = {
                 <STMenuSection title="Geavanceerd">
                     <STMenuItem label="Filtergroep (en/of)" icon="category" arrow />
                     <STMenuItem label="Inschrijving waarvoor…" icon="links" arrow />
+                </STMenuSection>
+            </STMenu>`,
+    }),
+};
+
+/** Below fields with a label, such as the display settings of a table. With `spacing="large"` on the menu. */
+export const LabelTitle: Story = {
+    render: () => ({
+        components: { STMenu, STMenuSection, STMenuItem },
+        template: `
+            <STMenu label="Weergave" spacing="large">
+                <STMenuSection title="Zichtbare gegevens" title-variant="label">
+                    <STMenuItem label="Geboortedatum" check="checkbox" />
+                    <STMenuItem label="Leeftijd" check="checkbox" checked />
+                    <STMenuItem label="Tarief" check="checkbox" checked />
                 </STMenuSection>
             </STMenu>`,
     }),

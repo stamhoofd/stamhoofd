@@ -165,6 +165,7 @@ const meta = {
                     '- In `#prefix` staat een [STMenuSearch](/docs/overlays-stmenusearch--docs) of een [STMenuField](/docs/overlays-stmenufield--docs). Dat deel scrolt niet mee.',
                     '- In `#list-prefix` staat inhoud die geen rij is, zoals een [STConditionList](/docs/inputs-stconditionlist--docs). Die scrolt mee met de rijen eronder, terwijl de kop en de knop blijven staan.',
                     '- `width="wide"` maakt de view breder dan de andere views in een positionable sheet: 400 px als daar plaats voor is, zoals voor een lijst filterpills. In een bottom sheet is het menu altijd volledig breed.',
+                    '- `spacing="large"` geeft meer ruimte rond de rijen en rond een titel zonder terugpijl of icoon, zoals voor een menu met velden boven de lijst.',
                     '- De rijen zijn [STMenuItem](/docs/overlays-stmenuitem--docs), eventueel in een [STMenuSection](/docs/overlays-stmenusection--docs).',
                     '- `submitLabel` toont een primaire knop onder de lijst en stuurt `submit`.',
                     '- Zonder `title` geeft `label` de lijst een toegankelijke naam.',

@@ -1,17 +1,18 @@
 <template>
-    <STMenu ref="menu" :title="bottomSheet ? $t('%1Zb') : undefined" :label="$t('%1Zb')">
+    <STMenu ref="menu" :title="bottomSheet ? $t('%1Zb') : undefined" :label="$t('%1Zb')" spacing="large">
         <template #prefix>
             <div class="display-settings">
                 <STSegmentedControl
                     v-if="!display.mobile && display.hasListRow"
                     :items="['columns', 'list']"
                     :labels="[$t('%Zv9'), $t('%aG2')]"
+                    margin="none"
                     :model-value="display.preferences.mode.value"
                     @update:model-value="display.preferences.setMode"
                 />
-                <div v-if="groupable.length" class="display-fields">
-                    <STInputBox v-slot="{ id }" :label="$t('Groeperen op')" width="full">
-                        <STDropdown :id="id" width="full" :disabled="!list" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
+                <STInputBox v-if="list && groupable.length" v-slot="{ id }" :label="$t('Groeperen op')" width="full">
+                    <div class="display-fields">
+                        <STDropdown :id="id" width="full" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
                             <option value="">
                                 {{ $t('Niet groeperen') }}
                             </option>
@@ -19,26 +20,22 @@
                                 {{ column.group?.menuLabel ?? column.name }}
                             </option>
                         </STDropdown>
-                    </STInputBox>
-                    <STInputBox v-if="grouping" v-slot="{ id }" :label="$t('Volgorde groepen')" width="full">
-                        <STDropdown :id="id" width="full" :label="$t('Volgorde groepen')" :options="directionOptions(groupDirections(grouping.column))" :model-value="grouping.direction" @update:model-value="setGroupDirection" />
-                    </STInputBox>
-                </div>
-                <div v-if="sortable.length" class="display-fields">
-                    <STInputBox v-slot="{ id }" :label="$t('%aEv')" width="full">
+                        <STDropdown v-if="grouping" icon-only :label="$t('Volgorde groepen')" :options="directionOptions(groupDirections(grouping.column))" :model-value="grouping.direction" @update:model-value="setGroupDirection" />
+                    </div>
+                </STInputBox>
+                <STInputBox v-if="sortable.length" v-slot="{ id }" :label="$t('%aEv')" width="full">
+                    <div class="display-fields">
                         <STDropdown :id="id" width="full" :model-value="display.sortBy?.id" @update:model-value="setSort">
                             <option v-for="column in sortable" :key="column.id" :value="column.id">
                                 {{ column.name }}
                             </option>
                         </STDropdown>
-                    </STInputBox>
-                    <STInputBox v-if="display.sortBy" v-slot="{ id }" :label="$t('%aF5')" width="full">
-                        <STDropdown :id="id" width="full" :label="$t('%aF5')" :options="directionOptions(directions(display.sortBy))" :model-value="display.sortDirection" @update:model-value="setSortDirection" />
-                    </STInputBox>
-                </div>
+                        <STDropdown v-if="display.sortBy" icon-only :label="$t('%aF5')" :options="directionOptions(directions(display.sortBy))" :model-value="display.sortDirection" @update:model-value="setSortDirection" />
+                    </div>
+                </STInputBox>
             </div>
         </template>
-        <STMenuSection :title="list ? $t('%yK') : $t('%Zv9')">
+        <STMenuSection title-variant="label" :title="list ? $t('%yK') : $t('%Zv9')">
             <STMenuItem
                 v-for="(column, index) in fields"
                 :key="list ? column.id : index"
@@ -222,28 +219,27 @@ function directions(column: Field) {
 @use '@stamhoofd/scss/base/variables' as *;
 
 .display-settings {
-    // Keep the list of visible fields reachable when long choices wrap onto separate rows.
+    // Keep the list of visible fields reachable in a short window.
     max-height: calc(60 * var(--vh, 1vh));
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px 14px;
+    // Lines up with the labels of the list
+    padding: 12px 20px;
     border-bottom: $border-width-thin solid $color-border-lighter;
 
     &:has(> [role='radiogroup']) {
-        padding-top: 20px;
+        padding-top: 16px;
     }
 }
 
+// What to order by and its direction share one label
 .display-fields {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 10px;
 
-    > * {
-        // Two fit in the desktop menu, with room for a border that browser zoom rounds up.
-        // They share the row equally, but a field with a long choice gets its own row.
-        flex: 1 1 178px;
-        min-width: fit-content;
+    > :only-child {
+        grid-column: 1 / -1;
     }
 }
 </style>

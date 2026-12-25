@@ -385,7 +385,7 @@ where clicking the text should toggle the checkbox.
 ### Display preferences
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
-- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control. Pass `options` instead of `option` elements when an option needs a description, icon or image: they open in an `STMenu`, or in a bottom sheet on phones. `searchable` adds a search field above a long list.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control. Pass `options` instead of `option` elements when an option needs a description, icon or image: they open in an `STMenu`, or in a bottom sheet on phones. `searchable` adds a search field above a long list. `iconOnly` shows only the icon of the chosen option, for a narrow dropdown next to another field.
   `variant="pill"` looks like an `STFilterPill` and is as wide as the selected option, for a choice inside a list row.
   The native select lies invisibly on top, so phones open their own picker. It takes `option` elements, not `options`.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width. For a short menu, `height="content"` makes it only as high as its content there, and `align="start"` lines it up with the left edge of the anchor.

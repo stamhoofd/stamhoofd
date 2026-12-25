@@ -26,7 +26,7 @@
                 <img v-if="selected?.flag" class="flag" :src="selected.flag" alt="">
                 <STThumbnail v-else-if="selected?.image" :src="selected.image" :icon="selected.icon" :size="size === 'small' ? 'small' : 'medium'" />
                 <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
-                <span class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
+                <span v-if="!iconOnly || !selected?.icon" class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
             </button>
             <!-- A browser can only fill in a select, and skips it when it is not displayed -->
             <select v-if="autocomplete" v-model="mappedValue" class="autofill" :autocomplete="autocomplete" :disabled="disabled" tabindex="-1" aria-hidden="true">
@@ -34,7 +34,7 @@
             </select>
             <!-- In the body, so a click in the menu does not reach a label or list row around the dropdown -->
             <Teleport to="body">
-                <STSheet v-if="open" v-model:open="open" variant="menu" height="content" align="start" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop="onEscape">
+                <STSheet v-if="open" v-model:open="open" variant="menu" height="content" :align="iconOnly ? 'end' : 'start'" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop="onEscape">
                     <STMenu disable-pop :label="label" @submit="open = false">
                         <template v-if="searchable" #prefix>
                             <STMenuSearch v-model="query" />
@@ -104,6 +104,8 @@ const props = withDefaults(defineProps<{
      * and in a bottom sheet on phones. Not used by the pill variant.
      */
     options?: DropdownOption[];
+    /** Shows only the icon of the chosen option. Its text shows in the menu, and stays part of the accessible name. For `options` with an icon. */
+    iconOnly?: boolean;
     /** Shows a search field above the `options`, for a long list such as countries. */
     searchable?: boolean;
     /** Text while the value is none of the `options`. */
@@ -119,6 +121,7 @@ const props = withDefaults(defineProps<{
     variant: 'default',
     dataTestid: undefined,
     options: undefined,
+    iconOnly: false,
     searchable: false,
     placeholder: undefined,
 });

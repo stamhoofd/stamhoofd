@@ -138,6 +138,20 @@ export const WithOptions: Story = {
     }),
 };
 
+/** Only the icon of the chosen option, for a narrow dropdown next to another field. Its text shows in the menu. */
+export const IconOnly: Story = {
+    args: {
+        modelValue: 'asc',
+        label: 'Volgorde',
+        iconOnly: true,
+        options: [
+            { value: 'asc', label: 'Oplopend', icon: 'priority-reverse' },
+            { value: 'desc', label: 'Aflopend', icon: 'priority' },
+        ],
+    },
+    render: WithOptions.render,
+};
+
 /** Options with an image, such as the logo of a payment provider. An option without an image shows its icon at the same place. */
 export const WithImages: Story = {
     args: {

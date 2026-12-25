@@ -29,13 +29,13 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
 
 const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
 const dropdown = (name: string) => page.getByRole('combobox', { name });
-/** The order opens its own menu with an icon per direction. */
+/** The order shows only an icon, and its text in the menu. */
 const order = (name: string) => page.getByRole('button', { name: new RegExp('^' + name) });
 
 async function chooseOrder(name: string, label: string) {
     await order(name).click();
     await page.getByRole('option', { name: label, exact: true }).click();
-    await expect.element(order(name)).toHaveTextContent(label);
+    await expect.element(order(name)).toHaveAccessibleName(expect.stringContaining(label));
 }
 
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
@@ -44,8 +44,9 @@ test('keeps list fields independent of column visibility when switching and reop
     const control = page.getByRole('radiogroup').element().getBoundingClientRect();
     const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
     expect.soft(control.height).toBe(38);
-    expect.soft(control.top - sheet.top).toBeGreaterThanOrEqual(20);
-    expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(20);
+    expect.soft(control.left - sheet.left).toBeGreaterThanOrEqual(20);
+    expect.soft(control.top - sheet.top).toBeLessThan(20);
+    expect.soft(label.top - control.bottom).toBeLessThan(20);
     expect(page.getByTestId('sheet-handle').query()).toBeNull();
     expect(field('Naam').query()).toBeNull();
     expect(dropdown('Groeperen op').query()).toBeNull();
@@ -167,25 +168,24 @@ test('counts a question and a built-in column with the same id separately', asyn
     await expect.element(field('number')).toHaveAttribute('aria-disabled', 'true');
 });
 
-test('spaces the two rows of labelled display fields and leaves room for their values', async () => {
+test('shows a field and its direction next to each other below one label', async () => {
     await showMenu(false, [], true);
     await dropdown('Groeperen op').selectOptions('status');
     const group = dropdown('Groeperen op').element().getBoundingClientRect();
     const sort = dropdown('Sorteren op').element().getBoundingClientRect();
     const sortLabel = page.getByText('Sorteren op', { exact: true }).element();
     expect.soft(sortLabel.getBoundingClientRect().top - group.bottom).toBeGreaterThanOrEqual(20);
-    expect.soft(group.width).toBeCloseTo(sort.width);
     for (const [left, label] of [[group, 'Volgorde groepen'], [sort, 'Volgorde rijen']] as const) {
         const right = order(label).element().getBoundingClientRect();
         expect.soft(right.top).toBeCloseTo(left.top);
         expect.soft(right.left).toBeGreaterThan(left.right);
+        expect.soft(right.width).toBeLessThan(80);
     }
-    for (const label of ['Groeperen op', 'Volgorde groepen', 'Sorteren op', 'Volgorde rijen']) {
-        const select = label.startsWith('Volgorde') ? order(label) : dropdown(label);
+    for (const label of ['Groeperen op', 'Sorteren op']) {
         const title = page.getByText(label, { exact: true }).element() as HTMLLabelElement;
-        expect(title.control).toBe(select.element());
-        expect.soft(select.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(165);
+        expect(title.control).toBe(dropdown(label).element());
     }
+    expect(page.getByText(/^Volgorde/).query()).toBeNull();
 });
 
 test('keeps the field list reachable below long sort options in a short desktop window', async () => {
@@ -194,13 +194,9 @@ test('keeps the field list reachable below long sort options in a short desktop 
     await page.viewport(1024, 320);
     const sort = dropdown('Sorteren op');
     await sort.selectOptions(column.id);
-    const select = sort.element() as HTMLSelectElement;
-    expect(select.selectedOptions[0].text).toBe(column.name);
-    const style = getComputedStyle(select);
-    const context = document.createElement('canvas').getContext('2d')!;
-    context.font = style.font;
-    const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    expect(context.measureText(column.name).width).toBeLessThanOrEqual(available);
+    // A long name is cut off instead of pushing the direction out of the sheet
+    const sheet = document.querySelector('.positionable-sheet > div:first-child')!.getBoundingClientRect();
+    expect(order('Volgorde rijen').element().getBoundingClientRect().right).toBeLessThanOrEqual(sheet.right - 20);
     const list = page.getByRole('listbox').element();
     expect(list.parentElement!.clientHeight).toBeGreaterThan(40);
     await field('Status').click();
@@ -216,22 +212,21 @@ test('keeps grouping independent of visible fields and row order, only in list m
     await field('Status').click();
     await expect.element(group.getByRole('option', { name: 'Bestelstatus' })).toBeInTheDocument();
     await group.selectOptions('status');
-    await expect.element(direction).toHaveTextContent('Oplopend');
+    await expect.element(direction).toHaveAccessibleName(expect.stringContaining('Oplopend'));
     await chooseOrder('Volgorde groepen', 'Aflopend');
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
-    await expect.element(order('Volgorde rijen')).toHaveTextContent('A tot Z');
+    await expect.element(order('Volgorde rijen')).toHaveAccessibleName(expect.stringContaining('A tot Z'));
     expect(onSort).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveAttribute('aria-description', 'Groepering actief');
     await trigger.click();
-    await expect.element(direction).toHaveTextContent('Aflopend');
+    await expect.element(direction).toHaveAccessibleName(expect.stringContaining('Aflopend'));
     await page.getByRole('radio', { name: 'Kolommen' }).click();
-    await expect.element(group).toBeDisabled();
-    await expect.element(group).toHaveValue('');
+    await expect.element(group).not.toBeInTheDocument();
     expect(direction.query()).toBeNull();
     await page.getByRole('radio', { name: 'Lijst' }).click();
     await expect.element(group).toHaveValue('status');
-    await expect.element(direction).toHaveTextContent('Aflopend');
+    await expect.element(direction).toHaveAccessibleName(expect.stringContaining('Aflopend'));
     await group.selectOptions('');
     await expect.element(direction).not.toBeInTheDocument();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');

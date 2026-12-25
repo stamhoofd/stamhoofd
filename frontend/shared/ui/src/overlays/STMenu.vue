@@ -1,5 +1,5 @@
 <template>
-    <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
+    <div class="st-menu" :data-width="width" :data-spacing="spacing" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined" :data-back="showBack ? '' : undefined">
             <!-- A touch area from the left edge of the header, that never reaches above its top, where a bottom sheet has its handle. The arrow is centered above the border of the header: 20 px and 9.5 px below the top of the 40 px header, or 24 px and 11.5 px below the top of the 48 px header on touch screens. -->
             <STButton v-if="showBack" variant="icon" icon="arrow-back" :size="coarsePointer ? 'medium' : 'small'" :label="backLabel" :touch-area="{ top: coarsePointer ? 11 : 9, left: 10 }" @click="pop()" />
@@ -81,6 +81,8 @@ const props = defineProps<{
      * for it, e.g. for a list of filter pills. In a bottom sheet, the menu always takes the full width.
      */
     width?: 'default' | 'wide';
+    /** Large: more room around the items and a title without back arrow or icon, such as for a menu with fields above its list. */
+    spacing?: 'default' | 'large';
 }>();
 
 const emit = defineEmits<{
@@ -558,6 +560,7 @@ function onKeydown(event: KeyboardEvent) {
     // Same inset and spacing as ContextMenuView, with STMenuItem using the same radius. STMenuSection uses the
     // padding to draw its line from edge to edge.
     --st-menu-list-padding: 7px;
+    --st-menu-list-vertical-padding: 8px;
 
     display: flex;
     flex-direction: column;
@@ -579,6 +582,15 @@ function onKeydown(event: KeyboardEvent) {
 
     &[data-width='wide'] {
         width: var(--st-menu-sheet-wide-width, var(--st-menu-sheet-width, auto));
+    }
+
+    &[data-spacing='large'] {
+        --st-menu-list-padding: 12px;
+        --st-menu-list-vertical-padding: 14px;
+
+        > .header[data-plain] {
+            padding: 0 20px;
+        }
     }
 
     > .header {
@@ -651,7 +663,7 @@ function onKeydown(event: KeyboardEvent) {
         }
 
         > .list {
-            padding: 8px var(--st-menu-list-padding);
+            padding: var(--st-menu-list-vertical-padding) var(--st-menu-list-padding);
             outline: none;
 
             &:empty {
