@@ -7,6 +7,9 @@
         :default-filter="defaultFilter"
         :default-sort-column="allColumns[2]"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="judicialRecordListRow"
+        default-view="columns"
         :prefix-column="allColumns[0]"
         :estimated-rows="30"
         :route
@@ -29,6 +32,7 @@ import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
+import { judicialRecordListRow } from './judicialRecordListRow';
 
 type ObjectType = PlatformMember;
 
@@ -143,6 +147,8 @@ const allColumns: Column<ObjectType, any>[] = [
         recommendedWidth: 200,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./JudicialRecordReviewView.vue')).default,

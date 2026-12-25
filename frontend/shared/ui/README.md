@@ -376,8 +376,6 @@ where clicking the text should toggle the checkbox.
 - `STFactLine` puts short values on one line with a dot in between. `STSecondaryText` is for a sentence: it preserves
   line breaks and supports a decorative icon. Use `loading` to show a small spinner instead of the icon. It also works in filters.
 - Put a large `STThumbnail` in `#left` of `STTableRow`: the line between two rows then starts at the text.
-- For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
-  Supply formatted visible columns in display order. The first is the title, the rest stack below it.
 - `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox, and `thumbnail` if they have a large `STThumbnail`. Put `aria-busy` on the collection.
 
 - The [STTableRow](http://localhost:6006/?path=/docs/layout-sttablerow--docs) and

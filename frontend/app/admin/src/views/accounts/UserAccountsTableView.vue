@@ -5,6 +5,9 @@
         :title="title"
         :column-configuration-id="configurationId"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="userAccountListRow"
+        default-view="columns"
         :default-sort-column="emailColumn"
         :estimated-rows="estimatedRows"
         :route
@@ -26,6 +29,7 @@ import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/Tabl
 import type { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { Formatter } from '@stamhoofd/utility';
 import { getLoginMethodNames } from './getLoginMethodNames';
+import { userAccountListRow } from './userAccountListRow';
 
 type ObjectType = UserAccount;
 
@@ -156,6 +160,8 @@ const allColumns: Column<ObjectType, any>[] = [
         allowSorting: false,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./UserAccountView.vue')).default,

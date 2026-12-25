@@ -175,5 +175,11 @@ const titleEnd = computed(() => props.title.match(/\S{1,8}\s*$/u)?.[0] ?? '');
             width: 100cqi;
         }
     }
+
+    // Without a value or note, a tag can still be beside the title and almost touch the text below. The text is then narrower
+    // than the row, by that tag and the gap.
+    .st-table-row-title:not([data-with-value]) .description {
+        padding-top: clamp(0px, 100cqi - 100% - 12px, 4px);
+    }
 }
 </style>

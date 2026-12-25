@@ -8,6 +8,9 @@
         :default-filter="defaultFilter"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
+        :list-row="webshopListRow"
+        default-view="columns"
         :default-sort-column="allColumns.find(c => c.id === 'createdAt')"
         :prefix-column="allColumns[0]"
         :estimated-rows="estimatedRows"
@@ -33,6 +36,7 @@ import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamho
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
+import { webshopListRow } from './webshopListRow';
 
 type ObjectType = WebshopWithOrganization;
 
@@ -123,6 +127,8 @@ const allColumns: Column<ObjectType, any>[] = [
         recommendedWidth: 120,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./WebshopView.vue')).default,

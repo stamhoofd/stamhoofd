@@ -22,7 +22,7 @@
         </div>
         <div class="content" @click="onContentClick">
             <slot />
-            <button v-if="label" type="button" :aria-label="label" :title="tooltip" @click="$emit('click', $event)" />
+            <button v-if="label" type="button" :aria-label="label" @click="$emit('click', $event)" />
         </div>
     </article>
 </template>
@@ -37,8 +37,6 @@ const checkboxId = useId();
 const props = defineProps<{
     /** Accessible name of the row action, independent of selection. */
     label?: string;
-    /** Full text for truncated content beneath the row action. */
-    tooltip?: string;
     /** Accessible name of the checkbox. */
     selectionLabel?: string;
     /** Highlight this row while its context menu is open. */
@@ -88,10 +86,6 @@ function onSelectionClick(event: MouseEvent) {
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     text-align: left;
-
-    > :deep(* + :not(button, [data-secondary-text])) {
-        margin-block-start: 5px;
-    }
 }
 
 .st-table-row {
