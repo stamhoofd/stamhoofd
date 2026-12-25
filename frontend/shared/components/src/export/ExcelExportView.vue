@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%Gc')" :loading="exporting" :action="{ type: 'action', text: $t('%Oy') }" @save="startExport">
+    <SaveView :title="$t('%Gc')" :loading="exporting" :action="{ type: 'action', text: $t('%Oy'), icon: 'download' }" @save="startExport">
         <h1>
             {{ $t('%Gc') }}
         </h1>

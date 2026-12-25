@@ -1,5 +1,5 @@
 <template>
-    <CategorizedView :title="title" :disabled="!hasChanges && !isNew" class="edit-payment-view" data-testid="edit-payment-view" :loading="saving" :action="isOnlineRefund ? { type: 'destructive', text: $t('%ZaM') } : { type: 'save' }" @save="save">
+    <CategorizedView :title="title" :disabled="!hasChanges && !isNew" class="edit-payment-view" data-testid="edit-payment-view" :loading="saving" :action="isOnlineRefund ? { type: 'destructive', text: $t('%ZaM'), icon: 'undo' } : { type: 'save' }" @save="save">
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <CategorizedBox v-if="isNew" icon="box" :title=" $t('%gu')">

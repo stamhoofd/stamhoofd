@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :disabled="disabled" :title="title" :cancel-text="cancelText" data-testid="delete-view" :action="{ type: 'destructive', text: $t('%CJ') }" @save="doDelete">
+    <SaveView :loading="loading" :disabled="disabled" :title="title" :cancel-text="cancelText" data-testid="delete-view" :action="{ type: 'destructive', text: $t('%CJ'), icon: 'trash' }" @save="doDelete">
         <h1>{{ title }}</h1>
 
         <p>{{ description }}</p>

@@ -4,7 +4,7 @@
         class="group-edit-view"
         :loading="saving"
         :disabled="willSend && (!showInMemberPortal && !sendAsEmail)"
-        :action="willSend ? (sendAsEmail ? { type: 'send' } : { type: 'action', text: $t('%1Fe') }) : { type: 'save' }"
+        :action="willSend ? (sendAsEmail ? { type: 'send' } : { type: 'action', text: $t('%1Fe'), icon: 'send' }) : { type: 'save' }"
         @save="save"
     >
         <h1>

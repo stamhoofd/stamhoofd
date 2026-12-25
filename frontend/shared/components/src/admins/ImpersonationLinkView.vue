@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading-view="loading" :error-box="errors.errorBox" :title="$t(`%Zmq`)" :disabled="!link" data-testid="impersonation-link-view" :action="{ type: 'action', text: $t('%az') }" @save="copy">
+    <SaveView :loading-view="loading" :error-box="errors.errorBox" :title="$t(`%Zmq`)" :disabled="!link" data-testid="impersonation-link-view" :action="{ type: 'action', text: $t('%az'), icon: 'copy' }" @save="copy">
         <h1>{{ $t('%Zmt', {name: userName}) }}</h1>
         <p>{{ $t('%Zmb') }}</p>
 

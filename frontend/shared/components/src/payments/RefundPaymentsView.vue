@@ -4,7 +4,7 @@
         :loading="refunding"
         :disabled="!isConfirmed"
         data-testid="refund-payments-view"
-        :action="{ type: 'destructive', text: $t('%ZaM') }"
+        :action="{ type: 'destructive', text: $t('%ZaM'), icon: 'undo' }"
         @save="refund"
     >
         <h1>{{ title }}</h1>

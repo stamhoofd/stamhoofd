@@ -699,12 +699,12 @@ const hasMoreSettings = computed(() => {
 const sendAction = computed<EditorViewAction>(() => {
     if (hasMoreSettings.value) {
         // Opens the send settings first
-        return { type: 'action', text: $t('%1DC') + '…' };
+        return { type: 'action', text: $t('%1DC') + '…', icon: 'send' };
     }
     if (!willSend.value) {
         return { type: 'save' };
     }
-    return sendAsEmail.value ? { type: 'send' } : { type: 'action', text: $t('%1Fe') };
+    return sendAsEmail.value ? { type: 'send' } : { type: 'action', text: $t('%1Fe'), icon: 'send' };
 });
 
 async function confirmStaleTranslations(): Promise<boolean> {

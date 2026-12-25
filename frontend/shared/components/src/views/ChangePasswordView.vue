@@ -1,5 +1,5 @@
 <template>
-    <SaveView class="auto" data-submit-last-field :loading="loading" :title="$context.user?.hasPassword ? $t(`%uu`) : $t(`%jl`)" @save="submit">
+    <SaveView class="auto" data-submit-last-field :action="{ type: 'save', icon: 'lock' }" :loading="loading" :title="$context.user?.hasPassword ? $t(`%uu`) : $t(`%jl`)" @save="submit">
         <h1 v-if="$context.user?.hasPassword">
             {{ $t('%uu') }}
         </h1>

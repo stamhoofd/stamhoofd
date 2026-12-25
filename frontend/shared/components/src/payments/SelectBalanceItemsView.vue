@@ -1,5 +1,5 @@
 <template>
-    <SaveView :error-box="errors.errorBox" :loading="saving" :title="title" :disabled="total == 0" :action="{ type: 'action', text: saveText }" @save="save">
+    <SaveView :error-box="errors.errorBox" :loading="saving" :title="title" :disabled="total == 0" :action="{ type: 'action', text: saveText, icon: 'basket' }" @save="save">
         <h1>{{ title }}</h1>
         <STErrorsDefault :error-box="errors.errorBox" />
         <SelectBalanceItemsList :items="items" :list="list" :is-payable="isPayable" :can-customize-item-value="canCustomizeItemValue" :open-balance-items="openBalanceItems" @patch="addPatch" />

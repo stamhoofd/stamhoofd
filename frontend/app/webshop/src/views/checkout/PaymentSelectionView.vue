@@ -1,7 +1,7 @@
 <template>
     <PreviewPanel>
         <template #default="{ wide }">
-            <SaveView :title="title" :loading="loading" :hide-toolbar="wide" data-testid="payment-step" :action="{ type: 'finish', text: confirmText }" @save="goNext">
+            <SaveView :title="title" :loading="loading" :hide-toolbar="wide" data-testid="payment-step" :action="{ type: 'finish', text: confirmText, icon: confirmIcon }" @save="goNext">
                 <h1 class="larger">
                     {{ title }}
                 </h1>
