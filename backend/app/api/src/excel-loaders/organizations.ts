@@ -1,5 +1,6 @@
 import { ArrayDecoder, field } from '@stamhoofd/common-encoding';
 import type { XlsxTransformerSheet } from '@stamhoofd/excel-writer';
+import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
 import { Group, Member, MemberResponsibilityRecord, Platform } from '@stamhoofd/models';
 import type {
     LimitedFilteredRequest,
@@ -13,10 +14,12 @@ import {
     Organization as OrganizationStruct,
     PaginatedResponse,
 } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { GetOrganizationsEndpoint } from '../endpoints/admin/organizations/GetOrganizationsEndpoint.js';
 import { ExportToExcelEndpoint } from '../endpoints/global/files/ExportToExcelEndpoint.js';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
+import { Context } from '../helpers/Context.js';
 import { XlsxTransformerColumnHelper } from '../helpers/XlsxTransformerColumnHelper.js';
 
 class MemberResponsibilityRecordWithMember extends MemberResponsibilityRecordStruct {
@@ -279,14 +282,27 @@ const getPremisesSheet = (
 
 ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
     fetch: async (query: LimitedFilteredRequest) => {
-        const organizations = await GetOrganizationsEndpoint.buildData(query);
+        const { results: models, next } = await GetOrganizationsEndpoint.buildModels(query);
+        const organizations = await AuthenticatedStructures.organizations(models);
+        const organizationsById = new Map(organizations.map((o) => [o.id, o]));
+
+        // In the app, premises are only visible in the settings of an organization, which require full access
+        for (const model of models) {
+            if (await Context.auth.hasFullAccess(model)) {
+                continue;
+            }
+            const organization = organizationsById.get(model.id);
+            if (organization?.privateMeta) {
+                organization.privateMeta.premises = [];
+            }
+        }
 
         // Now load all responsibilities with members with an active responsibility for theses organizations
-        const organizationIds = organizations.results.map((o) => o.id);
+        const organizationIds = organizations.map((o) => o.id);
         const responsibilities = organizationIds.length
             ? await MemberResponsibilityRecord.select()
                   .where('organizationId', organizationIds)
-                  .where('endDate', null)
+                  .where(MemberResponsibilityRecord.whereActive)
                   .fetch()
             : [];
 
@@ -298,24 +314,36 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
             responsibilities.map((o) => o.memberId).filter((m) => m !== null),
         );
 
-        const members = await Member.getBlobByIds(...memberIds);
+        // Responsibilities of members the user can't open are left out: the sheet contains their contact details
+        const members: MemberWithUsersRegistrationsAndGroups[] = [];
+        for (const member of await Member.getBlobByIds(...memberIds)) {
+            if (await Context.auth.canAccessMember(member, PermissionLevel.Read)) {
+                members.push(member);
+            }
+        }
         const groups = await Group.getByIDs(...groupIds);
         const memberStructs = await AuthenticatedStructures.members(members);
+        const membersById = new Map(memberStructs.map((m) => [m.id, m]));
         const groupStructs = await AuthenticatedStructures.groups(groups);
         const platform = await Platform.getSharedStruct();
 
-        const mappedOrganizations = organizations.results.map((o) => {
+        const mappedOrganizations = organizations.map((o) => {
             const resp = responsibilities.filter((r) => r.organizationId === o.id);
 
-            const mappedResponsibilities = resp.map((r) => {
-                const member = memberStructs.find((m) => m.id === r.memberId);
+            const mappedResponsibilities = resp.flatMap((r) => {
+                const member = membersById.get(r.memberId);
+                if (!member) {
+                    return [];
+                }
                 const group = groupStructs.find((g) => g.id === r.groupId);
 
-                return MemberResponsibilityRecordWithMember.create({
-                    ...r,
-                    member: member,
-                    group: group ? group : null,
-                });
+                return [
+                    MemberResponsibilityRecordWithMember.create({
+                        ...r,
+                        member: member,
+                        group: group ? group : null,
+                    }),
+                ];
             });
 
             // Sort responsibilites by index in platform config
@@ -346,7 +374,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
 
         return new PaginatedResponse({
             results: mappedOrganizations,
-            next: organizations.next,
+            next,
         });
     },
     getSheets: (platform) => [

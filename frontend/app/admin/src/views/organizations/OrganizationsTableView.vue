@@ -596,7 +596,7 @@ async function exportToExcel(selection: TableActionSelection<ObjectType>) {
                 root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
                     type: ExcelExportType.Organizations,
                     filter: selection.filter,
-                    workbook: getSelectableWorkbook(platform.value),
+                    workbook: getSelectableWorkbook(platform.value, auth),
                     configurationId: configurationId.value,
                     title: getExcelTitle(selection),
                 }),
@@ -693,7 +693,9 @@ if (auth.hasPlatformFullAccess()) {
             }));
         },
     }));
+}
 
+if (auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Read)) {
     actions.push(
         new AsyncTableAction({
             name: $t('%Gc'),
