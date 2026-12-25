@@ -188,7 +188,8 @@ function isGlassIconButton(vnode: VNode): boolean {
         return vnode.props?.variant === 'icon';
     }
     if (typeof vnode.type === 'object') {
-        return isGlassIconButtonWrapper(vnode);
+        const button = getWrappedButton(vnode);
+        return button !== null && isGlassIconButton(button);
     }
     if (vnode.type !== 'button' && vnode.type !== 'a') {
         return false;
@@ -198,22 +199,21 @@ function isGlassIconButton(vnode: VNode): boolean {
 }
 
 /**
- * A component that only wraps one glass icon button in its default slot, such as a loading button around a delete
- * button, counts as that button. This assumes the component renders its slot in place.
+ * The button inside a component that only wraps one button in its default slot, such as a loading button around a delete
+ * button. This assumes the component renders its slot in place.
  */
-function isGlassIconButtonWrapper(vnode: VNode): boolean {
+function getWrappedButton(vnode: VNode): VNode | null {
     const slots = vnode.children;
     if (!slots || typeof slots !== 'object' || Array.isArray(slots) || typeof slots.default !== 'function') {
-        return false;
+        return null;
     }
-    let content: VNode[];
     try {
-        content = flattenVnodes(slots.default());
+        const content = flattenVnodes(slots.default());
+        return content.length === 1 ? content[0] : null;
     } catch {
         // A slot that needs properties from its component can only be rendered by that component
-        return false;
+        return null;
     }
-    return content.length === 1 && isGlassIconButton(content[0]);
 }
 
 /** The close button leaves the view, so it stays apart from the buttons that do something with its content. */
@@ -221,14 +221,17 @@ function isCloseButton(vnode: VNode): boolean {
     if (vnode.type === STButton) {
         return vnode.props?.icon === 'close';
     }
-    return vnode.type === 'button' && normalizeClass(vnode.props?.class).split(' ').includes('close');
+    if (typeof vnode.type === 'object') {
+        const button = getWrappedButton(vnode);
+        return button !== null && isCloseButton(button);
+    }
+    return normalizeClass(vnode.props?.class).split(' ').includes('close');
 }
 
 /**
  * On iOS, icon buttons next to each other share one glass pill: they are wrapped in a group that has the glass and
  * reacts as a whole while one of them is hovered or pressed. A single icon button gets a group too, so it is not
- * mounted again when a button appears next to it. Text buttons, filled buttons and the
- * close button stay apart.
+ * mounted again when a button appears next to it. Text buttons, filled buttons and the close button stay apart.
  */
 const GroupedButtons: FunctionalComponent = (_, context) => {
     const content = context.slots.default?.() ?? [];
@@ -238,7 +241,7 @@ const GroupedButtons: FunctionalComponent = (_, context) => {
 
     const result: VNode[] = [];
     let group: VNode[] = [];
-    const closeGroup = (key?: string) => {
+    const endGroup = (key?: string) => {
         if (group.length > 0) {
             // Without a key: the group is reused when its first button changes, and only its buttons move
             result.push(h('div', { class: 'st-navigation-bar-button-group', key }, group));
@@ -249,20 +252,20 @@ const GroupedButtons: FunctionalComponent = (_, context) => {
     for (const button of flattenVnodes(content)) {
         const isClose = isCloseButton(button);
         if (isClose) {
-            closeGroup();
+            endGroup();
         }
         if (isGlassIconButton(button)) {
             group.push(button);
             if (isClose) {
                 // With a key, so the close button is not mounted again when a button appears next to it
-                closeGroup('close');
+                endGroup(String(button.key));
             }
             continue;
         }
-        closeGroup();
+        endGroup();
         result.push(button);
     }
-    closeGroup();
+    endGroup();
     return result;
 };
 

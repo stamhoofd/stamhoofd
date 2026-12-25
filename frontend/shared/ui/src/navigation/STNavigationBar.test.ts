@@ -66,6 +66,26 @@ test('keeps the close button apart from the icon buttons next to it on iOS', () 
     expect(describeSide(container, 'right')).toEqual(['group(edit, trash)', 'group(close)']);
 });
 
+test('keeps a wrapped close button apart on iOS', () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const Wrapper = defineComponent({
+        setup: (_, { slots }) => () => h('div', { class: 'wrapper' }, slots.default?.()),
+    });
+    const { container } = render(STNavigationBar, {
+        props: { title: 'Leden' },
+        slots: {
+            right: () => [
+                h('button', { class: 'button icon edit', type: 'button' }),
+                h(Wrapper, null, { default: () => [h('button', { class: 'button icon close', type: 'button' })] }),
+            ],
+        },
+    });
+
+    const groups = [...container.querySelectorAll('.st-navigation-bar .right > .st-navigation-bar-button-group')];
+    expect(groups.map(group => group.querySelectorAll('.button').length)).toEqual([1, 1]);
+    expect(groups[1].querySelector('.wrapper > .close')).not.toBeNull();
+});
+
 test('groups an icon button inside a wrapper on iOS, and leaves a wrapped filled button apart', () => {
     setTestDevice({ platform: 'iOS', phone: true });
     const Wrapper = defineComponent({
