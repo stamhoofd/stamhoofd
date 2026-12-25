@@ -80,7 +80,7 @@ test.each([
     const legacy = document.createElement('span');
     legacy.className = 'icon clock ' + legacyClass;
     container.append(legacy);
-    container.style.setProperty('--on-background-step', '1');
+    container.style.setProperty('--on-background-darken', '1');
     container.style.setProperty(token, 'rgb(67, 45, 205)');
     const icon = getComputedStyle(container.querySelector('.st-icon')!).color;
 

@@ -1,4 +1,5 @@
 import '@stamhoofd/scss/main.scss';
+import '@stamhoofd/scss/base/dark-modus.scss';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -195,6 +196,24 @@ test.each([
     // Centered in the room above the keyboard
     const dialog = result.getByTestId('centered-message').element().getBoundingClientRect();
     expect(dialog.y + dialog.height / 2).toBeCloseTo((window.innerHeight - 300) / 2, 0);
+});
+
+test.each([{ $isAndroid: true }, { $isIOS: true }])('the colors of the buttons, which are already lighter in dark mode, do not become lighter again: %o', (platform) => {
+    document.body.classList.add('dark');
+    onTestFinished(() => document.body.classList.remove('dark'));
+    const message = new CenteredMessage('Title')
+        .addButton(new CenteredMessageButton('Open', { type: 'primary' }))
+        .addButton(new CenteredMessageButton('Delete', { type: 'destructive' }));
+    const { container } = renderOnPlatform(message, platform);
+    const colors = () => [...container.querySelectorAll('.centered-message button')].map(button => getComputedStyle(button).color);
+    const original = colors();
+    const dialog = container.querySelector<HTMLElement>('.centered-message')!;
+
+    expect(original).toHaveLength(2);
+    dialog.style.setProperty('--on-background-lighten', '0.35');
+    expect(colors()).not.toEqual(original);
+    dialog.style.setProperty('--on-background-lighten', '0');
+    expect(colors()).toEqual(original);
 });
 
 test('the dialog on web has no icon and no platform styles', () => {

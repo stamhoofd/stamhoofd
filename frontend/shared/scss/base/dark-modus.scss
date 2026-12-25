@@ -28,7 +28,7 @@ body.light,
 
         .st-color-directive {
             // Colors need to be recalculated using the local color hue and saturation
-            @include dark-modus;
+            @include dark-colors;
         }
     }
     body:not(.light) img[src*='.svg'],
@@ -41,7 +41,7 @@ body.dark,
 :host.dark {
     .st-color-directive {
         // Colors need to be recalculated using the local color hue and saturation
-        @include dark-modus;
+        @include dark-colors;
     }
 }
 

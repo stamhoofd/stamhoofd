@@ -18,15 +18,15 @@ function renderIcons(colors: string[], parentClass?: string) {
 }
 
 describe.each(themes)('colors on the background: $name', (theme) => {
-    test('are darker in light mode only, and light colors more than dark colors', async () => {
+    test('are darker in light mode, most for a light color, and lighter in dark mode, most for a dark color', async () => {
         await useTheme(theme);
         const [blue, lightBlue, yellow, gray, veryLight] = renderIcons(['oklch(0.5 0.26 263)', 'oklch(0.8 0.12 228)', 'oklch(0.8 0.17 73)', 'oklch(0.6 0 73)', 'oklch(0.95 0.05 220)']);
 
-        expect(blue.l).toBeCloseTo(theme.dark ? 0.5 : 0.4734, 3);
-        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8 : 0.7181, 3);
-        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8 : 0.7181, 3);
-        expect(gray.l).toBeCloseTo(theme.dark ? 0.6 : 0.5644, 3);
-        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.95 : 0.7628, 3);
+        expect(blue.l).toBeCloseTo(theme.dark ? 0.5875 : 0.4734, 3);
+        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8140 : 0.7181, 3);
+        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8140 : 0.7181, 3);
+        expect(gray.l).toBeCloseTo(theme.dark ? 0.6560 : 0.5644, 3);
+        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.9509 : 0.7628, 3);
     });
 
     test('keep their hue, only yellow turns a little to orange in light mode', async () => {
@@ -43,7 +43,10 @@ describe.each(themes)('colors on the background: $name', (theme) => {
     test('stay the same on a colored surface', async () => {
         await useTheme(theme);
         const [yellow] = renderIcons(['oklch(0.7 0.17 73)'], 'info-box');
+        // The class of the v-color directive, which calculates all dark colors again
+        const [ownColor] = renderIcons(['oklch(0.7 0.17 73)'], 'info-box st-color-directive');
 
         expect(yellow).toEqual({ l: 0.7, c: 0.17, hue: 73 });
+        expect(ownColor).toEqual({ l: 0.7, c: 0.17, hue: 73 });
     });
 });
