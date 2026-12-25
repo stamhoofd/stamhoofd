@@ -164,7 +164,7 @@ it.each([false, true])(
             const prefix = `http.request.id=${String(id)} `;
             await expect
                 .poll(written)
-                .toContain(`${prefix}Request body was not JSON "private-body"\n`);
+                .toContain(`${prefix}Request body was not JSON (12 characters)\n`);
             expect(written()).toContain(`${prefix}Request failed: POST "/private-path"`);
             expect(written()).toContain(`${prefix}TypeError: private-error-marker`);
             expect(written()).toContain(`${prefix}Request query was {"token":"*******"}\n`);
@@ -306,7 +306,7 @@ it('shows the error code on one line, or the message of an expected error withou
     }
 });
 
-it('writes failed request bodies to stderr with secrets masked and skips expected refusals', async () => {
+it('writes failed request bodies to stderr with every string masked and skips expected refusals', async () => {
     emit.mockClear();
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const written = () => stderr.mock.calls.map(([text]) => String(text)).join('');
@@ -338,53 +338,45 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
             });
 
         const json = JSON.stringify({
-            email: 'kept',
             password: 'hidden-1',
-            nested: [{ clientSecret: 'hidden-2', refresh_token: 'hidden-3' }],
-            apiKey: 'hidden-5',
-            code: 'hidden-6',
-            postalCode: 'kept',
+            nested: [{ clientSecret: 'hidden-2' }, 'hidden-3'],
+            details: {
+                securityCode: 'hidden-5',
+                nationalRegisterNumber: 'hidden-6',
+                email: 'hidden-9@example.com',
+                address: { street: 'hidden-10', number: 3 },
+            },
+            amount: 12,
+            enabled: true,
+            parent: null,
         });
         expect((await post('/json', json, 'application/json')).status).toBe(400);
         await expect
             .poll(written)
             .toContain(
-                'Request body was {"email":"kept","password":"*******","nested":[{"clientSecret":"*******","refresh_token":"*******"}],"apiKey":"*******","code":"*******","postalCode":"kept"}\n',
+                'Request body was {"password":"*******","nested":[{"clientSecret":"*******"},"*******"],"details":{"securityCode":"*******","nationalRegisterNumber":"*******","email":"*******","address":{"street":"*******","number":3}},"amount":12,"enabled":true,"parent":null}\n',
             );
         expect(written()).toContain('Request failed: POST "/json"');
         expect(written()).toContain('invalid_field');
 
-        const form = 'username=kept&password=hidden-4';
+        const form = 'username=hidden-11&password=hidden-4';
         expect((await post('/form', form, 'Application/X-WWW-Form-Urlencoded')).status).toBe(400);
         await expect
             .poll(written)
-            .toContain('Request body was {"username":"kept","password":"*******"}\n');
+            .toContain('Request body was {"username":"*******","password":"*******"}\n');
 
-        expect((await post('/text', 'first\nhttp.request.id=1 forged', 'text/plain')).status).toBe(
-            400,
-        );
-        await expect
-            .poll(written)
-            .toContain('Request body was not JSON "first\\nhttp.request.id=1 forged"\n');
-
-        // A long body without any keyword is masked quickly.
-        const long = 'a'.repeat(90_000);
-        expect((await post('/long', long, 'text/plain')).status).toBe(400);
-        await expect.poll(written).toContain(`Request body was not JSON "${long}"\n`);
-
-        // A body that cannot be parsed still has its secrets masked.
-        const broken = '{"email":"kept","password":"hidden-7"';
+        // A body that cannot be parsed is only written as its length.
+        expect((await post('/text', 'first\nhidden-12 forged', 'text/plain')).status).toBe(400);
+        await expect.poll(written).toContain('Request body was not JSON (22 characters)\n');
+        const broken = '{"email":"hidden-13","password":"hidden-7"';
         expect((await post('/broken', broken, 'application/json')).status).toBe(400);
+        await expect.poll(written).toContain('Request body was not JSON (42 characters)\n');
+
+        const beforeQuery = written();
+        expect((await fetch(`${url}/query?search=hidden-14&limit=5`)).status).toBe(400);
         await expect
-            .poll(written)
-            .toContain(
-                `Request body was not JSON ${JSON.stringify('{"email":"kept","password":*******')}\n`,
-            );
-        const untyped = 'user=kept&password=hidden-8&x=1';
-        expect((await post('/untyped', untyped, 'text/plain')).status).toBe(400);
-        await expect
-            .poll(written)
-            .toContain('Request body was not JSON "user=kept&password=*******&x=1"\n');
+            .poll(() => written().slice(beforeQuery.length))
+            .toContain('Request query was {"search":"*******","limit":"*******"}\n');
 
         // A larger body is not read at all.
         const beforeHuge = written();
@@ -410,12 +402,12 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
         ]) {
             expect((await post(`/refused/${code}`, json, 'application/json')).status).toBe(400);
         }
-        await expect.poll(() => emit.mock.calls.length).toBe(13);
+        await expect.poll(() => emit.mock.calls.length).toBe(12);
         expect(written().slice(before.length)).toContain('Request failed: POST "/upload"');
         expect(written().slice(before.length)).not.toContain('Request body');
         expect(written().slice(before.length)).not.toContain('/refused/');
         expect(written()).not.toContain('hidden-');
-        expect(JSON.stringify(emit.mock.calls)).not.toContain('kept');
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('hidden-');
     } finally {
         stderr.mockRestore();
         server.closeAllConnections();
