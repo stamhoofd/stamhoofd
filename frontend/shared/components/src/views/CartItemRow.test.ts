@@ -4,6 +4,7 @@ import { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSetting
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { userEvent } from 'vitest/browser';
 import CartItemRow from './CartItemRow.vue';
 
 function renderRow(props: { cartItem: CartItem; cart: Cart; webshop: Webshop; editable?: boolean }) {
@@ -31,12 +32,12 @@ function renderRow(props: { cartItem: CartItem; cart: Cart; webshop: Webshop; ed
     });
 }
 
-function renderFirstItem(products: Product[]) {
+function renderFirstItem(products: Product[], { editable = false } = {}) {
     const webshop = Webshop.create({ products });
     const checkout = Checkout.create({});
     checkout.cart.addItem(CartItem.createDefault(products[0], checkout.cart, webshop, { admin: false }), false);
     checkout.update(webshop);
-    return renderRow({ cartItem: checkout.cart.items[0], cart: checkout.cart, webshop });
+    return renderRow({ cartItem: checkout.cart.items[0], cart: checkout.cart, webshop, editable });
 }
 
 test('lists the answers of a participant in the order of the questions', async () => {
@@ -86,13 +87,58 @@ test('shows the price of a paid item', () => {
     expect(screen.container.querySelector('.price')?.textContent).toContain('15');
 });
 
-test('the delete button of an editable item has an accessible name', async () => {
-    const product = Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] });
-    const webshop = Webshop.create({ products: [product] });
-    const cartItem = CartItem.create({ product, productPrice: product.prices[0] });
-    const screen = renderRow({ cartItem, cart: Cart.create({ items: [cartItem] }), webshop, editable: true });
+function renderEditableItem() {
+    return renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })], { editable: true });
+}
 
-    const translate = (globalThis as any).$t ?? ((value: string) => value);
+// $t is only available once the tests run
+function translate(value: string): string {
+    return (globalThis as any).$t?.(value) ?? value;
+}
+
+test('the delete button of an editable item has an accessible name', async () => {
+    const screen = renderEditableItem();
+
     await screen.getByRole('button', { name: translate('%CJ'), exact: true }).click();
     expect(screen.emitted('delete')).toHaveLength(1);
+    expect(screen.emitted('edit')).toBeUndefined();
+});
+
+test('an editable item has no button inside another button', () => {
+    const screen = renderEditableItem();
+    expect(screen.container.querySelectorAll('button').length).toBeGreaterThan(1);
+    expect(screen.container.querySelector('button button')).toBeNull();
+});
+
+test('Enter on the name of an editable item edits it once', async () => {
+    const screen = renderEditableItem();
+
+    const name = screen.getByRole('button', { name: 'T-shirt', exact: true });
+    await expect.element(name).toBeVisible();
+    (name.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.emitted('edit')).toHaveLength(1);
+});
+
+test.each(['h3', '.price'])('a click on the row of an editable item edits it once (%s)', async (selector) => {
+    const screen = renderEditableItem();
+
+    await userEvent.click(screen.container.querySelector(selector)!);
+    expect(screen.emitted('edit')).toHaveLength(1);
+});
+
+test('the stepper of an editable item changes the amount without editing the item', async () => {
+    const screen = renderEditableItem();
+
+    await screen.getByRole('button', { name: translate('Verhogen'), exact: true }).click();
+    expect(screen.emitted('amount')).toEqual([[2]]);
+    expect(screen.emitted('edit')).toBeUndefined();
+});
+
+test('an item that is not editable has no buttons', async () => {
+    const screen = renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })]);
+
+    expect(screen.container.querySelector('button')).toBeNull();
+    await userEvent.click(screen.container.querySelector('h3')!);
+    expect(screen.emitted('edit')).toBeUndefined();
 });

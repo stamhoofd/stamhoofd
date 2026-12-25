@@ -1,7 +1,12 @@
 <template>
-    <STListItem class="cart-item-row" :selectable="editable" @click="editItem()">
+    <STListItem class="cart-item-row" :class="{ hoverable: editable }" :selectable="editable" :element-name="editable ? 'div' : 'article'" @click="editItem()">
         <h3>
-            <span>{{ cartItem.product.name }}</span>
+            <!-- The row is a div, because a button can't contain the stepper and delete button. This button is for
+                 keyboards and screen readers: its click bubbles to the row. -->
+            <button v-if="editable" class="edit-button" type="button">
+                {{ cartItem.product.name }}
+            </button>
+            <span v-else>{{ cartItem.product.name }}</span>
             <span v-if="editable" class="icon arrow-right-small gray" />
         </h3>
         <p v-if="cartItem.description" class="description" v-text="cartItem.description" />
@@ -140,6 +145,21 @@ const maximumRemaining = computed(() => props.cartItem.getMaximumRemaining(props
         display: flex;
         justify-content: space-between;
         align-items: flex-end;
+    }
+
+    .edit-button {
+        // The row handles the pointer. It hides its hover and pressed background while the pointer is on a button.
+        pointer-events: none;
+
+        // Focus ring around the whole row, as wide as its hover background
+        &:focus-visible::after {
+            content: '';
+            position: absolute;
+            inset: 0 calc(-1 * var(--added-st-horizontal-padding, 0px));
+            outline: 2px solid $color-primary;
+            outline-offset: -2px;
+            border-radius: $border-radius;
+        }
     }
 
     .description {
