@@ -798,6 +798,7 @@ it('counts unpaid hidden orders using the stored balances and status', { timeout
     hidden[0].data.administrationFee = 500;
     const canceled = order(10_001, OrderStatus.Canceled);
     canceled.data.administrationFee = 500;
+    canceled.balanceItems = [BalanceItemWithPrivatePayments.create({ pricePaid: 300 })];
     await putInBatches(store, [...hidden, canceled]);
     const unpaid = { amountToPay: { $gt: 0 } };
     table.baseFilter = { status: { $not: { $in: [OrderStatus.Canceled, OrderStatus.Deleted] } }, ...unpaid };
@@ -810,6 +811,9 @@ it('counts unpaid hidden orders using the stored balances and status', { timeout
     // The amount filter alone still measures the original price of a canceled order.
     const result = await store.getCandidateIds(unpaid, { allowGroupFilters: true });
     expect(result.ids).toEqual(new Set(['1', '10001']));
+    // The open balance does not: what was paid goes back to the customer
+    const refunds = await store.getCandidateIds({ openBalance: { $lt: 0 } }, { allowGroupFilters: true });
+    expect(refunds.ids).toEqual(new Set(['10001']));
 });
 
 it.each([false, true])('reads only the single ticket match when opening the menu for 10,000 collapsed orders (mixed: %s)', { timeout: 60_000 }, async (mixed) => {

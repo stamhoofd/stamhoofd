@@ -71,6 +71,14 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
                 backendFilter: { $or: [{ status: { $in: [OrderStatus.Canceled, OrderStatus.Deleted] } }, { amountToPay: { $lte: 0 } }] },
             });
         });
+
+        test('Payment status: to pay back, also what was paid for a canceled order', async ({ browser }) => {
+            await check(browser, {
+                apply: table => table.addChoiceFilter('Betaalstatus', ['Terug te betalen']),
+                expected: () => withNumbers(5, 10),
+                backendFilter: { openBalance: { $lt: 0 } },
+            });
+        });
     });
 
     test.describe('Number filters compare numbers, not text', () => {

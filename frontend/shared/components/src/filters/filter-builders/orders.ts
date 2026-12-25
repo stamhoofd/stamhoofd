@@ -101,6 +101,12 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
                 name: $t('%10b'),
                 value: 2,
                 filter: {
+                    // Not amountToPay: that ignores that nothing has to be paid for a canceled order
+                    openBalance: {
+                        $lt: 0,
+                    },
+                },
+                legacyFilter: {
                     amountToPay: {
                         $lt: 0,
                     },

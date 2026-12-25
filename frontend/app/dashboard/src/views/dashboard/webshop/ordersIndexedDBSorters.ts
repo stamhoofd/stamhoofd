@@ -194,6 +194,7 @@ export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = ne
     ...baseInMemoryFilterCompilers,
     ...[...privateOrderWithTicketsFilterCompilers].filter(([key]) => detailKeys.has(key) || isTicketFilterKey(key)),
     ['amountToPay', compileAmountToPay],
+    ['openBalance', createInMemoryFilterCompiler('openBalance')],
     ['timeSlotStartTime', compileSlotMinutes(0)],
     ['timeSlotEndTime', compileSlotMinutes(4)],
     ...[...filterableIndexKeys, ...nullableGroupIndexes, ...nullableDateIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
@@ -268,6 +269,10 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
                 keys.add(OrderIndexedDBIndex.Status);
                 keys.add(OrderIndexedDBIndex.OpenBalance);
                 keys.add(OrderIndexedDBIndex.TotalPrice);
+                return true;
+            }
+            if (allowGroupFilters && key === 'openBalance') {
+                keys.add(OrderIndexedDBIndex.OpenBalance);
                 return true;
             }
             if (allowGroupFilters && (key === 'timeSlotStartTime' || key === 'timeSlotEndTime')) {

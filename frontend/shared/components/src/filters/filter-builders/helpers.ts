@@ -59,7 +59,8 @@ export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValu
     description?: string;
     icon?: string;
     filterMode: MultipleChoiceUIFilterMode;
-    options: { name: string; value: T; filter: StamhoofdFilter }[];
+    /** legacyFilter: an older form of the filter, still recognised in existing links */
+    options: { name: string; value: T; filter: StamhoofdFilter; legacyFilter?: StamhoofdFilter }[];
     allowCreation?: boolean;
 }) {
     const isAnd: boolean = filterMode === MultipleChoiceUIFilterMode.And;
@@ -101,9 +102,9 @@ export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValu
         },
         unwrapFilter: (f: StamhoofdFilter): StamhoofdFilter | null => {
             for (const option of options) {
-                const result = unwrapFilter(f, option.filter);
+                const forms = option.legacyFilter ? [option.filter, option.legacyFilter] : [option.filter];
 
-                if (result.match) {
+                if (forms.some(form => unwrapFilter(f, form).match)) {
                     return [option.value];
                 }
             }

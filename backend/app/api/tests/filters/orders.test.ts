@@ -73,7 +73,7 @@ import { orderFilterCompilers } from '../../src/sql-filters/orders.js';
  * the endpoint builds its query.
  *
  * Filters that only exist in one engine are intentionally not covered here (no counterpart to compare to):
- * - in-memory only: location, openBalance
+ * - in-memory only: location
  * - SQL only: organizationId, updatedAt
  */
 describe('Order filters (in-memory vs backend SQL parity)', () => {
@@ -1502,6 +1502,42 @@ describe('Order filters (in-memory vs backend SQL parity)', () => {
             await expectFilter({ amountToPay: { $eq: 0 } }, [fullyPaid]);
             await expectFilter({ amountToPay: { $gt: 0 } }, [partlyPaid, unpaid]);
             await expectFilter({ amountToPay: { $eq: 10_00 } }, [unpaid]);
+        });
+    });
+
+    describe('openBalance', () => {
+        it('counts everything that was paid for a canceled order as money to pay back', async () => {
+            const create = async (status: OrderStatus, pricePaid: number | null) => {
+                const order = await createOrder({
+                    status,
+                    data: orderData({ items: [cartItem({ unitPrice: 10_00 })] }),
+                });
+                if (pricePaid !== null) {
+                    await addBalanceItem(order, { unitPrice: 10_00, pricePaid });
+                }
+                return order;
+            };
+            const unpaid = await create(OrderStatus.Created, 0);
+            const paid = await create(OrderStatus.Created, 10_00);
+            const overpaid = await create(OrderStatus.Created, 12_00);
+            const canceledUnpaid = await create(OrderStatus.Canceled, 0);
+            const canceledWithoutBalance = await create(OrderStatus.Canceled, null);
+            const canceledPartlyPaid = await create(OrderStatus.Canceled, 4_00);
+            const canceledPaid = await create(OrderStatus.Canceled, 10_00);
+            const deletedPaid = await create(OrderStatus.Deleted, 10_00);
+
+            await expectFilter({ openBalance: { $lt: 0 } }, [
+                overpaid,
+                canceledPartlyPaid,
+                canceledPaid,
+                deletedPaid,
+            ]);
+            await expectFilter({ openBalance: { $eq: 0 } }, [
+                paid,
+                canceledUnpaid,
+                canceledWithoutBalance,
+            ]);
+            await expectFilter({ openBalance: { $gt: 0 } }, [unpaid]);
         });
     });
 

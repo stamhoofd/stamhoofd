@@ -1,4 +1,4 @@
-import { OrderStatus, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
+import { BalanceItemWithPrivatePayments, Cart, CartItem, CartItemPrice, compileToInMemoryFilter, OrderData, OrderStatus, PrivateOrder, privateOrderFilterCompilers, PrivateWebshop, Product, ProductPrice, RecordCategory, RecordSettings, RecordType, TranslatedString, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
@@ -16,6 +16,35 @@ describe('getWebshopOrderUIFilterBuilders', () => {
             { value: OrderStatus.Completed, icon: 'success', color: 'success' },
             { value: OrderStatus.Canceled, icon: 'canceled', color: 'error' },
         ]);
+    });
+
+    test.each([
+        { status: OrderStatus.Created, pricePaid: 10_00, matches: false },
+        { status: OrderStatus.Created, pricePaid: 12_00, matches: true },
+        { status: OrderStatus.Canceled, pricePaid: 0, matches: false },
+        { status: OrderStatus.Canceled, pricePaid: 10_00, matches: true },
+    ])('the filter for money to pay back on a $status order of 10 euro with $pricePaid paid: $matches', ({ status, pricePaid, matches }) => {
+        const builders = getWebshopOrderUIFilterBuilders(WebshopPreview.create({}));
+        const builder = builders.find(b => b.name === $t('%M6')) as MultipleChoiceFilterBuilder;
+        const option = builder.multipleChoiceOptions.find(o => o.name === $t('%10b'))!;
+        const filter = builder.wrapFilter!([option.value]);
+
+        const item = CartItem.create({ product: Product.create({}), productPrice: ProductPrice.create({}), calculatedPrices: [CartItemPrice.create({ price: 10_00 })] });
+        const order = PrivateOrder.create({
+            webshopId: 'webshop',
+            status,
+            data: OrderData.create({ cart: Cart.create({ items: [item] }) }),
+            balanceItems: [BalanceItemWithPrivatePayments.create({ unitPrice: 10_00, pricePaid })],
+        });
+
+        expect(compileToInMemoryFilter(filter, privateOrderFilterCompilers)(order)).toBe(matches);
+    });
+
+    test('an old link to the filter for money to pay back becomes the current filter', () => {
+        const builders = getWebshopOrderUIFilterBuilders(WebshopPreview.create({}));
+        const builder = builders.find(b => b.name === $t('%M6')) as MultipleChoiceFilterBuilder;
+
+        expect(builder.fromFilter({ amountToPay: { $lt: 0 } })?.build()).toEqual({ openBalance: { $lt: 0 } });
     });
 
     test('the questionnaires are groups just before the advanced filters, which come last', () => {
