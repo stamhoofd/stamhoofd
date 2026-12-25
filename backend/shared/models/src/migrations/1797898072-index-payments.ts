@@ -14,10 +14,18 @@ export default new Migration(async () => {
         }
     }
 
-    await Database.statement(
-        `ALTER TABLE \`payments\`
-            ADD INDEX \`organizationId_createdAt_id\` (\`organizationId\`, \`createdAt\`, \`id\`),
-            ADD INDEX \`organizationId_paidAt_createdAt_id\` (\`organizationId\`, \`paidAt\`, \`createdAt\`, \`id\`),
-            ADD INDEX \`organizationId_status_price\` (\`organizationId\`, \`status\`, \`price\`)`,
-    );
+    try {
+        await Database.statement(
+            `ALTER TABLE \`payments\`
+                ADD INDEX \`organizationId_createdAt_id\` (\`organizationId\`, \`createdAt\`, \`id\`),
+                ADD INDEX \`organizationId_paidAt_createdAt_id\` (\`organizationId\`, \`paidAt\`, \`createdAt\`, \`id\`),
+                ADD INDEX \`organizationId_status_price\` (\`organizationId\`, \`status\`, \`price\`)`,
+        );
+    } catch (e) {
+        // The seed already added them, or MySQL finished the statement after the API stopped during an earlier
+        // run, before the migration was marked as executed
+        if (e.code !== 'ER_DUP_KEYNAME') {
+            throw e;
+        }
+    }
 });
