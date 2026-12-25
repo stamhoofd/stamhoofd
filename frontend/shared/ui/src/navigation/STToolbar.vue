@@ -1,5 +1,5 @@
 <template>
-    <div class="st-toolbar sticky" :class="{ phone: isPhone }">
+    <div class="st-toolbar" :class="{ phone: isPhone, sticky: !afterContent, 'dont-float': afterContent, 'after-content': afterContent }">
         <div :class="{ 'wrapped': wrapped, 'has-left': hasLeft }">
             <div ref="leftElement">
                 <slot name="left" />
@@ -16,6 +16,14 @@ import { onMounted, ref, useTemplateRef } from 'vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
+
+defineProps<{
+    /**
+     * Place the toolbar as the last element of the scrolling content: it then scrolls along, like a button at the end of a
+     * form. With only a little content it stays at the bottom of the view.
+     */
+    afterContent?: boolean;
+}>();
 
 defineSlots<{
     /** The buttons, with the primary button last. */
@@ -205,6 +213,26 @@ function updateSize() {
         &.center {
         > div {
             @include center;
+        }
+    }
+
+    &.after-content {
+        // Moves it down to the end of the content area, which is as high as the view. Not in a centered view, where the
+        // toolbar directly follows the content.
+        position: sticky;
+        top: calc(100% * var(--st-view-toolbar-main-grow, 1));
+        bottom: auto;
+        margin: 0;
+        // As far from the bottom as in the toolbar below a view
+        margin-bottom: calc(10px - var(--st-vertical-padding, 40px));
+        padding-top: 25px;
+        // Shows the outline of a button with a delay, and its focus ring
+        overflow: visible;
+
+        > div {
+            padding: 0;
+            background: transparent;
+            border-top: 0;
         }
     }
 

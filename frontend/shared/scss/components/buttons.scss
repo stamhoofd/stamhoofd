@@ -149,7 +149,7 @@
         &:disabled,
         &.disabled {
             color: $color-gray-2;
-            background: $color-background-shade;
+            background: var(--color-current-background-shade, #{$color-background-shade});
             border-color: transparent;
             box-shadow: none;
             cursor: not-allowed;

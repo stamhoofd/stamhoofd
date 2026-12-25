@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STButton from '../actions/STButton.vue';
 import STToolbar from './STToolbar.vue';
 
 /**
@@ -41,6 +42,22 @@ export const DeprecatedLeft: Story = {
                 </template>
                 <template #right>
                     <button class="button primary" type="button">Inschrijven</button>
+                </template>
+            </STToolbar>`,
+    }),
+};
+
+/** The last element of the content: the button scrolls along with a form, and is at the bottom when the form is short. */
+export const AfterContent: Story = {
+    decorators: [
+        () => ({ template: '<div style="height: 100vh; display: grid;"><div class="st-view"><main><p>Inhoud van de view.</p><story /></main></div></div>' }),
+    ],
+    render: () => ({
+        components: { STButton, STToolbar },
+        template: `
+            <STToolbar after-content>
+                <template #right>
+                    <STButton>Doorgaan</STButton>
                 </template>
             </STToolbar>`,
     }),
