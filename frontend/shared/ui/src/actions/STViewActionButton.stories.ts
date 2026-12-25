@@ -37,7 +37,7 @@ const meta = {
                     '| `destructive` | a form for something that is hard to undo, like a refund | red pill in the navigation bar | toolbar |',
                     '| `confirm` | a view that only asks to confirm something, like a dialog | large button in the toolbar | toolbar |',
                     '',
-                    'Use the Platform toolbar button to see iOS and Android.',
+                    'See **Actions/Button placement** for what sets the places apart. Use the Platform toolbar button to see iOS and Android.',
                 ].join('\n'),
             },
         },

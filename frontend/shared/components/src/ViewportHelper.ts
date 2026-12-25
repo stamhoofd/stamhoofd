@@ -244,12 +244,14 @@ export class ViewportHelper {
         if (keyboardHeight <= 0) {
             // No keyboard: a scrollbar or pinch zoom (desktop) also makes the visual viewport smaller
             document.documentElement.style.removeProperty('--keyboard-height');
+            document.documentElement.style.setProperty('--keyboard-open', '0');
             return;
         }
         // Without dvh, --vh already follows the visual viewport, so views end above the autofill bar
         const visual = this.supportsDvh ? (window.visualViewport ?? null) : null;
         const { bottom } = getKeyboardViewport(window.innerHeight, visual, keyboardHeight);
         document.documentElement.style.setProperty('--keyboard-height', `${bottom}px`);
+        document.documentElement.style.setProperty('--keyboard-open', '1');
     }
 
     static getBottomPadding() {
@@ -260,6 +262,12 @@ export class ViewportHelper {
             return Math.round(bottomPadding);
         }
         return 0;
+    }
+
+    /** The part at the bottom of a scrolling element where content is not visible: its padding, a toolbar over it or the keyboard. */
+    static getCoveredBottom(scrollElement: HTMLElement): number {
+        const style = window.getComputedStyle(scrollElement, null);
+        return Math.max(parseInt(style.paddingBottom) || 0, parseInt(style.scrollPaddingBottom) || 0);
     }
 
     /**
@@ -280,10 +288,7 @@ export class ViewportHelper {
             elTopPadding = 0;
         }
 
-        let bottomPadding = parseInt(window.getComputedStyle(scrollElement, null).getPropertyValue('padding-bottom'));
-        if (isNaN(bottomPadding)) {
-            bottomPadding = 25;
-        }
+        const bottomPadding = this.getCoveredBottom(scrollElement);
         let elBottomPadding = 0;// parseInt(window.getComputedStyle(element, null).getPropertyValue('padding-bottom'));
         if (isNaN(elBottomPadding)) {
             elBottomPadding = 0;

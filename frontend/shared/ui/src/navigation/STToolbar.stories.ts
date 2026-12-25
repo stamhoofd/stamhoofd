@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Component } from 'vue';
 import STButton from '../actions/STButton.vue';
+import STInput from '../inputs/STInput.vue';
+import STInputBox from '../inputs/STInputBox.vue';
 import STToolbar from './STToolbar.vue';
+
+const phone = { viewport: { value: 'phone', isRotated: false } };
+/** In a frame of its own in the docs, as the toolbar is placed relative to the window */
+const frame = { docs: { story: { inline: false, height: '620px' } } };
 
 /**
  * In a full view the buttons follow the content, aligned left with the primary (last) button first. In modals, sheets
@@ -10,15 +17,16 @@ const meta = {
     title: 'Navigation/STToolbar',
     component: STToolbar,
     tags: ['autodocs'],
-    decorators: [
-        () => ({ template: '<div style="height: 100vh; display: grid;"><div class="st-view"><main><p>Inhoud van de view.</p></main><story /></div></div>' }),
-    ],
 } satisfies Meta<typeof STToolbar>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Below the content of a view */
+const belowContent = () => ({ template: '<div style="height: 100vh; display: grid;"><div class="st-view"><main><p>Inhoud van de view.</p></main><story /></div></div>' });
+
 export const Default: Story = {
+    decorators: [belowContent],
     render: () => ({
         components: { STToolbar },
         template: `
@@ -33,6 +41,7 @@ export const Default: Story = {
 
 /** Deprecated: new views do not put content next to the toolbar buttons. Shown here for the views that still do. */
 export const DeprecatedLeft: Story = {
+    decorators: [belowContent],
     render: () => ({
         components: { STToolbar },
         template: `
@@ -47,17 +56,62 @@ export const DeprecatedLeft: Story = {
     }),
 };
 
-/** The last element of the content: the button scrolls along with a form, and is at the bottom when the form is short. */
-export const AfterContent: Story = {
+const form = '<STInputBox v-for="index of 9" :key="index" v-slot="{ id }" :label="\'Vraag \' + index"><STInput :id="id" /></STInputBox>';
+const formComponents = { STInput: STInput as Component, STInputBox: STInputBox as Component };
+/** Takes the place of the virtual keyboard */
+const keyboard = '<div aria-hidden="true" style="position: fixed; inset: auto 0 0; height: 300px; z-index: 200; background: var(--color-gray-3);" />';
+
+const renderStep: Story['render'] = () => ({
+    components: { STButton, STToolbar },
+    template: `
+        <STToolbar behind-keyboard>
+            <template #right>
+                <STButton variant="primary">Doorgaan</STButton>
+            </template>
+        </STToolbar>`,
+});
+
+/** For the steps of a flow. Stays at the bottom of the screen while the content scrolls below it. */
+export const BehindKeyboard: Story = {
+    globals: phone,
+    parameters: frame,
     decorators: [
-        () => ({ template: '<div style="height: 100vh; display: grid;"><div class="st-view"><main><p>Inhoud van de view.</p><story /></main></div></div>' }),
+        () => ({
+            components: formComponents,
+            template: `<div style="height: 100vh; display: grid;"><div class="st-view"><main>${form}<story /></main></div></div>`,
+        }),
+    ],
+    render: renderStep,
+};
+
+/** With the virtual keyboard open (the gray area): scroll to the end to find the button. */
+export const BehindOpenKeyboard: Story = {
+    globals: phone,
+    parameters: frame,
+    decorators: [
+        () => ({
+            components: formComponents,
+            template: `<div style="height: 100vh; display: grid; --keyboard-height: 300px;"><div class="st-view"><main>${form}<story /></main></div>${keyboard}</div>`,
+        }),
+    ],
+    render: renderStep,
+};
+
+/** Without `behind-keyboard`, the toolbar moves up with the virtual keyboard. */
+export const AboveOpenKeyboard: Story = {
+    globals: phone,
+    parameters: frame,
+    decorators: [
+        () => ({
+            template: `<div style="height: 100vh; display: grid; --keyboard-height: 300px;"><div class="st-view"><main><p>Inhoud van de view.</p></main><story /></div>${keyboard}</div>`,
+        }),
     ],
     render: () => ({
         components: { STButton, STToolbar },
         template: `
-            <STToolbar after-content>
+            <STToolbar>
                 <template #right>
-                    <STButton>Doorgaan</STButton>
+                    <STButton variant="destructive">Verwijderen</STButton>
                 </template>
             </STToolbar>`,
     }),
@@ -69,6 +123,7 @@ export const Wrapped: Story = {
     globals: {
         viewport: { value: '360-640', isRotated: false },
     },
+    decorators: [belowContent],
     render: () => ({
         components: { STToolbar },
         template: `

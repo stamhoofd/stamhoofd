@@ -10,7 +10,7 @@
                 <div v-if="hasLeft || hasRight" class="left">
                     <GroupedButtons>
                         <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
-                        <button v-else-if="canDismiss && !disableDismiss && barStyle === 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <button v-else-if="canDismiss && !disableDismiss && dismissOnLeft" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                         <slot name="left" />
                     </GroupedButtons>
                 </div>
@@ -24,7 +24,7 @@
                 <div v-if="hasLeft || hasRight" class="right">
                     <GroupedButtons>
                         <slot name="right" />
-                        <button v-if="canDismiss && !disableDismiss && barStyle !== 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <button v-if="canDismiss && !disableDismiss && !dismissOnLeft" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                     </GroupedButtons>
                 </div>
             </div>
@@ -73,6 +73,8 @@ const props = withDefaults(defineProps<{
     large?: boolean;
     disableDismiss?: boolean;
     disablePop?: boolean;
+    /** The view is a step of a flow: only the first step has a close button, on the left. SaveView does this by itself. */
+    step?: boolean;
     leftLogo?: boolean;
     /**
      * No bar of its own: only covers the safe area at the top with a background once the view scrolls, e.g. for a bar
@@ -85,6 +87,7 @@ const props = withDefaults(defineProps<{
     large: false,
     disableDismiss: false,
     disablePop: false,
+    step: false,
     leftLogo: false,
     safeAreaOnly: false,
     title: '',
@@ -101,12 +104,15 @@ const isIOS = useIsIOS();
 const bottomSheet = useBottomSheet();
 const isDevelopment = import.meta.env.DEV;
 
+// Then it only shows when there is no back button
+const dismissOnLeft = computed(() => barStyle === 'android' || props.step);
+
 const hasLeft = computed(() => {
-    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && barStyle === 'android') || (!!slots['left'] && isValidVnodes(slots['left']()));
+    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && dismissOnLeft.value) || (!!slots['left'] && isValidVnodes(slots['left']()));
 });
 
 const hasRight = computed(() => {
-    return ((canDismiss.value && !props.disableDismiss) && barStyle !== 'android') || !!slots['right'];
+    return (canDismiss.value && !props.disableDismiss && !dismissOnLeft.value) || !!slots['right'];
 });
 
 const hasMiddle = computed(() => {

@@ -11,11 +11,8 @@ export type ViewActionIcon = 'basket' | 'calculator' | 'card' | 'copy' | 'downlo
 export type ViewAction
     /** Saves the changes of the view. Always reads "Opslaan", or shows a checkmark on phones: use another type for another text. */
     = | { type: 'save'; icon?: ViewActionIcon }
-    /**
-     * Goes to the next step of a flow, such as a checkout. Reads "Doorgaan" without a text. Set `last` when it is our last
-     * step and the flow continues somewhere else, such as on another website.
-     */
-    | { type: 'next'; text?: string; count?: number; last?: boolean }
+    /** Goes to the next step of a flow, such as a checkout. Reads "Doorgaan" without a text. */
+    | { type: 'next'; text?: string; count?: number }
     /** Completes the last step of a flow with its own text, such as "Betalen". */
     | { type: 'finish'; text: string; icon?: ViewActionIcon; count?: number }
     /** Sends what the view contains, such as a message. Always reads "Versturen", or shows the send icon on phones. */
