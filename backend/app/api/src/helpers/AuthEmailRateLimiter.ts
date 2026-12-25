@@ -1,15 +1,14 @@
-import { RateLimiter } from '@stamhoofd/models';
+import { AuthRateLimiter } from './AuthRateLimiter.js';
 
 export const MAX_AUTH_EMAILS_PER_HOUR = 5;
 
 /**
  * The emails of the authentication flows (a verification code, a password recovery link, the
  * notice that an address already has an account) are all triggered by whoever knows an address,
- * not by its owner, so cap how many of them one address can receive. Like every rate limiter here
- * it counts per process and in a window shared by all addresses, so it thins out a flood rather
- * than enforcing an exact number of emails.
+ * not by its owner, so cap how many of them one address can receive across all API processes.
  */
-const authEmailRateLimiter = new RateLimiter({
+const authEmailRateLimiter = new AuthRateLimiter({
+    scope: 'auth-email',
     limits: [
         {
             limit: MAX_AUTH_EMAILS_PER_HOUR,
@@ -27,11 +26,6 @@ const authEmailRateLimiter = new RateLimiter({
  * skips the email and keeps its response unchanged: the requester may not own the address, so
  * reporting the limit would expose whether it is in use.
  */
-export function canSendAuthEmail(email: string): boolean {
-    try {
-        authEmailRateLimiter.track(email.toLowerCase(), 1);
-        return true;
-    } catch {
-        return false;
-    }
+export function canSendAuthEmail(email: string): Promise<boolean> {
+    return authEmailRateLimiter.canSend(email.toLowerCase());
 }

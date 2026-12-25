@@ -48,6 +48,7 @@ beforeAll(async () => {
     nock.disableNetConnect();
 
     await Database.delete('DELETE FROM `tokens`');
+    await Database.delete('DELETE FROM `auth_rate_limits`');
     await Database.delete('DELETE FROM `users`');
     await Database.delete('DELETE FROM `registrations`');
     await Database.delete('DELETE FROM `members`');

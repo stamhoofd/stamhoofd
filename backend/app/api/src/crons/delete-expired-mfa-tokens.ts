@@ -1,6 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { MFAToken, WebauthnChallenge } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -31,6 +32,9 @@ export async function deleteExpiredMFATokens() {
 
     const tokens = await MFAToken.deleteExpired();
     const challenges = await WebauthnChallenge.deleteExpired();
+    await Database.instance.delete('DELETE FROM `auth_rate_limits` WHERE `expiresAt` <= ?', [
+        now.getTime(),
+    ]);
 
     logger.emit({
         severityNumber: SeverityNumber.DEBUG,

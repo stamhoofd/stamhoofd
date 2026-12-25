@@ -34,7 +34,7 @@ export class PasswordForgotService {
         organization: Organization | null,
         i18n: I18n,
     ) {
-        if (!canSendAuthEmail(user.email)) {
+        if (!(await canSendAuthEmail(user.email))) {
             return;
         }
 
