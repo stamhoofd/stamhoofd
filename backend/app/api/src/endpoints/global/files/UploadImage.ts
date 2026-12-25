@@ -128,7 +128,7 @@ export class UploadImage extends Endpoint<Params, Query, Body, ResponseBody> {
         try {
             const form = formidable({
                 uploadDir: uploadDirectory,
-                maxFileSize: 5 * 1024 * 1024,
+                maxFileSize: 10 * 1024 * 1024,
                 keepExtensions: true,
                 maxFiles: 1,
                 // Allow at most one metadata field and bound its size independently of file bytes.

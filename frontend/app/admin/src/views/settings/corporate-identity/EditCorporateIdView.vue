@@ -61,7 +61,8 @@
                     <span class="icon trash" />
                     <span>{{ $t('%CJ') }}</span>
                 </button>
-                <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" />
+                <CropImageButton v-model="coverPhoto" format="free" :resolutions="resolutions" />
+                <UploadButton v-model="coverPhoto" :text="coverPhoto ? $t(`%He`) : $t(`%Hf`)" :resolutions="resolutions" crop-format="free" />
             </div>
         </h2>
         <p>
@@ -119,6 +120,8 @@ import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import ImageInput from '@stamhoofd/components/inputs/ImageInput.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
+import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
+import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
 import WYSIWYGTextInput from '@stamhoofd/components/inputs/WYSIWYGTextInput.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
@@ -134,6 +137,8 @@ import { computed, ref } from 'vue';
 const patchPlatform = usePatchPlatform();
 const platform = usePlatform();
 const errors = useErrors();
+// Uploading and cropping the cover photo are separate buttons
+providePickedPhotos();
 const pop = usePop();
 
 const { patched, patch, hasChanges, addPatch } = usePatch(platform);

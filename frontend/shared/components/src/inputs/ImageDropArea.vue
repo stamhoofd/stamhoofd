@@ -14,6 +14,10 @@
             <template v-if="modelValue">
                 <ImageComponent :image="modelValue" :auto-height="true" :max-height="maxHeight" />
                 <div class="actions">
+                    <button v-if="cropFormat !== undefined" class="button text" type="button" data-testid="image-drop-area-crop" @click.prevent.stop="cropImage(modelValue)">
+                        <span class="icon crop" />
+                        <span>{{ $t('Bijsnijden') }}</span>
+                    </button>
                     <span class="button text">
                         <span class="icon sync" />
                         <span>{{ $t('%He') }}</span>
@@ -37,7 +41,7 @@
                 </p>
             </div>
 
-            <div v-if="uploading" class="uploading">
+            <div v-if="uploading || editing" class="uploading">
                 <Spinner />
             </div>
         </label>
@@ -53,6 +57,8 @@ import { ref } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useImageUpload } from '../hooks/useImageUpload.ts';
+import type { ImageCropFormat } from '../images/useImageEditor.ts';
+import { useImageEditor } from '../images/useImageEditor.ts';
 import Spinner from '../Spinner.vue';
 import ImageComponent from '../views/ImageComponent.vue';
 
@@ -63,11 +69,14 @@ const props = withDefaults(
         resolutions?: ResolutionRequest[] | null;
         maxHeight?: number | null;
         isPrivate?: boolean;
+        /** Lets the user crop the image before it is uploaded, and again afterwards. */
+        cropFormat?: ImageCropFormat;
     }>(), {
         description: '',
         resolutions: null,
         maxHeight: 300,
         isPrivate: false,
+        cropFormat: undefined,
     },
 );
 
@@ -85,17 +94,31 @@ const { uploading, upload } = useImageUpload({
     isPrivate: () => props.isPrivate,
 });
 
+const editor = useImageEditor({ format: () => props.cropFormat, resolutions: () => props.resolutions ?? [], upload });
+const editing = ref(false);
+
 async function uploadFile(file: File) {
-    if (uploading.value) {
+    await change(() => editor.editFile(file));
+}
+
+async function cropImage(image: Image) {
+    await change(() => editor.editImage(image));
+}
+
+async function change(edit: () => Promise<Image | null>) {
+    if (uploading.value || editing.value) {
         return;
     }
+    editing.value = true;
     errorBox.value = null;
     try {
-        modelValue.value = await upload(file);
+        modelValue.value = await edit() ?? modelValue.value;
     } catch (e) {
         reportBrowserException('browser.components.image_drop_area', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
+    } finally {
+        editing.value = false;
     }
 }
 
@@ -208,9 +231,12 @@ async function onDrop(event: DragEvent) {
 
     > .actions {
         position: absolute;
+        left: 10px;
         right: 10px;
         bottom: 10px;
         display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         align-items: center;
         gap: 8px;
         opacity: 0;
