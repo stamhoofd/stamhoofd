@@ -232,6 +232,14 @@ test('shows the image of an option in the menu and in the closed dropdown, and t
     expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withImage.querySelector('.label')!.getBoundingClientRect().left);
 });
 
+test('an icon-only dropdown shows its text in the menu and keeps it as its accessible name', async () => {
+    const { screen, trigger } = renderOptions({ iconOnly: true, options: [{ ...options[0], icon: 'success' }, options[1]] });
+    await expect.element(trigger).toHaveTextContent('');
+    expect(trigger.element().querySelector('.icon')).not.toBeNull();
+    await trigger.click();
+    await expect.element(screen.getByRole('option').first()).toHaveTextContent('Demovereniging');
+});
+
 test('a searchable dropdown filters its options, and Escape first clears the search', async () => {
     const { screen } = renderOptions({ searchable: true, options: [{ value: 'main', label: 'België' }, { value: 'webshop', label: 'Nederland' }] });
     await screen.getByRole('button', { name: 'Profiel: België' }).click();

@@ -29,7 +29,7 @@ export function useTableDisplaySheet() {
                     root: AsyncComponent(() => import('./TableDisplaySheetView.vue'), { display, sortHandler }),
                 }),
             ],
-        });
+        }, { width: 340 });
     }
 
     return { presentTableDisplay };

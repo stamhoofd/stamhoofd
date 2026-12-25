@@ -2,6 +2,7 @@
     <div
         class="segmented-control"
         :data-size="size"
+        :data-margin="margin"
         :role="items.length ? 'radiogroup' : undefined"
         :aria-label="items.length ? names.join(', ') : undefined"
     >
@@ -52,6 +53,8 @@ const props = withDefaults(defineProps<{
     items: any[];
     /** Compact menus use small (28 px). The default medium control is 38 px tall. */
     size?: 'small' | 'medium';
+    /** `none` leaves the spacing to the parent. By default, the medium control has room below it. */
+    margin?: 'default' | 'none';
     /** Values from items that cannot be selected. */
     disabledItems?: unknown[];
     labels?: string[] | null;
@@ -61,6 +64,7 @@ const props = withDefaults(defineProps<{
     counts?: string[] | null;
 }>(), {
     size: 'medium',
+    margin: 'default',
     disabledItems: () => [],
     labels: null,
     icons: null,
@@ -158,6 +162,10 @@ $inner-radius: calc(var(--segmented-control-radius) - $segmented-control-border-
         & > .item > .counted > .count {
             font-size: 12px;
         }
+    }
+
+    &[data-margin='none'] {
+        margin-bottom: 0;
     }
 
     & > .item {
