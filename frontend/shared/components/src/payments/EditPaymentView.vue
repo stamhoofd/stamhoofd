@@ -52,7 +52,7 @@
             </STList>
         </CategorizedBox>
 
-        <CategorizedBox v-if="isOnlineRefund || availableMethods.includes(method)" :icon="status === 'Succeeded' ? 'success' : 'clock'" :title="$t('%1Ml')">
+        <CategorizedBox v-if="isOnlineRefund || availableMethods.includes(method)" :icon="status === 'Succeeded' ? 'success' : 'hourglass'" :title="$t('%1Ml')">
             <template #summary>
                 <p v-if="isOnlineRefund" class="style-description-small">
                     {{ $t('%Za4') }}

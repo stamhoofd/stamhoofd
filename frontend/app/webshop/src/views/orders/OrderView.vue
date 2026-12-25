@@ -199,7 +199,7 @@
 
                                     <span v-if="payment.status === 'Succeeded'" class="icon green success" />
                                     <span v-else-if="isPaymentTransfer(payment)" class="icon help" />
-                                    <span v-else class="icon clock" />
+                                    <span v-else class="icon hourglass" />
                                 </p>
 
                                 <template #right>

@@ -359,7 +359,7 @@ export class WebshopOrderFlow {
 
     async expectPaymentPending() {
         await this.expectOrderConfirmed();
-        await expect(this.page.locator('.order-view .icon.clock').first()).toBeVisible();
+        await expect(this.page.locator('.order-view .icon.hourglass').first()).toBeVisible();
     }
 
     async expectTicketsDownloadable(options?: { immediate?: boolean }) {
