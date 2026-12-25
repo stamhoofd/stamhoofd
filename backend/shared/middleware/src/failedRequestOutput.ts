@@ -2,13 +2,6 @@ import { context, trace } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Request } from '@stamhoofd/node-endpoints';
 
-const secretKey = /password|secret|token|key|signature|^code$/i;
-/**
- * The same keys inside text that could not be parsed, as `"key":"value"` or `key=value`.
- * The parts around the keyword are bounded, so the pattern stays fast on long text.
- */
-const secretInText =
-    /("?[\w.-]{0,40}(?:password|secret|token|key|signature|\bcode)[\w.-]{0,40}"?\s{0,5}[:=]\s{0,5})("(?:[^"\\]|\\.)*"?|[^&\s,}]*)/gi;
 /** A larger body is not read, masked or written: it would cost too much memory and time. */
 const maxBodyBytes = 100_000;
 const routineRefusals = [
@@ -26,19 +19,22 @@ export function isRoutineRefusal(error: Error): boolean {
     );
 }
 
-function maskSecrets(value: unknown): void {
-    if (typeof value !== 'object' || value === null) return;
-    const object = value as Record<string, unknown>;
-    for (const key of Object.keys(object)) {
-        if (secretKey.test(key)) {
-            object[key] = '*******';
-        } else {
-            maskSecrets(object[key]);
-        }
+/**
+ * Replaces every string with a mask, whatever its key, so only the structure stays:
+ * a request can carry personal data or secrets in any field.
+ */
+function censorStrings(value: unknown): unknown {
+    if (typeof value === 'string') return '*******';
+    if (Array.isArray(value)) return value.map(censorStrings);
+    if (typeof value === 'object' && value !== null) {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, censorStrings(item)]),
+        );
     }
+    return value;
 }
 
-/** Parses a JSON or form-encoded body so its secrets can be masked. */
+/** Parses a JSON or form-encoded body so its strings can be masked. */
 function parseBody(text: string, contentType: string): unknown {
     if (contentType.includes('application/x-www-form-urlencoded')) {
         return Object.fromEntries(new URLSearchParams(text));
@@ -68,9 +64,7 @@ export function writeFailedRequest(request: Request, error: Error, prefix: strin
             .map((line) => `${prefix} ${line}`),
     ];
     if (Object.keys(request.query).length) {
-        const query: Record<string, unknown> = { ...request.query };
-        maskSecrets(query);
-        lines.push(`${prefix} Request query was ${JSON.stringify(query)}`);
+        lines.push(`${prefix} Request query was ${JSON.stringify(censorStrings(request.query))}`);
     }
     process.stderr.write(lines.join('\n') + '\n');
 
@@ -96,12 +90,14 @@ export function writeFailedRequest(request: Request, error: Error, prefix: strin
         if (!text) return;
         const parsed = parseBody(text, contentType);
         if (parsed === undefined) {
-            const masked = text.replace(secretInText, '$1*******');
-            process.stderr.write(`${prefix} Request body was not JSON ${JSON.stringify(masked)}\n`);
+            process.stderr.write(
+                `${prefix} Request body was not JSON (${String(text.length)} characters)\n`,
+            );
             return;
         }
-        maskSecrets(parsed);
-        process.stderr.write(`${prefix} Request body was ${JSON.stringify(parsed)}\n`);
+        process.stderr.write(
+            `${prefix} Request body was ${JSON.stringify(censorStrings(parsed))}\n`,
+        );
     }).catch(() => {
         // The body could not be read, so there is nothing to log.
     });
