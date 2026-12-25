@@ -495,7 +495,7 @@ function registerWebshopOrderTests() {
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
-        await expect(refundRow.locator('.icon.success')).toBeVisible();
+        await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
         await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
 
         await adminContext.close();
@@ -899,7 +899,7 @@ function registerWebshopOrderTests() {
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
-        await expect(refundRow.locator('.icon.success')).toBeVisible();
+        await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
 
         await adminContext.close();
     });

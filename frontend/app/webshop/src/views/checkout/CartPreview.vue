@@ -21,46 +21,28 @@
         <PriceBreakdownBox v-if="checkout.totalPrice || !webshop.isAllFree" :price-breakdown="checkout.priceBreakown" />
 
         <template v-if="withCustomer">
-            <hr>
-            <h3 class="larger">
+            <STSeparator />
+            <STTitle :level="2">
                 {{ $t('%ZlW') }}
-            </h3>
-            <STList class="info" data-testid="cart-preview-customer">
-                <STListItem v-if="customer.name">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Os') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ customer.name }}
-                    </p>
-                </STListItem>
-                <STListItem v-if="customer.email">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1FK') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ customer.email }}
-                    </p>
-                </STListItem>
-                <STListItem v-if="customer.phone">
-                    <h3 class="style-definition-label">
-                        {{ $t('%wD') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ customer.phone }}
-                    </p>
-                </STListItem>
-            </STList>
+            </STTitle>
+            <STDefinitionList data-testid="cart-preview-customer">
+                <STDefinitionListItem :label="$t('%1Os')" :value="customer.name" />
+                <STDefinitionListItem :label="$t('%1FK')" :value="customer.email" copyable />
+                <STDefinitionListItem :label="$t('%2k')" :value="customer.phone" copyable />
+            </STDefinitionList>
         </template>
     </div>
 </template>
 
 <script lang="ts" setup>
 import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import AddDiscountCodeBox from '@stamhoofd/components/views/AddDiscountCodeBox.vue';
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useWebshopManager } from '../../composables/useWebshopManager';

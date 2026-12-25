@@ -541,7 +541,7 @@ test.each(['status', 'payment'])('the valid ticket %s menu checks its single ord
             stubs: { STNavigationBar: true, STToolbar: true },
         },
     });
-    const button = () => view.container.querySelector<HTMLElement>(step === 'status' ? '.right-description.right-stack' : '.right-description:not(.right-stack)');
+    const button = () => view.container.querySelector<HTMLElement>(step === 'status' ? '[data-testid=order-status-row] button' : '[data-testid=order-payment-row]');
     await expect.poll(button).not.toBeNull();
     vi.mocked(AsyncComponent).mockClear();
     button()!.dispatchEvent(new MouseEvent(step === 'status' ? 'click' : 'contextmenu', { bubbles: true }));

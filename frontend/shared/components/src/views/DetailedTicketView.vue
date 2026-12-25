@@ -24,10 +24,12 @@
             <p class="event-name">
                 {{ webshop.meta.name }}
             </p>
-            <h1>
+            <STTitle>
                 {{ name }}
-                <span v-if="ticket.getIndexText()" class="ticket-index">{{ ticket.getIndexText() }}</span>
-            </h1>
+                <template v-if="ticket.getIndexText()" #suffix>
+                    {{ ticket.getIndexText() }}
+                </template>
+            </STTitle>
             <p v-if="isSingle && order" class="description" v-text="$t('%x3')+order.number" />
             <p v-if="isSingle && order" class="description" v-text="order.data.customer.name" />
             <p v-if="cartItem.descriptionWithoutDate" class="description" v-text="cartItem.descriptionWithoutDate" />
@@ -35,53 +37,21 @@
                 {{ changedSeatString }}
             </p>
 
-            <STList>
-                <STListItem v-if="cartItem.product.location">
-                    <h3 class="style-definition-label">
-                        {{ $t('%8a') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ cartItem.product.location.name }}
-                    </p>
-                    <p v-if="cartItem.product.location.address" class="style-description-small">
-                        {{ cartItem.product.location.address }}
-                    </p>
-                </STListItem>
-                <STListItem v-if="indexDescription.length">
-                    <div class="split-info">
-                        <div v-for="(row, index) in indexDescription" :key="index">
-                            <h3 class="style-definition-label">
-                                {{ row.title }}
-                            </h3>
-                            <p class="style-definition-text">
-                                {{ row.value }}
-                            </p>
-                        </div>
-                    </div>
-                    <button class="button text" type="button" @click="showSeats">
-                        <span>{{ $t('%k6') }}</span>
-                        <span class="icon arrow-right-small" />
-                    </button>
-                </STListItem>
-
-                <STListItem v-if="cartItem.product.dateRange">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Vc') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateRange(cartItem.product.dateRange) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="price">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1IP') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(price) }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList size="large" :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name ? cartItem.product.location.address?.toString() : null" />
+                <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))">
+                    <template #footer>
+                        <STButton variant="text" @click="showSeats">
+                            {{ $t('%k6') }}
+                            <template #suffix>
+                                <STIcon name="arrow-right-small" />
+                            </template>
+                        </STButton>
+                    </template>
+                </STDefinitionListColumns>
+                <STDefinitionListItem v-if="cartItem.product.dateRange" :label="$t('%ag')" :value="formatDateRange(cartItem.product.dateRange)" />
+                <STDefinitionListItem v-if="price" :label="$t('%1IP')" :value="formatPrice(price)" />
+            </STDefinitionList>
         </main>
 
         <STToolbar>
@@ -102,10 +72,14 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import ImageComponent from '#views/ImageComponent.vue';
 import OrganizationLogo from '#context/OrganizationLogo.vue';
 
-import STList from '#layout/STList.vue';
-import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import STToolbar from '#navigation/STToolbar.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListColumns from '@stamhoofd/ui/typography/STDefinitionListColumns.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { Order, Organization, ProductDateRange, TicketPublic, Webshop } from '@stamhoofd/structures';
 import { WebshopTicketType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -237,13 +211,8 @@ defineExpose({
         }
 
         > .event-name {
-            @extend %style-definition-label;
+            @extend %style-title-prefix;
             padding-top: var(--st-horizontal-padding, 30px);
-        }
-
-        .ticket-index {
-            @extend %style-definition-label;
-            display: inline-block;
         }
 
         > h1 {

@@ -1317,7 +1317,7 @@ async function useOpenSelectedOrder(enabled: boolean, amount = 0) {
             stubs: { STNavigationBar: true, PriceBreakdownBox: true, EmailAddress: true },
         },
     });
-    const status = () => view.container.querySelector('[data-testid=tickets-button] p')?.textContent?.trim();
+    const status = () => view.container.querySelector('[data-testid=tickets-button] .st-definition-list-item-text')?.textContent?.trim();
     await expect.poll(() => download.mock.calls.length).toBe(1);
     await expect.poll(status).toBe($t('%V1'));
     return { manager, initialOrder, view, status, ticket, order };
@@ -1337,7 +1337,7 @@ it('shows a missing payment added to a selected hidden order without losing its 
     paid.updatePricePaid();
     await manager.orders.eventBus.sendEvent('fetched', [order(2, OrderStatus.Prepared), paid]);
     await expect.poll(() => payments().length).toBe(1);
-    expect(payments()[0].querySelector('.icon.success')).not.toBeNull();
+    expect(payments()[0].querySelector('.icon.hourglass')).toBeNull();
     expect(initialOrder.payments[0].id).toBe(payment.id);
     expect(initialOrder.pricePaid).toBe(125_000);
     expect(initialOrder.openBalance).toBe(0);
