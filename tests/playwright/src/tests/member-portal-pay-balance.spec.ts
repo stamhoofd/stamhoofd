@@ -91,7 +91,7 @@ test.describe('Member portal - pay outstanding balance @member-portal-pay-balanc
             await expectBreakdownRow(cartView, 'Totaal', '€ 40');
 
             await cartView.getByTestId('go-to-checkout-button').click();
-            await flow.expectTotalText('Totaal: € 40');
+            await flow.expectTotal('€ 40');
         });
 
         await test.step('payment is created for the net amount', async () => {

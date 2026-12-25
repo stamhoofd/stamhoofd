@@ -1,6 +1,6 @@
 <template>
     <div class="st-view search-organization-view">
-        <STNavigationBar :title="$t('%KC')" />
+        <STNavigationBar :title="$t('%KC')" :step="step" />
 
         <main>
             <h1>{{ title }}</h1>
@@ -57,9 +57,12 @@ const props = withDefaults(
         title?: string;
         description?: string;
         selectOrganization: (organization: Organization, navigation: NavigationActions) => Promise<void> | void;
+        /** Whether it is a step of a flow */
+        step?: boolean;
     }>(), {
         title: () => $t('%KC'),
         description: '',
+        step: false,
     },
 );
 

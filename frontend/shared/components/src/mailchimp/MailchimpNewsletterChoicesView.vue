@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t(`%Zu1`)" :loading="saving" :disabled="selectedChoiceIds.length === 0" data-testid="mailchimp-newsletter-choices-view" @save="save">
+    <SaveView :title="$t(`%Zu1`)" :loading="saving" :disabled="selectedChoiceIds.length === 0" :action="action" data-testid="mailchimp-newsletter-choices-view" @save="save">
         <h1>{{ $t(`%ZwP`) }}</h1>
         <p>{{ $t(`%Zx9`, { question: record.name.toString() }) }}</p>
 
@@ -22,6 +22,7 @@
 </template>
 
 <script lang="ts" setup>
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -38,9 +39,13 @@ import STListItem from '#layout/STListItem.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { replaceIds, useMailchimpSettings } from './useMailchimp.ts';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     record: RecordSettings;
-}>();
+    /** When it is the last step of a flow */
+    action?: ViewAction;
+}>(), {
+    action: () => ({ type: 'save' }),
+});
 
 const dismiss = useDismiss();
 const context = useContext();

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="product.name" :disabled="!hasChanges" :save-text="$t('%K8')" @save="save">
+    <SaveView :title="product.name" :disabled="!hasChanges" @save="save">
         <template #buttons>
             <button v-if="customerSettingsBox?.canAdd" class="button text only-icon-smartphone" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)">
                 <span class="icon add" />

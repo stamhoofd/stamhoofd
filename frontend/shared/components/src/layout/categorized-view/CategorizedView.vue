@@ -152,10 +152,7 @@ function updateVisible() {
             topPadding = 0;
         }
 
-        let bottomPadding = parseInt(window.getComputedStyle(scrollEl, null).getPropertyValue('padding-bottom'));
-        if (isNaN(bottomPadding)) {
-            bottomPadding = 0;
-        }
+        const bottomPadding = ViewportHelper.getCoveredBottom(scrollEl);
 
         if (scrollRect.height === 0) {
             return;

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%18D')" :loading="saving" :save-text="`Importeer ${importMemberResults.length} leden`" @save="goNext">
+    <SaveView :title="$t('%18D')" :loading="saving" :action="{ type: 'finish', text: `Importeer ${importMemberResults.length} leden` }" @save="goNext">
         <h1>{{ saving ? $t('%1Bt') : $t('%18k') }}</h1>
         <p v-if="!saving">
             {{ $t('%18l') }}

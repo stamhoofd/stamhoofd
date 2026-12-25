@@ -3,23 +3,12 @@
         <STNavigationBar :title="title" :disable-dismiss="true" :disable-pop="true">
             <template #left>
                 <BackButton v-if="canPop" @click="pop()" />
-                <template v-else-if="$isMobile || $isPhone">
-                    <button v-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
-                    <button v-else class="button text selected unbold" type="button" @click="pop()">
-                        {{ cancelText }}
-                    </button>
-                </template>
+                <button v-else-if="$isMobile || $isPhone" class="button icon close" type="button" :aria-label="$t('%9b')" @click="pop()" />
             </template>
 
             <template #right>
                 <slot name="navigation-buttons" />
-                <LoadingButton v-if="$isMobile || $isPhone" :loading="loading">
-                    <button v-if="saveIconMobile" v-tooltip="saveText" :class="'button icon navigation highlight ' + saveIconMobile" :disabled="disabled" type="submit" />
-                    <button v-else-if="$isIOS" v-tooltip="saveText" :class="'button icon navigation highlight ' + (saveIcon ?? 'success')" :disabled="disabled" type="submit" data-testid="save-button" />
-                    <button v-else class="button navigation highlight" :disabled="disabled" type="submit">
-                        {{ saveText }}
-                    </button>
-                </LoadingButton>
+                <STViewActionButton v-if="$isMobile || $isPhone" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
                 <button v-else-if="canDismiss" class="button icon close" type="button" @click="dismiss()" />
             </template>
         </STNavigationBar>
@@ -83,12 +72,7 @@
                     <slot name="buttons" />
                 </div>
 
-                <LoadingButton :loading="loading">
-                    <button class="button primary" :disabled="disabled" type="submit">
-                        <span v-if="saveIcon" class="icon " :class="saveIcon" />
-                        <span>{{ saveText }}</span>
-                    </button>
-                </LoadingButton>
+                <STViewActionButton :action="action" placement="toolbar" :loading="loading" :disabled="disabled" />
             </template>
         </STToolbar>
         <STButtonToolbar v-else-if="!showLinkEditor" class="sticky" @mousedown.stop>
@@ -117,11 +101,11 @@ import { Focus } from '@tiptap/extensions';
 import { useCanPop, useCanDismiss, useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import { DataValidator } from '@stamhoofd/utility';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import STViewActionButton from '@stamhoofd/ui/actions/STViewActionButton.vue';
 import UploadButton from '../inputs/UploadButton.vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import BackButton from '../navigation/BackButton.vue';
-import LoadingButton from '../navigation/LoadingButton.vue';
 import STButtonToolbar from '../navigation/STButtonToolbar.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
@@ -132,6 +116,7 @@ import { SmartButtonInlineNode, SmartButtonNode } from './EditorSmartButton';
 import { SmartVariableNode, SmartVariableNodeBlock } from './EditorSmartVariable';
 import TextStyleButtonsView from './TextStyleButtonsView.vue';
 import { EmailBlock } from './EditorEmailBlock';
+import type { EditorViewAction } from './EditorViewAction';
 
 declare module '@tiptap/core' {
     interface Commands<ReturnType> {
@@ -164,10 +149,8 @@ const props = withDefaults(
         loading?: boolean;
         disabled?: boolean;
         title?: string;
-        saveText?: string;
-        saveIcon?: string | null;
-        saveIconMobile?: string | null;
-        cancelText?: string;
+        /** What the main button does. Decides its text, icon and color: saves by default. */
+        action?: EditorViewAction;
         replacements?: Replacement[];
         emailBlock?: boolean;
     }>(),
@@ -175,10 +158,7 @@ const props = withDefaults(
         loading: false,
         disabled: false,
         title: '',
-        saveText: () => $t('%1Op'),
-        saveIcon: null,
-        saveIconMobile: null,
-        cancelText: () => $t('%1Lh'),
+        action: () => ({ type: 'save' } as const),
         replacements: () => [],
         emailBlock: false,
     },

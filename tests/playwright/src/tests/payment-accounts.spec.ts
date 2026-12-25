@@ -277,9 +277,9 @@ test.describe('Payment accounts', () => {
         await page.getByTestId('stripe-website').filter({ hasText: 'Je eigen website' }).getByRole('radio').click();
         await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
         await goNext(page, 'Wat organiseer of verkoop je?');
-        // Closing the steps while the account is created would hide an error
+        // Going back while the account is created would hide an error
         await page.route('**/stripe/connect', async (route) => {
-            await page.getByTestId('close-button').last().click();
+            await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
             await page.waitForTimeout(500);
             await expect(page.getByRole('heading', { name: 'Wat organiseer of verkoop je?' }).last()).toBeVisible();
             await route.continue();
@@ -466,6 +466,8 @@ test.describe('Payment accounts', () => {
             });
 
             await test.step('nothing is lost after closing the steps', async () => {
+                // Only the first step can be closed
+                await goBack(page, 'Gegevens');
                 await page.locator('[data-testid="close-button"]:visible').last().click();
                 await expect(page.getByTestId('stripe-steps')).toHaveCount(0);
                 await page.getByTestId('add-payment-account').click();

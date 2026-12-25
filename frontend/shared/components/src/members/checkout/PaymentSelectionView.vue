@@ -1,52 +1,35 @@
 <template>
-    <div class="st-view" data-testid="payment-selection-view">
-        <STNavigationBar :title="needsPay ? $t(`%M7`) : $t(`%X9`)" />
-        <main v-if="needsPay">
+    <SaveView data-testid="payment-selection-view" :title="needsPay ? $t(`%M7`) : $t(`%X9`)" :loading="loading" :action="action" @save="goNext">
+        <template v-if="needsPay">
             <h1>{{ $t('%eU') }}</h1>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <PaymentSelectionList v-model="selectedPaymentMethod" :payment-configuration="paymentConfiguration" :amount="checkout.totalPrice" :customer="checkout.customer" :country="organization.address.country" />
-
-            <PriceBreakdownBox :price-breakdown="checkout.priceBreakown" />
-        </main>
-        <main v-else>
+        </template>
+        <template v-else>
             <h1>{{ $t('%eV') }}</h1>
             <p>{{ $t('%eW') }}</p>
 
             <STErrorsDefault :error-box="errors.errorBox" />
-        </main>
+        </template>
 
-        <STToolbar>
-            <template #left>
-                <span data-testid="total-text">{{ $t('%xL') }}: {{ formatPrice(checkout.totalPrice) }}</span>
-            </template>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary" type="button" data-testid="confirm-payment-method-button" @click="goNext">
-                        <span v-if="needsPay && (selectedPaymentMethod === 'Transfer' || selectedPaymentMethod === 'PointOfSale')">{{ $t('%X9') }}</span>
-                        <span v-else-if="needsPay">{{ $t('%eX') }}</span>
-                        <span v-else>{{ $t('%X9') }}</span>
-                        <span class="icon arrow-right" />
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </div>
+        <PriceBreakdownBox :price-breakdown="checkout.priceBreakown" data-testid="payment-price-breakdown" />
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
 import { ErrorBox } from '#errors/ErrorBox.ts';
-import LoadingButton from '#navigation/LoadingButton.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import PaymentSelectionList from '#views/PaymentSelectionList.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
-import STToolbar from '#navigation/STToolbar.vue';
+import SaveView from '#navigation/SaveView.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import type { RegisterCheckout } from '@stamhoofd/structures';
+import { PaymentMethod } from '@stamhoofd/structures';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { computed, onMounted, ref } from 'vue';
 
 const props = defineProps<{
@@ -64,6 +47,11 @@ const navigate = useNavigationActions();
 const selectedPaymentMethod = computed({
     get: () => props.checkout.paymentMethod,
     set: value => props.checkout.paymentMethod = value,
+});
+
+const action = computed<ViewAction>(() => {
+    const isOnline = needsPay.value && selectedPaymentMethod.value !== PaymentMethod.Transfer && selectedPaymentMethod.value !== PaymentMethod.PointOfSale;
+    return isOnline ? { type: 'finish', text: $t('%eX'), icon: 'card' } : { type: 'finish', text: $t('%X9'), icon: 'success' };
 });
 
 onMounted(() => {

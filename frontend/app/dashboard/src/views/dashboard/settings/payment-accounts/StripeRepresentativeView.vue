@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!canContinue" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :disabled="!canContinue" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('Deze persoon vertegenwoordigt je organisatie, rondt de registratie bij Stripe af en toont daar een identiteitsbewijs als Stripe ernaar vraagt.') }}</p>
 

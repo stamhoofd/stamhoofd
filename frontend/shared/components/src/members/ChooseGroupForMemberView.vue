@@ -1,7 +1,7 @@
 <template>
-    <SearchOrganizationView v-if="!selectedOrganization" :select-organization="addOrganization" :title="searchOrganizationTitle" />
+    <SearchOrganizationView v-if="!selectedOrganization" :select-organization="addOrganization" :title="searchOrganizationTitle" :step="true" />
     <div v-else class="st-view">
-        <STNavigationBar :title="member.patchedMember.name" />
+        <STNavigationBar :title="member.patchedMember.name" :step="true" />
 
         <main>
             <h1>{{ $t('%di', {member: member.patchedMember.firstName}) }}</h1>

@@ -35,7 +35,7 @@ export function useAddMember() {
         const component = new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('#members/MemberStepView.vue'), {
                 title: $t('%g5'),
-                saveText: $t('%16p'),
+                action: { type: 'next' },
                 member,
                 component: markRaw(EditMemberGeneralBox),
                 getMarkReviewed: (member: PlatformMember) => getMarkReviewedForGeneralStep(member),

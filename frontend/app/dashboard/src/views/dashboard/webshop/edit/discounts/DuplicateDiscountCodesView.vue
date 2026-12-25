@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%1e5')" :save-text="$t('%KK')" @save="save">
+    <SaveView :title="$t('%1e5')" :action="{ type: 'action', text: $t('%KK') }" @save="save">
         <h1>{{ $t('%1e5') }}</h1>
         <p>{{ $t('%1eX') }}</p>
 

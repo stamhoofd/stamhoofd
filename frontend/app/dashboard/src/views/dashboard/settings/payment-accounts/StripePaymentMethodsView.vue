@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('Kies enkel wat je nodig hebt, dan vraagt Stripe minder gegevens. Je kan dit later nog wijzigen.') }}</p>
 

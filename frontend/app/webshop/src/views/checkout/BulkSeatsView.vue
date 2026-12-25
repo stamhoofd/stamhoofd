@@ -1,7 +1,6 @@
 <template>
-    <form class="st-view bulk-seats-view shade" data-testid="bulk-seats-view" @submit.prevent="save">
-        <STNavigationBar :title="product.name" />
-        <main v-if="seatingPlan">
+    <SaveView class="bulk-seats-view shade" data-testid="bulk-seats-view" :title="product.name" :loading="loading" :disabled="selectedAmount !== amount" :action="{ type: 'next' }" @save="save">
+        <template v-if="seatingPlan">
             <h1>
                 {{ $t('%Zz4', { product: product.name }) }}
                 <span class="title-suffix">
@@ -26,19 +25,8 @@
 
                 <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="setSeats" />
             </div>
-        </main>
-
-        <STToolbar>
-            <template #right>
-                <LoadingButton :loading="loading">
-                    <button class="button primary" type="submit" :disabled="selectedAmount !== amount" data-testid="confirm-seats-button">
-                        <span>{{ $t('%16p') }}</span>
-                        <span class="icon arrow-right" />
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
-    </form>
+        </template>
+    </SaveView>
 </template>
 
 <script lang="ts" setup>
@@ -47,9 +35,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { getSeatSelectionDescription, getSeatSelectionTitle } from '@stamhoofd/components/helpers/seatSelectionText.ts';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
+import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';

@@ -52,7 +52,7 @@ export class MemberUitpasStep implements EditMemberStep {
             title: $t('%14'),
             member: manager.member,
             component: markRaw(EditMemberUitpasBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             markReviewed: ['uitpasNumber'],
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

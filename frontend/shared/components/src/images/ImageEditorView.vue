@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('Foto bijsnijden')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :save-text="$t('%bt')" :disabled="!crop" :loading="saving" @save="saveCrop">
+    <SaveView :title="$t('Foto bijsnijden')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :action="{ type: 'action', text: $t('%bt') }" :disabled="!crop" :loading="saving" @save="saveCrop">
         <!-- On a phone, two fingers zoom -->
         <template v-if="!isMobile && !isPhone" #navigation-buttons>
             <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />

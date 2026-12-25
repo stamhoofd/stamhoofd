@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :disabled="!canContinue" :save-text="$t('%16p')" :title="$t(`%Pa`)" save-icon-right="arrow-right" @save="save">
+    <SaveView :loading="saving" :disabled="!canContinue" :title="$t(`%Pa`)" :action="{ type: 'next' }" @save="save">
         <h1>
             {{ $t('%ZlO') }}
         </h1>

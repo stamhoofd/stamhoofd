@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :disabled="disabled" :title="title" :save-text="deleteText" :cancel-text="cancelText" :add-extra-cancel="true" save-icon="trash" save-button-class="destructive" data-testid="delete-view" @save="doDelete">
+    <SaveView :loading="loading" :disabled="disabled" :title="title" :cancel-text="cancelText" data-testid="delete-view" :action="{ type: 'confirm', destructive: true, text: $t('%CJ'), icon: 'trash' }" @save="doDelete">
         <h1>{{ title }}</h1>
 
         <p>{{ description }}</p>
@@ -44,7 +44,6 @@ const pop = usePop();
 const errors = useErrors();
 const navigationActions = useNavigationActions();
 
-const deleteText = $t('%CJ');
 const cancelText = $t('%1Lh');
 const confirmationCodeInput = ref('');
 const isConfirm = ref(false);

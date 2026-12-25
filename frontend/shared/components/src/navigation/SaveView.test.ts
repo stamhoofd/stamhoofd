@@ -1,3 +1,4 @@
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -75,4 +76,54 @@ test('the save shortcut does nothing without changes, and saves with the focus s
     await userEvent.keyboard('new{Control>}s{/Control}');
     await vi.waitFor(() => expect(saved).toHaveBeenCalledExactlyOnceWith('new'));
     expect(document.activeElement).toBe(editor);
+});
+
+function renderAction(action: ViewAction, options: { phone?: boolean } = {}) {
+    const phone = options.phone ?? false;
+    const onSave = vi.fn();
+    const screen = render(SaveView, {
+        props: { action, onSave },
+        global: {
+            provide: { reactive_navigation_pop: vi.fn(), reactive_navigation_dismiss: vi.fn(), reactive_navigation_can_dismiss: ref(true) },
+            config: {
+                globalProperties: { $t: (key: string) => key, $isMobile: phone, $isPhone: phone, $isIOS: phone, $isAndroid: false } as any,
+            },
+            directives: { tooltip: {} },
+        },
+    });
+    return { container: screen.container, onSave };
+}
+
+test.each([
+    { action: { type: 'save' }, bar: '.st-navigation-bar' },
+    { action: { type: 'action', text: 'Aanrekenen' }, bar: '.st-navigation-bar' },
+    { action: { type: 'next' }, bar: '.st-toolbar' },
+    { action: { type: 'finish', text: 'Betalen' }, bar: '.st-toolbar' },
+    { action: { type: 'confirm', text: 'Verwijderen', destructive: true }, bar: '.st-toolbar' },
+] satisfies { action: ViewAction; bar: string }[])('on a phone, the button for $action.type is only in $bar', ({ action, bar }) => {
+    const { container } = renderAction(action, { phone: true });
+    const buttons = container.querySelectorAll('[data-testid="save-button"]');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest(bar)).not.toBeNull();
+});
+
+test('the save shortcut waits for the delay of a confirmation', async () => {
+    const { container, onSave } = renderAction({ type: 'confirm', text: 'Verwijderen', destructive: true, delay: 500 });
+    await userEvent.keyboard('{Control>}s{/Control}');
+    // Longer than the shortcut waits before it saves
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(onSave).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(container.querySelector<HTMLButtonElement>('[data-testid="save-button"]')!.disabled).toBe(false));
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+});
+
+test.each([
+    { action: { type: 'destructive', text: 'Terugbetalen' }, buttons: 2 },
+    { action: { type: 'confirm', text: 'Verwijderen', destructive: true }, buttons: 2 },
+    { action: { type: 'confirm', text: 'Bevestigen' }, buttons: 1 },
+    { action: { type: 'action', text: 'Aanrekenen' }, buttons: 1 },
+] satisfies { action: ViewAction; buttons: number }[])('the toolbar of $action.type has $buttons button(s), with a cancel button only when destructive', ({ action, buttons }) => {
+    expect(renderAction(action).container.querySelectorAll('.st-toolbar button')).toHaveLength(buttons);
 });

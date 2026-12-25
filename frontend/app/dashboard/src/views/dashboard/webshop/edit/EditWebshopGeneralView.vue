@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="viewTitle" :save-text="isNew ? $t('%1Pj') : $t('%1Op')" :loading="saving" :disabled="!hasChanges" @save="save">
+    <SaveView :title="viewTitle" :loading="saving" :disabled="!hasChanges" :action="isNew ? { type: 'action', text: $t('%1Pj') } : { type: 'save' }" @save="save">
         <h1>{{ viewTitle }}</h1>
         <STErrorsDefault :error-box="errors.errorBox" />
 

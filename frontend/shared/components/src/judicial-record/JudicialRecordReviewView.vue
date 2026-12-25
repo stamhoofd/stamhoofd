@@ -369,8 +369,7 @@ async function decide(outcome: JudicialRecordReviewDecision) {
             AsyncComponent(() => import('../overlays/InputSheet.vue'), {
                 title: JudicialRecordHelper.getReviewDecisionName(outcome),
                 description: prompt.description,
-                saveText: JudicialRecordHelper.getReviewDecisionName(outcome),
-                saveButtonClass: 'destructive',
+                action: { type: 'destructive', text: JudicialRecordHelper.getReviewDecisionName(outcome) },
                 placeholder: prompt.placeholder,
                 multiline: true,
                 maxLength: JUDICIAL_RECORD_MAX_COMMENT_LENGTH,

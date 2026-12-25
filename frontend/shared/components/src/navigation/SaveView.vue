@@ -1,67 +1,47 @@
 <template>
     <LoadingViewTransition :loading="loadingView" :error-box="errorBox">
-        <form class="st-view" :class="{'save-view-photo': backgroundPhoto, 'save-view-fill': fill, 'save-view-hide-bars': hideBars}" data-testid="save-view" v-bind="$attrs" novalidate @submit.prevent="$emit('save')">
+        <form class="st-view" :class="{'save-view-photo': backgroundPhoto, 'save-view-fill': fill, 'save-view-hide-bars': hideBars}" data-testid="save-view" v-bind="$attrs" novalidate @submit.prevent="save">
             <div v-if="backgroundPhoto" class="save-view-background" aria-hidden="true">
                 <img :src="backgroundPhoto" alt="">
             </div>
             <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
-                <template v-if="canPop || (!preferLargeButton && ($isMobile || $isPhone))" #left>
+                <template v-if="canPop || closeOnLeft" #left>
                     <BackButton v-if="canPop" @click="pop()" />
-                    <button v-else-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
-                    <button v-else class="button text selected unbold" type="button" @click="pop()">
-                        {{ cancelText }}
-                    </button>
+                    <button v-else class="button icon close" type="button" :aria-label="$t('%9b')" data-testid="close-button" @click="canDismiss ? dismiss() : pop()" />
                 </template>
 
                 <template #right>
-                    <!-- Also on mobile, where the buttons slot moves to the toolbar at the bottom -->
+                    <!-- Also in a small window, where the buttons slot moves to the toolbar at the bottom -->
                     <slot name="navigation-buttons" />
-                    <template v-if="!$isMobile && !$isPhone">
-                        <slot name="buttons" />
-                    </template>
+                    <slot v-if="!inNavigationBar" name="buttons" />
                     <LoadingButton v-if="canDelete" :loading="deleting">
                         <button v-tooltip="$t('%CJ')" class="button icon trash" type="button" :disabled="deleting" @click="$emit('delete')" />
                     </LoadingButton>
-                    <LoadingButton v-if="!preferLargeButton && ($isMobile || $isPhone)" :loading="loading">
-                        <button v-if="saveIconMobile" v-tooltip="saveText" :class="'button icon navigation highlight ' + saveIconMobile" :disabled="isSaveDisabled" type="submit" data-testid="save-button" />
-                        <button v-else-if="$isIOS || $isAndroid" v-tooltip="saveText" :class="'button icon navigation highlight ' + (saveIcon ?? 'success')" :disabled="isSaveDisabled" type="submit" data-testid="save-button" />
-                        <button v-else class="button navigation selected" :disabled="isSaveDisabled" type="submit" data-testid="save-button">
-                            {{ saveText }}
-                        </button>
-                    </LoadingButton>
-                    <template v-else-if="canDismiss && !(!preferLargeButton && ($isMobile || $isPhone))">
-                        <button class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
-                    </template>
+                    <STViewActionButton v-if="inNavigationBar" ref="actionButton" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
+                    <button v-else-if="canDismiss && !closeOnLeft && !isStep && barStyle !== 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </template>
                 <slot name="fixed" />
             </STNavigationBar>
             <main :class="mainClass">
                 <slot />
+                <SaveViewToolbar v-if="hasToolbar && behindKeyboard" ref="toolbar" :behind-keyboard="true" v-bind="toolbarProps" @cancel="pop()">
+                    <template #left>
+                        <slot name="left" />
+                    </template>
+                    <template v-if="$slots.toolbar" #toolbar>
+                        <slot name="toolbar" />
+                    </template>
+                </SaveViewToolbar>
             </main>
-            <STToolbar v-if="!hideToolbar && (preferLargeButton || (!$isMobile && !$isPhone))">
+            <SaveViewToolbar v-if="hasToolbar && !behindKeyboard" ref="toolbar" v-bind="toolbarProps" @cancel="pop()">
                 <template #left>
                     <slot name="left" />
                 </template>
-                <template #right>
-                    <div v-if="$slots.toolbar" class="editor-button-bar">
-                        <slot name="toolbar" />
-                    </div>
-                    <button v-else-if="!$slots.toolbar && addExtraCancel && (canPop || canDismiss) && cancelText !== null" class="button secundary" type="button" @click="pop()">
-                        {{ cancelText }}
-                    </button>
-                    <LoadingButton :loading="loading">
-                        <ProgressOutline :progress="availabilityProgress" :radius="13" class="save-button-progress-outline" :class="saveButtonClass">
-                            <button class="button" :class="saveButtonClass" :disabled="isSaveDisabled" type="submit" data-testid="save-button">
-                                <span v-if="saveIcon" class="icon " :class="saveIcon" />
-                                <span>{{ saveText }}</span>
-                                <span v-if="saveIconRight" class="icon " :class="saveIconRight" />
-                                <span v-if="saveBadge" class="bubble" v-text="saveBadge" />
-                            </button>
-                        </ProgressOutline>
-                    </LoadingButton>
+                <template v-if="$slots.toolbar" #toolbar>
+                    <slot name="toolbar" />
                 </template>
-            </STToolbar>
-            <STButtonToolbar v-else-if="!hideToolbar && (!!$slots.buttons || !!$slots.toolbar)" class="sticky">
+            </SaveViewToolbar>
+            <STButtonToolbar v-else-if="!hideToolbar && !hasToolbar && (!!$slots.buttons || !!$slots.toolbar)" class="sticky">
                 <slot name="buttons" />
                 <slot name="toolbar" />
             </STButtonToolbar>
@@ -73,15 +53,19 @@
 import { useKeyDown } from '#hooks/useKeyDown.ts';
 import { useCanDismiss, useCanPop, useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import { TranslatedString } from '@stamhoofd/structures';
-import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue';
+import STViewActionButton from '@stamhoofd/ui/actions/STViewActionButton.vue';
+import { getViewActionPlacement, isDestructiveViewAction } from '@stamhoofd/ui/actions/viewAction';
+import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer';
+import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarStyle';
+import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import { computed, getCurrentInstance, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { defineEditorContext } from '../inputs/hooks/useEditorContext';
-import ProgressOutline from '../ProgressOutline.vue';
 import BackButton from './BackButton.vue';
 import LoadingButton from './LoadingButton.vue';
 import STButtonToolbar from './STButtonToolbar.vue';
 import STNavigationBar from './STNavigationBar.vue';
-import STToolbar from './STToolbar.vue';
+import SaveViewToolbar from './SaveViewToolbar.vue';
 import type { SaveViewProps } from './SaveViewProps';
 import { SaveViewDefaults } from './SaveViewProps';
 
@@ -99,51 +83,30 @@ const canDelete = computed(() => {
     return !!getCurrentInstance()?.vnode.props?.onDelete;
 });
 
-// Temporarily disable the save button when an availabilityDelay is set (e.g. for destructive actions)
-const now = ref(Date.now());
-const availableAt = ref<number | null>(null);
-let animationFrame: number | null = null;
-
-function tick() {
-    now.value = Date.now();
-    if (availableAt.value && availableAt.value > now.value) {
-        animationFrame = requestAnimationFrame(tick);
-    } else {
-        animationFrame = null;
-    }
-}
-
-function easeOut(t: number) {
-    return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-}
-
-watch(() => props.availabilityDelay, (delay) => {
-    availableAt.value = delay ? Date.now() + delay : null;
-    if (animationFrame === null) {
-        tick();
-    }
-}, { immediate: true });
-
-onBeforeUnmount(() => {
-    if (animationFrame !== null) {
-        cancelAnimationFrame(animationFrame);
-    }
-});
-
-const availabilityProgress = computed(() => {
-    if (!availableAt.value || !props.availabilityDelay) {
-        return 100;
-    }
-    return easeOut(1 - (availableAt.value - now.value) / props.availabilityDelay) * 100;
-});
-
-const isSaveDisabled = computed(() => props.disabled || availabilityProgress.value < 100);
+const barStyle = useNavigationBarStyle();
+const isPhone = useIsPhone();
+const isMobile = useIsMobile();
+const compact = isMobile || isPhone;
+const inNavigationBar = computed(() => getViewActionPlacement(props.action, compact) === 'navigation-bar');
+const actionButton = useTemplateRef<InstanceType<typeof STViewActionButton>>('actionButton');
+const toolbar = useTemplateRef<InstanceType<typeof SaveViewToolbar>>('toolbar');
+const hasToolbar = computed(() => !props.hideToolbar && !inNavigationBar.value);
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
+const isStep = computed(() => props.action.type === 'next' || props.action.type === 'finish');
+const hasTouchKeyboard = useCoarsePointer();
+// Leaves the little room above the keyboard to the form of a step
+const behindKeyboard = computed(() => isStep.value && hasTouchKeyboard.value);
+// Android always has it on the left, and only shows the back button when there is one, like STNavigationBar. The steps of a
+// flow do the same on every platform: only the first step can be closed. On iOS it also moves to the left when the main
+// button is on the right.
+const closeOnLeft = computed(() => !canPop.value && (inNavigationBar.value || (canDismiss.value && (barStyle === 'android' || isStep.value))));
 const dismiss = useDismiss();
 const pop = usePop();
 const emit = defineEmits(['save', 'delete']);
+const showCancel = computed(() => !compact && isDestructiveViewAction(props.action) && (canPop.value || canDismiss.value) && props.cancelText !== null);
+const toolbarProps = computed(() => ({ action: props.action, showCancel: showCancel.value, cancelText: props.cancelText, loading: props.loading, disabled: props.disabled }));
 defineEditorContext();
 
 // CMD + S = Save
@@ -155,6 +118,10 @@ useKeyDown((key, modifiers) => {
     return false;
 });
 
+function save() {
+    emit('save');
+}
+
 async function saveWithShortcut() {
     // An input can correct or reject its value when it loses focus, which also happens with a click on the save button
     if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) {
@@ -162,8 +129,9 @@ async function saveWithShortcut() {
         // Wait until the views have the new value: a date input only sets it a tick after it lost the focus
         await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (!isSaveDisabled.value) {
-        emit('save');
+    // The button also waits for the delay of a destructive action
+    if (!(actionButton.value?.isDisabled ?? toolbar.value?.isDisabled ?? props.disabled)) {
+        save();
     }
 }
 </script>
@@ -239,20 +207,6 @@ form.st-view.save-view-fill > main {
         > .st-toolbar {
             opacity: 0;
             pointer-events: none;
-        }
-    }
-}
-
-.save-button-progress-outline {
-    &.primary, &.secundary {
-        color: $color-gray-2;
-    }
-
-    &.destructive {
-        color: $color-error;
-
-        .progress-outline-svg > rect.bar {
-            opacity: 0.4;
         }
     }
 }

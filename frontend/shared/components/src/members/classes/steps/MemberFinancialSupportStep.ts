@@ -66,7 +66,7 @@ export class MemberFinancialSupportStep implements EditMemberStep {
             title: this.getName(manager),
             member: manager.member,
             component: markRaw(EditMemberFinancialSupportBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);
             },

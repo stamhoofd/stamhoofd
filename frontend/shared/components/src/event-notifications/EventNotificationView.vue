@@ -366,7 +366,7 @@ async function doAcceptPartially() {
             AsyncComponent(() => import('#overlays/InputSheet.vue'), {
                 title: $t('%Cb'),
                 description: $t('%Cc'),
-                saveText: $t('%Cb'),
+                action: { type: 'action', text: $t('%Cb') },
                 placeholder: $t('%YT'),
                 defaultValue: notification.value.feedbackText ?? '',
                 multiline: true,
@@ -412,7 +412,7 @@ async function doReject() {
             AsyncComponent(() => import('#overlays/InputSheet.vue'), {
                 title: $t('%BF'),
                 description: $t('%BG'),
-                saveText: $t('%aq'),
+                action: { type: 'action', text: $t('%aq') },
                 placeholder: $t('%BF'),
                 defaultValue: notification.value.feedbackText ?? '',
                 multiline: true,
@@ -440,7 +440,6 @@ async function editFeedbackText() {
             AsyncComponent(() => import('#overlays/InputSheet.vue'), {
                 title: $t('%BI'),
                 description: $t('%BG'),
-                saveText: $t('%1Op'),
                 placeholder: $t('%YT'),
                 defaultValue: notification.value.feedbackText ?? '',
                 multiline: true,

@@ -215,7 +215,31 @@ Items can be made draggable. Add a drag icon to the right side of your list item
 
 ## SaveView
 
-Depending on the operating system and device this view will display the save and delete buttons on other locations. On iOS the save button will be placed at the top, for example. While on desktop the save button will be placed at the bottom of the form.
+A form with one main button. The view only says what that button does with `action`; the design system decides its place, color and shape on every platform. There are no props to change those separately.
+
+| `action`                        | Use it for                                                                                                                                                                          | Phones and small windows        | Desktop                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------- |
+| `{ type: 'save' }` (default)    | saving changes                                                                                                                                                                      | checkmark in the navigation bar | toolbar                                        |
+| `{ type: 'next' }`              | going to the next step of a flow                                                                                                                                                    | large button at the bottom      | toolbar                                        |
+| `{ type: 'finish', text }`      | completing the last step of a flow, like paying                                                                                                                                     | large button at the bottom      | toolbar                                        |
+| `{ type: 'send' }`              | sending a message                                                                                                                                                                   | send icon in the navigation bar | toolbar                                        |
+| `{ type: 'action', text }`      | anything else that is not saving, like exporting                                                                                                                                    | blue pill in the navigation bar | toolbar                                        |
+| `{ type: 'destructive', text }` | a form for something that is hard to undo, like a refund                                                                                                                            | red pill in the navigation bar  | toolbar, with a cancel button                  |
+| `{ type: 'confirm', text }`     | a last check before something that cannot be undone, with nothing to fill in or put together, like sending a message or deleting a member. Add `destructive: true` for a red button | large button at the bottom      | toolbar, with a cancel button when destructive |
+
+```html
+<SaveView :title="title" :action="{ type: 'next' }" @save="goNext">
+```
+
+Only `next` reads "Doorgaan" or "Volgende"; the lint rule `stamhoofd/view-action-next-step` checks this. `EditorView` has the same prop. The rules are in `@stamhoofd/ui/actions/viewAction`.
+
+Add an icon to the text with `icon`, for example `{ type: 'action', text: $t('%Oy'), icon: 'download' }`. The type `ViewActionIcon` lists the icons, so the same action has the same icon everywhere. Only saving in the navigation bar ignores it, as that is always a checkmark. `next` and `send` have their own icon.
+
+The steps of a flow (`next` and `finish`) only show a close button in the first step, on the left on every platform. The next steps only have a back button. A step without `SaveView` gets the same with `step` on `STNavigationBar`.
+
+The button of a step stays visible at the bottom. Only the virtual keyboard covers it: the user then finds it by scrolling to the end of the form. This keeps the little room above the keyboard for the form, and nothing moves when the keyboard opens or closes. The button of a `confirm` does move up with the keyboard. The page [Actions/Button placement](http://localhost:6006/?path=/docs/actions-button-placement--docs) in Storybook compares the places.
+
+A small window on the web follows Android in the navigation bar: the close button is on the left, the back button is only an arrow, and filled buttons are pills. Larger windows keep the text of the back button. `useNavigationBarStyle` decides this.
 
 Example usage: `frontend/shared/components/src/groups/EditGroupView.vue`
 

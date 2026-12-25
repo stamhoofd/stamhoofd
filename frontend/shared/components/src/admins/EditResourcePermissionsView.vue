@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :disabled="!hasChanges" :save-text="$t('%1Op')" @save="save">
+    <SaveView :title="title" :disabled="!hasChanges" @save="save">
         <h1>{{ title }}</h1>
 
         <div class="input-with-buttons">
