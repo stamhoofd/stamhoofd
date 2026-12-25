@@ -9,7 +9,7 @@ export type ViewAction
     = | { type: 'save' }
     /** Goes to the next step of a flow, such as a checkout. Reads "Doorgaan" without a text. */
     | { type: 'next'; text?: string; count?: number }
-    /** Completes the last step of a flow, such as "Betalen". */
+    /** Completes a step or a whole flow with its own text, such as "Betalen". */
     | { type: 'finish'; text: string; count?: number }
     /** Sends a message. Always reads "Versturen", or shows the send icon on phones. */
     | { type: 'send' }

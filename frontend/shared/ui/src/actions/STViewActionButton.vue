@@ -26,18 +26,12 @@ const props = withDefaults(defineProps<{
     /** The bar the button is in, from `getViewActionPlacement`. */
     placement: ViewActionPlacement;
     disabled?: boolean;
-    /** Shows a spinner and ignores clicks. */
+    /** Shows a spinner and does not submit. */
     loading?: boolean;
-    type?: 'button' | 'submit';
 }>(), {
     disabled: false,
     loading: false,
-    type: 'submit',
 });
-
-const emit = defineEmits<{
-    click: [event: MouseEvent];
-}>();
 
 const $t = useTranslate();
 const os = useOS();
@@ -91,9 +85,7 @@ const isDisabled = computed(() => props.disabled || progress.value < 100);
 function onClick(event: MouseEvent) {
     if (isDisabled.value || props.loading) {
         event.preventDefault();
-        return;
     }
-    emit('click', event);
 }
 
 function button() {
@@ -106,8 +98,7 @@ function button() {
             icon: look.value.icon,
             disabled: isDisabled.value,
             loading: props.loading,
-            type: props.type,
-            onClick: (event: MouseEvent) => emit('click', event),
+            type: 'submit',
         }, {
             default: () => text.value,
             suffix: () => [
@@ -122,7 +113,7 @@ function button() {
         ...attrs,
         'class': [icon ? ['button icon navigation highlight', icon] : ['pill', look.value.color], 'st-view-action-button', attrs.class],
         'data-os': icon ? undefined : os,
-        'type': props.type,
+        'type': 'submit',
         'disabled': isDisabled.value,
         'aria-busy': props.loading ? 'true' : undefined,
         'aria-label': icon ? text.value : undefined,

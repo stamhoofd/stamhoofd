@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { h, nextTick, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STViewActionButton from './STViewActionButton.vue';
 import type { ViewAction } from './viewAction.ts';
 
-function renderAction(action: ViewAction, props: { placement?: 'navigation-bar' | 'toolbar'; disabled?: boolean; loading?: boolean; onClick?: () => void } = {}) {
+function renderAction(action: ViewAction, props: { placement?: 'navigation-bar' | 'toolbar'; disabled?: boolean; loading?: boolean } = {}) {
     const screen = render(STViewActionButton, { props: { placement: 'navigation-bar', action, ...props } });
     return screen.container.querySelector('button')!;
 }
@@ -39,20 +40,20 @@ test('the next step has an arrow after its text, and its own text when it has on
     expect([...button.children].map(child => child.className.includes('arrow-right') ? 'arrow' : child.textContent)).toEqual(['Doorgaan naar betalen', 'arrow', '3']);
 });
 
-test.each(['iOS', 'web'] as const)('ignores clicks while loading on %s', (platform) => {
+test.each(['iOS', 'web'] as const)('submits its form on %s, but not while loading', async (platform) => {
     setTestDevice({ platform, phone: platform === 'iOS' });
-    const onClick = vi.fn();
-    const button = renderAction({ type: 'save' }, { loading: true, onClick });
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    const loading = ref(true);
+    const screen = render(() => h('form', { onSubmit }, h(STViewActionButton, { placement: 'navigation-bar', action: { type: 'save' }, loading: loading.value })));
+    const button = screen.container.querySelector('button')!;
     button.click();
-    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
     expect(button.getAttribute('aria-busy')).toBe('true');
-});
 
-test('clicks once', () => {
-    setTestDevice({ platform: 'iOS', phone: true });
-    const onClick = vi.fn();
-    renderAction({ type: 'save' }, { onClick }).click();
-    expect(onClick).toHaveBeenCalledOnce();
+    loading.value = false;
+    await nextTick();
+    button.click();
+    expect(onSubmit).toHaveBeenCalledOnce();
 });
 
 // Animation frames are the clock of the delay
