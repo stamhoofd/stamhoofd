@@ -453,7 +453,7 @@ function registerWebshopOrderTests() {
         // updatedAt of the order, so the local order database of the client refetched it
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
-        await expect(refundRow.locator('.icon.clock')).toBeVisible();
+        await expect(refundRow.locator('.icon.hourglass')).toBeVisible();
 
         // The open balance is settled by the pending refund
         await expect(adminPage.getByRole('button', { name: 'Betaling / terugbetaling registreren' })).toHaveCount(0);
@@ -496,7 +496,7 @@ function registerWebshopOrderTests() {
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
         await expect(refundRow.locator('.icon.success')).toBeVisible();
-        await expect(refundRow.locator('.icon.clock')).toHaveCount(0);
+        await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
 
         await adminContext.close();
     });
