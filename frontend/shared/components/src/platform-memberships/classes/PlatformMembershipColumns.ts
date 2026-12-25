@@ -136,7 +136,8 @@ export function useGetPlatformMembershipColumns(organization: Organization | nul
             allowSorting: true,
         }),
         new Column<ObjectType, Date | null>({
-            id: 'expiredDate',
+            id: 'expireDate',
+            legacyId: 'expiredDate',
             description: $t('%Zg9'),
             name: $t('%1J7'),
             getValue: m => m.expireDate,

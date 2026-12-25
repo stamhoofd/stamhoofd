@@ -72,6 +72,14 @@ export const platformMembershipFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'expireDate',
+        createColumnFilter({
+            expression: SQL.column(MemberPlatformMembership.table, 'expireDate'),
+            type: SQLValueType.Datetime,
+            nullable: true,
+        }),
+    ],
+    [
         'trialUntil',
         createColumnFilter({
             expression: SQL.column(MemberPlatformMembership.table, 'trialUntil'),
