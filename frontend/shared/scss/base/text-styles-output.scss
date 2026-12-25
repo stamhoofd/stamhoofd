@@ -169,9 +169,6 @@
 .style-context-menu-item-description {
     @extend %style-context-menu-item-description;
 }
-.style-definition-term {
-    @extend %style-definition-term;
-}
 .style-definition-description {
     @extend %style-definition-description;
 }
@@ -198,9 +195,6 @@
 }
 .style-tooltip {
     @extend %style-tooltip;
-}
-.details-grid {
-    @extend %details-grid;
 }
 .main-text-container {
     @extend %main-text-container;
@@ -255,9 +249,6 @@
 }
 .title-suffix {
     @extend %title-suffix;
-}
-.split-info {
-    @extend %split-info;
 }
 .styled-description {
     @extend %styled-description;

@@ -19,8 +19,12 @@
                             <div class="description style-wysiwyg gray large" v-html="event.meta.description.html" />
                         </template>
 
-                        <EventInfoTable :event="event">
-                            <template v-if="event.group && (!organization || auth.canAccessGroup(event.group, undefined, groupOrganization) || event.group.settings.implicitlyAllowViewRegistrations)">
+                        <EventInfoTable :event="event" />
+
+                        <div v-if="event.group && (!organization || auth.canAccessGroup(event.group, undefined, groupOrganization) || event.group.settings.implicitlyAllowViewRegistrations)" class="container">
+                            <hr>
+                            <h2>{{ $t('%1EI') }}</h2>
+                            <STList>
                                 <STListItem :selectable="true" class="left-center right-stack" @click="$navigate(Routes.Registrations)">
                                     <template #left>
                                         <span class="icon small group" />
@@ -72,8 +76,8 @@
                                         <span class="icon arrow-right-small gray" />
                                     </template>
                                 </STListItem>
-                            </template>
-                        </EventInfoTable>
+                            </STList>
+                        </div>
 
                         <div v-if="canWriteEvent" class="container">
                             <hr>

@@ -676,10 +676,6 @@
     &.gray {
         color: $color-gray-text;
     }
-
-    + .details-grid {
-        padding-top: 5px;
-    }
 }
 
 %style-definition-text {
@@ -1011,17 +1007,6 @@
     line-height: 1.3;
 }
 
-%style-definition-term {
-    font-size: 12px;
-    font-weight: $font-weight-default;
-    line-height: 1.5;
-    color: $color-gray-text;
-
-    @media (max-width: 550px) {
-        font-size: 13px;
-    }
-}
-
 %style-definition-description {
     @extend %style-description-small;
     color: $color-dark;
@@ -1160,164 +1145,6 @@
 %style-tooltip {
     cursor: help;
     @extend %style-hover-area;
-}
-
-%details-grid {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-columns: fit-content(40%) 1fr;
-    gap: 10px 25px;
-    padding: 10px 0;
-
-    &:not(:empty) {
-        + .st-list,
-        + .st-grid {
-            margin-top: 20px;
-        }
-
-        // Same but stacked in divs:
-        + div {
-            .st-list:first-child,
-            .st-grid:first-child {
-                margin-top: 20px;
-            }
-        }
-
-        + div > div:first-child {
-            .st-list:first-child,
-            .st-grid:first-child {
-                margin-top: 20px;
-            }
-        }
-
-        + div > div:first-child > div:first-child {
-            .st-list:first-child,
-            .st-grid:first-child {
-                margin-top: 20px;
-            }
-        }
-    }
-
-    &:empty {
-        padding: 0;
-        display: none;
-    }
-
-    &:last-child {
-        padding-bottom: 0;
-    }
-
-    hr + & {
-        padding-top: 0;
-    }
-
-    &.small {
-        grid-template-columns: 150px 1fr;
-    }
-
-    dt {
-        @extend %style-definition-term;
-        cursor: default;
-    }
-
-    dd {
-        @extend %style-definition-description;
-
-        -webkit-touch-callout: default;
-
-        // user-select contain is not supported in safari
-        -webkit-user-select: text;
-        user-select: text;
-        user-select: contain;
-        position: relative;
-        z-index: 1;
-
-        transition: color 0.2s;
-
-        > p.style-description:first-child {
-            color: $color-dark;
-        }
-    }
-
-    dd:before {
-        content: '';
-        position: absolute;
-        top: -8px;
-        left: -10px;
-        right: -10px;
-        bottom: -8px;
-        border-radius: $border-radius;
-        background: $color-primary-background;
-        z-index: -1;
-        opacity: 0;
-    }
-
-    @media (hover: hover) {
-        dd:after {
-            content: '';
-            position: absolute;
-            top: -8px;
-            left: -10px;
-            right: -10px;
-            bottom: -8px;
-            border-radius: $border-radius;
-            background: $color-background-shade;
-            z-index: -2;
-            opacity: 0;
-            transition: opacity 0.2s;
-        }
-
-        &.hover {
-            dt:hover + dd,
-            dd:hover {
-                &:not(.icons):after {
-                    opacity: 1;
-                }
-            }
-
-            dd.icons + dd {
-                &:before {
-                    display: none;
-                }
-            }
-        }
-    }
-
-    dd.copied,
-    dd.button:active {
-        color: $color-primary;
-
-        &:before {
-            opacity: 1;
-        }
-    }
-
-    %center {
-        align-self: center;
-    }
-
-    %icons {
-        line-height: 1;
-        margin-left: auto;
-    }
-
-    dd.description {
-        grid-column: 1 / span 2;
-        margin-top: -5px;
-        font-size: 15px;
-    }
-
-    dd.with-icons {
-        display: flex;
-        align-items: center;
-        flex-direction: row;
-        justify-content: space-between;
-        gap: 15px;
-
-        > .icon {
-            flex-shrink: 0;
-        }
-    }
 }
 
 %main-text-container {
@@ -2008,19 +1835,6 @@
 
 %title-suffix {
     @extend %style-description-small;
-}
-
-%split-info {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 15px;
-
-    & > div {
-        flex-shrink: 0;
-        flex-grow: 1;
-        min-width: 0;
-    }
 }
 
 %styled-description {
