@@ -82,7 +82,7 @@ export function getRecordAnswerSections<T extends ObjectWithRecords>(category: R
 
         childSections.push({
             id: child.id,
-            title: `${category.name}: ${child.name}`,
+            title: `${category.name.toString()}: ${child.name.toString()}`,
             name: child.name.toString(),
             rows: getQuestions(records),
             layout: 'stacked',
