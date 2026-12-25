@@ -99,6 +99,7 @@ test.each([
     { action: { type: 'action', text: 'Aanrekenen' }, bar: '.st-navigation-bar' },
     { action: { type: 'next' }, bar: '.st-toolbar' },
     { action: { type: 'finish', text: 'Betalen' }, bar: '.st-toolbar' },
+    { action: { type: 'confirm', text: 'Verwijderen', destructive: true }, bar: '.st-toolbar' },
 ] satisfies { action: ViewAction; bar: string }[])('on a phone, the button for $action.type is only in $bar', ({ action, bar }) => {
     const { container } = renderAction(action, { phone: true });
     const buttons = container.querySelectorAll('[data-testid="save-button"]');
@@ -106,8 +107,8 @@ test.each([
     expect(buttons[0].closest(bar)).not.toBeNull();
 });
 
-test('the save shortcut waits for the delay of a destructive action', async () => {
-    const { container, onSave } = renderAction({ type: 'destructive', text: 'Verwijderen', delay: 500 });
+test('the save shortcut waits for the delay of a confirmation', async () => {
+    const { container, onSave } = renderAction({ type: 'confirm', text: 'Verwijderen', destructive: true, delay: 500 });
     await userEvent.keyboard('{Control>}s{/Control}');
     // Longer than the shortcut waits before it saves
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -119,7 +120,9 @@ test('the save shortcut waits for the delay of a destructive action', async () =
 });
 
 test.each([
-    { action: { type: 'destructive', text: 'Verwijderen' }, buttons: 2 },
+    { action: { type: 'destructive', text: 'Terugbetalen' }, buttons: 2 },
+    { action: { type: 'confirm', text: 'Verwijderen', destructive: true }, buttons: 2 },
+    { action: { type: 'confirm', text: 'Bevestigen' }, buttons: 1 },
     { action: { type: 'action', text: 'Aanrekenen' }, buttons: 1 },
 ] satisfies { action: ViewAction; buttons: number }[])('the toolbar of $action.type has $buttons button(s), with a cancel button only when destructive', ({ action, buttons }) => {
     expect(renderAction(action).container.querySelectorAll('.st-toolbar button')).toHaveLength(buttons);

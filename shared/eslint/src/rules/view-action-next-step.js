@@ -30,7 +30,7 @@ export default {
         const visitor = {
             ObjectExpression(node) {
                 const type = getProperty(node, 'type');
-                if (type?.type !== 'Literal' || !['finish', 'action', 'destructive'].includes(type.value)) {
+                if (type?.type !== 'Literal' || !['finish', 'action', 'destructive', 'confirm'].includes(type.value)) {
                     return;
                 }
                 const text = getProperty(node, 'text');

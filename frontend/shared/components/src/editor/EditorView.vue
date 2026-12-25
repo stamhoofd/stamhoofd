@@ -3,12 +3,7 @@
         <STNavigationBar :title="title" :disable-dismiss="true" :disable-pop="true">
             <template #left>
                 <BackButton v-if="canPop" @click="pop()" />
-                <template v-else-if="$isMobile || $isPhone">
-                    <button v-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
-                    <button v-else class="button text unbold" type="button" @click="pop()">
-                        {{ cancelText }}
-                    </button>
-                </template>
+                <button v-else-if="$isMobile || $isPhone" class="button icon close" type="button" :aria-label="$t('%9b')" @click="pop()" />
             </template>
 
             <template #right>
@@ -156,7 +151,6 @@ const props = withDefaults(
         title?: string;
         /** What the main button does. Decides its text, icon and color: saves by default. */
         action?: EditorViewAction;
-        cancelText?: string;
         replacements?: Replacement[];
         emailBlock?: boolean;
     }>(),
@@ -165,7 +159,6 @@ const props = withDefaults(
         disabled: false,
         title: '',
         action: () => ({ type: 'save' } as const),
-        cancelText: () => $t('%1Lh'),
         replacements: () => [],
         emailBlock: false,
     },

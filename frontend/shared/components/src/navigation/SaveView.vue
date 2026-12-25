@@ -5,12 +5,9 @@
                 <img :src="backgroundPhoto" alt="">
             </div>
             <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
-                <template v-if="canPop || inNavigationBar" #left>
+                <template v-if="canPop || closeOnLeft" #left>
                     <BackButton v-if="canPop" @click="pop()" />
-                    <button v-else-if="isAndroid || isIOS" class="button icon close" type="button" @click="pop()" />
-                    <button v-else class="button text unbold" type="button" @click="pop()">
-                        {{ cancelText }}
-                    </button>
+                    <button v-else class="button icon close" type="button" :aria-label="$t('%9b')" @click="pop()" />
                 </template>
 
                 <template #right>
@@ -21,7 +18,7 @@
                         <button v-tooltip="$t('%CJ')" class="button icon trash" type="button" :disabled="deleting" @click="$emit('delete')" />
                     </LoadingButton>
                     <STViewActionButton v-if="inNavigationBar" ref="actionButton" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
-                    <button v-else-if="canDismiss" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <button v-else-if="canDismiss && barStyle !== 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </template>
                 <slot name="fixed" />
             </STNavigationBar>
@@ -36,7 +33,7 @@
                     <div v-if="$slots.toolbar" class="editor-button-bar">
                         <slot name="toolbar" />
                     </div>
-                    <STButton v-else-if="action.type === 'destructive' && (canPop || canDismiss) && cancelText !== null" variant="secondary" @click="pop()">
+                    <STButton v-else-if="!compact && isDestructiveViewAction(action) && (canPop || canDismiss) && cancelText !== null" variant="secondary" @click="pop()">
                         {{ cancelText }}
                     </STButton>
                     <STViewActionButton ref="actionButton" :action="action" placement="toolbar" :loading="loading" :disabled="disabled" data-testid="save-button" />
@@ -56,8 +53,9 @@ import { useCanDismiss, useCanPop, useDismiss, usePop } from '@stamhoofd/browser
 import { TranslatedString } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STViewActionButton from '@stamhoofd/ui/actions/STViewActionButton.vue';
-import { getViewActionPlacement } from '@stamhoofd/ui/actions/viewAction';
-import { useIsAndroid, useIsIOS, useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import { getViewActionPlacement, isDestructiveViewAction } from '@stamhoofd/ui/actions/viewAction';
+import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarStyle';
+import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, getCurrentInstance, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { defineEditorContext } from '../inputs/hooks/useEditorContext';
@@ -83,15 +81,18 @@ const canDelete = computed(() => {
     return !!getCurrentInstance()?.vnode.props?.onDelete;
 });
 
-const isIOS = useIsIOS();
-const isAndroid = useIsAndroid();
+const barStyle = useNavigationBarStyle();
 const isPhone = useIsPhone();
 const isMobile = useIsMobile();
-const inNavigationBar = computed(() => getViewActionPlacement(props.action, isMobile || isPhone) === 'navigation-bar');
+const compact = isMobile || isPhone;
+const inNavigationBar = computed(() => getViewActionPlacement(props.action, compact) === 'navigation-bar');
 const actionButton = useTemplateRef<InstanceType<typeof STViewActionButton>>('actionButton');
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
+// Android always has it on the left, and only shows the back button when there is one, like STNavigationBar. On iOS it
+// moves to the left when the main button is on the right.
+const closeOnLeft = computed(() => !canPop.value && (inNavigationBar.value || (canDismiss.value && barStyle === 'android')));
 const dismiss = useDismiss();
 const pop = usePop();
 const emit = defineEmits(['save', 'delete']);

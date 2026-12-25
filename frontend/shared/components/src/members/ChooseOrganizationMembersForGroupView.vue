@@ -136,7 +136,7 @@ const action = computed<ViewAction>(() => {
     const count = cartLength.value;
     // Also when a payment follows: deleting registrations needs the warning more than the place of a next step
     if (hasDeleteRegistrations.value) {
-        return { type: 'destructive', text: $t('%X9'), count, delay: 2_000 };
+        return { type: 'confirm', destructive: true, text: $t('%X9'), count, delay: 2_000 };
     }
     // Payment follows, unless the organization registers its own members
     return props.checkout.isAdminFromSameOrganization ? { type: 'finish', text: $t('%X9'), count } : { type: 'next', count };
