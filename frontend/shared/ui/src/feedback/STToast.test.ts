@@ -29,7 +29,7 @@ test.each([
     screen.container.style.setProperty(token, 'rgb(67, 45, 205)');
     // The toast is a colored surface, so the icon keeps its own color
     screen.container.style.setProperty('--on-background-darken', '1');
-    screen.container.style.setProperty('--on-background-lighten', '0.35');
+    screen.container.style.setProperty('--on-background-lighten', '0.75');
     const icon = screen.container.querySelector('.icon.info')!;
 
     expect(drawnColor(getComputedStyle(icon).color)).toBe('rgb(67, 45, 205)');

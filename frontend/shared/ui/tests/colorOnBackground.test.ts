@@ -22,11 +22,11 @@ describe.each(themes)('colors on the background: $name', (theme) => {
         await useTheme(theme);
         const [blue, lightBlue, yellow, gray, veryLight] = renderIcons(['oklch(0.5 0.26 263)', 'oklch(0.8 0.12 228)', 'oklch(0.8 0.17 73)', 'oklch(0.6 0 73)', 'oklch(0.95 0.05 220)']);
 
-        expect(blue.l).toBeCloseTo(theme.dark ? 0.5875 : 0.4734, 3);
-        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8140 : 0.7181, 3);
-        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8140 : 0.7181, 3);
-        expect(gray.l).toBeCloseTo(theme.dark ? 0.6560 : 0.5644, 3);
-        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.9509 : 0.7628, 3);
+        expect(blue.l).toBeCloseTo(theme.dark ? 0.6875 : 0.4734, 3);
+        expect(lightBlue.l).toBeCloseTo(theme.dark ? 0.8300 : 0.7181, 3);
+        expect(yellow.l).toBeCloseTo(theme.dark ? 0.8300 : 0.7181, 3);
+        expect(gray.l).toBeCloseTo(theme.dark ? 0.7200 : 0.5644, 3);
+        expect(veryLight.l).toBeCloseTo(theme.dark ? 0.9519 : 0.7628, 3);
     });
 
     test('keep their hue, only yellow turns a little to orange in light mode', async () => {

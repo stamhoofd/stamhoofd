@@ -578,7 +578,7 @@ $dark-theme-raised-lightness: 9%;
     @include dark-colors;
 
     --on-background-darken: 0;
-    --on-background-lighten: 0.35;
+    --on-background-lighten: 0.75;
 }
 
 // Only the colors of dark mode, for an element inside a dark page that calculates them again from its own hue

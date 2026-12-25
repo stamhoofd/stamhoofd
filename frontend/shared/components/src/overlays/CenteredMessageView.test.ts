@@ -210,7 +210,7 @@ test.each([{ $isAndroid: true }, { $isIOS: true }])('the colors of the buttons, 
     const dialog = container.querySelector<HTMLElement>('.centered-message')!;
 
     expect(original).toHaveLength(2);
-    dialog.style.setProperty('--on-background-lighten', '0.35');
+    dialog.style.setProperty('--on-background-lighten', '0.75');
     expect(colors()).not.toEqual(original);
     dialog.style.setProperty('--on-background-lighten', '0');
     expect(colors()).toEqual(original);
