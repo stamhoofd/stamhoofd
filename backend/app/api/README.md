@@ -85,7 +85,41 @@ sends JSON data to the parent and waits for that hit's release. Never include se
 Email and object storage are mocked locally; Nock blocks unmatched outbound HTTP.
 Use `await pair.a.kill()` for a crash and `await pair.restart('a')` to replace
 the process. Read `pair.a` again after replacement. Test cleanup kills both children,
-including paused requests. Allow 30 seconds for tests with restarts.
+including paused requests. Startup has a 20-second deadline for loading API
+sources in both forks. Requests and barriers default to 10 seconds. Allow at
+least 30 seconds for a test with restarts.
+
+### Rehearsing a rollback
+
+`pnpm stam test api rollout.test.ts` replaces B twice while A stays live.
+By default both replacements use the current checkout. To run the first
+replacement against an earlier release, use a trusted checkout containing
+the process fixture. Run `pnpm stam test api pair.test.ts` there first to
+prepare its shared packages, then run from the new checkout:
+
+```sh
+STAMHOOFD_TEST_PREVIOUS_CHECKOUT=/absolute/path/to/previous pnpm stam test api rollout.test.ts
+```
+
+The old child uses its own API sources, loader and built dependencies against
+the new checkout's managed test schema. This exercises session reads and
+logout across versions. It skips boot and does not run old migrations.
+
+The separate drain test boots two HTTP replicas, sends SIGTERM with a
+request in flight and checks that the surviving replica can serve a burst
+of reads with a two-connection pool.
+
+The overlap test starts three HTTP replicas and one worker. It fills all
+four two-connection pools, checks that a third checkout queues in each
+process, then releases the connections and kills one replica. Both remaining
+replicas must still serve the same authenticated session.
+
+Size `DB_CONNECTION_LIMIT` per process for the peak overlap during rollout.
+For example, with four HTTP processes during replacement and one worker,
+a limit of 30 allows up to 150 connections. On a 200-connection server that
+leaves 50 for other pools, migrations and operations. Zero means unlimited.
+Watch [pool usage and wait times](../../../packages/node/database/README.md)
+under representative load before choosing a production limit.
 
 ### Running tests
 

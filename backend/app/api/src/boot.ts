@@ -98,7 +98,12 @@ const seeds = async () => {
 const bootTime = process.hrtime();
 
 /**
- * Start the API without blocking readiness on seeds. Graceful shutdown waits for
+ * Start the roles selected by `STAMHOOFD_API_ROLE`. `api` serves HTTP, `worker`
+ * owns index checks, email recovery, cron scheduling and seeds, and an unset
+ * role combines both. Deployments must ensure only one process runs worker
+ * tasks at a time; startup does not elect a worker.
+ *
+ * Readiness does not wait for seeds. Graceful shutdown waits for
  * the seed run and its exception delivery within the shared shutdown deadline
  * before closing the database and telemetry providers.
  */
@@ -142,6 +147,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     return startServer(routerServer, lifecycle, options.killProcess, runWorker);
 };
 
+/**
+ * Assemble the production endpoints and middleware without opening a listener
+ * or starting background work. The caller initializes the environment and
+ * chooses where to serve requests, including a loopback port in process tests.
+ */
 export async function createApiRouter() {
     const router = new Router();
 
