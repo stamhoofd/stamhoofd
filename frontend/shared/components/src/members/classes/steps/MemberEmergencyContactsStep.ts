@@ -52,7 +52,7 @@ export class MemberEmergencyContactsStep implements EditMemberStep {
             title: $t('%f1'),
             member: manager.member,
             component: markRaw(EditEmergencyContactsBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             markReviewed: ['emergencyContacts'],
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

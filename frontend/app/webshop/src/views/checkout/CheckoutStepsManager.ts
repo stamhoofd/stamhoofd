@@ -282,7 +282,7 @@ export class CheckoutStepsManager {
                             // Force a save if nothing changed (to fix timeSlot + updated data)
                             await this.goNext(id, navigate);
                         },
-                        saveText: $t('%16p'),
+                        action: { type: 'next' },
                     });
                 },
                 validate: (checkout, webshop) => {

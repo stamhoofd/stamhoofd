@@ -99,7 +99,7 @@ export class MemberGeneralStep implements EditMemberStep {
             title: $t('%f2'),
             member: manager.member,
             component: markRaw(EditMemberGeneralBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             getMarkReviewed: (member: PlatformMember) => getMarkReviewedForGeneralStep(member),
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

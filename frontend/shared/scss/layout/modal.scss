@@ -68,6 +68,15 @@
         var(--bottom-padding, 0px)
     );
 
+    // The part of the bottom padding that is only there because of the keyboard
+    --popup-keyboard-overlap: max(
+        0px,
+        calc(
+            var(--keyboard-height, 0px) -
+                max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px))
+        )
+    );
+
     // We use an intermediate value to allow customisation of the calculation without needing the dependency
     --popup-padding-top-full: var(--popup-padding-top-raw);
     --popup-padding-bottom-full: var(--popup-padding-bottom-raw);
@@ -125,6 +134,10 @@
             --keyboard-height: 0px;
             --bottom-padding: 0px;
             --st-safe-area-bottom: var(--popup-padding-bottom-inside, 0px);
+            --st-keyboard-overlap: min(
+                var(--popup-keyboard-overlap, 0px),
+                var(--popup-padding-bottom-inside, 0px)
+            );
             --st-safe-area-top: var(--popup-padding-top-inside, 0px);
 
             // Left and right is cleared and handled

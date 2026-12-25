@@ -18,6 +18,7 @@
         <template v-if="variant !== 'icon'">
             <STIcon v-if="icon" :name="icon" :size="iconSize" />
             <span v-if="$slots.default"><slot /></span>
+            <slot name="suffix" />
         </template>
         <span v-if="loading" class="st-button-spinner">
             <STSpinner />
@@ -83,6 +84,8 @@ const props = withDefaults(defineProps<{
 defineSlots<{
     /** The text of the button. Not shown for icon buttons. */
     default?: () => unknown;
+    /** After the text, such as an arrow or a count. Not shown for icon buttons. */
+    suffix?: () => unknown;
 }>();
 
 const emit = defineEmits<{

@@ -1,5 +1,5 @@
 <template>
-    <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}" :data-bottom-sheet="bottomSheet ? '' : undefined">
+    <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}" :data-bottom-sheet="bottomSheet ? '' : undefined" :data-bar-style="barStyle">
         <div v-if="!hasLeft && !hasRight && !popup && !safeAreaOnly" class="st-navigation-bar-background" :class="{ scrolled, large }" :style="{height: heightPx}">
             <div ref="inherited-header" class="inherited-header">
                 <STInheritComponent name="tabbar-replacement" />
@@ -10,7 +10,7 @@
                 <div v-if="hasLeft || hasRight" class="left">
                     <GroupedButtons>
                         <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
-                        <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <button v-else-if="canDismiss && !disableDismiss && dismissOnLeft" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                         <slot name="left" />
                     </GroupedButtons>
                 </div>
@@ -24,7 +24,7 @@
                 <div v-if="hasLeft || hasRight" class="right">
                     <GroupedButtons>
                         <slot name="right" />
-                        <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <button v-if="canDismiss && !disableDismiss && !dismissOnLeft" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                     </GroupedButtons>
                 </div>
             </div>
@@ -40,7 +40,8 @@
 </template>
 
 <script setup lang="ts">
-import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { useNavigationBarStyle } from './navigationBarStyle.ts';
 import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
 import type { FunctionalComponent, Ref, VNode } from 'vue';
 import { cloneVNode, Comment, computed, Fragment, getCurrentInstance, h, inject, isVNode, normalizeClass, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
@@ -72,6 +73,8 @@ const props = withDefaults(defineProps<{
     large?: boolean;
     disableDismiss?: boolean;
     disablePop?: boolean;
+    /** The view is a step of a flow: only the first step has a close button, on the left. SaveView does this by itself. */
+    step?: boolean;
     leftLogo?: boolean;
     /**
      * No bar of its own: only covers the safe area at the top with a background once the view scrolls, e.g. for a bar
@@ -84,6 +87,7 @@ const props = withDefaults(defineProps<{
     large: false,
     disableDismiss: false,
     disablePop: false,
+    step: false,
     leftLogo: false,
     safeAreaOnly: false,
     title: '',
@@ -95,17 +99,20 @@ const canDismiss = useCanDismiss();
 const canPop = useCanPop();
 const dismiss = useDismiss();
 const pop = usePop();
-const isAndroid = useIsAndroid();
+const barStyle = useNavigationBarStyle();
 const isIOS = useIsIOS();
 const bottomSheet = useBottomSheet();
 const isDevelopment = import.meta.env.DEV;
 
+// Then it only shows when there is no back button
+const dismissOnLeft = computed(() => barStyle === 'android' || props.step);
+
 const hasLeft = computed(() => {
-    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && isAndroid) || (!!slots['left'] && isValidVnodes(slots['left']()));
+    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && dismissOnLeft.value) || (!!slots['left'] && isValidVnodes(slots['left']()));
 });
 
 const hasRight = computed(() => {
-    return ((canDismiss.value && !props.disableDismiss) && !isAndroid) || !!slots['right'];
+    return (canDismiss.value && !props.disableDismiss && !dismissOnLeft.value) || !!slots['right'];
 });
 
 const hasMiddle = computed(() => {
@@ -114,7 +121,7 @@ const hasMiddle = computed(() => {
 
 const templateColumns = computed(() => {
     if (hasMiddle.value && (hasLeft.value || hasRight.value)) {
-        if (isAndroid && (canPop.value && (!props.disablePop || hasLeft.value))) {
+        if (barStyle === 'android' && (canPop.value && (!props.disablePop || hasLeft.value))) {
             return 'auto 1fr auto';
         }
         return '1fr auto 1fr';
@@ -490,7 +497,7 @@ onDeactivated(() => {
         pointer-events: none;
     }
 
-    body.native-android &, body.web-android & {
+    header[data-bar-style='android'] & {
         &::before {
             //box-shadow: 0px 2px 5px $color-shadow;
             border-bottom: none;
@@ -570,6 +577,11 @@ onDeactivated(() => {
         }
     }
 
+    // The hover box of the icon buttons is round, like the other buttons of this bar
+    header[data-bar-style='android'] & .button.icon:not(.highlight)::after {
+        border-radius: 50%;
+    }
+
     > .header {
         height: 50px;
         pointer-events: all;
@@ -580,7 +592,7 @@ onDeactivated(() => {
             pointer-events: none;
         }
 
-        body.native-android &, body.web-android & {
+        header[data-bar-style='android'] & {
             height: 60px;
         }
 
@@ -592,7 +604,7 @@ onDeactivated(() => {
             height: 80px;
             margin-bottom: 0px;
 
-            body.native-android &, body.web-android & {
+            header[data-bar-style='android'] & {
                 height: 70px;
             }
         }
@@ -633,7 +645,7 @@ onDeactivated(() => {
                     gap: 10px;
                 }
 
-                body.web-android &, body.native-android & {
+                header[data-bar-style='android'] & {
                     &:has(.icon.arrow-back) + h1 {
                         text-align: left;
                     }
@@ -666,7 +678,7 @@ onDeactivated(() => {
                 }
 
                 // Icon buttons have no background on Android, and need more room between them
-                body.web-android &, body.native-android & {
+                header[data-bar-style='android'] & {
                     gap: 24px;
                 }
             }

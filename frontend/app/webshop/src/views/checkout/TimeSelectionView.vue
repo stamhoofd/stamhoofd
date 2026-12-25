@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" :prefer-large-button="true" @save="goNext">
+    <SaveView :title="title" :loading="loading" :action="{ type: 'next' }" @save="goNext">
         <h1>
             {{ title }}
         </h1>

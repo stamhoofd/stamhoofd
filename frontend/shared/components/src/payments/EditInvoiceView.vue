@@ -1,5 +1,5 @@
 <template>
-    <CategorizedView :title="title" :loading="saving" :disabled="!hasChanges && !isNew" @save="save">
+    <CategorizedView :title="title" :loading="saving" :disabled="!hasChanges && !isNew" :action="action" @save="save">
         <p v-if="patched.payments.length > 1 && isNew" class="warning-box">
             {{ $t('%1J0') }}
         </p>
@@ -154,6 +154,7 @@
 </template>
 
 <script lang="ts" setup>
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useDismiss, usePresent } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -184,9 +185,12 @@ const props = withDefaults(
         invoice: Invoice;
         isNew?: boolean;
         saveHandler?: ((invoice: Invoice) => void) | null;
+        /** When it is the last step of a flow */
+        action?: ViewAction;
     }>(), {
         isNew: true,
         saveHandler: null,
+        action: () => ({ type: 'save' }),
     },
 );
 

@@ -1,8 +1,12 @@
 <template>
     <STInputBox :title="title" error-fields="address" :error-box="errorBox">
         <div v-if="cityOnly" class="input-group">
-            <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" data-testid="city-only-input" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
-            <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
+            <div>
+                <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" data-testid="city-only-input" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
+            </div>
+            <div>
+                <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
+            </div>
         </div>
 
         <template v-else>

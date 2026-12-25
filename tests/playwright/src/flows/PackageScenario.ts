@@ -136,7 +136,7 @@ export class PackageScenario {
      * (package overview + customer/company step). Stops once the payment step is shown.
      */
     async advanceToPaymentStep() {
-        const confirmButton = this.page.getByTestId('confirm-payment-method-button');
+        const confirmButton = this.page.getByTestId('package-payment-step').getByTestId('save-button');
         // The package-overview and customer steps each use a SaveView with a [data-testid=save-button].
         // The overview step keeps its save button disabled until the terms checkbox is accepted.
         for (let i = 0; i < 5; i++) {
@@ -193,7 +193,7 @@ export class PackageScenario {
         // read the payments it creates directly.
         const before = this.mollieMocker.payments.length;
 
-        await this.page.getByTestId('confirm-payment-method-button').click();
+        await this.page.getByTestId('package-payment-step').getByTestId('save-button').click();
 
         // Wait until the checkout has created a Mollie payment server-side.
         await expect.poll(() => this.mollieMocker.payments.length, { timeout: 15000 }).toBeGreaterThan(before);

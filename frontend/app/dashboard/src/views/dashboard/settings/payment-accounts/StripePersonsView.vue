@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!canContinue" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :disabled="!canContinue" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ description }}</p>
 

@@ -204,6 +204,8 @@ const trueOrFalse = await CenteredMessage.confirm({
 });
 ```
 
+Pass an `icon`, such as `'trash'`, to show an icon above the title in the dialogs on Android and iOS.
+
 ---
 
 ## Form errors

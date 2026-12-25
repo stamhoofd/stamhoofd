@@ -1,5 +1,5 @@
 <template>
-    <div class="st-toolbar sticky" :class="{ phone: isPhone }">
+    <div ref="element" class="st-toolbar" :class="{ phone: isPhone, sticky: !behindKeyboard, 'dont-float': behindKeyboard, 'behind-keyboard': behindKeyboard }">
         <div :class="{ 'wrapped': wrapped, 'has-left': hasLeft }">
             <div ref="leftElement">
                 <slot name="left" />
@@ -17,6 +17,15 @@ import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
 
+const props = defineProps<{
+    /**
+     * Keeps the toolbar at the bottom of the screen when the virtual keyboard opens, so the keyboard covers it instead of
+     * pushing it up. The user finds it above the keyboard after scrolling to the end. Without a keyboard it looks the same.
+     * Only works as the last element inside the `main` of the view.
+     */
+    behindKeyboard?: boolean;
+}>();
+
 defineSlots<{
     /** The buttons, with the primary button last. */
     right?(): any;
@@ -31,6 +40,7 @@ defineSlots<{
 useHideTabBar();
 const isPhone = useIsPhone();
 
+const element = useTemplateRef<HTMLElement>('element');
 const leftElement = useTemplateRef<HTMLElement>('leftElement');
 const rightElement = useTemplateRef<HTMLElement>('rightElement');
 const wrapped = ref(false);
@@ -46,6 +56,13 @@ useResizeObserver(rightElement, () => {
 
 useResizeObserver(leftElement, () => {
     updateSize();
+});
+
+// Set on main, which also needs it to keep a focused field above the toolbar
+useResizeObserver(element, () => {
+    if (props.behindKeyboard && element.value) {
+        element.value.parentElement?.style.setProperty('--st-toolbar-height', `${element.value.offsetHeight}px`);
+    }
 });
 
 function updateSize() {
@@ -208,6 +225,32 @@ function updateSize() {
         }
     }
 
+    &.behind-keyboard {
+        // The keyboard does not change the position, only how far the content scrolls: nothing jumps when it opens or
+        // closes. `top` moves the toolbar down to the bottom when there is little content, except in a centered view,
+        // where it follows the content.
+        position: sticky;
+        top: calc((100% - var(--st-toolbar-height, 100%)) * var(--st-view-toolbar-main-grow, 1));
+        margin: 15px calc(-1 * var(--st-toolbar-padding-right)) var(--st-toolbar-keyboard) calc(-1 * var(--st-toolbar-padding-left));
+        padding: 0;
+        transition: margin-bottom var(--st-toolbar-keyboard-duration);
+
+        > div {
+            padding-left: var(--st-toolbar-padding-left);
+            padding-right: var(--st-toolbar-padding-right);
+            padding-bottom: calc(var(--st-toolbar-safe-area-bottom) + 10px);
+            border-top-color: var(--st-view-toolbar-border-color, #{$color-border-lighter});
+
+            @supports (animation-timeline: scroll()) {
+                animation-name: var(--st-view-toolbar-border-animation, none);
+                animation-duration: auto;
+                animation-timing-function: linear;
+                animation-fill-mode: both;
+                animation-timeline: --st-view-main;
+            }
+        }
+    }
+
     > div {
         padding: 8px var(--st-horizontal-padding, 40px);
         --default-footer-padding: 10px;
@@ -268,7 +311,7 @@ function updateSize() {
 
         // Same in sheets and small views, but only for a single button
         &:not(.has-left):not(:has(> div:last-child > :nth-child(2))) {
-            .sheet &, :where(.st-view.small, .st-view:has(> main.small)) > & {
+            .sheet &, :where(.st-view.small, .st-view:has(> main.small)) > &, :where(.st-view.small > main, .st-view > main.small) > & {
                 @include single-full-width-button;
             }
         }
@@ -276,6 +319,35 @@ function updateSize() {
         @media (max-width: 350px) {
             @include stacked;
         }
+    }
+}
+
+// Two classes, to go before the padding of main in st-view.scss
+main:has(> .st-toolbar.behind-keyboard.dont-float) {
+    // The part of the view that only the keyboard covers. A popup counts the keyboard as its safe area and passes this part
+    // separately.
+    --st-toolbar-keyboard: var(--st-keyboard-overlap, max(0px, calc(var(--keyboard-height, 0px) - max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px)))));
+    --st-toolbar-safe-area-bottom: calc(max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px), var(--keyboard-height, 0px)) - var(--st-toolbar-keyboard));
+    // Follows the keyboard down when it closes. When it opens there has to be room to scroll at once.
+    --st-toolbar-keyboard-duration: calc(0.25s * (1 - var(--keyboard-open, 0)));
+    // Same as the padding of main in st-view.scss. Resolved here, as main resets the safe area for its content.
+    --st-toolbar-padding-left: max(var(--st-view-center-padding, 0px), var(--st-horizontal-padding, 40px), var(--st-safe-area-left, 0px));
+    --st-toolbar-padding-right: max(var(--st-view-center-padding, 0px), var(--st-horizontal-padding, 40px), var(--st-safe-area-right, 0px));
+
+    position: relative !important;
+    padding-bottom: 0;
+    scroll-padding-bottom: max(var(--st-toolbar-height, 0px), calc(var(--st-toolbar-keyboard) + var(--st-toolbar-safe-area-bottom)));
+
+    // With little content, there is also room to scroll the toolbar above the keyboard
+    &::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 0;
+        width: 1px;
+        height: var(--st-toolbar-keyboard);
+        pointer-events: none;
+        transition: height var(--st-toolbar-keyboard-duration);
     }
 }
 </style>

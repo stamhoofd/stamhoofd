@@ -21,7 +21,7 @@ type CenteredMessageDiff = {
     items: { label: string; before: string; after: string }[];
 };
 
-type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number; /** Documentation, linked after the description. */ docs?: string; /** Differences to check, below the description. */ diff?: CenteredMessageDiff };
+type ConfirmOptions = { title: string; /** See CenteredMessage.icon. */ icon?: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number; /** Documentation, linked after the description. */ docs?: string; /** Differences to check, below the description. */ diff?: CenteredMessageDiff };
 
 export class CenteredMessageButton {
     text: string;
@@ -66,6 +66,13 @@ export class CenteredMessage {
     protected static listeners: Map<any, CenteredMessageListener> = new Map();
 
     type = 'none';
+
+    /**
+     * Decorative icon above the title, such as 'trash'. Only the dialogs on Android and iOS show it, and a `type` with
+     * its own icon goes first.
+     */
+    icon: string | null = null;
+
     title = '';
     description = '';
 
@@ -155,6 +162,7 @@ export class CenteredMessage {
     static confirm(options: ConfirmOptions): Promise<boolean> {
         return this.show({
             title: options.title,
+            icon: options.icon,
             description: options.description,
             docs: options.docs,
             diff: options.diff,
@@ -186,6 +194,7 @@ export class CenteredMessage {
      */
     static prompt(options: {
         title: string;
+        icon?: string;
         description?: string;
         docs?: string;
         confirmText: string;
@@ -193,6 +202,7 @@ export class CenteredMessage {
         action: (value: string) => Promise<void>;
     }) {
         const message = new CenteredMessage(options.title, options.description);
+        message.icon = options.icon ?? null;
         message.docs = options.docs ?? null;
         // Reactive, so the view follows the value and the loading state
         const input = reactive({ ...options.input, value: options.input.value ?? '' });
@@ -219,6 +229,7 @@ export class CenteredMessage {
         }[],
     >(options: {
         title: string;
+        icon?: string;
         description?: string;
         docs?: string;
         diff?: CenteredMessageDiff;
@@ -227,6 +238,7 @@ export class CenteredMessage {
     }): Promise<Buttons[number]['value']> {
         return new Promise((resolve) => {
             const message = new CenteredMessage(options.title, options.description);
+            message.icon = options.icon ?? null;
             message.docs = options.docs ?? null;
             message.diff = options.diff;
 

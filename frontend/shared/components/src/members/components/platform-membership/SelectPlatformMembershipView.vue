@@ -2,8 +2,8 @@
     <SaveView
         :title="title"
         :loading="loading"
-        :save-text="saveText"
         :disabled="!selectedOrganization"
+        :action="{ type: 'action', text: $t('%SN') }"
         @save="save"
     >
         <h1>{{ title }}</h1>
@@ -145,7 +145,6 @@ const props = defineProps<{
 
 const title = $t('%3y');
 const loading = ref(false);
-const saveText = $t('%SN');
 const organization = useOrganization();
 const platform = usePlatform();
 const now = new Date();

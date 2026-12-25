@@ -190,7 +190,9 @@ const target = computed(() => wide.value ? column.value : outlet.value);
 }
 
 // At the end of the view, the preview takes over the bottom padding of main (see st-view.scss), so no white gap remains
-.st-view > main:has(> .preview-outlet:last-child > .preview-panel-preview) {
+// The toolbar of a step comes after it, inside main (see `behind-keyboard` of STToolbar).
+.st-view > main:has(> .preview-outlet:last-child > .preview-panel-preview),
+.st-view > main:has(> .st-toolbar.behind-keyboard):has(> .preview-outlet:nth-last-child(2) > .preview-panel-preview) {
     padding-bottom: 0;
 
     // The preview fills the remaining height when the content is shorter than the view (also in a centered view,
@@ -215,6 +217,15 @@ const target = computed(() => wide.value ? column.value : outlet.value);
 
     &:last-child > .preview-outlet > .preview-panel-preview {
         padding-bottom: calc(30px + max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px), var(--bottom-padding, 0px)));
+    }
+
+    // This toolbar pads the safe area and the keyboard itself
+    > .preview-outlet:not(:last-child) > .preview-panel-preview {
+        padding-bottom: 30px;
+    }
+
+    > .st-toolbar.behind-keyboard {
+        margin-top: 0;
     }
 }
 

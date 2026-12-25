@@ -57,7 +57,7 @@ test('shows the order error and stops loading when handling the error fails too'
 
     await expect.element(page.getByText('Dit artikel is uitverkocht')).toBeVisible();
     expect(handleCheckoutError).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(document.querySelector('.loading-button.loading')).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('button[type=submit][aria-busy=true]')).toBeNull());
 
     await page.getByTestId('save-button').click();
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="companies.length ? !selected || registeredCompany === null : companyInput?.isBlocked" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :disabled="companies.length ? !selected || registeredCompany === null : companyInput?.isBlocked" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>
             {{ companies.length ? $t('We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') : $t('We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') }}

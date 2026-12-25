@@ -1,3 +1,5 @@
+import '@stamhoofd/scss/components/icons.scss';
+import '@stamhoofd/scss/components/inputs.scss';
 import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { page, userEvent } from 'vitest/browser';
@@ -282,4 +284,14 @@ test('translates the placeholders of the street and postal code fields', () => {
 
     expect(getInput('street-address').placeholder).toMatch(/^translated: /);
     expect(getInput('postal-code').placeholder).toMatch(/^translated: /);
+});
+
+test('the city keeps enough room next to the country on a phone', async () => {
+    await page.viewport(393, 800);
+    renderAddressInput({ modelValue: null, cityOnly: true });
+
+    const city = getInput('city').getBoundingClientRect();
+    const country = document.querySelector('[data-testid="country-select"]')!.getBoundingClientRect();
+    expect(city.width).toBeGreaterThan(120);
+    expect(country.right).toBeLessThanOrEqual(393);
 });

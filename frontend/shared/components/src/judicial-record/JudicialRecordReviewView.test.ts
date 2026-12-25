@@ -1,5 +1,6 @@
 import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, JudicialRecordReviewDetails, JudicialRecordReviewDecision, JudicialRecordReviewView as JudicialRecordReviewViewStruct, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, MembersBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { render } from 'vitest-browser-vue';
@@ -195,7 +196,7 @@ async function openedSheet(present: ReturnType<typeof vi.fn>) {
     const shown = present.mock.calls[0][0].components[0];
     const inner = await shown.properties.promise();
 
-    return inner.properties as { defaultValue: string; placeholder: string; saveButtonClass?: string; saveHandler: (value: string) => Promise<void> };
+    return inner.properties as { defaultValue: string; placeholder: string; action: ViewAction; saveHandler: (value: string) => Promise<void> };
 }
 
 function postedBody(request: ReturnType<typeof vi.fn>) {
@@ -233,7 +234,7 @@ test.each([
 
     const sheet = await openedSheet(present);
     // Rejecting takes the approval away from a member, so its button warns like the other rejection does
-    expect(sheet.saveButtonClass).toBe('destructive');
+    expect(sheet.action.type).toBe('destructive');
     await sheet.saveHandler('  Onleesbaar.  ');
 
     await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: 'Onleesbaar.' });

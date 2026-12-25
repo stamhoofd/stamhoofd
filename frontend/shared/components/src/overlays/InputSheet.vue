@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="saveText" :save-button-class="saveButtonClass" @save="save">
+    <SaveView :title="title" :loading="saving" :action="action" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -37,6 +37,7 @@ import { usePop } from '@stamhoofd/browser-navigation';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { computed, ref } from 'vue';
 
 const props = withDefaults(
@@ -46,16 +47,14 @@ const props = withDefaults(
         placeholder?: string;
         defaultValue?: string;
         multiline?: boolean;
-        saveText?: string;
-        saveButtonClass?: string;
+        action?: ViewAction;
         maxLength?: number | null;
         saveHandler: (value: string) => Promise<void> | void;
     }>(), {
         description: '',
         placeholder: '',
         defaultValue: '',
-        saveText: undefined,
-        saveButtonClass: undefined,
+        action: () => ({ type: 'save' } as const),
         multiline: false,
         maxLength: null,
     });

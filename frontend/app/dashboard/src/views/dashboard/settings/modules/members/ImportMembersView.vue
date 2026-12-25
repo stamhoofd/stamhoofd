@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="$t('%18D')" :loading="saving" :disabled="!file || columns.length == 0 || rowCount === 0" :save-text="$t('%19q')" @save="goNext">
+    <SaveView :title="$t('%18D')" :loading="saving" :disabled="!file || columns.length == 0 || rowCount === 0" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ $t('%18D') }}</h1>
         <p>
             {{ $t('%19r') }}

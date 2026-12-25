@@ -1,6 +1,6 @@
 <template>
     <ExternalOrganizationContainer v-slot="{externalOrganization: groupOrganization}" :organization-id="group.organizationId" @update="setOrganization">
-        <SaveView :save-text="$t('%16p')" :loading="saving" :title="$t(`%KC`)" @save="goNext">
+        <SaveView :loading="saving" :title="$t(`%KC`)" :action="{ type: 'next' }" @save="goNext">
             <p v-if="!checkout.isAdminFromSameOrganization" class="style-title-prefix">
                 {{ groupOrganization!.name }}
             </p>

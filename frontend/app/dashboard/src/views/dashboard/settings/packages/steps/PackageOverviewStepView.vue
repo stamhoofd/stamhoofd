@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :error-box="errors.errorBox" save-icon-right="arrow-right" :save-text="$t('%16p')" data-submit-last-field :disabled="!acceptTerms" :title="$t(`%YI`)" @save="goNext">
+    <SaveView :loading="loading" :error-box="errors.errorBox" data-submit-last-field :disabled="!acceptTerms" :title="$t(`%YI`)" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ $t('%YI') }}</h1>
         <p>
             <I18nComponent :t="$t('%1Sr')">

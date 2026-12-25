@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="$t('Doorgaan naar Stripe')" save-icon-right="arrow-right" prefer-large-button @save="save">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: $t('Doorgaan naar Stripe') }" @save="save">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('We maken een nieuw account aan, dat je zelf beheert in je Stripe Dashboard. Werk je al met Stripe? Log dan in met je bestaande login: het nieuwe account komt daar als subaccount bij.') }}</p>
 

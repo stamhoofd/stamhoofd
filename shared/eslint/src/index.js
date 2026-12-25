@@ -27,6 +27,7 @@ import noTRouteUrl from './rules/no-t-route-url.js';
 import preferDefineRoute from './rules/prefer-define-route.js';
 import requireGlobalRegexp from './rules/require-global-regexp.js';
 import standalonePackageImports from './rules/standalone-package-imports.js';
+import viewActionNextStep from './rules/view-action-next-step.js';
 import { eslintOwnership } from './ownership.js';
 
 const rules = {
@@ -41,6 +42,7 @@ const rules = {
     'prefer-define-route': preferDefineRoute,
     'require-global-regexp': requireGlobalRegexp,
     'standalone-package-imports': standalonePackageImports,
+    'view-action-next-step': viewActionNextStep,
 };
 const stamhoofdPlugin = {
     rules,
@@ -236,6 +238,7 @@ const frontendTypeChecked = [
             'stamhoofd/hr-on-own-line': 'warn',
             'stamhoofd/no-t-route-url': 'error',
             'stamhoofd/prefer-define-route': 'warn',
+            'stamhoofd/view-action-next-step': 'error',
             // TODO: restore to 'error' once the existing dependency cycles are resolved.
             'import/no-cycle': ['warn', { maxDepth: 100, ignoreExternal: false, allowUnsafeDynamicCyclicDependency: true }],
             // Disallow importing from barrel files (index files that only re-export).

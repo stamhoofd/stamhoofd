@@ -1,6 +1,6 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" :save-icon-mobile="hasMoreSettings || !willSend ? undefined : 'send'" :save-icon="hasMoreSettings || !willSend ? undefined : 'send'" class="mail-view" :loading="sending || (!willSend && !!savingPatch)" :save-text="hasMoreSettings ? ($t('%1DC') + '…') : (willSend ? (sendAsEmail ? $t('%1DC') : $t('%1Fe')) : $t('%1Op'))" :replacements="replacements" :title="title" @save="send">
+        <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" class="mail-view" :loading="sending || (!willSend && !!savingPatch)" :replacements="replacements" :title="title" :action="sendAction" @save="send">
             <template #navigation-buttons>
                 <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.email_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.email_view'))" />
             </template>
@@ -140,6 +140,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { usePatchEmail } from '../communication/hooks/usePatchEmail';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import EditorView from '../editor/EditorView.vue';
+import type { EditorViewAction } from '../editor/EditorViewAction';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
@@ -693,6 +694,17 @@ async function manageEmails() {
 
 const hasMoreSettings = computed(() => {
     return willSend.value && !!patchedEmail.value?.recipientFilter.canShowInMemberPortal;
+});
+
+const sendAction = computed<EditorViewAction>(() => {
+    if (hasMoreSettings.value) {
+        // Opens the send settings first
+        return { type: 'action', text: $t('%1DC') + '…', icon: 'send' };
+    }
+    if (!willSend.value) {
+        return { type: 'save' };
+    }
+    return sendAsEmail.value ? { type: 'send' } : { type: 'action', text: $t('%1Fe'), icon: 'send' };
 });
 
 async function confirmStaleTranslations(): Promise<boolean> {

@@ -1,6 +1,7 @@
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
+import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { markRaw } from 'vue';
 import EditMemberAllBox from '#members/components/edit/EditMemberAllBox.vue';
 
@@ -12,7 +13,7 @@ export function useEditMember() {
 
     return async (member: PlatformMember, options: {
         title: string;
-        saveText?: string;
+        action?: ViewAction;
         displayOptions?: DisplayOptions;
         navigate?: NavigationActions;
         finishHandler?: (navigate: NavigationActions) => Promise<void> | void;
@@ -21,7 +22,7 @@ export function useEditMember() {
             root: AsyncComponent(() => import('#members/MemberStepView.vue'), {
                 member,
                 title: options.title,
-                saveText: options.saveText,
+                action: options.action,
                 component: markRaw(EditMemberAllBox),
                 categorized: true,
                 saveHandler: options.finishHandler,

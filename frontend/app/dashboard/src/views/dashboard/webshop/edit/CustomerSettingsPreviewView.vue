@@ -1,5 +1,5 @@
 <template>
-    <SaveView save-icon-right="arrow-right" :save-text="$t('%16p')" :title="$t('%ZlW')" @save="save">
+    <SaveView :title="$t('%ZlW')" :action="{ type: 'next' }" @save="save">
         <h1>{{ $t('%ZlW') }}</h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />

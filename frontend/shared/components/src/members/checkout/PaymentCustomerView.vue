@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" save-icon-right="arrow-right" :save-text="$t('%16p')" data-submit-last-field :disabled="companies.length === 0 && !editCompany" :title="$t(`%uE`)" @save="goNext">
+    <SaveView :loading="loading" data-submit-last-field :disabled="companies.length === 0 && !editCompany" :title="$t(`%uE`)" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ $t('%1Ke') }}</h1>
         <p v-if="invoicesEnabled && !allowNonDefault">
             {{ $t('%1Rd') }}

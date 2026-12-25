@@ -35,10 +35,13 @@
     { content: "\\{{this}}"; }
 {{/each}}
 
+{{#each android_icons}}
+    header[data-bar-style='android'] .icon.{{@key}}:before { content: "\\{{this}}"; }
+{{/each}}
+
 {{#each circle_icons}}
     body.native-iOS .st-navigation-bar .button.icon.{{@key}}:before, body.web-iOS .st-navigation-bar
-    .button.icon.{{@key}}:before, body.native-android .st-navigation-bar .button.icon.{{@key}}.highlight:before,
-    body.web-android .st-navigation-bar .button.icon.{{@key}}.highlight:before,
+    .button.icon.{{@key}}:before, header[data-bar-style='android'] .button.icon.{{@key}}.highlight:before,
     .st-button-toolbar.floating.ios .icon.{{@key}}:before { content: "\\{{this}}"; }
 {{/each}}
 

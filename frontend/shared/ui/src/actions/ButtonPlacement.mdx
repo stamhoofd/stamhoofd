@@ -1,0 +1,75 @@
+import { Canvas, Markdown, Meta } from '@storybook/addon-docs/blocks';
+import * as ToolbarStories from '../navigation/STToolbar.stories.ts';
+import * as ActionStories from './STViewActionButton.stories.ts';
+
+<Meta title="Actions/Button placement" />
+
+# Button placement
+
+Every view has one main button, and its place tells the user what it does: at the top it closes the view, at the bottom it
+takes them further. A view only passes an `action` to `SaveView`. The place follows from the type of the action.
+
+## Overview
+
+On phones and in small windows:
+
+<Markdown>
+    {`
+| Place | Use it for | Action | With the keyboard open |
+| --- | --- | --- | --- |
+| **Navigation bar** | changing something, and leaving when done | \`save\`, \`send\`, \`action\`, \`destructive\` | stays at the top |
+| **Bottom, behind the keyboard** | a step of a flow, such as a checkout | \`next\`, \`finish\` | covered: scroll to the end to find it |
+| **Bottom, above the keyboard** | a last check, such as deleting a member | \`confirm\` | moves up with the keyboard |
+| **In the content** | logging in, as other choices follow the button | none: use an \`STButton\` | scrolls along |
+`}
+</Markdown>
+
+On a desktop there is no virtual keyboard: the main button is always in the toolbar below the content.
+
+## Navigation bar
+
+The button is always in reach and takes no room from the form. Saving is a checkmark and sending has its own icon. Every
+other action keeps its text.
+
+<Canvas of={ActionStories.NavigationBar} />
+
+## Bottom, behind the keyboard
+
+The user goes through a form from top to bottom, and ends at the button. It is always visible, until the keyboard opens:
+the form then gets all the room that is left. Nothing jumps when the keyboard opens or closes.
+
+<div
+    style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 390px))',
+        gap: 24,
+    }}
+>
+    <div>
+        <Canvas of={ToolbarStories.BehindKeyboard} />
+    </div>
+    <div>
+        <Canvas of={ToolbarStories.BehindOpenKeyboard} />
+    </div>
+</div>
+
+## Bottom, above the keyboard
+
+Like the buttons of a dialog. There is little to fill in, so there is room for the button.
+
+<div style={{ maxWidth: 390 }}>
+    <Canvas of={ToolbarStories.AboveOpenKeyboard} />
+</div>
+
+## Do and don't
+
+<Markdown>
+    {`
+| Do | Don't |
+| --- | --- |
+| Choose the action by what the button does. | Choose an action for the place it gives the button. |
+| Use \`next\` for every step and \`finish\` for the last one. | Use \`save\` in a flow: a checkmark reads as "done". |
+| Use \`confirm\` when the view only asks "are you sure?". | Use \`confirm\` when the user first puts something together, such as an export. |
+| Show the main button once. | Repeat it in the navigation bar and at the bottom. |
+`}
+</Markdown>

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :error-box="errors.errorBox" save-icon-right="arrow-right" :save-text="$t('%16p')" :title="$t(`%76`)" @save="goNext">
+    <SaveView :loading="loading" :error-box="errors.errorBox" :title="$t(`%76`)" :action="{ type: 'next' }" @save="goNext">
         <h1>{{ title.title }}</h1>
         <p v-if="title.description">
             {{ title.description }}

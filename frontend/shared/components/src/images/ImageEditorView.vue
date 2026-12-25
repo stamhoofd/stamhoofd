@@ -1,5 +1,5 @@
 <template>
-    <SaveView class="image-editor-view" :title="$t('Afbeelding bijsnijden')" show-title fill add-extra-cancel :hide-bars="cropper?.moving" :background-photo="background" :save-text="$t('%bt')" :disabled="!crop" :loading="saving" @save="saveCrop">
+    <SaveView class="image-editor-view" :title="$t('Afbeelding bijsnijden')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :action="{ type: 'action', text: $t('%bt') }" :disabled="!crop" :loading="saving" @save="saveCrop">
         <template #navigation-buttons>
             <STButton v-if="aspectRatio === null" v-tooltip="$t('Formaat')" variant="icon" icon="aspect-ratio" :label="$t('Formaat')" :disabled="!crop || saving" @click="chooseFormat" />
             <!-- On a phone, two fingers zoom -->

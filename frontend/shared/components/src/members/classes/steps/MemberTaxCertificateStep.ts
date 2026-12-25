@@ -56,7 +56,7 @@ export class MemberTaxCertificateStep implements EditMemberStep {
             title: $t('%ZqD'),
             member: manager.member,
             component: markRaw(EditMemberTaxCertificateBox),
-            saveText: $t('%16p'),
+            action: { type: 'next' },
             markReviewed: ['taxCertificates'],
             saveHandler: async (navigate: NavigationActions) => {
                 await manager.saveHandler(this, navigate);

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="needsConsent && !confirmedConsent" :save-text="$t('%Zw5')" save-icon="sync" data-testid="mailchimp-sync-view" @save="start">
+    <SaveView :title="title" :loading="saving" :disabled="needsConsent && !confirmedConsent" data-testid="mailchimp-sync-view" :action="{ type: 'action', text: $t('%Zw5'), icon: 'sync' }" @save="start">
         <h1>{{ title }}</h1>
         <p v-if="request.full">
             {{ $t('%Zxd') }}

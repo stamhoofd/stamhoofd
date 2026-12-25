@@ -15,8 +15,7 @@ function renderView(saveHandler: () => Promise<void>) {
         },
     });
     const button = result.container.querySelector('.st-toolbar button.primary') as HTMLButtonElement;
-    const loadingButton = result.container.querySelector('.st-toolbar .loading-button')!;
-    return { result, button, isLoading: () => loadingButton.classList.contains('loading') };
+    return { result, button, isLoading: () => button.getAttribute('aria-busy') === 'true' };
 }
 
 test('shows a loading state while continuing and ignores a second tap', async () => {
