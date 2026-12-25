@@ -97,13 +97,14 @@ export class TableScroll {
      * Scrolling up keeps the previous first row as long as it still intersects
      * the viewport, so correcting estimates above it doesn't add to the scroll.
      * A jump uses the destination row. At zero we respect the start boundary.
+     * An anchor also keeps its place when the viewport shows space below the list.
      */
     beginFrame(scrollTop = this.offset, anchorId?: string) {
         if (!Number.isFinite(scrollTop)) {
             throw new RangeError('Invalid scroll position');
         }
         const previous = this.items[this.firstIndex(this.offset)];
-        const target = Math.max(0, Math.min(scrollTop, this.totalHeight - this.viewportHeight));
+        const target = Math.max(0, anchorId === undefined ? Math.min(scrollTop, this.totalHeight - this.viewportHeight) : scrollTop);
         // Counts and rows can arrive in separate layout passes after the click.
         const needsTrailingSpace = target > 0 && target + this.viewportHeight > this.contentHeight;
         if (anchorId !== undefined || (target !== this.offset && !needsTrailingSpace)) {

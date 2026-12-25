@@ -128,6 +128,15 @@ describe('TableScroll', () => {
         expect(scroll.hasPinnedItem).toBe(false);
     });
 
+    test('keeps an explicit heading in place while the viewport shows space below the list', () => {
+        const scroll = setup();
+        const end = scroll.totalHeight - 120;
+        scroll.beginFrame(end + 30, '4')({ items: rows(5) });
+        expect(scroll.scrollTop).toBe(end + 30);
+        scroll.beginFrame(end + 30);
+        expect(scroll.scrollTop).toBe(end + 30);
+    });
+
     test('clamps both ends, including empty and short lists', () => {
         const scroll = setup();
         scroll.beginFrame(-10);

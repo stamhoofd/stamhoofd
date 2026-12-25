@@ -145,8 +145,12 @@ export function useTableListScroll<Value extends TableListable>(
 
     // The header and the retry button share the viewport with the list.
     function listOffset(root: HTMLElement) {
-        const offset = viewport.getBoundingClientRect().top + viewport.clientTop - root.getBoundingClientRect().top;
-        return Math.max(0, Math.min(offset, scroll.totalHeight - viewport.clientHeight));
+        return Math.max(0, Math.min(viewportOffset(root), scroll.totalHeight - viewport.clientHeight));
+    }
+
+    /** Goes past the end of the list if the viewport shows the space below it, such as the one behind the tab bar. */
+    function viewportOffset(root: HTMLElement) {
+        return viewport.getBoundingClientRect().top + viewport.clientTop - root.getBoundingClientRect().top;
     }
 
     function renderWindow() {
@@ -503,14 +507,15 @@ export function useTableListScroll<Value extends TableListable>(
     });
 
     function anchorGroup(id: string) {
+        const root = list.value?.$el;
         const row = layout.value.indices.find(row => row.item.id === id);
-        if (!row) {
+        if (!root || !row) {
             return;
         }
         pendingAnchor = { id, objectIndex: row.item.objectIndex, count: null };
         destination = undefined;
         keepBottom = false;
-        apply = scroll.beginFrame(scroll.scrollTop, id);
+        apply = scroll.beginFrame(Math.max(0, viewportOffset(root)), id);
     }
 
     return { layout, groupCounts, anchorGroup };
