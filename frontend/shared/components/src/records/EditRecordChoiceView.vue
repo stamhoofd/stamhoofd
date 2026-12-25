@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="false" :title="title" :disabled="!hasChanges" @save="save">
+    <SaveView :loading="false" :title="title" :disabled="!hasChanges" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1>
             {{ title }}
         </h1>
@@ -82,17 +82,6 @@
                 </STListItem>
             </STList>
         </STInputBox>
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%iX') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%SL`) : $t(`%u5`)" :disabled="!hasChanges && !isNew" class="product-edit-view" @save="save">
+    <SaveView :title="isNew ? $t(`%SL`) : $t(`%u5`)" :disabled="!hasChanges && !isNew" class="product-edit-view" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%SL') }}
         </h1>
@@ -107,18 +107,6 @@
         <Checkbox v-model="allowMultipleDiscountsToSameItem">
             {{ $t('%1ER') }}
         </Checkbox>
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%SJ') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

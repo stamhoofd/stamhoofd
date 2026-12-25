@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%u7`) : $t(`%TH`)" :disabled="!hasChanges && !isNew" @save="save">
+    <SaveView :title="isNew ? $t(`%u7`) : $t(`%TH`)" :disabled="!hasChanges && !isNew" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%u7') }}
         </h1>
@@ -50,18 +50,6 @@
         </h2>
 
         <OptionMenuOptions :option-menu="patchedOptionMenu" @patch="addOptionMenuPatch" />
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%TK') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

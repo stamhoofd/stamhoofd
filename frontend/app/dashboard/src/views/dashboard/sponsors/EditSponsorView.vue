@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%tz`) : $t(`%PM`)" :disabled="!hasChanges && !isNew" class="edit-sponsor-view" @save="save">
+    <SaveView :title="isNew ? $t(`%tz`) : $t(`%PM`)" :disabled="!hasChanges && !isNew" class="edit-sponsor-view" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%tz') }}
         </h1>
@@ -61,18 +61,6 @@
         <p>{{ $t('%4E') }}</p>
 
         <ImageComponent v-if="banner" :image="banner" :max-height="150" :auto-height="true" />
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%PP') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 
