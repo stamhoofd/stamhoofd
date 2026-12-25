@@ -28,7 +28,7 @@ defineProps<{
     box-sizing: border-box;
     gap: 5px;
     height: 24px;
-    max-width: min(100%, 280px);
+    max-width: 100%;
     padding: 0 9px 0 7px;
     border: 1px solid $color-border;
     border-radius: 12px;
@@ -39,14 +39,17 @@ defineProps<{
     line-height: 16px;
     vertical-align: middle;
 
-    @media (max-width: 550px) {
-        max-width: min(100%, 200px);
-    }
-
+    // Limits the tag to 280 px, or 200 px on a phone. Not on the tag itself: combined with 100%, a parent that is as wide as
+    // its content ignores the limit and reserves room for the full text.
     > .text {
+        max-width: 243px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+
+        @media (max-width: 550px) {
+            max-width: 163px;
+        }
     }
 
     > .tag-icon {

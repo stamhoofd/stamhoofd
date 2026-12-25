@@ -62,12 +62,12 @@ test.each([
                 detailLeft: find(selectors.detail).left,
                 detailMiddle: middle(find(selectors.detail)),
                 height: Math.round(box.height * 10) / 10,
-                separator: [separator.left, separator.right, separator.top, separator.borderTop],
+                separator: [separator.width, separator.top, separator.borderTop],
             };
         };
-        const loaded = layout(rows[1]!, { title: '.title strong', value: '.value', detail: '.st-secondary-text' });
+        const loaded = layout(rows[1]!, { title: '.title', value: '.value', detail: '.st-secondary-text' });
         const loading = { title: '.heading', value: '.value', detail: '.detail' };
-        expect(loaded.separator[3]).toContain('solid');
+        expect(loaded.separator[2]).toContain('solid');
         expect(layout(rows[2]!, loading)).toEqual(loaded);
         expect(layout(rows[3]!, loading)).toEqual(loaded);
     } finally {

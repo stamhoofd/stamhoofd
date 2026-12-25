@@ -66,6 +66,7 @@ test.each([390, 834])('updates selected fields immediately at %i px', async (wid
     expect(wrapper.findAllComponents(STTag).map(tag => tag.props('label'))).toEqual([
         'Nieuw', Formatter.dateWithDayShort(order.data.timeSlot.date) + ', 14-16u', order.data.checkoutMethod.typeName + ' · Sporthal', 'Kleur: Blauw',
     ]);
+    expect(wrapper.findAllComponents(STTag)[2].props('icon')).toBe('bag');
     await wrapper.setProps({ columns: [] });
     expect(wrapper.text()).toBe('Lotte');
     expect(wrapper.findComponent(STTableRowFooter).exists()).toBe(false);
