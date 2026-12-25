@@ -1,12 +1,13 @@
 <template>
-    <form class="centered-message-container" @submit.prevent @mousedown="onClickOutside" @touchdown="onClickOutside">
-        <div class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
+    <form class="centered-message-container" :class="{ ios: isIOS, android: isAndroid }" @submit.prevent @mousedown="onClickOutside" @touchdown="onClickOutside">
+        <div class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': !isIOS && !isAndroid && centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
             <div class="header">
                 <Spinner v-if="centeredMessage.type === 'loading'" class="loading-spinner" />
                 <img v-else-if="centeredMessage.type === 'clock'" class="center" src="@stamhoofd/assets/images/illustrations/clock.svg">
                 <img v-else-if="centeredMessage.type === 'health'" class="center" src="@stamhoofd/assets/images/illustrations/health-data.svg">
                 <img v-else-if="centeredMessage.type === 'sync'" class="center" src="@stamhoofd/assets/images/illustrations/sync.svg">
                 <span v-else-if="centeredMessage.type !== 'none'" :class="'center icon '+centeredMessage.type" />
+                <STIcon v-else-if="centeredMessage.icon && (isIOS || isAndroid)" :name="centeredMessage.icon" />
             </div>
 
             <h1>
@@ -33,8 +34,8 @@
 
             <div class="buttons" :class="{'single-button': centeredMessage.buttons.length === 1, 'multiple-buttons': centeredMessage.buttons.length > 2}">
                 <LoadingButton v-for="(button, index) in centeredMessage.buttons" :key="index" :loading="button.loading">
-                    <ProgressOutline :progress="getProgress(button)" :radius="13" class="button-progress-outline" :class="button.type">
-                        <a v-if="button.href" ref="buttons" :href="isDisabled(button) ? undefined : button.href" class="button full" :class="[button.type, { disabled: isDisabled(button) }]" data-testid="centered-message-button" @click="onClickButton(button)">
+                    <ProgressOutline :progress="getProgress(button)" :radius="outlineRadius" class="button-progress-outline" :class="button.type">
+                        <a v-if="button.href" ref="buttons" :href="isDisabled(button) ? undefined : button.href" class="button full" :class="[button.type, { disabled: isDisabled(button), wrap: isIOS || isAndroid }]" data-testid="centered-message-button" @click="onClickButton(button)">
                             <span v-if="button.icon" class="icon" :class="button.icon" />
                             <span>{{ button.text }}</span>
                         </a>
@@ -52,9 +53,11 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STDiff from '@stamhoofd/ui/typography/STDiff.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import LoadingButton from '../navigation/LoadingButton.vue';
@@ -70,6 +73,10 @@ const props = defineProps<{
 const isClosing = ref(false);
 const errors = useErrors();
 const pop = usePop();
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+// The corner radius of the buttons and the 4px around them
+const outlineRadius = isIOS ? 28 : (isAndroid ? 24 : 13);
 const buttonsRef = useTemplateRef<HTMLButtonElement[] | HTMLButtonElement | null>('buttons');
 const inputElement = useTemplateRef('inputElement');
 const docsLink = useTemplateRef('docsLink');
@@ -314,6 +321,13 @@ function onKey(event: KeyboardEvent) {
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use '@stamhoofd/scss/base/text-styles.scss';
+@use '@stamhoofd/scss/base/glass.scss' as *;
+
+// The room below the dialog: the safe area, or the keyboard on iOS and Android
+$centered-message-bottom: var(--dialog-bottom, var(--st-safe-area-bottom, 0px));
+
+// The middle of the screen, without the safe area
+$centered-message-position: translate(calc(-50% + (var(--st-safe-area-left, 0px) - var(--st-safe-area-right, 0px)) / 2), calc(-50% + (var(--st-safe-area-top, 0px) - #{$centered-message-bottom}) / 2));
 
 .centered-message {
     position: fixed;
@@ -321,7 +335,7 @@ function onKey(event: KeyboardEvent) {
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    transform: translate(calc(-50% + (var(--st-safe-area-left, 0px) - var(--st-safe-area-right, 0px)) / 2), calc(-50% + (var(--st-safe-area-top, 0px) - var(--st-safe-area-bottom, 0px)) / 2));
+    transform: $centered-message-position;
     @extend %style-overlay-shadow;
     border-radius: $border-radius-modals;
     background: $color-background;
@@ -352,7 +366,7 @@ function onKey(event: KeyboardEvent) {
         padding-top: 20px;
     }
 
-    // Matches the colors of a disabled button
+    // The colors of a disabled button on web. iOS and Android keep the red ring around their gray button.
     .button-progress-outline {
         &.primary, &.secundary {
             color: $color-gray-2;
@@ -486,6 +500,309 @@ function onKey(event: KeyboardEvent) {
                 transform: translate(-50%, 50vh);
             }
 
+        }
+    }
+}
+
+// The colors of buttons that are only text. Both systems use lighter colors in dark mode.
+$platform-dialog-primary: color-mix(in srgb, #{$color-primary}, white calc(var(--is-dark-mode, 0) * 40%));
+$platform-dialog-error: color-mix(in srgb, #{$color-error}, white calc(var(--is-dark-mode, 0) * 25%));
+
+// iOS: the glass alert of iOS 26, with capsules as buttons
+.centered-message-container.ios {
+    background: rgba(0, 0, 0, calc(0.2 + var(--is-dark-mode, 0) * 0.3));
+
+    > .centered-message {
+        width: 320px;
+        max-height: calc(100% - 40px - var(--st-safe-area-top, 0px) - #{$centered-message-bottom});
+        padding: 22px 16px 16px;
+        border-radius: 34px;
+        @include ios-glass(82%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        backdrop-filter: blur(20px) saturate(180%);
+        // The rim is a shadow, because an :after would scroll along with a long message
+        box-shadow:
+            inset 0 0 0 0.5px rgba(255, 255, 255, calc(1 - var(--is-dark-mode, 0) * 0.85)),
+            0 0 0 0.5px rgba(0, 0, 0, 0.08),
+            0 10px 40px 0 rgba(0, 0, 0, 0.12);
+
+        // The text lies deeper than the buttons and the input
+        > .header, > h1, > p, > .diff-container, > .checkbox-container {
+            margin-left: 14px;
+            margin-right: 14px;
+        }
+
+        > .header:has(> *) {
+            padding-bottom: 8px;
+        }
+
+        > h1 {
+            padding-bottom: 7px;
+            color: $ios-glass-label;
+            font-size: 17px;
+            line-height: 1.25;
+        }
+
+        > p {
+            font-size: 15px;
+            line-height: 1.3;
+        }
+
+        // Two buttons share a row, with the main action on the right. If a text does not fit, they are below each other
+        // with the main action on top.
+        .buttons {
+            display: flex;
+            flex-flow: row-reverse wrap;
+            gap: 8px;
+            padding-top: 20px;
+
+            > .loading-button {
+                flex: 1 1 calc(50% - 4px);
+                min-width: fit-content;
+                max-width: none;
+            }
+
+            &.multiple-buttons {
+                flex-flow: column nowrap;
+
+                > .loading-button {
+                    flex: none;
+                }
+            }
+        }
+
+        .buttons .button {
+            min-height: 48px;
+            padding: 8px 16px;
+            border-radius: 24px;
+            background-image: none;
+            font-size: 17px;
+            font-weight: $font-weight-medium;
+            line-height: 1.25;
+
+            &:active {
+                transform: none;
+            }
+
+            &.secundary, &.destructive {
+                background-color: color-mix(in srgb, #{$color-dark} 10%, transparent);
+
+                &:active:not(:disabled, .disabled) {
+                    background-color: color-mix(in srgb, #{$color-dark} 20%, transparent);
+                }
+            }
+
+            &.secundary {
+                color: $ios-glass-label;
+            }
+
+            &.destructive {
+                color: $platform-dialog-error;
+            }
+
+            &:disabled, &.disabled {
+                background-color: color-mix(in srgb, #{$color-dark} 6%, transparent);
+                color: color-mix(in srgb, #{$color-dark} 30%, transparent);
+                opacity: 1;
+            }
+        }
+    }
+}
+
+// Android: the basic dialog of Material 3, with text buttons
+.centered-message-container.android {
+    background: rgba(0, 0, 0, calc(0.32 + var(--is-dark-mode, 0) * 0.28));
+
+    > .centered-message {
+        width: 560px;
+        max-width: min(560px, calc(100% - 48px));
+        max-height: calc(100% - 48px - var(--st-safe-area-top, 0px) - #{$centered-message-bottom});
+        padding: 24px;
+        border-radius: 28px;
+        @include raised-surface;
+        // Surface container high
+        --dialog-surface: #{$color-background-shade};
+        background: $color-background-shade;
+
+        // An icon of 24px is centered, together with the headline
+        > .header:has(> *) {
+            display: flex;
+            justify-content: center;
+            padding-bottom: 16px;
+            // The secondary color of Material 3: gray with a bit of the primary color
+            color: color-mix(in srgb, #{$platform-dialog-primary} 12%, #{$color-gray-text});
+
+            + h1 {
+                text-align: center;
+            }
+        }
+
+        // Headline small
+        > h1 {
+            padding-bottom: 16px;
+            font-size: 24px;
+            font-weight: $font-weight-default;
+            line-height: 32px;
+        }
+
+        // Body medium
+        > p {
+            font-size: 14px;
+            line-height: 20px;
+        }
+
+        // At the end of the row, with the main action last. If the buttons do not fit, they are below each other with
+        // the main action on top. The texts, not the touch areas, align with the content.
+        .buttons {
+            display: flex;
+            flex-flow: row-reverse wrap;
+            gap: 8px;
+            margin: 0 -12px;
+            padding-top: 24px;
+
+            > .loading-button {
+                max-width: 100%;
+            }
+
+            &.multiple-buttons {
+                flex-flow: column nowrap;
+                align-items: flex-end;
+            }
+        }
+
+        .buttons .button {
+            position: relative;
+            min-height: 40px;
+            padding: 9px 11px;
+            border-radius: 20px;
+            background: none;
+            color: $platform-dialog-primary;
+            // Label large
+            font-size: 14px;
+            font-weight: $font-weight-semibold;
+            line-height: 20px;
+            text-align: right;
+
+            // Together with the gap, a touch area of 48px
+            overflow: visible;
+
+            &::after {
+                content: '';
+                position: absolute;
+                inset: -5px;
+            }
+
+            // The main action stands out a little
+            &.secundary {
+                font-weight: $font-weight-medium;
+            }
+
+            &.destructive {
+                color: $platform-dialog-error;
+            }
+
+            // The state layer
+            &:active:not(:disabled, .disabled) {
+                transform: none;
+                background: color-mix(in srgb, currentColor 12%, transparent);
+            }
+
+            @media (hover: hover) {
+                &:hover:not(:active, :disabled, .disabled) {
+                    background: color-mix(in srgb, currentColor 8%, transparent);
+                }
+            }
+
+            &:disabled, &.disabled {
+                color: color-mix(in srgb, #{$color-dark} 38%, transparent);
+                opacity: 1;
+            }
+        }
+    }
+}
+
+.centered-message-container:is(.ios, .android) {
+    --dialog-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
+
+    > .centered-message {
+        > .header {
+            margin-top: 0;
+        }
+
+        // Without a description, the buttons follow the title
+        > h1:has(+ p:empty) {
+            padding-bottom: 0;
+        }
+
+        > p > .inline-link {
+            color: $platform-dialog-primary;
+        }
+
+        .buttons .button {
+            // A link button is as high as the others
+            box-sizing: border-box;
+            border-color: transparent;
+            box-shadow: none;
+
+            // The first button gets the focus when the dialog opens: only visible on devices with a keyboard
+            @media (any-hover: hover) and (any-pointer: fine) {
+                &.focus-visible:not(:disabled), &:focus-visible {
+                    box-shadow: 0 0 0 2px var(--dialog-surface, #{$color-background}), 0 0 0 4px $color-primary;
+                }
+            }
+        }
+    }
+
+    // The backdrop fades with its color: opacity on the container would switch off the blur of the glass.
+    // Not on the -active classes: those are removed after 300ms, before the animation of iOS ends.
+    transition: background-color var(--dialog-duration) var(--dialog-easing);
+
+    > .centered-message {
+        transition: opacity var(--dialog-duration) var(--dialog-easing), transform var(--dialog-duration) var(--dialog-easing);
+    }
+
+    &.show-enter-from, &.show-leave-to {
+        opacity: 1;
+        background-color: transparent;
+
+        > .centered-message {
+            transform: $centered-message-position;
+            opacity: 0;
+        }
+    }
+}
+
+// Measured on the alert of iOS 26: a spring without bounce (stiffness 522, damping 45.7), approached by this curve.
+// The alert shrinks to its size when it appears, and only fades when it disappears.
+.centered-message-container.ios {
+    --dialog-duration: 0.4s;
+    --dialog-easing: cubic-bezier(0.29, 0.49, 0.03, 1);
+
+    @media not (prefers-reduced-motion) {
+        &.show-enter-from > .centered-message {
+            transform: $centered-message-position scale(1.2);
+        }
+    }
+}
+
+// The dialog animation of Android itself (popup_enter_material and popup_exit_material): it slides up when it appears,
+// and a bit further when it disappears
+.centered-message-container.android {
+    --dialog-duration: 0.22s;
+    --dialog-easing: cubic-bezier(0.2, 0, 0, 1);
+
+    &.show-leave-active {
+        --dialog-duration: 0.15s;
+        --dialog-easing: cubic-bezier(0.3, 0, 1, 1);
+    }
+
+    @media not (prefers-reduced-motion) {
+        &.show-enter-from > .centered-message {
+            transform: translateY(20px) $centered-message-position;
+        }
+
+        &.show-leave-to > .centered-message {
+            transform: translateY(-10px) $centered-message-position;
         }
     }
 }

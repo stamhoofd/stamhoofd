@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/main.scss';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -159,4 +160,48 @@ test('a confirmation shows the differences to check', async () => {
     await expect.element(result.getByText('In de KBO')).toBeVisible();
     await expect.element(result.getByRole('deletion')).toHaveTextContent('Ruimtereis');
     await expect.element(result.getByRole('insertion')).toHaveTextContent('Maanreis');
+});
+
+function renderOnPlatform(message: CenteredMessage, platform: { $isAndroid?: boolean; $isIOS?: boolean }) {
+    return render(CenteredMessageView, {
+        props: { centeredMessage: message },
+        global: {
+            provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+            config: { globalProperties: platform as any },
+        },
+    });
+}
+
+test.each([
+    { platform: { $isAndroid: true }, containerClass: 'android' },
+    { platform: { $isIOS: true }, containerClass: 'ios' },
+])('the $containerClass dialog shows the icon, equally high link buttons, and stays above the keyboard', ({ platform, containerClass }) => {
+    document.documentElement.style.setProperty('--keyboard-height', '300px');
+    onTestFinished(() => {
+        document.documentElement.style.removeProperty('--keyboard-height');
+    });
+    const message = new CenteredMessage('Title')
+        .addButton(new CenteredMessageButton('Open', { href: '#link' }))
+        .addCloseButton('Close');
+    message.icon = 'trash';
+    const result = renderOnPlatform(message, platform);
+
+    expect(result.container.querySelector('.centered-message-container')!.classList.contains(containerClass)).toBe(true);
+    expect(result.container.querySelector('.icon.trash')).not.toBeNull();
+
+    const [link, button] = result.getByTestId('centered-message-button').elements().map(e => e.getBoundingClientRect());
+    expect(link.height).toBe(button.height);
+    // Centered in the room above the keyboard
+    const dialog = result.getByTestId('centered-message').element().getBoundingClientRect();
+    expect(dialog.y + dialog.height / 2).toBeCloseTo((window.innerHeight - 300) / 2, 0);
+});
+
+test('the dialog on web has no icon and no platform styles', () => {
+    const message = new CenteredMessage('Title').addCloseButton('Close');
+    message.icon = 'trash';
+    const { container } = renderOnPlatform(message, {});
+
+    expect(container.querySelector('.centered-message-container')!.className).toBe('centered-message-container');
+    expect(container.querySelector('.centered-message')!.classList.contains('few-buttons')).toBe(true);
+    expect(container.querySelector('.icon.trash')).toBeNull();
 });
