@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { RenderResult } from 'vitest-browser-vue';
+import { Validator } from '../errors/Validator';
 import ImageInput from './ImageInput.vue';
 
 const validImageSrc = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -43,13 +44,10 @@ function renderComponent(props: Record<string, unknown> = {}, context?: unknown)
             title: 'Logo',
             ...props,
         },
-        global: context === undefined
-            ? undefined
-            : {
-                    provide: {
-                        $context: context,
-                    },
-                },
+        global: {
+            config: { globalProperties: { $t: (key: string) => key } as any },
+            provide: context === undefined ? {} : { $context: context },
+        },
     });
 }
 
@@ -189,8 +187,8 @@ test('Shows an error and does not upload when the file is too large', async () =
     const request = vi.fn();
     renderComponent({ modelValue: null }, { optionalAuthenticatedServer: { request } });
 
-    // 6 MB exceeds the 5 MB limit
-    const file = new File([new Uint8Array(6 * 1024 * 1024)], 'big.png', { type: 'image/png' });
+    // 11 MB exceeds the 10 MB limit
+    const file = new File([new Uint8Array(11 * 1024 * 1024)], 'big.png', { type: 'image/png' });
     await userEvent.upload(document.querySelector('input[type="file"]')!, file);
 
     await vi.waitFor(() => {
@@ -237,4 +235,45 @@ test('Passes the private flag in the upload query when isPrivate is set', async 
     });
 
     expect(request.mock.calls[0][0].query).toMatchObject({ private: true });
+});
+
+test('Uploads a vector as it is, because it can not be cropped', async () => {
+    const uploadedImage = createImage('uploaded.png');
+    const request = vi.fn().mockResolvedValue({ data: uploadedImage });
+    const result = renderComponent({ modelValue: null, cropFormat: 1 }, { optionalAuthenticatedServer: { request } });
+
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' });
+    await userEvent.upload(document.querySelector('input[type="file"]')!, file);
+
+    await vi.waitFor(() => {
+        expect(lastEmittedModelValue(result)).toBe(uploadedImage);
+    });
+    expect(await ((request.mock.calls[0][0].body as FormData).get('file') as File).text()).toBe(await file.text());
+});
+
+test('A circle keeps its image when it is clicked, and has buttons to crop and remove it', async () => {
+    const result = renderComponent({ modelValue: createImage('person.png'), required: false, circle: true, cropFormat: 1 });
+
+    document.querySelector('.image-input-box')!.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    expect(lastEmittedModelValue(result)).toBeUndefined();
+    await expect.element(result.getByRole('button', { name: 'Bijsnijden' })).toBeVisible();
+
+    await userEvent.click(result.getByRole('button', { name: 'Foto verwijderen' }));
+    expect(lastEmittedModelValue(result)).toBeNull();
+});
+
+test('The form can not be saved while uploading, and the error disappears afterwards', async () => {
+    const validator = new Validator();
+    let finish = (_: unknown) => {};
+    const request = vi.fn().mockReturnValue(new Promise(resolve => finish = resolve));
+    renderComponent({ modelValue: null, validator }, { optionalAuthenticatedServer: { request } });
+    await userEvent.upload(document.querySelector('input[type="file"]')!, new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' }));
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+
+    expect(await validator.validate()).toBe(false);
+    await vi.waitFor(() => expect(document.querySelector('.error-box')).not.toBeNull());
+
+    finish({ data: createImage('uploaded.png') });
+    await vi.waitFor(() => expect(document.querySelector('.error-box')).toBeNull());
+    expect(await validator.validate()).toBe(true);
 });

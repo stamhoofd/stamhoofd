@@ -123,9 +123,9 @@
                     {{ $t('%Lt') }}
                 </p>
 
-                <ImageInput v-model="coverPhoto" :title="$t('%7M')" :resolutions="hs" :required="false" class="max" :max-height="null" />
+                <ImageInput v-model="coverPhoto" :title="$t('%7M')" :resolutions="hs" :required="false" class="max" :max-height="null" crop-format="free" />
                 <p class="style-description-small">
-                    {{ $t('%Lr') }}
+                    {{ $t('%ZzY') }}
                 </p>
             </CategorizedBox>
 
