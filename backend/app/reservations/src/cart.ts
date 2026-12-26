@@ -8,10 +8,14 @@ import {
     SQLSelectAs,
     SQLWhereOr,
 } from '@stamhoofd/node-sql';
-import { ReservationProblemReason } from '@stamhoofd/structures/reservations/Reservation.js';
+import {
+    ReservationProblemReason,
+    ReservationSaleStatus,
+} from '@stamhoofd/structures/reservations/Reservation.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { now, transaction } from './database.js';
 import { durations } from './durations.js';
+import { Cart as VisitorCart } from './models/Cart.js';
 import { Reservation } from './models/Reservation.js';
 import { Sale } from './models/Sale.js';
 import type { Stock } from './models/Stock.js';
@@ -31,6 +35,12 @@ const maxItems = 100;
 export const maxReservations = 200;
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Every item costs a query or two */
+const maxItemsInCart = 500;
+
+/** The names of stocks only have these characters */
+const stockKey = /^[\x21-\x7e]{1,150}$/;
 
 const maxAttempts = 4;
 
@@ -54,6 +64,7 @@ export type CartProblem = {
 function assertValidCart(lines: CartLine[]) {
     const isValid =
         lines.length <= maxReservations &&
+        lines.reduce((total, line) => total + line.items.length, 0) <= maxItemsInCart &&
         new Set(lines.map((line) => line.id)).size === lines.length &&
         lines.every(({ id, items, partial }) => {
             return (
@@ -62,7 +73,8 @@ function assertValidCart(lines: CartLine[]) {
                 items.length <= maxItems &&
                 new Set(items.map((item) => item.stock)).size === items.length &&
                 items.every(
-                    ({ quantity, seats }) =>
+                    ({ stock, quantity, seats }) =>
+                        stockKey.test(stock) &&
                         Number.isInteger(quantity) &&
                         quantity > 0 &&
                         (!seats || (seats.length === quantity && new Set(seats).size === quantity)),
@@ -81,7 +93,7 @@ function assertValidCart(lines: CartLine[]) {
 type Cart = {
     saleId: string;
     sessionId: string;
-    /** Reservations made in this transaction, which can have no time left yet */
+    /** Reservations that this transaction made or locked: their time can be over in the meantime */
     includeIds?: string[];
 };
 
@@ -92,8 +104,34 @@ function isInCart({ saleId, sessionId, includeIds = [] }: Cart) {
         .and(new SQLWhereOr([SQL.where('expiresAt', '>', now), SQL.where('id', includeIds)]));
 }
 
-/** Always locked in this order, before any unit. */
-async function lockCart(cart: Cart): Promise<Reservation[]> {
+/**
+ * Requests of one visitor wait for each other here. Always locked before the reservations, and those
+ * before any unit.
+ *
+ * @throws `old_cart` when a newer cart was saved already, e.g. from another tab.
+ */
+async function lockCart(cart: Cart & { version: number }): Promise<Reservation[]> {
+    await VisitorCart.insert()
+        .columns('sessionId', 'version', 'changedAt')
+        .values([cart.sessionId, cart.version, now])
+        .onDuplicateKeyUpdate(SQL.assignment('sessionId', SQL.column('sessionId')))
+        .insert();
+    const saved = await VisitorCart.select()
+        .where('sessionId', cart.sessionId)
+        .forUpdate()
+        .first(true);
+    if (cart.version < saved.version) {
+        throw new SimpleError({
+            code: 'old_cart',
+            message: 'A newer cart was saved already',
+            statusCode: 409,
+        });
+    }
+    await VisitorCart.update()
+        .set('version', cart.version)
+        .set('changedAt', now)
+        .where('sessionId', cart.sessionId)
+        .update();
     return await Reservation.select().where(isInCart(cart)).orderBy('id').forUpdate().fetch();
 }
 
@@ -104,11 +142,13 @@ async function lockCart(cart: Cart): Promise<Reservation[]> {
  *
  * A line that can not be completed keeps what it already holds of it.
  *
+ * @param cart.version - counted by the browser: an older cart never replaces a newer one
  * @returns the lines that are not (completely) reserved
  */
 export async function setCart(cart: {
     saleId: string;
     sessionId: string;
+    version: number;
     lines: CartLine[];
 }): Promise<CartProblem[]> {
     assertValidCart(cart.lines);
@@ -129,11 +169,15 @@ export async function setCart(cart: {
 async function trySetCart({
     saleId,
     sessionId,
+    version,
     lines,
-}: Parameters<typeof setCart>[0]): Promise<{ problems: CartProblem[]; missing: MissingUnits[] }> {
+}: Parameters<typeof setCart>[0]): Promise<{
+    problems: CartProblem[];
+    missing: MissingUnits[][];
+}> {
     return await transaction(async () => {
         const sale = await Sale.getByID(saleId);
-        if (sale?.status !== 'active') {
+        if (sale?.status !== ReservationSaleStatus.Active) {
             throw new SimpleError({
                 code: 'sale_paused',
                 message: 'This sale does not accept reservations',
@@ -141,14 +185,10 @@ async function trySetCart({
             });
         }
 
-        const problems: CartProblem[] = [];
-        const missing: MissingUnits[] = [];
-
-        const { newIds, unusable } = await addReservations({ saleId, sessionId, lines });
-        problems.push(...unusable);
-        // Two requests of one visitor at the same time both added their own rows already. Locking
-        // those of the other makes one of them wait, or start again after a deadlock.
-        const cart = await lockCart({ saleId, sessionId, includeIds: newIds });
+        const cart = await lockCart({ saleId, sessionId, version });
+        const { added, unusable } = await addReservations({ saleId, sessionId, lines, cart });
+        const problems = unusable;
+        const missing: MissingUnits[][] = [];
 
         // Units that became superfluous go to the other lines first. That includes what this visitor
         // let go a moment ago and is not free yet.
@@ -160,32 +200,30 @@ async function trySetCart({
             .forUpdate()
             .fetch();
         const removed = cart.filter((row) => !lines.some((line) => line.id === row.id));
-        const held = await getHeldUnits([...cart, ...releasing].map((row) => row.id));
+        const held = new Map<string, Unit[]>();
+        for (const unit of await getHeldUnits([...cart, ...releasing].map((row) => row.id))) {
+            const key = unit.reservationId! + unit.stockId;
+            held.set(key, [...(held.get(key) ?? []), unit]);
+        }
 
         const stocks = await getStocks(saleId, [
             ...new Set(lines.flatMap((line) => line.items.map((item) => item.stock))),
         ]);
-        const pool = new Set(held);
-        const usable = cart.flatMap((reservation) => {
-            const line = lines.find((l) => l.id === reservation.id);
-            if (!line) {
+        const pool = new UnitPool([...held.values()].flat());
+        // The order of the cart decides who goes first
+        const usable = lines.flatMap((line) => {
+            const reservation = [...cart, ...added].find((row) => row.id === line.id);
+            if (!reservation) {
                 return [];
             }
             const kept = line.items.flatMap((item) => {
-                const stockId = stocks.get(item.stock)?.id;
-                const units = held.filter(
-                    (unit) => unit.reservationId === reservation.id && unit.stockId === stockId,
-                );
-                const { surplus } = compareUnits(item, units);
-                return units.filter((unit) => !surplus.includes(unit));
+                const units = held.get(reservation.id + stocks.get(item.stock)?.id) ?? [];
+                const surplus = new Set(compareUnits(item, units).surplus);
+                return units.filter((unit) => !surplus.has(unit));
             });
-            for (const unit of kept) {
-                pool.delete(unit);
-            }
+            pool.delete(kept);
             return [{ line, reservation, kept }];
         });
-        // The order of the cart decides who goes first
-        usable.sort((a, b) => lines.indexOf(a.line) - lines.indexOf(b.line));
 
         const totals = new Map<number, number>();
         for (const unit of usable.flatMap(({ kept }) => kept)) {
@@ -199,14 +237,16 @@ async function trySetCart({
             if (result.reason) {
                 problems.push({ id: line.id, reason: result.reason, stocks: result.stocks });
             }
-            missing.push(...result.missing);
+            if (result.missing.length > 0) {
+                missing.push(result.missing);
+            }
 
+            pool.delete(result.taken);
+            pool.add(result.returned);
             for (const unit of result.taken) {
-                pool.delete(unit);
                 totals.set(unit.stockId, (totals.get(unit.stockId) ?? 0) + 1);
             }
             for (const unit of result.returned) {
-                pool.add(unit);
                 totals.set(unit.stockId, totals.get(unit.stockId)! - 1);
             }
             await assignUnits(
@@ -227,7 +267,7 @@ async function trySetCart({
         await releaseUnits({
             saleId,
             sessionId,
-            units: [...pool].filter((unit) => !gone.has(unit.reservationId!)),
+            units: pool.all.filter((unit) => !gone.has(unit.reservationId!)),
         });
         await setReleasing(removed.map((row) => row.id));
         if (empty.length > 0) {
@@ -235,31 +275,30 @@ async function trySetCart({
         }
 
         if (isChanged) {
-            await updateExpiry({ saleId, sessionId, includeIds: newIds });
+            const includeIds = [...cart, ...added].map((row) => row.id);
+            await updateExpiry({ saleId, sessionId, includeIds });
         }
         return { problems, missing };
     });
 }
 
-/**
- * Adds a row for everything that is new in the cart. Done before taking units: the same request a
- * second time waits here until the first one is done.
- */
+/** Adds a row for everything that is new in the cart. */
 async function addReservations({
     saleId,
     sessionId,
     lines,
+    cart,
 }: {
     saleId: string;
     sessionId: string;
     lines: CartLine[];
-}): Promise<{ newIds: string[]; unusable: CartProblem[] }> {
-    const cart = await lockCart({ saleId, sessionId });
+    cart: Reservation[];
+}): Promise<{ added: Reservation[]; unusable: CartProblem[] }> {
     const ids = lines
         .map((line) => line.id)
         .filter((id) => !cart.some((reservation) => reservation.id === id));
     if (ids.length === 0) {
-        return { newIds: [], unusable: [] };
+        return { added: [], unusable: [] };
     }
 
     const existing = await Reservation.select().where('id', ids).fetch();
@@ -275,9 +314,9 @@ async function addReservations({
         };
     });
 
-    const newIds = ids.filter((id) => !existing.some((row) => row.id === id)).sort();
+    const newIds = ids.filter((id) => !existing.some((row) => row.id === id));
     if (newIds.length === 0) {
-        return { newIds, unusable };
+        return { added: [], unusable };
     }
     // The whole cart has one timer: the same start and end as the rest. After a failed payment that
     // end can be later than the maximum.
@@ -299,7 +338,37 @@ async function addReservations({
             ...newIds.map((id) => [id, saleId, sessionId, 'cart', '[]', expiresAt, heldSince, now]),
         )
         .insert();
-    return { newIds, unusable };
+    return { added: await Reservation.select().where('id', newIds).fetch(), unusable };
+}
+
+/** Units that this visitor has, but that no line needs any more. */
+class UnitPool {
+    private units = new Map<number, Set<Unit>>();
+
+    constructor(units: Unit[]) {
+        this.add(units);
+    }
+
+    add(units: Unit[]) {
+        for (const unit of units) {
+            const stock = this.units.get(unit.stockId) ?? new Set();
+            this.units.set(unit.stockId, stock.add(unit));
+        }
+    }
+
+    delete(units: Unit[]) {
+        for (const unit of units) {
+            this.units.get(unit.stockId)?.delete(unit);
+        }
+    }
+
+    ofStock(stockId: number): Unit[] {
+        return [...(this.units.get(stockId) ?? [])];
+    }
+
+    get all(): Unit[] {
+        return [...this.units.values()].flatMap((units) => [...units]);
+    }
 }
 
 type LineResult = {
@@ -323,7 +392,7 @@ async function reserveLine({
 }: {
     line: CartLine;
     kept: Unit[];
-    pool: Set<Unit>;
+    pool: UnitPool;
     stocks: Map<string, Stock>;
     /** Units in the whole cart, per stock */
     totals: Map<number, number>;
@@ -382,12 +451,9 @@ async function reserveLine({
         const own = keptOf(stock);
         const needed = line.partial ? quantity : item.quantity;
         const missing = missingSeats?.length ?? Math.max(0, needed - own.length);
-        const left = [...pool]
-            .filter(
-                (unit) =>
-                    unit.stockId === stock.id &&
-                    (!missingSeats || missingSeats.includes(unit.seatKey!)),
-            )
+        const left = pool
+            .ofStock(stock.id)
+            .filter((unit) => !missingSeats || missingSeats.includes(unit.seatKey!))
             .slice(0, missing);
         const free = await lockFreeUnits(stock, {
             quantity: missing - left.length,
@@ -418,6 +484,8 @@ async function reserveLine({
     const granted = found.flatMap(({ units, needed }) =>
         units.slice(0, line.partial ? quantity : needed),
     );
+    const isKept = new Set(kept);
+    const isGranted = new Set(granted);
     let reason: ReservationProblemReason | null = null;
     if (short.length > 0) {
         reason = ReservationProblemReason.NotAvailable;
@@ -426,8 +494,8 @@ async function reserveLine({
     }
     return {
         items: line.partial ? line.items.map((item) => ({ ...item, quantity })) : line.items,
-        taken: granted.filter((unit) => !kept.includes(unit)),
-        returned: kept.filter((unit) => !granted.includes(unit)),
+        taken: granted.filter((unit) => !isKept.has(unit)),
+        returned: kept.filter((unit) => !isGranted.has(unit)),
         reason,
         stocks: (short.length > 0 ? short : tooMany).map(({ item }) => item.stock),
         missing: [],

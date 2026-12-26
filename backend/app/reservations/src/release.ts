@@ -1,9 +1,10 @@
 import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
-import { SQL, SQLAlias, SQLSelectAs, SQLWhereOr } from '@stamhoofd/node-sql';
+import { SQL, SQLAlias, SQLDateAddSeconds, SQLSelectAs, SQLWhereOr } from '@stamhoofd/node-sql';
 import { now, transaction } from './database.js';
 import { durations } from './durations.js';
+import { Cart } from './models/Cart.js';
 import { Reservation } from './models/Reservation.js';
 import { ServiceState } from './models/ServiceState.js';
 import { Unit } from './models/Unit.js';
@@ -70,6 +71,8 @@ async function releaseBatch(saleId: string): Promise<boolean> {
             .where('reservationId', ids)
             .fetch();
         await Unit.update().set('reservationId', null).where('reservationId', ids).update();
+        // Only an order can still need it: a payment that arrives late takes its stock back
+        await Reservation.delete().where('id', ids).where('orderId', null).delete();
         await Reservation.update()
             .set('status', 'released')
             .set('expiresAt', null)
@@ -104,4 +107,12 @@ async function updateHeartbeat(): Promise<void> {
         }
         await ServiceState.update().set('heartbeatAt', now).where('id', state.id).update();
     });
+}
+
+/** Forgets visitors whose session ended. */
+export async function deleteOldCarts(): Promise<void> {
+    await Cart.delete()
+        .where('changedAt', '<', new SQLDateAddSeconds(now, -durations.session))
+        .limit(10_000)
+        .delete();
 }

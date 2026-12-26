@@ -2,9 +2,9 @@ import { Database } from '@stamhoofd/node-database';
 import { SQL, SQLDateAddSeconds } from '@stamhoofd/node-sql';
 import { STExpect } from '@stamhoofd/test-utils';
 import { randomUUID } from 'node:crypto';
-import { countUnits, createSale, expire, passTime, reserve } from '../tests/helpers.js';
+import { countUnits, createSale, expire, passTime, reserve, setCart } from '../tests/helpers.js';
 import type { CartLine } from './cart.js';
-import { extendCart, getCart, maxReservations, setCart } from './cart.js';
+import { extendCart, getCart, maxReservations, setCart as setCartVersion } from './cart.js';
 import { now, transaction } from './database.js';
 import { ServiceState } from './models/ServiceState.js';
 import { Stock } from './models/Stock.js';
@@ -63,10 +63,15 @@ describe('cart', () => {
 
         test('reserves nothing twice when the same request arrives twice', async () => {
             const saleId = await createSale([{ key: 'product:a', capacity: 5 }]);
-            const id = randomUUID();
-            const sessionId = randomUUID();
+            const cart = {
+                saleId,
+                sessionId: randomUUID(),
+                version: 1,
+                lines: [line(['product:a'], 2)],
+            };
 
-            await Promise.all([1, 2, 3].map(() => reserve(saleId, 2, { id, sessionId })));
+            const problems = await Promise.all([1, 2, 3].map(() => setCartVersion(cart)));
+            expect(problems).toEqual([[], [], []]);
 
             await releaseExpired();
             expect(await countUnits(saleId)).toEqual({ 'product:a': { free: 3, taken: 2 } });
@@ -264,6 +269,124 @@ describe('cart', () => {
             expect(expiresIn! / 1000).toBeCloseTo(300, -1);
         });
 
+        test('an older cart never replaces a newer one', async () => {
+            const saleId = await createSale([{ key: 'product:a', capacity: 5 }]);
+            const cart = { saleId, sessionId: randomUUID() };
+            const lines = [line(['product:a']), line(['product:a'])];
+            await setCartVersion({ ...cart, version: 2, lines });
+
+            await expect(setCartVersion({ ...cart, version: 1, lines: [] })).rejects.toThrow(
+                STExpect.simpleError({ code: 'old_cart' }),
+            );
+            expect((await getCart(saleId, cart.sessionId)).reservations).toHaveLength(2);
+        });
+
+        test('trying again does not undo a newer cart', async () => {
+            const saleId = await createSale([
+                { key: 'product:a', capacity: 1 },
+                { key: 'product:b', capacity: 1 },
+            ]);
+            const cart = { saleId, sessionId: randomUUID() };
+            const [first, second] = [line(['product:a']), line(['product:b'])];
+            let older: Promise<unknown>;
+            await transaction(async () => {
+                await Unit.select()
+                    .join(
+                        SQL.innerJoin(Stock.table)
+                            .where('id', SQL.parentColumn('stockId'))
+                            .where('saleId', saleId)
+                            .where('key', 'product:a'),
+                    )
+                    .forUpdate()
+                    .fetch();
+                older = Database.instance.outsideTransaction(() =>
+                    setCartVersion({ ...cart, version: 1, lines: [first] }).catch(() => {}),
+                );
+                await new Promise((resolve) => setTimeout(resolve, 15));
+                await Database.instance.outsideTransaction(() =>
+                    setCartVersion({ ...cart, version: 2, lines: [first, second] }),
+                );
+            });
+            await older!;
+            const { reservations } = await getCart(saleId, cart.sessionId);
+            expect(reservations.map((reservation) => reservation.id)).toContain(second.id);
+        });
+
+        test('a line that is sold out does not stop another one from trying again', async () => {
+            const saleId = await createSale([
+                { key: 'product:a', capacity: 0 },
+                { key: 'product:b', capacity: maxFreeUnits + 100 },
+            ]);
+            await saveOrder({
+                saleId,
+                orderId: randomUUID(),
+                version: 1,
+                state: 'final',
+                lines: [{ id: 'line', items: [{ stock: 'product:b', quantity: maxFreeUnits }] }],
+            });
+            const lines = [line(['product:a']), line(['product:b'])];
+            expect(await setCart({ saleId, sessionId: randomUUID(), lines })).toMatchObject([
+                { id: lines[0].id, reason: 'not_available' },
+            ]);
+        });
+
+        test('a partial line that shrinks gives back what it does not need', async () => {
+            const saleId = await createSale([
+                { key: 'product:a', capacity: 5 },
+                { key: 'option:a', capacity: 5 },
+                { key: 'option:b', capacity: 1 },
+            ]);
+            const cart = { saleId, sessionId: randomUUID() };
+            const first = { ...line(['product:a', 'option:a'], 3), partial: true };
+            await setCart({ ...cart, lines: [first] });
+
+            // Only one piece of the other option is free, so two units of the product are too many
+            const other = { ...line(['product:a', 'option:b'], 3), id: first.id, partial: true };
+            expect(await setCart({ ...cart, lines: [other] })).toMatchObject([
+                { reason: 'not_available', stocks: ['option:b'] },
+            ]);
+            await releaseExpired();
+            expect(await countUnits(saleId)).toEqual({
+                'product:a': { free: 4, taken: 1 },
+                'option:a': { free: 5, taken: 0 },
+                'option:b': { free: 0, taken: 1 },
+            });
+        });
+
+        test('a line that changes to something sold out holds nothing any more', async () => {
+            const saleId = await createSale([
+                { key: 'product:a', capacity: 1 },
+                { key: 'product:b', capacity: 0 },
+            ]);
+            const cart = { saleId, sessionId: randomUUID() };
+            const first = line(['product:a']);
+            await setCart({ ...cart, lines: [first] });
+            await setCart({ ...cart, lines: [{ ...line(['product:b']), id: first.id }] });
+
+            await releaseExpired();
+            expect((await getCart(saleId, cart.sessionId)).reservations).toEqual([]);
+            expect((await countUnits(saleId))['product:a']).toEqual({ free: 1, taken: 0 });
+        });
+
+        test('a limit that disappears while visitors reserve keeps the numbers right', async () => {
+            const stock = { key: 'product:a', capacity: 20 };
+            const saleId = await createSale([stock]);
+            await Promise.all([
+                ...Array.from({ length: 30 }, () =>
+                    setCart({ saleId, sessionId: randomUUID(), lines: [line(['product:a'])] }),
+                ),
+                saveSale({ id: saleId, version: 2, status: 'active', stocks: [] }),
+                saveSale({
+                    id: saleId,
+                    version: 3,
+                    status: 'active',
+                    stocks: [{ ...stock, capacity: 25 }],
+                }),
+            ]);
+            const { free, taken } = (await countUnits(saleId))['product:a'];
+            expect(free + taken).toBe(25);
+        });
+
         test('refuses the reservation of somebody else', async () => {
             const saleId = await createSale([{ key: 'product:a', capacity: 5 }]);
             const { id } = await reserve(saleId, 1);
@@ -307,9 +430,10 @@ describe('cart', () => {
             ]);
             for (let round = 0; round < 5; round++) {
                 const sessionId = randomUUID();
+                const cart = { saleId, sessionId, version: 1 };
                 await Promise.all([
-                    setCart({ saleId, sessionId, lines: [line(['product:a'], 3)] }),
-                    setCart({ saleId, sessionId, lines: [line(['product:a'], 3)] }),
+                    setCartVersion({ ...cart, lines: [line(['product:a'], 3)] }),
+                    setCartVersion({ ...cart, lines: [line(['product:a'], 3)] }),
                 ]);
                 // The last request decides what is in the cart
                 expect((await getCart(saleId, sessionId)).reservations).toHaveLength(1);
@@ -351,7 +475,12 @@ describe('cart', () => {
             ).rejects.toThrow(invalid);
             const same = line(['product:a']);
             await expect(attempt([same, same])).rejects.toThrow(invalid);
-            expect(await attempt([line(['product:a '])])).toMatchObject([
+            await expect(attempt([line(['product:a '])])).rejects.toThrow(invalid);
+            await expect(attempt([line(['product:é'])])).rejects.toThrow(invalid);
+            await expect(attempt(Array.from({ length: 6 }, () => line(many(90))))).rejects.toThrow(
+                invalid,
+            );
+            expect(await attempt([line(['product:A'])])).toMatchObject([
                 { reason: 'unknown_stock' },
             ]);
         });
@@ -405,8 +534,7 @@ describe('cart', () => {
 
             expect(await countUnits(saleId)).toEqual({ 'product:a': { free: 5, taken: 0 } });
             expect(await getCart(saleId, sessionId)).toEqual({ expiresIn: null, reservations: [] });
-            await expect(reserve(saleId, 5, { id, sessionId })).rejects.toThrow(expired);
-            await reserve(saleId, 5, { sessionId });
+            await reserve(saleId, 5, { id, sessionId });
         });
 
         test('does not run while the service is down', async () => {

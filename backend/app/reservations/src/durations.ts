@@ -10,4 +10,6 @@ export const durations = {
     afterFailedPayment: 5 * minute,
     /** When nothing was released for longer than this, the service was down: all end times move up */
     outage: 30,
+    /** How long a visitor can come back to the same cart */
+    session: 30 * 24 * 60 * minute,
 };

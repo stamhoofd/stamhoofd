@@ -1,8 +1,8 @@
 import { SQLDateAddSeconds } from '@stamhoofd/node-sql';
 import { STExpect } from '@stamhoofd/test-utils';
 import { randomUUID } from 'node:crypto';
-import { countUnits, createSale, expire, getStatus, reserve } from '../tests/helpers.js';
-import { getCart, setCart } from './cart.js';
+import { countUnits, createSale, expire, getStatus, reserve, setCart } from '../tests/helpers.js';
+import { getCart } from './cart.js';
 import { now } from './database.js';
 import { Reservation } from './models/Reservation.js';
 import { saveOrder, startPayment } from './orders.js';
@@ -116,6 +116,21 @@ describe('orders', () => {
 
         const { expiresIn } = await getCart(saleId, sessionId);
         expect(expiresIn! / 1000).toBeCloseTo(300, -1);
+
+        await startPayment({ ...order, orderId: randomUUID(), version: 1 });
+        expect(await getStatus(id)).toBe('payment');
+    });
+
+    test('the visitor can try again when the order also contained something without a limit', async () => {
+        const saleId = await createSale([{ key: 'product:a', capacity: 5 }]);
+        const { id } = await reserve(saleId, 2);
+        const order = { saleId, orderId: randomUUID(), lines: [line(id, 2)] };
+        await startPayment({ ...order, version: 1 });
+
+        const items = [...order.lines[0].items, { stock: 'price:a', quantity: 2, seats: null }];
+        const lines = [{ ...order.lines[0], items }];
+        await saveOrder({ ...order, lines, version: 2, state: 'payment' });
+        await saveOrder({ ...order, lines, version: 3, state: 'failed' });
 
         await startPayment({ ...order, orderId: randomUUID(), version: 1 });
         expect(await getStatus(id)).toBe('payment');

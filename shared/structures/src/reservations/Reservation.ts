@@ -105,6 +105,10 @@ export class Reservation extends AutoEncoder {
 
 /** The whole cart of a visitor, also what is reserved already. What is missing here is let go. */
 export class ReservationCartRequest extends AutoEncoder {
+    /** Higher for every request of this visitor, also from another tab: the service ignores an older cart */
+    @field({ decoder: IntegerDecoder })
+    version: number;
+
     @field({ decoder: new ArrayDecoder(ReservationRequest) })
     reservations: ReservationRequest[] = [];
 }

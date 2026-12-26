@@ -1,7 +1,6 @@
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
-
-export type SaleStatus = 'active' | 'paused';
+import type { ReservationSaleStatus } from '@stamhoofd/structures/reservations/Reservation.js';
 
 /** Everything that can run out in one webshop. Has the id of the webshop. */
 export class Sale extends QueryableModel {
@@ -12,7 +11,7 @@ export class Sale extends QueryableModel {
 
     /** A paused sale gives no new reservations */
     @column({ type: 'string' })
-    status: SaleStatus;
+    status: ReservationSaleStatus;
 
     /** Time at which the API read the webshop, so an older message never replaces a newer one */
     @column({ type: 'integer' })

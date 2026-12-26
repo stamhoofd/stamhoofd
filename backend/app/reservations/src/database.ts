@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Database, DatabaseInstance } from '@stamhoofd/node-database';
 import { SQLNow } from '@stamhoofd/node-sql';
 import type { ReservationsEnvironment } from '@stamhoofd/types/Environment';
@@ -77,6 +78,8 @@ export async function transaction<T>(handler: () => Promise<T>): Promise<T> {
             ) {
                 throw error;
             }
+            // Not all of them at the same moment again
+            await sleep(Math.random() * 20 * attempt);
         }
     }
 }

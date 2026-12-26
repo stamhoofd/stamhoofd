@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { SQL, SQLAlias, SQLCount, SQLDateAddSeconds, SQLSelectAs } from '@stamhoofd/node-sql';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { CartLine } from '../src/cart.js';
-import { getCart, setCart } from '../src/cart.js';
+import { getCart, setCart as setCartVersion } from '../src/cart.js';
 import { Reservation } from '../src/models/Reservation.js';
 import type { ReservationStatus } from '../src/models/Reservation.js';
 import { Stock } from '../src/models/Stock.js';
@@ -45,6 +45,13 @@ export async function countUnits(
 
 export async function getStatus(id: string): Promise<ReservationStatus> {
     return (await Reservation.getByID(id, true)).status;
+}
+
+let lastVersion = 0;
+
+/** Sends a newer cart than all the ones before. */
+export async function setCart(cart: { saleId: string; sessionId: string; lines: CartLine[] }) {
+    return await setCartVersion({ ...cart, version: ++lastVersion });
 }
 
 /** Adds a line to the cart of a visitor, or changes it. Throws when it can not be reserved. */

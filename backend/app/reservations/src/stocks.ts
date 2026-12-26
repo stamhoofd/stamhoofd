@@ -1,8 +1,8 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { scalarToSQLExpression, SQL } from '@stamhoofd/node-sql';
+import type { ReservationSaleStatus } from '@stamhoofd/structures/reservations/Reservation.js';
 import { now, transaction } from './database.js';
 import { Sale } from './models/Sale.js';
-import type { SaleStatus } from './models/Sale.js';
 import { Stock } from './models/Stock.js';
 import { Unit } from './models/Unit.js';
 
@@ -30,7 +30,7 @@ export type SaleDefinition = {
     id: string;
     /** Time at which the API read the webshop, in milliseconds */
     version: number;
-    status: SaleStatus;
+    status: `${ReservationSaleStatus}`;
     stocks: StockDefinition[];
 };
 
@@ -66,7 +66,7 @@ export async function saveSale(sale: SaleDefinition): Promise<void> {
         if (sale.version < saved.version) {
             return;
         }
-        saved.status = sale.status;
+        saved.status = sale.status as ReservationSaleStatus;
         saved.version = sale.version;
         await saved.save();
 
@@ -213,12 +213,12 @@ export type MissingUnits = { key: string; quantity: number; seats?: string[] };
 /**
  * Whether trying again makes sense after there were too few free units: a unit that another
  * transaction is only looking at is skipped, and a big stock keeps only some of its units ready.
+ *
+ * @param lines - what is missing in every line. One line that can succeed is enough.
  */
-export async function canTryAgain(saleId: string, missing: MissingUnits[]): Promise<boolean> {
-    const stocks = await getStocks(
-        saleId,
-        missing.map((item) => item.key),
-    );
+export async function canTryAgain(saleId: string, lines: MissingUnits[][]): Promise<boolean> {
+    const missing = lines.flat();
+    const stocks = await getStocks(saleId, [...new Set(missing.map((item) => item.key))]);
     const big = [...stocks.values()].filter((stock) => (stock.capacity ?? 0) > maxFreeUnits);
     if (big.length > 0) {
         await transaction(async () => {
@@ -227,14 +227,13 @@ export async function canTryAgain(saleId: string, missing: MissingUnits[]): Prom
         });
     }
 
-    for (const { key, quantity, seats } of missing) {
-        const query = freeUnits(stocks.get(key)!);
-        const free = await (seats ? query.where('seatKey', seats) : query).count();
-        if (free < quantity) {
-            return false;
-        }
+    const available = new Map<MissingUnits, boolean>();
+    for (const item of missing) {
+        const query = freeUnits(stocks.get(item.key)!);
+        const free = await (item.seats ? query.where('seatKey', item.seats) : query).count();
+        available.set(item, free >= item.quantity);
     }
-    return true;
+    return lines.some((line) => line.every((item) => available.get(item)));
 }
 
 function freeUnits(stock: Stock) {
