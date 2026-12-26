@@ -1,0 +1,121 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match a, but does when negated > SQL Query for filter: {"$not":{"values":{"$elemMatch":{"value":"b"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match a, but does when negated > SQL Query for filter: {"$not":{"values":{"$elemMatch":{"value":"c"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match a, but does when negated > SQL Query for not match filter: {"values":{"$elemMatch":{"value":"b"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match a, but does when negated > SQL Query for not match filter: {"values":{"$elemMatch":{"value":"c"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match null, but does when negated > SQL Query for filter: {"$not":{"values":{"$elemMatch":{"value":"b"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match null, but does when negated > SQL Query for filter: {"$not":{"values":{"$elemMatch":{"value":"c"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match null, but does when negated > SQL Query for not match filter: {"values":{"$elemMatch":{"value":"b"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > does not match null, but does when negated > SQL Query for not match filter: {"values":{"$elemMatch":{"value":"c"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > matches a value of the subquery > SQL Query for filter: {"$not":{"values":{"$elemMatch":{"value":"c"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > matches a value of the subquery > SQL Query for filter: {"values":{"$elemMatch":{"value":"b"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > matches a value of the subquery > SQL Query for not match filter: {"$not":{"values":{"$elemMatch":{"value":"b"}}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "b",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE NOT (\`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`))",
+}
+`;
+
+exports[`Relations with a subquery that does not depend on the outer row > in MySQL > matches a value of the subquery > SQL Query for not match filter: {"values":{"$elemMatch":{"value":"c"}}} 1`] = `
+{
+  "params": [
+    "["a","b","b"]",
+    "c",
+  ],
+  "query": "SELECT \`test_table\`.* FROM \`test_table\` WHERE \`test_table\`.\`id\` IS NOT NULL AND \`test_table\`.\`id\` IN (SELECT * FROM (SELECT DISTINCT * FROM (SELECT \`values\`.\`value\` FROM JSON_TABLE(?, "$[*]" COLUMNS (\`value\` VARCHAR(250) PATH "$")) AS \`values\` WHERE \`values\`.\`value\` = ?) \`matches\`) \`distinctMatches\`)",
+}
+`;

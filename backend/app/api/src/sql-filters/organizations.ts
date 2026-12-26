@@ -4,6 +4,7 @@ import {
     compileToSQLFilter,
     createColumnFilter,
     createExistsFilter,
+    createInSubqueryFilter,
     SQL,
     SQLCharLength,
     SQLConcat,
@@ -191,6 +192,93 @@ function platformOnly(
     };
 }
 
+const adminFilterCompilers: SQLFilterDefinitions = new Map([
+    ...baseSQLFilterCompilers,
+    [
+        'name',
+        createColumnFilter({
+            expression: new SQLConcat(
+                SQL.coalesce(SQL.column('users', 'firstName'), new SQLScalar('')),
+                new SQLScalar(' '),
+                SQL.coalesce(SQL.column('users', 'lastName'), new SQLScalar('')),
+            ),
+            type: SQLValueType.String,
+            nullable: false,
+        }),
+    ],
+    [
+        'firstName',
+        createColumnFilter({
+            expression: SQL.column('users', 'firstName'),
+            type: SQLValueType.String,
+            nullable: true,
+        }),
+    ],
+    [
+        'lastName',
+        createColumnFilter({
+            expression: SQL.column('users', 'lastName'),
+            type: SQLValueType.String,
+            nullable: true,
+        }),
+    ],
+    [
+        'email',
+        createColumnFilter({
+            expression: SQL.column('users', 'email'),
+            type: SQLValueType.String,
+            nullable: false,
+        }),
+    ],
+]);
+
+const organizationAdminsFilterCompiler = createExistsFilter(
+    SQL.select()
+        .from(SQL.table('users'))
+        .where(SQL.column('users', 'organizationId'), SQL.column('organizations', 'id'))
+        .where(SQL.column('users', 'permissions'), SQLWhereSign.NotEqual, new SQLNull()),
+    adminFilterCompilers,
+);
+
+/**
+ * Users without organization, that have permissions for one or more organizations.
+ */
+const platformAdminsFilterCompiler = createInSubqueryFilter(
+    SQL.column('organizations', 'id'),
+    SQL.select(SQL.column('adminOrganizations', 'id'))
+        .from(SQL.table('users'))
+        .join(
+            SQL.join(
+                SQL.jsonTable(
+                    SQL.jsonKeys(
+                        SQL.jsonExtract(
+                            SQL.column('users', 'permissions'),
+                            '$.value.organizationPermissions',
+                        ),
+                    ),
+                    'adminOrganizations',
+                ).addColumn('id', 'TEXT', '$'),
+            ),
+        )
+        .where(SQL.column('users', 'organizationId'), new SQLNull())
+        .where(SQL.column('users', 'permissions'), SQLWhereSign.NotEqual, new SQLNull()),
+    adminFilterCompilers,
+);
+
+/**
+ * The same administrators as User.getAdmins
+ */
+const adminsFilterCompiler: SQLFilterCompiler = (filter, parentCompiler, key) => {
+    const platformAdmins = platformAdminsFilterCompiler(filter, parentCompiler, key)!;
+    if (STAMHOOFD.userMode === 'platform') {
+        // Only API users have an organization here. Searching those would scan all the users for every organization.
+        return platformAdmins;
+    }
+    const organizationAdmins = organizationAdminsFilterCompiler(filter, parentCompiler, key)!;
+    return async (column) =>
+        new SQLWhereOr([await organizationAdmins(column), await platformAdmins(column)]);
+};
+
 export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseOrganizationFilterCompilers,
     [
@@ -301,60 +389,7 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
             ),
         ),
     ],
-    [
-        'admins',
-        platformOnly(
-            createExistsFilter(
-                SQL.select()
-                    .from(SQL.table('users'))
-                    .where(SQL.column('users', 'organizationId'), SQL.column('organizations', 'id'))
-                    .where(
-                        SQL.column('users', 'permissions'),
-                        SQLWhereSign.NotEqual,
-                        new SQLNull(),
-                    ),
-                new Map([
-                    ...baseSQLFilterCompilers,
-                    [
-                        'name',
-                        createColumnFilter({
-                            expression: new SQLConcat(
-                                SQL.coalesce(SQL.column('users', 'firstName'), new SQLScalar('')),
-                                new SQLScalar(' '),
-                                SQL.coalesce(SQL.column('users', 'lastName'), new SQLScalar('')),
-                            ),
-                            type: SQLValueType.String,
-                            nullable: false,
-                        }),
-                    ],
-                    [
-                        'firstName',
-                        createColumnFilter({
-                            expression: SQL.column('users', 'firstName'),
-                            type: SQLValueType.String,
-                            nullable: true,
-                        }),
-                    ],
-                    [
-                        'lastName',
-                        createColumnFilter({
-                            expression: SQL.column('users', 'lastName'),
-                            type: SQLValueType.String,
-                            nullable: true,
-                        }),
-                    ],
-                    [
-                        'email',
-                        createColumnFilter({
-                            expression: SQL.column('users', 'email'),
-                            type: SQLValueType.String,
-                            nullable: false,
-                        }),
-                    ],
-                ]),
-            ),
-        ),
-    ],
+    ['admins', platformOnly(adminsFilterCompiler)],
     [
         'companies',
         platformOnly(
