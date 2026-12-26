@@ -1,5 +1,5 @@
-import { DatabaseInstance } from '@stamhoofd/node-database';
-import type { SQLResultRow } from '@stamhoofd/node-database';
+import { Database, DatabaseInstance } from '@stamhoofd/node-database';
+import { SQLNow } from '@stamhoofd/node-sql';
 import type { ReservationsEnvironment } from '@stamhoofd/types/Environment';
 
 const maxAttempts = 5;
@@ -53,14 +53,12 @@ export async function endReservationsDatabase(): Promise<void> {
     await ending?.end();
 }
 
-export async function selectRows<T = SQLResultRow>(query: string, values: unknown[]): Promise<T[]> {
-    const [rows] = await getReservationsDatabase().select(query, values, { nestTables: false });
-    return rows as T[];
-}
+/** The clock of MySQL, as precise as the columns that store times. */
+export const now = new SQLNow(3);
 
-export async function execute(query: string, values: unknown[]): Promise<number> {
-    const [result] = await getReservationsDatabase().update(query, values);
-    return result.affectedRows;
+/** Runs all queries in the handler on the database of this service, also those of models. */
+export async function withReservationsDatabase<T>(handler: () => Promise<T>): Promise<T> {
+    return await DatabaseInstance.use(getReservationsDatabase(), handler);
 }
 
 /**
@@ -70,7 +68,7 @@ export async function execute(query: string, values: unknown[]): Promise<number>
 export async function transaction<T>(handler: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
         try {
-            return await getReservationsDatabase().beginTransaction(handler);
+            return await Database.instance.beginTransaction(handler);
         } catch (error) {
             const isDuplicate = (error as { code?: string }).code === 'ER_DUP_ENTRY';
             if (

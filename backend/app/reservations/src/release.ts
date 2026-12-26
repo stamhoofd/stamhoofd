@@ -1,7 +1,12 @@
 import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
-import { execute, selectRows, transaction } from './database.js';
+import { Database } from '@stamhoofd/node-database';
+import { SQL, SQLAlias, SQLSelectAs, SQLWhereOr } from '@stamhoofd/node-sql';
+import { now, transaction } from './database.js';
 import { durations } from './durations.js';
+import { Reservation } from './models/Reservation.js';
+import { ServiceState } from './models/ServiceState.js';
+import { Unit } from './models/Unit.js';
 import { adjustUnits, lockSale } from './stocks.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-reservations');
@@ -14,11 +19,11 @@ const batchSize = 500;
 export async function releaseExpired(): Promise<void> {
     await updateHeartbeat();
 
-    const sales = await selectRows<{ saleId: string }>(
-        "SELECT `saleId` FROM `reservations` WHERE `status` = 'releasing' UNION SELECT `saleId` FROM `reservations` WHERE `status` = 'cart' AND `expiresAt` <= NOW(3)",
-        [],
-    );
-    for (const { saleId } of sales) {
+    const rows = await SQL.select(SQL.distinct(SQL.column('saleId')))
+        .from(Reservation.table)
+        .where(isOver())
+        .fetch();
+    for (const { saleId } of rows.map((row) => row[Reservation.table] as { saleId: string })) {
         try {
             while (await releaseBatch(saleId)) {
                 // A big sale can have more to release than fits in one transaction
@@ -36,33 +41,42 @@ export async function releaseExpired(): Promise<void> {
     }
 }
 
+function isOver() {
+    return new SQLWhereOr([
+        SQL.where('status', 'releasing'),
+        SQL.where('status', 'cart').and('expiresAt', '<=', now),
+    ]);
+}
+
 /** @returns whether there can be more to release */
 async function releaseBatch(saleId: string): Promise<boolean> {
     return await transaction(async () => {
         await lockSale(saleId);
 
         // Skips what a visitor is changing right now: that is picked up in the next round
-        const rows = await selectRows<{ id: string }>(
-            "SELECT `id` FROM `reservations` WHERE `saleId` = ? AND (`status` = 'releasing' OR (`status` = 'cart' AND `expiresAt` <= NOW(3))) LIMIT ? FOR UPDATE SKIP LOCKED",
-            [saleId, batchSize],
-        );
+        const rows = await Reservation.select()
+            .where('saleId', saleId)
+            .where(isOver())
+            .limit(batchSize)
+            .forUpdate({ skipLocked: true })
+            .fetch();
         if (rows.length === 0) {
             return false;
         }
 
         const ids = rows.map((row) => row.id);
-        const stocks = await selectRows<{ stockId: number }>(
-            'SELECT DISTINCT `stockId` FROM `units` WHERE `reservationId` IN (?)',
-            [ids],
-        );
-        await execute('UPDATE `units` SET `reservationId` = NULL WHERE `reservationId` IN (?)', [
-            ids,
-        ]);
-        await execute(
-            "UPDATE `reservations` SET `status` = 'released', `expiresAt` = NULL, `statusSince` = NOW(3) WHERE `id` IN (?)",
-            [ids],
-        );
-        await adjustUnits(stocks.map((stock) => stock.stockId));
+        const stocks = await SQL.select(SQL.distinct(SQL.column('stockId')))
+            .from(Unit.table)
+            .where('reservationId', ids)
+            .fetch();
+        await Unit.update().set('reservationId', null).where('reservationId', ids).update();
+        await Reservation.update()
+            .set('status', 'released')
+            .set('expiresAt', null)
+            .set('statusSince', now)
+            .where('id', ids)
+            .update();
+        await adjustUnits(stocks.map((row) => row[Unit.table].stockId as number));
         return rows.length === batchSize;
     });
 }
@@ -72,17 +86,22 @@ async function releaseBatch(saleId: string): Promise<boolean> {
  */
 async function updateHeartbeat(): Promise<void> {
     await transaction(async () => {
-        const [{ heartbeatAt, gap }] = await selectRows<{ heartbeatAt: Date; gap: number }>(
-            'SELECT `heartbeatAt`, TIMESTAMPDIFF(MICROSECOND, `heartbeatAt`, NOW(3)) / 1000000 AS `gap` FROM `service_state` WHERE `id` = 1 FOR UPDATE',
-            [],
-        );
+        const state = await ServiceState.select(
+            SQL.wildcard(),
+            new SQLSelectAs(now, new SQLAlias('clock__now')),
+        )
+            .forUpdate()
+            .first(true);
+        const { heartbeatAt } = state;
+        const gap =
+            ((state.rawSelectedRow!.clock.now as Date).getTime() - heartbeatAt.getTime()) / 1000;
         if (gap > durations.outage) {
             // A cart from after the last round only gets back the time since it was made
-            await execute(
+            await Database.instance.update(
                 "UPDATE `reservations` SET `expiresAt` = `expiresAt` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, NOW(3)) / 1000000) SECOND, `heldSince` = `heldSince` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, NOW(3)) / 1000000) SECOND WHERE `status` = 'cart' AND `expiresAt` > ?",
                 [gap, gap, heartbeatAt],
             );
         }
-        await execute('UPDATE `service_state` SET `heartbeatAt` = NOW(3) WHERE `id` = 1', []);
+        await ServiceState.update().set('heartbeatAt', now).where('id', state.id).update();
     });
 }

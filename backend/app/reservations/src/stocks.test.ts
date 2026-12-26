@@ -1,8 +1,9 @@
 import { STExpect } from '@stamhoofd/test-utils';
 import { randomUUID } from 'node:crypto';
-import { countUnits, createSale, expire, reserve } from '../tests/helpers.js';
+import { addToCart, countUnits, createSale, expire, reserve } from '../tests/helpers.js';
+import { getCart } from './cart.js';
 import { releaseExpired } from './release.js';
-import { saveOrder, setReservation } from './reservations.js';
+import { saveOrder } from './orders.js';
 import { saveSale } from './stocks.js';
 
 const notAvailable = STExpect.simpleError({ code: 'not_available' });
@@ -56,8 +57,10 @@ describe('stocks', () => {
         const saleId = await createSale([{ key: 'product:a', capacity: 1 }]);
         await saveSale({ id: saleId, version: 2, status: 'active', stocks: [] });
 
-        const reservation = await reserve(saleId, 100);
-        expect(reservation.items).toEqual([{ stock: 'product:a', quantity: 100 }]);
+        const { sessionId } = await reserve(saleId, 100);
+        expect((await getCart(saleId, sessionId)).reservations).toMatchObject([
+            { items: [{ stock: 'product:a', quantity: 100 }] },
+        ]);
     });
 
     describe('seats', () => {
@@ -71,9 +74,7 @@ describe('stocks', () => {
                 id: randomUUID(),
             },
         ) =>
-            setReservation({
-                saleId,
-                sessionId,
+            addToCart(saleId, sessionId, {
                 id,
                 items: [{ stock: 'seats:a', quantity: chosen.length, seats: chosen }],
             });
@@ -167,7 +168,8 @@ describe('stocks', () => {
 
         test('a seat that is gone from the seating plan is deleted once it is free', async () => {
             const saleId = await createSeatedSale();
-            const visitor = await choose(saleId, ['A1']);
+            const id = randomUUID();
+            await choose(saleId, ['A1'], { id, sessionId: randomUUID() });
             await saveSale({
                 id: saleId,
                 version: 2,
@@ -176,7 +178,7 @@ describe('stocks', () => {
             });
             expect(await countUnits(saleId)).toEqual({ 'seats:a': { free: 2, taken: 1 } });
 
-            await expire(visitor.id);
+            await expire(id);
             expect(await countUnits(saleId)).toEqual({ 'seats:a': { free: 2, taken: 0 } });
         });
     });

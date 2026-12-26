@@ -27,10 +27,13 @@
     },
     "dependencies": {
         "@opentelemetry/api": "1.10.0",
+        "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-application-production": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
+        "@stamhoofd/node-sql": "workspace:*",
+        "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "mysql2": "3.27.0"

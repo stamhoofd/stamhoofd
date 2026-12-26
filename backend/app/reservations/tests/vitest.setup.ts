@@ -2,10 +2,12 @@
 import '@stamhoofd/test-utils/environment';
 
 import { TestUtils } from '@stamhoofd/test-utils';
-import { endReservationsDatabase } from '../src/database.js';
+import { endReservationsDatabase, withReservationsDatabase } from '../src/database.js';
 
 Error.stackTraceLimit = 100;
 process.env.TZ = 'UTC';
+
+aroundEach(withReservationsDatabase);
 
 afterAll(async () => {
     await endReservationsDatabase();
