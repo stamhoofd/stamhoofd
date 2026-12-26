@@ -24,7 +24,9 @@ import util from 'util';
 const logger = logs.getLogger('@stamhoofd/backend-backup');
 const execPromise = util.promisify(exec);
 
-const MAX_BACKUPS = 90; // in days = ±270 GB. Also for binary logs: a backup needs all the logs after it
+const MAX_BACKUPS = 90; // in days = ±270 GB
+// A restore needs all the binary logs after the backup. One extra day, so they are never deleted before that backup
+const MAX_BINARY_LOG_BACKUPS = MAX_BACKUPS + 1; // in days
 const BACKUP_PREFIX = 'backup-';
 const BINARY_LOG_PREFIX = 'binlog.';
 
@@ -179,7 +181,7 @@ export async function cleanBinaryLogBackups() {
 
     const client = getS3Client();
 
-    const boundary = new Date(Date.now() - 1000 * 60 * 60 * 24 * MAX_BACKUPS);
+    const boundary = new Date(Date.now() - 1000 * 60 * 60 * 24 * MAX_BINARY_LOG_BACKUPS);
     const expired = (await listAllFiles(STAMHOOFD.objectStoragePath + '/binlogs')).filter(
         (f) =>
             f.key.endsWith('.enc') &&

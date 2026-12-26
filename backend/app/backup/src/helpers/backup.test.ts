@@ -1,5 +1,5 @@
-import type { DeleteObjectCommand, ListObjectsCommand } from '@aws-sdk/client-s3';
-import { S3Client } from '@aws-sdk/client-s3';
+import type { ListObjectsCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { cleanBinaryLogBackups } from './backup.js';
 
 const now = new Date(2026, 5, 1, 12);
@@ -21,11 +21,11 @@ function mockStorage(files: { key: string; lastModified: Date }[]) {
     vi.spyOn(S3Client.prototype, 'send').mockImplementation(((
         command: ListObjectsCommand | DeleteObjectCommand,
     ) => {
-        if (command.constructor.name === 'DeleteObjectCommand') {
-            deleted.push((command as DeleteObjectCommand).input.Key!);
+        if (command instanceof DeleteObjectCommand) {
+            deleted.push(command.input.Key!);
             return Promise.resolve({});
         }
-        const { Marker, Prefix } = (command as ListObjectsCommand).input;
+        const { Marker, Prefix } = command.input;
         const remaining = files
             .filter((f) => f.key.startsWith(Prefix!) && (!Marker || f.key > Marker))
             .sort((a, b) => (a.key < b.key ? -1 : 1));
@@ -56,10 +56,10 @@ describe('cleanBinaryLogBackups', () => {
         vi.unstubAllGlobals();
     });
 
-    test('deletes the binary logs older than 90 days', async () => {
+    test('deletes the binary logs older than 91 days', async () => {
         const deleted = mockStorage([
             { key: createKey(1), lastModified: daysAgo(120) },
-            { key: createKey(2), lastModified: daysAgo(91) },
+            { key: createKey(2), lastModified: daysAgo(91.5) },
             { key: createKey(3), lastModified: daysAgo(89) },
             { key: createKey(4, '.partial'), lastModified: now },
         ]);
@@ -67,6 +67,14 @@ describe('cleanBinaryLogBackups', () => {
         await cleanBinaryLogBackups();
 
         expect(deleted).toEqual([createKey(1), createKey(2)]);
+    });
+
+    test('keeps the binary logs a bit longer than the 90 days of the full backups', async () => {
+        const deleted = mockStorage([{ key: createKey(1), lastModified: daysAgo(90.5) }]);
+
+        await cleanBinaryLogBackups();
+
+        expect(deleted).toEqual([]);
     });
 
     test('keeps every binary log of the last 90 days, also when there are many', async () => {
