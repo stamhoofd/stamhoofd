@@ -474,6 +474,44 @@ export class SQLMatch extends SQLWhere {
     }
 }
 
+/**
+ * column IN (subquery), for a subquery that selects one column (never NULL) and doesn't depend on the outer row.
+ *
+ * MySQL often runs such a subquery again for every outer row, also with an optimizer hint. It only runs once as a
+ * derived table that can't be merged, because of the DISTINCT.
+ */
+export class SQLWhereIn extends SQLWhere {
+    column: SQLExpression;
+    subquery: SQLSelectBase & SQLExpression;
+
+    constructor(column: SQLExpression, subquery: SQLSelectBase & SQLExpression) {
+        super();
+        this.column = column;
+        this.subquery = subquery;
+    }
+
+    clone(): this {
+        return new (this.constructor as any)(this.column, this.subquery) as this;
+    }
+
+    get isAlways(): boolean | null {
+        // Without where, the subquery still doesn't contain every value
+        return this.subquery.isAlways === false ? false : null;
+    }
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        // NULL IN (...) is NULL, and then the negated filter wouldn't match either
+        return joinSQLQuery([
+            this.column.getSQL(options),
+            ' IS NOT NULL AND ',
+            this.column.getSQL(options),
+            ' IN (SELECT * FROM (SELECT DISTINCT * FROM (',
+            this.subquery.getSQL(options),
+            ') `matches`) `distinctMatches`)',
+        ]);
+    }
+}
+
 export class SQLWhereExists extends SQLWhere {
     subquery: SQLExpression;
     notExists = false;

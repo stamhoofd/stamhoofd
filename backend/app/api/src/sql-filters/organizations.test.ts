@@ -359,6 +359,12 @@ describe('Organization relation filters', () => {
             const companyName = 'Company ' + tag.id;
             otherOrganization.meta.companies = [Company.create({ name: companyName })];
             await otherOrganization.save();
+            const adminEmail = `admin-${tag.id}@domain.com`;
+            await new UserFactory({
+                organization: otherOrganization,
+                email: adminEmail,
+                permissions: fullPermissions(),
+            }).create();
 
             // Registered in both organizations, so the member is visible to the tag admin
             const member = await new MemberFactory({}).create();
@@ -443,6 +449,7 @@ describe('Organization relation filters', () => {
             const otherOrganizationOnly: StamhoofdFilter[] = [
                 { companies: { $elemMatch: { name: companyName } } },
                 { packages: relationProbes.packages },
+                { admins: { $elemMatch: { email: adminEmail } } },
             ];
             for (const organizationFilter of otherOrganizationOnly) {
                 expect(

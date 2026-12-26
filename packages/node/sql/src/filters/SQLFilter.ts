@@ -9,7 +9,14 @@ import { SQLSafeValue } from '../SQLExpressions.js';
 import type { SQLJoin } from '../SQLJoin.js';
 import type { SQLSelect } from '../SQLSelect.js';
 import type { SQLWhere } from '../SQLWhere.js';
-import { SQLWhereAnd, SQLWhereExists, SQLWhereJoin, SQLWhereNot, SQLWhereOr } from '../SQLWhere.js';
+import {
+    SQLWhereAnd,
+    SQLWhereExists,
+    SQLWhereIn,
+    SQLWhereJoin,
+    SQLWhereNot,
+    SQLWhereOr,
+} from '../SQLWhere.js';
 import { $containsSQLFilterCompiler } from './compilers/contains.js';
 import { $equalsSQLFilterCompiler } from './compilers/equals.js';
 import { $greaterThanSQLFilterCompiler } from './compilers/greater.js';
@@ -101,6 +108,28 @@ export function createExistsFilter(
             q._columns = [new SQLSafeValue(1)];
             q.andWhere(w);
             return new SQLWhereExists(q);
+        };
+    };
+}
+
+/**
+ * Filter on a relation that is not stored on the filtered table itself: the subquery selects the values of `column`
+ * that match. It should not depend on the outer row, use createExistsFilter for that.
+ */
+export function createInSubqueryFilter(
+    column: SQLExpression,
+    baseSelect: InstanceType<typeof SQLSelect> & SQLExpression,
+    definitions: SQLFilterDefinitions,
+): SQLFilterCompiler {
+    return (filter: StamhoofdFilter, _: SQLFilterCompiler) => {
+        if (filter !== null && typeof filter === 'object' && '$elemMatch' in filter) {
+            filter = filter['$elemMatch'] as StamhoofdFilter;
+        }
+
+        return async (_: SQLCurrentColumn) => {
+            const q = baseSelect.clone();
+            q.andWhere(await compileToSQLFilter(filter, definitions));
+            return new SQLWhereIn(column, q);
         };
     };
 }

@@ -9,6 +9,7 @@ export {
     createColumnFilter,
     createWildcardColumnFilter,
     createExistsFilter,
+    createInSubqueryFilter,
     createJoinedRelationFilter,
     compileToSQLFilter,
     baseSQLFilterCompilers,

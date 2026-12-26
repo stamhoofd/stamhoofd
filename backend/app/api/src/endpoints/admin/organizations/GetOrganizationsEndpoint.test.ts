@@ -192,6 +192,43 @@ describe('Endpoint.GetOrganizationsEndpoint', () => {
         expect(results).not.toContain(otherOrganization.id);
     });
 
+    test.each(['platform', 'organization'] as const)(
+        'Searches platform users with permissions for an organization by email in user mode %s',
+        async (userMode) => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const email = `platform-user-${userMode}@admin-search-test.com`;
+            const { adminToken } = await initPlatformAdmin();
+            const organizations = await new OrganizationFactory({}).createMultiple(3);
+            const admin = await createAdmin(organizations[0], { email });
+            admin.permissions!.organizationPermissions.set(
+                organizations[1].id,
+                Permissions.create({ level: PermissionLevel.Read }),
+            );
+            await admin.save();
+            await createAdmin(organizations[2], {
+                email: `other-${userMode}@admin-search-test.com`,
+            });
+            await new UserFactory({
+                organization: organizations[2],
+                email: 'no-admin-' + email,
+            }).create();
+
+            // Users without organization can also have permissions in user mode organization
+            TestUtils.setEnvironment('userMode', userMode);
+            const results = await search(email, adminToken);
+            expect(results.sort()).toEqual([organizations[0].id, organizations[1].id].sort());
+
+            const others = await filter(
+                {
+                    id: { $in: organizations.map((o) => o.id) },
+                    $not: { admins: { $elemMatch: { email } } },
+                },
+                adminToken,
+            );
+            expect(others).toEqual([organizations[2].id]);
+        },
+    );
+
     test('Pages through all organizations sorted on number when long uris start with the same characters', async () => {
         const { adminToken } = await initPlatformAdmin();
         const uris = [
