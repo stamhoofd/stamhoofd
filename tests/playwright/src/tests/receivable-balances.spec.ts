@@ -270,6 +270,48 @@ test.describe('Receivable balances (organization mode) @receivable-balances', ()
         await expect(page.getByText('Geen openstaand bedrag')).toBeVisible();
         await expect(page.getByText('Terugbetaling registreren')).toHaveCount(0);
     });
+
+    test('[Regression] saved cards can only be charged for selected rows', async ({ page }) => {
+        const organization = await new OrganizationFactory({
+            name: `ChargeSelection${WorkerData.id}`,
+            packages: [STPackageBundle.Members],
+        }).create();
+        organization.meta.registrationPaymentConfiguration.enableMandates = true;
+        await organization.save();
+        await STPackageService.updateOrganizationPackages(organization.id);
+
+        const member = await new MemberFactory({ organization, firstName: 'Charly', lastName: 'Tester' }).create();
+        await new BalanceItemFactory({
+            organizationId: organization.id,
+            memberId: member.id,
+            type: BalanceItemType.Other,
+            status: BalanceItemStatus.Due,
+            amount: 1,
+            unitPrice: 25_0000,
+        }).create();
+        await CachedBalance.updateForObjects(organization.id, [member.id], ReceivableBalanceType.member);
+
+        const admin = await new UserFactory({
+            email: `admin-charge-${WorkerData.id}-${Date.now()}@test.be`,
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        await loginAs({ page, user: admin });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/openstaande-bedragen`);
+
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+
+        const charge = page.getByTestId('context-menu-item').filter({ hasText: 'Aanrekenen via opgeslagen betaalkaart' });
+        await page.getByTestId('more-button').click();
+        await expect(charge).toHaveClass(/disabled/);
+        await page.mouse.click(5, 5);
+        await expect(charge).toHaveCount(0);
+
+        await table.toggleSelectAllRows();
+        await page.getByTestId('more-button').click();
+        await expect(charge).not.toHaveClass(/disabled/);
+    });
 });
 
 test.describe('Balance items (organization mode) @balance-items', () => {
