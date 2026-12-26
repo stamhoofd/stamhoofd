@@ -15,7 +15,8 @@ import { WorkerData } from '../helpers/index.js';
 
 /**
  * On a phone a row of a table is pushed on the navigation stack instead of presented in a popup: the view gets a back
- * button, and no previous and next buttons, which take too much room in the navigation bar.
+ * button, and no previous and next buttons, which take too much room in the navigation bar. The tab bar is hidden from
+ * the table onwards, unless the table has no back button.
  */
 test.describe('Opening a row of a table on a phone @table-row-navigation', () => {
     test.beforeAll(() => {
@@ -59,10 +60,15 @@ test.describe('Opening a row of a table on a phone @table-row-navigation', () =>
         }, { organizationId: organization.id, tokenString });
 
         await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+        const tabBar = page.locator('.st-tab-bar');
+        await expect(page.getByTestId('members-menu')).toBeVisible();
+        await expect(tabBar).not.toContainClass('hidden');
         await page.getByTestId('members-menu').locator('button.menu-button', { hasText: 'Meer' }).click();
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
 
         const table = page.getByTestId('table');
+        await expect(table.getByText('Emma Peeters')).toBeVisible();
+        await expect(tabBar).toContainClass('hidden');
         await table.getByText('Emma Peeters').click();
 
         const memberView = page.locator('.member-segmented-view');
@@ -74,8 +80,48 @@ test.describe('Opening a row of a table on a phone @table-row-navigation', () =>
         await expect(memberView.locator('.st-navigation-bar .button.icon.arrow-up')).toHaveCount(0);
         await expect(memberView.locator('.st-navigation-bar .button.icon.arrow-down')).toHaveCount(0);
 
+        await expect(tabBar).toContainClass('hidden');
+
         await memberView.getByTestId('close-button').click();
         await expect(memberView).toHaveCount(0);
         await expect(table.getByText('Emma Peeters')).toBeVisible();
+        await expect(tabBar).toContainClass('hidden');
+
+        await table.locator('.st-navigation-bar .button.icon.arrow-back').click();
+        await expect(table).toHaveCount(0);
+        await expect(tabBar).not.toContainClass('hidden');
+    });
+
+    test('keeps the tab bar on a table that is the first view of a tab', async ({ page }) => {
+        test.setTimeout(90_000);
+        const admin = await new UserFactory({
+            isStamhoofd: true,
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+        const tokenString = JSON.stringify(new TokenStruct(token).encode({ version: Version }));
+        await page.addInitScript((tokenString) => {
+            window.localStorage.setItem('token-platform', tokenString);
+        }, tokenString);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('admin')}/accounts`);
+
+        const table = page.getByTestId('table');
+        const tabBar = page.locator('.st-tab-bar');
+        await expect(table.getByText(admin.email)).toBeVisible();
+        await expect(tabBar).not.toContainClass('hidden');
+
+        await table.getByText(admin.email).click();
+        await expect(table).toHaveCount(0);
+        await expect(tabBar).toContainClass('hidden');
+
+        await page.goBack();
+        await expect(table).toBeVisible();
+        await expect(tabBar).not.toContainClass('hidden');
+
+        // The table stays alive in the background, but does not hide the tab bar of another tab
+        await tabBar.locator('[data-tab-id="organizations"]').click();
+        await expect(page.getByRole('heading', { name: 'Verenigingen' })).toBeVisible();
+        await expect(table).toHaveCount(0);
+        await expect(tabBar).not.toContainClass('hidden');
     });
 });

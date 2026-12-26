@@ -22,7 +22,7 @@
             </div>
         </header>
         <div ref="mainElement" :class="{main: true, showTopBar, showBottomBar, shouldHideBottomBar: showBottomBar && shouldHideBottomBar}">
-            <FramedComponent v-if="root" :key="root.key" :root="root" />
+            <FramedComponent v-if="root" :key="root.key" :root="root" :custom-provide="rootProvide" />
         </div>
 
         <STTabBar v-if="showBottomBar" :items="bottomBarItems" :selected="selectedBottomBarItem" :hidden="shouldHideBottomBar" @select="selectBottomBarItem" />
@@ -85,20 +85,27 @@ const deviceWidth = useDeviceWidth();
 const showTopBar = computed(() => deviceWidth.value > 1100);
 const showBottomBar = computed(() => !showTopBar.value && tabs.value.length > 1);
 
-const hieBottomBarRequesters = ref(new Set());
+// The views that hide the bottom bar, with the key of the root they belong to: views of other tabs stay mounted
+const hideBottomBarRequesters = ref(new Map<object, number>());
 const shouldHideBottomBar = computed(() => {
-    return hieBottomBarRequesters.value.size > 0;
+    return !!root.value && [...hideBottomBarRequesters.value.values()].includes(root.value.key);
 });
 
-provide('reactive_hide_tab_bar', {
-    register: (reference: any) => {
-        console.log('register');
-        hieBottomBarRequesters.value.add(reference);
-    },
-    unregister: (reference: any) => {
-        console.log('unregister');
-        hieBottomBarRequesters.value.delete(reference);
-    },
+const rootProvide = computed(() => {
+    const key = root.value?.key;
+    if (key === undefined) {
+        return {};
+    }
+    return {
+        reactive_hide_tab_bar: {
+            register: (reference: object) => {
+                hideBottomBarRequesters.value.set(reference, key);
+            },
+            unregister: (reference: object) => {
+                hideBottomBarRequesters.value.delete(reference);
+            },
+        },
+    };
 });
 
 provide('reactive_components', computed(() => {
