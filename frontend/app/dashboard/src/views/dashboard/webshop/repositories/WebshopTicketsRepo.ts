@@ -445,7 +445,7 @@ export class WebshopTicketsRepo {
     private async patchAllTickets(confirmation: ScanConfirmation, signal: AbortSignal) {
         signal?.throwIfAborted();
         const { patches } = confirmation;
-        const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
+        const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision, confirmation.db) ?? 0;
         signal?.throwIfAborted();
         // Both the session and scan permissions may have changed while waiting for the lock.
         await this.assertAccess(signal);

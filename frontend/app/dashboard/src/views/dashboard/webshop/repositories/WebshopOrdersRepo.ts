@@ -2719,7 +2719,7 @@ export class OrdersStore {
             transaction.onabort = () => reject(transaction.error);
             transaction.onerror = (event) => {
                 // Reconnect on the next use. Deleting the database would lose orders that the sync cursor counts as stored.
-                this.database.close();
+                this.database.closeLost(transaction.db);
                 reject(event);
             };
 
@@ -2785,7 +2785,7 @@ export class OrdersStore {
         return await new Promise<number>((resolve, reject) => {
             transaction.onerror = (event) => {
                 // Reconnect on the next use. Deleting the database would lose orders that the sync cursor counts as stored.
-                this.database.close();
+                this.database.closeLost(transaction.db);
                 reject(event);
             };
 
@@ -2971,7 +2971,7 @@ export class OrdersStore {
 
             transaction.onerror = (event) => {
                 // Reconnect on the next use. Deleting the database would lose orders that the sync cursor counts as stored.
-                this.database.close();
+                this.database.closeLost(transaction.db);
                 reject(event);
             };
 

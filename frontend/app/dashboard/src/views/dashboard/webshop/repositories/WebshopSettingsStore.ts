@@ -75,17 +75,28 @@ export class WebshopSettingsStore {
     }
 
     async get<T = any>(key: WebshopSettingsKey, connection?: IDBDatabase): Promise<T | undefined> {
-        const db = connection ?? await this.database.get();
+        if (connection) {
+            return this.read(connection, key);
+        }
 
+        const db = await this.database.get();
+        try {
+            return await this.read<T>(db, key);
+        } catch (error) {
+            // The browser can close a connection without reporting it. Retry once on a new connection.
+            if (!this.database.closeLost(db)) {
+                throw error;
+            }
+            return this.read(await this.database.get(), key);
+        }
+    }
+
+    private read<T>(db: IDBDatabase, key: WebshopSettingsKey) {
         return new Promise<T | undefined>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readonly');
 
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
+            transaction.onabort = () => reject(transaction.error ?? new Error('Webshop settings read aborted'));
 
-            // Do the actual saving
             const objectStore = transaction.objectStore(WebshopSettingsStore.storeName);
             const request = objectStore.get(key);
 
