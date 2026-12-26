@@ -14,9 +14,6 @@ export const MemberLogger = new ModelLogger(Member, {
         'details.lastExternalSync',
     ],
 
-    // Whoever knows the security code can link the member to their own account
-    sensitiveKeys: ['details.securityCode'],
-
     optionsGenerator: getDefaultGenerator({
         created: AuditLogType.MemberAdded,
         updated: AuditLogType.MemberEdited,

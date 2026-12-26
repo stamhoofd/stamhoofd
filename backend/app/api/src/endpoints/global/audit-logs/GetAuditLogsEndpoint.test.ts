@@ -1,14 +1,14 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, User } from '@stamhoofd/models';
 import { AuditLog, OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
-import { ObjectDiffer } from '@stamhoofd/object-differ';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import {
+    AuditLogPatchItem,
     AuditLogPatchItemType,
     AuditLogReplacement,
+    AuditLogType,
     LimitedFilteredRequest,
-    MemberDetails,
     Permissions,
     SortItemDirection,
 } from '@stamhoofd/structures';
@@ -340,32 +340,39 @@ describe('Endpoint.GetAuditLogs', () => {
         });
     });
 
-    describe('Logs that were stored with the security code of a member', () => {
-        const oldCode = 'ABCD1234WXYZ5678';
-        const newCode = 'EFGH1234WXYZ5678';
+    describe('Logs that were stored with sensitive values of a member', () => {
+        const sensitiveKeys = [
+            AuditLogReplacement.key('details.securityCode'),
+            AuditLogReplacement.key('details.nationalRegisterNumber'),
+            AuditLogReplacement.array([
+                AuditLogReplacement.key('details.parents'),
+                AuditLogReplacement.string('Jane Doe'),
+                AuditLogReplacement.key('nationalRegisterNumber'),
+            ]),
+        ];
 
-        async function createSecurityCodeLog(organization: Organization) {
-            const details = MemberDetails.create({ firstName: 'John', securityCode: oldCode });
-            const changed = details.clone();
-            changed.firstName = 'Jane';
-            changed.securityCode = newCode;
-
+        async function createSensitiveLog(organization: Organization) {
             const log = await createLog(organization);
-            log.patchList = ObjectDiffer.diff(details, changed, AuditLogReplacement.key('details'));
+            log.type = AuditLogType.MemberEdited;
+            log.patchList = [AuditLogReplacement.key('details.firstName'), ...sensitiveKeys].map(
+                (key) =>
+                    AuditLogPatchItem.create({
+                        key,
+                        oldValue: AuditLogReplacement.string('OLD-VALUE'),
+                        value: AuditLogReplacement.string('NEW-VALUE'),
+                        type: AuditLogPatchItemType.Changed,
+                    }),
+            );
             await log.save();
-
-            const stored = JSON.stringify((await AuditLog.getByID(log.id))!.patchList);
-            expect(stored).toContain(oldCode);
-            expect(stored).toContain(newCode);
             return log;
         }
 
         test.each([
             ['An organization admin', false],
             ['A platform admin', true],
-        ])('%s with full access does not receive the code', async (_, isPlatformAdmin) => {
+        ])('%s with full access does not receive the values', async (_, isPlatformAdmin) => {
             const organization = await new OrganizationFactory({}).create();
-            const log = await createSecurityCodeLog(organization);
+            const log = await createSensitiveLog(organization);
             const permissions = Permissions.create({ level: PermissionLevel.Full });
             const admin = await new UserFactory(
                 isPlatformAdmin
@@ -373,16 +380,64 @@ describe('Endpoint.GetAuditLogs', () => {
                     : { organization, permissions },
             ).create();
 
-            const result = await getLog(organization, admin, log);
-            expect(JSON.stringify(result)).not.toContain(oldCode);
-            expect(JSON.stringify(result)).not.toContain(newCode);
+            const [firstName, ...sensitive] = (await getLog(organization, admin, log)).patchList;
+            expect(firstName.oldValue?.value).toBe('OLD-VALUE');
+            expect(firstName.value?.value).toBe('NEW-VALUE');
 
-            const code = result.patchList.find((i) => i.key.toKey() === 'details.securityCode');
-            expect(code?.type).toBe(AuditLogPatchItemType.Changed);
+            expect(sensitive.map((i) => i.key.toKey())).toEqual(
+                sensitiveKeys.map((k) => k.toKey()),
+            );
+            for (const item of sensitive) {
+                expect(item.type).toBe(AuditLogPatchItemType.Changed);
+                expect(item.oldValue).toBeUndefined();
+                expect(item.value).toBeUndefined();
+            }
+        });
 
-            const firstName = result.patchList.find((i) => i.key.toKey() === 'details.firstName');
-            expect(firstName?.oldValue?.value).toBe('John');
-            expect(firstName?.value?.value).toBe('Jane');
+        test('An older change without a type still tells what happened', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const log = await createLog(organization);
+            log.type = AuditLogType.MemberEdited;
+            log.patchList = [
+                AuditLogPatchItem.create({
+                    key: AuditLogReplacement.key('details.securityCode'),
+                    value: AuditLogReplacement.string('NEW-VALUE'),
+                }),
+            ];
+            await log.save();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const [item] = (await getLog(organization, admin, log)).patchList;
+            expect(item.type).toBe(AuditLogPatchItemType.Added);
+            expect(item.value).toBeUndefined();
+        });
+
+        test('The setting of the national register number keeps its values', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const log = await createLog(organization);
+            log.type = AuditLogType.OrganizationEdited;
+            log.patchList = [
+                AuditLogPatchItem.create({
+                    key: AuditLogReplacement.key(
+                        'meta.recordsConfiguration.nationalRegisterNumber',
+                    ),
+                    oldValue: AuditLogReplacement.key('alwaysEnabledAndOptional'),
+                    value: AuditLogReplacement.key('alwaysEnabledAndRequired'),
+                    type: AuditLogPatchItemType.Changed,
+                }),
+            ];
+            await log.save();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const [item] = (await getLog(organization, admin, log)).patchList;
+            expect(item.oldValue?.value).toBe('alwaysEnabledAndOptional');
+            expect(item.value?.value).toBe('alwaysEnabledAndRequired');
         });
     });
 });

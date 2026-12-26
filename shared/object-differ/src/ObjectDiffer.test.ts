@@ -1,5 +1,5 @@
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, Parent } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent } from '@stamhoofd/structures';
 import { ObjectDiffer } from './ObjectDiffer.js';
 
 describe('ObjectDiffer', () => {
@@ -107,6 +107,70 @@ describe('ObjectDiffer', () => {
                 value: AuditLogReplacement.string('Oudertje'),
             }),
         ]);
+    });
+
+    describe('Censored properties', () => {
+        const censoredItem = (type: AuditLogPatchItemType, key: AuditLogReplacement) => AuditLogPatchItem.create({ type, key });
+
+        test.each([
+            [AuditLogPatchItemType.Added, null, 'NEW'],
+            [AuditLogPatchItemType.Changed, 'OLD', 'NEW'],
+            [AuditLogPatchItemType.Changed, 'OLD', NationalRegisterNumberOptOut],
+            [AuditLogPatchItemType.Removed, 'OLD', null],
+        ])('Is %s without its values', (type, oldValue, value) => {
+            const a = MemberDetails.create({ firstName: 'Simon', nationalRegisterNumber: oldValue });
+            const b = MemberDetails.create({ ...a, nationalRegisterNumber: value });
+            const expected = [censoredItem(type, AuditLogReplacement.key('nationalRegisterNumber'))];
+
+            expect(ObjectDiffer.diff(a, b)).toEqual(expected);
+
+            // A patch does not have the methods of MemberDetails
+            const patchItems = ObjectDiffer.diff(a, MemberDetails.patch({ nationalRegisterNumber: value }));
+            expect(patchItems.filter(i => i.key.toKey() === 'nationalRegisterNumber')).toEqual(expected);
+        });
+
+        test('Is not in the diff when it did not change', () => {
+            const a = MemberDetails.create({ firstName: 'Simon', securityCode: 'CODE' });
+
+            expect(ObjectDiffer.diff(a, a.clone())).toEqual([]);
+        });
+
+        test('In a nested object', () => {
+            const parent = Parent.create({ firstName: 'Ouder', nationalRegisterNumber: 'OLD' });
+            const a = MemberDetails.create({ firstName: 'Simon', parents: [parent] });
+            const b = MemberDetails.create({
+                ...a,
+                parents: [Parent.create({ ...parent, nationalRegisterNumber: 'NEW' })],
+            });
+
+            expect(ObjectDiffer.diff(a, b, AuditLogReplacement.key('details'))).toEqual([
+                censoredItem(AuditLogPatchItemType.Changed, AuditLogReplacement.array([
+                    AuditLogReplacement.key('details.parents'),
+                    AuditLogReplacement.string('Ouder (%2Z)'),
+                    AuditLogReplacement.key('nationalRegisterNumber'),
+                ])),
+            ]);
+        });
+
+        test('Gives one change for an object, without the keys of its nested values', () => {
+            class Censored {
+                tags: Map<string, string>;
+                constructor(tags: Map<string, string>) {
+                    this.tags = tags;
+                }
+
+                getDiffCensoredProperties() {
+                    return ['tags'];
+                }
+            }
+
+            expect(ObjectDiffer.diff(
+                new Censored(new Map()),
+                new Censored(new Map([['SECRET-1', 'a'], ['SECRET-2', 'b']])),
+            )).toEqual([
+                censoredItem(AuditLogPatchItemType.Changed, AuditLogReplacement.key('tags')),
+            ]);
+        });
     });
 
     test('Changing an enum field uses a typed enum replacement', () => {

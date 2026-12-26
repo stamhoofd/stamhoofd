@@ -87,6 +87,10 @@ export class Parent extends AutoEncoder {
         return this.name + ` (${ParentTypeHelper.getName(this.type)})`;
     }
 
+    getDiffCensoredProperties(): (keyof Parent)[] {
+        return ['nationalRegisterNumber'];
+    }
+
     getEmails() {
         const userEmails = [...this.alternativeEmails];
 

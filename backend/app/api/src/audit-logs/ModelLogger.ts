@@ -38,9 +38,8 @@ export type ModelLoggerOptions<M extends Model, D = undefined> = {
     optionsGenerator: EventOptionsGenerator<M, D>;
     skipKeys?: string[];
     /**
-     * Changes of these keys are logged without their values. A key is a field, or the path of a value
-     * inside a field (details.securityCode). Unlike skipKeys, which also matches everything that starts
-     * with the key, a path has to match exactly.
+     * Changes of these model fields are logged without their values. For a property inside a field, add
+     * getDiffCensoredProperties() to its structure.
      */
     sensitiveKeys?: string[];
     /** Model field names mapped to audit-log keys; unmapped fields keep their original name. */
@@ -268,15 +267,6 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
                             }
                             return true;
                         });
-                    }
-
-                    // Never store the values of sensitive keys inside a changed field. The type stays, so the log
-                    // still tells whether the value was added, changed or removed
-                    for (const item of log.patchList) {
-                        if (this.sensitiveKeys.includes(item.key.toKey())) {
-                            item.oldValue = undefined;
-                            item.value = undefined;
-                        }
                     }
 
                     if (log.patchList.length === 0 && !log.description) {

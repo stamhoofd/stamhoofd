@@ -2,22 +2,29 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { AuditLog } from '@stamhoofd/models';
 import { Database, Migration } from '@stamhoofd/node-database';
-import { QueryableModel, scalarToSQLExpression, SQL, SQLWhereLike } from '@stamhoofd/node-sql';
-import { AuditLogType } from '@stamhoofd/structures';
 import {
-    hasSecurityCodeValue,
-    removeSecurityCodeValues,
-} from '../audit-logs/securityCodePatchItems.js';
+    QueryableModel,
+    scalarToSQLExpression,
+    SQL,
+    SQLWhereLike,
+    SQLWhereOr,
+} from '@stamhoofd/node-sql';
+import {
+    getCensoredPatchList,
+    hasCensoredValues,
+    memberDetailsLogTypes,
+} from '../audit-logs/censoredPatchItems.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
- * Removes the security codes of members that were stored in the changes of audit logs.
- * Can be run again: logs without a code are not saved.
+ * Removes the security codes of members and the national register numbers of members and parents that were
+ * stored in the changes of audit logs. Can be run again: logs without these values are not saved.
  *
  * Crons wait for this seed, so it goes through the table only once and does not count the rows first.
  */
-export async function removeSecurityCodesFromAuditLogs({ batchSize = 500 } = {}) {
+async function removeSensitiveValuesFromAuditLogs() {
+    const batchSize = 500;
     let lastId = '';
     let updated = 0;
     let skipped = 0;
@@ -30,13 +37,18 @@ export async function removeSecurityCodesFromAuditLogs({ batchSize = 500 } = {})
         const rows = await SQL.select(SQL.wildcard(AuditLog.table))
             .from(SQL.table(AuditLog.table))
             .where(SQL.column('id'), '>', lastId)
-            // Only the logs of member changes can contain a code
-            .where(SQL.column('type'), [AuditLogType.MemberAdded, AuditLogType.MemberEdited])
+            .where(SQL.column('type'), memberDetailsLogTypes)
             .where(
-                new SQLWhereLike(
-                    SQL.column(AuditLog.table, 'patchList'),
-                    scalarToSQLExpression('%securityCode%'),
-                ),
+                new SQLWhereOr([
+                    new SQLWhereLike(
+                        SQL.column(AuditLog.table, 'patchList'),
+                        scalarToSQLExpression('%securityCode%'),
+                    ),
+                    new SQLWhereLike(
+                        SQL.column(AuditLog.table, 'patchList'),
+                        scalarToSQLExpression('%nationalRegisterNumber%'),
+                    ),
+                ]),
             )
             .orderBy(SQL.column('id'))
             .limit(batchSize)
@@ -51,8 +63,8 @@ export async function removeSecurityCodesFromAuditLogs({ batchSize = 500 } = {})
             // One by one: a row that can't be decoded doesn't stop the others
             try {
                 const log = AuditLog.fromRow(row[AuditLog.table]);
-                if (log?.patchList.some((item) => hasSecurityCodeValue(item))) {
-                    log.patchList = removeSecurityCodeValues(log.patchList);
+                if (log && hasCensoredValues(log)) {
+                    log.patchList = getCensoredPatchList(log);
                     changed.push(log);
                 }
             } catch {
@@ -72,8 +84,8 @@ export async function removeSecurityCodesFromAuditLogs({ batchSize = 500 } = {})
 
     if (skipped > 0) {
         void reportException({
-            error: new Error('Audit logs that can contain a security code cannot be read'),
-            boundary: 'backend.seed.remove_audit_log_security_codes',
+            error: new Error('Audit logs that can contain sensitive values cannot be read'),
+            boundary: 'backend.seed.remove_audit_log_sensitive_values',
             logger,
             body: 'Skipped audit logs that cannot be read',
             attributes: { count: skipped },
@@ -89,10 +101,10 @@ export default new Migration(async () => {
         return;
     }
 
-    const { updated } = await removeSecurityCodesFromAuditLogs();
+    const { updated } = await removeSensitiveValuesFromAuditLogs();
     logger.emit({
         severityNumber: SeverityNumber.INFO,
-        body: 'Removed security codes from audit logs',
+        body: 'Removed sensitive values from audit logs',
         attributes: { count: updated },
     });
 });

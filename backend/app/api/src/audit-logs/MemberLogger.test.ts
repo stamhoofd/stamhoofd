@@ -21,6 +21,7 @@ import {
     MemberDetails,
     MemberResponsibility,
     MemberWithRegistrationsBlob,
+    Parent,
     PermissionRoleForResponsibility,
     Permissions,
     SecurityCodeSendMethod,
@@ -89,6 +90,37 @@ describe('MemberLogger', () => {
         const logs = await AuditLog.select().where('objectId', member.id).fetch();
         const keys = logs.flatMap((l) => l.patchList.map((i) => i.key.toKey()));
         expect(keys).toEqual(['details.firstName']);
+    });
+
+    test('Does not log the national register numbers of a member and its parents', async () => {
+        const member = await AuditLogService.disable(
+            async () =>
+                await new MemberFactory({
+                    details: MemberDetails.create({
+                        firstName: 'John',
+                        nationalRegisterNumber: '93.04.05-001.01',
+                        parents: [Parent.create({ firstName: 'Jane' })],
+                    }),
+                }).create(),
+        );
+
+        member.details.nationalRegisterNumber = '93.04.05-002.02';
+        member.details.parents[0].nationalRegisterNumber = '70.01.01-003.03';
+        await member.save();
+
+        const logs = await AuditLog.select().where('objectId', member.id).fetch();
+        expect(logs).toHaveLength(1);
+        expect(logs[0].patchList).toHaveLength(2);
+
+        const [own, parent] = logs[0].patchList;
+        expect(own.key.toKey()).toBe('details.nationalRegisterNumber');
+        expect(own.type).toBe(AuditLogPatchItemType.Changed);
+        expect(parent.key.toKey()).toMatch(/^details\.parents\.Jane .*\.nationalRegisterNumber$/);
+        expect(parent.type).toBe(AuditLogPatchItemType.Added);
+        for (const item of logs[0].patchList) {
+            expect(item.oldValue).toBeUndefined();
+            expect(item.value).toBeUndefined();
+        }
     });
 
     describe('Security code', () => {

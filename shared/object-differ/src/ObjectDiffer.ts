@@ -520,6 +520,35 @@ function diffField(field: Field<any>, oldValue: unknown, value: unknown, key?: A
     return diffUnknown(oldValue, value, key);
 }
 
+/**
+ * Properties whose values can't be visible in a diff. An object lists them in getDiffCensoredProperties().
+ */
+function getDiffCensoredProperties(object: unknown): string[] {
+    if (typeof object === 'object' && object !== null && 'getDiffCensoredProperties' in object && typeof object.getDiffCensoredProperties === 'function') {
+        return object.getDiffCensoredProperties();
+    }
+    return [];
+}
+
+/**
+ * Keeps that the property was added, changed or removed, without its values.
+ */
+function censorItems(items: AuditLogPatchItem[], oldValue: unknown, value: unknown, key: AuditLogReplacement): AuditLogPatchItem[] {
+    if (items.length === 0) {
+        return [];
+    }
+
+    let type = AuditLogPatchItemType.Changed;
+    if (oldValue === null || oldValue === undefined) {
+        type = AuditLogPatchItemType.Added;
+    } else if (value === null || value === undefined) {
+        type = AuditLogPatchItemType.Removed;
+    }
+
+    // One item for the whole property: the keys of nested items can also contain values
+    return [AuditLogPatchItem.create({ key, type })];
+}
+
 function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLogReplacement): AuditLogPatchItem[] {
     if (typeof patch !== 'object' || patch === null) {
         return [];
@@ -530,6 +559,8 @@ function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLog
     }
 
     const items: AuditLogPatchItem[] = [];
+    // A patch does not have the methods of the object it changes, so also check the original
+    const censoredProperties = [...getDiffCensoredProperties(original), ...getDiffCensoredProperties(patch)];
 
     for (const key in patch) {
         if (key === 'id') {
@@ -538,27 +569,33 @@ function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLog
 
         const oldValue = original?.[key] ?? null;
         const value = patch[key];
+        const propertyKey = getDiffKey(key).prepend(rootKey);
+        let propertyItems: AuditLogPatchItem[];
 
         if (!(patch instanceof AutoEncoder) && !(oldValue instanceof AutoEncoder)) {
             // try manual without type information
-            items.push(...diffUnknown(oldValue, value, getDiffKey(key).prepend(rootKey)));
-            continue;
+            propertyItems = diffUnknown(oldValue, value, propertyKey);
+        } else {
+            const field = original instanceof AutoEncoder
+                ? original.static.latestFields.find(f => f.property === key)
+                : (
+                        patch instanceof AutoEncoder
+                            ? patch.static.latestFields.find(f => f.property === key)
+                            : null
+                    );
+
+            if (!field) {
+                // Ignore: probably an internal field
+                continue;
+            }
+
+            propertyItems = diffField(field, oldValue, value, propertyKey);
         }
 
-        const field = original instanceof AutoEncoder
-            ? original.static.latestFields.find(f => f.property === key)
-            : (
-                    patch instanceof AutoEncoder
-                        ? patch.static.latestFields.find(f => f.property === key)
-                        : null
-                );
-
-        if (!field) {
-            // Ignore: probably an internal field
-            continue;
+        if (censoredProperties.includes(key)) {
+            propertyItems = censorItems(propertyItems, oldValue, value, propertyKey);
         }
-
-        items.push(...diffField(field, oldValue, value, getDiffKey(key).prepend(rootKey)));
+        items.push(...propertyItems);
     }
     return items;
 }
