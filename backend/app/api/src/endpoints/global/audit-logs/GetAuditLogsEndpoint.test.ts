@@ -351,9 +351,9 @@ describe('Endpoint.GetAuditLogs', () => {
             ]),
         ];
 
-        async function createSensitiveLog(organization: Organization) {
+        async function createSensitiveLog(organization: Organization, type: AuditLogType) {
             const log = await createLog(organization);
-            log.type = AuditLogType.MemberEdited;
+            log.type = type;
             log.patchList = [AuditLogReplacement.key('details.firstName'), ...sensitiveKeys].map(
                 (key) =>
                     AuditLogPatchItem.create({
@@ -368,31 +368,36 @@ describe('Endpoint.GetAuditLogs', () => {
         }
 
         test.each([
-            ['An organization admin', false],
-            ['A platform admin', true],
-        ])('%s with full access does not receive the values', async (_, isPlatformAdmin) => {
-            const organization = await new OrganizationFactory({}).create();
-            const log = await createSensitiveLog(organization);
-            const permissions = Permissions.create({ level: PermissionLevel.Full });
-            const admin = await new UserFactory(
-                isPlatformAdmin
-                    ? { globalPermissions: permissions }
-                    : { organization, permissions },
-            ).create();
+            ['An organization admin', AuditLogType.MemberEdited, false],
+            ['An organization admin', AuditLogType.MemberAdded, false],
+            ['A platform admin', AuditLogType.MemberEdited, true],
+        ])(
+            '%s with full access does not receive the values of a %s log',
+            async (_, type, isPlatformAdmin) => {
+                const organization = await new OrganizationFactory({}).create();
+                const log = await createSensitiveLog(organization, type);
+                const permissions = Permissions.create({ level: PermissionLevel.Full });
+                const admin = await new UserFactory(
+                    isPlatformAdmin
+                        ? { globalPermissions: permissions }
+                        : { organization, permissions },
+                ).create();
 
-            const [firstName, ...sensitive] = (await getLog(organization, admin, log)).patchList;
-            expect(firstName.oldValue?.value).toBe('OLD-VALUE');
-            expect(firstName.value?.value).toBe('NEW-VALUE');
+                const [firstName, ...sensitive] = (await getLog(organization, admin, log))
+                    .patchList;
+                expect(firstName.oldValue?.value).toBe('OLD-VALUE');
+                expect(firstName.value?.value).toBe('NEW-VALUE');
 
-            expect(sensitive.map((i) => i.key.toKey())).toEqual(
-                sensitiveKeys.map((k) => k.toKey()),
-            );
-            for (const item of sensitive) {
-                expect(item.type).toBe(AuditLogPatchItemType.Changed);
-                expect(item.oldValue).toBeUndefined();
-                expect(item.value).toBeUndefined();
-            }
-        });
+                expect(sensitive.map((i) => i.key.toKey())).toEqual(
+                    sensitiveKeys.map((k) => k.toKey()),
+                );
+                for (const item of sensitive) {
+                    expect(item.type).toBe(AuditLogPatchItemType.Changed);
+                    expect(item.oldValue).toBeUndefined();
+                    expect(item.value).toBeUndefined();
+                }
+            },
+        );
 
         test('An older change without a type still tells what happened', async () => {
             const organization = await new OrganizationFactory({}).create();

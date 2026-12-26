@@ -6,6 +6,8 @@ This can calculate the difference between objects and return a list of changes i
 
 A structure can add these methods. Do not use a censored property in `getDiffName()`, `getDiffValue()` or `getDiffPutName()`: their result is not censored.
 
+A property that is added to `getDiffCensoredProperties()` later is only censored in new diffs. Audit logs that are already stored keep its values.
+
 | Method                        | Use                                                                                                                                                  |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `getDiffName()`               | The name of the object in the key of a change, instead of its index or id                                                                            |

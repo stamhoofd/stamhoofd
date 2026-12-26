@@ -124,7 +124,7 @@ describe('ObjectDiffer', () => {
 
             expect(ObjectDiffer.diff(a, b)).toEqual(expected);
 
-            // A patch does not have the methods of MemberDetails
+            // A patch does not have the methods of MemberDetails. Its unset properties are in the diff as removed
             const patchItems = ObjectDiffer.diff(a, MemberDetails.patch({ nationalRegisterNumber: value }));
             expect(patchItems.filter(i => i.key.toKey() === 'nationalRegisterNumber')).toEqual(expected);
         });

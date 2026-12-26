@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { AuditLog } from '@stamhoofd/models';
-import { Database, Migration } from '@stamhoofd/node-database';
+import { Database, DatabaseInstance, Migration } from '@stamhoofd/node-database';
 import {
     QueryableModel,
     scalarToSQLExpression,
@@ -27,7 +27,10 @@ async function removeSensitiveValuesFromAuditLogs() {
     const batchSize = 500;
     let lastId = '';
     let updated = 0;
-    let skipped = 0;
+    let deadlocks = 0;
+    let skippedError: unknown;
+    // A set, because a batch is read again after a deadlock
+    const skippedIds = new Set<string>();
 
     while (true) {
         if (QueryableModel.shutdownMigrations) {
@@ -67,32 +70,47 @@ async function removeSensitiveValuesFromAuditLogs() {
                     log.patchList = getCensoredPatchList(log);
                     changed.push(log);
                 }
-            } catch {
-                skipped++;
+            } catch (error) {
+                skippedError ??= error;
+                skippedIds.add(row[AuditLog.table]['id'] as string);
             }
         }
 
         // One commit per batch is a lot faster than one per log
-        await Database.beginTransaction(async () => {
-            for (const log of changed) {
-                await log.save();
+        try {
+            await Database.beginTransaction(async () => {
+                for (const log of changed) {
+                    await log.save();
+                }
+            });
+        } catch (error) {
+            // Deleting a user or organization also updates its logs. MySQL rolled this batch back: read it again
+            if (DatabaseInstance.isDeadlockError(error) && deadlocks < 3) {
+                deadlocks++;
+                continue;
             }
-        });
+            throw error;
+        }
+        deadlocks = 0;
         updated += changed.length;
         lastId = rows[rows.length - 1][AuditLog.table]['id'] as string;
     }
 
-    if (skipped > 0) {
+    if (skippedIds.size > 0) {
         void reportException({
             error: new Error('Audit logs that can contain sensitive values cannot be read'),
             boundary: 'backend.seed.remove_audit_log_sensitive_values',
             logger,
             body: 'Skipped audit logs that cannot be read',
-            attributes: { count: skipped },
+            attributes: {
+                count: skippedIds.size,
+                auditLogIds: [...skippedIds].slice(0, 100),
+                errorType: errorDiagnostics(skippedError).errorType,
+            },
         });
     }
 
-    return { updated, skipped };
+    return { updated, skipped: skippedIds.size };
 }
 
 export default new Migration(async () => {
