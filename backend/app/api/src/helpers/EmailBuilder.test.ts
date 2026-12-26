@@ -496,6 +496,50 @@ describe('getEmailBuilder List-Unsubscribe header', () => {
     });
 });
 
+describe('sendEmailTemplate to an unsubscribed address', () => {
+    async function sendTo(
+        type: EmailTemplateType,
+        state: Partial<Pick<EmailAddress, 'unsubscribedAll' | 'hardBounce' | 'markedAsSpam'>>,
+    ) {
+        const organization = await new OrganizationFactory({}).create();
+        await new EmailTemplateFactory({ organization, type }).create();
+        // A bounce also counts for the other organizations, so every test needs its own address
+        const email = `${organization.id}@example.com`;
+        const address = await EmailAddress.getOrCreate(email, organization.id);
+        Object.assign(address, state);
+        await address.save();
+
+        await sendEmailTemplate(organization, {
+            recipients: [Recipient.create({ email })],
+            template: { type },
+            type: 'transactional',
+        });
+        return await EmailMocker.transactional.getSucceededEmails();
+    }
+
+    test.each([
+        EmailTemplateType.ForgotPassword,
+        EmailTemplateType.VerifyEmail,
+        EmailTemplateType.MemberSecurityCode,
+        EmailTemplateType.AdminInvitation,
+    ])('[Regression] %s is still sent after unsubscribing from all emails', async (type) => {
+        expect(await sendTo(type, { unsubscribedAll: true })).toHaveLength(1);
+    });
+
+    test('other emails are not sent after unsubscribing from all emails', async () => {
+        expect(
+            await sendTo(EmailTemplateType.RegistrationConfirmation, { unsubscribedAll: true }),
+        ).toHaveLength(0);
+    });
+
+    test.each([{ hardBounce: true }, { markedAsSpam: true }])(
+        'account emails are not sent to an address with %o',
+        async (state) => {
+            expect(await sendTo(EmailTemplateType.ForgotPassword, state)).toHaveLength(0);
+        },
+    );
+});
+
 describe('getEmailBuilder replacement file attachments', () => {
     const from = { email: 'sender@example.com' };
 
