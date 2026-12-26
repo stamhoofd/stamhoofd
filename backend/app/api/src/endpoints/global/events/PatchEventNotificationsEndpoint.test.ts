@@ -133,8 +133,9 @@ describe('Endpoint.PatchEventNotificationsEndpoint', () => {
     });
 
     test('A normal user can create new event notifications for an event', async () => {
-        const startDate = new Date(2024, 8, 1, 0, 0, 0, 0);
-        const endDate = new Date(2025, 7, 31, 0, 0, 0, 0);
+        // A year without periods of other test files: the endpoint can use any period on the start date, also a locked one
+        const startDate = new Date(2052, 8, 1, 0, 0, 0, 0);
+        const endDate = new Date(2053, 7, 31, 0, 0, 0, 0);
         const registrationPeriod = await new RegistrationPeriodFactory({
             startDate,
             endDate,

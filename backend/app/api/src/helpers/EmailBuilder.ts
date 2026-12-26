@@ -35,6 +35,7 @@ import {
     User,
 } from '@stamhoofd/models';
 import { FileSignService } from '../services/FileSignService.js';
+import { SenderAddressService } from '../services/SenderAddressService.js';
 import { TenantContext } from './TenantContext.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -102,43 +103,15 @@ export async function getEmailTemplate(data: EmailTemplateOptions) {
     });
 }
 
-export async function canSendFromEmail(fromAddress: string, organization: Organization | null) {
-    if (organization) {
-        if (
-            organization.privateMeta.mailDomain &&
-            organization.privateMeta.mailDomainActive &&
-            fromAddress.endsWith('@' + organization.privateMeta.mailDomain)
-        ) {
-            return true;
-        }
-
-        if (
-            organization.id === (await Platform.getSharedPrivateStruct()).membershipOrganizationId
-        ) {
-            return canSendFromEmail(fromAddress, null);
-        }
-
-        return false;
-    }
-    const transactionalDomains = Object.values(STAMHOOFD.domains.defaultTransactionalEmail ?? {});
-    const broadcastDomains = Object.values(STAMHOOFD.domains.defaultBroadcastEmail ?? {});
-    const domains = Formatter.uniqueArray([...transactionalDomains, ...broadcastDomains]);
-
-    for (const domain of domains) {
-        if (fromAddress.endsWith('@' + domain)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
+/**
+ * Returns the From address and the sender (the email address of the organization or platform) for an email template.
+ */
 export async function getDefaultEmailFrom(
     organization: Organization | null,
     options: Pick<EmailBuilderOptions, 'type'> & {
         template: Omit<EmailTemplateOptions, 'organizationId' | 'type'>;
     },
-) {
+): Promise<{ from: EmailInterfaceRecipient; sender: EmailInterfaceRecipient | null }> {
     // When choosing sending domain, prefer using the one with the highest reputation
     let preferEmailId: string | null = null;
 
@@ -150,108 +123,29 @@ export async function getDefaultEmailFrom(
         preferEmailId = options.template.webshop.privateMeta.defaultEmailId;
     }
 
-    if (organization) {
-        // Default email address for the chosen email type
-        let from = organization.getDefaultFrom(organization.i18n, options.type ?? 'broadcast');
+    const emails = organization
+        ? organization.privateMeta.emails
+        : (await Platform.getSharedPrivateStruct()).privateConfig.emails;
 
-        const sender: OrganizationEmail | undefined =
-            (preferEmailId
-                ? organization.privateMeta.emails.find((e) => e.id === preferEmailId)
-                : null) ??
-            organization.privateMeta.emails.find((e) => e.default) ??
-            organization.privateMeta.emails[0];
-        let replyTo: EmailInterfaceRecipient | undefined = undefined;
+    const senderEmail: OrganizationEmail | undefined =
+        (preferEmailId ? emails.find((e) => e.id === preferEmailId) : null) ??
+        emails.find((e) => e.default) ??
+        emails[0];
 
-        if (sender) {
-            replyTo = {
-                email: sender.email,
-                name: sender.name,
-            };
-
-            // Can we send from this e-mail or reply-to?
-            if (await canSendFromEmail(sender.email, organization)) {
-                from = {
-                    email: sender.email,
-                    name: sender.name,
-                };
-                replyTo = undefined;
-            }
-
-            // Default to organization name
-            if (!from.name) {
-                from.name = organization.name;
-            }
-
-            if (replyTo) {
-                if (!replyTo.name) {
-                    replyTo.name = organization.name;
-                }
-            }
-        }
-
-        return {
-            from,
-            replyTo,
-        };
-    }
-    const platform = await Platform.getSharedPrivateStruct();
-
-    // Default e-mail if no email addresses are configured
-    const i18n = new I18n($getLanguage(), $getCountry());
-    const transactionalDomain = i18n.localizedDomains.defaultTransactionalEmail();
-    const broadcastDomain = i18n.localizedDomains.defaultBroadcastEmail();
-
-    const domain = options.type === 'transactional' ? transactionalDomain : broadcastDomain;
-    let from: EmailInterfaceRecipient = {
-        email: 'hallo@' + domain,
-    };
-
-    // Platform
-    const sender: OrganizationEmail | undefined =
-        (preferEmailId
-            ? platform.privateConfig.emails.find((e) => e.id === preferEmailId)
-            : null) ??
-        platform.privateConfig.emails.find((e) => e.default) ??
-        platform.privateConfig.emails[0];
-    let replyTo: EmailInterfaceRecipient | undefined = undefined;
-
-    if (sender) {
-        replyTo = {
-            email: sender.email,
-            name: sender.name,
-        };
-
-        // Are we allowed to send an e-mail from this domain?
-        if (await canSendFromEmail(sender.email, null)) {
-            // Allowed to send from
-            from = {
-                email: sender.email,
-                name: sender.name,
-            };
-            replyTo = undefined;
-        }
-
-        // Default to platform name
-        if (!from.name) {
-            from.name = platform.config.name;
-        }
-
-        if (replyTo) {
-            if (!replyTo.name) {
-                replyTo.name = platform.config.name;
-            }
-        }
-    }
+    const from = await SenderAddressService.getFrom(organization, {
+        sender: senderEmail ? { email: senderEmail.email, name: senderEmail.name } : null,
+        type: options.type ?? 'broadcast',
+    });
 
     return {
         from,
-        replyTo,
+        sender: senderEmail ? { email: senderEmail.email, name: from.name } : null,
     };
 }
 
 export async function sendEmailTemplate(
     organization: Organization | null,
-    options: Omit<EmailBuilderOptions, 'subject' | 'html' | 'from' | 'replyTo'> & {
+    options: Omit<EmailBuilderOptions, 'subject' | 'html' | 'from' | 'sender'> & {
         template: Omit<EmailTemplateOptions, 'organizationId'>;
     },
 ) {
@@ -307,7 +201,12 @@ export type EmailBuilderOptions = {
     defaultReplacements?: Replacement[];
     recipients: Recipient[];
     from: EmailInterfaceRecipient;
-    replyTo?: EmailInterfaceRecipient | null;
+    /**
+     * The email address of the organization or platform the email is sent in name of.
+     * Only used in the content of the email ({{fromAddress}} and {{fromName}}), never as a header:
+     * we don't set a Reply-To header because it raises the spam score.
+     */
+    sender?: EmailInterfaceRecipient | null;
     subject: string;
     html: string;
 
@@ -620,8 +519,7 @@ export async function getEmailBuilder(
         await fillRecipientReplacements(recipient, {
             organization,
             platform,
-            from: email.from,
-            replyTo: email.replyTo ?? null,
+            from: email.sender ?? email.from,
         });
 
         const content = resolveContent(recipient.language ?? null);
@@ -670,7 +568,6 @@ export async function getEmailBuilder(
 
         return {
             from: email.from,
-            replyTo: email.replyTo ?? undefined,
             bcc: emailIndex === 1 && email.singleBcc ? [email.singleBcc] : undefined,
             to: [
                 {
@@ -966,8 +863,10 @@ export async function fillRecipientReplacements(
     options: {
         organization: Organization | null;
         platform?: PlatformStruct;
+        /**
+         * Address shown in the email as {{fromAddress}} and {{fromName}}
+         */
         from: EmailInterfaceRecipient | null;
-        replyTo: EmailInterfaceRecipient | null;
         forPreview?: boolean;
         forceRefresh?: boolean;
         allowedLanguages?: Language[] | null;
@@ -976,7 +875,7 @@ export async function fillRecipientReplacements(
     if (!options.platform) {
         options.platform = await Platform.getSharedPrivateStruct();
     }
-    const { organization, platform, from, replyTo } = options;
+    const { organization, platform, from } = options;
 
     // Render every recipient replacement (greeting, loginDetails, balance table, URLs...) in the
     // recipient's own language, so translated emails are consistent end-to-end. Any replacement
@@ -1177,19 +1076,17 @@ export async function fillRecipientReplacements(
                 }
             }
 
-            if (from || replyTo) {
-                const fromAddress = replyTo?.email ?? from!.email;
-
-                if (fromAddress) {
+            if (from) {
+                if (from.email) {
                     recipient.replacements.push(
                         Replacement.create({
                             token: 'fromAddress',
-                            value: fromAddress,
+                            value: from.email,
                         }),
                     );
                 }
 
-                const name = replyTo?.name ?? from?.name;
+                const name = from.name;
                 if (name) {
                     recipient.replacements.push(
                         Replacement.create({

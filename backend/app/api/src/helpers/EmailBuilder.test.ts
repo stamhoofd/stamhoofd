@@ -7,6 +7,7 @@ import {
     EmailContent,
     EmailTemplateType,
     File,
+    OrganizationEmail,
     Recipient,
     Replacement,
 } from '@stamhoofd/structures';
@@ -26,6 +27,7 @@ import {
 import { FileSignService } from '../services/FileSignService.js';
 import { OneClickUnsubscribeEndpoint } from '../endpoints/global/email/OneClickUnsubscribeEndpoint.js';
 import { testServer } from '../../tests/helpers/TestServer.js';
+import { SenderAddressService } from '../services/SenderAddressService.js';
 import type { EmailBuilderOptions } from './EmailBuilder.js';
 import {
     getEmailBuilder,
@@ -315,6 +317,62 @@ describe('sendEmailTemplate with translations', () => {
         expect(french.html).not.toContain('__PLACEHOLDER__');
         expect(fallback.html).toContain('Default REPLACED');
         expect(fallback.html).not.toContain('__PLACEHOLDER__');
+    });
+});
+
+describe('sendEmailTemplate sender', () => {
+    const type = EmailTemplateType.TicketsConfirmation;
+
+    beforeEach(async () => {
+        await Database.delete('DELETE FROM `email_templates` WHERE `type` = ?', [type]);
+    });
+
+    test('Never sets a Reply-To header and sends from an address that routes replies to the sender of the webshop', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const webshopSender = OrganizationEmail.create({
+            name: 'Webshop',
+            email: 'webshop@gmail.com',
+        });
+        organization.privateMeta.emails.push(
+            OrganizationEmail.create({
+                name: 'Default',
+                email: 'default@gmail.com',
+                default: true,
+            }),
+            webshopSender,
+        );
+        await organization.save();
+
+        const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+        webshop.privateMeta.defaultEmailId = webshopSender.id;
+        await webshop.save();
+
+        await new EmailTemplateFactory({
+            organization,
+            type,
+            subject: 'Tickets',
+            html: '<p>{{fromAddress}} {{fromName}}</p>',
+            text: '{{fromAddress}} {{fromName}}',
+        }).create();
+
+        await sendEmailTemplate(organization, {
+            recipients: [Recipient.create({ email: 'customer@example.com' })],
+            template: { type, webshop },
+            type: 'transactional',
+        });
+
+        const emails = await EmailMocker.transactional.getSucceededEmails();
+        expect(emails).toHaveLength(1);
+
+        const domain = organization.i18n.localizedDomains.defaultTransactionalEmail();
+        const code = SenderAddressService.getSenderCode('webshop@gmail.com');
+        expect(emails[0]).toMatchObject({
+            from: `"Webshop" <noreply-${organization.uri}+${code}@${domain}>`,
+            replyTo: undefined,
+        });
+
+        // The content still shows the address of the sender
+        expect(emails[0].text).toContain('webshop@gmail.com Webshop');
     });
 });
 

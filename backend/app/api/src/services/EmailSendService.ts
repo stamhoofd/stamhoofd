@@ -11,12 +11,12 @@ import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import { Email as EmailClass } from '@stamhoofd/email';
 import { Email, EmailRecipient, Organization, Platform } from '@stamhoofd/models';
 import {
-    canSendFromEmail,
     fillRecipientReplacements,
     getEmailBuilder,
     mergeReplacementsIfEqual,
     removeUnusedReplacements,
 } from '../helpers/EmailBuilder.js';
+import { SenderAddressService } from './SenderAddressService.js';
 import { errorToSimpleErrors } from '@stamhoofd/models/helpers/errorToSimpleErrors.js';
 import { isAbortedError, QueueHandler } from '@stamhoofd/queues';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
@@ -156,7 +156,6 @@ export class EmailSendService {
         organization: Organization | null,
         data: {
             from: EmailInterfaceRecipient;
-            replyTo: EmailInterfaceRecipient | null;
             attachments: Attachment[];
         },
     ) {
@@ -216,7 +215,7 @@ export class EmailSendService {
         const builder = await getEmailBuilder(organization ?? null, {
             recipients: [virtualRecipient],
             from: data.from,
-            replyTo: data.replyTo,
+            sender: email.fromAddress ? email.getFromAddress() : null,
             subject: email.subject!,
             html: email.html!,
             translations: email.translations,
@@ -306,8 +305,6 @@ export class EmailSendService {
                     const organization = upToDate.organizationId
                         ? await Organization.getByID(upToDate.organizationId)
                         : null;
-                    let from = upToDate.getDefaultFromAddress(organization);
-                    let replyTo: EmailInterfaceRecipient | null = upToDate.getFromAddress();
                     let succeededCount = 0;
                     let softFailedCount = 0;
                     let failedCount = 0;
@@ -316,22 +313,11 @@ export class EmailSendService {
                         upToDate.throwIfNotReadyToSend();
                         upToDate.throwIfNoUnsubscribeButton();
 
-                        if (!from) {
-                            throw new SimpleError({
-                                code: 'invalid_field',
-                                message: 'Missing from',
-                                human: $t('%ww'),
-                            });
-                        }
-
-                        // Can we send from this e-mail or reply-to?
-                        if (
-                            upToDate.fromAddress &&
-                            (await canSendFromEmail(upToDate.fromAddress, organization ?? null))
-                        ) {
-                            from = upToDate.getFromAddress();
-                            replyTo = null;
-                        }
+                        // Emails composed in the dashboard always use the broadcast domain, also when they are sent as transactional emails
+                        const from = await SenderAddressService.getFrom(organization ?? null, {
+                            sender: upToDate.fromAddress ? upToDate.getFromAddress() : null,
+                            type: 'broadcast',
+                        });
 
                         abort.throwIfAborted();
 
@@ -477,7 +463,6 @@ export class EmailSendService {
                                         organization ?? null,
                                         {
                                             from,
-                                            replyTo,
                                             attachments,
                                         },
                                     );
@@ -698,7 +683,6 @@ export class EmailSendService {
                                     platform,
                                     organization,
                                     from: upToDate.getFromAddress(),
-                                    replyTo: null,
                                     forPreview: false,
                                     allowedLanguages: upToDate.getLanguages(),
                                 });

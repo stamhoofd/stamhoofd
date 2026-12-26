@@ -2,7 +2,6 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column, Database } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
-import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import { QueueHandler } from '@stamhoofd/queues';
 import { QueryableModel, SQL, SQLWhereExists } from '@stamhoofd/node-sql';
 import type { OrganizationEmail, PrivatePaymentConfiguration } from '@stamhoofd/structures';
@@ -241,8 +240,8 @@ export class Organization extends QueryableModel {
     // Methods
     static async getByEmail(email: string): Promise<Organization | undefined> {
         if (email.startsWith('noreply-')) {
-            // Trim
-            email = email.substring('noreply-'.length);
+            // Trim, including the sender code (noreply-<uri>+<code>@domain)
+            email = email.substring('noreply-'.length).replace(/\+[^@]*@/, '@');
         }
 
         for (const domain of [
@@ -417,24 +416,6 @@ export class Organization extends QueryableModel {
             createdAt: this.createdAt,
             hasFutureEvents: this.hasFutureEvents,
         });
-    }
-
-    /**
-     * Return default e-mail address if no email addresses are set.
-     */
-    getDefaultFrom(
-        i18n: I18n,
-        type: 'transactional' | 'broadcast' = 'broadcast',
-    ): EmailInterfaceRecipient {
-        const domain =
-            type === 'transactional'
-                ? i18n.localizedDomains.defaultTransactionalEmail()
-                : i18n.localizedDomains.defaultBroadcastEmail();
-
-        return {
-            name: this.name,
-            email: 'noreply-' + this.uri + '@' + domain,
-        };
     }
 
     async getPaymentProviderFor(
