@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, Resolution, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -873,6 +873,12 @@ test.describe('Modern webshop view @webshop-modern', () => {
     });
 
     test('Shows the full tag of a ticket that can be ordered later in the product grid @extra', async ({ page }) => {
+        const photo = new File({ id: 'product-photo', server: 'https://files.example.com', path: 'product-photo.svg', size: 1000 });
+        await page.route(photo.getPublicPath(), route => route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#ccc"/></svg>',
+        }));
+
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -886,19 +892,22 @@ test.describe('Modern webshop view @webshop-modern', () => {
                 type: ProductType.Ticket,
                 enableAfter: new Date('2099-09-30T10:00:00+02:00'),
                 prices: [ProductPrice.create({ name: 'Kind', price: 12_0000 }), ProductPrice.create({ name: 'Volwassen', price: 20_0000 })],
+                // A photo leaves less room for the tag
+                images: name === 'Product 2' ? [Image.create({ source: photo, resolutions: [new Resolution({ file: photo, width: 100, height: 100 })] })] : [],
             })),
         });
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
         const tags = page.locator('.modern-webshop-view').getByTestId('product-box').locator('.price .style-tag');
         await expect(tags).toHaveCount(2, { timeout: 15000 });
+        await expect(page.getByTestId('product-box').locator('figure img')).toBeVisible();
 
         // The cards of the grid are the narrowest just above the width where the grid starts
         for (const width of [390, 700, 760, 820, 900, 1280]) {
             await page.setViewportSize({ width, height: 900 });
             for (const tag of await tags.all()) {
                 await expect(tag).toBeVisible();
-                const clipped = await tag.evaluate(el => el.scrollWidth > el.clientWidth);
+                const clipped = await tag.evaluate(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
                 expect(clipped, `tag clipped at a width of ${width}px`).toBe(false);
             }
         }
