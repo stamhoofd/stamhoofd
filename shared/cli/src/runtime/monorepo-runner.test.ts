@@ -465,7 +465,6 @@ describe('test databases on a MySQL shared with other worktrees', () => {
                     DB_PORT: '3307',
                     STAMHOOFD_TEST_DB_DATABASE: 'stamhoofd-tests-stamhoofd-feature',
                     STAMHOOFD_TEST_STATISTICS_DB_DATABASE: 'statistics-tests-stamhoofd-feature',
-                    STAMHOOFD_TEST_RESERVATIONS_DB_DATABASE: 'reservations-tests-stamhoofd-feature',
                 }),
             }),
         );
@@ -484,7 +483,6 @@ describe('test databases on a MySQL shared with other worktrees', () => {
             [
                 'DROP DATABASE IF EXISTS `stamhoofd-tests`;',
                 'DROP DATABASE IF EXISTS `statistics-tests`;',
-                'DROP DATABASE IF EXISTS `reservations-tests`;',
                 'CREATE DATABASE IF NOT EXISTS `stamhoofd-tests` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;',
             ],
             expect.anything(),

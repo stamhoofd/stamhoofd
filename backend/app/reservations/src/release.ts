@@ -101,7 +101,7 @@ async function updateHeartbeat(): Promise<void> {
         if (gap > durations.outage) {
             // A cart from after the last round only gets back the time since it was made
             await Database.instance.update(
-                "UPDATE `reservations` SET `expiresAt` = `expiresAt` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, NOW(3)) / 1000000) SECOND, `heldSince` = `heldSince` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, NOW(3)) / 1000000) SECOND WHERE `status` = 'cart' AND `expiresAt` > ?",
+                "UPDATE `reservations` SET `expiresAt` = `expiresAt` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, UTC_TIMESTAMP(3)) / 1000000) SECOND, `heldSince` = `heldSince` + INTERVAL LEAST(?, TIMESTAMPDIFF(MICROSECOND, `heldSince`, UTC_TIMESTAMP(3)) / 1000000) SECOND WHERE `status` = 'cart' AND `expiresAt` > ?",
                 [gap, gap, heartbeatAt],
             );
         }
@@ -111,8 +111,10 @@ async function updateHeartbeat(): Promise<void> {
 
 /** Forgets visitors whose session ended. */
 export async function deleteOldCarts(): Promise<void> {
-    await Cart.delete()
-        .where('changedAt', '<', new SQLDateAddSeconds(now, -durations.session))
-        .limit(10_000)
-        .delete();
+    await transaction(async () => {
+        await Cart.delete()
+            .where('changedAt', '<', new SQLDateAddSeconds(now, -durations.session))
+            .limit(10_000)
+            .delete();
+    });
 }

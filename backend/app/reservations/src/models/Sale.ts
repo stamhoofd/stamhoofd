@@ -4,7 +4,7 @@ import type { ReservationSaleStatus } from '@stamhoofd/structures/reservations/R
 
 /** Everything that can run out in one webshop. Has the id of the webshop. */
 export class Sale extends QueryableModel {
-    static table = 'sales';
+    static table = 'reservation_sales';
 
     @column({ primary: true, type: 'string' })
     id: string;

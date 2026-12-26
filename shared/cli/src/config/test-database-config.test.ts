@@ -19,7 +19,6 @@ describe('buildUnitTestDatabaseNames', () => {
         expect(buildUnitTestDatabaseNames({ name: 'stamhoofd', primary: true })).toEqual({
             main: 'stamhoofd-tests',
             statistics: 'statistics-tests',
-            reservations: 'reservations-tests',
         });
     });
 
@@ -29,7 +28,6 @@ describe('buildUnitTestDatabaseNames', () => {
         ).toEqual({
             main: 'stamhoofd-tests-stamhoofd-feature-sso',
             statistics: 'statistics-tests-stamhoofd-feature-sso',
-            reservations: 'reservations-tests-stamhoofd-feature-sso',
         });
     });
 
@@ -41,7 +39,6 @@ describe('buildUnitTestDatabaseNames', () => {
 
         expect(`${names.main}-migrations`.length).toBeLessThanOrEqual(64);
         expect(`${names.statistics}-migrations`.length).toBeLessThanOrEqual(64);
-        expect(`${names.reservations}-migrations`.length).toBeLessThanOrEqual(64);
         expect(names.main.startsWith('stamhoofd-tests-stamhoofd-a-very-long')).toBe(true);
     });
 

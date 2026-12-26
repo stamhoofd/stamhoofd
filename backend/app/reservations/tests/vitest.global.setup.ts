@@ -5,9 +5,9 @@ process.env.TZ = 'UTC';
 export async function setup() {
     TestUtils.globalSetup();
 
-    const { endReservationsDatabase } = await import('../src/database.js');
+    const { Database } = await import('@stamhoofd/node-database');
     const { runReservationsMigrations } = await import('../src/schema.js');
 
     await runReservationsMigrations();
-    await endReservationsDatabase();
+    await Database.end();
 }

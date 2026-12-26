@@ -3,7 +3,7 @@ import { QueryableModel } from '@stamhoofd/node-sql';
 
 /** One thing in a sale that can run out: a product, a price, an option, seats or a time slot. */
 export class Stock extends QueryableModel {
-    static table = 'stocks';
+    static table = 'reservation_stocks';
 
     @column({ primary: true, type: 'integer' })
     id: number;

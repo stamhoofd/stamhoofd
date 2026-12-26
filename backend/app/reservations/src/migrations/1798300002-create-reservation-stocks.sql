@@ -1,4 +1,4 @@
-CREATE TABLE `stocks` (
+CREATE TABLE `reservation_stocks` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `saleId` varchar(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `key` varchar(150) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'What can run out, e.g. product:<id>',

@@ -35,8 +35,7 @@
         "@stamhoofd/node-sql": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",
-        "@stamhoofd/types": "workspace:*",
-        "mysql2": "3.27.0"
+        "@stamhoofd/types": "workspace:*"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",

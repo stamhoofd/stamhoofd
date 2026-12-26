@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { endReservationsDatabase } from './database.js';
+import { Database } from '@stamhoofd/node-database';
 import { runReservationsMigrations } from './schema.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-reservations');
@@ -11,7 +11,7 @@ if (new Date().getTimezoneOffset() !== 0) {
 }
 
 /**
- * Run reservations migrations and close their connection before returning to the launcher.
+ * Run reservations migrations. In development, the service continues in the same process.
  * A shutdown signal lets the active work finish before signalling failure.
  *
  * @throws The migration error or interruption for command-level exception reporting.
@@ -30,6 +30,8 @@ export async function run() {
     process.on('SIGINT', handler);
 
     try {
+        // Reads the DB_ settings again, in case something connected before the environment was loaded
+        await Database.reload({});
         await runReservationsMigrations();
 
         if (killSignalReceived) {
@@ -38,6 +40,5 @@ export async function run() {
     } finally {
         process.off('SIGTERM', handler);
         process.off('SIGINT', handler);
-        await endReservationsDatabase();
     }
 }

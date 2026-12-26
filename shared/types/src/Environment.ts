@@ -77,7 +77,8 @@ export type StatisticsEnvironment = {
 };
 
 /**
- * The reservations service has a MySQL of its own and never connects to the main database.
+ * The reservations service only uses its own tables, so it can run on the database of the API or on a
+ * MySQL of its own.
  */
 export type ReservationsEnvironment = {
     /**
@@ -86,14 +87,11 @@ export type ReservationsEnvironment = {
     readonly environment: 'production' | 'development' | 'staging' | 'test';
     readonly PORT: number;
 
-    readonly reservationsDatabase: {
-        readonly DB_HOST: string;
-        readonly DB_DATABASE: string;
-        readonly DB_USER: string;
-        readonly DB_PASS: string;
-        readonly DB_PORT?: number;
-        readonly DB_CONNECTION_LIMIT?: number;
-    };
+    readonly DB_HOST: string;
+    readonly DB_DATABASE: string;
+    readonly DB_USER: string;
+    readonly DB_PASS: string;
+    readonly DB_PORT?: number;
 };
 
 /**

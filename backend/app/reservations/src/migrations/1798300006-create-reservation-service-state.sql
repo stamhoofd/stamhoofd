@@ -1,4 +1,4 @@
-CREATE TABLE `service_state` (
+CREATE TABLE `reservation_service_state` (
   `id` tinyint unsigned NOT NULL,
   `heartbeatAt` datetime(3) NOT NULL COMMENT 'Last round of the release job, shared by all processes',
   PRIMARY KEY (`id`)

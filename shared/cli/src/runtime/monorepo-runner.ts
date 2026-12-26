@@ -32,7 +32,6 @@ import {
     testDatabaseUserVariable,
     testDatabaseVariable,
     testStatisticsDatabaseVariable,
-    testReservationsDatabaseVariable,
     unitTestDatabaseBaseNames,
 } from '../config/test-database-config.js';
 import type { CliContext } from '../context/create-context.js';
@@ -726,9 +725,7 @@ async function prepareUnitTestDatabase(
                 developmentMysqlServer(mysql),
                 [
                     ...(clear
-                        ? [names.main, names.statistics, names.reservations].map((name) =>
-                              dropDatabaseStatement(name),
-                          )
+                        ? [names.main, names.statistics].map((name) => dropDatabaseStatement(name))
                         : []),
                     createDatabaseStatement(names.main),
                 ],
@@ -742,7 +739,6 @@ async function prepareUnitTestDatabase(
         ...sharedServerTestEnv(context, mysql),
         [testDatabaseVariable]: names.main,
         [testStatisticsDatabaseVariable]: names.statistics,
-        [testReservationsDatabaseVariable]: names.reservations,
     };
 }
 

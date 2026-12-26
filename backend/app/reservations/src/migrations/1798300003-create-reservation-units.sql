@@ -1,4 +1,4 @@
-CREATE TABLE `units` (
+CREATE TABLE `reservation_units` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `stockId` bigint unsigned NOT NULL,
   `seatKey` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,

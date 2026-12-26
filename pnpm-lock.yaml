@@ -934,9 +934,6 @@ importers:
       '@stamhoofd/types':
         specifier: workspace:*
         version: link:../../../shared/types
-      mysql2:
-        specifier: 3.27.0
-        version: 3.27.0(@types/node@22.20.4)
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*

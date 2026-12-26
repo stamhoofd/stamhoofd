@@ -3,7 +3,7 @@ import { QueryableModel } from '@stamhoofd/node-sql';
 
 /** One piece of a stock. Belongs to at most one reservation, so nothing can be sold twice. */
 export class Unit extends QueryableModel {
-    static table = 'units';
+    static table = 'reservation_units';
 
     @column({ primary: true, type: 'integer' })
     id: number;

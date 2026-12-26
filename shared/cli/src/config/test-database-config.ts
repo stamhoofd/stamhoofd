@@ -5,19 +5,16 @@ import { checksum } from '../context/instance.js';
  * `local` MySQL modes), so each worktree uses its own databases and the credentials of that server.
  * Read by `@stamhoofd/test-utils` and the test environments of the database and sql packages, under
  * these names and not as `DB_*` because the test environment overwrites `DB_*` whenever it is
- * (re)loaded. Unset, the tests keep `stamhoofd-tests` / `statistics-tests` /
- * `reservations-tests` and root/root.
+ * (re)loaded. Unset, the tests keep `stamhoofd-tests` / `statistics-tests` and root/root.
  */
 export const testDatabaseVariable = 'STAMHOOFD_TEST_DB_DATABASE';
 export const testStatisticsDatabaseVariable = 'STAMHOOFD_TEST_STATISTICS_DB_DATABASE';
-export const testReservationsDatabaseVariable = 'STAMHOOFD_TEST_RESERVATIONS_DB_DATABASE';
 export const testDatabaseUserVariable = 'STAMHOOFD_TEST_DB_USER';
 export const testDatabasePasswordVariable = 'STAMHOOFD_TEST_DB_PASS';
 
 export const unitTestDatabaseBaseNames = {
     main: 'stamhoofd-tests',
     statistics: 'statistics-tests',
-    reservations: 'reservations-tests',
 } as const;
 
 /** MySQL identifiers are limited to 64 characters. */
@@ -39,17 +36,11 @@ const scratchSuffixLength = '-migrations'.length;
 export function buildUnitTestDatabaseNames(instance: { name: string; primary: boolean }): {
     main: string;
     statistics: string;
-    reservations: string;
 } {
     return {
         main: instanceDatabaseName(unitTestDatabaseBaseNames.main, instance, scratchSuffixLength),
         statistics: instanceDatabaseName(
             unitTestDatabaseBaseNames.statistics,
-            instance,
-            scratchSuffixLength,
-        ),
-        reservations: instanceDatabaseName(
-            unitTestDatabaseBaseNames.reservations,
             instance,
             scratchSuffixLength,
         ),

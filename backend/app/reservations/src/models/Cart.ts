@@ -3,7 +3,7 @@ import { QueryableModel } from '@stamhoofd/node-sql';
 
 /** The cart of one visitor. Locked during every change, so requests of one visitor wait for each other. */
 export class Cart extends QueryableModel {
-    static table = 'carts';
+    static table = 'reservation_carts';
 
     @column({ primary: true, type: 'string' })
     sessionId: string;

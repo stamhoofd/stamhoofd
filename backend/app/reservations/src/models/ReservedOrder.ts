@@ -3,7 +3,7 @@ import { QueryableModel } from '@stamhoofd/node-sql';
 
 /** Remembers the last message about an order. Has the id of the order in the API. */
 export class ReservedOrder extends QueryableModel {
-    static table = 'orders';
+    static table = 'reservation_orders';
 
     @column({ primary: true, type: 'string' })
     id: string;
