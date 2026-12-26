@@ -2,9 +2,9 @@
     <div class="st-view member-segmented-view">
         <STNavigationBar :title="member.member.details.name">
             <template #right>
-                <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="editThisMember" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
+                <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" :aria-label="$t('%XO')" data-testid="edit-member-button" @click="editThisMember" />
                 <button v-long-press="(e: any) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
@@ -135,7 +135,7 @@ async function showContextMenu(event: MouseEvent) {
         forceWriteAccess: hasWrite.value,
     });
 
-    const actions = await builder.getActions({ includeMove: false, includeEdit: true });
+    const actions = await builder.getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
 
     const el = event.currentTarget! as HTMLElement;
     const bounds = el.getBoundingClientRect();

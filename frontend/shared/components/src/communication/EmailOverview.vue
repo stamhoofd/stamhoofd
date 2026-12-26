@@ -1,6 +1,6 @@
 <template>
     <div class="st-view">
-        <ViewNavigationBar :actions="emailActions" has-toolbar :title="title" />
+        <ViewNavigationBar :actions="emailActions" :title="title" />
 
         <main>
             <STTitle>

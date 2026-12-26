@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<{
     action: ViewAction;
     /** The bar the button is in, from `getViewActionPlacement`. */
     placement: ViewActionPlacement;
-    /** `large` is for a button with text next to or instead of a floating toolbar: a capsule of the same height on iOS, the extended floating action button of Material 3 on Android. */
+    /** `large` is for a button with text at the bottom of the screen, instead of a floating toolbar: a capsule of the same height on iOS, the extended floating action button of Material 3 on Android. */
     size?: 'medium' | 'large';
     disabled?: boolean;
     /** Shows a spinner and does not submit. */

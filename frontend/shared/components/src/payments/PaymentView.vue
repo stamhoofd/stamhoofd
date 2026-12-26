@@ -1,6 +1,6 @@
 <template>
     <div class="st-view payment-view" data-testid="payment-view">
-        <ViewNavigationBar :actions="paymentActions" has-toolbar :title="title">
+        <ViewNavigationBar :actions="paymentActions" :title="title">
             <template #right>
                 <button v-if="showBackForward" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%hB')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
@@ -237,7 +237,7 @@ const paymentActions = computed<SecondaryViewAction[]>(() => {
             action: markPaid,
         },
         {
-            name: $t('%1Ki'),
+            name: $t('%f9'),
             placement: 'icon',
             icon: 'edit',
             enabled: canWrite.value,

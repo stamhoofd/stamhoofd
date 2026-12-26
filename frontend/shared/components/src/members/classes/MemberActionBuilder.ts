@@ -582,6 +582,8 @@ export class MemberActionBuilder {
     }
 
     async getActions(options: { includeMove?: boolean; includeEdit?: boolean;
+        /** The view with this menu already has an edit button. The actions of `includeEdit` stay: they edit the registrations. */
+        excludeEditButton?: boolean;
         // true if only actions that are relevant for a waiting list should be included (to limit the amount of actions shown)
         includeOnlyIfRelevantForWaitingList?: boolean; selectedOrganizationRegistrationPeriod?: OrganizationRegistrationPeriod; } = {}): Promise<TableAction<PlatformMember>[]> {
         await this.loadResolvedPeriods(options.selectedOrganizationRegistrationPeriod);
@@ -594,7 +596,7 @@ export class MemberActionBuilder {
                 groupIndex: 1,
                 needsSelection: true,
                 singleSelection: true,
-                enabled: () => this.hasWrite,
+                enabled: () => this.hasWrite && !options.excludeEditButton,
                 handler: (members: PlatformMember[]) => {
                     this.editMember(members[0]);
                 },

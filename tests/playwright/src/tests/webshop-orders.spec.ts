@@ -438,8 +438,7 @@ function registerWebshopOrderTests() {
         await table.getRow('John').click();
 
         const orderView = adminPage.getByTestId('order-view');
-        await orderView.locator('button.icon.more').first().click();
-        await adminPage.getByRole('button', { name: 'Wijzig...' }).click();
+        await orderView.getByTestId('edit-order-button').click();
 
         const editOrderView = adminPage.getByTestId('edit-order-view');
         await editOrderView.locator('.cart-item-row button.icon.min').click();
@@ -862,6 +861,9 @@ function registerWebshopOrderTests() {
         await expect(orderView).toContainText('Familie Voorbeeld');
         await expect(orderView).toContainText('Maat M');
         await orderView.locator('button.icon.more').first().click();
+        await expect(page.getByRole('button', { name: 'Notities toevoegen' })).toBeVisible();
+        // Editing the order is a button of its own
+        await expect(page.getByRole('button', { name: 'Wijzig...' })).toHaveCount(0);
         await page.getByRole('button', { name: 'Notities toevoegen' }).click();
         const editOrderView = page.getByTestId('edit-order-view');
         await editOrderView.getByRole('textbox').fill('Komt met een kinderwagen');

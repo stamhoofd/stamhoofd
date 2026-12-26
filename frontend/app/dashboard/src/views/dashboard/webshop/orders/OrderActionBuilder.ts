@@ -133,7 +133,11 @@ export class OrderActionBuilder {
         });
     }
 
-    getActions(options?: { includeAdd: boolean }): TableAction<PrivateOrderWithTickets>[] {
+    getActions(options?: {
+        includeAdd?: boolean;
+        /** The view with this menu already has an edit button */
+        excludeEditButton?: boolean;
+    }): TableAction<PrivateOrderWithTickets>[] {
         return [
             new InMemoryTableAction({
                 name: $t('%V2'),
@@ -149,7 +153,7 @@ export class OrderActionBuilder {
 
             new InMemoryTableAction({
                 name: $t('%V3'),
-                enabled: () => this.webshopManager.hasWrite,
+                enabled: () => this.webshopManager.hasWrite && !options?.excludeEditButton,
                 icon: 'edit',
                 priority: 1,
                 groupIndex: 2,

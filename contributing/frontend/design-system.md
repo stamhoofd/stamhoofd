@@ -45,6 +45,17 @@ Steps for new UI:
    `#design` Slack channel with the pull request and the screenshots. Build the feature with those components after
    the design pull request is approved.
 
+### Actions of a view
+
+Actions have a fixed place, the same on a phone and on a desktop:
+
+- **At the top**: editing, as it applies to the whole view, next to the (…) menu with the other actions.
+- **At the bottom**: only the main action, the one users open the view for. Most views have none.
+
+For example, reviewing a camp notification is the main action, so it is at the bottom. A button to edit the whole
+notification would go to the top. Editing one part of a view is an icon next to that part. **Actions of a view** in
+Storybook covers the other actions.
+
 ## When a component belongs in `@stamhoofd/ui`
 
 Add a component when:

@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div v-if="!loadingDuplicates" class="st-view">
-            <ViewNavigationBar :title="title" :actions="actions" has-toolbar>
+            <ViewNavigationBar :title="title" :actions="actions">
                 <template #right>
                     <button v-if="showBackForward" v-tooltip="$t('%1Ey')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                     <button v-if="showBackForward" v-tooltip="$t('%1Ez')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />

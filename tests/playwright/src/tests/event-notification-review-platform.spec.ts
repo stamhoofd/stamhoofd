@@ -77,11 +77,10 @@ test.describe('Reviewing event notifications', () => {
         expect((await EventNotification.getByID(notification.id))!.status).toBe(EventNotificationStatus.Accepted);
     });
 
-    test('a draft shows the menu next to the button to submit it', async ({ page }) => {
+    test('a draft shows the menu at the top and the button to submit it at the bottom', async ({ page }) => {
         const { view } = await openNotification(page, EventNotificationStatus.Draft);
-        const toolbar = view.locator('.st-toolbar');
-        await expect(toolbar.getByRole('button', { name: 'Indienen' })).toBeVisible();
-        await expect(toolbar.getByTestId('view-actions-more')).toBeVisible();
+        await expect(view.locator('.st-toolbar').getByRole('button', { name: 'Indienen' })).toBeVisible();
+        await expect(view.locator('.st-navigation-bar').getByTestId('view-actions-more')).toBeVisible();
         await expect(view.getByTestId('view-actions-more')).toHaveCount(1);
     });
 });
