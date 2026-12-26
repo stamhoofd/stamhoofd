@@ -1,6 +1,7 @@
 import { getMemberListConfigurationId } from '#members/helpers/getMemberListConfigurationId';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { flushPromises } from '@vue/test-utils';
 import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
@@ -36,14 +37,36 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasListRow = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string, defaultMode?: TableViewMode) {
+function useTestTableView(hasListRow = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string, defaultMode?: TableViewMode, appType = 'dashboard') {
     const mobile = ref(false);
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
+    app.provide('stamhoofd_app', appType);
     const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasListRow, listConfigurationId, undefined, defaultMode)))!;
     return { ...view, mobile, flags };
 }
+
+test.each([
+    { platformName: 'stamhoofd', app: 'admin', mode: 'list' },
+    { platformName: 'stamhoofd', app: 'dashboard', mode: null },
+    { platformName: 'keeo', app: 'admin', mode: null },
+    { platformName: 'ravot', app: 'admin', mode: null },
+])('without the feature flag, the $app app of $platformName starts with $mode', async ({ platformName, app, mode }) => {
+    TestUtils.setEnvironment('platformName', platformName);
+    const view = useTestTableView(true, 'test-a', false, undefined, undefined, undefined, app);
+    await flushPromises();
+    expect(view.mode.value).toBe(mode);
+});
+
+test('the admin app of Stamhoofd keeps the columns in a table that asks for them, except on a phone', async () => {
+    TestUtils.setEnvironment('platformName', 'stamhoofd');
+    const view = useTestTableView(true, 'test-a', false, undefined, undefined, 'columns', 'admin');
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+    view.mobile.value = true;
+    expect(view.mode.value).toBe('list');
+});
 
 test('starts with the columns in a table that asks for them, except on a phone, until the user chooses the list', async () => {
     const open = async () => {

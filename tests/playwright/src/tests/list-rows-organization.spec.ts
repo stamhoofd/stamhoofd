@@ -100,7 +100,10 @@ async function enableList(page: Page, name: string) {
     platform.config.featureFlags.push('table-list-view');
     await platform.save();
     await page.reload({ waitUntil: 'domcontentloaded' });
+    return await getListRow(page, name);
+}
 
+async function getListRow(page: Page, name: string) {
     const row = page.getByTestId('table-list').getByTestId('table-row').filter({ hasText: name });
     await expect(row).toBeVisible();
     await expect(row.getByRole('button', { name: 'Open ' + name, exact: true })).toBeVisible();
@@ -231,7 +234,8 @@ for (const mobile of [false, true]) {
             const admin = await new UserFactory({ isStamhoofd: true, globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
             await loginAs(page, admin);
             await page.goto(`${WorkerData.urls.dashboard}/${appToUri('admin')}/verenigingen/allemaal`);
-            const row = await enableList(page, organization.name);
+            // The admin app of Stamhoofd has the list view without the feature flag
+            const row = await getListRow(page, organization.name);
             const initials = row.locator('[data-initials="SRV"]');
             await expect(initials).toBeVisible();
             await expect(row).toContainText('Gent');

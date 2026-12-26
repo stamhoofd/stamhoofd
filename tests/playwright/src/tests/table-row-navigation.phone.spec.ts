@@ -118,7 +118,7 @@ test.describe('Opening a row of a table on a phone @table-row-navigation', () =>
         await expect(table.getByText(admin.email)).toBeVisible();
         await expect(tabBar).not.toContainClass('hidden');
 
-        await table.getByText(admin.email).click();
+        await table.getByRole('button', { name: 'Open ' + admin.email, exact: true }).click();
         await expect(table).toHaveCount(0);
         await expect(tabBar).toContainClass('hidden');
 

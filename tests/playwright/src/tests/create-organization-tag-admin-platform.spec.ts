@@ -136,7 +136,7 @@ test.describe('Creating organizations as a tag admin @create-organization-tag-ad
         await expect(page.locator('div.popup')).toHaveCount(0);
 
         // Changing tags requires full platform access, so the tag actions are hidden
-        await table.toggleSelectAllRows();
+        await table.clickAction('Selecteer alles');
         await page.locator('[data-testid="more-button"]:visible').click();
         const menuItems = page.getByTestId('context-menu-item-title');
         await expect(menuItems.filter({ hasText: 'Nieuwe vereniging' })).toBeVisible();

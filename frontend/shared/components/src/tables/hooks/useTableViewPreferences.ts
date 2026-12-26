@@ -1,3 +1,4 @@
+import { useAppContext } from '#context/appContext';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useFeatureFlagComputed } from '#hooks/useFeatureFlag';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -40,7 +41,10 @@ async function readPreference(key: string): Promise<unknown> {
  * Call before restoring column widths, order and visibility, with the original column definitions.
  */
 export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, hasListRow: boolean, listConfigurationId = configurationId, isDefaultListField: (column: Column<T, any>) => boolean = column => column.enabled, defaultMode: TableViewMode = 'list') {
-    const enabled = useFeatureFlagComputed('table-list-view');
+    const hasFeatureFlag = useFeatureFlagComputed('table-list-view');
+    // The admin app of Stamhoofd always has the list view. Organizations and other platforms still need the feature flag.
+    const isStamhoofdAdmin = useAppContext() === 'admin' && STAMHOOFD.platformName.toLowerCase() === 'stamhoofd';
+    const enabled = computed(() => isStamhoofdAdmin || hasFeatureFlag.value);
     // Separate keys prevent another open table instance from overwriting unrelated choices.
     const keys = {
         mode: 'table-view-mode-' + configurationId,
