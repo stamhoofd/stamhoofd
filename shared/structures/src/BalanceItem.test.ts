@@ -12,6 +12,7 @@ import {
     NAME_TITLED_BALANCE_ITEM_TYPES,
     getApplicableBalanceItemRelationTypes,
     getApplicableBalanceItemTypes,
+    getBalanceItemTitle,
     GroupedBalanceItems,
     VATExcemptReason,
 } from './BalanceItem.js';
@@ -256,6 +257,26 @@ describe('BalanceItem.getPayableVATBreakdown', () => {
     });
 });
 
+describe('GroupedBalanceItems.group', () => {
+    test.each([BalanceItemType.ServiceFee, BalanceItemType.TransferFee])(
+        'keeps a %s of the same price per day',
+        (type) => {
+            const createFee = (day: number) => {
+                const item = createItem({ type });
+                item.startDate = new Date(Date.UTC(2026, 8, day, 10));
+                item.endDate = new Date(Date.UTC(2026, 8, day, 11));
+                return item;
+            };
+            const [first, second, sameDay] = [createFee(24), createFee(25), createFee(24)];
+
+            const groups = GroupedBalanceItems.group([first, second, sameDay]);
+
+            expect(groups.map((g) => g.items)).toEqual([[first, sameDay], [second]]);
+            expect(groups.map((g) => g.itemTitle)).toEqual([first.itemTitle, second.itemTitle]);
+        },
+    );
+});
+
 describe('GroupedBalanceItems.payablePriceWithoutVAT', () => {
     test('sums the prices excluding VAT of all items in the group', () => {
         const groups = GroupedBalanceItems.group([
@@ -496,6 +517,19 @@ describe('BalanceItem.categoryFilter / articleFilter', () => {
 
             expect([type, NAME_TITLED_BALANCE_ITEM_TYPES.has(type)]).toEqual([type, usesName]);
         }
+    });
+});
+
+describe('getBalanceItemTitle', () => {
+    test.each([
+        [BalanceItemType.ServiceFee, '%1cJ', '%1UX'],
+        [BalanceItemType.TransferFee, '%1Yq', '%wZ'],
+    ])('several %s items together have a title without a date', (type, single, plural) => {
+        const day = new Date('2024-07-10T12:00:00.000Z');
+        const item = BalanceItem.create({ type, startDate: day, endDate: day });
+
+        expect(getBalanceItemTitle(item, false)).toBe($t(single));
+        expect(getBalanceItemTitle(item, true)).toBe($t(plural));
     });
 });
 
