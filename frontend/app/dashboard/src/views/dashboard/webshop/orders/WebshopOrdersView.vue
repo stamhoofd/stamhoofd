@@ -169,7 +169,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
             getStyle: (status) => {
                 return OrderStatusHelper.getColor(status);
             }, // todo: based on status
-            minimumWidth: 100,
+            minimumWidth: 120,
             recommendedWidth: 120,
             index: isMobile ? 1 : 0,
         }),
