@@ -1,6 +1,6 @@
 <!-- eslint-disable vue/require-toggle-inside-transition -->
 <template>
-    <div :class="buildClass" :style="style" :inert="pushDown > 0" @click="onClick">
+    <div :class="buildClass" :style="style" :inert="pushDown > 0" @pointerdown.capture="onPointerDown" @click="onClick">
         <div ref="mainContent">
             <div class="scrollable-container">
                 <ComponentWithPropertiesInstance :key="root.key" :component="root" />
@@ -120,7 +120,22 @@ const dismiss = async (options?: PopOptions) => {
     pop(options)?.catch(reportPopupFailure);
 };
 
+/**
+ * When a press starts inside and is released outside (selecting text, or content that moves while pressing), the browser
+ * sends the click to the closest element around both: this popup.
+ */
+let pressStartedInside = false;
+
+const onPointerDown = (event: PointerEvent) => {
+    pressStartedInside = !!mainContent.value?.contains(event.target as Node);
+};
+
 const onClick = (event: MouseEvent) => {
+    if (pressStartedInside) {
+        pressStartedInside = false;
+        return;
+    }
+
     // Check click is inside mainContent
     if (mainContent.value && event.target && !mainContent.value.contains(event.target as any) && ((event.target as any).isConnected || document.body.contains(event.target as any))) {
         dismiss().catch(reportPopupFailure);
