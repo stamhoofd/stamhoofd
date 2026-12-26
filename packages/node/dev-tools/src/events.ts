@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { DevSpan } from './spans.js';
 
 /** Application owners understood by the development footer. */
-export type DevApp = 'shared' | 'dashboard' | 'api' | 'docs' | 'webshop' | 'renderer' | 'stats';
+export type DevApp = 'shared' | 'dashboard' | 'api' | 'docs' | 'webshop' | 'renderer' | 'stats' | 'reservations';
 export type DevEventName = 'build.started' | 'build.succeeded' | 'build.failed' | 'starting' | 'ready' | 'stopped';
 /**
  * Versioned NDJSON message shared by development producers and the CLI receiver.
@@ -30,7 +30,7 @@ export type DevEvent = {
 
 /** Maximum UTF-8 frame size, including the trailing newline. */
 export const maxEventBytes = 16 * 1024;
-const apps = ['shared', 'dashboard', 'api', 'docs', 'webshop', 'renderer', 'stats'];
+const apps = ['shared', 'dashboard', 'api', 'docs', 'webshop', 'renderer', 'stats', 'reservations'];
 const events = ['build.started', 'build.succeeded', 'build.failed', 'starting', 'ready', 'stopped'];
 
 /**

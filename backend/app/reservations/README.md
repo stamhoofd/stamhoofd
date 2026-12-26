@@ -31,11 +31,29 @@ or other personal data. A webshop uses it only after it was switched on for that
 - All times come from the clock of MySQL. When the release job did not run for more than 30 seconds,
   the end times of all carts move up by that time.
 
+`stam dev` starts the service on `https://reservations.stamhoofd`. Run its tests with
+`pnpm stam test reservations`.
+
+## Routes
+
+- `src/endpoints/visitors` is used by the browser of a visitor. A session token identifies the cart.
+- `src/endpoints/api` is only for the API, which signs every request with `INTERNAL_SECRET_KEY`.
+- The API checks the proof of every reservation in an order with `RESERVATIONS_PUBLIC_KEY`, without
+  asking the service. The id in it is the secret that shows that the visitor made the reservation.
+  Whether it is still held is only decided by `startPayment`.
+
+- Everything a visitor can send is limited: 600 changes per minute per address, 200 units per stock in
+  a line, 200 lines and 500 items per cart, and 100 KB per request.
+- A visitor is a session, and anybody can start a new one. So `maximumPerVisitor` keeps a cart fair,
+  but does not stop a script that holds a whole sale with many sessions.
+
 ## Migrations
 
 `src/migrations/` only creates and changes the tables of this service. The `migrations` table with the
 history is shared with the API, so a file name can not exist in both.
 
+`stam dev` runs them on startup, elsewhere they run before the deploy:
+
 ```bash
-pnpm stam test reservations
+pnpm run migrations
 ```

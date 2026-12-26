@@ -9,7 +9,10 @@ export function localTraces(service: string): SpanProcessor | undefined {
         !process.env.STAM_DEV_SOCKET ||
         !process.env.STAM_DEV_SESSION ||
         process.env.STAM_DEV_APP !== service ||
-        (service !== 'api' && service !== 'renderer' && service !== 'stats')
+        (service !== 'api' &&
+            service !== 'renderer' &&
+            service !== 'stats' &&
+            service !== 'reservations')
     )
         return;
 

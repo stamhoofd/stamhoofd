@@ -503,7 +503,7 @@ describe('commandsForTarget', () => {
 
         expect(commands).toHaveLength(1);
         expect(commands[0]).toContain(
-            "packages/node/dev-tools/dist/concurrently.js' api,renderer,stats,dashboard,webshop",
+            "packages/node/dev-tools/dist/concurrently.js' api,renderer,reservations,stats,dashboard,webshop",
         );
         expect(commands.some((command) => command.includes('nuxt dev'))).toBe(false);
     });
@@ -513,7 +513,7 @@ describe('commandsForTarget', () => {
 
         expect(commands).toHaveLength(2);
         expect(commands[0]).toContain(
-            "packages/node/dev-tools/dist/concurrently.js' api,renderer,stats,dashboard,webshop",
+            "packages/node/dev-tools/dist/concurrently.js' api,renderer,reservations,stats,dashboard,webshop",
         );
         expect(commands[0]).toContain('--kill-others-on-fail');
         expect(commands[0]).not.toContain('run dev');
@@ -561,7 +561,7 @@ describe('concurrentlyTargets', () => {
         const targets = concurrentlyTargets(context.rootDir, DevTarget.All, ports, { docs: true });
         const docsTarget = targets.find((target) => target.includes('run prepare:observability'));
         const appTarget = targets.find((target) =>
-            target.includes("concurrently.js' api,renderer,stats,dashboard,webshop"),
+            target.includes("concurrently.js' api,renderer,reservations,stats,dashboard,webshop"),
         );
 
         // Docs consumes no shared build output, so it must not wait on it...

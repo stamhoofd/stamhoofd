@@ -10,11 +10,13 @@ enum AppPortName {
     Webshop = 'webshop',
     Api = 'api',
     Renderer = 'renderer',
+    Reservations = 'reservations',
     Sso = 'sso',
     Docs = 'docs',
     ApiInspector = 'apiInspector',
     StatsInspector = 'statsInspector',
     RendererInspector = 'rendererInspector',
+    ReservationsInspector = 'reservationsInspector',
 }
 
 const appPortNames: AppPortName[] = [
@@ -22,11 +24,13 @@ const appPortNames: AppPortName[] = [
     AppPortName.Webshop,
     AppPortName.Api,
     AppPortName.Renderer,
+    AppPortName.Reservations,
     AppPortName.Sso,
     AppPortName.Docs,
     AppPortName.ApiInspector,
     AppPortName.StatsInspector,
     AppPortName.RendererInspector,
+    AppPortName.ReservationsInspector,
 ];
 
 export async function resolvePortOffset(context: CliContext): Promise<CliContext> {

@@ -84,10 +84,12 @@ export async function writeInstanceManifest(
             ports.webshop,
             ports.api,
             ports.renderer,
+            ports.reservations,
             ports.sso,
             ports.apiInspector,
             ports.statsInspector,
             ports.rendererInspector,
+            ports.reservationsInspector,
         ],
         caddy: options?.caddy,
     };
