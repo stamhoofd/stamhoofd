@@ -81,7 +81,7 @@ export const registrationInvitationFilterCompilers: SQLFilterDefinitions = new M
                 [
                     'id',
                     createColumnFilter({
-                        expression: SQL.column('groupId'),
+                        expression: SQL.column('groups', 'id'),
                         type: SQLValueType.String,
                         nullable: false,
                     }),

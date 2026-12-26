@@ -8,7 +8,11 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import {
+    baseRegistrationFilterCompilers,
+    checkGroupIdFilterAccess,
+} from './base-registration-filter-compilers.js';
 import { memberFilterCompilers } from './members.js';
 import { organizationFilterCompilers } from './organizations.js';
 import { createRecordAnswersFilter } from './record-answers.js';
@@ -64,9 +68,12 @@ export const registrationFilterCompilers = ({
                     [
                         'id',
                         createColumnFilter({
-                            expression: SQL.column('groupId'),
+                            expression: SQL.column('groups', 'id'),
                             type: SQLValueType.String,
                             nullable: false,
+                            async checkPermission(filter) {
+                                await checkGroupIdFilterAccess(filter, PermissionLevel.Read);
+                            },
                         }),
                     ],
                     [

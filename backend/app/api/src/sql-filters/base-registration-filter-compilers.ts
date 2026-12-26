@@ -25,7 +25,10 @@ import { baseGroupRelationFilterCompilers } from './shared/GroupRelationFilterCo
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
-async function checkGroupIdFilterAccess(filter: StamhoofdFilter, permissionLevel: PermissionLevel) {
+export async function checkGroupIdFilterAccess(
+    filter: StamhoofdFilter,
+    permissionLevel: PermissionLevel,
+) {
     const groupIds = StamhoofdFilterAccessHelper.getGroupIdsFromFilter(filter);
     const groups = await Context.auth.getGroups(groupIds as string[]);
 
