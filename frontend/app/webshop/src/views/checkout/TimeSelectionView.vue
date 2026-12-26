@@ -128,6 +128,16 @@ async function goNext() {
 }
 
 onMounted(() => {
+    const chosen = timeSlots.value.find(slot => slot.id === checkoutManager.checkout.timeSlot?.id);
+    if (chosen && isFull(chosen)) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'timeslot_full',
+            message: 'The chosen timeslot is full',
+            human: availableSlots.value.length ? $t('%se') : $t('Alle tijdstippen zijn helaas volzet.'),
+            field: 'timeSlot',
+        }));
+    }
+
     // Force minimum selection
     selectedSlot.value = selectedSlot.value as any;
 });

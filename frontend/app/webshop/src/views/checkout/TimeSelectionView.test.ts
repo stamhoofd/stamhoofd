@@ -74,6 +74,7 @@ test('keeps an earlier chosen time slot that is still available', async () => {
 
     await expect.element(page.getByRole('radio').nth(2)).toBeChecked();
     expect(checkout.timeSlot?.id).toBe(slots[2].id);
+    await expect.element(page.getByText('Het gekozen tijdstip is helaas volzet. Kies een ander tijdstip indien mogelijk.')).not.toBeInTheDocument();
 });
 
 test('explains that every time slot is full instead of continuing', async () => {
@@ -86,13 +87,21 @@ test('explains that every time slot is full instead of continuing', async () => 
     expect(checkout.timeSlot).toBeNull();
 });
 
-test('moves an earlier chosen time slot that became full to the first available one and saves it', async () => {
+test('[Regression] tells that an earlier chosen time slot became full and moves to the first available one', async () => {
     const slots = [full(), available(), unlimited()];
     const { checkout, saveCheckout } = renderTimeSelectionView(slots, { chosen: slots[0] });
 
     await expect.element(page.getByRole('radio').nth(1)).toBeChecked();
     expect(checkout.timeSlot?.id).toBe(slots[1].id);
     expect(saveCheckout).toHaveBeenCalled();
+    await expect.element(page.getByText('Het gekozen tijdstip is helaas volzet. Kies een ander tijdstip indien mogelijk.')).toBeVisible();
+});
+
+test('does not suggest another time slot when all of them became full', async () => {
+    const slots = [full(), full()];
+    renderTimeSelectionView(slots, { chosen: slots[0] });
+
+    await expect.element(page.getByText('Alle tijdstippen zijn helaas volzet.')).toBeVisible();
 });
 
 test('a time slot without remaining persons stays available for a cart without persons', async () => {

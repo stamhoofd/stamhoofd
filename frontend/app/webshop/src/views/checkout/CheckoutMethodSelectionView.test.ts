@@ -78,13 +78,14 @@ test('a checkout method whose only time slot is full cannot be chosen', async ()
     expect(checkout.checkoutMethod?.id).toBe(methods[1].id);
 });
 
-test('moves an earlier chosen checkout method that became full to the first available one and saves it', async () => {
+test('[Regression] tells that an earlier chosen checkout method became full and moves to the first available one', async () => {
     const methods = [createMethod('Lokaal', [full()]), createMethod('Sporthal', [available()])];
     const { checkout, saveCheckout } = renderCheckoutMethodSelectionView(methods, methods[0]);
 
     await expect.element(page.getByRole('radio').nth(1)).toBeChecked();
     expect(checkout.checkoutMethod?.id).toBe(methods[1].id);
     expect(saveCheckout).toHaveBeenCalled();
+    await expect.element(page.getByText('Het gekozen tijdstip is helaas volzet. Kies een ander tijdstip indien mogelijk.')).toBeVisible();
 });
 
 test('explains that every checkout method is full instead of continuing', async () => {
