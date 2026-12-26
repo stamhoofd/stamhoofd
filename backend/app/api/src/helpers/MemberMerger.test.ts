@@ -840,15 +840,90 @@ describe('member merge', () => {
                     Parent.create({
                         firstName: 'Jane',
                         lastName: 'Doe',
-                        nationalRegisterNumber: NationalRegisterNumberOptOut,
+                        nationalRegisterNumber: '94.10.07-123.45',
                         isMemberTaxDependent: false,
                     }),
                 );
 
-                expect(parent.nationalRegisterNumber).toBe(NationalRegisterNumberOptOut);
+                expect(parent.nationalRegisterNumber).toBe('94.10.07-123.45');
                 expect(parent.isMemberTaxDependent).toBe(false);
             });
+
+            test('[Regression] An opt-out does not replace a known national register number', () => {
+                const parent = mergeParents(
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: '93.10.07-123.45',
+                    }),
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: NationalRegisterNumberOptOut,
+                    }),
+                );
+
+                expect(parent.nationalRegisterNumber).toBe('93.10.07-123.45');
+            });
+
+            test('An opt-out is copied when there is no national register number yet', () => {
+                const parent = mergeParents(
+                    Parent.create({ firstName: 'Jane', lastName: 'Doe' }),
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: NationalRegisterNumberOptOut,
+                    }),
+                );
+
+                expect(parent.nationalRegisterNumber).toBe(NationalRegisterNumberOptOut);
+            });
         });
+
+        type RegisterNumber = MemberDetails['nationalRegisterNumber'];
+        const registerNumbers: Record<'base' | 'other' | 'expected', RegisterNumber>[] = [
+            { base: null, other: '93.10.07-123.45', expected: '93.10.07-123.45' },
+            {
+                base: NationalRegisterNumberOptOut,
+                other: '93.10.07-123.45',
+                expected: '93.10.07-123.45',
+            },
+            {
+                base: '93.10.07-123.45',
+                other: NationalRegisterNumberOptOut,
+                expected: '93.10.07-123.45',
+            },
+            { base: '93.10.07-123.45', other: '94.10.07-123.45', expected: '93.10.07-123.45' },
+            {
+                base: null,
+                other: NationalRegisterNumberOptOut,
+                expected: NationalRegisterNumberOptOut,
+            },
+            {
+                base: NationalRegisterNumberOptOut,
+                other: null,
+                expected: NationalRegisterNumberOptOut,
+            },
+        ];
+        test.each(registerNumbers)(
+            '[Regression] a known national register number of a member is kept',
+            ({ base, other, expected }) => {
+                const m1 = new Member();
+                const m2 = new Member();
+                m1.details = MemberDetails.create({
+                    firstName: 'John',
+                    nationalRegisterNumber: base,
+                });
+                m2.details = MemberDetails.create({
+                    firstName: 'John',
+                    nationalRegisterNumber: other,
+                });
+
+                mergeMemberDetails(m1, m2);
+
+                expect(m1.details.nationalRegisterNumber).toBe(expected);
+            },
+        );
 
         describe('Parents have access get merged', () => {
             test('False other', () => {
