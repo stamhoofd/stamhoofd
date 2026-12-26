@@ -140,6 +140,9 @@ function getCheckoutTypeString(order: PrivateOrder): string {
     if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout) {
         return $t('%xG');
     }
+    if (order.data.checkoutMethod?.type === CheckoutMethodType.OnSite) {
+        return $t('%VY');
+    }
     if (order.data.checkoutMethod?.type === CheckoutMethodType.Delivery) {
         return $t('%xH', { name: order.data.checkoutMethod.name.length > 0 ? '(' + order.data.checkoutMethod.name + ')' : '' });
     }
@@ -147,7 +150,7 @@ function getCheckoutTypeString(order: PrivateOrder): string {
 }
 
 function getCheckoutAddressString(order: PrivateOrder): string {
-    if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout) {
+    if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout || order.data.checkoutMethod?.type === CheckoutMethodType.OnSite) {
         return order.data.checkoutMethod.name;
     }
     if (order.data.checkoutMethod?.type === CheckoutMethodType.Delivery) {

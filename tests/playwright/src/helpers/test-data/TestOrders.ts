@@ -8,6 +8,7 @@ import { CartItem, CartItemPrice } from '@stamhoofd/structures/webshops/CartItem
 import { Customer } from '@stamhoofd/structures/webshops/Customer.js';
 import { OrderData, OrderStatus } from '@stamhoofd/structures/webshops/Order.js';
 import { Product, ProductPrice } from '@stamhoofd/structures/webshops/Product.js';
+import type { CheckoutMethod } from '@stamhoofd/structures/webshops/WebshopMetaData.js';
 
 export interface TestOrderSeed {
     number: number;
@@ -17,6 +18,7 @@ export interface TestOrderSeed {
     phone?: string;
     status?: OrderStatus;
     paymentMethod?: PaymentMethod;
+    checkoutMethod?: CheckoutMethod;
     /** Price of the order (€ 1 = 1_0000), as one cart item of `amount` pieces. */
     price?: number;
     amount?: number;
@@ -77,6 +79,7 @@ export class TestOrders {
                     ],
                 }),
                 paymentMethod: seed.paymentMethod ?? PaymentMethod.Unknown,
+                checkoutMethod: seed.checkoutMethod ?? null,
             }),
         }).create();
 

@@ -11,12 +11,15 @@ import type { User } from '@stamhoofd/models';
 import { Order, OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    Address,
     OrderStatus,
     PaymentMethod,
     Permissions,
     STPackageBundle,
     Token as TokenStruct,
     Version,
+    WebshopOnSiteMethod,
+    WebshopTakeoutMethod,
     WebshopTicketType,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -367,6 +370,38 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         expect(filtered.headers).not.toContain('Klant');
 
         await adminContext.close();
+    });
+
+    test('exports the location of orders that are picked up or consumed on site', async ({ page }) => {
+        const organization = await createWebshopOrganization('LocationExport');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Location export ${WorkerData.id}`,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await TestOrders.create(webshop, [
+            { number: 1, firstName: 'Jane', lastName: 'Janssens', checkoutMethod: WebshopOnSiteMethod.create({ name: 'Parochiezaal', address: Address.createDefault() }) },
+            { number: 2, firstName: 'Bob', lastName: 'Peeters', checkoutMethod: WebshopTakeoutMethod.create({ name: 'Lokaal', address: Address.createDefault() }) },
+        ]);
+
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        await table.toggleSelectAllRows();
+        await table.clickAction('Exporteer naar Excel');
+
+        const downloadPromise = page.waitForEvent('download');
+        await page.getByTestId('save-view').getByTestId('save-button').click();
+        const workbook = await readWorkbook(await downloadPromise, test.info().outputPath('export-location.xlsx'));
+
+        const { headers, data } = getSheet(workbook, 'Bestelling per lijn');
+        const locations = data.map(row => ['Voornaam', 'Afhaalmethode', 'Leveringsadres / afhaallocatie'].map(header => getCell(headers, row, header)));
+        expect(locations.sort()).toEqual([
+            ['Bob', 'Afhalen', 'Lokaal'],
+            ['Jane', 'Ter plaatse consumeren', 'Parochiezaal'],
+        ]);
     });
 
     test('exports a tickets sheet with the ticket secrets for ticket webshops', async ({ page, browser }) => {
