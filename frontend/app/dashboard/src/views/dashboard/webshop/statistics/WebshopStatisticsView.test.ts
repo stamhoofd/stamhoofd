@@ -84,7 +84,7 @@ test.each([[499_0000, false], [501_0000, true]])('[Regression] only asks for a r
     } else {
         await new Promise(resolve => setTimeout(resolve, 300));
     }
-    result.unmount();
+    await result.unmount();
     delayed().forEach(handler => handler());
     expect(mark).toHaveBeenCalledTimes(asksReview ? 1 : 0);
 });
