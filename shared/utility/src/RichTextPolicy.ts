@@ -64,63 +64,10 @@ export const RichTextPolicy = {
     ],
 
     /**
-     * Elements that are removed together with their content.
-     * Elements outside the html namespace (svg, math) are always removed with their content.
-     * Every other element that is not allowed is removed while its children are kept.
-     */
-    removedElements: [
-        // Scripts, styles and content that is not parsed as html
-        'script',
-        'style',
-        'template',
-        'noscript',
-        'noembed',
-        'noframes',
-        'xmp',
-        'plaintext',
-        'listing',
-        'title',
-        'head',
-        // Elements that load, embed or change how the document resolves urls
-        'iframe',
-        'frame',
-        'frameset',
-        'object',
-        'embed',
-        'applet',
-        'portal',
-        'fencedframe',
-        'meta',
-        'link',
-        'base',
-        // Media
-        'img',
-        'picture',
-        'audio',
-        'video',
-        'source',
-        'track',
-        'canvas',
-        'map',
-        'area',
-        // Forms and other controls: their content is no text of the description
-        'form',
-        'input',
-        'button',
-        'select',
-        'option',
-        'optgroup',
-        'datalist',
-        'textarea',
-        'output',
-        'progress',
-        'meter',
-        'dialog',
-    ],
-
-    /**
-     * Not allowed elements that start on a new line. When they are removed, their content is
-     * separated from the surrounding text with a line break.
+     * Containers around text, that are removed while their content is kept.
+     * Every element that is not in elements, blockContainers or inlineContainers is removed with its content.
+     *
+     * The content of a block container is separated from the surrounding text with a line break.
      */
     blockContainers: [
         'address',
@@ -156,6 +103,34 @@ export const RichTextPolicy = {
         'th',
         'thead',
         'tr',
+    ],
+
+    inlineContainers: [
+        'abbr',
+        'acronym',
+        'bdi',
+        'bdo',
+        'big',
+        'cite',
+        'data',
+        'del',
+        'dfn',
+        'font',
+        'ins',
+        'kbd',
+        'label',
+        'mark',
+        'nobr',
+        'q',
+        'samp',
+        'small',
+        'span',
+        'strike',
+        'sub',
+        'sup',
+        'time',
+        'tt',
+        'var',
     ],
 
     urlSchemes: ['http', 'https', 'mailto', 'tel', 'sms'],
@@ -364,7 +339,7 @@ function copyNodes<N>(
         }
 
         const tagName = adapter.getTagName(node);
-        if (tagName === null || RichTextPolicy.removedElements.includes(tagName)) {
+        if (tagName === null) {
             continue;
         }
 
@@ -396,8 +371,12 @@ function copyNodes<N>(
             continue;
         }
 
-        // Not allowed: only the children are kept. The attributes of the element are never read.
         const isBlock = RichTextPolicy.blockContainers.includes(tagName);
+        if (!isBlock && !RichTextPolicy.inlineContainers.includes(tagName)) {
+            continue;
+        }
+
+        // A container: only the children are kept. The attributes of the element are never read.
         if (isBlock && state.hasInline) {
             state.pendingBreak = true;
         }

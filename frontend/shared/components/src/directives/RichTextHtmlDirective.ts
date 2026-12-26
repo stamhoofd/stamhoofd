@@ -3,17 +3,14 @@ import { copyAllowedRichTextNodes, RichTextPolicy } from '@stamhoofd/utility/Ric
 import type { ObjectDirective } from 'vue';
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
-const svgNamespace = 'http://www.w3.org/2000/svg';
-const mathNamespace = 'http://www.w3.org/1998/Math/MathML';
 
 type SetHTML = (this: Element, html: string, options?: { sanitizer?: unknown }) => void;
 
 /**
- * The configuration for the HTML Sanitizer API.
+ * The configuration for the HTML Sanitizer API: an allowlist of elements and attribute names.
  *
- * The API cannot express 'keep the children of every unknown element', so it only gets the elements that are
- * removed with their content and the allowed attribute names. Next to that, setHTML always removes everything
- * that can run scripts. The allowlist itself is applied by copyAllowedRichTextNodes on the result.
+ * The containers are allowed here because copyAllowedRichTextNodes needs them to separate their content with
+ * line breaks. It removes them afterwards, and checks the attributes per element and their values.
  */
 export function buildRichTextSanitizerConfig() {
     const attributes = new Set<string>();
@@ -24,10 +21,10 @@ export function buildRichTextSanitizerConfig() {
     }
 
     return {
-        removeElements: [
-            ...RichTextPolicy.removedElements,
-            { name: 'svg', namespace: svgNamespace },
-            { name: 'math', namespace: mathNamespace },
+        elements: [
+            ...Object.keys(RichTextPolicy.elements),
+            ...RichTextPolicy.blockContainers,
+            ...RichTextPolicy.inlineContainers,
         ],
         attributes: Array.from(attributes),
         comments: false,

@@ -344,7 +344,7 @@ describe('RichTextSanitizer', () => {
                 '<p>a<span>b</span><b class="x">c</b><i style="color:red">d</i></p>',
                 '<p>ab<b>c</b><i>d</i></p>',
             ],
-            ['<onbekend-element onclick="alert(1)">tekst</onbekend-element>', 'tekst'],
+            ['<onbekend-element onclick="alert(1)">tekst</onbekend-element><p>x</p>', '<p>x</p>'],
             ['<svg><p>x</p></svg>y', '<p>x</p>y'],
             ['<div>a<br></div><div>b</div>', 'a<br>b'],
             [
@@ -357,6 +357,55 @@ describe('RichTextSanitizer', () => {
             expect(sanitizeRichTextHtml(input)).toBe(expected);
             expect(sanitizeRichTextHtml(expected)).toBe(expected);
         });
+
+        // In none of the lists of RichTextPolicy
+        const notListed = [
+            'script',
+            'style',
+            'template',
+            'noscript',
+            'noembed',
+            'noframes',
+            'xmp',
+            'plaintext',
+            'listing',
+            'title',
+            'head',
+            'iframe',
+            'frame',
+            'frameset',
+            'object',
+            'embed',
+            'applet',
+            'portal',
+            'fencedframe',
+            'meta',
+            'link',
+            'base',
+            'img',
+            'picture',
+            'audio',
+            'video',
+            'source',
+            'track',
+            'canvas',
+            'map',
+            'area',
+            'form',
+            'input',
+            'button',
+            'select',
+            'option',
+            'optgroup',
+            'datalist',
+            'textarea',
+            'output',
+            'progress',
+            'meter',
+            'dialog',
+            'marquee',
+            'custom-tag',
+        ];
 
         // Elements without content, or that the parser ignores inside a body
         const withoutContent = [
@@ -374,7 +423,7 @@ describe('RichTextSanitizer', () => {
             'frameset',
         ];
 
-        test.each(RichTextPolicy.removedElements)('removes <%s> with its content', (tagName) => {
+        test.each(notListed)('removes <%s> with its content', (tagName) => {
             const result = sanitizeRichTextHtml(`<p>a</p><${tagName}>weg</${tagName}><p>b</p>`);
             if (!withoutContent.includes(tagName)) {
                 expect(result).not.toContain('weg');
@@ -385,7 +434,7 @@ describe('RichTextSanitizer', () => {
 
         test('never keeps attributes or raw text of removed elements', () => {
             const result = sanitizeRichTextHtml(
-                '<div onclick="alert(1)" style="position:fixed"><custom-tag onmouseover="alert(1)"><font color="red" onload="alert(1)">a</font></custom-tag></div>' +
+                '<div onclick="alert(1)" style="position:fixed"><span onmouseover="alert(1)"><font color="red" onload="alert(1)">a</font></span></div>' +
                     '<template><p>in template</p></template>' +
                     '<svg><foreignObject><p>in svg</p></foreignObject><desc><b>desc</b></desc></svg>' +
                     '<math><annotation-xml encoding="text/html"><p>in math</p></annotation-xml></math>',

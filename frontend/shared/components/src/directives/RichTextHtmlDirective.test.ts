@@ -50,7 +50,7 @@ const sameAsBackend: [string, string][] = [
     ['<details><summary>titel</summary>inhoud</details>', 'titel<br>inhoud'],
     ['<ul><li><div>een</div><div>twee</div></li></ul>', '<ul><li>een<br>twee</li></ul>'],
     ['<p>a<span>b</span><b class="x">c</b><i style="color:red">d</i></p>', '<p>ab<b>c</b><i>d</i></p>'],
-    ['<onbekend-element onclick="alert(1)">tekst</onbekend-element>', 'tekst'],
+    ['<onbekend-element onclick="alert(1)">tekst</onbekend-element><p>x</p>', '<p>x</p>'],
     ['<svg><p>x</p></svg>y', '<p>x</p>y'],
     ['<div>a<br></div><div>b</div>', 'a<br>b'],
     ['<p>a</p><img src="x" alt="tekst"><video>geen video</video><button>knop</button><p>b</p>', '<p>a</p><p>b</p>'],
@@ -261,6 +261,19 @@ describe('RichTextHtmlDirective', () => {
 
         expect(setHTML).toHaveBeenCalledWith('<p>Hallo</p>', { sanitizer: buildRichTextSanitizerConfig() });
         expect(box.innerHTML).toBe('<p></p>');
+    });
+
+    test.runIf(hasSanitizerApi)('the browser only keeps listed elements and attributes', () => {
+        const element = document.createElement('div');
+        const setHTML = originalSetHTML!.value as SetHTML;
+        setHTML.call(element, maliciousHtml + '<onbekend-element>tekst</onbekend-element>', { sanitizer: buildRichTextSanitizerConfig() });
+
+        const listed = [...allowedTags, ...RichTextPolicy.blockContainers, ...RichTextPolicy.inlineContainers];
+        const names = Array.from(element.querySelectorAll('*'), e => e.localName);
+        expect(names).toContain('div');
+        expect(names.filter(name => !listed.includes(name))).toEqual([]);
+        expect(element.querySelector('[onclick], [style], [id], [data-x]')).toBeNull();
+        expect(element.textContent).not.toContain('tekst');
     });
 
     test.runIf(hasSanitizerApi)('the browser accepts the sanitizer configuration', () => {
