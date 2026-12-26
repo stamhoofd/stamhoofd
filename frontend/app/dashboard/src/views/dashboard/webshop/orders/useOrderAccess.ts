@@ -1,6 +1,7 @@
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { PrivateOrder } from '@stamhoofd/structures';
 import { onBeforeUnmount, ref } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
@@ -10,6 +11,22 @@ export function useOrderPopupAccess(manager: WebshopManager, signal: AbortSignal
     return useOrderAccess(manager, signal, () => {
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     });
+}
+
+/** For a sheet with details of one order, which also closes when that order is deleted. */
+export function useOrderSheetAccess(manager: WebshopManager, order: PrivateOrder) {
+    const dismiss = useDismiss();
+    const access = useOrderPopupAccess(manager, manager.syncSignal);
+    const owner = {};
+
+    manager.orders.eventBus.addListener(owner, 'deleted', async (orders) => {
+        if (orders.some(o => o.id === order.id)) {
+            await dismiss({ force: true });
+        }
+    });
+    onBeforeUnmount(() => manager.orders.eventBus.removeListener(owner));
+
+    return access;
 }
 
 export function useOrderAccess(manager: WebshopManager, signal: AbortSignal, closeView: () => void) {

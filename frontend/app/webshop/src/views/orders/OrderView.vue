@@ -131,12 +131,15 @@
                         <STDefinitionList :aria-label="$t('%YI')">
                             <STDefinitionListItem v-if="!success && order.createdAt < new Date(Date.now() - 1000 * 60 * 60 * 24 * 31)" :label="$t('%1AV')" :value="webshop.meta.name" />
                             <STDefinitionListItem v-if="order.number && !isDeleted" :label="$t('%xA')" :value="order.number.toString()" copyable data-testid="order-number" />
-                            <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" :label="getOrderPaymentTitle(payment, index, order.payments)" :description="order.payments.length > 1 ? formatPrice(payment.price) : null" :selectable="isPaymentTransfer(payment)" data-testid="order-payment-row" @click="openTransferView(payment)">
+                            <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" :label="getOrderPaymentTitle(payment, index, order.payments)" :selectable="isPaymentTransfer(payment)" data-testid="order-payment-row" @click="openTransferView(payment)">
                                 <PaymentMethodName :name="getName(payment.method)" :method="payment.method" :type="payment.type" />
                                 <template #suffix>
                                     <STIcon v-if="payment.status === 'Succeeded'" name="success" size="small" variant="success" :label="$t('%1OD')" />
                                     <STIcon v-else-if="isPaymentTransfer(payment)" name="help" size="small" />
                                     <STIcon v-else name="hourglass" size="small" :label="$t('%1OL')" />
+                                </template>
+                                <template v-if="order.payments.length > 1" #right>
+                                    <STPrice :label="formatPrice(payment.price)" />
                                 </template>
                             </STDefinitionListItem>
                             <STDefinitionListItem v-if="order.validAt" :label="$t('%VR')" :value="formatDateTime(order.validAt)" />
@@ -247,6 +250,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';

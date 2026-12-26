@@ -16,7 +16,9 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -26,6 +28,8 @@ import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
 import EditOrderView from './orders/EditOrderView.vue';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import OrderCheckoutMethodView from './orders/OrderCheckoutMethodView.vue';
+import OrderCustomerView from './orders/OrderCustomerView.vue';
 import OrderTicketsView from './orders/OrderTicketsView.vue';
 import OrderView from './orders/OrderView.vue';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
@@ -505,6 +509,67 @@ test.each(['copy', 'edit', 'close'])('blocks %s from an order detail menu opened
     }
     expect(copy).not.toHaveBeenCalled();
     expect(edit).not.toHaveBeenCalled();
+});
+
+test.each(['write', 'read', 'no webshop'])('shows the customer and notes of an order (%s)', async (mode) => {
+    const { manager, context } = await openShop();
+    if (mode !== 'no webshop') {
+        manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    }
+    vi.mocked(context.auth.canAccessWebshop).mockImplementation((_, level) => mode !== 'read' || level === PermissionLevel.Read);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    order.data.customer.firstName = 'Lotte';
+    order.data.comments = 'Bel aan';
+    const view = render(OrderView, {
+        props: { webshopManager: manager, initialOrder: order, openTicketHandler: vi.fn() },
+        global: {
+            provide: { $context: context, $organizationManager: new OrganizationManager(context) },
+            config: { globalProperties: { $organization: context.organization, formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+            directives: { copyable: {}, longPress: {}, tooltip: {} },
+            stubs: { STNavigationBar: true, PriceBreakdownBox: true },
+        },
+    });
+    const get = (id: string) => view.container.querySelector(`[data-testid=${id}]`);
+
+    // The rows do not wait for the full webshop, which can be missing offline
+    await expect.poll(() => get('order-customer-row')?.textContent).toContain('Lotte');
+    expect(get('order-comments-row')!.textContent).toContain('Bel aan');
+    expect(!!get('order-status-button')).toBe(mode === 'write');
+    expect(!!view.container.querySelector('h1 .st-tag')).toBe(mode !== 'write');
+    expect(!!get('order-comments-row')!.querySelector('button')).toBe(mode === 'write');
+});
+
+test.each([
+    { view: OrderCustomerView, text: 'Lotte Voorbeeld', reason: 'losing access' },
+    { view: OrderCheckoutMethodView, text: 'Lokaal De Kring', reason: 'losing access' },
+    { view: OrderCustomerView, text: 'Lotte Voorbeeld', reason: 'the order is deleted' },
+])('closes the sheet with $text after $reason', async ({ view: sheet, text, reason }) => {
+    const { manager, second, context } = await openShop();
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    order.data.customer.firstName = 'Lotte';
+    order.data.customer.lastName = 'Voorbeeld';
+    order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: 'Lokaal De Kring', address: Address.createDefault(Country.Belgium) });
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const view = render(sheet, {
+        props: { order, webshopManager: manager },
+        global: {
+            provide: { $context: context, reactive_navigation_dismiss: dismiss },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            directives: { tooltip: {} },
+        },
+    });
+    await expect.poll(() => view.container.textContent).toContain(text);
+
+    if (reason === 'losing access') {
+        await second.rememberOrderDenial(second.syncSignal);
+        await expect.poll(() => view.container.textContent).not.toContain(text);
+    } else {
+        await manager.orders.eventBus.sendEvent('deleted', [PrivateOrder.create({ id: 'b', webshopId: manager.preview.id })]);
+        expect(dismiss).not.toHaveBeenCalled();
+        await manager.orders.eventBus.sendEvent('deleted', [order]);
+    }
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith({ force: true });
 });
 
 test.each(['status', 'payment'])('the valid ticket %s menu checks its single order after access loss', async (step) => {

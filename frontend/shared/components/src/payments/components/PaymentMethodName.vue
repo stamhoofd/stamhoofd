@@ -1,13 +1,12 @@
 <template>
-    <span class="icon-container"><STThumbnail v-if="visual.src" v-bind="visual" size="medium" /><STIcon v-else :name="visual.icon" size="medium" /></span>{{ name }}
+    <span class="icon-container"><STThumbnail v-bind="visual" size="medium" filled /></span>{{ name }}
 </template>
 
 <script lang="ts" setup>
 import type { PaymentMethod, PaymentType } from '@stamhoofd/structures';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
-import { getPaymentMethodVisual } from '../paymentIcons.ts';
+import { getPaymentMethodThumbnail } from '../paymentIcons.ts';
 
 /** The value of a row about a payment in an STDefinitionList: the logo or icon of the method, and its name. */
 const props = defineProps<{
@@ -16,7 +15,7 @@ const props = defineProps<{
     type: PaymentType;
 }>();
 
-const visual = computed(() => getPaymentMethodVisual(props.method, props.type));
+const visual = computed(() => getPaymentMethodThumbnail(props));
 </script>
 
 <style lang="scss" scoped>
