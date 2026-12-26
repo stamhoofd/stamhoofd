@@ -129,7 +129,7 @@ export class User extends AutoEncoder {
      * Always a private image. Only filled in for the account of the current session: other users see the profile
      * picture of a member instead (MemberDetails.profilePicture).
      */
-    @field({ decoder: Image, nullable: true, ...NextVersion })
+    @field({ decoder: Image, nullable: true, version: 431 })
     profilePicture: Image | null = null;
 
     get name() {

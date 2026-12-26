@@ -94,7 +94,7 @@ export class ReceivableBalanceObject extends AutoEncoder {
     /**
      * Readonly
      */
-    @field({ decoder: ReceivableBalancePicture, nullable: true, ...NextVersion })
+    @field({ decoder: ReceivableBalancePicture, nullable: true, version: 431 })
     picture: ReceivableBalancePicture | null = null;
 
     // E-mail addresses to reach out to this entity

@@ -14,6 +14,6 @@ export class CheckMollieResponse extends AutoEncoder {
     /**
      * Null when Mollie didn't return the details.
      */
-    @field({ decoder: MollieAccount, nullable: true, ...NextVersion })
+    @field({ decoder: MollieAccount, nullable: true, version: 431 })
     account: MollieAccount | null = null;
 }

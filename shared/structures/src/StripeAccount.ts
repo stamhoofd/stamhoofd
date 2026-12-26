@@ -28,13 +28,13 @@ export class Requirements extends AutoEncoder {
     /**
      * Requirements Stripe is reviewing. If the review fails, they move back to one of the due lists.
      */
-    @field({ decoder: new ArrayDecoder(StringDecoder), optional: true, ...NextVersion })
+    @field({ decoder: new ArrayDecoder(StringDecoder), optional: true, version: 431 })
     pending_verification: string[] = [];
 
     /**
      * Why Stripe refused requirements that are due again.
      */
-    @field({ decoder: new ArrayDecoder(StripeRequirementError), optional: true, ...NextVersion })
+    @field({ decoder: new ArrayDecoder(StripeRequirementError), optional: true, version: 431 })
     errors: StripeRequirementError[] = [];
 
     @field({ decoder: IntegerDecoder, optional: true, nullable: true })
@@ -78,7 +78,7 @@ export class StripeMetaData extends AutoEncoder {
      * The name that Stripe still has to get from us. Afterwards the name in Stripe counts, because an organization can
      * also change it there.
      */
-    @field({ decoder: StringDecoder, optional: true, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, optional: true, nullable: true, version: 431 })
     pendingDisplayName: string | null = null;
 
     @field({ decoder: AnyDecoder, optional: true, nullable: true })
@@ -103,13 +103,13 @@ export class StripeMetaData extends AutoEncoder {
      * Whether Stripe ever activated payments. Otherwise a new account looks the same as an account that Stripe stopped.
      * Stripe doesn't tell this, so we remember it. Can also be false for accounts that stopped before we did.
      */
-    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    @field({ decoder: BooleanDecoder, optional: true, version: 431 })
     hadChargesEnabled = false;
 
     /**
      * Same as hadChargesEnabled, for payouts.
      */
-    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    @field({ decoder: BooleanDecoder, optional: true, version: 431 })
     hadPayoutsEnabled = false;
 
     @field({ decoder: BooleanDecoder, optional: true })
@@ -131,7 +131,7 @@ export class StripeMetaData extends AutoEncoder {
         decoder: new MapDecoder(StringDecoder, StripeCapabilityProblem),
         optional: true,
         defaultValue: () => new Map(),
-        ...NextVersion,
+        version: 431,
     })
     capability_problems = new Map<string, StripeCapabilityProblem>();
 

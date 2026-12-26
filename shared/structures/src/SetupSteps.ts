@@ -126,7 +126,7 @@ export class SetupSteps extends AutoEncoder {
     @field({ decoder: new MapDecoder(new EnumDecoder(SetupStepType), SetupStep), version: 324 })
     @field({
         decoder: new MapDecoder(new EnumDecoder(SetupStepType), SetupStep),
-        ...NextVersion,
+        version: 431,
         // Older clients fail to decode the whole organization when they receive a step they don't know
         downgrade: (steps: Map<SetupStepType, SetupStep>) =>
             new Map(

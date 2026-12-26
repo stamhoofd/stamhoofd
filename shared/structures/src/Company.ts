@@ -99,7 +99,7 @@ export class Company extends AutoEncoder {
     /**
      * Null when we didn't ask it yet. Use `resolvedLegalForm` to also know it for a company without a company number.
      */
-    @field({ decoder: new EnumDecoder(CompanyLegalForm), nullable: true, ...NextVersion })
+    @field({ decoder: new EnumDecoder(CompanyLegalForm), nullable: true, version: 431 })
     legalForm: CompanyLegalForm | null = null;
 
     get resolvedLegalForm(): CompanyLegalForm | null {

@@ -222,7 +222,7 @@ export class Product extends AutoEncoder {
     @field({ decoder: StringDecoder })
     @field({
         decoder: RichText,
-        ...NextVersion,
+        version: 431,
         // Older data without a description already has the default RichText here
         upgrade: (old: string | RichText) =>
             typeof old === 'string' ? RichText.create({ text: old }) : old,

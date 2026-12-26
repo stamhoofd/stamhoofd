@@ -44,13 +44,13 @@ export class ChargeRequest extends AutoEncoder {
     @field({ decoder: StamhoofdFilterDecoder, nullable: true })
     filter: StamhoofdFilter | null = null;
 
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, nullable: true, version: 431 })
     search: string | null = null;
 
     /**
      * The number of rows the user confirmed. The server charges nobody if the filter and search match a different number.
      * Null for clients that do not send it yet: those are refused.
      */
-    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: IntegerDecoder, nullable: true, version: 431 })
     expectedCount: number | null = null;
 }

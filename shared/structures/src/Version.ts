@@ -9,7 +9,7 @@
 /**
  * The structures version of the latest release. Production and staging encode and decode at this version.
  */
-export const ReleasedVersion = 430;
+export const ReleasedVersion = 431;
 
 /**
  * Development and test run one version ahead of the latest release, so fields that are added or changed

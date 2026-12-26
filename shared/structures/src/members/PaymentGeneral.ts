@@ -27,7 +27,7 @@ export class PaymentGeneral extends PrivatePayment {
      * The id of this payment at Mollie or Stripe.
      * Only set for administrators who can manage the payments of the organization
      */
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, nullable: true, version: 431 })
     providerPaymentId: string | null = null;
 
     get calculatedPrice() {

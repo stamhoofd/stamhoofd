@@ -78,20 +78,20 @@ export class ConnectStripeBody extends AutoEncoder {
     @field({
         decoder: new ArrayDecoder(new EnumDecoder(PaymentMethod)),
         nullable: true,
-        ...NextVersion,
+        version: 431,
     })
     paymentMethods: PaymentMethod[] | null = null;
 
-    @field({ decoder: new EnumDecoder(MerchantCategory), nullable: true, ...NextVersion })
+    @field({ decoder: new EnumDecoder(MerchantCategory), nullable: true, version: 431 })
     category: MerchantCategory | null = null;
 
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, nullable: true, version: 431 })
     productDescription: string | null = null;
 
     /** All directors, the owners of a company, and the representative when that is somebody else. */
-    @field({ decoder: new ArrayDecoder(StripePerson), ...NextVersion })
+    @field({ decoder: new ArrayDecoder(StripePerson), version: 431 })
     persons: StripePerson[] = [];
 
-    @field({ decoder: StripeBankAccount, nullable: true, ...NextVersion })
+    @field({ decoder: StripeBankAccount, nullable: true, version: 431 })
     bankAccount: StripeBankAccount | null = null;
 }

@@ -291,7 +291,7 @@ export class MemberDetails extends AutoEncoder {
     /**
      * Always a private image. An account that is the same person (User.memberId) shows this picture instead of its own.
      */
-    @field({ decoder: Image, nullable: true, ...NextVersion })
+    @field({ decoder: Image, nullable: true, version: 431 })
     profilePicture: Image | null = null;
 
     /**
