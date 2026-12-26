@@ -1080,7 +1080,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
 
                 await ViesService.checkCompany(put, null, {
                     forceValidation: true,
-                    useCachedInvalidResult: false,
+                    allowUnverified: true,
                 });
             }
         } else {
@@ -1098,7 +1098,10 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     this.requirePeppolPermission();
                 }
 
-                await ViesService.checkCompany(company, null, { forceValidation: true });
+                await ViesService.checkCompany(company, null, {
+                    forceValidation: true,
+                    allowUnverified: true,
+                });
             }
         }
     }

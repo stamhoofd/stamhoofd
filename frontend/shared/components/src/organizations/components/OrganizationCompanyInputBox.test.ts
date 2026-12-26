@@ -50,14 +50,12 @@ function renderInputBox(initial: Company, isNew: boolean) {
     const company = ref(initial);
     const validator = new Validator();
     const input = ref<InstanceType<typeof OrganizationCompanyInputBox> | null>(null);
-    const patches: AutoEncoderPatchType<Company>[] = [];
     render(() => h(OrganizationCompanyInputBox, {
         'ref': input,
         isNew,
         'company': company.value as Company,
         validator,
         'onPatch:company': (patch: AutoEncoderPatchType<Company>) => {
-            patches.push(patch);
             company.value = company.value.patch(patch);
         },
     }), {
@@ -71,7 +69,7 @@ function renderInputBox(initial: Company, isNew: boolean) {
             directives: { autofocus: {}, tooltip: {} },
         },
     });
-    return { company, validator, input, patches };
+    return { company, validator, input };
 }
 
 function renderCompany(name: string, country = Country.Belgium) {
@@ -96,17 +94,13 @@ test('saves the legal form that is in the name', async () => {
 });
 
 test('a chosen legal form wins from the name', async () => {
-    const { company, validator, patches } = renderCompany('Ruimtereis VZW');
+    const { company, validator } = renderCompany('Ruimtereis VZW');
     await page.getByTestId('legal-form').click();
     await page.getByRole('dialog').getByText('Stichting').click();
     expect(company.value.legalForm).toBe(CompanyLegalForm.Foundation);
 
     await validator.validate();
     expect(company.value.legalForm).toBe(CompanyLegalForm.Foundation);
-
-    // Otherwise the server checks the number again, which fails when VIES is unavailable
-    expect(patches.every(patch => patch.companyNumber === undefined)).toBe(true);
-    expect(company.value.companyNumber).toBe(numberA);
 });
 
 test('a kerkgenootschap can only be chosen in the Netherlands', async () => {

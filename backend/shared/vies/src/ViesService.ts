@@ -35,6 +35,16 @@ function monthsAgo(months: number): Date {
     return date;
 }
 
+/**
+ * When to use a cached answer that a number is not a valid VAT number. The company can have become liable for VAT since
+ * then, so it is not as reliable as a cached answer that a number is valid.
+ */
+type CachedInvalidResultUsage = 'always' | 'when-unavailable' | 'never';
+
+function isUnavailable(e: unknown) {
+    return (isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('service_unavailable');
+}
+
 export class ViesServiceStatic {
     /**
      * Validate a company.
@@ -42,16 +52,17 @@ export class ViesServiceStatic {
      * If validating a company before a patch is applied, also send the patch (make sure company is already patched with that patch).
      * This will also apply small corrections to the patch itself, so it is safe to apply later.
      *
-     * @param useCachedInvalidResult Accept a cached answer that a company number is not a VAT number. By default we ask
-     * VIES again when the number is part of the patch, because the company can have become liable for VAT.
+     * @param allowUnverified For billing details that somebody edits, by default when there is a patch. Asks VIES again
+     * when it said earlier that the company is not liable for VAT, and never blocks because VIES is unavailable, except
+     * for a VAT number that is filled in now. Invoices and payments need the right VAT number, so they do wait for VIES.
      */
     async checkCompany(
         company: Company,
         patch: AutoEncoderPatchType<Company> | null = null,
         {
             forceValidation = false,
-            useCachedInvalidResult = patch?.companyNumber === undefined,
-        }: { forceValidation?: boolean; useCachedInvalidResult?: boolean } = {},
+            allowUnverified = patch !== null,
+        }: { forceValidation?: boolean; allowUnverified?: boolean } = {},
     ) {
         // Validate the custom PEPPOL endpoint id, but only when it actually changed.
         // In a patch, `customPeppolEndpointId` is undefined unless the client changed it;
@@ -121,7 +132,16 @@ export class ViesServiceStatic {
 
         if (company.VATNumber !== null) {
             // Changed VAT number
-            const VATNumber = await this.checkVATNumber(company.address.country, company.VATNumber);
+            const isUnchanged = patch !== null && patch.VATNumber === undefined;
+            const VATNumber = await this.checkVATNumber(
+                company.address.country,
+                company.VATNumber,
+            ).catch((e) => {
+                if (allowUnverified && isUnchanged && isUnavailable(e)) {
+                    return company.VATNumber!;
+                }
+                throw e;
+            });
 
             if (patch) {
                 patch.VATNumber = VATNumber;
@@ -144,7 +164,7 @@ export class ViesServiceStatic {
                 const result = await this.checkCompanyNumber(
                     company.address.country,
                     company.companyNumber,
-                    { useCachedInvalidResult },
+                    { allowUnverified },
                 );
                 if (patch) {
                     patch.companyNumber = result.companyNumber;
@@ -164,7 +184,7 @@ export class ViesServiceStatic {
     async checkCompanyNumber(
         country: Country,
         companyNumber: string,
-        { useCachedInvalidResult = false }: { useCachedInvalidResult?: boolean } = {},
+        { allowUnverified = false }: { allowUnverified?: boolean } = {},
     ): Promise<{ companyNumber: string | null; VATNumber?: string | null }> {
         if (country !== Country.Belgium) {
             // Not supported
@@ -195,7 +215,7 @@ export class ViesServiceStatic {
         // If this is a valid VAT number, we can assume it's a valid company number
         try {
             const corrected = await this.checkVATNumber(Country.Belgium, correctedVATNumber, {
-                useCachedInvalidResult,
+                cachedInvalidResult: allowUnverified ? 'when-unavailable' : 'always',
             });
 
             // this is a VAT number, not a company number
@@ -206,6 +226,8 @@ export class ViesServiceStatic {
         } catch (e) {
             if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('invalid_field')) {
                 // Ignore: normal that it is not a valid VAT number
+            } else if (allowUnverified && isUnavailable(e)) {
+                // We don't know whether it is a VAT number. An invoice checks it again.
             } else {
                 // Other errors should be thrown
                 throw e;
@@ -223,7 +245,7 @@ export class ViesServiceStatic {
     async checkVATNumber(
         country: Country,
         vatNumber: string,
-        { useCachedInvalidResult = false }: { useCachedInvalidResult?: boolean } = {},
+        { cachedInvalidResult = 'never' }: { cachedInvalidResult?: CachedInvalidResultUsage } = {},
     ): Promise<string> {
         const result = jsvat.checkVAT(
             vatNumber,
@@ -245,7 +267,7 @@ export class ViesServiceStatic {
         }
 
         try {
-            if (!(await this.isVATNumberValid(country, formatted, { useCachedInvalidResult }))) {
+            if (!(await this.isVATNumberValid(country, formatted, { cachedInvalidResult }))) {
                 throw new SimpleError({
                     code: 'invalid_field',
                     message: $t('%1TG', { 'vat-number': formatted }),
@@ -277,15 +299,13 @@ export class ViesServiceStatic {
     private async isVATNumberValid(
         country: Country,
         VATNumber: string,
-        { useCachedInvalidResult }: { useCachedInvalidResult: boolean },
+        { cachedInvalidResult }: { cachedInvalidResult: CachedInvalidResultUsage },
     ): Promise<boolean> {
-        let cached = await ViesCachedResult.getByID(VATNumber);
-        if (cached?.result === false && !useCachedInvalidResult) {
-            // The company can have become liable for VAT since then
-            cached = undefined;
-        }
+        const cached = await ViesCachedResult.getByID(VATNumber);
+        const canUse = cached && (cached.result || cachedInvalidResult === 'always');
+        const canUseWhenUnavailable = cached && (cached.result || cachedInvalidResult !== 'never');
 
-        if (cached && cached.checkedAt >= monthsAgo(RefreshAfterMonths)) {
+        if (canUse && cached.checkedAt >= monthsAgo(RefreshAfterMonths)) {
             return cached.result;
         }
 
@@ -293,7 +313,7 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
-            if (cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths)) {
+            if (canUseWhenUnavailable && cached.checkedAt >= monthsAgo(ExpireAfterMonths)) {
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
                     body: 'VIES error',
