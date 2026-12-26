@@ -105,14 +105,14 @@ async function createWebshopOrganization(prefix: string): Promise<Organization> 
 /**
  * Create an admin able to manage the given organization's webshop in the current userMode.
  */
-async function createAdmin(organization: Organization): Promise<User> {
+async function createAdmin(organization: Organization, level = PermissionLevel.Full): Promise<User> {
     const email = `admin-${WorkerData.id}-${Date.now()}@test.be`;
-    const fullPermissions = Permissions.create({ level: PermissionLevel.Full });
+    const permissions = Permissions.create({ level });
 
     if (STAMHOOFD.userMode === 'platform') {
-        return await new UserFactory({ email, globalPermissions: fullPermissions }).create();
+        return await new UserFactory({ email, globalPermissions: permissions }).create();
     }
-    return await new UserFactory({ email, organization, permissions: fullPermissions }).create();
+    return await new UserFactory({ email, organization, permissions }).create();
 }
 
 /**
@@ -885,6 +885,43 @@ function registerWebshopOrderTests() {
 
         await expect.poll(async () => (await Order.getByID(id))!.status).toBe(OrderStatus.Prepared);
         expect((await Order.getByID(id))!.data.comments).toBe('Komt met een kinderwagen');
+    });
+
+    test('An admin with read access cannot edit an order', async ({ page }) => {
+        const organization = await createWebshopOrganization('OrderReadOnly');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Order read only ${WorkerData.id}`,
+            ticketType: WebshopTicketType.None,
+            productCount: 1,
+            cartEnabled: false,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        const product = webshop.products[0];
+        await new OrderFactory({
+            webshop,
+            data: OrderData.create({
+                customer: Customer.create({ firstName: 'Lotte', lastName: 'Voorbeeld', email: 'lotte@example.com' }),
+                cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1 })] }),
+                paymentMethod: PaymentMethod.PointOfSale,
+            }),
+        }).create();
+        await loginAs({ page, user: await createAdmin(organization, PermissionLevel.Read) });
+
+        const table = await openWebshopOrders(page, organization, webshop.meta.name);
+        await table.getRow('Lotte').click();
+
+        // The products are only visible once the webshop is loaded, which also decides who can edit
+        const orderView = page.getByTestId('order-view');
+        await expect(orderView).toContainText(product.name);
+        await expect(orderView.getByTestId('edit-order-button')).toHaveCount(0);
+        await expect(orderView.getByTestId('order-status-button')).toHaveCount(0);
+
+        await orderView.getByRole('button', { name: 'Meer', exact: true }).click();
+        const menuItems = page.getByTestId('context-menu-item-title');
+        await expect(menuItems.filter({ hasText: 'E-mailen' })).toBeVisible();
+        await expect(menuItems.filter({ hasText: 'Notities toevoegen' })).toHaveCount(0);
+        await expect(menuItems.filter({ hasText: 'Verwijderen' })).toHaveCount(0);
     });
 
     test('Bancontact via Mollie: admin can refund the payment online', async ({ page, browser }) => {

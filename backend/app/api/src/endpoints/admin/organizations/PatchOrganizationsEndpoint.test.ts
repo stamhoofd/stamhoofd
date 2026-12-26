@@ -124,6 +124,13 @@ describe('Endpoint.PatchOrganizationsEndpoint', () => {
         return invoice;
     };
 
+    test('The organization that charges the memberships cannot be deleted', async () => {
+        await expect(deleteOrganization(membershipOrganization)).rejects.toThrow(
+            STExpect.errorWithCode('cannot_delete_membership_organization'),
+        );
+        expect(await Organization.getByID(membershipOrganization.id)).toBeDefined();
+    });
+
     test('An organization without financial records can be deleted', async () => {
         const organization = await new OrganizationFactory({}).create();
 
