@@ -121,6 +121,16 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                 }
 
                 webshop.products = request.body.products.applyTo(webshop.products);
+
+                for (const changed of changedProducts) {
+                    if (changed.description === undefined) {
+                        continue;
+                    }
+                    const product = webshop.products.find((p) => p.id === changed.id);
+                    if (product) {
+                        sanitizeRichText(product.description);
+                    }
+                }
             }
 
             if (request.body.categories) {

@@ -12,7 +12,7 @@
                     <STListItem v-for="product of group.products" :key="product.id" data-testid="bulk-product-row" :class="{ 'amount-focused': getPrices(product).length === 1 && focusedAmountKey === amountKey(product, getPrices(product)[0]) }" :selectable="isCheckboxRow(product) && canOrderProduct(product)" :element-name="isCheckboxRow(product) ? 'label' : 'article'" :for="isCheckboxRow(product) ? checkboxId(group, product) : undefined">
                         <h3 class="style-title-list bolder">
                             {{ product.name }}
-                            <button v-if="product.description || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="bulk-product-info" @click.stop.prevent="showProductInfo(product)" />
+                            <button v-if="!product.description.isEmpty || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="bulk-product-info" @click.stop.prevent="showProductInfo(product)" />
                         </h3>
                         <p v-if="getProductListDescription(product, getPriceText(product))" class="style-description-small">
                             {{ getProductListDescription(product, getPriceText(product)) }}

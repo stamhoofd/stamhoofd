@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -169,7 +169,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
                 Product.create({
                     name: 'Lidkaart',
                     // Shows an info button in the row, before the checkbox
-                    description: 'Geldig tot het einde van het jaar',
+                    description: RichText.create({ text: 'Geldig tot het einde van het jaar' }),
                     allowMultiple: false,
                     prices: [ProductPrice.create({ name: 'Standaard', price: 3_00_00 })],
                 }),

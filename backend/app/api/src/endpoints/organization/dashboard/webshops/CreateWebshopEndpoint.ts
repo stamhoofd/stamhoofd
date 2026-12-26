@@ -73,6 +73,9 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
         }
         webshop.privateMeta = request.body.privateMeta;
         webshop.products = request.body.products;
+        for (const product of webshop.products) {
+            sanitizeRichText(product.description);
+        }
         webshop.categories = request.body.categories;
         webshop.organizationId = organization.id;
         webshop.privateMeta.authorId = user.id;

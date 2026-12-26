@@ -4,7 +4,7 @@
         <main>
             <h1>{{ product.name }}</h1>
             <ImageGallery :images="product.images" />
-            <p v-if="product.description" class="description" v-text="product.description" />
+            <ProductDescription v-if="!product.description.isEmpty" class="description" :description="product.description" />
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem v-if="product.dateRange" icon="calendar" :label="$t('%ag')" :value="formatDateRange(product.dateRange)" />
@@ -17,6 +17,7 @@
 <script lang="ts" setup>
 import ImageGallery from '@stamhoofd/components/images/ImageGallery.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
+import ProductDescription from '@stamhoofd/components/views/ProductDescription.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import type { Product, ProductDateRange } from '@stamhoofd/structures';
@@ -32,13 +33,9 @@ function formatDateRange(dateRange: ProductDateRange) {
 </script>
 
 <style lang="scss">
-@use "@stamhoofd/scss/base/text-styles.scss" as *;
-
 .product-info-view {
     .description {
-        @extend %style-description;
         padding-top: 15px;
-        white-space: pre-wrap;
     }
 }
 </style>

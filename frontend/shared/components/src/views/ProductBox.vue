@@ -12,7 +12,7 @@
 
                 <p v-if="(product.type === 'Ticket' || product.type === 'Voucher') && product.location" class="description" v-text="product.location.name" />
                 <p v-if="(product.type === 'Ticket' || product.type === 'Voucher') && product.dateRange" class="description" v-text="formatDateRange(product.dateRange)" />
-                <p v-else-if="product.description" class="description" v-text="product.description" />
+                <p v-else-if="!product.description.isEmpty" class="description" v-text="descriptionText" />
 
                 <p class="price">
                     <span v-if="priceString" class="price-value">{{ priceString }}</span>
@@ -77,6 +77,9 @@ const count = computed(() => {
         return prev + item.amount;
     }, 0);
 });
+
+// Only two lines are visible: don't waste them on the empty lines between paragraphs
+const descriptionText = computed(() => props.product.description.text.trim().replace(/\s*\n\s*/g, '\n'));
 
 const imageResolution = computed(() => props.product.images[0]?.getResolutionForSize(100, 100));
 const imageSrc = computed(() => imageResolution.value?.file.getPublicPath());

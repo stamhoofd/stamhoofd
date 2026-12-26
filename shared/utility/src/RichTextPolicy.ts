@@ -1,5 +1,5 @@
 /**
- * The allowlist for RichText html (event and webshop descriptions, platform footers and policies).
+ * The allowlist for RichText html (event, webshop and product descriptions, platform footers and policies).
  *
  * It contains everything the WYSIWYGTextInput editor writes with its own controls, so that html is kept as is.
  * Links are stricter than TipTap's defaults (absolute urls with an allowed scheme only): the editor uses

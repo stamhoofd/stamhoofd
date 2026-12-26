@@ -533,4 +533,68 @@ describe('Endpoint.PatchWebshop', () => {
         const stored = await Webshop.getByID(webshop.id);
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
+
+    describe('product descriptions', () => {
+        const unsafe = RichText.create({
+            html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+            text: 'Welkom klik',
+        });
+
+        async function patchProducts(
+            { organization, token }: AdminContext,
+            webshop: Webshop,
+            products: PatchableArrayAutoEncoder<Product>,
+        ) {
+            const request = Request.buildJson(
+                'PATCH',
+                '/webshop/' + webshop.id,
+                organization.getApiHost(),
+                PrivateWebshop.patch({ products }),
+            );
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            await testServer.test(endpoint, request);
+            return (await Webshop.getByID(webshop.id))!;
+        }
+
+        test('are stored sanitized for new and changed products', async () => {
+            const context = await createAdminContext();
+            const existing = Product.create({ name: 'Spaghetti' });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+                products: [existing],
+            }).create();
+
+            const products: PatchableArrayAutoEncoder<Product> = new PatchableArray();
+            products.addPatch(Product.patch({ id: existing.id, description: unsafe }));
+            products.addPut(Product.create({ name: 'Lasagne', description: unsafe }));
+
+            const stored = await patchProducts(context, webshop, products);
+            expect(stored.products.map((p) => p.description.html)).toEqual([
+                '<p>Welkom</p><p>klik</p>',
+                '<p>Welkom</p><p>klik</p>',
+            ]);
+        });
+
+        test('keep the markup of the editor', async () => {
+            const context = await createAdminContext();
+            const existing = Product.create({ name: 'Spaghetti' });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+                products: [existing],
+            }).create();
+            const html =
+                '<h2>Menu</h2><ul><li><p><strong>Vegetarisch</strong> mogelijk</p></li></ul><p class="info-box">Info</p><p><a target="_blank" rel="noopener noreferrer nofollow" href="https://www.stamhoofd.be">Menukaart</a></p>';
+
+            const products: PatchableArrayAutoEncoder<Product> = new PatchableArray();
+            products.addPatch(
+                Product.patch({
+                    id: existing.id,
+                    description: RichText.create({ html, text: 'Menu' }),
+                }),
+            );
+
+            const stored = await patchProducts(context, webshop, products);
+            expect(stored.products[0].description.html).toBe(html);
+        });
+    });
 });

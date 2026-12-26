@@ -57,8 +57,8 @@ export function getProductListDescription(product: Product, priceText: string) {
     if (priceText) {
         parts.push(priceText);
     }
-    if (parts.length === 0 && product.description) {
-        return product.description;
+    if (parts.length === 0 && !product.description.isEmpty) {
+        return product.description.text;
     }
     return parts.join(' • ');
 }

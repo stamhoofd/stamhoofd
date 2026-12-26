@@ -18,7 +18,7 @@
             </h2>
 
             <ImageGallery :images="images" />
-            <p v-if="cartItem.product.description" class="description" v-text="cartItem.product.description" />
+            <ProductDescription v-if="!cartItem.product.description.isEmpty" class="description" :description="cartItem.product.description" />
 
             <p v-if="oldItem && oldItem.cartError" class="error-box small">
                 {{ oldItem.cartError.getHuman() }}
@@ -202,6 +202,7 @@ import PriceInputBox from '#inputs/PriceInputBox.vue';
 import FieldBox from './FieldBox.vue';
 import OptionMenuBox from './OptionMenuBox.vue';
 import PriceBreakdownBox from './PriceBreakdownBox.vue';
+import ProductDescription from './ProductDescription.vue';
 import ImageGallery from '#images/ImageGallery.vue';
 import FillRecordCategoryBox from '#records/components/FillRecordCategoryBox.vue';
 import CustomerInputs from './CustomerInputs.vue';
@@ -645,9 +646,7 @@ defineExpose({
     }
 
     .description {
-        @extend %style-description;
         padding-top: 15px;
-        white-space: pre-wrap;
     }
 
     h1 + .description, h2 + .description {
