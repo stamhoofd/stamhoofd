@@ -7,87 +7,34 @@
         </STNavigationBar>
 
         <main>
-            <h1>
+            <STTitle>
                 {{ title }}
-            </h1>
+                <template #suffix>
+                    <STTag :label="capitalizeFirstLetter(EventNotificationStatusHelper.getName(notification.status))" :icon="statusVisual.icon" :variant="statusVisual.variant" />
+                </template>
+            </STTitle>
             <p>{{ type.description }}</p>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STList class="info">
-                <STListItem :selectable="notification.events.length === 1" @click="isReviewer && notification.events.length === 1 && openEvent(null)">
-                    <h3 class="style-definition-label">
-                        {{ notification.events.length === 1 ? $t('%B9') : $t('%uB') }}
-                    </h3>
-                    <p v-for="event of notification.events" :key="event.id" class="style-definition-text" @click="isReviewer && notification.events.length !== 1 && openEvent(event)">
-                        <span>{{ notification.events.map(e => e.name).join(', ') }}</span>
-                    </p>
-                    <p v-if="notification.events.length === 0" class="style-definition-text style-em">
-                        {{ $t('%1FW') }}
-                    </p>
-
-                    <template v-if="isReviewer && notification.events.length === 1" #right>
-                        <span class="icon arrow-right-small gray" />
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="capitalizeFirstLetter(formatDateRange(notification.startDate, notification.endDate, undefined, false))" />
+                <STDefinitionListItem v-for="event of notification.events" :key="event.id" icon="event" :label="$t('%B9')" :value="event.name" :selectable="isReviewer" @click="openEvent(event)" />
+                <STDefinitionListItem v-if="notification.events.length === 0" icon="event" :label="$t('%uB')" :placeholder="$t('%1FW')" />
+                <STDefinitionListItem v-if="app === 'admin'" icon="company" :label="$t('%cL')" :value="notification.organization.name" :description="notification.organization.uri" />
+                <STDefinitionListItem v-if="notification.submittedBy && notification.submittedAt" icon="user" :label="$t('%wC')" :value="notification.submittedBy.name" :description="formatDate(notification.submittedAt, true)" />
+                <STDefinitionListItem v-if="notification.feedbackText && notification.status !== EventNotificationStatus.Accepted" icon="feedback-line" :label="$t('%YT')" :value="notification.feedbackText">
+                    <template v-if="isReviewer" #actions>
+                        <STButton variant="icon" size="small" icon="edit" :label="$t('%1Ki')" @click="editFeedbackText" />
                     </template>
-                </STListItem>
-
-                <STListItem v-if="app === 'admin'">
-                    <h3 class="style-definition-label">
-                        {{ $t('%cL') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <span>{{ notification.organization.name }} ({{ notification.organization.uri }})</span>
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%ag') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <span>{{ capitalizeFirstLetter(formatDateRange(notification.startDate, notification.endDate, undefined, false)) }}</span>
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1A') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <span>{{ capitalizeFirstLetter(EventNotificationStatusHelper.getName(notification.status)) }}</span>
-                        <span v-if="notification.status === EventNotificationStatus.Pending" class="icon clock middle" />
-                        <span v-if="notification.status === EventNotificationStatus.Rejected" class="icon error red middle" />
-                        <span v-if="notification.status === EventNotificationStatus.PartiallyAccepted" class="icon secundary partially middle" />
-                        <span v-if="notification.status === EventNotificationStatus.Accepted" class="icon success green middle" />
-                    </p>
-
-                    <p v-if="notification.submittedBy && notification.submittedAt" class="style-description-small">
-                        {{ $t('%Ax', {name: notification.submittedBy.name, date: formatDate(notification.submittedAt)}) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="notification.feedbackText && notification.status !== EventNotificationStatus.Accepted" :selectable="isReviewer" @click="isReviewer && editFeedbackText()">
-                    <h3 class="style-definition-label">
-                        {{ $t('%YT') }}
-                    </h3>
-                    <p class="style-definition-text pre-wrap style-em" v-text="notification.feedbackText" />
-
-                    <template v-if="isReviewer" #right>
-                        <span class="icon edit gray" />
-                    </template>
-                </STListItem>
-
-                <STListItem v-if="isReviewer && notification.status !== EventNotificationStatus.Accepted && notification.acceptedRecordAnswers.size > 0 && diffList.length">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Ca') }}
-                    </h3>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="isReviewer && notification.status !== EventNotificationStatus.Accepted && notification.acceptedRecordAnswers.size > 0 && diffList.length" icon="history" :label="$t('%Ca')">
                     <PatchListText :items="diffList" />
-
-                    <template #right>
-                        <button class="button icon eye gray" type="button" v-tooltip="$t('%ah')" @click="showOriginalAnswers" />
+                    <template #actions>
+                        <STButton v-tooltip="$t('%ah')" variant="icon" size="small" icon="eye" :label="$t('%ah')" @click="showOriginalAnswers" />
                     </template>
-                </STListItem>
-            </STList>
+                </STDefinitionListItem>
+            </STDefinitionList>
 
             <template v-if="notification.status === EventNotificationStatus.Draft">
                 <hr>
@@ -214,7 +161,12 @@ import PatchListText from '#audit-logs/components/PatchListText.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import ViewRecordCategoryAnswersBox from '#records/components/ViewRecordCategoryAnswersBox.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ObjectDiffer } from '@stamhoofd/object-differ';
 import type { Event } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -223,6 +175,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useErrors } from '../errors/useErrors';
 import type { EventNotificationViewModel } from './classes/EventNotificationViewModel';
+import { eventNotificationStatusVisuals } from './eventNotificationStatusVisuals.ts';
 
 const props = withDefaults(
     defineProps<{
@@ -256,6 +209,8 @@ const diffList = computed(() => {
 const title = computed(() => {
     return type.value.title;
 });
+
+const statusVisual = computed(() => eventNotificationStatusVisuals[notification.value.status]);
 
 const recordCategories = computed(() => {
     return RecordCategory.filterCategories(type.value.recordCategories, notification.value);
@@ -326,17 +281,11 @@ function getRecordCategoryProgress(category: RecordCategory) {
     return (completed / total);
 }
 
-async function openEvent(event: Event | null) {
-    event = event ?? notification.value.events[0];
-
-    if (!event) {
-        return;
-    }
-
+async function openEvent(event: Event) {
     await present({
         components: [
             AsyncComponent(eventViewLoaders.overview, {
-                event: event,
+                event,
             }),
         ],
         modalDisplayStyle: 'popup',

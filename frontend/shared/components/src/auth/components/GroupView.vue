@@ -24,73 +24,19 @@
 
             <p v-if="group.settings.description" class="style-description pre-wrap" v-text="group.settings.description" />
 
-            <div class="container">
-                <STList>
-                    <STListItem>
-                        <template #left>
-                            <span class="icon event" />
-                        </template>
-                        <h2 class="style-title-list">
-                            <span v-if="group.settings.displayStartEndTime">{{ formatDateTime(group.settings.startDate) }} - {{ formatDateTime(group.settings.endDate) }}</span>
-                            <span v-else>{{ formatDate(group.settings.startDate) }} - {{ formatDate(group.settings.endDate) }}</span>
-                        </h2>
-                    </STListItem>
-                    <STListItem v-if="group.settings.location">
-                        <template #left>
-                            <span class="icon location" />
-                        </template>
-                        <h2 class="style-title-list">
-                            {{ group.settings.location }}
-                        </h2>
-                    </STListItem>
-                    <template v-if="whoList.length === 1">
-                        <STListItem v-for="who of whoList" :key="who.title" :selectable="who.isSelectable" @click="openWhoDetails(who)">
-                            <template #left>
-                                <span class="icon filter" />
-                            </template>
-                            <h2 class="style-title-list">
-                                {{ who.textIfSingleItem ?? who.title }}
-                            </h2>
-                            <template v-if="who.isSelectable" #right>
-                                <span class="icon arrow-right-small gray" />
-                            </template>
-                        </STListItem>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="group.settings.displayStartEndTime ? `${formatDateTime(group.settings.startDate)} - ${formatDateTime(group.settings.endDate)}` : `${formatDate(group.settings.startDate)} - ${formatDate(group.settings.endDate)}`" />
+                <STDefinitionListItem icon="location" :label="$t('Waar')" :value="group.settings.location" />
+                <template v-if="whoList.length === 1">
+                    <STDefinitionListItem v-for="who of whoList" :key="who.title" icon="group" :label="$t('Voor wie')" :value="Formatter.capitalizeFirstLetter(who.textIfSingleItem ?? who.title)" :selectable="who.isSelectable" @click="openWhoDetails(who)" />
+                </template>
+                <template v-if="priceList.length === 1">
+                    <template v-for="(price, index) of priceList" :key="index">
+                        <STDefinitionListItem icon="label" :label="price.text" :value="price.price" :description="price.description" />
+                        <STDefinitionListItem icon="label" :label="financialSupportSettings.priceName" :value="price.reducedPrice" :description="$t('%1cu')" />
                     </template>
-                    <template v-if="priceList.length === 1">
-                        <template v-for="(price, index) of priceList" :key="index">
-                            <STListItem class="right-stack">
-                                <template #left>
-                                    <span class="icon receive small" />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ price.text }}
-                                </h2>
-                                <p v-if="price.description" class="style-description-small">
-                                    {{ price.description }}
-                                </p>
-                                <template #right>
-                                    <span>{{ price.price }}</span>
-                                </template>
-                            </STListItem>
-                            <STListItem v-if="price.reducedPrice !== null" class="right-stack">
-                                <template #left>
-                                    <span class="icon label small" />
-                                </template>
-                                <h2 class="style-title-list">
-                                    {{ financialSupportSettings.priceName }}
-                                </h2>
-
-                                <p class="style-description-small">
-                                    {{ $t('%1cu') }}
-                                </p>
-                                <template #right>
-                                    <span>{{ price.reducedPrice }}</span>
-                                </template>
-                            </STListItem>
-                        </template>
-                    </template>
-                </STList>
-            </div>
+                </template>
+            </STDefinitionList>
 
             <div v-if="whoList.length > 1" class="container">
                 <hr>
@@ -202,6 +148,8 @@ import { Request } from '@stamhoofd/common-networking';
 import { useShow } from '@stamhoofd/browser-navigation';
 import type { Group } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, WaitingListType } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 import GroupTag from './GroupTag.vue';

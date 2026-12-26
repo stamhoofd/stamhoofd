@@ -19,8 +19,14 @@
                             <div class="description style-wysiwyg gray large" v-html="event.meta.description.html" />
                         </template>
 
-                        <EventInfoTable :event="event">
-                            <template v-if="event.group && (!organization || auth.canAccessGroup(event.group, undefined, groupOrganization) || event.group.settings.implicitlyAllowViewRegistrations)">
+                        <EventInfoTable :event="event" />
+
+                        <div v-if="event.group && (!organization || auth.canAccessGroup(event.group, undefined, groupOrganization) || event.group.settings.implicitlyAllowViewRegistrations)" class="container">
+                            <STSeparator />
+                            <STTitle :level="2">
+                                {{ $t('%1EI') }}
+                            </STTitle>
+                            <STList>
                                 <STListItem :selectable="true" class="left-center right-stack" @click="$navigate(Routes.Registrations)">
                                     <template #left>
                                         <span class="icon small group" />
@@ -72,8 +78,8 @@
                                         <span class="icon arrow-right-small gray" />
                                     </template>
                                 </STListItem>
-                            </template>
-                        </EventInfoTable>
+                            </STList>
+                        </div>
 
                         <div v-if="canWriteEvent" class="container">
                             <hr>
@@ -319,6 +325,8 @@ import type { EventPeriodProblem } from './composables/useEventPeriodProblem';
 import { useGetEventPeriodProblem } from './composables/useEventPeriodProblem';
 import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 
 const props = defineProps<{
     event: Event;

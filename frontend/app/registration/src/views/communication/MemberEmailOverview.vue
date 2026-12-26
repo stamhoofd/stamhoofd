@@ -12,27 +12,10 @@
             <EmailPreviewBox :email="email" :recipient="selectedRecipient" :allow-clicks="true" :web-version="true" />
 
             <hr>
-            <STList>
-                <STListItem v-if="email.sentAt && email.status === EmailStatus.Sent">
-                    <template #left>
-                        <span class="icon date-time" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ formatDateTime(email.sentAt) }}
-                    </h2>
-                </STListItem>
-
-                <STListItem v-if="email.fromAddress">
-                    <template #left>
-                        <span class="icon email small" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ email.fromAddress }}
-                    </h2>
-                </STListItem>
-            </STList>
+            <STDefinitionList>
+                <STDefinitionListItem v-if="email.sentAt && email.status === EmailStatus.Sent" :label="$t('%1F5')" :value="formatDateTime(email.sentAt)" />
+                <STDefinitionListItem :label="$t('%1Fd')" :value="email.fromAddress" copyable />
+            </STDefinitionList>
         </main>
     </div>
 </template>
@@ -43,6 +26,8 @@ import EmailPreviewBox from '@stamhoofd/components/communication/components/Emai
 import ScrollableSegmentedControl from '@stamhoofd/components/inputs/ScrollableSegmentedControl.vue';
 import type { EmailWithRecipients } from '@stamhoofd/structures';
 import { EmailStatus } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { computed, ref } from 'vue';
 
 const props = defineProps<{

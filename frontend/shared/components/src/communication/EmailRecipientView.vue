@@ -3,15 +3,18 @@
         <div v-if="!loadingDuplicates" class="st-view">
             <STNavigationBar :title="title">
                 <template #right>
-                    <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%1Ey')" @click="goBack" />
-                    <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%1Ez')" @click="goForward" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Ey')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                    <button v-if="showBackForward" v-tooltip="$t('%1Ez')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
             </STNavigationBar>
 
             <main>
-                <h1>
+                <STTitle>
                     {{ title }}
-                </h1>
+                    <template v-if="statusTag" #suffix>
+                        <STTag :label="statusTag.label" :icon="statusTag.icon" :variant="statusTag.variant" />
+                    </template>
+                </STTitle>
 
                 <p v-if="recipient.previousFailError && !recipient.failError" class="info-box">
                     {{ $t('%1Ge') }}
@@ -55,82 +58,25 @@
                     {{ $t('%1F3') }}
                 </p>
 
-                <STList class="info">
-                    <STListItem v-if="recipient.name || recipient.email">
-                        <h3 class="style-definition-label">
-                            {{ $t('%1F4') }}
-                        </h3>
-                        <p v-copyable class="style-definition-text style-copyable">
-                            <span>{{ capitalizeFirstLetter(recipient.name ?? '') || recipient.email }}</span>
-                        </p>
-
-                        <p v-if="recipient.name" v-copyable class="style-description-small style-copyable">
-                            <span>{{ recipient.email }}</span>
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-for="(member, index) of members" :key="member.id" :selectable="true" @click="showMember(member.id)">
-                        <h3 class="style-definition-label">
-                            {{ $t('%16d') }} {{ members.length > 1 ? `(${index + 1})` : '' }}
-                        </h3>
-                        <p class="style-definition-text">
-                            <span>{{ capitalizeFirstLetter(member.name) }}</span>
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
+                <STDefinitionList :aria-label="$t('%YI')">
+                    <STDefinitionListItem v-if="recipient.sentAt" icon="clock" :label="$t('%1F5')" :value="formatDateTime(recipient.sentAt)" />
+                    <STDefinitionListItem v-if="recipient.failError && isSoftEmailRecipientError(recipient.failError)" icon="send" :label="$t('%1F6')" :value="recipient.failError.getHuman()" variant="warning" />
+                    <STDefinitionListItem v-else-if="recipient.failError" icon="send" :label="$t('%1F7')" :value="recipient.failError.getHuman()" variant="error" />
+                    <STDefinitionListItem v-if="recipient.hardBounceError" icon="send" :label="$t('%1F8')" :value="bounceErrorToHuman(recipient.hardBounceError) || recipient.hardBounceError" variant="error">
+                        <template v-if="bounceErrorToHuman(recipient.hardBounceError)" #footer>
+                            <STSecondaryText :label="recipient.hardBounceError" />
                         </template>
-                    </STListItem>
-
-                    <STListItem v-if="recipient.sentAt">
-                        <h3 class="style-definition-label">
-                            {{ $t('%1F5') }}
-                        </h3>
-                        <p class="style-definition-text">
-                            <span>{{ formatDateTime(recipient.sentAt) }}</span>
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="recipient.failError && isSoftEmailRecipientError(recipient.failError)" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span style="color: var(--color-primary-dark);">{{ $t('%1F6') }}</span><span class="icon warning tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ recipient.failError.getHuman() }}
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-else-if="recipient.failError" class="theme-error">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1F7') }}</span><span class="icon error tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ recipient.failError.getHuman() }}
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="recipient.hardBounceError" class="theme-error">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1F8') }}</span><span class="icon error tiny" />
-                        </h3>
-                        <template v-if="bounceErrorToHuman(recipient.hardBounceError)">
-                            <p class="style-definition-text pre-wrap" v-text="bounceErrorToHuman(recipient.hardBounceError)" />
-                            <p class="style-description-small pre-wrap" v-text="recipient.hardBounceError" />
+                    </STDefinitionListItem>
+                    <STDefinitionListItem v-if="recipient.softBounceError" icon="send" :label="$t('%1F9')" :value="bounceErrorToHuman(recipient.softBounceError) || recipient.softBounceError" variant="warning">
+                        <template v-if="bounceErrorToHuman(recipient.softBounceError)" #footer>
+                            <STSecondaryText :label="recipient.softBounceError" />
                         </template>
-                        <p v-else class="style-definition-text pre-wrap" v-text="recipient.hardBounceError" />
-                    </STListItem>
-
-                    <STListItem v-if="recipient.softBounceError" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span style="color: var(--color-primary-dark);">{{ $t('%1F9') }}</span><span class="icon warning yellow tiny" />
-                        </h3>
-                        <template v-if="bounceErrorToHuman(recipient.softBounceError)">
-                            <p class="style-definition-text pre-wrap" v-text="bounceErrorToHuman(recipient.softBounceError)" />
-                            <p class="style-description-small pre-wrap" v-text="recipient.softBounceError" />
-                        </template>
-                        <p v-else class="style-definition-text pre-wrap" v-text="recipient.softBounceError" />
-                    </STListItem>
-                </STList>
+                    </STDefinitionListItem>
+                    <STDefinitionListItem icon="email" :label="$t('%1FK')" :value="recipient.email" copyable />
+                    <STDefinitionListItem v-for="member of members" :key="member.id" icon="user" :label="$t('%16d')" selectable @click="showMember(member.id)">
+                        <NameWithThumbnail :name="capitalizeFirstLetter(member.name)" icon="user" :picture="memberPictures.get(member.id)" />
+                    </STDefinitionListItem>
+                </STDefinitionList>
 
                 <EmailPreviewBox v-if="email && recipient.sentAt" :email="email" :recipient="recipient" />
 
@@ -201,11 +147,19 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { EmailPreview } from '@stamhoofd/structures';
 import { bounceErrorToHuman, EmailAddressSettings, EmailRecipient, EmailStatus, isSoftEmailRecipientError, LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
+import NameWithThumbnail from '#thumbnails/NameWithThumbnail.vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import PromiseView from '../containers/PromiseView.vue';
 import { useEmailRecipientsObjectFetcher } from '#fetchers/useEmailRecipientsObjectFetcher.ts';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
+import { useMemberPictures } from '#members/hooks/useMemberPictures.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -214,6 +168,7 @@ import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EmailPreviewBox from './components/EmailPreviewBox.vue';
+import { getFailure, getNotification } from './emailRecipientListRow.ts';
 
 const props = withDefaults(
     defineProps<{
@@ -230,7 +185,19 @@ const props = withDefaults(
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('recipient', props);
 const present = usePresent();
 
-const title = $t('%1FA');
+const title = computed(() => Formatter.capitalizeFirstLetter(props.recipient.name ?? '') || props.recipient.email || $t('%1FA'));
+const statusTag = computed(() => {
+    const notification = getNotification(props.recipient);
+    if (notification) {
+        return notification;
+    }
+    const failure = getFailure(props.recipient);
+    if (failure) {
+        // The reason has its own row
+        return { ...failure, label: $t('Niet verzonden') };
+    }
+    return props.recipient.sentAt ? { label: $t('%1D4'), icon: 'success', variant: 'success' as const } : null;
+});
 const memberFetcher = useMembersObjectFetcher();
 
 const deduplicatedOf: Ref<EmailRecipient[]> = ref([]);
@@ -286,6 +253,7 @@ async function retrySending() {
 const members = computed(() => {
     return [props.recipient, ...deduplicatedOf.value].map(r => r.member).filter(m => !!m);
 });
+const memberPictures = useMemberPictures(() => members.value.map(m => m.id));
 loadDuplicates().catch(reportCaughtException('browser.components.email_recipient_view'));
 
 async function loadDuplicates() {

@@ -1,99 +1,10 @@
 <template>
-    <STList>
-        <STListItem>
-            <template #left>
-                <span class="icon small event" />
-            </template>
-
-            <h2 class="style-title-list">
-                {{ capitalizeFirstLetter(event.dateRange) }}
-            </h2>
-        </STListItem>
-
-        <STListItem v-if="event.meta.location" :selectable="!!googleMapsUrl" :href="googleMapsUrl ?? undefined" :element-name="googleMapsUrl ? 'a' : undefined" target="_blank">
-            <template #left>
-                <span class="icon small location" />
-            </template>
-
-            <h2 class="style-title-list">
-                {{ event.meta.location.name }}
-            </h2>
-            <p class="style-description-small">
-                {{ event.meta.location.address }}
-            </p>
-
-            <template v-if="googleMapsUrl" #right>
-                <span class="icon arrow-right-small gray" />
-            </template>
-        </STListItem>
-
-        <STListItem v-if="ageGroups.length">
-            <template #left>
-                <span class="icon small group" />
-            </template>
-
-            <h2 class="style-title-list">
-                {{ ageGroups }}
-            </h2>
-        </STListItem>
-
-        <STListItem v-if="event.group && (event.meta.minAge !== null || event.meta.maxAge !== null)">
-            <template #left>
-                <span class="icon small membership-filled" />
-            </template>
-
-            <h2 v-if="event.meta.minAge !== null && event.meta.maxAge !== null && event.meta.minAge === event.meta.maxAge" class="style-title-list">
-                {{ $t('%1Fx', {
-                    x: event.meta.minAge,
-                    xxxx: (event.startDate.getFullYear() - event.meta.minAge),
-                }) }}
-            </h2>
-            <h2 v-else-if="event.meta.minAge !== null && event.meta.maxAge !== null" class="style-title-list">
-                {{ $t('%1Fy', {
-                    x: event.meta.minAge,
-                    xxxx: (event.startDate.getFullYear() - event.meta.minAge),
-                    y: event.meta.maxAge,
-                    yyyy: (event.startDate.getFullYear() - event.meta.maxAge),
-                }) }}
-            </h2>
-            <h2 v-else-if="event.meta.minAge !== null" class="style-title-list">
-                {{ $t('%1Fz', {
-                    x: event.meta.minAge,
-                    xxxx: (event.startDate.getFullYear() - event.meta.minAge)
-                }) }}
-            </h2>
-            <h2 v-else-if="event.meta.maxAge !== null" class="style-title-list">
-                {{ $t('%1G0', {
-                    x: event.meta.maxAge,
-                    xxxx: (event.startDate.getFullYear() - event.meta.maxAge)
-                }) }}
-            </h2>
-        </STListItem>
-
-        <STListItem v-if="event.group && !hideGroupStatus" :selectable="!differentOrganization && !event.group.closed" class="right-stack" @click="!differentOrganization && !event.group.closed ? openGroup() : undefined">
-            <template #left>
-                <span class="icon small edit" />
-            </template>
-
-            <h2 class="style-title-list">
-                <span v-if="event.group.notYetOpen && event.group.settings.registrationEndDate">{{ $t('%b2') }} {{ Formatter.dateRange(event.group.activePreRegistrationDate ?? event.group.settings.registrationStartDate ?? new Date(), event.group.settings.registrationEndDate, ' tot ') }}</span>
-                <span v-else-if="event.group.notYetOpen">{{ $t('%b3') }} {{ Formatter.startDate(event.group.activePreRegistrationDate ?? event.group.settings.registrationStartDate ?? new Date()) }}</span>
-                <span v-else-if="event.group.closed">{{ $t('%b4') }}</span>
-                <span v-else-if="event.group.settings.registrationEndDate">{{ $t('%b5') }} {{ Formatter.endDate(event.group.settings.registrationEndDate) }}</span>
-                <span v-else>{{ $t('%b6') }}</span>
-            </h2>
-
-            <p v-if="app !== 'registration' && !event.group.closed && (organization && event.organizationId !== organization.id && !event.group.settings.allowRegistrationsByOrganization)" class="style-description-small">
-                {{ $t('%5c') }}
-            </p>
-
-            <template v-if="!differentOrganization && !event.group.closed" #right>
-                <span class="icon arrow-right-small gray" />
-            </template>
-        </STListItem>
-
-        <slot />
-    </STList>
+    <STDefinitionList :aria-label="$t('%YI')">
+        <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="capitalizeFirstLetter(event.dateRange)" />
+        <STDefinitionListItem v-if="event.meta.location" icon="location" :label="$t('Waar')" :value="event.meta.location.name || event.meta.location.address?.toString()" :description="event.meta.location.name ? event.meta.location.address?.toString() : null" :href="googleMapsUrl ?? undefined" arrow="external" />
+        <STDefinitionListItem icon="group" :label="$t('Voor wie')" :value="ageGroups || ageDescription" :description="ageGroups ? ageDescription : null" />
+        <STDefinitionListItem v-if="event.group && !hideGroupStatus" icon="edit" :label="$t('%XE')" :value="registrationDescription" :description="onlyMembersCanRegister ? $t('%5c') : null" :selectable="!differentOrganization && !event.group.closed" @click="openGroup" />
+    </STDefinitionList>
 </template>
 
 <script setup lang="ts">
@@ -102,6 +13,8 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseFamilyMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
 import type { Event, PlatformFamily } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 
@@ -148,6 +61,47 @@ const ageGroups = computed(() => {
     }
 
     return Formatter.joinLast(prefixes, ', ', ' ' + $t('%GT') + ' ');
+});
+
+const ageDescription = computed(() => {
+    const { minAge, maxAge } = props.event.meta;
+    if (!props.event.group || (minAge === null && maxAge === null)) {
+        return null;
+    }
+
+    const year = props.event.startDate.getFullYear();
+    if (minAge !== null && maxAge !== null) {
+        return minAge === maxAge
+            ? $t('%1Fx', { x: minAge, xxxx: year - minAge })
+            : $t('%1Fy', { x: minAge, xxxx: year - minAge, y: maxAge, yyyy: year - maxAge });
+    }
+    return minAge !== null
+        ? $t('%1Fz', { x: minAge, xxxx: year - minAge })
+        : $t('%1G0', { x: maxAge!, xxxx: year - maxAge! });
+});
+
+const registrationDescription = computed(() => {
+    const group = props.event.group;
+    if (!group) {
+        return null;
+    }
+
+    const { registrationStartDate, registrationEndDate } = group.settings;
+    if (group.notYetOpen) {
+        const start = group.activePreRegistrationDate ?? registrationStartDate ?? new Date();
+        return registrationEndDate
+            ? $t('%1c2', { startDate: Formatter.startDate(start), endDate: Formatter.endDate(registrationEndDate) })
+            : $t('%kR', { date: Formatter.startDate(start) });
+    }
+    if (group.closed) {
+        return $t('%1PH');
+    }
+    return registrationEndDate ? $t('Kan tot {date}', { date: Formatter.endDate(registrationEndDate) }) : $t('%28');
+});
+
+const onlyMembersCanRegister = computed(() => {
+    const group = props.event.group;
+    return app !== 'registration' && !!group && !group.closed && !!organization.value && props.event.organizationId !== organization.value.id && !group.settings.allowRegistrationsByOrganization;
 });
 
 const chooseFamilyMembersForGroup = useChooseFamilyMembersForGroup();

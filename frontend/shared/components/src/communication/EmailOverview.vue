@@ -14,12 +14,16 @@
         </STNavigationBar>
 
         <main>
-            <p v-if="status" :class="'style-title-prefix flex ' + (status.theme ?? '')">
+            <p v-if="status && !statusTag" :class="'style-title-prefix flex ' + (status.theme ?? '')">
                 <span>{{ status.text }}</span>
                 <ProgressRing v-if="status.progress !== undefined" :radius="7" :opacity="status.progress >= 1 ? 0 : 1" :stroke="2" :progress="status.progress" :loading="status.progress === 0" />
-                <span v-else-if="status.icon" :class="'icon small ' + status.icon" />
             </p>
-            <h1>{{ title }}</h1>
+            <STTitle>
+                {{ title }}
+                <template v-if="statusTag" #suffix>
+                    <STTag :label="statusTag.label" :icon="statusTag.icon" :variant="statusTag.variant" />
+                </template>
+            </STTitle>
 
             <template v-if="email.emailErrors && email.status === EmailStatus.Failed">
                 <div v-for="(error, index) in email.emailErrors.errors" :key="index" class="error-box">
@@ -84,103 +88,56 @@
                 </span>
             </p>
 
-            <STList>
-                <STListItem v-if="!(email.sentAt && email.status === EmailStatus.Sent)" class="left-center">
-                    <template #left>
-                        <span class="icon date-time" />
-                    </template>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="email.sentAt && email.status === EmailStatus.Sent" icon="clock" :label="$t('%1F5')" :value="formatDateTime(email.sentAt)" />
+                <STDefinitionListItem v-else icon="clock" :label="$t('%1JJ')" :value="formatDateTime(email.createdAt)" />
+                <STDefinitionListItem icon="email" :label="$t('%1Fd')" :value="sender" :description="sender === email.fromAddress ? null : email.fromAddress" />
+                <STDefinitionListItem v-if="email.user && (!user || email.user.id !== user.id)" icon="user" :label="$t('%1Ee')" :value="email.user.name ? `${email.user.name} (${email.user.email})` : email.user.email" :description="$t('%1Ef')" />
+                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && !email.sendAsEmail && email.showInMemberPortal" icon="eye" :label="$t('Zichtbaar in')" :value="$t('Enkel het ledenportaal, niet verzonden als e-mail')" />
+                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && email.sendAsEmail && !email.showInMemberPortal && email.recipientFilter.canShowInMemberPortal" icon="eye" :label="$t('Zichtbaar in')" :value="$t('Enkel e-mail, niet in het ledenportaal')" />
+            </STDefinitionList>
 
-                    <h2 class="style-title-list">
-                        {{ $t('%1JJ') }}: {{ formatDateTime(email.createdAt) }}
-                    </h2>
-                </STListItem>
+            <template v-if="(email.sendAsEmail && email.emailRecipientsCount) || (email.membersCount && email.status !== EmailStatus.Draft)">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('Ontvangers') }}
+                </STTitle>
+                <STList>
+                    <STListItem v-if="email.sendAsEmail && email.emailRecipientsCount" :selectable="email.status !== EmailStatus.Draft" class="left-center  right-stack" @click="email.status !== EmailStatus.Draft ? navigate(Routes.Recipients) : undefined">
+                        <template #left>
+                            <span class="icon group" />
+                        </template>
 
-                <STListItem v-if="email.fromName || email.organization?.name || email.fromAddress" v-tooltip="$t('%1Ed')">
-                    <template #left>
-                        <span class="icon email" />
-                    </template>
+                        <h2 class="style-title-list">
+                            {{ $t('%1Ek') }}
+                        </h2>
 
-                    <h2 class="style-title-list">
-                        {{ !organization && email.organization && email.fromName && (email.organization.name !== email.fromName) ? `${email.organization.name} (${email.fromName || email.organization?.name || email.fromAddress })` : email.fromName || email.organization?.name || email.fromAddress }}
-                    </h2>
-                    <p v-if="email.fromName || email.organization" class="style-description-small">
-                        {{ email.fromAddress }}
-                    </p>
-                </STListItem>
+                        <template #right>
+                            <p class="style-description-small">
+                                {{ formatInteger(email.emailRecipientsCount) }}
+                            </p>
+                            <span v-if="email.status !== EmailStatus.Draft" class="icon small arrow-right-small" />
+                        </template>
+                    </STListItem>
 
-                <STListItem v-if="email.user && (!user || email.user.id !== user.id)">
-                    <template #left>
-                        <span class="icon user" />
-                    </template>
+                    <STListItem v-if="email.membersCount && email.status !== EmailStatus.Draft" :selectable="true" class="left-center right-stack" @click="navigate(Routes.Members)">
+                        <template #left>
+                            <span class="icon group" />
+                        </template>
 
-                    <h2 v-if="email.user.name" class="style-title-list">
-                        <span>{{ $t('%1Ee') }}: {{ email.user.name }} ({{ email.user.email }})</span><span v-tooltip="$t('%1Ef')" class="icon eye-off tiny" />
-                    </h2>
-                    <h2 v-else class="style-title-list">
-                        <span>{{ $t('%1Ee') }}: {{ email.user.email }}</span><span v-tooltip="$t('%1Ef')" class="icon eye-off tiny" />
-                    </h2>
-                </STListItem>
+                        <h2 class="style-title-list">
+                            {{ $t('%1EH') }}
+                        </h2>
 
-                <STListItem v-if="email.status !== EmailStatus.Draft && !email.sendAsEmail && email.showInMemberPortal">
-                    <template #left>
-                        <span class="icon send-off" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ $t('%1Eg') }}
-                    </h2>
-                    <p class="style-description-small">
-                        {{ $t('%1Eh') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="email.status !== EmailStatus.Draft && email.sendAsEmail && !email.showInMemberPortal && email.recipientFilter.canShowInMemberPortal">
-                    <template #left>
-                        <span class="icon eye-off" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ $t('%1Ei') }}
-                    </h2>
-                    <p class="style-description-small">
-                        {{ $t('%1Ej') }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="email.sendAsEmail && email.emailRecipientsCount" :selectable="email.status !== EmailStatus.Draft" class="left-center  right-stack" @click="email.status !== EmailStatus.Draft ? navigate(Routes.Recipients) : undefined">
-                    <template #left>
-                        <span class="icon search" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ $t('%1Ek') }}
-                    </h2>
-
-                    <template #right>
-                        <p class="style-description-small">
-                            {{ formatInteger(email.emailRecipientsCount) }}
-                        </p>
-                        <span v-if="email.status !== EmailStatus.Draft" class="icon small arrow-right-small" />
-                    </template>
-                </STListItem>
-
-                <STListItem v-if="email.membersCount && email.status !== EmailStatus.Draft" :selectable="true" class="left-center right-stack" @click="navigate(Routes.Members)">
-                    <template #left>
-                        <span class="icon search" />
-                    </template>
-
-                    <h2 class="style-title-list">
-                        {{ $t('%1EH') }}
-                    </h2>
-
-                    <template #right>
-                        <p class="style-description-small">
-                            {{ formatInteger(email.membersCount) }}
-                        </p>
-                        <span class="icon small arrow-right-small" />
-                    </template>
-                </STListItem>
-            </STList>
+                        <template #right>
+                            <p class="style-description-small">
+                                {{ formatInteger(email.membersCount) }}
+                            </p>
+                            <span class="icon small arrow-right-small" />
+                        </template>
+                    </STListItem>
+                </STList>
+            </template>
 
             <EmailPreviewBox :email="email" />
 
@@ -269,7 +226,13 @@ import { ComponentWithProperties, defineRoutes, NavigationController, useNavigat
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import ProgressRing from '#icons/ProgressRing.vue';
 import Spinner from '#Spinner.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -299,6 +262,26 @@ const auth = useAuth();
 const getEmailStatus = useEmailStatus();
 const status = computed(() => {
     return getEmailStatus(props.email);
+});
+/** Next to the title. While sending, the status with its progress stays above the title. */
+const statusTag = computed<{ label: string; icon: string; variant: IconVariant } | null>(() => {
+    const text = status.value?.text ?? '';
+    if (props.email.deletedAt) {
+        return { label: text, icon: 'trash', variant: 'error' };
+    }
+    switch (props.email.status) {
+        case EmailStatus.Draft: return { label: text, icon: 'edit', variant: 'secondary' };
+        case EmailStatus.Failed: return { label: text, icon: 'error', variant: 'error' };
+        case EmailStatus.Sent: return { label: $t('%1D4'), icon: 'success', variant: 'success' };
+        default: return null;
+    }
+});
+const sender = computed(() => {
+    const { organization: sendingOrganization, fromName, fromAddress } = props.email;
+    if (!organization.value && sendingOrganization && fromName && sendingOrganization.name !== fromName) {
+        return `${sendingOrganization.name} (${fromName})`;
+    }
+    return fromName || sendingOrganization?.name || fromAddress;
 });
 const navigate = useNavigate();
 const { patchEmail } = usePatchEmail();

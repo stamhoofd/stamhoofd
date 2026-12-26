@@ -72,5 +72,5 @@ test('The sender address is shown when the sender has no name', async () => {
 
     const screen = render(MemberEmailOverview, { props: { email }, global });
 
-    await expect.element(screen.getByRole('heading', { name: 'secretariaat@voorbeeld.test' })).toBeVisible();
+    await expect.element(screen.getByRole('definition').filter({ hasText: 'secretariaat@voorbeeld.test' })).toBeVisible();
 });
