@@ -4,7 +4,8 @@
             <template #right>
                 <button v-if="showBackForward" v-tooltip="$t('%VO')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%VP')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
-                <button v-long-press="(e: MouseEvent) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
+                <button v-if="hasWrite" v-tooltip="$t('%f9')" type="button" class="button icon edit" :aria-label="$t('%f9')" data-testid="edit-order-button" @click="editOrder" />
+                <button v-long-press="(e: MouseEvent) => showContextMenu(e)" v-tooltip="$t('%GZ')" class="button icon more" type="button" :aria-label="$t('%GZ')" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
         <main>
@@ -303,7 +304,7 @@ function showContextMenu(event: MouseEvent) {
         y: bounds.bottom,
         xPlacement: 'right',
         yPlacement: 'bottom',
-        actions: [...actionBuilder.getActions(), actionBuilder.getCommentsAction(order.value)],
+        actions: [...actionBuilder.getActions({ excludeEditButton: true }), actionBuilder.getCommentsAction(order.value)],
         selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
@@ -335,6 +336,10 @@ function changePaymentStatus(event: TouchEvent | MouseEvent) {
         selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
+}
+
+function editOrder() {
+    actionBuilder.editOrder(order.value).catch(reportCaughtException('browser.dashboard.order_view'));
 }
 
 function editComments() {

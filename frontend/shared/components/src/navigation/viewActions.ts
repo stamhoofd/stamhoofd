@@ -21,34 +21,31 @@ export type SecondaryViewAction = BaseViewAction & ({
     disabled?: boolean;
     testId?: string;
 } | {
-    /** Often used, with an icon that is clear without text. At most three per view. */
+    /** Editing the whole view, or often used with an icon that is clear without text. In the navigation bar, at most three per view. */
     placement: 'icon';
     icon: string;
     testId?: string;
 } | {
-    /** Everything else, in the menu with more actions. */
+    /** Everything else, in the menu with more actions in the navigation bar. */
     placement?: 'menu';
     icon: string;
     /** Red, and in the last group of the menu. */
     destructive?: boolean;
 });
 
-/** Divides the actions of a view over its bars. All actions are in the same bar: the toolbar at the bottom if the view has one. */
-export function useViewActions(actions: MaybeRefOrGetter<SecondaryViewAction[]>, hasToolbar: MaybeRefOrGetter<boolean>) {
+/** Divides the actions of a view over its bars: the main button is in the toolbar at the bottom, everything else in the navigation bar. */
+export function useViewActions(actions: MaybeRefOrGetter<SecondaryViewAction[]>) {
     const enabled = computed(() => toValue(actions).filter(action => action.enabled !== false));
 
     const main = computed(() => enabled.value.find(action => action.placement === 'main'));
     const icons = computed(() => enabled.value.filter(action => action.placement === 'icon'));
     const menu = computed(() => enabled.value.filter(action => action.placement === undefined || action.placement === 'menu'));
 
-    // A toolbar with only the menu button takes room without making anything easier to reach
-    const inToolbar = computed(() => toValue(hasToolbar) && (main.value !== undefined || icons.value.length > 0));
-
-    return { main, icons, menu, inToolbar };
+    return { main, icons, menu };
 }
 
 /** Opens the menu with the other actions of a view, with the destructive ones in the last group. */
-export async function showViewActionsMenu(actions: SecondaryViewAction[], event: MouseEvent, placement: { xPlacement: 'left' | 'right'; yPlacement: 'top' | 'bottom' }) {
+export async function showViewActionsMenu(actions: SecondaryViewAction[], event: MouseEvent) {
     const isDestructive = (action: SecondaryViewAction) => 'destructive' in action && !!action.destructive;
     const button = event.currentTarget as HTMLElement;
     const toItem = (action: SecondaryViewAction) => new ContextMenuItem({
@@ -62,5 +59,5 @@ export async function showViewActionsMenu(actions: SecondaryViewAction[], event:
     await new ContextMenu([
         actions.filter(action => !isDestructive(action)).map(toItem),
         actions.filter(isDestructive).map(toItem),
-    ]).show({ button, ...placement });
+    ]).show({ button, xPlacement: 'left', yPlacement: 'bottom' });
 }

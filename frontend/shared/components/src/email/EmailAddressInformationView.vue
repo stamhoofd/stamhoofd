@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div class="st-view">
-            <ViewNavigationBar :title="title" :actions="actions" has-toolbar />
+            <ViewNavigationBar :title="title" :actions="actions" />
 
             <main>
                 <h1>

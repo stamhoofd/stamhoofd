@@ -336,8 +336,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         await expect(customerView.getByRole('heading', { name: 'Extra vragen' })).toHaveCount(0);
         await page.mouse.click(5, 5);
         await expect(customerView).toHaveCount(0);
-        await page.getByTestId('order-view').locator('button.icon.more').first().click();
-        await page.getByRole('button', { name: 'Wijzig...' }).click();
+        await page.getByTestId('order-view').getByTestId('edit-order-button').click();
         await editOrderView.locator('.cart-item-row').first().click();
         await cartItemView.locator('input[name="fname"]').fill('Janet');
         await cartItemView.getByTestId('save-button').click();
@@ -399,8 +398,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         await expect(orderView.locator('.cart-item-row .amount')).toHaveText('4');
 
         // Editing the participant keeps the four pieces: the admin is not forced down to one per participant
-        await orderView.locator('button.icon.more').first().click();
-        await page.getByRole('button', { name: 'Wijzig...' }).click();
+        await orderView.getByTestId('edit-order-button').click();
         const editOrderView = page.getByTestId('edit-order-view');
         await expect(editOrderView.locator('.cart-item-row .amount')).toHaveText('4');
         await editOrderView.locator('.cart-item-row').first().click();

@@ -32,7 +32,7 @@ defineSlots<{
     default?(): any;
     /** An action that stays apart from the others at the right, such as the button that opens a menu with more actions. */
     right?(): any;
-    /** The main button of the view, with text: a pill at the right, next to the icon buttons. */
+    /** The main button of the view, with text: a pill at the right. */
     main?(): any;
 }>();
 
@@ -106,6 +106,7 @@ const floating = isIOS || isAndroid;
 
         > .main-button {
             align-self: center;
+            margin-left: auto;
             padding: 0 15px;
         }
     }
@@ -192,7 +193,6 @@ const floating = isIOS || isAndroid;
         // Overrides the extra padding that st-view.scss gives the content of a toolbar
         padding: 0;
         background: none;
-        // Also at the right without icon buttons
         margin-left: auto;
     }
 
@@ -254,13 +254,8 @@ const floating = isIOS || isAndroid;
         padding-bottom: calc(var(--st-safe-area-bottom, 0px) + 12px);
 
         > .main-button {
-            // 56px high, in the middle of the toolbar of 64px next to it
-            margin: 0 0 4px;
-
-            // On its own it is a floating action button, at the end of the screen
-            &:only-child {
-                margin-left: auto;
-            }
+            // A floating action button: 16px above the end of the screen, together with the padding of the toolbar
+            margin-bottom: 4px;
         }
 
         // A container of 64px with 8px around buttons of 48px, 4px apart

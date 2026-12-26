@@ -1,6 +1,6 @@
 <template>
     <div class="st-view">
-        <ViewNavigationBar :title="title" :actions="actions" has-toolbar>
+        <ViewNavigationBar :title="title" :actions="actions">
             <template #right>
                 <button v-if="showBackForward" v-tooltip="$t('%Gk')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                 <button v-if="showBackForward" v-tooltip="$t('%Gl')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
@@ -153,8 +153,6 @@
                 <SetupStepRows :steps="setupSteps" list-type="review" />
             </div>
         </main>
-
-        <ViewActionsToolbar :actions="actions" />
     </div>
 </template>
 
@@ -184,7 +182,6 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
-import ViewActionsToolbar from '@stamhoofd/components/navigation/ViewActionsToolbar.vue';
 import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
 
 import ViewOrganizationRecordCategoriesBox from './components/ViewOrganizationRecordCategoriesBox.vue';
@@ -282,7 +279,7 @@ async function editOrganization() {
 }
 
 const actions = computed<SecondaryViewAction[]>(() => [
-    { name: $t('%Go'), placement: 'icon', icon: 'edit', enabled: hasWrite.value, action: editOrganization },
+    { name: $t('%f9'), placement: 'icon', icon: 'edit', enabled: hasWrite.value, action: editOrganization },
     { name: $t('%CJ'), icon: 'trash', destructive: true, loading: deleting.value, action: deleteMe },
 ]);
 

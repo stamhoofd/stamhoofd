@@ -21,8 +21,8 @@ Take the first row that fits:
 | Does the user open the view to do this? | **Button at the bottom**, at most one | mark a transfer as paid, review a notification |
 | Does it change the status that the view shows? | **Button next to the status**, at the top | publish a document, change a reviewed status |
 | Does it open another screen, and must users discover it? | **Row in the content**, near what it is about | log in as this administrator |
-| Is it used often, with an icon that is clear without text? | **Icon**, at most three | edit |
-| Everything else | **Menu (…)** | duplicate, export, delete |
+| Does it edit the whole view, or is it used often with an icon that is clear without text? | **Icon** at the top, at most three | edit |
+| Everything else | **Menu (…)** at the top | duplicate, export, delete |
 `}
 </Markdown>
 
@@ -50,15 +50,34 @@ For an important function that does not change anything here. It stays visible w
 
 <Canvas of={ListItemStories.OpensScreen} />
 
+## Editing: at the top or at the bottom?
+
+**An edit button that applies to the whole view is always at the top**, as an icon next to the menu, on a phone and on a
+desktop. That is where iOS and Android have it too. It does not matter how often it is used, or whether the view has another
+button: the bottom is only for the main action, the one the user opens the view for.
+
+<Markdown>
+    {`
+| View | At the top | At the bottom |
+| --- | --- | --- |
+| Order, or a member in the dashboard | edit, menu | nothing, so no toolbar |
+| Transfer that is not paid yet | edit, menu | "Markeer als betaald" |
+| Member in the member portal | edit | "Lotte inschrijven" |
+`}
+</Markdown>
+
+**Together with another important action**, such as editing or reviewing a camp notification: reviewing is what the reviewer
+came for, so "Beoordelen" is at the bottom. A button to edit the notification applies to all of it, so it goes to the top.
+Never put both at the bottom: next to each other they look like two answers to the same question. (Today a notification is
+edited per part, with a pencil next to each part.)
+
+- **Editing one part of the view**, such as the notes of an order: an icon next to that part.
+- **Continuing a draft**, such as an email that is not sent yet: that is what the user came for, so it is the main action.
+- **Saving** is not editing: see **Button placement**.
+
 ## Icons and menu
 
-In the toolbar at the bottom, next to the button for what the user came for. On phones that toolbar floats. All actions of a
-view are in one bar, the same one on a phone and a desktop: never a part at the top and a part at the bottom. They are in the
-navigation bar at the top in:
-
-- a view with only a menu
-- a view with a save button
-- an overview below a tab, as a toolbar hides the tab bar
+In the navigation bar at the top, with the icons next to the menu. Buttons to the previous and next item come before them.
 
 For the menu:
 
@@ -70,5 +89,5 @@ For the menu:
 ## In code
 
 Describe the actions once as a list of `SecondaryViewAction` from `@stamhoofd/components/navigation/viewActions.ts`, and pass
-it to `ViewNavigationBar` and `ViewActionsToolbar`, or to the `actions` of `SaveView`. They show the actions in the style of
-each platform.
+it to `ViewNavigationBar`, or to the `actions` of `SaveView`. A view that has a button at the bottom also passes it to
+`ViewActionsToolbar`. They show the actions in the style of each platform.

@@ -1,6 +1,6 @@
 <template>
     <div class="st-view" data-testid="member-view">
-        <ViewNavigationBar :actions="actions" has-toolbar :title="member.member.details.name" />
+        <ViewNavigationBar :actions="actions" :title="member.member.details.name" />
 
         <main>
             <h1 class="style-navigation-title with-icons">

@@ -11,9 +11,9 @@ const main: SecondaryViewAction = { name: 'Beoordelen', placement: 'main', actio
 const edit: SecondaryViewAction = { name: 'Bewerken', placement: 'icon', icon: 'edit', action: vi.fn() };
 const remove: SecondaryViewAction = { name: 'Verwijderen', icon: 'trash', destructive: true, action: vi.fn() };
 
-function renderBars(actions: SecondaryViewAction[], { phone }: { phone: boolean }) {
-    const { container } = render(() => h('div', [
-        h('div', { id: 'top' }, h(ViewNavigationBar, { title: 'Kampmelding', actions, hasToolbar: true } as any)),
+function renderActions(actions: SecondaryViewAction[], { phone }: { phone: boolean }) {
+    return render(() => h('div', [
+        h('div', { id: 'top' }, h(ViewNavigationBar, { title: 'Kampmelding', actions } as any)),
         h('div', { id: 'bottom' }, h(ViewActionsToolbar, { actions })),
     ]), {
         global: {
@@ -23,6 +23,10 @@ function renderBars(actions: SecondaryViewAction[], { phone }: { phone: boolean 
             directives: { tooltip: {} },
         },
     });
+}
+
+function renderBars(actions: SecondaryViewAction[], options: { phone: boolean }) {
+    const { container } = renderActions(actions, options);
     const has = (bar: string) => ({
         main: container.querySelector(bar)!.textContent!.includes('Beoordelen'),
         icon: !!container.querySelector(`${bar} [aria-label="Bewerken"]`),
@@ -31,22 +35,20 @@ function renderBars(actions: SecondaryViewAction[], { phone }: { phone: boolean 
     return { top: has('#top'), bottom: has('#bottom') };
 }
 
-test.each([{ phone: false }, { phone: true }])('all actions are together at the bottom (phone: $phone)', ({ phone }) => {
+test.each([{ phone: false }, { phone: true }])('only the main button is at the bottom (phone: $phone)', ({ phone }) => {
     expect(renderBars([main, edit, remove], { phone })).toEqual({
-        top: { main: false, icon: false, menu: false },
-        bottom: { main: true, icon: true, menu: true },
+        top: { main: false, icon: true, menu: true },
+        bottom: { main: true, icon: false, menu: false },
     });
 });
 
-test.each([{ phone: false }, { phone: true }])('a menu on its own stays at the top (phone: $phone)', ({ phone }) => {
-    expect(renderBars([remove], { phone })).toEqual({
-        top: { main: false, icon: false, menu: true },
-        bottom: { main: false, icon: false, menu: false },
-    });
+test.each([{ phone: false }, { phone: true }])('there is no toolbar without a main button (phone: $phone)', ({ phone }) => {
+    const { container } = renderActions([edit, remove], { phone });
+    expect(container.querySelector('#bottom')!.childElementCount).toBe(0);
 });
 
 test('an action that is not enabled is not shown', () => {
-    expect(renderBars([{ ...main, enabled: false }, remove], { phone: false })).toEqual({
+    expect(renderBars([{ ...main, enabled: false }, { ...edit, enabled: false }, remove], { phone: false })).toEqual({
         top: { main: false, icon: false, menu: true },
         bottom: { main: false, icon: false, menu: false },
     });

@@ -2,10 +2,10 @@
     <div class="st-view member-segmented-view">
         <STNavigationBar :title="member.member.details.name">
             <template #right>
-                <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="editThisMember" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
-                <button v-long-press="(e: any) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
+                <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" :aria-label="$t('%XO')" data-testid="edit-member-button" @click="editThisMember" />
+                <button v-long-press="(e: any) => showContextMenu(e)" v-tooltip="$t('%GZ')" class="button icon more" type="button" :aria-label="$t('%GZ')" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
 
@@ -129,16 +129,17 @@ const buildActions = useMemberActions();
 const objectFetcher = useMembersObjectFetcher();
 
 async function showContextMenu(event: MouseEvent) {
+    // Before loading the actions: the browser clears the target after the event
+    const el = event.currentTarget! as HTMLElement;
+    const bounds = el.getBoundingClientRect();
+
     const builder = buildActions({
         organizations: member.value.organizations,
         groups: member.value.filterGroups({ currentPeriod: true, includePending: false }),
         forceWriteAccess: hasWrite.value,
     });
 
-    const actions = await builder.getActions({ includeMove: false, includeEdit: true });
-
-    const el = event.currentTarget! as HTMLElement;
-    const bounds = el.getBoundingClientRect();
+    const actions = await builder.getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
 
     const selection: TableActionSelection<PlatformMember> = {
         filter: new LimitedFilteredRequest({

@@ -82,6 +82,14 @@ test.describe('Opening a row of a table on a phone @table-row-navigation', () =>
 
         await expect(tabBar).toContainClass('hidden');
 
+        // Editing the member is a button of its own, so the menu does not repeat it
+        const menuItems = page.getByTestId('context-menu-item-title');
+        await memberView.getByRole('button', { name: 'Meer', exact: true }).click();
+        await expect(menuItems.filter({ hasText: 'Bericht sturen' })).toBeVisible();
+        await expect(menuItems.filter({ hasText: 'Gegevens bewerken' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(menuItems).toHaveCount(0);
+
         await memberView.getByTestId('close-button').click();
         await expect(memberView).toHaveCount(0);
         await expect(table.getByText('Emma Peeters')).toBeVisible();

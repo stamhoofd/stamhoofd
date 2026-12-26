@@ -33,7 +33,7 @@ test.each(['iOS', 'android', 'web'] as const)('an action shows its icon before i
     expect([...button.children].map(child => child.classList.contains('download') ? 'icon' : child.textContent)).toEqual(['icon', 'Exporteren']);
 });
 
-test.each([['iOS', 48, '24px'], ['android', 56, '16px']] as const)('a large button fits next to the floating toolbar on %s', (platform, height, radius) => {
+test.each([['iOS', 48, '24px'], ['android', 56, '16px']] as const)('a large button has the size of a floating button on %s', (platform, height, radius) => {
     setTestDevice({ platform, phone: true });
     const screen = render(STViewActionButton, { props: { placement: 'navigation-bar', action: { type: 'action', text: 'Beoordelen' }, size: 'large' } });
     const button = screen.container.querySelector('button')!;
