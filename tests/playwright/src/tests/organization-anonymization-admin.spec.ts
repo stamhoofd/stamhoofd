@@ -31,10 +31,11 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
 test.describe('Anonymization of an inactive organization (organization mode) @organization-anonymization', () => {
     // Cancelling an anonymization removes the organization from the deletion log in the file storage
     const fileStorage = new FileStorageMocker();
+    let membershipOrganization: Organization;
 
     test.beforeAll(async () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
-        await initMembershipOrganization();
+        membershipOrganization = await initMembershipOrganization();
         fileStorage.start();
     });
 
@@ -110,6 +111,16 @@ test.describe('Anonymization of an inactive organization (organization mode) @or
 
         await expect(page.getByTestId('anonymization-not-planned')).toBeVisible();
         expect((await Organization.getByID(organization.id))!.anonymizeAfter).toBeNull();
+    });
+
+    test('The organization that charges the memberships cannot be deleted', async ({ page }) => {
+        const { admin } = await init({ active: true });
+        await loginAs({ page, user: admin });
+        await openOrganization(page, membershipOrganization);
+
+        await expect(page.locator('button.icon.edit').first()).toBeVisible();
+        // Deleting is the only action in the menu
+        await expect(page.getByTestId('view-actions-more').filter({ visible: true })).toHaveCount(0);
     });
 
     test('Deactivating an organization does not plan an anonymization, activating it cancels one', async ({ page }) => {
