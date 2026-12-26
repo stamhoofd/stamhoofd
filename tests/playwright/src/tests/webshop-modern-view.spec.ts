@@ -6,7 +6,7 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
-import { Order, Organization, OrganizationFactory } from '@stamhoofd/models';
+import { Order, Organization, OrganizationFactory, Webshop } from '@stamhoofd/models';
 import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, Resolution, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
@@ -56,6 +56,21 @@ function longDescription(paragraphCount = 40) {
 test.describe('Modern webshop view @webshop-modern', () => {
     test.beforeAll(() => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
+    });
+
+    test('Opens a webshop with a link that looks like a locale', async ({ page }) => {
+        const organization = await createOrganization();
+
+        for (const uri of ['31-12', 'ab-cd']) {
+            // Left behind by a previous run
+            await Webshop.delete().where('uri', uri);
+            const { webshop } = await TestWebshops.create({ organization, name: `Locale link ${uri}` });
+            webshop.uri = uri;
+            await webshop.save();
+
+            await page.goto(WorkerData.urls.webshopUri(uri));
+            await expect(page.locator('.modern-webshop-view')).toContainText(webshop.meta.name);
+        }
     });
 
     test('Orders from the cart on the webshop page itself', async ({ page }) => {

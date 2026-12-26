@@ -42,6 +42,10 @@ const owner = {};
 // Shown in an iframe of the dashboard
 // The initial url: the url of the page is changed while loading
 const preview = window.parent !== window && UrlHelper.initial.getSearchParams().has(webshopPreviewParameter);
+
+// Before the first use of the path
+UrlHelper.isLocale = part => I18nController.hasLocaleFormat(part);
+
 const root = new ComponentWithProperties(PromiseView, {
     promise: async () => {
         // get organization

@@ -9,6 +9,12 @@ export class UrlHelper {
     static fixedPrefix: string | null = null;
     static localePrefix: string | null = null;
 
+    /**
+     * Whether the first part of a path is a locale, like nl-BE. Set this to a check on the locales of your app, because
+     * other paths can have the same shape.
+     */
+    static isLocale: (part: string) => boolean = part => /^[a-z]{2}-[a-z]{2}$/i.test(part);
+
     static shared = new UrlHelper(window.location.href);
 
     /**
@@ -109,12 +115,8 @@ export class UrlHelper {
                 options?.removeLocale === undefined || options?.removeLocale === true
             )
             && (
-                (
-                    parts[0].length == 5 && parts[0].substring(2, 3) === '-' // && I18nController.isValidLocale(parts[0])
-                )
-                || (
-                    parts[0].length == 2// && I18nController.isValidLanguage(parts[0])
-                )
+                UrlHelper.isLocale(parts[0])
+                || parts[0].length === 2
             )
         ) {
             parts.shift();

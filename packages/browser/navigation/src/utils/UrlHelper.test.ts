@@ -46,3 +46,16 @@ test('formats a query string that keeps Rison readable and reads back to the sam
     expect([...new URLSearchParams(formatted)]).toEqual([...query]);
     expect([...new URL('https://stamhoofd.app/leden?' + formatted).searchParams]).toEqual([...query]);
 });
+
+test.each([
+    { path: '/nl-BE/webshop', parts: ['webshop'] },
+    { path: '/nl/webshop', parts: ['webshop'] },
+    { path: '/31-12', parts: ['31-12'] },
+    { path: '/nl-BE/31-12', parts: ['31-12'] },
+])('only removes a locale from $path', async ({ path, parts }) => {
+    const location = new URL('https://shop.stamhoofd.app' + path);
+    vi.stubGlobal('window', { location });
+    const { UrlHelper } = await import('./UrlHelper.js');
+
+    expect(new UrlHelper(location.href).getParts()).toEqual(parts);
+});
