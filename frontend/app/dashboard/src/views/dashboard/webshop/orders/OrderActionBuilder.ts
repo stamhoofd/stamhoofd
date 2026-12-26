@@ -710,12 +710,19 @@ export class OrderActionBuilder {
     async deleteOrders(orders: PrivateOrder[], stillSelected?: () => Promise<boolean>) {
         const signal = this.webshopManager.syncSignal;
         const confirmText = $t('%CJ');
+        const description = [$t('%1Fc')];
+        if (orders.some(o => o.pricePaid > 0)) {
+            description.push($t('Reeds betaalde bedragen worden niet terugbetaald.'));
+        }
+        if (orders.some(o => o.pricePaid > 0 && o.status !== OrderStatus.Canceled)) {
+            description.push($t('Wil de besteller de aankoop annuleren? Annuleer de bestelling dan in plaats van ze te verwijderen.'));
+        }
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
                 ? $t('%VN', { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
                 : $t('{count} bestellingen verwijderen?', { count: Formatter.integer(orders.length) }),
             confirmText,
-            description: $t('%1Fc'),
+            description: description.join('\n\n'),
             destructive: true,
             requireCheckbox: $t('%1NZ'),
             availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
