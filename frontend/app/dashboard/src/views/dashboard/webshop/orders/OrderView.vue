@@ -49,12 +49,16 @@
                     </template>
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="hasTickets" :label="tickets.length > 1 || (!hasSingleTickets && tickets.length === 0) ? $t('%1t') : $t('%2K')" :value="loadingTickets ? '-' : ticketStatus" :selectable="tickets.length > 0" data-testid="tickets-button" @click="openTickets()" />
+                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
                 <STDefinitionListItem layout="stacked" :label="$t('%Ve')" :value="order.data.comments" data-testid="order-comments-row">
                     <template v-if="hasWrite" #actions>
                         <STButton variant="icon" size="small" icon="edit" :label="$t('%ZoU')" @click="editComments()" />
                     </template>
                 </STDefinitionListItem>
             </STDefinitionList>
+
+            <!-- Questions about the customer belong to the customer details: no separate title -->
+            <RecordCategoryAnswersBox v-if="customerRecordCategory" :category="customerRecordCategory" :value="order.data" />
 
             <p v-if="didChangePrice" class="warning-box">
                 {{ $t('%VU') }}
@@ -107,6 +111,7 @@ import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vu
 import { usePositionableSheet } from '@stamhoofd/components/tables/usePositionableSheet.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
+import RecordCategoryAnswersBox from '@stamhoofd/components/records/components/RecordCategoryAnswersBox.vue';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
 
 import NameWithThumbnail from '@stamhoofd/components/thumbnails/NameWithThumbnail.vue';
@@ -527,6 +532,11 @@ const recordCategories = computed(() => {
         webshop.value.meta.recordCategories,
         order.value.data,
     );
+});
+
+const customerRecordCategory = computed(() => {
+    const category = webshop.value?.meta.customerSettings.recordCategory;
+    return category?.isEnabled(order.value.data) ? category : null;
 });
 
 const recordAnswers = computed(() => order.value.data.recordAnswers);
