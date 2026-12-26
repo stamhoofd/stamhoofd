@@ -19,6 +19,10 @@ and can reuse existing uploads. For example, if an older binlog is missing from 
 and MySQL has already purged it, the health check can pass even though replay would stop
 at the gap.
 
+MySQL numbers its binlogs from 1 again after `RESET BINARY LOGS AND GTIDS`, such as after restoring a dump. The service
+notices this and adds 100,000,000 to the number of every later upload, once more after every reset, so logs from before
+the reset are kept. The restore in the devops repository uses the same numbers to never combine both histories.
+
 Follow [Verifying recovery](https://github.com/stamhoofd/devops/blob/main/README.md#verifying-recovery)
 to restore a dump in isolation and replay its binlogs. Record the latest point you could
 recover, where replay stopped and why, and how long the restore took.

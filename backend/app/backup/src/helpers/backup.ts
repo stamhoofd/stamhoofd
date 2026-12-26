@@ -31,6 +31,13 @@ const BACKUP_PREFIX = 'backup-';
 const BINARY_LOG_PREFIX = 'binlog.';
 
 /**
+ * MySQL numbers its binary logs from 1 again after RESET BINARY LOGS AND GTIDS, such as after restoring a backup.
+ * From then on we add this to the number of every upload (twice after the second reset...), so new logs don't get the
+ * name of an older upload. The restore in the devops repository also uses this to keep both histories apart.
+ */
+const BINARY_LOG_SERIES_SIZE = 100_000_000;
+
+/**
  * For the health endpoint
  */
 
@@ -550,16 +557,20 @@ export async function backupBinlogs() {
 
     const [rows] = await Database.select('SHOW BINARY LOGS');
 
-    const lastRow = rows.pop();
-
     const allBinaryLogs = await listAllFiles(STAMHOOFD.objectStoragePath + '/binlogs');
+    const series = await getBinaryLogSeries(
+        rows.map((row) => binLogPath + '/' + row['']['Log_name']),
+        allBinaryLogs,
+    );
+
+    const lastRow = rows.pop();
 
     for (const row of rows) {
         const data = row[''];
         const logName = data['Log_name'];
 
         const fullPath = binLogPath + '/' + logName;
-        await uploadBinaryLog(fullPath, false, true, allBinaryLogs);
+        await uploadBinaryLog(fullPath, false, true, allBinaryLogs, series);
     }
 
     // Upload partial lastRow
@@ -568,7 +579,7 @@ export async function backupBinlogs() {
         const logName = data['Log_name'];
 
         const fullPath = binLogPath + '/' + logName;
-        await uploadBinaryLog(fullPath, true, true, allBinaryLogs);
+        await uploadBinaryLog(fullPath, true, true, allBinaryLogs, series);
     }
 
     LAST_BINARY_BACKUP = {
@@ -576,18 +587,98 @@ export async function backupBinlogs() {
     };
 }
 
+function getBinaryLogNumber(binaryLogPath: string) {
+    const number = parseInt(path.basename(binaryLogPath).split('.')[1]);
+    if (isNaN(number) || !isFinite(number)) {
+        throw new Error('Invalid binary log name: ' + binaryLogPath);
+    }
+    return number;
+}
+
+/**
+ * MySQL writes the creation time in the first event of a binary log: 4 bytes after the 4 magic bytes.
+ */
+async function getBinaryLogCreationDates(binaryLogPaths: string[]) {
+    if (binaryLogPaths.length === 0) {
+        return [];
+    }
+    const { stdout } = await execPromise(
+        `for f in ${binaryLogPaths.map(escapeShellArg).join(' ')}; do ${STAMHOOFD.environment === 'development' ? '' : 'sudo '}head -c 8 "$f" || exit 1; done | base64`,
+    );
+    const headers = Buffer.from(stdout, 'base64');
+    return binaryLogPaths.map((binaryLogPath, index) => {
+        const header = headers.subarray(index * 8, (index + 1) * 8);
+        if (header.length !== 8 || header.toString('hex', 0, 4) !== 'fe62696e') {
+            throw new Error('Invalid binary log: ' + binaryLogPath);
+        }
+        return new Date(header.readUInt32LE(4) * 1000);
+    });
+}
+
+/**
+ * How many times MySQL restarted the numbering of its binary logs. We know this from the numbers of the uploads, and
+ * from comparing the last ones with the logs that MySQL has now.
+ */
+async function getBinaryLogSeries(binaryLogPaths: string[], allBinaryLogs: ObjectStorageFile[]) {
+    const uploads = new Map<number, Date>();
+    for (const file of allBinaryLogs) {
+        if (!path.basename(file.key).startsWith(BINARY_LOG_PREFIX) || !file.key.endsWith('.enc')) {
+            continue;
+        }
+        const number = getBinaryLogNumber(file.key);
+        const date = uploads.get(number);
+        if (!date || file.lastModified > date) {
+            uploads.set(number, file.lastModified);
+        }
+    }
+
+    if (uploads.size === 0 || binaryLogPaths.length === 0) {
+        return 0;
+    }
+
+    const lastUploadedNumber = [...uploads.keys()].reduce((a, b) => Math.max(a, b));
+    const series = Math.floor(lastUploadedNumber / BINARY_LOG_SERIES_SIZE);
+    const getUploadDate = (binaryLogPath: string) =>
+        uploads.get(series * BINARY_LOG_SERIES_SIZE + getBinaryLogNumber(binaryLogPath));
+
+    // A log that is newer than its own upload has the same number as a log from before the reset. Compare the oldest and
+    // the newest: the date of the first log after a reset is always right, but MySQL uses an old date for logs it creates
+    // while it applies older binary logs.
+    const uploaded = binaryLogPaths.filter((p) => getUploadDate(p));
+    const compare = [...new Set([...uploaded.slice(0, 1), ...uploaded.slice(-1)])];
+    const creationDates = await getBinaryLogCreationDates(compare);
+
+    const isReset =
+        binaryLogPaths.every(
+            (p) => getBinaryLogNumber(p) < lastUploadedNumber % BINARY_LOG_SERIES_SIZE,
+        ) ||
+        // One minute margin for a different clock in object storage
+        compare.some(
+            (p, index) => creationDates[index].getTime() > getUploadDate(p)!.getTime() + 60 * 1000,
+        );
+
+    if (!isReset) {
+        return series;
+    }
+
+    logger.emit({
+        severityNumber: SeverityNumber.WARN,
+        body: 'MySQL restarted the numbering of its binary logs',
+        attributes: { series: series + 1 },
+    });
+    return series + 1;
+}
+
 export async function uploadBinaryLog(
     binaryLogPath: string,
     partial: boolean,
     gzip = true,
     allBinaryLogs: ObjectStorageFile[],
+    series = 0,
 ) {
     const client = getS3Client();
 
-    const number = parseInt(path.basename(binaryLogPath).split('.')[1]);
-    if (isNaN(number) || !isFinite(number)) {
-        throw new Error('Invalid binary log name: ' + binaryLogPath);
-    }
+    const number = series * BINARY_LOG_SERIES_SIZE + getBinaryLogNumber(binaryLogPath);
 
     // Increase the padding to 10 digits so we never need to worry about number sorting issues in the long future
     const uploadedName = BINARY_LOG_PREFIX + number.toString().padStart(10, '0');
