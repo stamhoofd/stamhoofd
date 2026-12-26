@@ -105,3 +105,19 @@ test('shows € 0,01 as the lowest minimum amount for the warning', async () => 
     await typeAmountAndSave('0,01');
     expect((await getSavedSettings()).warningAmount).toBe(100);
 });
+
+test('[Regression] turning on a minimum amount starts at € 1000', async () => {
+    const { getSavedSettings } = renderView(PaymentMethodSettings.create({}));
+
+    await userEvent.click(page.getByText('Maak pas beschikbaar vanaf een minimum bedrag'));
+    (page.getByTestId('save-view').element() as HTMLFormElement).requestSubmit();
+    expect((await getSavedSettings()).minimumAmount).toBe(1000_0000);
+});
+
+test('[Regression] turning on a minimum amount for the warning starts at € 100', async () => {
+    const { getSavedSettings } = renderView(PaymentMethodSettings.create({ warningText: 'Betaal met gepast geld' }));
+
+    await userEvent.click(page.getByText('Waarschuwing enkel tonen vanaf een minimum bedrag'));
+    (page.getByTestId('save-view').element() as HTMLFormElement).requestSubmit();
+    expect((await getSavedSettings()).warningAmount).toBe(100_0000);
+});
