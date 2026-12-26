@@ -115,6 +115,9 @@ test.describe('Creating organizations as a tag admin @create-organization-tag-ad
         // Editing the organization only shows the accessible tags, and they cannot be changed
         const table = new TableHelper(page);
         await table.getRow(name).click();
+        await expect(page.locator('button.icon.edit:visible')).toBeVisible();
+        // Deleting requires full platform access, and is the only action in the menu
+        await expect(page.getByTestId('view-actions-more').filter({ visible: true })).toHaveCount(0);
         await page.locator('button.icon.edit:visible').click();
         const editPopup = page.locator('div.popup.focused').last();
         await expect(editPopup.locator('#organization-name')).toHaveValue(name);
