@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="locationTitleName" :disabled="!hasChanges" @save="save">
+    <SaveView :title="locationTitleName" :disabled="!hasChanges" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ locationTitleName }} {{ $t('%14c') }}
         </h1>
@@ -30,18 +30,6 @@
         <EditTimeSlotsSection v-else :webshop="webshop" :time-slots="patchedTakeoutMethod.timeSlots" :title="$t(`%T6`)" @patch="patchTimeSlots">
             <p>{{ $t('%T1') }}</p>
         </EditTimeSlotsSection>
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%CJ') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

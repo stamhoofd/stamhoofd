@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%S5`) : $t(`%SA`)" :disabled="!hasChanges && !isNew" @save="save">
+    <SaveView :title="isNew ? $t(`%S5`) : $t(`%SA`)" :disabled="!hasChanges && !isNew" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%S5') }}
         </h1>
@@ -92,18 +92,6 @@
                 </p>
             </STListItem>
         </STList>
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%SJ') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

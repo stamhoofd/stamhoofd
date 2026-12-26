@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
+    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" :deleting="deleting" @save="save" v-on="!isNew ? { delete: doDelete } : {}">
         <h1>
             {{ title }}
         </h1>
@@ -30,21 +30,6 @@
                     <span>{{ $t('%70') }}</span>
                 </button>
             </p>
-        </div>
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%71') }}
-            </h2>
-            <p v-if="!isEmpty" class="style-description">
-                {{ $t('%72') }}
-            </p>
-
-            <button class="button secundary danger" type="button" @click="doDelete">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
         </div>
     </SaveView>
 </template>
@@ -142,7 +127,7 @@ const doDelete = async () => {
     if (!await CenteredMessage.confirm({
         title: $t('%Zn2', { name: props.tag.name }),
         confirmText: $t('%CJ'),
-        description: $t('%Zn1'),
+        description: isEmpty.value ? $t('%Zn1') : $t('%72') + ' ' + $t('%Zn1'),
         availabilityDelay: 2_000,
     })) {
         return;

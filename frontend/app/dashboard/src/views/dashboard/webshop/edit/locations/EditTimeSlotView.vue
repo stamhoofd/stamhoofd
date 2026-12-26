@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%u6`) : $t(`%T7`)" :disabled="!hasChanges && !isNew" @save="save">
+    <SaveView :title="isNew ? $t(`%u6`) : $t(`%T7`)" :disabled="!hasChanges && !isNew" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%u6') }}
         </h1>
@@ -27,13 +27,6 @@
         <p v-if="remainingPersons !== null && remainingPersons !== maxPersons" class="style-description">
             {{ $t('%12q', {count: pluralText(remainingPersons, $t('%12P'), $t('%12R'))}) }}
         </p>
-
-        <div v-if="!isNew" class="container">
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

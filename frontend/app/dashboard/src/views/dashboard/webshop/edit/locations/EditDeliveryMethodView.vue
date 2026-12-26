@@ -1,5 +1,5 @@
 <template>
-    <SaveView :disabled="!hasChanges" :title="$t(`%Su`)" @save="save">
+    <SaveView :disabled="!hasChanges" :title="$t(`%Su`)" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%QI') }}
         </h1>
@@ -25,18 +25,6 @@
         <hr>
         <h2>{{ $t('%Sn') }}</h2>
         <CheckoutMethodPriceBox :checkout-method-price="patchedDeliveryMethod.price" :error-box="errors.errorBox" :validator="errors.validator" @patch="patchPrice" />
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%St') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

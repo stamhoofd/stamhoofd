@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
+    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? { delete: doDelete } : {}">
         <h1>
             {{ title }}
         </h1>
@@ -24,9 +24,9 @@
         </template>
 
         <div v-if="showsMemberCounts" class="split-inputs">
-            <NumberInputBox error-fields="settings.minAge" :error-box="errors.errorBox" :title="$t(`%jX`)" v-model="minimumMembers" :required="false" :placeholder="$t(`%1FW`)" :validator="errors.validator" />
+            <NumberInputBox v-model="minimumMembers" error-fields="settings.minAge" :error-box="errors.errorBox" :title="$t(`%jX`)" :required="false" :placeholder="$t(`%1FW`)" :validator="errors.validator" />
 
-            <NumberInputBox error-fields="settings.maxAge" :error-box="errors.errorBox" :title="$t(`%jY`)" v-model="maximumMembers" :required="false" :placeholder="$t(`%4a`)" :validator="errors.validator" />
+            <NumberInputBox v-model="maximumMembers" error-fields="settings.maxAge" :error-box="errors.errorBox" :title="$t(`%jY`)" :required="false" :placeholder="$t(`%4a`)" :validator="errors.validator" />
         </div>
 
         <STList v-if="hasJudicialRecord">
@@ -170,18 +170,6 @@
                 </STListItem>
             </STList>
         </template>
-
-        <div v-if="!isNew && deleteHandler" class="container">
-            <hr>
-            <h2>
-                {{ $t('%3l') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="doDelete">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 

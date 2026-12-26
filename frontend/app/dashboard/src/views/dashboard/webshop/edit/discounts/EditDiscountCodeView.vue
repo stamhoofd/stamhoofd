@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%u2`) : $t(`%u3`)" :loading="saving" :disabled="!hasChanges && !isNew" @save="save">
+    <SaveView :title="isNew ? $t(`%u2`) : $t(`%u3`)" :loading="saving" :deleting="deleting" :disabled="!hasChanges && !isNew" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%u2') }}
         </h1>
@@ -77,20 +77,6 @@
                 <span>{{ $t('%S5') }}</span>
             </button>
         </p>
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%S6') }}
-            </h2>
-
-            <LoadingButton :loading="deleting">
-                <button class="button secundary danger" type="button" @click="deleteMe">
-                    <span class="icon trash" />
-                    <span>{{ $t('%CJ') }}</span>
-                </button>
-            </LoadingButton>
-        </div>
     </SaveView>
 </template>
 
@@ -111,7 +97,6 @@ import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';

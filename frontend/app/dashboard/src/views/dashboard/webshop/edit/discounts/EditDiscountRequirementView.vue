@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="isNew ? $t(`%u4`) : $t(`%S8`)" :disabled="!hasChanges && !isNew" class="product-edit-view" @save="save">
+    <SaveView :title="isNew ? $t(`%u4`) : $t(`%S8`)" :disabled="!hasChanges && !isNew" class="product-edit-view" @save="save" v-on="!isNew ? { delete: deleteMe } : {}">
         <h1 v-if="isNew">
             {{ $t('%u4') }}
         </h1>
@@ -11,18 +11,6 @@
         <ProductsSelectorBox :product-selector="productSelector" :webshop="webshop" :validator="errors.validator" @patch="patchProductSelector" />
 
         <NumberInputBox v-model="amount" error-fields="amount" :error-box="errors.errorBox" class="max" :title="$t(`%M4`)" :min="1" :stepper="true" :validator="errors.validator" />
-
-        <div v-if="!isNew" class="container">
-            <hr>
-            <h2>
-                {{ $t('%S9') }}
-            </h2>
-
-            <button class="button secundary danger" type="button" @click="deleteMe">
-                <span class="icon trash" />
-                <span>{{ $t('%CJ') }}</span>
-            </button>
-        </div>
     </SaveView>
 </template>
 
