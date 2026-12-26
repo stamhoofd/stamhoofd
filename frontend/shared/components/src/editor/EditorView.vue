@@ -117,6 +117,7 @@ import { SmartVariableNode, SmartVariableNodeBlock } from './EditorSmartVariable
 import TextStyleButtonsView from './TextStyleButtonsView.vue';
 import { EmailBlock } from './EditorEmailBlock';
 import type { EditorViewAction } from './EditorViewAction';
+import { keepCaretVisible } from './keepCaretVisible';
 
 declare module '@tiptap/core' {
     interface Commands<ReturnType> {
@@ -223,6 +224,9 @@ function buildEditor(content: Content = '') {
             CustomImage,
             EmailBlock,
         ],
+        editorProps: {
+            handleScrollToSelection: keepCaretVisible,
+        },
         onSelectionUpdate: ({ editor }) => {
             if (showLinkEditor.value) {
                 if (editor.isActive('link')) {
@@ -572,6 +576,11 @@ defineExpose({
         .mail-hr {
             margin: 0;
             margin-right: calc(-1 * var(--st-horizontal-padding, 40px));
+        }
+
+        // Room for the bar, which sticks over the last visible lines
+        &:has(> .editor-button-bar.sticky) .ProseMirror {
+            scroll-margin-bottom: 50px;
         }
     }
 
