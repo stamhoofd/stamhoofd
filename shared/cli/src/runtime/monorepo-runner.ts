@@ -154,6 +154,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'renderer', path: 'backend/app/renderer', needsDatabase: false },
     { name: 'redirecter', path: 'backend/app/redirecter', needsDatabase: false },
     { name: 'statistics-syncer', path: 'backend/app/statistics-syncer', needsDatabase: true },
+    { name: 'backup', path: 'backend/app/backup', needsDatabase: false },
     { name: 'api', path: 'backend/app/api', needsDatabase: true },
     // Browser tests (vitest browser mode); need a Playwright Chromium: `pnpm --dir tests/playwright exec playwright install chromium`.
     { name: 'ui', path: 'frontend/shared/ui', needsDatabase: false },

@@ -29,6 +29,8 @@
         "build:full": "pnpm run clear && pnpm run build",
         "clear": "rm -rf ./dist && rm -f *.tsbuildinfo .cache/*.tsbuildinfo",
         "lint": "oxlint . --quiet --type-aware --threads 2",
+        "test": "vitest",
+        "test:coverage": "vitest --coverage",
         "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js"
     },
     "dependencies": {
@@ -57,7 +59,8 @@
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@types/formidable": "3.5.1",
         "@types/luxon": "3.7.6",
-        "@types/node": "22.20.4"
+        "@types/node": "22.20.4",
+        "vitest": "4.1.12"
     },
     "license": "UNLICENCED",
     "publishConfig": {

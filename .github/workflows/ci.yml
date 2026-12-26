@@ -368,6 +368,7 @@ jobs:
                   pnpm stam test renderer --ci --skip-build
                   pnpm stam test redirecter --ci --skip-build
                   pnpm stam test statistics-syncer --ci --skip-build
+                  pnpm stam test backup --ci --skip-build
 
     job_test_backend_apps:
         name: 'Backend App Tests'

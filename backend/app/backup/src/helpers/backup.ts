@@ -24,12 +24,9 @@ import util from 'util';
 const logger = logs.getLogger('@stamhoofd/backend-backup');
 const execPromise = util.promisify(exec);
 
-// Normally we'll have ±24 binary logs per day (if max size is set to 50MB)
-// Since well create a backup every day, keeping 1000 binary logs would give
-// a full history of 40 days - and leaves us enough margin in case more
-// logs are created in a day
-let MAX_BINARY_LOGS = 3000; // ±9 GB = ±90days
 const MAX_BACKUPS = 90; // in days = ±270 GB
+// A restore needs all the binary logs after the backup. One extra day, so they are never deleted before that backup
+const MAX_BINARY_LOG_BACKUPS = MAX_BACKUPS + 1; // in days
 const BACKUP_PREFIX = 'backup-';
 const BINARY_LOG_PREFIX = 'binlog.';
 
@@ -184,26 +181,26 @@ export async function cleanBinaryLogBackups() {
 
     const client = getS3Client();
 
-    // List all backup files on the server
-    const allBackups = (await listAllFiles(STAMHOOFD.objectStoragePath + '/binlogs')).filter(
-        (f) => f.key.endsWith('.enc') && f.key.startsWith(BINARY_LOG_PREFIX),
+    const boundary = new Date(Date.now() - 1000 * 60 * 60 * 24 * MAX_BINARY_LOG_BACKUPS);
+    const expired = (await listAllFiles(STAMHOOFD.objectStoragePath + '/binlogs')).filter(
+        (f) =>
+            f.key.endsWith('.enc') &&
+            path.basename(f.key).startsWith(BINARY_LOG_PREFIX) &&
+            f.lastModified < boundary,
     );
 
-    const numberToDelete = allBackups.length - MAX_BINARY_LOGS;
-
-    if (numberToDelete <= 0) {
+    if (expired.length === 0) {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'No binary logs to delete' });
         return;
     }
 
     logger.emit({
         severityNumber: SeverityNumber.INFO,
-        body: 'Cleaning up excess binary logs',
-        attributes: { backupCount: allBackups.length, deleteCount: numberToDelete },
+        body: 'Cleaning up expired binary logs',
+        attributes: { deleteCount: expired.length },
     });
 
-    for (let i = 0; i < numberToDelete; i++) {
-        const file = allBackups[i];
+    for (const file of expired) {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting old binary log' });
 
         await client.send(
@@ -552,15 +549,6 @@ export async function backupBinlogs() {
     const binLogPath = path.dirname(logBinBaseName);
 
     const [rows] = await Database.select('SHOW BINARY LOGS');
-
-    if (rows.length > MAX_BINARY_LOGS) {
-        logger.emit({
-            severityNumber: SeverityNumber.WARN,
-            body: 'MySQL has more binary logs than expected. Increasing MAX_BINARY_LOGS',
-            attributes: { rowsCount: rows.length },
-        });
-        MAX_BINARY_LOGS = rows.length;
-    }
 
     const lastRow = rows.pop();
 
