@@ -5,6 +5,7 @@ import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { Server } from '@stamhoofd/common-networking';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { MobileRootEventBus } from '@stamhoofd/components/overlays/ModalStackEventBus.ts';
+import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import type { UpdateOptions } from '@stamhoofd/frontend-platform/AppManager';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -164,6 +165,13 @@ export class UpdateStatus {
         this.doHide = null;
     }
 
+    private showError(getMessage: () => string) {
+        // Without internet, the check on app start fails before the translations are loaded
+        I18nController.getI18n().loaded.then(() => {
+            new Toast(getMessage(), 'error red').show();
+        }).catch(console.error);
+    }
+
     async start() {
         if (this.options.visibleCheck) {
             this.show();
@@ -204,11 +212,11 @@ export class UpdateStatus {
             }
 
             if (this.options.visibleCheck && this.status === 'checking') {
-                new Toast($t('%X2'), 'error red').show();
+                this.showError(() => $t('%X2'));
             } else if (this.status === 'downloading' && (this.options.visibleCheck || this.options.visibleDownload)) {
-                new Toast($t('%X3'), 'error red').show();
+                this.showError(() => $t('%X3'));
             } else if (this.status === 'installing' && (this.options.visibleCheck || this.options.visibleDownload)) {
-                new Toast($t('%X4'), 'error red').show();
+                this.showError(() => $t('%X4'));
             }
         }
     }
