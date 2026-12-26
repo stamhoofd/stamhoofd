@@ -81,7 +81,9 @@ export class InvoiceService {
         }
 
         if (model.customer.company) {
-            await ViesService.checkCompany(model.customer.company, null, { forceValidation: true });
+            await ViesService.checkCompany(model.customer.company, null, {
+                alwaysValidatePeppolId: true,
+            });
         }
 
         if (struct.totalBalanceInvoicedAmount === 0 && !isZeroReceipt) {

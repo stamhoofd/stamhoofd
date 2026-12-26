@@ -46,7 +46,10 @@ import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
+import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
 import { ViesService } from '@stamhoofd/vies';
+import { ViesMocker } from '../../../../../tests/helpers/ViesMocker.js';
+import { resetNock } from '../../../../../tests/helpers/resetNock.js';
 import nock from 'nock';
 import { vi } from 'vitest';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
@@ -2150,6 +2153,106 @@ describe('Endpoint.PatchOrganization', () => {
         ])('changing %o checks it again', async (data) => {
             const { checkCompany } = await patchCompany(data);
             expect(checkCompany).toHaveBeenCalledOnce();
+        });
+
+        test('a new company does not use an old answer that it is not liable for VAT', async () => {
+            await ViesCachedResult.saveResult('BE0411905847', false, new Date());
+            const vies = new ViesMocker();
+            vies.validNumbers.add('0411905847');
+            vies.start();
+
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+            companies.addPut(
+                Company.create({ name: 'Demo Company', companyNumber: '0411905847', address }),
+            );
+
+            try {
+                const response = await patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        meta: OrganizationMetaData.patch({ companies }),
+                    }),
+                    organization,
+                    token: await SessionService.createSession(user),
+                });
+                expect(response.body.meta.companies[0].VATNumber).toBe('BE0411905847');
+            } finally {
+                vies.stop();
+            }
+        });
+    });
+
+    describe('changing companies while VIES is unavailable', () => {
+        const address = Address.create({
+            street: 'Demostraat',
+            number: '12',
+            city: 'Gent',
+            postalCode: '9000',
+            country: Country.Belgium,
+        });
+        const saved = Company.create({
+            name: 'Demo Company',
+            companyNumber: '0403170701',
+            VATNumber: 'BE0403170701',
+            address,
+        });
+
+        async function patchCompanies(companies: PatchableArrayAutoEncoder<Company> | Company[]) {
+            nock('https://ec.europa.eu')
+                .persist()
+                .post('/taxation_customs/vies/rest-api/check-vat-number')
+                .reply(500, {});
+            const organization = await new OrganizationFactory({}).create();
+            organization.meta.companies = [saved.clone()];
+            await organization.save();
+            await ViesCachedResult.saveResult(saved.VATNumber!, true, new Date());
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            try {
+                const response = await patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        meta: OrganizationMetaData.patch({ companies: companies as any }),
+                    }),
+                    organization,
+                    token: await SessionService.createSession(user),
+                });
+                return response.body.meta.companies;
+            } finally {
+                resetNock();
+            }
+        }
+
+        test('a new company number is saved', async () => {
+            const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+            companies.addPut(
+                Company.create({ name: 'New Company', companyNumber: '0202239951', address }),
+            );
+            expect((await patchCompanies(companies))[1]).toMatchObject({
+                companyNumber: '0202239951',
+                VATNumber: null,
+            });
+        });
+
+        test('the VAT number stays when the same company number is filled in again', async () => {
+            const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+            companies.addPatch(
+                Company.patch({ id: saved.id, companyNumber: '0403170701', VATNumber: null }),
+            );
+            expect((await patchCompanies(companies))[0].VATNumber).toBe('BE0403170701');
+        });
+
+        test('the VAT number stays when all companies are replaced', async () => {
+            const companies = await patchCompanies([saved.patch({ name: 'Other name' })]);
+            expect(companies[0]).toMatchObject({ name: 'Other name', VATNumber: 'BE0403170701' });
         });
     });
 
