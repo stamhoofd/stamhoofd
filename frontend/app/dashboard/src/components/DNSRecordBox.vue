@@ -1,32 +1,17 @@
 <template>
     <div>
-        <dl class="details-grid dns-records" :class="{ success: record.status === 'Valid' }">
-            <template v-if="record.optional">
-                <dt>{{ $t('%14p') }}</dt>
-                <dd>{{ $t('%1bo') }}</dd>
-            </template>
-
-            <dt>{{ $t('%1B') }}</dt>
-            <dd>{{ record.type }}</dd>
-
-            <dt>{{ $t('%1Os') }}</dt>
-            <dd v-copyable class="selectable" v-tooltip="$t('%Ip')">
-                {{ record.name }}
-            </dd>
-
-            <dt>{{ $t('%Iq') }}</dt>
-            <dd v-copyable class="selectable" v-tooltip="$t('%Ip')">
-                {{ record.value }}
-            </dd>
-
-            <dt>{{ $t('%U') }}</dt>
-            <dd v-copyable class="selectable">
-                3600
-            </dd>
+        <div class="dns-records" :class="{ success: record.status === 'Valid' }">
+            <STDefinitionList>
+                <STDefinitionListItem v-if="record.optional" :label="$t('%14p')" :value="$t('%1bo')" />
+                <STDefinitionListItem :label="$t('%1B')" :value="record.type" />
+                <STDefinitionListItem :label="$t('%1Os')" :value="record.name" copyable />
+                <STDefinitionListItem :label="$t('%Iq')" :value="record.value" copyable />
+                <STDefinitionListItem :label="$t('%U')" value="3600" copyable />
+            </STDefinitionList>
 
             <span v-if="record.status === 'Valid'" class="icon green success" />
             <span v-if="record.status === 'Failed'" class="icon error" />
-        </dl>
+        </div>
         <div v-if="record.description" class="info-box" style="word-wrap: break-word">
             {{ record.description }}
         </div>
@@ -40,6 +25,8 @@
 
 <script lang="ts" setup>
 import type { DNSRecord } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 
 defineProps<{
     record: DNSRecord;
@@ -48,10 +35,9 @@ defineProps<{
 
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
-@use "@stamhoofd/scss/base/text-styles.scss" as *;
 
 .dns-records {
-    padding: 20px 20px;
+    padding: 11px 20px;
     margin: 15px 0;
     border-radius: $border-radius;
     background: $color-background-shade;
@@ -61,29 +47,16 @@ defineProps<{
         color: $color-success-dark;
     }
 
-    display: grid;
-    grid-template-columns: 20% 80%;
-    gap: 8px 0;
     position: relative;
+
+    // Shows the difference between similar characters
+    dd {
+        font-family: monospace;
+    }
 
     @media (max-width: 450px) {
         margin: 15px calc(-1 * var(--st-horizontal-padding, 40px));
-        padding: 20px var(--st-horizontal-padding, 40px);
-    }
-
-    dt {
-        @extend %style-definition-term;
-    }
-
-    dd {
-        @extend %style-definition-description;
-        font-family: monospace;
-        word-wrap: break-word;
-        outline: 0;
-
-        &.selectable {
-            cursor: pointer;
-        }
+        padding: 11px var(--st-horizontal-padding, 40px);
     }
 
     > .icon {

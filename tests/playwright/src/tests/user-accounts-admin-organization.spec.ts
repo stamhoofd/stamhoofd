@@ -63,6 +63,6 @@ test.describe('Accounts in the administration portal in organization mode @user-
 
         await table.getRow(user.email).click();
         await expect(page.locator('main h1').filter({ hasText: 'Jan Janssens' })).toBeVisible();
-        await expect(page.locator('.style-definition-text').filter({ hasText: 'Scouts De Zwaluwen' })).toBeVisible();
+        await expect(page.getByRole('definition').filter({ hasText: 'Scouts De Zwaluwen' })).toBeVisible();
     });
 });

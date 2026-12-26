@@ -137,19 +137,14 @@
             <hr>
             <h2>{{ $t('%ZlW') }}</h2>
 
-            <STList v-if="detailedItem.object.contacts.length" class="info">
-                <STListItem v-for="(contact, index) of detailedItem.object.contacts" :key="index">
-                    <h3 class="style-definition-label">
-                        {{ contact.firstName || 'Onbekende naam' }} {{ contact.lastName }}
-                    </h3>
-                    <p v-for="(email) of contact.emails" :key="email" class="style-definition-text">
-                        <EmailAddress :email="email" />
-                    </p>
-                    <p v-if="contact.emails.length === 0" class="style-definition-text">
-                        {{ $t('%1Mo') }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList v-if="detailedItem.object.contacts.length">
+                <template v-for="(contact, index) of detailedItem.object.contacts" :key="index">
+                    <STDefinitionListItem v-if="contact.emails.length" :label="getContactName(contact)">
+                        <EmailAddresses :emails="contact.emails" />
+                    </STDefinitionListItem>
+                    <STDefinitionListItem v-else :label="getContactName(contact)" :placeholder="$t('%1Mo')" />
+                </template>
+            </STDefinitionList>
             <p v-else class="info-box">
                 {{ $t('%he') }}
             </p>
@@ -179,13 +174,15 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import type { BaseOrganization, PlatformMember, ReceivableBalance } from '@stamhoofd/structures';
+import type { BaseOrganization, PlatformMember, ReceivableBalance, ReceivableBalanceObjectContact } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { BalanceItemWithPayments, DetailedReceivableBalance, PaymentGeneral, PaymentMethod, PaymentProvider, PaymentStatus, PaymentType, PaymentTypeHelper, ReceivableBalanceType } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref } from 'vue';
-import EmailAddress from '../email/EmailAddress.vue';
+import EmailAddresses from '../email/EmailAddresses.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import ReceivableBalanceList from './ReceivableBalanceList.vue';
 import { useAuth } from '#hooks/useAuth.ts';
 import PaymentMandatesBox from '#mandates/PaymentMandatesBox.vue';
@@ -248,6 +245,10 @@ const showBalanceSettelment = computed(() => {
     return detailedItem.value?.amountOpen === 0 && detailedItem.value?.filteredBalanceItems.length
         && !hasOnlyDeferredPayments;
 });
+
+function getContactName(contact: ReceivableBalanceObjectContact) {
+    return [contact.firstName, contact.lastName].filter(Boolean).join(' ') || $t('Onbekende naam');
+}
 
 // Load detailed item
 onMounted(async () => {

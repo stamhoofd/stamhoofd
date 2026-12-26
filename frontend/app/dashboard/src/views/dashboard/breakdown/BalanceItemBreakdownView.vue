@@ -27,46 +27,12 @@
         </template>
 
         <template v-else-if="breakdown">
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ priceLabel }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.price) }}
-                    </p>
-                    <p class="style-description-small">
-                        {{ pluralText(breakdown.balanceItemCount, $t('%Zj5'), $t('%Zjf')) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.pricePaid">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1OD') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.pricePaid) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.pricePending">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1OL') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.pricePending) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="breakdown.priceOpen">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Ni') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(breakdown.priceOpen) }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem :label="priceLabel" :value="formatPrice(breakdown.price)" :description="pluralText(breakdown.balanceItemCount, $t('%Zj5'), $t('%Zjf'))" />
+                <STDefinitionListItem v-if="breakdown.pricePaid" :label="$t('%1OD')" :value="formatPrice(breakdown.pricePaid)" />
+                <STDefinitionListItem v-if="breakdown.pricePending" :label="$t('%1OL')" :value="formatPrice(breakdown.pricePending)" />
+                <STDefinitionListItem v-if="breakdown.priceOpen" :label="$t('%1Ni')" :value="formatPrice(breakdown.priceOpen)" />
+            </STDefinitionList>
 
             <p v-if="amountMessage" class="info-box">
                 {{ amountMessage }}
@@ -96,12 +62,12 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import ScrollableSegmentedControl from '@stamhoofd/components/inputs/ScrollableSegmentedControl.vue';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import { ExcelExportType } from '@stamhoofd/structures';
 import { BalanceItemBreakdown, BreakdownAmountType, BreakdownTab } from '@stamhoofd/structures/PaymentBreakdown.js';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { computed } from 'vue';
 import { getBalanceItemPaymentSelectableWorkbook } from '../payments/getSelectableWorkbook';
 import BreakdownGraphView from './BreakdownGraphView.vue';

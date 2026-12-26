@@ -4,7 +4,8 @@ import { DocumentStatus, DocumentStatusHelper } from '@stamhoofd/structures';
 
 const defaults = ['status', 'warnings', 'createdAt'];
 
-const statusIcons: Record<Exclude<DocumentStatus, DocumentStatus.Published>, Omit<ListRowPill, 'label'>> = {
+export const documentStatusVisuals: Record<DocumentStatus, Omit<ListRowPill, 'label'>> = {
+    [DocumentStatus.Published]: { icon: 'success', variant: 'success' },
     [DocumentStatus.Draft]: { icon: 'edit' },
     [DocumentStatus.MissingData]: { icon: 'partially', variant: 'warning' },
     [DocumentStatus.Deleted]: { icon: 'trash', variant: 'error' },
@@ -20,7 +21,7 @@ export const documentListRow: ListRow<Document> = {
             suffix: fields.text('number'),
             facts: [splitDescription(document).detail, fields.text('createdAt')],
             pills: [
-                fields.has('status') && status !== DocumentStatus.Published ? { label: DocumentStatusHelper.getName(status), ...statusIcons[status] } : undefined,
+                fields.has('status') && status !== DocumentStatus.Published ? { label: DocumentStatusHelper.getName(status), ...documentStatusVisuals[status] } : undefined,
                 warnings ? { label: warnings, icon: 'warning', variant: 'warning' } : undefined,
             ],
         };

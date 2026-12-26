@@ -20,41 +20,11 @@
         <STInputBox v-if="balanceItem.relations.size === 0 && !balanceItem.startDate" error-fields="name" :error-box="errors.errorBox" :title="$t('%1Os')" class="max">
             <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :disabled="!!balanceItem.relations.size" :placeholder="$t(`%gp`)">
         </STInputBox>
-        <STList v-else>
-            <STListItem>
-                <h3 class="style-definition-label">
-                    {{ $t('%1LP') }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ getBalanceItemTypeName(patchedBalanceItem.type) }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="balanceItem.startDate || balanceItem.endDate">
-                <h3 class="style-definition-label">
-                    {{ $t('%Ah') }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ formatDateRange(balanceItem.startDate ?? balanceItem.endDate!, balanceItem.endDate ?? balanceItem.startDate!) }}
-                </p>
-            </STListItem>
-
-            <STListItem v-for="[type, relation] in patchedBalanceItem.relations" :key="type" :selectable="canOpenRelation(type)" @click="canOpenRelation(type) ? openRelation(type, relation) : undefined">
-                <h3 class="style-definition-label">
-                    {{ getBalanceItemRelationTypeName(type) }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ relation.name.toString() }}
-                </p>
-                <p class="style-description-small">
-                    {{ getBalanceItemRelationTypeDescription(type) }}
-                </p>
-
-                <template v-if="canOpenRelation(type)" #right>
-                    <span class="icon arrow-right-small gray" />
-                </template>
-            </STListItem>
-        </STList>
+        <STDefinitionList v-else :aria-label="$t('%YI')">
+            <STDefinitionListItem :label="$t('%1LP')" :value="getBalanceItemTypeName(patchedBalanceItem.type)" />
+            <STDefinitionListItem v-if="balanceItem.startDate || balanceItem.endDate" :label="$t('%Ah')" :value="formatDateRange(balanceItem.startDate ?? balanceItem.endDate!, balanceItem.endDate ?? balanceItem.startDate!)" />
+            <STDefinitionListItem v-for="[type, relation] in patchedBalanceItem.relations" :key="type" :label="getBalanceItemRelationTypeName(type)" :value="relation.name.toString()" :description="getBalanceItemRelationTypeDescription(type)" :selectable="canOpenRelation(type)" @click="openRelation(type, relation)" />
+        </STDefinitionList>
 
         <STInputBox v-if="balanceItem.relations.size === 0 && !balanceItem.startDate" error-fields="description" :error-box="errors.errorBox" :title="$t('%6o')" class="max">
             <textarea v-model="description" class="input" :placeholder="$t('%14p')" />
@@ -202,6 +172,8 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { BalanceItemRelation, Invoice } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { BalanceItem, BalanceItemRelationType, BalanceItemStatus, BalanceItemWithPayments, getBalanceItemRelationTypeDescription, getBalanceItemRelationTypeName, getBalanceItemTypeName, InvoiceTypeHelper, LimitedFilteredRequest, PlatformFamily, SortItemDirection, UserWithMembers } from '@stamhoofd/structures';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref } from 'vue';

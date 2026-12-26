@@ -12,38 +12,13 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STList>
-            <STListItem data-testid="refundable-count">
-                <h3 class="style-definition-label">
-                    {{ $t('%ZlC') }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ pluralText(refundablePayments.length, $t('%14a'), $t('%Zj2')) }}
-                </p>
-
-                <template #right>
-                    <span class="style-price-base negative">{{ formatPrice(-refundableTotal) }}</span>
-                </template>
-            </STListItem>
-
-            <STListItem v-if="notViaMollie.length" data-testid="not-via-mollie-count">
-                <h3 class="style-definition-label">
-                    {{ $t('%Zl9') }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ pluralText(notViaMollie.length, $t('%14a'), $t('%Zj2')) }}
-                </p>
-            </STListItem>
-
-            <STListItem v-if="notRefundable.length" data-testid="not-refundable-count">
-                <h3 class="style-definition-label">
-                    {{ $t('%Zl1') }}
-                </h3>
-                <p class="style-definition-text">
-                    {{ pluralText(notRefundable.length, $t('%14a'), $t('%Zj2')) }}
-                </p>
-            </STListItem>
-        </STList>
+        <STDefinitionList :aria-label="$t('%YI')">
+            <STDefinitionListItem :label="$t('%ZlC')" :description="pluralText(refundablePayments.length, $t('%14a'), $t('%Zj2'))" data-testid="refundable-count">
+                <STPrice :label="formatPrice(-refundableTotal)" variant="negative" />
+            </STDefinitionListItem>
+            <STDefinitionListItem v-if="notViaMollie.length" :label="$t('%Zl9')" :value="pluralText(notViaMollie.length, $t('%14a'), $t('%Zj2'))" data-testid="not-via-mollie-count" />
+            <STDefinitionListItem v-if="notRefundable.length" :label="$t('%Zl1')" :value="pluralText(notRefundable.length, $t('%14a'), $t('%Zj2'))" data-testid="not-refundable-count" />
+        </STDefinitionList>
 
         <p v-if="notViaMollie.length || notRefundable.length" class="style-description-small">
             {{ $t('%Zl6') }}
@@ -89,10 +64,11 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import STInputBox from '#inputs/STInputBox.vue';
-import STList from '#layout/STList.vue';
-import STListItem from '#layout/STListItem.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 
 const props = withDefaults(
     defineProps<{

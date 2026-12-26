@@ -2,15 +2,18 @@
     <div class="st-view document-view">
         <STNavigationBar :title="$t(`%1U`)">
             <template #right>
-                <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%Ko')" @click="goBack" />
-                <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%Kp')" @click="goForward" />
+                <button v-if="showBackForward" v-tooltip="$t('%Ko')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
+                <button v-if="showBackForward" v-tooltip="$t('%Kp')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 <button v-long-press="(e: MouseEvent) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
             </template>
         </STNavigationBar>
         <main>
-            <h1>
-                {{ $t('%1U') }}
-            </h1>
+            <STTitle>
+                {{ document.data.name || $t('%1U') }}
+                <template #suffix>
+                    <STTag :label="DocumentStatusHelper.getName(document.status)" :icon="statusVisual.icon" :variant="statusVisual.variant" />
+                </template>
+            </STTitle>
 
             <p v-if="unlinkedAnswers.length" class="info-box">
                 {{ $t('%5T', { unlinkedAnswersText }) }}
@@ -29,54 +32,21 @@
                 <hr>
             </div>
 
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Os') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ document.data.name }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%6o') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ document.data.description }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%Kq') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ document.id }} ({{ document.number || 'Zonder nummer' }})
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JJ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ capitalizeFirstLetter(formatDateTime(document.createdAt)) }}
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 :class="'style-definition-label '+statusColor">
-                        {{ $t('%1A') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <span>{{ statusName }}</span>
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDateTime(document.createdAt)" />
+                <STDefinitionListItem icon="file" :label="$t('%Kq')" :value="document.number?.toString()" :placeholder="$t('Zonder nummer')" copyable />
+                <STDefinitionListItem icon="feedback-line" :label="$t('%6o')" :value="document.data.description" />
+            </STDefinitionList>
 
             <ViewRecordCategoryAnswersBox v-for="category in recordCategories" :key="'category-'+category.id" :category="category" :value="document" />
+
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('Technisch') }}
+            </STTitle>
+            <STDefinitionList>
+                <STDefinitionListItem :label="$t('%d')" :value="document.id" copyable />
+            </STDefinitionList>
         </main>
     </div>
 </template>
@@ -85,8 +55,6 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 
 import type { TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
@@ -96,10 +64,16 @@ import { useNavigationActions } from '@stamhoofd/components/types/NavigationActi
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
 import type { Document, DocumentTemplatePrivate } from '@stamhoofd/structures';
 import { DocumentStatusHelper, RecordCategory, RecordWarning } from '@stamhoofd/structures';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 
 import { computed } from 'vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
+import { documentStatusVisuals } from './documentListRow';
 
 const props = withDefaults(defineProps<{
     document: Document;
@@ -154,8 +128,7 @@ const actionBuilder = computed(() => {
     });
 });
 
-const statusName = computed(() => props.document ? DocumentStatusHelper.getName(props.document.status) : '');
-const statusColor = computed(() => props.document ? DocumentStatusHelper.getColor(props.document.status) : '');
+const statusVisual = computed(() => documentStatusVisuals[props.document.status]);
 
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;

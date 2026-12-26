@@ -38,97 +38,33 @@
                 </template>
             </template>
 
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%Cn') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ organization.address }}
-                    </p>
-                </STListItem>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="!$isPlatform" icon="calendar" :label="$t('%6t')" :value="formatDate(organization.createdAt, true)" />
+                <STDefinitionListItem icon="location" :label="$t('%Cn')" :value="organization.address.toString()" copyable />
+                <STDefinitionListItem v-if="organization.website" icon="earth" :label="$t('%G')" :value="organization.website" :href="organization.website" arrow="external" />
+                <STDefinitionListItem icon="category" :label="$t('%3G')" :value="tagStringList" :placeholder="$t('%1FW')" :selectable="hasWrite" @click="editOrganization" />
+                <STDefinitionListItem icon="group" :label="$t('%ZgB')">
+                    <MemberCountSpan :filter="memberCountFilter" />
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="!$isPlatform && organization.privateMeta" icon="link" :label="$t('%1z')" :value="organization.privateMeta.acquisitionTypes?.join(', ')" :placeholder="$t('%Gr')" />
+            </STDefinitionList>
 
-                <STListItem v-for="company of organization.meta.companies" :key="company.id">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Ke') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text style-copyable">
-                        {{ company.name }}
-                    </p>
-                    <p v-if="company.VATNumber" v-copyable class="style-description-small style-copyable">
-                        {{ company.VATNumber }} {{ $t('%Gn') }}
-                    </p>
-                    <p v-else-if="company.companyNumber" v-copyable class="style-description-small style-copyable">
-                        {{ company.companyNumber }}
-                    </p>
-                    <p v-else class="style-description-small">
-                        {{ $t('%1CH') }}
-                    </p>
-
-                    <p v-if="company.address" v-copyable class="style-description-small style-copyable">
-                        {{ company.address }}
-                    </p>
-
-                    <p v-if="company.customPeppolEndpointId" v-copyable class="style-description-small style-copyable">
-                        {{ company.customPeppolEndpointId.getShortLabel() }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="organization.website" element-name="a" :href="organization.website" :selectable="true" target="_blank">
-                    <h3 class="style-definition-label">
-                        {{ $t('%G') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ organization.website }}
-                    </p>
-
-                    <template #right>
-                        <button class="button icon external" type="button" />
-                    </template>
-                </STListItem>
-
-                <STListItem v-if="!$isPlatform">
-                    <h3 class="style-definition-label">
-                        {{ $t('%6t') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDate(organization.createdAt) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="!$isPlatform && organization.privateMeta">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1z') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ organization.privateMeta?.acquisitionTypes?.length ? organization.privateMeta.acquisitionTypes.join(', ') : $t('%Gr') }}
-                    </p>
-                </STListItem>
-
-                <STListItem :selectable="hasWrite" @click="hasWrite ? editOrganization() : undefined">
-                    <h3 class="style-definition-label">
-                        {{ $t('%3G') }}
-                    </h3>
-                    <p class="style-definition-text" :class="{placeholder: tagStringList.length === 0}">
-                        {{ tagStringList || 'Geen' }}
-                    </p>
-
-                    <template #right>
-                        <span v-if="hasWrite" class="icon edit gray" />
-                    </template>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%ZgB') }}
-                    </h3>
-                    <p v-copyable class="style-definition-text">
-                        <MemberCountSpan
-                            :filter="memberCountFilter"
-                        />
-                    </p>
-                </STListItem>
-            </STList>
+            <template v-if="organization.meta.companies.length">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('%1Ke') }}
+                </STTitle>
+                <template v-for="(company, index) of organization.meta.companies" :key="company.id">
+                    <STSeparator v-if="index > 0" />
+                    <STDefinitionList>
+                        <STDefinitionListItem :label="$t('%1JI')" :value="company.name" :description="!company.VATNumber && !company.companyNumber ? $t('%1CH') : null" copyable />
+                        <STDefinitionListItem v-if="company.VATNumber" :label="$t('%1CK')" :value="Formatter.VATNumber(company.VATNumber)" :description="$t('%gM')" copyable />
+                        <STDefinitionListItem v-else :label="$t('%wa')" :value="company.companyNumber" copyable />
+                        <STDefinitionListItem :label="$t('%Cn')" :value="company.address?.toString()" copyable />
+                        <STDefinitionListItem :label="$t('%ZcV')" :value="company.customPeppolEndpointId?.getShortLabel()" copyable />
+                    </STDefinitionList>
+                </template>
+            </template>
 
             <hr>
             <h2>{{ $t('%6u') }}</h2>
@@ -252,6 +188,10 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { appToUri, Organization } from '@stamhoofd/structures';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 
