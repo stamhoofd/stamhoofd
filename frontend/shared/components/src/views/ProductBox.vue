@@ -280,6 +280,13 @@ function formatDateRange(dateRange: ProductDateRange) {
                 // Unlike margin-left: auto, a tag that wraps to its own line stays on the left
                 justify-content: space-between;
 
+                // A long text continues on a second line when the card is narrow, instead of being cut off
+                .style-tag {
+                    white-space: normal;
+                    line-height: 15px;
+                    padding: 4px 8px;
+                }
+
                 .style-tag:only-child {
                     margin-left: auto;
                 }
