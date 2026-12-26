@@ -611,7 +611,6 @@ describe('BottomSheetGesture', () => {
         const step = 1000 / 120;
         const path = gesture.animationPath(step)!;
         expect(path.startTime).toBe(time);
-        expect(path.sheetHeight).toBe(sheet.sheetHeight);
 
         // Every sample is where a frame at that time draws the sheet; the last one is where it rests
         const frames = path.positions.map((_, index) => {

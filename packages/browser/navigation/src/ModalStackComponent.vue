@@ -13,10 +13,11 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, getCurrentInstance, inject, onMounted, provide, ref, shallowRef } from 'vue';
+import { computed, getCurrentInstance, inject, markRaw, onMounted, provide, ref, shallowRef } from 'vue';
 
 import { getExposeProxy, Popup } from '.';
 import BottomSheet from './BottomSheet.vue';
+import { BottomSheetStack } from './BottomSheetStack.js';
 import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties, type ComponentWithPropertiesType } from './ComponentWithProperties';
 import { HistoryManager } from './HistoryManager';
@@ -85,6 +86,7 @@ async function present(options: PushOptions) {
     if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
         showInStack(new ComponentWithProperties(BottomSheet, {
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
+            stack: getBottomSheetStack(),
         }), component, options);
         return;
     }
@@ -119,6 +121,14 @@ async function present(options: PushOptions) {
     }
 
     await navigationController.value?.push(options);
+}
+
+/** The bottom sheets that a new one lies on top of. A popup in between covers them, so the new one starts its own stack. */
+function getBottomSheetStack(): BottomSheetStack {
+    const children = (stackComponent.value?.children ?? []) as ComponentWithProperties[];
+    const below = [...children].reverse().find(child => child.component === BottomSheet || child.component === Popup);
+    // Raw: it holds elements and animations
+    return below?.component === BottomSheet ? below.properties.stack : markRaw(new BottomSheetStack());
 }
 
 /** Shows a Popup or BottomSheet above everything, and closes it again with the back button of the browser. */

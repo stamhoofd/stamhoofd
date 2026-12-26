@@ -93,7 +93,8 @@ describe.each(themes)('$name', (theme) => {
         const surface = getComputedStyle(openBottomSheet());
 
         expect(surface.borderTopWidth).toBe('0px');
-        expect(surface.boxShadow).toBe('rgba(0, 0, 0, 0.12) 0px -10px 30px 0px');
+        // Soft: a shadow without blur would be a line
+        expect(surface.boxShadow).toBe('rgba(0, 0, 0, 0.08) 0px -1px 4px 0px');
     });
 
     test.each(menus)('a $name has one line around it', async ({ open }) => {

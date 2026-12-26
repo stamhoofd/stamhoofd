@@ -373,5 +373,30 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
         await expect(sheet.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep is Welpen of Straatnaam bevat Dorpstraat/]);
         await expect(count).toHaveText('2 van 4');
+
+        // The value of the pill opens the group in a second sheet, and the operator of a condition a third. The sheets below
+        // stick out a bit above the top one.
+        const sheets = page.locator('.st-bottom-sheet .surface');
+        const expectStacked = async (amount: number) => {
+            await expect(sheets).toHaveCount(amount);
+            await expect.poll(async () => {
+                const boxes = await sheets.evaluateAll(elements => elements.map(element => element.getBoundingClientRect()));
+                return boxes.slice(1).map((box, index) => ({
+                    above: Math.round(box.top - boxes[index]!.top),
+                    narrower: boxes[index]!.width < box.width,
+                }));
+            }).toEqual(Array.from({ length: amount - 1 }, () => ({ above: 10, narrower: true })));
+        };
+        await sheet.getByTestId('filter-pill').locator('.value-segment').click();
+        await expectStacked(2);
+        await sheets.last().getByTestId('condition-pill').last().locator('.operator-segment').click();
+        await expectStacked(3);
+
+        // The only visible backdrop lies below all sheets, and a tap next to them closes the top one
+        await page.mouse.click(20, 20);
+        await expectStacked(2);
+        await page.mouse.click(20, 20);
+        await expect(sheets).toHaveCount(1);
+        await expect(sheet.getByTestId('filter-pill')).toBeVisible();
     });
 });

@@ -407,15 +407,28 @@ onDeactivated(() => {
     }
 
     // In an STBottomSheet, a bar without buttons only shows the title once the view scrolls, so the title of the view
-    // starts right below the handle instead of below an empty bar. The background of the bar then lies over the title,
+    // starts just below the handle instead of below an empty bar. The background of the bar then lies over the title,
     // so it lets taps through to buttons next to the title.
     &.collapsed[data-bottom-sheet] {
         & + main {
-            --st-navigation-bar-correction: var(--current-view-safe-area-top, 0px);
+            --st-navigation-bar-correction: calc(var(--current-view-safe-area-top, 0px) + var(--st-bottom-sheet-content-gap, 0px));
         }
 
         > .st-navigation-bar-background {
             pointer-events: none;
+        }
+    }
+
+    // On iOS, the buttons lie next to the handle of the sheet instead of below it, as far from the top as from the side
+    &[data-bottom-sheet][data-bar-style='iOS']:not(.collapsed) {
+        --st-safe-area-top: 2px;
+
+        > .st-navigation-bar {
+            padding-top: var(--st-safe-area-top);
+        }
+
+        & + main {
+            --st-navigation-bar-correction: calc(var(--st-navigation-bar-height, 50px) + 2px);
         }
     }
 

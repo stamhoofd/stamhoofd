@@ -18,7 +18,7 @@ defineExpose({ element });
     height: var(--st-bottom-sheet-handle-band, 20px);
     flex: none;
     box-sizing: border-box;
-    padding-top: 7px;
+    padding-top: var(--st-sheet-handle-top, 7px);
     touch-action: none;
     user-select: none;
     cursor: grab;
@@ -28,11 +28,11 @@ defineExpose({ element });
     }
 
     > .handle {
-        width: 36px;
-        height: 5px;
+        width: var(--st-sheet-handle-width, 36px);
+        height: var(--st-sheet-handle-height, 5px);
         margin: 0 auto;
         border-radius: 3px;
-        background: $color-gray-3;
+        background: var(--st-sheet-handle-color, #{$color-gray-3});
     }
 }
 </style>

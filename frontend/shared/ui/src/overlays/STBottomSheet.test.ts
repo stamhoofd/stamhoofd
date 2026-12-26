@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { defineComponent, h, provide, ref } from 'vue';
+import { setTestDevice } from '../../tests/environment.ts';
 import STInheritComponent from '../containers/STInheritComponent.vue';
 import STView from '../layout/STView.vue';
 import STBottomSheet from './STBottomSheet.vue';
@@ -343,19 +344,60 @@ test('sizes only the outermost view to its content, not a view inside it', () =>
     expect(outer.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
 });
 
-test('starts the title of a view without navigation buttons right below the handle, and lets taps through the empty bar', () => {
+test('starts the title of a view without navigation buttons just below the handle, and lets taps through the empty bar', () => {
     const view = () => h(STView, { title: 'Filters' }, () => h('div', { style: { height: '150px' } }));
     const inSheet = render(STBottomSheet, { slots: { default: view } });
     const main = inSheet.container.querySelector<HTMLElement>('main')!;
     main.style.setProperty('--current-view-safe-area-top', '20px');
 
-    expect(resolveLength(main, '--st-navigation-bar-correction')).toBe('20px');
+    // The handle band and some extra space
+    expect(resolveLength(main, '--st-navigation-bar-correction')).toBe('28px');
     expect(getComputedStyle(inSheet.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('none');
 
     // Outside a sheet, main leaves room for the bar
     const alone = render(view);
     const aloneMain = alone.container.querySelector<HTMLElement>('main')!;
     aloneMain.style.setProperty('--current-view-safe-area-top', '20px');
-    expect(resolveLength(aloneMain, '--st-navigation-bar-correction')).not.toBe('20px');
+    expect(resolveLength(aloneMain, '--st-navigation-bar-correction')).not.toBe('28px');
     expect(getComputedStyle(alone.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('auto');
+});
+
+test.each([
+    { platform: 'web' as const, radius: '16px', scrim: 0.25, edgeShadow: true, largeShadow: true, handle: { top: 7, width: 36, height: 5 }, band: 20 },
+    { platform: 'iOS' as const, radius: '38px', scrim: 0.2, edgeShadow: true, largeShadow: false, handle: { top: 6, width: 36, height: 5 }, band: 20 },
+    { platform: 'android' as const, radius: '28px', scrim: 0.32, edgeShadow: false, largeShadow: false, handle: { top: 16, width: 32, height: 4 }, band: 28 },
+])('looks like a bottom sheet of the platform on $platform', ({ platform, radius, scrim, edgeShadow, largeShadow, handle, band }) => {
+    setTestDevice({ platform, phone: true });
+    const screen = render(STBottomSheet, { slots: { default: content(200) } });
+    const { surface, backdrop } = getParts(screen.container);
+    const surfaceTop = surface.getBoundingClientRect().top;
+    const handleRect = surface.querySelector('.handle')!.getBoundingClientRect();
+
+    expect(getComputedStyle(surface).borderTopLeftRadius).toBe(radius);
+    expect(getComputedStyle(backdrop).backgroundColor).toBe(`rgba(0, 0, 0, ${scrim})`);
+    expect(getComputedStyle(surface).boxShadow !== 'none').toBe(edgeShadow);
+    expect(getComputedStyle(surface.querySelector('.shadow')!).boxShadow !== 'none').toBe(largeShadow);
+    expect({ top: handleRect.top - surfaceTop, width: handleRect.width, height: handleRect.height }).toEqual(handle);
+    expect(surface.querySelector('.handle-band')!.getBoundingClientRect().height).toBe(band);
+});
+
+test.each([
+    { platform: 'iOS' as const, top: '2px' },
+    { platform: 'android' as const, top: '28px' },
+])('puts the buttons of a navigation bar next to the handle on iOS, and below it on Android: $platform', ({ platform, top }) => {
+    setTestDevice({ platform, phone: true });
+    const screen = render(STBottomSheet, {
+        slots: {
+            default: () => h(STView, { title: 'Meldingen' }, {
+                'navigation-right': () => h('button', { class: 'button navigation', type: 'button' }, 'Meer'),
+            }),
+        },
+    });
+
+    expect(getComputedStyle(screen.container.querySelector('.st-navigation-bar')!).paddingTop).toBe(top);
+    // The handle does not lie over the button
+    const button = screen.container.querySelector<HTMLElement>('.right button')!;
+    button.style.pointerEvents = 'auto';
+    const rect = button.getBoundingClientRect();
+    expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1)?.closest('button')).toBe(button);
 });
