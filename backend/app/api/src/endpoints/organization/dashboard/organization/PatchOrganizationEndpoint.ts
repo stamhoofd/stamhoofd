@@ -1059,7 +1059,8 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 // Changed VAT number
                 const prepatched = original.patch(patch);
                 await ViesService.checkCompany(prepatched, patch, {
-                    allowUnverified: true,
+                    returnCacheWithoutChecking: false,
+                    allowCompanyNumberWhenViesUnavailable: true,
                 });
             }
 
@@ -1081,8 +1082,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
 
                 await ViesService.checkCompany(put, null, {
-                    forceValidation: true,
-                    allowUnverified: true,
+                    alwaysValidatePeppolId: true,
+                    returnCacheWithoutChecking: false,
+                    allowCompanyNumberWhenViesUnavailable: true,
                 });
             }
         } else {
@@ -1101,8 +1103,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
 
                 await ViesService.checkCompany(company, null, {
-                    forceValidation: true,
-                    allowUnverified: true,
+                    alwaysValidatePeppolId: true,
+                    returnCacheWithoutChecking: false,
+                    allowCompanyNumberWhenViesUnavailable: true,
                 });
             }
         }

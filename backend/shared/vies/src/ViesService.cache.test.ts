@@ -44,14 +44,55 @@ describe('ViesService cache', () => {
         expect(scope.isDone()).toBe(false);
     });
 
-    test('asks VIES again when the cached result is invalid', async () => {
+    test('returns a fresh cached invalid result without contacting VIES', async () => {
         await cache(false, THREE_MONTHS_AGO);
-        mockVies({ valid: true });
+        const scope = mockVies({ valid: true });
 
-        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).resolves.toBe(
-            VAT_NUMBER,
+        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
+            STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
         );
-        expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({ result: true });
+        expect(scope.isDone()).toBe(false);
+    });
+
+    describe('with returnCacheWithoutChecking disabled', () => {
+        const options = { returnCacheWithoutChecking: false };
+
+        test.each([true, false])(
+            'asks VIES first when the fresh cached result is %s',
+            async (result) => {
+                await cache(result, THREE_MONTHS_AGO);
+                mockVies({ valid: !result });
+
+                const check = ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER, options);
+                if (result) {
+                    await expect(check).rejects.toThrow(
+                        STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+                    );
+                } else {
+                    await expect(check).resolves.toBe(VAT_NUMBER);
+                }
+                expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({
+                    result: !result,
+                });
+            },
+        );
+
+        test.each([true, false])(
+            'falls back to the cached result (%s) when VIES is unavailable',
+            async (result) => {
+                await cache(result, THREE_MONTHS_AGO);
+                mockVies({ message: 'Internal Server Error' }, 500);
+
+                const check = ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER, options);
+                if (result) {
+                    await expect(check).resolves.toBe(VAT_NUMBER);
+                } else {
+                    await expect(check).rejects.toThrow(
+                        STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+                    );
+                }
+            },
+        );
     });
 
     test('stores a successful valid API result with the cleaned VAT number', async () => {
@@ -112,21 +153,14 @@ describe('ViesService cache', () => {
         });
     });
 
-    test.each([THREE_MONTHS_AGO, OVER_THREE_MONTHS_AGO])(
-        'falls back to a cached invalid result of %s when VIES is unavailable',
-        async (checkedAt) => {
-            await cache(false, checkedAt);
-            mockVies({ message: 'Internal Server Error' }, 500);
+    test('falls back to a stale cached invalid result when VIES is unavailable', async () => {
+        await cache(false, OVER_THREE_MONTHS_AGO);
+        mockVies({ message: 'Internal Server Error' }, 500);
 
-            await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
-                STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
-            );
-            expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({
-                result: false,
-                checkedAt,
-            });
-        },
-    );
+        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
+            STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+        );
+    });
 
     test('throws when VIES is unavailable and no cached result exists', async () => {
         mockVies({ message: 'Internal Server Error' }, 500);
@@ -225,7 +259,10 @@ describe('ViesService cache', () => {
             address: Address.createDefault(Country.Belgium),
         });
         // The billing details of an organization
-        const settings = { allowUnverified: true };
+        const settings = {
+            returnCacheWithoutChecking: false,
+            allowCompanyNumberWhenViesUnavailable: true,
+        };
         const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
 
         test('asks VIES again for a company number in the patch when the cached result is invalid', async () => {
@@ -290,7 +327,7 @@ describe('ViesService cache', () => {
             mockVies({ message: 'Internal Server Error' }, 500);
 
             await expect(
-                ViesService.checkCompany(company.clone(), null, { forceValidation: true }),
+                ViesService.checkCompany(company.clone(), null, { alwaysValidatePeppolId: true }),
             ).rejects.toThrow(
                 STExpect.simpleError({ code: 'service_unavailable', field: 'VATNumber' }),
             );
@@ -301,7 +338,7 @@ describe('ViesService cache', () => {
             mockVies({ message: 'Internal Server Error' }, 500);
 
             const customer = company.clone();
-            await ViesService.checkCompany(customer, null, { forceValidation: true });
+            await ViesService.checkCompany(customer, null, { alwaysValidatePeppolId: true });
             expect(customer.VATNumber).toBeNull();
         });
     });

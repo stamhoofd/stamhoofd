@@ -1239,7 +1239,9 @@ export class PaymentService {
         } else {
             if (checkout.customer && checkout.customer.company) {
                 customer.company = checkout.customer.company.clone();
-                await ViesService.checkCompany(customer.company, null, { forceValidation: true });
+                await ViesService.checkCompany(customer.company, null, {
+                    alwaysValidatePeppolId: true,
+                });
             }
         }
 

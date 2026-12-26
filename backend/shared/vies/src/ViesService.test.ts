@@ -379,7 +379,7 @@ describe('ViesService', () => {
                 });
 
                 await expect(
-                    ViesService.checkCompany(company, null, { forceValidation: true }),
+                    ViesService.checkCompany(company, null, { alwaysValidatePeppolId: true }),
                 ).resolves.toBeUndefined();
                 expect(scope.isDone()).toBe(true);
                 // The registered entity name is stored from the directory.
