@@ -26,9 +26,16 @@ import {
     PaymentType,
     Permissions,
     ProductPrice,
+    RecordCategory,
+    RecordSettings,
+    RecordTextAnswer,
+    RecordType,
     STPackageBundle,
     Token as TokenStruct,
+    TranslatedString,
     Version,
+    WebshopField,
+    WebshopFieldAnswer,
     WebshopTakeoutMethod,
     WebshopTicketType,
 } from '@stamhoofd/structures';
@@ -815,6 +822,7 @@ function registerWebshopOrderTests() {
 
     test('An admin adds notes, changes the status and opens the customer details of an order', async ({ page }) => {
         const organization = await createWebshopOrganization('OrderDetails');
+        const question = RecordSettings.create({ name: TranslatedString.create('T-shirtmaat'), type: RecordType.Text });
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Order details ${WorkerData.id}`,
@@ -822,6 +830,7 @@ function registerWebshopOrderTests() {
             productCount: 1,
             cartEnabled: false,
             paymentMethods: [PaymentMethod.PointOfSale],
+            customerRecordCategory: RecordCategory.create({ name: TranslatedString.create('Extra vragen'), records: [question] }),
         });
         const checkoutMethod = WebshopTakeoutMethod.create({ name: 'Lokaal De Kring', description: 'Kom langs de zijdeur', address: Address.createDefault(Country.Belgium) });
         webshop.meta.checkoutMethods = [checkoutMethod];
@@ -835,6 +844,8 @@ function registerWebshopOrderTests() {
                 cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1 })] }),
                 checkoutMethod,
                 paymentMethod: PaymentMethod.PointOfSale,
+                fieldAnswers: [WebshopFieldAnswer.create({ field: WebshopField.create({ name: 'Tafelgenoten' }), answer: 'Familie Voorbeeld' })],
+                recordAnswers: new Map([[question.id, RecordTextAnswer.create({ settings: question, value: 'Maat M' })]]),
             }),
         }).create();
         await loginAs({ page, user: await createAdmin(organization) });
@@ -846,6 +857,10 @@ function registerWebshopOrderTests() {
         // Without notes there is no row for them
         await expect(orderView.getByTestId('order-customer-row')).toContainText('lotte@example.com');
         await expect(orderView.getByTestId('order-comments-row')).toHaveCount(0);
+
+        // The answers of the customer are visible without opening the customer details
+        await expect(orderView).toContainText('Familie Voorbeeld');
+        await expect(orderView).toContainText('Maat M');
         await orderView.locator('button.icon.more').first().click();
         await page.getByRole('button', { name: 'Notities toevoegen' }).click();
         const editOrderView = page.getByTestId('edit-order-view');
