@@ -4,20 +4,9 @@
         <main>
             <h1>{{ $t('%kS') }}</h1>
 
-            <STList>
-                <STListItem v-if="seatDescription.length">
-                    <div class="split-info">
-                        <div v-for="(row, index) in seatDescription" :key="index">
-                            <h3 class="style-definition-label">
-                                {{ row.title }}
-                            </h3>
-                            <p class="style-definition-text">
-                                {{ row.value }}
-                            </p>
-                        </div>
-                    </div>
-                </STListItem>
-            </STList>
+            <STDefinitionList size="large" :aria-label="$t('%YI')">
+                <STDefinitionListColumns :items="seatDescription.map(part => ({ label: part.title, value: part.value }))" />
+            </STDefinitionList>
 
             <hr>
             <SeatSelectionBox v-if="seatingPlan && seatingPlanSection" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
@@ -26,9 +15,9 @@
 </template>
 
 <script lang="ts" setup>
-import STList from '#layout/STList.vue';
-import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListColumns from '@stamhoofd/ui/typography/STDefinitionListColumns.vue';
 import type { Order, TicketPublic, Webshop } from '@stamhoofd/structures';
 import { computed } from 'vue';
 

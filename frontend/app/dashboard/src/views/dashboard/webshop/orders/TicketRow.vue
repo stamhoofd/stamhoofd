@@ -1,9 +1,6 @@
 <template>
     <STListItem v-long-press="(e: MouseEvent) => openMenu(e)" class="right-stack" :selectable="true" @contextmenu.prevent="openMenu" @click="openTicket">
-        <h3 class="style-title-list">
-            {{ name }}
-            <span v-if="ticket.getIndexText()" class="ticket-index">{{ ticket.getIndexText() }}</span>
-        </h3>
+        <STListItemTitle :title="name" :suffix="ticket.getIndexText() ?? undefined" />
         <p v-if="isSingle && order" class="style-description-small" v-text="$t('%x3')+order.number" />
         <p v-if="isSingle && order" class="style-description-small" v-text="order.data.customer.name" />
         <p v-if="!isSingle && !cartItem" class="style-description-small">
@@ -30,6 +27,7 @@ import { reportCaughtException } from '@stamhoofd/components/errors/reportCaught
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -171,13 +169,3 @@ function getMarkAsMenu() {
 const statusName = computed(() => props.ticket.scannedAt ? $t('%V1') : $t('%1MZ'));
 const statusColor = computed(() => props.ticket.scannedAt ? '' : 'gray');
 </script>
-
-<style lang="scss">
-@use "@stamhoofd/scss/base/variables.scss" as *;
-@use "@stamhoofd/scss/base/text-styles.scss" as *;
-
-.ticket-index {
-    @extend %style-definition-label;
-    display: inline-block;
-}
-</style>

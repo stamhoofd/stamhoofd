@@ -10,9 +10,16 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, OrderFactory, Organization, OrganizationFactory, Payment, STPackage, TicketFactory, Token, UserFactory, Webshop } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { Country } from '@stamhoofd/types/Country';
 import {
+    Address,
+    Cart,
+    CartItem,
+    Customer,
     MollieOnboarding,
     MollieStatus,
+    OrderData,
+    OrderStatus,
     PaymentMethod,
     PaymentProvider,
     PaymentStatus,
@@ -22,6 +29,7 @@ import {
     STPackageBundle,
     Token as TokenStruct,
     Version,
+    WebshopTakeoutMethod,
     WebshopTicketType,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -495,7 +503,6 @@ function registerWebshopOrderTests() {
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
-        await expect(refundRow.locator('.icon.success')).toBeVisible();
         await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
 
         await adminContext.close();
@@ -805,6 +812,63 @@ function registerWebshopOrderTests() {
         await adminContext.close();
     });
 
+    test('An admin adds notes, changes the status and opens the customer details of an order', async ({ page }) => {
+        const organization = await createWebshopOrganization('OrderDetails');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Order details ${WorkerData.id}`,
+            ticketType: WebshopTicketType.None,
+            productCount: 1,
+            cartEnabled: false,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        const checkoutMethod = WebshopTakeoutMethod.create({ name: 'Lokaal De Kring', description: 'Kom langs de zijdeur', address: Address.createDefault(Country.Belgium) });
+        webshop.meta.checkoutMethods = [checkoutMethod];
+        await webshop.save();
+        const product = webshop.products[0];
+        const { id } = await new OrderFactory({
+            webshop,
+            number: 1,
+            data: OrderData.create({
+                customer: Customer.create({ firstName: 'Lotte', lastName: 'Voorbeeld', email: 'lotte@example.com' }),
+                cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1 })] }),
+                checkoutMethod,
+                paymentMethod: PaymentMethod.PointOfSale,
+            }),
+        }).create();
+        await loginAs({ page, user: await createAdmin(organization) });
+
+        const table = await openWebshopOrders(page, organization, webshop.meta.name);
+        await table.getRow('Lotte').click();
+        const orderView = page.getByTestId('order-view');
+
+        // Without notes there is no row for them
+        await expect(orderView.getByTestId('order-customer-row')).toContainText('lotte@example.com');
+        await expect(orderView.getByTestId('order-comments-row')).toHaveCount(0);
+        await orderView.locator('button.icon.more').first().click();
+        await page.getByRole('button', { name: 'Notities toevoegen' }).click();
+        const editOrderView = page.getByTestId('edit-order-view');
+        await editOrderView.getByRole('textbox').fill('Komt met een kinderwagen');
+        await editOrderView.getByTestId('save-button').click();
+        await expect(orderView.getByTestId('order-comments-row')).toContainText('Komt met een kinderwagen');
+
+        await orderView.getByTestId('order-status-button').click();
+        await page.getByTestId('context-menu-item-title').getByText('Verwerkt', { exact: true }).click();
+        await expect(orderView.getByTestId('order-status-button')).toHaveText('Verwerkt');
+
+        await orderView.getByTestId('order-customer-row').getByRole('button').click();
+        const customerView = page.getByTestId('order-customer-view');
+        await expect(customerView).toContainText('lotte@example.com');
+        await page.mouse.click(5, 5);
+        await expect(customerView).toHaveCount(0);
+
+        await orderView.getByTestId('order-checkout-method-row').getByRole('button').click();
+        await expect(page.getByTestId('order-checkout-method-view')).toContainText('Kom langs de zijdeur');
+
+        await expect.poll(async () => (await Order.getByID(id))!.status).toBe(OrderStatus.Prepared);
+        expect((await Order.getByID(id))!.data.comments).toBe('Komt met een kinderwagen');
+    });
+
     test('Bancontact via Mollie: admin can refund the payment online', async ({ page, browser }) => {
         const organization = await createWebshopOrganization('MollieRefund');
         organization.privateMeta.mollieOnboarding = MollieOnboarding.create({
@@ -899,7 +963,7 @@ function registerWebshopOrderTests() {
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
         await expect(refundRow).toBeVisible();
-        await expect(refundRow.locator('.icon.success')).toBeVisible();
+        await expect(refundRow.locator('.icon.hourglass')).toHaveCount(0);
 
         await adminContext.close();
     });

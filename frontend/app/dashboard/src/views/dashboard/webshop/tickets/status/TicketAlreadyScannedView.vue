@@ -14,25 +14,10 @@
                 {{ $t('%Vw') }}
             </p>
 
-            <STList class="info">
-                <STListItem v-if="ticket.scannedAt">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1GD') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateTime(ticket.scannedAt) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="ticket.scannedBy">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Vx') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ ticket.scannedBy }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="ticket.scannedAt" icon="clock" :label="$t('%ZeW')" :value="formatDateTime(ticket.scannedAt)" />
+                <STDefinitionListItem icon="user" :label="$t('%Vx')" :value="ticket.scannedBy" />
+            </STDefinitionList>
         </main>
 
         <STToolbar>
@@ -53,10 +38,10 @@ import { reportCaughtException } from '@stamhoofd/components/errors/reportCaught
 import { ComponentWithProperties, useCanPop, usePop, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ColorHelper } from '@stamhoofd/components/ColorHelper.ts';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import type { PrivateOrder, TicketPrivate, TicketPublicPrivate } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -113,18 +98,10 @@ function viewTicket() {
     > main {
         > h1 {
             color: $color-warning-dark;
+            // The title is a flex container because of the icon
+            justify-content: center;
             text-align: center;
             padding-bottom: 0 !important;
-
-            span {
-                display: block;
-
-                &.icon {
-                    display: inline-block;
-                    font-size: 64px;
-                    width: 64px;
-                }
-            }
 
             + p {
                 text-align: center;

@@ -117,6 +117,22 @@ export class OrderActionBuilder {
         }));
     }
 
+    /** For the menu of a single order, where the notes are only visible once there are any. */
+    getCommentsAction(order: PrivateOrder): TableAction<PrivateOrderWithTickets> {
+        return new InMemoryTableAction({
+            name: order.data.comments ? $t('%ZoU') : $t('Notities toevoegen'),
+            enabled: () => this.webshopManager.hasWrite,
+            icon: 'edit',
+            priority: 1,
+            groupIndex: 2,
+            needsSelection: true,
+            singleSelection: true,
+            handler: async (orders: PrivateOrder[]) => {
+                await this.editOrder(orders[0], 'comments');
+            },
+        });
+    }
+
     getActions(options?: { includeAdd: boolean }): TableAction<PrivateOrderWithTickets>[] {
         return [
             new InMemoryTableAction({

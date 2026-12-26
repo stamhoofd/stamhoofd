@@ -6,37 +6,19 @@
             <ImageGallery :images="product.images" />
             <p v-if="product.description" class="description" v-text="product.description" />
 
-            <STList v-if="product.location || product.dateRange" class="info">
-                <STListItem v-if="product.location">
-                    <h3 class="style-definition-label">
-                        {{ $t('%8a') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ product.location.name }}
-                    </p>
-                    <p v-if="product.location.address" class="style-description-small">
-                        {{ product.location.address }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="product.dateRange">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Vc') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateRange(product.dateRange) }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="product.dateRange" icon="calendar" :label="$t('%ag')" :value="formatDateRange(product.dateRange)" />
+                <STDefinitionListItem v-if="product.location" icon="location" :label="$t('%8a')" :value="product.location.name || product.location.address?.toString()" :description="product.location.name ? product.location.address?.toString() : null" />
+            </STDefinitionList>
         </main>
     </div>
 </template>
 
 <script lang="ts" setup>
 import ImageGallery from '@stamhoofd/components/images/ImageGallery.vue';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import type { Product, ProductDateRange } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -57,10 +39,6 @@ function formatDateRange(dateRange: ProductDateRange) {
         @extend %style-description;
         padding-top: 15px;
         white-space: pre-wrap;
-    }
-
-    .info {
-        padding-top: 15px;
     }
 }
 </style>

@@ -330,8 +330,12 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         // Editing the participant updates the contact person too
         await table.getRow('Jane').click();
         // The answers are shown with the customer details, not under the name of their category
-        await expect(page.getByTestId('order-view')).toContainText('Noten');
-        await expect(page.getByTestId('order-view').getByRole('heading', { name: 'Extra vragen' })).toHaveCount(0);
+        await page.getByTestId('order-customer-row').getByRole('button').click();
+        const customerView = page.getByTestId('order-customer-view');
+        await expect(customerView).toContainText('Noten');
+        await expect(customerView.getByRole('heading', { name: 'Extra vragen' })).toHaveCount(0);
+        await page.mouse.click(5, 5);
+        await expect(customerView).toHaveCount(0);
         await page.getByTestId('order-view').locator('button.icon.more').first().click();
         await page.getByRole('button', { name: 'Wijzig...' }).click();
         await editOrderView.locator('.cart-item-row').first().click();

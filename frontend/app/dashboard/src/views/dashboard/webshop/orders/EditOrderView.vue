@@ -474,7 +474,7 @@ const emailDescription = computed(() => {
 
 const title = computed(() => {
     if (props.mode === 'comments') {
-        return $t('%ZoU');
+        return order.data.comments ? $t('%ZoU') : $t('Notities toevoegen');
     }
     if (isNew) {
         return $t('%ZoC');

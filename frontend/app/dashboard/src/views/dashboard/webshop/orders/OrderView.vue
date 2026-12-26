@@ -8,9 +8,18 @@
             </template>
         </STNavigationBar>
         <main>
-            <h1>
+            <STTitle>
                 {{ $t('%x3') }}{{ order.number }}
-            </h1>
+                <template #suffix>
+                    <STButton v-if="hasWrite" variant="outline" size="small" :icon="statusStyle.icon" :icon-variant="statusStyle.color" :label="$t('%1A') + ': ' + statusName" aria-haspopup="menu" data-testid="order-status-button" @click="markAs">
+                        {{ statusName }}
+                        <template #suffix>
+                            <STIcon name="arrow-down-small" size="small" />
+                        </template>
+                    </STButton>
+                    <STTag v-else :label="statusName" :icon="statusStyle.icon" :variant="statusStyle.color" />
+                </template>
+            </STTitle>
 
             <div v-if="hasWarnings" class="hover-box container">
                 <ul class="member-records">
@@ -22,97 +31,30 @@
                 <hr>
             </div>
 
-            <STList v-if="webshop" class="info">
-                <STListItem v-if="order.totalToPay || !webshop.isAllFree">
-                    <h3 class="style-definition-label">
-                        {{ $t('%VQ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(order.totalToPay) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="(order.totalToPay || !webshop.isAllFree) && (isMissingPayments || (order.pricePaid > 0 && order.pricePaid !== order.totalToPay))">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Ml') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatPrice(order.pricePaid) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="order.validAt">
-                    <h3 class="style-definition-label">
-                        {{ $t('%VR') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ capitalizeFirstLetter(formatDateTime(order.validAt)) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-long-press="(e: MouseEvent) => (hasWrite ? markAs(e) : null)" class="right-description right-stack" :selectable="hasWrite" @click="hasWrite ? markAs($event) : null">
-                    <h3 :class="'style-definition-label '+statusColor">
-                        {{ $t('%1A') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <span>{{ statusName }}</span>
-                        <span v-if="isCanceled" class="icon canceled" />
-                    </p>
-                    <template v-if="hasWrite" #right>
-                        <span class="icon arrow-down-small gray" />
+            <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem :label="$t('%ZwU')" :value="order.data.customer.name || order.data.customer.email" :description="order.data.customer.name ? order.data.customer.email : null" truncate-description :placeholder="$t('%1CJ')" :variant="emailWarning ? 'warning' : undefined" :variant-label="emailWarning ?? undefined" selectable data-testid="order-customer-row" @click="openCustomer" />
+                <STDefinitionListItem v-if="order.data.checkoutMethod" :label="order.data.checkoutMethod.typeName" :description="order.data.timeSlot ? Formatter.capitalizeFirstLetter(order.data.timeSlot.toString()) : null" selectable data-testid="order-checkout-method-row" @click="openCheckoutMethod">
+                    <NameWithThumbnail plain :icon="checkoutMethodIcons[order.data.checkoutMethod.type]" :name="order.data.checkoutMethod.name || order.data.checkoutMethod.typeName" />
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="order.totalToPay || !webshop?.isAllFree" :label="$t('%VQ')" :value="formatPrice(order.totalToPay)" />
+                <STDefinitionListItem v-if="(order.totalToPay || !webshop?.isAllFree) && (isMissingPayments || (order.pricePaid > 0 && order.pricePaid !== order.totalToPay))" :label="$t('%1OD')" :value="formatPrice(order.pricePaid)" :variant="order.openBalance > 0 ? 'warning' : undefined" :description="order.openBalance > 0 ? $t('Nog {price} te ontvangen', {price: formatPrice(order.openBalance)}) : null" />
+                <STDefinitionListItem v-if="order.validAt" :label="$t('%VR')" :value="formatDateTime(order.validAt)" />
+                <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" v-long-press="(e: MouseEvent) => (hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus(e) : null)" :label="getOrderPaymentTitle(payment, index, order.payments)" :selectable="hasPaymentsWrite" data-testid="order-payment-row" @click="openPayment(payment)" @contextmenu.prevent="hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus($event) : null">
+                    <PaymentMethodName :name="getName(payment.method)" :method="payment.method" :type="payment.type" />
+                    <template v-if="payment.status !== 'Succeeded'" #suffix>
+                        <STIcon name="hourglass" size="small" :label="$t('%1OL')" />
                     </template>
-                </STListItem>
-
-                <STListItem v-for="(payment, index) in order.payments" :key="payment.id" v-long-press="(e: MouseEvent) => (hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus(e) : null)" data-testid="order-payment-row" :selectable="hasPaymentsWrite" class="right-description" @click="openPayment(payment)" @contextmenu.prevent="hasPaymentsWrite && (payment.method === 'Transfer' || payment.method === 'PointOfSale') && order.payments.length === 1 ? changePaymentStatus($event) : null">
-                    <h3 class="style-definition-label">
-                        {{ payment.price >= 0 ? $t('%kP') : $t('%ZdS') }} {{ order.payments.length > 1 ? index + 1 : '' }}
-                    </h3>
-                    <p class="style-definition-text with-icons">
-                        <span>{{ getName(payment.method) }}</span>
-                        <span v-if="payment.status === 'Succeeded'" class="icon primary success small" />
-                        <span v-else class="icon hourglass small" />
-                    </p>
-
-                    <template v-if="order.payments.length > 1 || hasPaymentsWrite" #right>
-                        <span v-if="order.payments.length > 1">{{ formatPrice(payment.price) }}</span>
-                        <span v-if="hasPaymentsWrite" class="icon arrow-right-small gray" />
+                    <template v-if="order.payments.length > 1" #right>
+                        <STPrice :label="formatPrice(payment.price)" />
                     </template>
-                </STListItem>
-
-                <STListItem v-if="hasTickets" class="right-description right-stack" :selectable="tickets.length > 0" data-testid="tickets-button" @click="tickets.length > 0 ? openTickets() : null">
-                    <h3 v-if="tickets.length > 1 || (!hasSingleTickets && tickets.length === 0)" class="style-definition-label">
-                        {{ $t('%1t') }}
-                    </h3>
-                    <h3 v-else class="style-definition-label">
-                        {{ $t('%2K') }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        <template v-if="loadingTickets">
-                            -
-                        </template>
-                        <span v-else-if="hasSingleTickets && tickets.length === 0" class="gray">
-                            {{ $t('%VS') }}
-                        </span>
-                        <span v-else-if="tickets.length === 0" class="gray">
-                            {{ $t('%QS') }}
-                        </span>
-                        <span v-else-if="hasSingleTickets && tickets.length === 1 && scannedCount === 1">
-                            {{ $t('%V1') }}
-                        </span>
-                        <span v-else-if="hasSingleTickets && tickets.length === 1 && scannedCount === 0">
-                            {{ $t('%1MZ') }}
-                        </span>
-                        <span v-else>
-                            {{ scannedCount }} / {{ tickets.length }} {{ $t('%VT') }}
-                        </span>
-                    </p>
-
-                    <template v-if="tickets.length > 0" #right>
-                        <span class="icon arrow-right-small" />
+                </STDefinitionListItem>
+                <STDefinitionListItem v-if="hasTickets" :label="tickets.length > 1 || (!hasSingleTickets && tickets.length === 0) ? $t('%1t') : $t('%2K')" :value="loadingTickets ? '-' : ticketStatus" :selectable="tickets.length > 0" data-testid="tickets-button" @click="openTickets()" />
+                <STDefinitionListItem layout="stacked" :label="$t('%Ve')" :value="order.data.comments" data-testid="order-comments-row">
+                    <template v-if="hasWrite" #actions>
+                        <STButton variant="icon" size="small" icon="edit" :label="$t('%ZoU')" @click="editComments()" />
                     </template>
-                </STListItem>
-            </STList>
+                </STDefinitionListItem>
+            </STDefinitionList>
 
             <p v-if="didChangePrice" class="warning-box">
                 {{ $t('%VU') }}
@@ -127,192 +69,6 @@
                 <span>{{ $t('%VW') }}</span>
             </button>
 
-            <template v-if="order.data.checkoutMethod">
-                <hr>
-                <h2 v-if="order.data.checkoutMethod.type === 'Takeout'">
-                    {{ $t('%xG') }}
-                </h2>
-                <h2 v-else-if="order.data.checkoutMethod.type === 'Delivery'">
-                    {{ $t('%VX') }}
-                </h2>
-                <h2 v-else-if="order.data.checkoutMethod.type === 'OnSite'">
-                    {{ $t('%VY') }}
-                </h2>
-                <h2 v-else>
-                    {{ $t('%VZ') }}
-                </h2>
-
-                <STList class="info">
-                    <STListItem v-if="order.data.checkoutMethod.name" class="right-description">
-                        <h3 class="style-definition-label">
-                            <template v-if="order.data.checkoutMethod.type === 'Takeout'">
-                                {{ $t('%Uq') }}
-                            </template>
-                            <template v-else-if="order.data.checkoutMethod.type === 'OnSite'">
-                                {{ $t('%8a') }}
-                            </template>
-                            <template v-else>
-                                {{ $t('%Va') }}
-                            </template>
-                        </h3>
-
-                        <p class="style-definition-text">
-                            {{ order.data.checkoutMethod.name }}
-                        </p>
-                    </STListItem>
-                    <STListItem v-if="(order.data.checkoutMethod as WebshopTakeoutMethod).address" class="right-description">
-                        <h3 class="style-definition-label">
-                            {{ $t('%Cn') }}
-                        </h3>
-
-                        <p class="style-definition-text">
-                            {{ (order.data.checkoutMethod as WebshopTakeoutMethod).address }}
-                        </p>
-                    </STListItem>
-                    <STListItem v-if="order.data.address" class="right-description">
-                        <h3 class="style-definition-label">
-                            {{ $t('%Us') }}
-                        </h3>
-
-                        <p class="style-definition-text">
-                            {{ order.data.address }}
-                        </p>
-                    </STListItem>
-                    <STListItem v-if="order.data.timeSlot" class="right-description">
-                        <h3 class="style-definition-label">
-                            <template v-if="order.data.checkoutMethod.type === 'Takeout'">
-                                {{ $t('%Vb') }}
-                            </template>
-                            <template v-else-if="order.data.checkoutMethod.type === 'OnSite'">
-                                {{ $t('%Vc') }}
-                            </template>
-                            <template v-else>
-                                {{ $t('%Vd') }}
-                            </template>
-                        </h3>
-
-                        <p class="style-definition-text">
-                            {{ capitalizeFirstLetter(order.data.timeSlot.toString()) }}<br>
-                        </p>
-                    </STListItem>
-                    <STListItem v-if="order.data.deliveryPrice > 0" class="right-description">
-                        <h3 class="style-definition-label">
-                            {{ $t('%Sn') }}
-                        </h3>
-
-                        <p class="style-definition-text">
-                            {{ formatPrice(order.data.deliveryPrice) }}
-                        </p>
-                    </STListItem>
-                </STList>
-            </template>
-
-            <hr>
-            <h2>{{ $t('%zM') }}</h2>
-
-            <STList class="info">
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1Os') }}
-                    </h3>
-                    <p class="style-definition-text with-icons">
-                        <span>{{ order.data.customer.name }}</span>
-                        <span v-if="order.data.customer.gender === Gender.Male" v-tooltip="$t('%XK')" class="icon male blue" />
-                        <span v-if="order.data.customer.gender === Gender.Female" v-tooltip="$t('%XM')" class="icon female pink" />
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1FK') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        <EmailAddress :email="order.data.customer.email" />
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="order.data.customer.phone">
-                    <h3 class="style-definition-label">
-                        {{ $t("%2k") }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ order.data.customer.phone }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="order.data.customer.birthDay">
-                    <h3 class="style-definition-label">
-                        {{ $t('%17w') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDate(order.data.customer.birthDay) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="order.data.customer.address && !order.data.address">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Cn') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ order.data.customer.address }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="webshop && order.consumerLanguage !== (webshop.meta.defaultLanguage ?? $organization?.language)">
-                    <h3 class="style-definition-label">
-                        {{ $t('%14T') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ LanguageHelper.getName(order.consumerLanguage) }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-for="a in order.data.fieldAnswers" :key="a.field.id">
-                    <h3 class="style-definition-label">
-                        {{ a.field.name }}
-                    </h3>
-
-                    <p class="style-definition-text">
-                        {{ a.answer || "/" }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="order.data.comments" :selectable="true" @click="editComments()">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Ve') }}
-                    </h3>
-
-                    <p class="style-definition-text pre-wrap" v-text="order.data.comments" />
-                    <template v-if="hasWrite" #right>
-                        <span class="icon edit" />
-                    </template>
-                </STListItem>
-            </STList>
-
-            <!-- Questions about the customer belong to the customer details: no separate title -->
-            <RecordCategoryAnswersBox v-if="customerRecordCategory" :category="customerRecordCategory" :value="order.data" />
-
-            <div v-if="!order.data.comments && hasWrite" class="container">
-                <button class="button text" type="button" @click="editComments()">
-                    <span class="icon edit" />
-                    <span>{{ $t('%Ve') }}</span>
-                </button>
-            </div>
-
-            <ViewRecordCategoryAnswersBox v-for="category in recordCategories" :key="'category-'+category.id" :category="category" :value="order.data" />
-
-            <div v-if="order.data.checkoutMethod && order.data.checkoutMethod.description" class="container">
-                <hr>
-                <h2 v-if="order.data.checkoutMethod.type === 'Takeout'">
-                    {{ $t('%Vf') }}
-                </h2>
-                <h2 v-else>
-                    {{ $t('%Vg') }}
-                </h2>
-
-                <p class="pre-wrap" v-text="order.data.checkoutMethod.description" />
-            </div>
-
             <hr>
             <p v-for="code of order.data.discountCodes" :key="code.id" class="discount-box icon label">
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
@@ -324,6 +80,8 @@
 
             <hr>
             <PriceBreakdownBox :price-breakdown="order.data.priceBreakown" />
+
+            <ViewRecordCategoryAnswersBox v-for="category in recordCategories" :key="'category-'+category.id" :category="category" :value="order.data" />
         </main>
     </div>
     <STNavigationBar v-else />
@@ -334,29 +92,40 @@ import { reportBrowserException, reportCaughtException } from '@stamhoofd/compon
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import EmailAddress from '@stamhoofd/components/email/EmailAddress.vue';
+import { checkoutMethodIcons, orderStatusGroup } from '@stamhoofd/components/webshops/orderListMetadata.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
+import { useEmailWarningMessage } from '@stamhoofd/components/hooks/useEmailInformation.ts';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
+import { usePositionableSheet } from '@stamhoofd/components/tables/usePositionableSheet.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
-import RecordCategoryAnswersBox from '@stamhoofd/components/records/components/RecordCategoryAnswersBox.vue';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
 
+import NameWithThumbnail from '@stamhoofd/components/thumbnails/NameWithThumbnail.vue';
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
-import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
+import PaymentMethodName from '@stamhoofd/components/payments/components/PaymentMethodName.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Gender, LanguageHelper, OrderStatus, OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
+import { OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -379,6 +148,7 @@ const props = withDefaults(defineProps<{
 
 const present = usePresent();
 const pop = usePop();
+const { presentPositionableSheet } = usePositionableSheet();
 const organizationManager = useOrganizationManager();
 const platform = usePlatform();
 
@@ -394,6 +164,7 @@ const isMissingPayments = computed(() => order.value.payments.reduce((a, b) => a
 const didChangePrice = computed(() => order.value.balanceItems.flatMap(b => b.payments).length > 1 || isMissingPayments.value);
 
 const order = computed(() => props.initialOrder) as ComputedRef<PrivateOrderWithTickets>;
+const emailWarning = useEmailWarningMessage(computed(() => canShowOrder.value ? order.value.data.customer.email : null));
 const loadingTickets = ref(false);
 
 watch(() => order.value?.balanceItems, (n: BalanceItemWithPrivatePayments[], old: BalanceItemWithPrivatePayments[]) => {
@@ -437,6 +208,19 @@ function openTickets() {
         ],
         modalDisplayStyle: 'popup',
     }).catch(reportCaughtException('browser.navigation.present'));
+}
+
+/** Opens below the description of the row, and wide enough for labels next to the values. */
+function openSheet(event: MouseEvent, view: ComponentWithProperties) {
+    presentPositionableSheet(event, { components: [view] }, { padding: 36, width: 600 }).catch(reportCaughtException('browser.navigation.present'));
+}
+
+function openCustomer(event: MouseEvent) {
+    openSheet(event, AsyncComponent(() => import('./OrderCustomerView.vue'), { order: order.value, webshopManager: props.webshopManager }));
+}
+
+function openCheckoutMethod(event: MouseEvent) {
+    openSheet(event, AsyncComponent(() => import('./OrderCheckoutMethodView.vue'), { order: order.value, webshopManager: props.webshopManager }));
 }
 
 function openPayment(payment: PrivatePayment) {
@@ -492,17 +276,18 @@ const actionBuilder = new OrderActionBuilder({
     platform: platform.value,
 });
 
-const statusName = computed(() => {
-    return order.value ? OrderStatusHelper.getName(order.value.status) : '';
+const ticketStatus = computed(() => {
+    if (tickets.value.length === 0) {
+        return hasSingleTickets.value ? $t('%VS') : $t('%QS');
+    }
+    if (hasSingleTickets.value && tickets.value.length === 1) {
+        return scannedCount.value === 1 ? $t('%V1') : $t('%1MZ');
+    }
+    return `${scannedCount.value} / ${tickets.value.length} ${$t('%VT')}`;
 });
 
-const statusColor = computed(() => {
-    return order.value ? OrderStatusHelper.getColor(order.value.status) : '';
-});
-
-const isCanceled = computed(() => {
-    return order.value.status === OrderStatus.Canceled;
-});
+const statusName = computed(() => OrderStatusHelper.getName(order.value.status));
+const statusStyle = computed(() => orderStatusGroup.getStyle(order.value.status));
 
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
@@ -513,18 +298,18 @@ function showContextMenu(event: MouseEvent) {
         y: bounds.bottom,
         xPlacement: 'right',
         yPlacement: 'bottom',
-        actions: actionBuilder.getActions(),
+        actions: [...actionBuilder.getActions(), actionBuilder.getCommentsAction(order.value)],
         selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function markAs(event: MouseEvent) {
-    const el: HTMLElement = (event.currentTarget as HTMLElement).querySelector('.right') ?? event.currentTarget as HTMLElement;
+    const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const displayedComponent = AsyncComponent(() => import('@stamhoofd/components/tables/TableActionsContextMenu.vue'), {
-        x: el.getBoundingClientRect().left + el.offsetWidth,
-        y: el.getBoundingClientRect().top + el.offsetHeight,
-        xPlacement: 'left',
+        x: bounds.left,
+        y: bounds.bottom,
+        xPlacement: 'right',
         yPlacement: 'bottom',
         actions: actionBuilder.getStatusActions(),
         selection: actionBuilder.getOrderSelection(order.value),
@@ -742,11 +527,6 @@ const recordCategories = computed(() => {
         webshop.value.meta.recordCategories,
         order.value.data,
     );
-});
-
-const customerRecordCategory = computed(() => {
-    const category = webshop.value?.meta.customerSettings.recordCategory;
-    return category?.isEnabled(order.value.data) ? category : null;
 });
 
 const recordAnswers = computed(() => order.value.data.recordAnswers);

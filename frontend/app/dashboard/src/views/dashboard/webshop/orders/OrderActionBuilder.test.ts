@@ -131,3 +131,18 @@ test('does not ask for confirmation for other statuses or already cancelled orde
     expect(putPatches).toHaveBeenCalledTimes(2);
     expect(created.status).toBe(OrderStatus.Prepared);
 });
+
+test.each([
+    ['', 'Notities toevoegen'],
+    ['Bel aan.', 'Notities bewerken'],
+])('the menu of an order with the notes "%s" has the action %s', async (comments, name) => {
+    const { builder } = setup();
+    const edit = vi.spyOn(builder, 'editOrder').mockResolvedValue();
+    const order = createOrder({ price: 0, paid: 0 });
+    order.data.comments = comments;
+    const action = builder.getCommentsAction(order) as InMemoryTableAction<PrivateOrder>;
+
+    expect(action.name).toBe(name);
+    await action.handler([order], false);
+    expect(edit).toHaveBeenCalledExactlyOnceWith(order, 'comments');
+});

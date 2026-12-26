@@ -50,28 +50,10 @@
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
-            <STList v-if="(cartItem.product.type === 'Ticket' || cartItem.product.type === 'Voucher') && (cartItem.product.location || cartItem.product.dateRange)" class="info">
-                <STListItem v-if="cartItem.product.location">
-                    <h3 class="style-definition-label">
-                        {{ $t('%8a') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ cartItem.product.location.name }}
-                    </p>
-                    <p v-if="cartItem.product.location.address" class="style-description-small">
-                        {{ cartItem.product.location.address }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="cartItem.product.dateRange">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Vc') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDateRange(cartItem.product.dateRange) }}
-                    </p>
-                </STListItem>
-            </STList>
+            <STDefinitionList v-if="(cartItem.product.type === 'Ticket' || cartItem.product.type === 'Voucher') && (cartItem.product.location || cartItem.product.dateRange)" :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="cartItem.product.dateRange" :label="$t('%ag')" :value="formatDateRange(cartItem.product.dateRange)" />
+                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name ? cartItem.product.location.address?.toString() : null" />
+            </STDefinitionList>
 
             <div v-if="cartItem.product.filteredPrices({admin}).length > 1" class="container">
                 <hr>
@@ -210,6 +192,8 @@ import Radio from '../inputs/Radio.vue';
 import UitpasNumberInput from '../inputs/UitpasNumberInput.vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
@@ -666,16 +650,8 @@ defineExpose({
         white-space: pre-wrap;
     }
 
-    .info {
-        padding-top: 15px;
-    }
-
     h1 + .description, h2 + .description {
         // Remove duplicate padding
-        padding-top: 0;
-    }
-
-    h1 + .info, h2 + .info {
         padding-top: 0;
     }
 
@@ -692,12 +668,6 @@ defineExpose({
     &.embedded > .container > .st-errors-default:first-child + hr,
     &.embedded > .container > .st-errors-default:first-child + .container > hr:first-child {
         display: none;
-    }
-
-    // Embedded right below the title, or without a title (the spacing above the form is set by the parent, like for a list of products)
-    &.embedded > .container > .st-errors-default:first-child + .info,
-    &.embedded > .container > h2:first-child + .st-errors-default + .info {
-        padding-top: 0;
     }
 }
 
