@@ -116,6 +116,25 @@ export class SQLGreatest implements SQLExpression {
     }
 }
 
+export class SQLLeast implements SQLExpression {
+    expressions: SQLDynamicExpression[];
+
+    constructor(...expressions: SQLDynamicExpression[]) {
+        this.expressions = expressions;
+    }
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return joinSQLQuery([
+            'LEAST(',
+            joinSQLQuery(
+                this.expressions.map((e) => readDynamicSQLExpression(e).getSQL(options)),
+                ', ',
+            ),
+            ')',
+        ]);
+    }
+}
+
 export class SQLCalculation implements SQLExpression {
     expressions: SQLExpression[];
 
@@ -342,6 +361,24 @@ export class SQLDateAddYears implements SQLExpression {
     }
 }
 
+/** DATE_ADD(date, INTERVAL seconds SECOND). A negative number of seconds gives an earlier time. */
+export class SQLDateAddSeconds implements SQLExpression {
+    constructor(
+        readonly date: SQLExpression,
+        readonly seconds: number,
+    ) {}
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return joinSQLQuery([
+            'DATE_ADD(',
+            this.date.getSQL(options),
+            ', INTERVAL ',
+            new SQLScalar(this.seconds).getSQL(options),
+            ' SECOND)',
+        ]);
+    }
+}
+
 export class SQLCast implements SQLExpression {
     value: SQLExpression;
     as = 'CHAR';
@@ -380,6 +417,16 @@ export class SQLNull implements SQLExpression {
 export class SQLNow implements SQLExpression {
     getSQL(options?: SQLExpressionOptions): SQLQuery {
         return 'NOW()';
+    }
+}
+
+/** The clock of MySQL in UTC, whatever the time zone of the server or the connection is. */
+export class SQLUTCNow implements SQLExpression {
+    /** @param precision - decimals of the seconds: 3 for a datetime(3) column */
+    constructor(readonly precision: 0 | 3 | 6 = 0) {}
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return `UTC_TIMESTAMP(${this.precision})`;
     }
 }
 

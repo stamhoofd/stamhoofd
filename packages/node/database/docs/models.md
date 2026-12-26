@@ -243,6 +243,7 @@ for await (const dog of Dog.select().limit(10).all().maxQueries(5)) {
 - **Work that should only run once the transaction committed** goes in `Database.instance.afterCommit(async () => { ... })`. An error there is logged, not thrown: the transaction did commit. Outside a transaction it runs right away and its error is thrown.
 - **Work that you start inside a transaction without awaiting it** (a timer, a promise you don't await) uses the transaction while it is still open, and gets no transaction anymore when it runs after it ended. After a commit, its queries run on their own connection and are saved on their own (the listeners of a model it saves run right away), and a warning is logged. While the transaction commits or rolls back, and after a rollback or a failed commit, its queries (and transactions it starts) throw: they belonged to the transaction. An `afterCommit` it calls runs right away when the transaction committed, and never when it rolled back. Start such work with `Database.instance.outsideTransaction(() => ...)` to make that explicit.
 - **A transaction inside another one** is independent: it has its own connection and commits on its own.
+- **Another isolation level** for one transaction: `beginTransaction(handler, { isolationLevel: 'READ COMMITTED' })`.
 
 ---
 
