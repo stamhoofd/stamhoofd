@@ -144,8 +144,8 @@ export class TicketScannerDevice {
 
     async closeAlreadyScanned() {
         const view = this.page.getByTestId('ticket-already-scanned-view');
-        // Exact: the back button in the navigation bar has the same text on some platforms, next to its icon
-        await view.getByRole('button', { name: $t('%Vz'), exact: true }).click();
+        // The back button in the navigation bar has the same name
+        await view.locator('.st-toolbar').getByRole('button', { name: $t('%Vz') }).click();
         await expect(view).toBeHidden();
     }
 
