@@ -116,13 +116,15 @@ describe('Formatter.dateRangeShort', () => {
 });
 
 describe('short dates and times for small labels', () => {
+    /** Translations are listed by their Dutch text, because the keys change with a release */
     const translate = (translations: Record<string, string> = {}) => {
-        vi.stubGlobal('$t', (key: string, replace: Record<string, string> = {}) =>
-            Object.entries(replace).reduce(
+        vi.stubGlobal('$t', (key: string, replace: Record<string, string> = {}) => {
+            const dutch = dutchMessages[key] ?? key;
+            return Object.entries(replace).reduce(
                 (text, [name, value]) => text.replace(`{${name}}`, value),
-                translations[key] ?? key,
-            ),
-        );
+                translations[dutch] ?? dutch,
+            );
+        });
     };
 
     beforeEach(() => {
