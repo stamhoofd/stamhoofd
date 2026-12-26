@@ -278,11 +278,11 @@ export class ViesServiceStatic {
         }
 
         try {
-            const isSaved = !!savedVATNumber && isSameNumber(savedVATNumber, formatted);
             if (
                 !(await this.isVATNumberValid(country, formatted, {
                     returnCachedInvalidWithoutChecking,
-                    isSaved,
+                    assumeValidWhenUnavailable:
+                        !!savedVATNumber && isSameNumber(savedVATNumber, formatted),
                 }))
             ) {
                 throw new SimpleError({
@@ -318,8 +318,8 @@ export class ViesServiceStatic {
         VATNumber: string,
         {
             returnCachedInvalidWithoutChecking,
-            isSaved,
-        }: { returnCachedInvalidWithoutChecking: boolean; isSaved: boolean },
+            assumeValidWhenUnavailable,
+        }: { returnCachedInvalidWithoutChecking: boolean; assumeValidWhenUnavailable: boolean },
     ): Promise<boolean> {
         const cached = await ViesCachedResult.getByID(VATNumber);
 
@@ -338,7 +338,7 @@ export class ViesServiceStatic {
         } catch (error) {
             const cachedResult =
                 cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths) ? cached.result : null;
-            const fallback = isSaved ? true : cachedResult;
+            const fallback = assumeValidWhenUnavailable ? true : cachedResult;
             if (fallback !== null) {
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
