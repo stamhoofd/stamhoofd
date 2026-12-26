@@ -94,6 +94,15 @@ export class UploadImage extends Endpoint<Params, Query, Body, ResponseBody> {
                 message: 'Endpoints needs organization if no user is present',
                 human: $t('%ZlM'),
             });
+        } else if (!request.query.isPrivate) {
+            // Without a user, only private uploads are allowed (e.g. files in webshop forms),
+            // the same as for users without upload permissions (canUpload)
+            throw new SimpleError({
+                code: 'permission_denied',
+                message: 'You need to be signed in to upload public files',
+                human: $t('Je moet ingelogd zijn om dit bestand te uploaden'),
+                statusCode: 403,
+            });
         }
 
         if (

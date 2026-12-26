@@ -168,7 +168,7 @@ describe('Upload security', () => {
     const buildRequest = (
         url: string,
         parts: RawPart[],
-        options: { isPrivate?: boolean; contentLength?: string; token?: string } = {},
+        options: { isPrivate?: boolean; contentLength?: string; token?: string | null } = {},
     ) => {
         const chunks: Buffer[] = [];
 
@@ -187,7 +187,9 @@ describe('Upload security', () => {
         };
 
         const r = Request.buildJson('POST', url, organization.getApiHost());
-        r.headers.authorization = 'Bearer ' + (options.token ?? adminToken);
+        if (options.token !== null) {
+            r.headers.authorization = 'Bearer ' + (options.token ?? adminToken);
+        }
         r.request = stream;
         r.query = options.isPrivate ? { private: true } : {};
 
@@ -196,7 +198,7 @@ describe('Upload security', () => {
 
     const uploadFile = async (
         data: { filename?: string | null; contentType?: string | null; content?: Buffer | string },
-        options: { isPrivate?: boolean; token?: string } = {},
+        options: { isPrivate?: boolean; token?: string | null } = {},
     ) => {
         return await testServer.test(
             uploadFileEndpoint,
@@ -211,7 +213,7 @@ describe('Upload security', () => {
             content?: Buffer | string;
             resolutions?: object[];
         },
-        options: { isPrivate?: boolean; token?: string } = {},
+        options: { isPrivate?: boolean; token?: string | null } = {},
     ) => {
         return await testServer.test(
             uploadImageEndpoint,
@@ -770,6 +772,45 @@ describe('Upload security', () => {
             expect(response.body.isPrivate).toBe(true);
             expect(uploads[0].ACL).toBe('private');
             expect(uploads[0].Key).toMatch(new RegExp('^test/users/' + memberUserId + '/'));
+        });
+
+        test('An anonymous request can only upload private files', async () => {
+            await expect(
+                uploadFile(
+                    { filename: 'invoice.pdf', contentType: 'application/pdf' },
+                    { token: null },
+                ),
+            ).rejects.toThrow(/sign/i);
+            expect(uploads).toHaveLength(0);
+
+            const response = await uploadFile(
+                { filename: 'invoice.pdf', contentType: 'application/pdf' },
+                { token: null, isPrivate: true },
+            );
+
+            expect(response.body.isPrivate).toBe(true);
+            expect(uploads[0].ACL).toBe('private');
+            expect(uploads[0].Key).toMatch(new RegExp('^test/anonymous/' + organization.id + '/'));
+        });
+
+        test('An anonymous request can only upload private images', async () => {
+            await expect(
+                uploadImage(
+                    { filename: 'logo.png', contentType: 'image/png', content: pngContent },
+                    { token: null },
+                ),
+            ).rejects.toThrow(/sign/i);
+            expect(uploads).toHaveLength(0);
+
+            await uploadImage(
+                { filename: 'logo.png', contentType: 'image/png', content: pngContent },
+                { token: null, isPrivate: true },
+            );
+
+            expect(uploads.length).toBeGreaterThan(0);
+            for (const upload of uploads) {
+                expect(upload.ACL).toBe('private');
+            }
         });
 
         test('A private upload is never readable without a signature', async () => {
