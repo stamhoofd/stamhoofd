@@ -154,6 +154,12 @@ describe('getUIFilterPill', () => {
         expect(pill.visuals.map(visual => visual.initials?.letters)).toEqual(['K', 'W']);
     });
 
+    test('keeps every value of a pill that counts some of them, to list them in a menu', () => {
+        const pill = getUIFilterPill(multipleChoice(MultipleChoiceUIFilterMode.Or, 4));
+        expect(pill.allValues?.map(values => values.map(value => value.name))).toEqual([['Aanmelden', 'Betalen', 'Bevestigen', 'Afronden']]);
+        expect(getUIFilterPill(multipleChoice(MultipleChoiceUIFilterMode.Or, 2)).allValues).toBeUndefined();
+    });
+
     test('shows the initials of a value without an image', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const initials = { letters: 'JG', color: '#006622' };

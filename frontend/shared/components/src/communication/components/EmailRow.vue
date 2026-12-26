@@ -70,3 +70,11 @@ useInterval(async ({ stop }) => {
 }, 5_000);
 
 </script>
+
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
+.style-title-prefix-list.neutral {
+    color: $color-gray-text;
+}
+</style>

@@ -16,7 +16,7 @@ export function useEmailStatus() {
                 return {
                     text: $t('%1D2'),
                     icon: 'edit',
-                    theme: 'theme-secundary',
+                    theme: 'neutral',
                 };
             case EmailStatus.Sending:
                 if (!email.sendAsEmail) {

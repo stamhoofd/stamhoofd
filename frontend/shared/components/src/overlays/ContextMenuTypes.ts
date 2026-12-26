@@ -1,5 +1,6 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { markRaw } from 'vue';
+import type { FilterOptionVisual } from '../filters/FilterOptionVisual';
 
 export interface ContextMenuLike {
     items: ContextMenuItem[][];
@@ -16,6 +17,11 @@ export class ContextMenuItem {
 
     rightText: string | null = null;
     icon: string | null = null;
+
+    /**
+     * Image, initials or icon of an object such as a group, shown small on the left
+     */
+    visual: FilterOptionVisual | null = null;
 
     /**
      * URL of a square image, shown large at the right

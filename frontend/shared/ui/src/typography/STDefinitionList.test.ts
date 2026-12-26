@@ -249,6 +249,19 @@ test('a list below a value has the color of that value, which is larger in a nar
     expect(getComputedStyle(container.querySelector('dd')!).color).not.toBe(wide.value.color);
 });
 
+test('keeps a small button next to a value of several lines in a selectable row', () => {
+    const { container } = renderList([{ label: 'Voor', value: 'Zomerkamp van de kapoenen en de welpen in de Ardennen met een overnachting in tenten', selectable: true }], {
+        width: 500,
+        slots: { suffix: () => h('button', { type: 'button', style: 'width: 16px; height: 16px; padding: 0; border: 0' }) },
+    });
+    const value = container.querySelector('.st-definition-list-item-action')!.getBoundingClientRect();
+    const button = container.querySelector('.st-definition-list-item-suffix')!.getBoundingClientRect();
+
+    expect(value.height).toBeGreaterThan(40);
+    expect(button.top).toBeLessThan(value.top + 20);
+    expect(button.left).toBeGreaterThanOrEqual(value.right);
+});
+
 test('a button in the suffix or the actions of a selectable row does not open the row', async () => {
     const onClick = vi.fn();
     const onSuffix = vi.fn();

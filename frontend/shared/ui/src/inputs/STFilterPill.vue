@@ -91,9 +91,9 @@ const props = withDefaults(defineProps<{
     size?: 'small' | 'medium' | 'large';
     /** Auto (as wide as the content) or full (the width of the parent, the value fills the space, or the name when there is no value; × keeps its width). Defaults to the width an STConditionList around it chooses. */
     width?: 'auto' | 'full';
-    /** Shows the pill as text only: no click zones and no remove button. */
+    /** Shows the pill as text: no remove button, and only the parts in `interactive` get a click zone, such as a value that opens the full list. */
     readonly?: boolean;
-    /** The parts with their own action, such as the operator of a filter with more than one operator. Only these get a click zone; the others are text. Defaults to all parts. */
+    /** The parts with their own action, such as the operator of a filter with more than one operator. Only these get a click zone; the others are text. Defaults to all parts, or none when the pill is read-only. */
     interactive?: FilterPillSegment[];
 }>(), {
     icon: undefined,
@@ -136,7 +136,7 @@ const pillWidth = computed(() => props.width ?? layout?.value.width ?? 'auto');
 const nameId = useId();
 
 function isInteractive(segment: FilterPillSegment) {
-    return !props.readonly && (!props.interactive || props.interactive.includes(segment));
+    return props.interactive ? props.interactive.includes(segment) : !props.readonly;
 }
 
 function segmentTag(segment: FilterPillSegment) {

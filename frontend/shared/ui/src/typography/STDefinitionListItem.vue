@@ -269,6 +269,11 @@ dd {
     }
 }
 
+// Keeps a small button next to a value that is as wide as the row, instead of on a line of its own
+.st-definition-list-item-action:has(+ .st-definition-list-item-suffix) {
+    max-width: calc(100% - 28px);
+}
+
 .st-definition-list-item-arrow {
     align-self: center;
     // Does not make the row higher

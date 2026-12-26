@@ -4,8 +4,9 @@
             <ContextMenuLine v-if="groupIndex > 0" />
             <ContextMenuGroup>
                 <ContextMenuItemView v-for="(item, index) of items" :key="index" v-tooltip="typeof item.disabled === 'string' ? item.disabled : undefined" :context-menu-view="(contextMenuView as any)" :class="{'disabled': !!item.disabled, 'with-description': !!item.description, 'with-image': !!item.image, destructive: item.destructive, selected: item.selected === true}" :child-context-menu="item.childMenu ? item.childMenu.getComponent() : undefined" :submenu-header="{ title: item.name, icon: item.icon }" @click="handleAction(item)">
-                    <template v-if="item.selected !== null || item.icon !== null" #left>
+                    <template v-if="item.selected !== null || item.icon !== null || item.visual !== null" #left>
                         <Checkbox v-if="item.selected !== null" :model-value="item.selected" :only-line="true" />
+                        <FilterOptionIcon v-else-if="item.visual" :option="item.visual" />
                         <span v-else-if="item.icon" :class="'icon tiny '+item.icon" />
                     </template>
 
@@ -33,6 +34,7 @@
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 
+import FilterOptionIcon from '../filters/components/FilterOptionIcon.vue';
 import Checkbox from '../inputs/Checkbox.vue';
 import type { ContextMenuItem, ContextMenuViewState } from './ContextMenuTypes';
 import ContextMenuGroup from './ContextMenuGroup.vue';

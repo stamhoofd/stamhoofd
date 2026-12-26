@@ -12,6 +12,15 @@ import { UnknownUIFilter } from './UnknownUIFilter';
 import { withoutFilterName } from './withoutFilterName';
 
 /**
+ * A value in the menu that lists all values of a pill.
+ */
+export type ListedValue = FilterOptionVisual & {
+    name: string;
+    /** Gray text on the right, such as the number of an order. */
+    rightText?: string;
+};
+
+/**
  * What an STFilterPill shows for one filter: its texts, the images, initials or icons of the selected values, and the parts with their own action.
  * What a click does and the open state are up to the caller.
  */
@@ -25,6 +34,8 @@ export type UIFilterPillData = {
     connector?: string;
     /** Images, initials or icons of the values named in the value text (at most two), shown before it. */
     visuals: FilterOptionVisual[];
+    /** Every value when the pill counts the ones that do not fit (“+2”), so a read-only pill can list them. In groups: one per condition of a relation or filter group. */
+    allValues?: ListedValue[][];
     /** The parts of the pill with their own action. A part that would open the same as another part is only text. */
     interactive: FilterPillSegment[];
 };
@@ -34,18 +45,30 @@ export type UIFilterPillData = {
  * otherwise one pill for the whole filter.
  */
 export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilterPillData[] {
+    const filters = readPillFilters(filter, builder);
+    if (!filters) {
+        return [{ name: $t('%bn'), visuals: [], interactive: [] }];
+    }
+    return filters.map(getUIFilterPill);
+}
+
+/**
+ * The filters of a stored filter that each get a pill: the filters of the main group when it combines its filters
+ * with “en”, otherwise the whole filter. Null when the builder cannot read the filter.
+ */
+export function readPillFilters(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilter[] | null {
     const uiFilter = builder.fromFilter(filter);
     if (!uiFilter) {
-        return [{ name: $t('%bn'), visuals: [], interactive: [] }];
+        return null;
     }
     const flattened = uiFilter.flatten();
     if (!flattened) {
         return [];
     }
     if (flattened instanceof GroupUIFilter && !flattened.builder.isRelation && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
-        return flattened.filters.map(getUIFilterPill);
+        return flattened.filters;
     }
-    return [getUIFilterPill(flattened)];
+    return [flattened];
 }
 
 /**
@@ -62,6 +85,7 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     return {
         ...getPillTexts(filter),
         visuals: getVisuals(filter),
+        allValues: getHiddenValues(filter),
         interactive: getInteractiveSegments(filter),
     };
 }
@@ -131,6 +155,15 @@ function getVisuals(filter: UIFilter): FilterOptionVisual[] {
 }
 
 /**
+ * All values of the filters whose text counts some of them, or undefined when the text names every value.
+ */
+function getHiddenValues(filter: UIFilter): UIFilterPillData['allValues'] {
+    const filters = filter instanceof GroupUIFilter ? filter.filters.filter(child => !(child instanceof GroupUIFilter)) : [filter];
+    const values = filters.map(child => getSelectedOptions(child) ?? []).filter(options => options.length > maxVisibleValues);
+    return values.length > 0 ? values : undefined;
+}
+
+/**
  * Values shown in full before the others are counted (“Kapoenen, Welpen +2”).
  */
 const maxVisibleValues = 2;
@@ -159,6 +192,7 @@ function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
         conditions: filter.filters.map(getCondition),
         connector,
         visuals: [],
+        allValues: getHiddenValues(filter),
         // The operator switches Heeft/Heeft geen or en/of, the name and the conditions open the conditions
         interactive: relation || showsConnector ? ['operator', 'name', 'value'] : ['name', 'value'],
     };
