@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { PaymentMethod, Product } from '@stamhoofd/structures';
 import type { TestAddress, TestBirthDay } from '../../../flows/WebshopOrderFlow.js';
 import { TableHelper } from '../TableHelper.js';
@@ -44,6 +45,11 @@ export class WebshopOrdersView {
 
         // Marking a transfer as paid may ask for confirmation (it can send an email)
         const confirmButton = this.page.getByRole('button', { name: 'Markeer als betaald' });
-        await confirmButton.click();
+        // Leaving the page before the payments are saved would cancel the request
+        const [saved] = await Promise.all([
+            this.page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/organization/payments')),
+            confirmButton.click(),
+        ]);
+        expect(saved.ok()).toBe(true);
     }
 }
