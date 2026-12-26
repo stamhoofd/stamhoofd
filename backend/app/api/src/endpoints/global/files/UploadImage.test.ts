@@ -180,6 +180,7 @@ describe('Endpoint.UploadImage', () => {
             resolutions,
         });
         delete r.headers.authorization;
+        r.query = { private: true };
         vi.spyOn(r, 'getIP').mockReturnValue('127.0.0.1');
 
         await expect(testServer.test(endpoint, r)).rejects.toMatchObject({
