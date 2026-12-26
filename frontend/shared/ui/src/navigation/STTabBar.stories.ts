@@ -48,7 +48,7 @@ export const Default: Story = {
     },
 };
 
-/** A glass capsule that floats above the content. */
+/** A glass capsule that floats above the content. Hold the bar and drag to move the lens to another tab. */
 export const IOS: Story = {
     name: 'iOS',
     globals: {
