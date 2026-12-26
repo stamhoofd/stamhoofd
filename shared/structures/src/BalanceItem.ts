@@ -1129,12 +1129,13 @@ export class BalanceItem extends AutoEncoder {
     /**
      * Identifies the article this item is for.
      *
-     * This is the same unit a member sees on their own balance (see groupCode), with two differences
+     * This is the same unit a member sees on their own balance (see groupCode), with three differences
      * that matter for a report over many members:
      * - the chosen price is part of the article, because a member only ever has one price and doesn't
      *   need to tell them apart;
      * - what the article costs is not, because the same article sold at a reduced price to one member
-     *   is still the same article. The same goes for the due date and the status.
+     *   is still the same article. The same goes for the due date and the status;
+     * - the fees of all periods are the same article.
      */
     get articleCode(): string {
         const relations = Array.from(this.relations.entries())
@@ -1195,6 +1196,10 @@ export class BalanceItem extends AutoEncoder {
                 }
                 return list.join('\n');
             }
+            case BalanceItemType.ServiceFee:
+            case BalanceItemType.TransferFee:
+                // All fees in a group have the same provider
+                return this.itemDescription;
         }
         return null;
     }
@@ -1283,11 +1288,27 @@ export class BalanceItem extends AutoEncoder {
             this.VATExcempt +
             '-due-date-' +
             (this.dueAt ? Formatter.dateIso(this.dueAt) : 'null') +
+            this.feePeriodCode +
             '-relations' +
             Array.from(this.relations.entries())
                 .filter(([key]) => !shouldAggregateOnRelationType(key, this))
                 .map(([key, value]) => key + '-' + value.id)
                 .join('-')
+        );
+    }
+
+    /**
+     * The period is part of the title of a fee, so fees of different periods are never the same item
+     */
+    private get feePeriodCode() {
+        if (this.type !== BalanceItemType.ServiceFee && this.type !== BalanceItemType.TransferFee) {
+            return '';
+        }
+        return (
+            '-period-' +
+            (this.startDate ? Formatter.dateIso(this.startDate) : 'null') +
+            '-' +
+            (this.endDate ? Formatter.dateIso(this.endDate) : 'null')
         );
     }
 
@@ -1624,20 +1645,20 @@ export class BalanceItemWithPrivatePayments extends BalanceItemWithPayments {
 }
 
 /**
- * What one balance item is called on a balance, or what a group of them is called together.
+ * What one balance item is called on a balance, or what all items of the same article are called together
+ * in a report. Fees of all periods are one article there, so their title has no date.
  *
  * Only whether there is more than one changes the title, not how many, so a caller that counts its
  * items elsewhere doesn't have to hand them all over (see BreakdownRow.describeArticle).
  */
 export function getBalanceItemTitle(item: BalanceItem, isPlural: boolean): string {
-    const grouped = new GroupedBalanceItems();
-    grouped.add(item);
-
-    if (isPlural) {
-        grouped.add(item);
+    if (isPlural && item.type === BalanceItemType.ServiceFee) {
+        return $t('%1UX');
     }
-
-    return grouped.itemTitle;
+    if (isPlural && item.type === BalanceItemType.TransferFee) {
+        return $t('%wZ');
+    }
+    return item.itemTitle;
 }
 
 export class GroupedBalanceItems {
@@ -1701,17 +1722,6 @@ export class GroupedBalanceItems {
     }
 
     get itemTitle() {
-        if (this.items.length === 1) {
-            // Return normal prefix
-            return this.items[0].itemTitle;
-        }
-
-        if (this.items[0].type === BalanceItemType.ServiceFee) {
-            return $t('%1UX');
-        }
-        if (this.items[0].type === BalanceItemType.TransferFee) {
-            return $t('%wZ');
-        }
         return this.items[0].itemTitle;
     }
 
