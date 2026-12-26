@@ -30,10 +30,8 @@ export function useTabBarLens(options: {
     const heldPosition = ref<number | null>(null);
     const dragging = ref(false);
     const lifted = ref(false);
-    const currentPosition = computed(() => heldPosition.value ?? options.selectedIndex());
-    const visible = computed(() => currentPosition.value >= 0);
-    // Without a selected tab, the lens fades out where it was
-    const position = ref(Math.max(0, currentPosition.value));
+    /** In tabs from the left, or -1 without a lens. */
+    const position = computed(() => heldPosition.value ?? options.selectedIndex());
 
     let pointerId: number | null = null;
     let startX = 0;
@@ -54,13 +52,10 @@ export function useTabBarLens(options: {
         }
     }
 
-    // Also lifts when the app selects another tab, or when the pressed tab was not selected and the lens moves back
-    watch(currentPosition, (value, previous) => {
-        if (value < 0) {
-            return;
-        }
-        position.value = value;
-        if (options.enabled && previous >= 0) {
+    // Also lifts when the app selects another tab, or when the pressed tab was not selected and the lens moves back. Not
+    // when the lens appears, or when the selected tab gets another place because the number of tabs changes.
+    watch([position, options.count], ([value, count], [previousValue, previousCount]) => {
+        if (options.enabled && value !== previousValue && value >= 0 && previousValue >= 0 && count === previousCount) {
             lift();
         }
     });
@@ -77,9 +72,11 @@ export function useTabBarLens(options: {
     }
 
     function onPointerdown(event: PointerEvent) {
-        if (!options.enabled || !event.isPrimary || event.button !== 0 || pointerId !== null) {
+        if (!options.enabled || !event.isPrimary || event.button !== 0 || options.count() === 0) {
             return;
         }
+        // The end of an earlier press gets lost when the pressed tab is removed
+        release();
         pointerId = event.pointerId;
         ignoreClick = false;
         startX = event.clientX;
@@ -171,5 +168,5 @@ export function useTabBarLens(options: {
         clearTimeout(timer);
     });
 
-    return { position, visible, dragging, lifted, onPointerdown, onTouchstart, onClickCapture };
+    return { position, dragging, lifted, onPointerdown, onTouchstart, onClickCapture };
 }

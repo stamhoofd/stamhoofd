@@ -57,7 +57,8 @@ test.describe('Tab bar on a phone @tab-bar', () => {
         await backdrop.click({ position: { x: 20, y: 20 } });
         await expect(backdrop).toHaveCount(0);
 
-        // Only the tab bar of iOS selects a tab by dragging
+        // Only the tab bar of iOS selects a tab by dragging. With the mouse, because Playwright cannot drag with a finger:
+        // the component tests cover that.
         if (testInfo.project.name === 'phone-webkit') {
             const start = (await tab('events').boundingBox())!;
             const end = (await tab('webshops').boundingBox())!;

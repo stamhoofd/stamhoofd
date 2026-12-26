@@ -25,9 +25,10 @@
 
             <!-- The items again, in the color of a selected item: only the part inside the lens is visible -->
             <span
-                v-if="isIOS"
+                v-if="isIOS && position >= 0"
+                :key="items.length"
                 class="st-tab-bar-lens"
-                :class="{ dragging, empty: !visible }"
+                :class="{ dragging }"
                 :style="{ '--lens-count': items.length, '--lens-position': position }"
                 aria-hidden="true"
             >
@@ -101,7 +102,7 @@ const { rippleIds, onPointerdown: onRipplePointerdown } = useTabBarRipple();
 const containerElement = useTemplateRef<HTMLElement>('containerElement');
 const itemElements = useTemplateRef<HTMLElement[]>('itemElements');
 
-const { position, visible, dragging, lifted, onPointerdown, onTouchstart, onClickCapture } = useTabBarLens({
+const { position, dragging, lifted, onPointerdown, onTouchstart, onClickCapture } = useTabBarLens({
     enabled: isIOS,
     container: containerElement,
     count: () => props.items.length,
@@ -418,14 +419,8 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
     z-index: 2;
     width: calc((100% - #{$padding * 2}) / var(--lens-count));
     transform: translateX(calc(var(--lens-position) * 100%));
-    transition:
-        transform 0.45s var(--tab-bar-spring),
-        opacity 0.2s;
+    transition: transform 0.45s var(--tab-bar-spring);
     pointer-events: none;
-
-    &.empty {
-        opacity: 0;
-    }
 
     .st-tab-bar-lens-glass,
     .st-tab-bar-lens-window {

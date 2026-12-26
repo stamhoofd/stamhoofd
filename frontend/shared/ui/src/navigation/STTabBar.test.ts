@@ -54,23 +54,24 @@ describe('the lens of the iOS tab bar', () => {
         setTestDevice({ platform: 'iOS', phone: true });
         const onSelect = vi.fn();
         const screen = render(STTabBar, { props: { items: tabs, selected: 'leden', onSelect } });
-        const lens = screen.container.querySelector<HTMLElement>('.st-tab-bar-lens')!;
+        const lens = () => screen.container.querySelector<HTMLElement>('.st-tab-bar-lens');
         const container = screen.container.querySelector<HTMLElement>('.st-tab-bar-container')!;
 
         return {
             screen,
             selectedIds: () => onSelect.mock.calls.map(call => call[0] as string),
-            lensPosition: () => Number(lens.style.getPropertyValue('--lens-position')),
+            lensPosition: () => Number(lens()!.style.getPropertyValue('--lens-position')),
             isLifted: () => container.classList.contains('lifted'),
-            isLensVisible: () => !lens.classList.contains('empty'),
+            lens,
             select: (id: string | null) => screen.rerender({ selected: id ?? undefined }),
             /** Sends a pointer event at the center of a tab, or `x` and `y` pixels from it. */
-            send: async (type: string, index: number, { pointerType = 'touch', x = 0, y = 0 } = {}) => {
+            send: async (type: string, index: number, { pointerType = 'touch', pointerId = 1, x = 0, y = 0 } = {}) => {
                 const button = screen.container.querySelectorAll('button')[index];
                 const rect = button.getBoundingClientRect();
                 button.dispatchEvent(new PointerEvent(type, {
                     bubbles: true,
                     isPrimary: true,
+                    pointerId,
                     pointerType,
                     clientX: rect.left + rect.width / 2 + x,
                     clientY: rect.top + rect.height / 2 + y,
@@ -162,20 +163,34 @@ describe('the lens of the iOS tab bar', () => {
         await expect.poll(isLifted).toBe(false);
     });
 
-    test('fades in and out in place when a tab is selected again or no tab is selected', async () => {
-        const { select, lensPosition, isLifted, isLensVisible } = renderTabBar();
-        await select('meer');
-        await expect.poll(isLifted).toBe(false);
-
+    test('appears on the selected tab without moving to it', async () => {
+        const { select, lens, lensPosition, isLifted } = renderTabBar();
         await select(null);
-        expect(isLensVisible()).toBe(false);
+        expect(lens()).toBeNull();
+        expect(isLifted()).toBe(false);
+
+        await select('meer');
         expect(lensPosition()).toBe(2);
         expect(isLifted()).toBe(false);
+        expect(lens()!.getAnimations({ subtree: true })).toEqual([]);
+    });
 
+    test('stays on the selected tab without moving when a tab is added before it', async () => {
+        const { screen, select, lens, lensPosition, isLifted } = renderTabBar();
         await select('verkoop');
-        expect(isLensVisible()).toBe(true);
-        expect(lensPosition()).toBe(1);
+        await expect.poll(isLifted).toBe(false);
+        await screen.rerender({ items: [{ id: 'start', label: 'Start', icon: 'home' }, ...tabs] });
+        expect(lensPosition()).toBe(2);
         expect(isLifted()).toBe(false);
+        expect(lens()!.getAnimations({ subtree: true })).toEqual([]);
+    });
+
+    test('still works when the end of an earlier touch got lost', async () => {
+        const { send, selectedIds } = renderTabBar();
+        await send('pointerdown', 1, { pointerId: 1 });
+        await send('pointerdown', 2, { pointerId: 2 });
+        await send('pointerup', 2, { pointerId: 2 });
+        expect(selectedIds()).toEqual(['meer']);
     });
 
     test('moves back when the tapped tab does not become the selected tab', async () => {
