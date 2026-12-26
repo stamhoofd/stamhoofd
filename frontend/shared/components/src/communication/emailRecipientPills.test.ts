@@ -303,13 +303,13 @@ describe('members (MembersTableView + MemberActionBuilder.openMail)', () => {
     describe('members with a responsibility in the organizations of the organizations table (OrganizationsTableView.openMail)', () => {
         test('shows the responsibilities as who gets the email', () => {
             const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id, penningmeester.id] }, endDate: null } } };
-            expect(readSelection({ type, filter }, { inOrganization: false })).toEqual({ title: 'Groepsleiding, Penningmeester van verenigingen', pills: [] });
+            expect(readSelection({ type, filter }, { inOrganization: false })).toEqual({ title: 'Groepsleiding, Penningmeester van groepen', pills: [] });
         });
 
         test('shows the filter on the organizations', () => {
             const organizationFilter = mergeFilters([{ name: { $contains: 'gent' } }, { tags: { $eq: gouwGent.id } }]);
             const { filter, search } = createResponsibleMembersSubfilter({ responsibilityIds: [groepsleiding.id], filter: organizationFilter, search: 'scouts' });
-            expect(readSelection({ type, filter, search }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”', 'Naam bevat gent'] });
+            expect(readSelection({ type, filter, search }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van groepen', pills: ['“scouts”', 'Naam bevat gent'] });
         });
 
         test('shows a search for an email address', () => {
@@ -325,7 +325,7 @@ describe('members (MembersTableView + MemberActionBuilder.openMail)', () => {
 
         test('shows an email that was stored with the search on the members', () => {
             const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization: { tags: { $eq: gouwGent.id } } } } };
-            expect(readSelection({ type, filter, search: 'scouts' }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”'] });
+            expect(readSelection({ type, filter, search: 'scouts' }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van groepen', pills: ['“scouts”'] });
         });
     });
 
@@ -502,7 +502,7 @@ describe('payments (PaymentsTableView + PaymentActionBuilder.openMail)', () => {
         expect(readSelections([
             { type: EmailRecipientFilterType.Payment, filter: mergeFilters([transfers, notPaidByOrganization]) },
             { type: EmailRecipientFilterType.PaymentOrganization, filter: mergeFilters([transfers, paidByOrganization]), subfilter: { responsibilityId: { $in: [penningmeester.id] } } },
-        ])).toEqual([{ title: 'Betalers en Penningmeester van verenigingen met een betaling', pills: ['Betaalmethode is Overschrijving'] }]);
+        ])).toEqual([{ title: 'Betalers en Penningmeester van groepen met een betaling', pills: ['Betaalmethode is Overschrijving'] }]);
     });
 });
 
@@ -519,7 +519,7 @@ describe('outstanding balances (ReceivableBalancesTableView.openMail + balance-e
             { type, filter: mergeFilters([tableFilter, { objectType: { $neq: ReceivableBalanceType.organization } }]) },
             { type, filter: mergeFilters([tableFilter, { objectType: ReceivableBalanceType.organization }]), subfilter: contacts },
         ])).toEqual([{
-            title: 'Leden met een openstaand bedrag en Penningmeester van verenigingen met een openstaand bedrag',
+            title: 'Leden met een openstaand bedrag en Penningmeester van groepen met een openstaand bedrag',
             pills: ['Type is Groep, Lid, Account', 'Openstaand bedrag ≠ € 0 of Bedrag in verwerking ≠ € 0 of Volgende aanpassingsdatum is niet leeg'],
         }]);
     });
@@ -543,7 +543,7 @@ describe('outstanding balances (ReceivableBalancesTableView.openMail + balance-e
         for (const [filter, title] of [[increased, 'Nieuw openstaand bedrag'], [reminder, 'Herinnering openstaand bedrag']] as const) {
             expect(readSelection({ type, filter: cronFilter(ReceivableBalanceType.user, filter) })).toEqual({ title, description: 'Automatisch verstuurd naar leden met een openstaand bedrag', pills: [] });
             // organizationContactsFilter of the balance notification settings
-            expect(readSelection({ type, filter: cronFilter(ReceivableBalanceType.organization, filter), subfilter: contacts })).toEqual({ title, description: 'Automatisch verstuurd naar Penningmeester van verenigingen met een openstaand bedrag', pills: [] });
+            expect(readSelection({ type, filter: cronFilter(ReceivableBalanceType.organization, filter), subfilter: contacts })).toEqual({ title, description: 'Automatisch verstuurd naar Penningmeester van groepen met een openstaand bedrag', pills: [] });
         }
     });
 });
@@ -561,10 +561,10 @@ describe('organizations (OrganizationsTableView.openMail)', () => {
     test('shows which administrators get the email', () => {
         const filter = mergeFilters([{ name: { $contains: 'gent' } }, { tags: { $eq: gouwGent.id } }]);
         const finance: StamhoofdFilter = { permissions: { $or: [{ level: PermissionLevel.Full }, { accessRights: { $elemMatch: AccessRight.OrganizationFinanceDirector } }] } };
-        expect(readSelection({ type, filter, subfilter: { permissions: { level: PermissionLevel.Full } } }, options)).toEqual({ title: 'Gouw Gent', description: 'Hoofdbeheerders van verenigingen', pills: ['Naam bevat gent'] });
-        expect(readSelection({ type, filter, subfilter: finance }, options).description).toBe('Beheerders met toegang tot de volledige boekhouding van verenigingen');
+        expect(readSelection({ type, filter, subfilter: { permissions: { level: PermissionLevel.Full } } }, options)).toEqual({ title: 'Gouw Gent', description: 'Hoofdbeheerders van groepen', pills: ['Naam bevat gent'] });
+        expect(readSelection({ type, filter, subfilter: finance }, options).description).toBe('Beheerders met toegang tot de volledige boekhouding van groepen');
         // Administrators that are selected in a way that is not known here
-        expect(readSelection({ type, filter, subfilter: { email: { $contains: 'gent' } } }, options).description).toBe('Contactpersonen van verenigingen');
+        expect(readSelection({ type, filter, subfilter: { email: { $contains: 'gent' } } }, options).description).toBe('Contactpersonen van groepen');
     });
 });
 
