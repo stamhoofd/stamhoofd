@@ -45,14 +45,14 @@ function compareIndexStrings(a: string | null, b: string | null) {
 
 function timeRange(index: string | null) {
     if (!index) {
-        return $t('Geen tijdstip');
+        return $t('%aQi');
     }
     // WebshopTimeSlot.timeIndex concatenates two HHMM values, independently of the date.
     return Number(index.slice(0, 2)) + ':' + index.slice(2, 4) + ' - ' + Number(index.slice(4, 6)) + ':' + index.slice(6);
 }
 
 function alphabeticalDirections() {
-    return { ASC: $t('A tot Z'), DESC: $t('Z tot A') };
+    return { ASC: $t('%aEr'), DESC: $t('%aG6') };
 }
 
 function groupedField(column: OrderColumn): OrderColumn {
@@ -65,7 +65,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             group: {
                 ...orderStatusGroup,
                 replacesField: true,
-                getDirectionLabels: () => ({ ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') }),
+                getDirectionLabels: () => ({ ASC: $t('%aRu'), DESC: $t('%aSg') }),
                 isValidKey: key => Object.values(OrderStatus).some(value => value === key),
                 getFilter: status => ({ status: { $eq: status } }),
             },
@@ -78,7 +78,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             getStyleForObject: order => column.getStyleFor(order),
             compare: comparePaymentMethods,
             group: {
-                menuLabel: $t('Oorspronkelijke betaalmethode'),
+                menuLabel: $t('%aSU'),
                 getDirectionLabels: alphabeticalDirections,
                 isValidKey: key => Object.values(PaymentMethod).some(value => value === key),
                 getName: key => PaymentMethodHelper.getNameCapitalized(key),
@@ -148,7 +148,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
                 ? {
                         getDirectionLabels: alphabeticalDirections,
                         isValidKey: key => key === null || Object.values(CheckoutMethodType).some(value => value === key),
-                        getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
+                        getName: key => key === null ? $t('%aK2') : CheckoutMethodTypeHelper.getName(key),
                         getFilter: key => ({ checkoutMethod: { $eq: key } }),
                     }
                 : undefined,

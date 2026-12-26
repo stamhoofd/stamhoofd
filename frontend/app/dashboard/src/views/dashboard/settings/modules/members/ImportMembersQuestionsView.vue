@@ -721,7 +721,7 @@ async function goNext() {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'no_group',
             message: 'No group to register the members in',
-            human: $t('Er zijn geen inschrijvingsgroepen waarin we deze leden kunnen inschrijven. Maak eerst een inschrijvingsgroep aan.'),
+            human: $t('%aON'),
         }));
         return;
     }

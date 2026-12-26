@@ -1,7 +1,7 @@
 <template>
-    <SaveView :title="title" :loading="creating" :action="{ type: 'next', text: $t('Doorgaan naar Stripe') }" @save="create">
+    <SaveView :title="title" :loading="creating" :action="{ type: 'next', text: $t('%aLz') }" @save="create">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Stripe stort de online betalingen door naar deze rekening. De rekening moet op naam staan van {company}.', { company: company.name }) }}</p>
+        <p>{{ $t('%aSi', { company: company.name }) }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -16,9 +16,9 @@
                 :description="bankAccount.holderName + '\n' + description"
                 data-testid="stripe-bank-account"
             />
-            <STRadioListItem v-model="selectedIban" :value="null" name="stripe-bank-account" :title="$t('Andere rekening')" data-testid="stripe-bank-account">
+            <STRadioListItem v-model="selectedIban" :value="null" name="stripe-bank-account" :title="$t('%aIq')" data-testid="stripe-bank-account">
                 <IBANInput v-model="iban" :title="$t('%kc')" :validator="errors.validator" />
-                <STInputBox :label="$t('Naam van de rekeninghouder')" :error="holderNameError">
+                <STInputBox :label="$t('%aRv')" :error="holderNameError">
                     <template #default="{ id, describedBy }">
                         <STInput :id="id" v-model="holderName" :aria-describedby="describedBy" data-testid="bank-account-holder" />
                     </template>
@@ -27,7 +27,7 @@
         </STList>
         <template v-else>
             <IBANInput v-model="iban" :title="$t('%kc')" :validator="errors.validator" />
-            <STInputBox :label="$t('Naam van de rekeninghouder')" :error="holderNameError">
+            <STInputBox :label="$t('%aRv')" :error="holderNameError">
                 <template #default="{ id, describedBy }">
                     <STInput :id="id" v-model="holderName" :aria-describedby="describedBy" data-testid="bank-account-holder" />
                 </template>
@@ -76,11 +76,11 @@ const props = defineProps<{
     createHandler: (body: ConnectStripeBody) => Promise<void>;
 }>();
 
-const title = $t('Waar wil je het geld ontvangen?');
+const title = $t('%aPb');
 // Without a company number, the form of Stripe goes through every step again
 const preparation = props.company.resolvedLegalForm === CompanyLegalForm.UnincorporatedAssociation
-    ? $t('Stripe toont al je gegevens nog eens. Kijk ze na, ga telkens door en aanvaard de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.')
-    : $t('Je kijkt daar alles na en aanvaardt de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.');
+    ? $t('%aQq')
+    : $t('%aPM');
 const errors = useErrors();
 const dismiss = useDismiss();
 const creating = ref(false);
@@ -138,7 +138,7 @@ async function create() {
     try {
         // The fields for another bank account are only in the validator while they are visible
         const isValid = await errors.validator.validate();
-        holderNameError.value = selectedIban.value || holderName.value.trim() ? undefined : $t('Vul de naam van de rekeninghouder in');
+        holderNameError.value = selectedIban.value || holderName.value.trim() ? undefined : $t('%aNN');
         if (!isValid || holderNameError.value) {
             return;
         }

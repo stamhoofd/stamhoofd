@@ -26,7 +26,7 @@ export type EmailRecipientSelection = {
  * One pill for everything of a filter that cannot be shown, such as a filter of an older version.
  */
 function createOtherConditionsPill(): UIFilterPillData {
-    return { icon: 'filter', name: $t('Andere voorwaarden'), visuals: [], interactive: [] };
+    return { icon: 'filter', name: $t('%aHt'), visuals: [], interactive: [] };
 }
 
 function isUnreadable(filter: UIFilter): boolean {

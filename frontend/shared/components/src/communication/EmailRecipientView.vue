@@ -145,7 +145,7 @@ const statusTag = computed(() => {
     const failure = getFailure(props.recipient);
     if (failure) {
         // The reason has its own row
-        return { ...failure, label: $t('Niet verzonden') };
+        return { ...failure, label: $t('%aMu') };
     }
     return props.recipient.sentAt ? { label: $t('%1D4'), icon: 'success', variant: 'success' as const } : null;
 });

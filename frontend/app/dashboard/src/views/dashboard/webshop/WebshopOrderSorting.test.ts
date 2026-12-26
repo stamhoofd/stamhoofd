@@ -1271,7 +1271,7 @@ describe('Local webshop order sorting', () => {
 
         await paid.handle(selection(true));
         const recover = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => displayed.clone());
-        const human = $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.');
+        const human = $t('%aPu');
         for (const read of [
             () => manager.orders.get(displayed.id),
             () => manager.orders.getAllRaw(),

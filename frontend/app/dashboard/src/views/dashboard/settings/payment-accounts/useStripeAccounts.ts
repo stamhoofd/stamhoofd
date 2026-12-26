@@ -214,8 +214,8 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
         isCreating.value = true;
         cancelLoad();
         const tab = openStripeTab({
-            title: $t('We maken je Stripe-account aan'),
-            description: $t('Dit kan even duren. Laat dit tabblad open, je gaat vanzelf verder naar Stripe.'),
+            title: $t('%aQE'),
+            description: $t('%aPn'),
         });
         try {
             const response = await context.value.authenticatedServer.request({
@@ -292,7 +292,7 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
             });
             deletedIds.add(accountId);
             accounts.value = accounts.value.filter(a => a.id !== accountId);
-            Toast.success($t('Het Stripe-account is verwijderd')).show();
+            Toast.success($t('%aQs')).show();
         } catch (e) {
             handleError(e, null);
         }

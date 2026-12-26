@@ -9,7 +9,7 @@ export const registrationInvitationListRow: ListRow<RegistrationInvitation> = {
         const age = MemberDetails.create({ firstName, lastName, birthDay }).age;
         return {
             facts: fields.has('birthDay') && birthDay && age !== null ? [Formatter.dateShort(birthDay), Formatter.integer(age) + ' ' + $t('%Hp')] : [],
-            note: fields.has('createdAt') ? $t('Uitgenodigd {date}', { date: Formatter.dateShort(createdAt) }) : '',
+            note: fields.has('createdAt') ? $t('%aKL', { date: Formatter.dateShort(createdAt) }) : '',
         };
     },
 };

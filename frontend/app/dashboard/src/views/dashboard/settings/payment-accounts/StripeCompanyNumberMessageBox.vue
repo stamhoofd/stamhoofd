@@ -1,6 +1,6 @@
 <template>
     <STMessageBox v-if="company.resolvedLegalForm === CompanyLegalForm.UnincorporatedAssociation" variant="warning" data-testid="stripe-company-number-warning">
-        {{ $t('Stripe zal je ondernemingsnummer vragen. Een feitelijke vereniging heeft er geen: laat dat veld leeg en ga gewoon door.') }}
+        {{ $t('%aJD') }}
     </STMessageBox>
 </template>
 

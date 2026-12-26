@@ -5,7 +5,7 @@
         </h1>
 
         <STMessageBox v-if="countFailed" variant="error" data-testid="charge-count-error">
-            {{ $t('We konden het aantal in je selectie niet laden. Zonder dat aantal kan je niets aanrekenen.') }}
+            {{ $t('%aIG') }}
             <template #button>
                 <STButton variant="outline" size="small" icon="retry" @click="loadCount">
                     {{ $t('%1EU') }}

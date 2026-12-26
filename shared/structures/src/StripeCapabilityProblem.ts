@@ -44,26 +44,16 @@ export class StripeCapabilityProblem extends AutoEncoder {
     get description(): string | null {
         switch (this.disabled_reason) {
             case 'rejected.unsupported_business':
-                return $t(
-                    'Stripe laat deze betaalmethode niet toe voor jouw soort vereniging. Neem contact op met Stripe als dat niet klopt.',
-                );
+                return $t('%aN4');
             case 'rejected.other':
             case 'other':
-                return $t(
-                    'Stripe heeft deze betaalmethode geweigerd. Neem contact op met Stripe om te weten waarom.',
-                );
+                return $t('%aQ1');
             case 'rejected.inactivity':
             case 'paused.inactivity':
-                return $t(
-                    'Stripe heeft deze betaalmethode uitgeschakeld omdat ze lang niet gebruikt werd. Neem contact met ons op via {email}.',
-                    { email: $t('%2a') },
-                );
+                return $t('%aST', { email: $t('%2a') });
             case 'platform_disabled':
             case 'platform_paused':
-                return $t(
-                    'Deze betaalmethode is uitgeschakeld. Neem contact met ons op via {email}.',
-                    { email: $t('%2a') },
-                );
+                return $t('%aPe', { email: $t('%2a') });
         }
 
         if (this.errors.length) {
@@ -71,7 +61,7 @@ export class StripeCapabilityProblem extends AutoEncoder {
         }
 
         if (this.disabled_reason === 'requirements.fields_needed') {
-            return $t('Er ontbreken nog gegevens.');
+            return $t('%aS5');
         }
         return null;
     }

@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!canContinue" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Deze persoon vertegenwoordigt je organisatie, rondt de registratie bij Stripe af en toont daar een identiteitsbewijs als Stripe ernaar vraagt.') }}</p>
+        <p>{{ $t('%aSS') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -18,10 +18,10 @@
             >
                 <template v-if="!hasStripePersonDetails(person)" #default>
                     <STMessageBox variant="warning" size="small">
-                        {{ $t('Deze gegevens zijn nog niet volledig.') }}
+                        {{ $t('%aQS') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" data-testid="complete-person" @click="editPerson(person)">
-                                {{ $t('Aanvullen') }}
+                                {{ $t('%aNO') }}
                             </STButton>
                         </template>
                     </STMessageBox>
@@ -63,7 +63,7 @@ const props = defineProps<{
     nextHandler: () => Promise<void>;
 }>();
 
-const title = $t('Wie is de vertegenwoordiger?');
+const title = $t('%aKY');
 const errors = useErrors();
 const user = useUser();
 const organization = useRequiredOrganization();
@@ -97,8 +97,8 @@ const canContinue = computed(() => {
 
 function getDescription(person: StripePerson) {
     const role = person.title ?? [
-        isStripeStakeholder(person, props.stakeholders) ? $t('Eigenaar') : $t('Geen bestuurder'),
-        $t('Stripe kan een volmacht van het bestuur vragen.'),
+        isStripeStakeholder(person, props.stakeholders) ? $t('%aOS') : $t('%aJ0'),
+        $t('%aNC'),
     ].join('. ');
     return [role, person.email].filter(Boolean).join('\n');
 }

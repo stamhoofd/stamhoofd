@@ -26,7 +26,7 @@ export const paymentListRow: ListRow<PaymentGeneral> = {
             suffix: fields.has('price') ? Formatter.price(payment.price) : '',
             facts: [
                 fields.text('createdAt'),
-                payment.paidAt && paidAt ? $t('Betaald {date}', { date: Formatter.dateShort(payment.paidAt) }) : (hasStatusPill ? '' : paidAt),
+                payment.paidAt && paidAt ? $t('%aNs', { date: Formatter.dateShort(payment.paidAt) }) : (hasStatusPill ? '' : paidAt),
                 hasStatusPill ? type : '',
                 fields.has('hasInvoice') && payment.invoiceId ? $t('%1JO') : '',
                 getPaymentMethodThumbnail(payment).src ? '' : fields.text('method'),
@@ -39,7 +39,7 @@ export const paymentListRow: ListRow<PaymentGeneral> = {
 
 function getDescription(payment: PaymentGeneral): string {
     const [first = '', ...others] = payment.getShortDescriptions();
-    return others.length ? first + ' ' + $t('+ {count} andere', { count: others.length.toString() }) : first;
+    return others.length ? first + ' ' + $t('%aMa', { count: others.length.toString() }) : first;
 }
 
 function getStatusPill(status: PaymentStatus) {

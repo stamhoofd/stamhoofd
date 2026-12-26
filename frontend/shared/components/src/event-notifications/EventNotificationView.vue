@@ -423,7 +423,7 @@ async function review(button: HTMLElement) {
             new ContextMenuItem({ name: $t('%aq'), icon: 'canceled', action: doReject }),
         ],
         [
-            new ContextMenuItem({ name: $t('Terug naar klad'), icon: 'undo', action: doDraft }),
+            new ContextMenuItem({ name: $t('%aRN'), icon: 'undo', action: doDraft }),
         ],
     ]).show({ button, xPlacement: 'left', yPlacement: 'top' });
 }

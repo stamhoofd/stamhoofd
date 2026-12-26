@@ -839,7 +839,7 @@ async function copyLink() {
         Toast.success($t('%V7')).show();
     } catch (e) {
         console.error(e);
-        Toast.error($t('Kopiëren is niet gelukt. Dit is de link: {link}', { link: link.value })).show();
+        Toast.error($t('%aSe', { link: link.value })).show();
     }
 }
 

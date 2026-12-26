@@ -21,7 +21,7 @@ export const emailRecipientListRow: ListRow<EmailRecipient> = {
 };
 
 function getName({ name, email }: EmailRecipient): string {
-    return name || email || $t('Onbekende ontvanger');
+    return name || email || $t('%aH0');
 }
 
 export function getFailure({ failError }: EmailRecipient): ListRowPill | undefined {
@@ -36,7 +36,7 @@ export function getFailure({ failError }: EmailRecipient): ListRowPill | undefin
             return $t('%1FO');
         }
         if (failError.hasCode('email_skipped_unsubscribed')) {
-            return $t('Afgemeld');
+            return $t('%aTB');
         }
         return failError.human;
     };
@@ -46,12 +46,12 @@ export function getFailure({ failError }: EmailRecipient): ListRowPill | undefin
 /** What happened after the message was sent. */
 export function getNotification({ spamComplaintError, hardBounceError, softBounceError }: EmailRecipient): ListRowPill | undefined {
     if (spamComplaintError) {
-        return { label: $t('Gemeld als spam'), icon: 'error', variant: 'error' };
+        return { label: $t('%aSf'), icon: 'error', variant: 'error' };
     }
     if (hardBounceError) {
-        return { label: $t('Definitief niet afgeleverd'), icon: 'error', variant: 'error' };
+        return { label: $t('%aMo'), icon: 'error', variant: 'error' };
     }
     if (softBounceError) {
-        return { label: $t('Niet afgeleverd'), icon: 'error', variant: 'warning' };
+        return { label: $t('%aSl'), icon: 'error', variant: 'warning' };
     }
 }

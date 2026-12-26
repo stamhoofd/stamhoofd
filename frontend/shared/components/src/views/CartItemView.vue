@@ -117,7 +117,7 @@
                 <div v-for="(value, index) in uitpasNumbers" :key="index">
                     <UitpasNumberInput
                         v-model="uitpasNumbers[index].uitpasNumber"
-                        :placeholder="index === 0 ? $t('Geef jouw UiTPAS-nummer in') : $t('UiTPAS-nummer {number}', { number: (index + 1).toString() })"
+                        :placeholder="index === 0 ? $t('%aNE') : $t('%aSr', { number: (index + 1).toString() })"
                         :class="'max uitpas-number-input'"
                         :validator="errors.validator"
                         :required="true"

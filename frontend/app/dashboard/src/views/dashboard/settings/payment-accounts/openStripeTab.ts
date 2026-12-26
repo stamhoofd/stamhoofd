@@ -29,7 +29,7 @@ function showWaitingPage(tab: Window, text: WaitingText) {
  * Opens the tab in which Stripe will open, with a message until we know the address. Call this before the request,
  * otherwise the browser blocks the tab. Returns null when there is no tab, so Stripe has to open in the current one.
  */
-export function openStripeTab(text: WaitingText = { title: $t('We openen Stripe') }): Window | null {
+export function openStripeTab(text: WaitingText = { title: $t('%aKQ') }): Window | null {
     const tab = AppManager.shared.isNative ? null : window.open('about:blank');
     if (tab) {
         try {

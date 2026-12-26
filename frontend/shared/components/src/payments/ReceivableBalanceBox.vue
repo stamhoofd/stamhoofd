@@ -247,7 +247,7 @@ const showBalanceSettelment = computed(() => {
 });
 
 function getContactName(contact: ReceivableBalanceObjectContact) {
-    return [contact.firstName, contact.lastName].filter(Boolean).join(' ') || $t('Onbekende naam');
+    return [contact.firstName, contact.lastName].filter(Boolean).join(' ') || $t('%aIH');
 }
 
 // Load detailed item

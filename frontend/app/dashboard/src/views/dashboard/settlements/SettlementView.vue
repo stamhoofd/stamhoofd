@@ -1,8 +1,8 @@
 <template>
     <STView :title="title">
         <template v-if="showBackForward" #navigation-right>
-            <button type="button" class="button icon navigation arrow-up" :disabled="!hasPrevious" :aria-label="$t('Vorige uitbetaling')" @click="goBack" />
-            <button type="button" class="button icon navigation arrow-down" :disabled="!hasNext" :aria-label="$t('Volgende uitbetaling')" @click="goForward" />
+            <button type="button" class="button icon navigation arrow-up" :disabled="!hasPrevious" :aria-label="$t('%aRj')" @click="goBack" />
+            <button type="button" class="button icon navigation arrow-down" :disabled="!hasNext" :aria-label="$t('%aQh')" @click="goForward" />
         </template>
 
         <template #title>
@@ -19,34 +19,34 @@
         <STColumns>
             <div class="container">
                 <STTitle :level="2">
-                    {{ $t('Algemeen') }}
+                    {{ $t('%Lb') }}
                 </STTitle>
 
                 <STDefinitionList>
-                    <STDefinitionListItem :label="settlement.status === SettlementStatus.Paid ? $t('Uitbetaald bedrag') : $t('Bedrag')">
+                    <STDefinitionListItem :label="settlement.status === SettlementStatus.Paid ? $t('%aQn') : $t('%1JL')">
                         <STPrice :label="formatPrice(settlement.amount)" :variant="settlement.amount < 0 ? 'negative' : undefined" />
                     </STDefinitionListItem>
-                    <STDefinitionListItem :label="$t('Betaalprovider')">
+                    <STDefinitionListItem :label="$t('%wX')">
                         <STThumbnail v-bind="getPaymentProviderVisual(settlement.provider)" size="small" />
                         {{ getPaymentProviderName(settlement.provider) }}
                     </STDefinitionListItem>
-                    <STDefinitionListItem :label="$t('Mededeling')" :value="settlement.reference" :placeholder="$t('Geen')" copyable />
-                    <STDefinitionListItem :label="$t('Datum')" :value="formatDate(settlement.settledAt, true)" />
+                    <STDefinitionListItem :label="$t('%J8')" :value="settlement.reference" :placeholder="$t('%1FW')" copyable />
+                    <STDefinitionListItem :label="$t('%7R')" :value="formatDate(settlement.settledAt, true)" />
                 </STDefinitionList>
             </div>
 
             <div v-if="details ? !missingContents : !errors.errorBox" class="container">
                 <STTitle :level="2">
-                    {{ $t('Controle') }}
+                    {{ $t('%aE9') }}
                 </STTitle>
 
                 <STDefinitionList v-if="details">
-                    <STDefinitionListItem :label="$t('Opbrengsten')" :value="formatPrice(revenueTotal)" />
-                    <STDefinitionListItem :label="$t('Ingehouden kosten')" :value="formatPrice(-costsTotal)" />
-                    <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(revenueTotal - costsTotal)" />
-                    <STDefinitionListItem :label="$t('Uitbetaald bedrag')" :value="formatPrice(details.amount)">
+                    <STDefinitionListItem :label="$t('%aGz')" :value="formatPrice(revenueTotal)" />
+                    <STDefinitionListItem :label="$t('%aQW')" :value="formatPrice(-costsTotal)" />
+                    <STDefinitionListItem :label="$t('%xL')" :value="formatPrice(revenueTotal - costsTotal)" />
+                    <STDefinitionListItem :label="$t('%aQn')" :value="formatPrice(details.amount)">
                         <template v-if="difference === 0" #suffix>
-                            <STIcon v-tooltip="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" name="success" size="small" variant="success" :label="$t('De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.')" />
+                            <STIcon v-tooltip="$t('%aIp')" name="success" size="small" variant="success" :label="$t('%aIp')" />
                         </template>
                     </STDefinitionListItem>
                 </STDefinitionList>
@@ -67,17 +67,17 @@
 
             <template v-if="difference !== 0">
                 <STMessageBox variant="warning">
-                    {{ $t('De opbrengsten min de kosten komen niet overeen met het uitbetaalde bedrag: er is een verschil van {difference}.', { difference: formatPrice(difference) }) }}
-                    {{ $t('Mogelijke redenen: het betaalaccount wordt ook gebruikt voor een ander platform, de betaalprovider deed een correctie of hield een reserve in, of nog niet alle transacties zijn opgehaald.') }}
-                    {{ $t('Bekijk deze uitbetaling in je account bij {provider} om het verschil te vinden.', { provider: getPaymentProviderName(settlement.provider) }) }}
+                    {{ $t('%aPN', { difference: formatPrice(difference) }) }}
+                    {{ $t('%aOi') }}
+                    {{ $t('%aT3', { provider: getPaymentProviderName(settlement.provider) }) }}
                 </STMessageBox>
 
                 <STSeparator />
             </template>
 
-            <STSegmentedControl v-model="tab" :items="tabs" :labels="[$t('Opbrengsten'), $t('Kosten')]" :counts="tabCounts" />
+            <STSegmentedControl v-model="tab" :items="tabs" :labels="[$t('%aGz'), $t('%aI0')]" :counts="tabCounts" />
 
-            <STEmptyState v-if="visibleLines.length === 0" :icon="tab === Tab.Revenue ? 'card' : 'calculator'" :title="tab === Tab.Revenue ? $t('Geen opbrengsten in deze uitbetaling') : $t('Geen kosten ingehouden op deze uitbetaling')" />
+            <STEmptyState v-if="visibleLines.length === 0" :icon="tab === Tab.Revenue ? 'card' : 'calculator'" :title="tab === Tab.Revenue ? $t('%aIW') : $t('%aO0')" />
 
             <STList v-else>
                 <STListItem v-for="line of visibleLines" :key="line.id" selectable left-align="center" right-layout="stack" data-testid="settlement-line" @click="openLine(line)">
@@ -87,8 +87,8 @@
 
                     <STListItemTitle :title="line.name" />
                     <STSecondaryText v-if="line.description" :label="line.description" />
-                    <STSecondaryText v-if="line.invoiceName" :label="$t('Factuur') + ': ' + line.invoiceName" />
-                    <STSecondaryText :label="$t('Aantal') + ': ' + formatInteger(line.count)" />
+                    <STSecondaryText v-if="line.invoiceName" :label="$t('%1Zw') + ': ' + line.invoiceName" />
+                    <STSecondaryText :label="$t('%M4') + ': ' + formatInteger(line.count)" />
 
                     <template #right>
                         <STPrice :label="formatPrice(line.price)" :variant="line.price < 0 ? 'negative' : undefined" />
@@ -196,11 +196,11 @@ function getMissingContentsReason({ status }: SettlementDetails): string {
     switch (status) {
         case SettlementStatus.Failed:
         case SettlementStatus.Canceled:
-            return $t('Deze uitbetaling is niet gelukt. Het geld ging terug naar je saldo bij de betaalprovider, die het later opnieuw uitbetaalt.');
+            return $t('%aLK');
         case SettlementStatus.Pending:
-            return $t('Deze uitbetaling is nog in behandeling. De opbrengsten en kosten verschijnen zodra ze is uitbetaald.');
+            return $t('%aT9');
         case SettlementStatus.Paid:
-            return $t('De opbrengsten en kosten van deze uitbetaling zijn nog niet opgehaald bij je betaalprovider.');
+            return $t('%aIg');
     }
 }
 

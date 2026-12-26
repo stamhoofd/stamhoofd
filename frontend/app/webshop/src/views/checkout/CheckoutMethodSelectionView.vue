@@ -61,17 +61,17 @@ const title = computed(() => {
     const types = new Set(checkoutMethods.value.map(method => method.type));
     if (types.size === 1) {
         if (types.has(CheckoutMethodType.Delivery)) {
-            return $t('Kies je leveringsmethode');
+            return $t('%aOq');
         }
         if (types.has(CheckoutMethodType.OnSite)) {
-            return $t('Kies je locatie');
+            return $t('%aPv');
         }
         return $t('%uD');
     }
     if (types.has(CheckoutMethodType.OnSite)) {
-        return $t('Kies hoe je je bestelling wil ontvangen');
+        return $t('%aIo');
     }
-    return $t('Kies een afhaal- of leveringsmethode');
+    return $t('%aNj');
 });
 const availableMethods = computed(() => checkoutMethods.value.filter(method => !isFull(method)));
 const selectedMethod = computed({

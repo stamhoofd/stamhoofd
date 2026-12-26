@@ -85,7 +85,7 @@ async function openTicket() {
         const current = await webshopManager.tickets.get(ticket.secret);
         await webshopManager.assertCachedOrderAccess(signal);
         if (!current || current.deletedAt || current.id !== ticket.id || current.orderId !== order.id) {
-            new Toast($t('Dit ticket is niet meer beschikbaar. Vernieuw de bestelling.'), 'error red').show();
+            new Toast($t('%aSM'), 'error red').show();
             return;
         }
         await props.openTicketHandler(current, order, navigation);

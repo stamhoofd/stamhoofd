@@ -71,7 +71,7 @@ function changedFile(event: Event) {
         const error = new SimpleError({
             code: 'file_too_large',
             message: 'File too large',
-            human: $t('De bestandsgrootte is te groot. Het bestand mag maximaal {size} groot zijn.', {
+            human: $t('%aOu', {
                 size: Formatter.float(megabytes, { maximumFractionDigits: 1 }) + ' MB',
             }),
         });

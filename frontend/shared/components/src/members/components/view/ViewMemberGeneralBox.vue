@@ -8,7 +8,7 @@
                 <EmailAddresses :emails="emails" />
             </STDefinitionListItem>
             <STDefinitionListItem v-if="details.address" icon="location" :label="$t('%Cn')" :value="formatAddress(details.address)" copyable />
-            <STDefinitionListItem v-if="details.birthDay" icon="calendar" :label="$t('%17w')" :value="details.birthDayFormatted" :description="details.age === null ? null : $t('{age} jaar', {age: details.age.toString()})" />
+            <STDefinitionListItem v-if="details.birthDay" icon="calendar" :label="$t('%17w')" :value="details.birthDayFormatted" :description="details.age === null ? null : $t('%aR2', {age: details.age.toString()})" />
         </STDefinitionList>
     </div>
 </template>

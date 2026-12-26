@@ -5,6 +5,6 @@ export function mollieUnavailableError() {
     return new SimpleError({
         code: 'mollie_unavailable',
         message: 'Request to Mollie failed',
-        human: $t('Mollie is even niet bereikbaar. Probeer het later opnieuw.'),
+        human: $t('%aIK'),
     });
 }

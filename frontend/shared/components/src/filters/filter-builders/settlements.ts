@@ -19,7 +19,7 @@ export function getSettlementUIFilterBuilders(): UIFilterBuilders {
         icon: 'category',
         builders: [
             new MultipleChoiceFilterBuilder({
-                name: $t('Betaalprovider'),
+                name: $t('%wX'),
                 icon: 'card',
                 options: providers.map(provider => new MultipleChoiceUIFilterOption(getPaymentProviderName(provider), provider, getPaymentProviderVisual(provider))),
                 wrapper: {
@@ -29,12 +29,12 @@ export function getSettlementUIFilterBuilders(): UIFilterBuilders {
                 },
             }),
             new DateFilterBuilder({
-                name: $t('Uitbetalingsdatum'),
+                name: $t('%MB'),
                 icon: 'calendar',
                 key: 'settledAt',
             }),
             new NumberFilterBuilder({
-                name: $t('Uitbetaald bedrag'),
+                name: $t('%aQn'),
                 icon: 'bank',
                 type: NumberFilterFormat.Currency,
                 key: 'amount',
@@ -42,7 +42,7 @@ export function getSettlementUIFilterBuilders(): UIFilterBuilders {
                 defaultMode: UINumberFilterMode.Equals,
             }),
             new StringFilterBuilder({
-                name: $t('Mededeling'),
+                name: $t('%J8'),
                 icon: 'text-style',
                 key: 'reference',
             }),

@@ -2,7 +2,7 @@
     <SaveView :title="title" :disabled="!hasChanges && !isNew" @save="save" v-on="deleteHandler ? { delete: deleteMe } : {}">
         <STTitle>{{ title }}</STTitle>
         <p v-if="isNew">
-            {{ stakeholders === 'directors-and-owners' ? $t('Stripe heeft deze gegevens van elke bestuurder en eigenaar nodig.') : $t('Stripe heeft deze gegevens van elke bestuurder nodig.') }}
+            {{ stakeholders === 'directors-and-owners' ? $t('%aJF') : $t('%aRc') }}
         </p>
 
         <STSplitInputs>
@@ -23,17 +23,17 @@
             <EmailInput :model-value="patched.email" :title="$t('%1FK')" nullable :validator="errors.validator" @update:model-value="addPatch({ email: $event })" />
             <PhoneInput :model-value="patched.phone" :title="$t('%wD')" :placeholder="person.isRepresentative ? $t('%2k') : $t('%14p')" :required="person.isRepresentative" nullable :validator="errors.validator" @update:model-value="addPatch({ phone: $event })" />
         </STSplitInputs>
-        <AddressInput :model-value="patched.address" :title="$t('Thuisadres')" nullable :validator="errors.validator" @update:model-value="addPatch({ address: $event })" />
+        <AddressInput :model-value="patched.address" :title="$t('%aRB')" nullable :validator="errors.validator" @update:model-value="addPatch({ address: $event })" />
         <STMessageBox v-if="hasOrganizationAddress" variant="warning" data-testid="organization-address-warning">
-            {{ $t('Dit is het adres van je organisatie. Vul dit enkel in als deze persoon daar ook echt woont. Anders kan Stripe fraude vermoeden en extra controles uitvoeren.') }}
+            {{ $t('%aQA') }}
         </STMessageBox>
 
         <template v-if="stakeholders !== 'one-person'">
-            <STInputBox :label="$t('Functie')">
-                <STDropdown :model-value="patched.title" :options="jobTitles" :label="$t('Functie')" data-testid="job-title" @update:model-value="setJobTitle" />
+            <STInputBox :label="$t('%H2')">
+                <STDropdown :model-value="patched.title" :options="jobTitles" :label="$t('%H2')" data-testid="job-title" @update:model-value="setJobTitle" />
             </STInputBox>
             <STList v-if="stakeholders === 'directors-and-owners'">
-                <STCheckboxListItem :model-value="patched.isOwner" :disabled="patched.title === null" :title="$t('Eigenaar')" :description="$t('Bezit minstens 25% van het bedrijf.')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
+                <STCheckboxListItem :model-value="patched.isOwner" :disabled="patched.title === null" :title="$t('%aOS')" :description="$t('%aTC')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
             </STList>
         </template>
 
@@ -83,7 +83,7 @@ const props = defineProps<{
     deleteHandler: (() => void) | null;
 }>();
 
-const title = props.isNew ? $t('Persoon toevoegen') : $t('Persoon bewerken');
+const title = props.isNew ? $t('%aOs') : $t('%aJ6');
 const { patched, hasChanges, addPatch } = usePatch(props.person);
 const errors = useErrors();
 const pop = usePop();
@@ -93,9 +93,9 @@ const hasOrganizationAddress = computed(() => props.organizationAddresses.some(a
 const firstNameError = ref<string | undefined>();
 const lastNameError = ref<string | undefined>();
 const jobTitles: DropdownOption<string | null>[] = [
-    ...[$t('Voorzitter'), $t('Secretaris'), $t('Penningmeester'), $t('Bestuurder')].map(value => ({ value, label: value })),
+    ...[$t('%aQT'), $t('%aSH'), $t('%aQF'), $t('%aOh')].map(value => ({ value, label: value })),
     // Only a company has owners who are not a director
-    ...(props.stakeholders === 'directors-and-owners' ? [{ value: null, label: $t('Geen bestuurder') }] : []),
+    ...(props.stakeholders === 'directors-and-owners' ? [{ value: null, label: $t('%aJ0') }] : []),
 ];
 
 function setJobTitle(title: string | null) {
@@ -113,8 +113,8 @@ async function save() {
     const isValid = await errors.validator.validate();
     const { firstName, lastName } = patched.value;
 
-    firstNameError.value = firstName.trim() ? undefined : $t('Vul de voornaam in');
-    lastNameError.value = lastName.trim() ? undefined : $t('Vul de achternaam in');
+    firstNameError.value = firstName.trim() ? undefined : $t('%uH');
+    lastNameError.value = lastName.trim() ? undefined : $t('%104');
     if (!isValid || firstNameError.value || lastNameError.value) {
         return;
     }
@@ -144,7 +144,7 @@ async function saveTestPerson() {
 }
 
 async function deleteMe() {
-    if (!await CenteredMessage.confirm({ title: $t('{name} verwijderen?', { name: patched.value.name }), confirmText: $t('%55') })) {
+    if (!await CenteredMessage.confirm({ title: $t('%Zmp', { name: patched.value.name }), confirmText: $t('%55') })) {
         return;
     }
     props.deleteHandler?.();

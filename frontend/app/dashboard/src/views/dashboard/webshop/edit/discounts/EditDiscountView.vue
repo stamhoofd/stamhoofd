@@ -178,7 +178,7 @@ function addProductDiscountPatch(d: PatchableArrayAutoEncoder<ProductDiscountSet
 
 function addRequirement() {
     if (props.webshop.products.length === 0) {
-        new Toast($t('Voeg eerst een artikel toe aan je webshop. Daarna kan je hier artikels kiezen.'), 'error red').show();
+        new Toast($t('%aQf'), 'error red').show();
         return;
     }
 
@@ -228,7 +228,7 @@ function editRequirement(discountRequirement: DiscountRequirement) {
 
 function addProductDiscount() {
     if (props.webshop.products.length === 0) {
-        new Toast($t('Voeg eerst een artikel toe aan je webshop. Daarna kan je hier artikels kiezen.'), 'error red').show();
+        new Toast($t('%aQf'), 'error red').show();
         return;
     }
 

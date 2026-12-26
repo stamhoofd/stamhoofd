@@ -4,7 +4,7 @@
         :filter-builders="filterBuilders"
         :default-sort-column="allColumns.find(c => c.id === 'settledAt')"
         :default-sort-direction="SortItemDirection.DESC"
-        :title="$t('Uitbetalingen')"
+        :title="$t('%Zj6')"
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
@@ -13,7 +13,7 @@
         :route
     >
         <template #empty>
-            {{ $t('Er zijn nog geen uitbetalingen. Je ziet hier enkel uitbetalingen van Mollie en Stripe.') }}
+            {{ $t('%aNc') }}
         </template>
     </ModernTableView>
 </template>
@@ -47,7 +47,7 @@ const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, Date>({
         id: 'settledAt',
-        name: $t('Datum'),
+        name: $t('%7R'),
         getValue: object => object.settledAt,
         format: (value, width) => width < 150 ? Formatter.dateNumber(value) : Formatter.date(value, true),
         minimumWidth: 100,
@@ -56,9 +56,9 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, string>({
         id: 'reference',
-        name: $t('Mededeling'),
+        name: $t('%J8'),
         getValue: object => object.reference,
-        format: value => value || $t('Geen'),
+        format: value => value || $t('%1FW'),
         getStyle: value => !value ? 'gray' : '',
         minimumWidth: 100,
         recommendedWidth: 250,
@@ -67,7 +67,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, PaymentProvider>({
         id: 'provider',
-        name: $t('Betaalprovider'),
+        name: $t('%wX'),
         getValue: object => object.provider,
         format: value => getPaymentProviderName(value),
         minimumWidth: 100,
@@ -77,7 +77,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, number>({
         id: 'amount',
-        name: $t('Bedrag'),
+        name: $t('%1JL'),
         getValue: object => object.amount,
         format: value => Formatter.price(value),
         getStyle: value => value < 0 ? 'negative' : '',
@@ -87,7 +87,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, SettlementStatus>({
         id: 'status',
-        name: $t('Status'),
+        name: $t('%1JM'),
         getValue: object => object.status,
         format: value => getSettlementStatusName(value),
         getStyle: (value) => {
@@ -104,8 +104,8 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, number>({
         id: 'unexplainedAmount',
-        name: $t('Verschil'),
-        description: $t('Het deel van het uitbetaalde bedrag dat niet overeenkomt met de opbrengsten en kosten in deze uitbetaling.'),
+        name: $t('%aIX'),
+        description: $t('%aNP'),
         getValue: object => object.unexplainedAmount,
         format: value => Formatter.price(value),
         getStyle: value => value === 0 ? 'gray' : 'error',
@@ -139,7 +139,7 @@ async function exportToExcel(selection: TableActionSelection<ObjectType>) {
                     filter: selection.filter,
                     workbook: getSelectableWorkbook(),
                     configurationId,
-                    title: $t('Uitbetalingen'),
+                    title: $t('%Zj6'),
                 }),
             }),
         ],

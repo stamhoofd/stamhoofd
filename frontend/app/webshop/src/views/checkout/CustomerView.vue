@@ -131,9 +131,9 @@ const emailDescription = computed(() => {
 
 const contactPersonDescription = computed(() => {
     if (webshop.value.meta.ticketType !== WebshopTicketType.None) {
-        return $t('De contactpersoon ontvangt de tickets en de bevestiging via e-mail.');
+        return $t('%aMc');
     }
-    return $t('De contactpersoon ontvangt de bevestiging via e-mail.');
+    return $t('%aM7');
 });
 
 const detailsProps = computed(() => ({

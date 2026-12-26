@@ -221,8 +221,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             compare: (a, b) => order.compare(a.id, b.id),
             group: {
                 sortKey: order.sortKey,
-                getDirectionLabels: () => ({ ASC: $t('Zoals ingesteld'), DESC: $t('Omgekeerd') }),
-                getName: price => (group.settings.prices.find(p => p.id === price.id) ?? price).name.toString() || $t('Onbekend'),
+                getDirectionLabels: () => ({ ASC: $t('%aLB'), DESC: $t('%aPB') }),
+                getName: price => (group.settings.prices.find(p => p.id === price.id) ?? price).name.toString() || $t('%Gr'),
                 getFilter: price => ({ groupPrice: { id: price.id } }),
             },
         }));
@@ -637,8 +637,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
                 allowSorting: false,
                 name: $t('%P4'),
                 description: waitingList
-                    ? $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze wachtlijst')
-                    : $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze activiteit'),
+                    ? $t('%aKc')
+                    : $t('%aIu'),
                 getValue: (registration) => {
                     let memberGroups = registration.member.filterGroups({ periodId: filterPeriodId, types: [GroupType.Membership] });
                     if (app === 'admin') {

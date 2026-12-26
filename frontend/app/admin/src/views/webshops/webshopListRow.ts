@@ -26,7 +26,7 @@ export const webshopListRow: ListRow<WebshopWithOrganization> = {
 
 function getOrderCount(count: number): string {
     if (count === 0) {
-        return $t('Geen bestellingen');
+        return $t('%aJT');
     }
-    return count === 1 ? $t('1 bestelling') : $t('{count} bestellingen', { count: Formatter.integer(count) });
+    return count === 1 ? $t('%aR6') : $t('%aO8', { count: Formatter.integer(count) });
 }

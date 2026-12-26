@@ -59,21 +59,21 @@ export enum SettlementChargeType {
 export function getSettlementChargeTypeName(type: SettlementChargeType): string {
     switch (type) {
         case SettlementChargeType.ApplicationFeeService:
-            return $t('Servicekosten');
+            return $t('%1UX');
         case SettlementChargeType.ApplicationFeeTransfer:
         case SettlementChargeType.ProviderTransactionFee:
-            return $t('Transactiekosten');
+            return $t('%wZ');
         case SettlementChargeType.ProviderAccountFee:
-            return $t('Accountkosten');
+            return $t('%aMX');
         case SettlementChargeType.Tax:
-            return $t('Btw op kosten');
+            return $t('%aJj');
         case SettlementChargeType.Reserve:
-            return $t('Reserve');
+            return $t('%aOP');
         case SettlementChargeType.BalanceMovement:
-            return $t('Saldobeweging');
+            return $t('%aPL');
         case SettlementChargeType.Adjustment:
-            return $t('Betwisting');
+            return $t('%aPq');
         case SettlementChargeType.PartnerCommission:
-            return $t('Partnercommissie');
+            return $t('%aQp');
     }
 }

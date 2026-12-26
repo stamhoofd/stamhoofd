@@ -51,7 +51,7 @@ export class ProfilePictureService {
             throw new SimpleError({
                 code: 'not_available',
                 message: 'Profile pictures are not enabled',
-                human: $t('Profielfoto’s zijn niet beschikbaar'),
+                human: $t('%aKi'),
                 field: 'profilePicture',
                 statusCode: 400,
             });
@@ -74,7 +74,7 @@ export class ProfilePictureService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Invalid profile picture',
-                human: $t('Deze profielfoto is ongeldig. Upload de foto opnieuw.'),
+                human: $t('%aRZ'),
                 field: 'profilePicture',
                 statusCode: 400,
             });

@@ -547,10 +547,6 @@
     "original": "bv. jouweenheid.be",
     "translation": "par ex. votreunité.be"
   },
-  "%2r": {
-    "original": "Je kan online betalingen gebruiken in Keeo door te koppelen met Mollie via de onderstaande knop. Hiermee kan je betalingen via Bancontact, iDEAL en kredietkaart activeren.",
-    "translation": "Vous pouvez utiliser les paiements en ligne sur Keeo en connectant votre compte Mollie via le bouton ci-dessous. Ceci vous permet d’activer les paiements via Bancontact, iDEAL et carte de crédit."
-  },
   "%2t": {
     "original": "Je kan ook je eigen domeinnaam (bv. inschrijven.mijneenheid.be) instellen. Hiervoor moet je wel de domeinnaam al gekocht hebben; meestal zal dat al het geval zijn als je al een eigen website hebt.",
     "translation": "Vous pouvez également définir votre propre nom de domaine (par ex. inscription.monunité.be). Pour cela, vous devez avoir déjà acheté le nom de domaine ; c'est généralement déjà le cas si vous avez déjà votre propre site web."
@@ -566,10 +562,6 @@
   "%30": {
     "original": "Beheer hier alle personen die toegang hebben tot Keeo, en wijzig hun toegangsrechten.",
     "translation": "Gérez ici toutes les personnes ayant accès à Keeo et modifiez leurs droits d'accès."
-  },
-  "%31": {
-    "original": "Verwijder deze eenheid",
-    "translation": "Supprimer cette unité"
   },
   "%32": {
     "original": "Bekijk alle leden van deze eenheid via het beheerdersportaal",
@@ -654,10 +646,6 @@
   "%3i": {
     "original": "Scoutsjaren",
     "translation": "Années scoutes"
-  },
-  "%3s": {
-    "original": "Sluit eerst aan bij Stripe via de Keeo instellingen > Betaalaccounts, daarna kan je {paymentMethod} activeren.",
-    "translation": "Connectez d’abord Stripe via les paramètres Keeo > Comptes de paiement, ensuite vous pourrez activer {paymentMethod}."
   },
   "%3v": {
     "original": "Het bedrag wordt achteraf door FOS Open Scouting aan je groep gefactureerd.",
@@ -798,10 +786,6 @@
   "%5T": {
     "original": "De velden {unlinkedAnswersText} werden manueel aangepast en zijn niet meer automatisch gelinkt met de waarden in Keeo",
     "translation": "Les champs {unlinkedAnswersText} ont été modifiés manuellement et ne sont plus automatiquement liés aux valeurs de Keeo."
-  },
-  "%5U": {
-    "original": "Account loskoppelen van Keeo",
-    "translation": "Déconnecter le compte de Keeo"
   },
   "%5V": {
     "original": "Lees hier meer over Keeo.",
@@ -1183,14 +1167,6 @@
     "original": "Kijk hieronder na of alle functies toegekend zijn. Om een functie toe te kennen zorg je er eerst voor dat de persoon is ingeschreven in Keeo, daarna kan je functies toekennen door het lid open te klikken in het tabblad ‘Leden’. Daar kan je met de rechtermuisknop op een lid klikken en \"Functies bewerken\" kiezen.",
     "translation": "Vérifiez ci-dessous si toutes les fonctions ont été attribuées. Pour attribuer une fonction, assurez-vous d'abord que la personne est inscrite dans Keeo, puis vous pouvez attribuer des fonctions en ouvrant le membre dans l'onglet « Membres ». Là, vous pouvez cliquer avec le bouton droit sur un membre et choisir « Modifier les fonctions »."
   },
-  "%BJ": {
-    "original": "Hier kan je als beheerder leden inschrijven voor een activiteit. Het meest praktische is dat elk lid zichtzelf inschrijft via Keeo, maar dat is misschien niet altijd mogelijk.",
-    "translation": "En tant qu'administrateur, vous pouvez ici inscrire des membres à une activité. Le plus pratique est que chaque membre s'inscrive lui-même via Keeo, mais ce n'est peut-être pas toujours possible."
-  },
-  "%BK": {
-    "original": "Je kan zelf ook leden inschrijven voor deze activiteit. Jouw groep betaalt dan meteen de kostprijs aan de organisator, waarna Keeo automatisch één of meerdere openstaande bedragen aanmaakt van de ingeschreven leden aan jouw groep (te betalen via het ledenportaal of manueel betaling te registreren).",
-    "translation": "Vous pouvez également inscrire vous-même des membres à cette activité. Votre groupe paie alors immédiatement le prix à l'organisateur, après quoi Keeo crée automatiquement un ou plusieurs montants dus des membres inscrits à votre groupe (à payer via le portail des membres ou à enregistrer manuellement le paiement)."
-  },
   "%BP": {
     "original": "Aanrekening via FOS Open Scouting",
     "translation": "Facturation via FOS Open Scouting"
@@ -1250,10 +1226,6 @@
   "%C0": {
     "original": "Welpen",
     "translation": "Louveteaux"
-  },
-  "%C1": {
-    "original": "Je kan meerdere Stripe accounts aanmaken en koppelen aan jouw eenheid. Voor alle inschrijvingen en per webshop kan je een ander Stripe account selecteren bij de betaalinstellingen.",
-    "translation": "Vous pouvez créer plusieurs comptes Stripe et les lier à votre unité. Pour toutes les inscriptions et par boutique en ligne, vous pouvez sélectionner un autre compte Stripe dans les paramètres de paiement."
   },
   "%C4": {
     "original": "de eenheid {name} op {platform}",
@@ -1407,10 +1379,6 @@
     "original": "Logo van eenheid gebruiken",
     "translation": "Utiliser le logo de l'unité"
   },
-  "%Ue": {
-    "original": "Sla een kopie van jouw zaalplan op zodat je het kan delen met andere eenheden.",
-    "translation": "Enregistrez une copie de votre plan de salle afin de pouvoir le partager avec d'autres unités."
-  },
   "%WG": {
     "original": "Geen eenheden gevonden. Probeer te zoeken op postcode of naam. Is jouw eenheid nog niet aangesloten? Maak dan eerst een eenheid aan.",
     "translation": "Aucune unité trouvée. Essayez de rechercher par code postal ou par nom. Votre unité n'est pas encore affiliée ? Créez d'abord une unité."
@@ -1475,10 +1443,6 @@
     "original": "Dit document werd vergrendeld omdat het werd aangemaakt in de oude versie van Keeo. Controleer in de volgend stap de instellingen van het document en klik op opslaan. Dan zal het document ontgrendeld worden. Door het ontgrendelen van het document zal de nieuwe layout van documenten gebruikt worden waardoor de documenten er anders uit zullen zien.",
     "translation": "Ce document est verrouillé car il a été créé dans l'ancienne version de Keeo. Vérifiez les paramètres du document à l'étape suivante et cliquez sur enregistrer. Le document sera alors déverrouillé. Après le déverrouillage, la nouvelle mise en page des documents sera utilisée, ce qui les rendra différents."
   },
-  "%Zaf": {
-    "original": "Dit document is vergrendeld omdat het werd aangemaakt in de oude versie van Keeo.",
-    "translation": "Ce document est verrouillé car il a été créé dans l'ancienne version de Keeo."
-  },
   "%ZbD": {
     "original": "{member} is al gekend in ons systeem, maar jouw e-mailadres ({email}) is er niet aan gekoppeld. We kunnen dus niet verifiëren of jij ({email}) wel toegang mag hebben tot {member}: jouw toegang is om veiligheidsredenen geblokkeerd. Om toegang te krijgen heb je de beveiligingscode nodig. Ofwel log je uit en log je daarna opnieuw in met een e-mailadres dat wél al gekend is in het systeem. Neem contact op met de eenheid om te achterhalen welk e-mailadres dat is, of om een ander e-mailadres toe te kennen aan {member}.",
     "translation": "{member} est déjà connu dans notre système, mais votre adresse e-mail ({email}) n’y est pas associée. Nous ne pouvons donc pas vérifier si vous ({email}) pouvez accéder à {member} : votre accès est bloqué pour des raisons de sécurité. Pour accéder, vous avez besoin du code de sécurité. Vous pouvez aussi vous déconnecter puis vous reconnecter avec une adresse e-mail déjà connue dans le système. Contactez l’unité pour savoir quelle adresse e-mail est utilisée, ou pour en associer une nouvelle à {member}."
@@ -1535,10 +1499,6 @@
     "original": "Op zoek naar gemakkelijke ledenadministratie of wil je geld inzamelen via een webshop voor jouw eenheid? Wij gebruiken daarvoor Keeo en we mogen 25 euro tegoed uitdelen aan alle eenheden die zich op Keeo registreren via onze link.",
     "translation": "Vous cherchez une gestion des membres simple ou souhaitez collecter des fonds via une boutique en ligne pour votre unité ? Nous utilisons Keeo pour cela et nous pouvons offrir un crédit de 25 euro à toutes les unités qui s’inscrivent sur Keeo via notre lien."
   },
-  "%ZgG": {
-    "original": "- Selecteer de juiste bedrijfsvorm in Stripe\n- Heb je geen VZW maar een feitelijke vereniging? Selecteer dan ‘Eenheid ZONDER rechtspersoonlijkheid’. Je kan dit later niet meer wijzigen.\n- Vul alles correct en volledig in zoals gevraagd, neem je tijd\n- Vul zeker een websiteadres in.\n- Je vindt templates en info in de documentatie, ga eerst daarheen als je twijfelt.\n- Upload enkel documenten die in de lijst staan van toegestane documenten.",
-    "translation": "- Sélectionnez la bonne forme d'entreprise dans Stripe\n- Si vous n’êtes pas une ASBL mais une association de fait, choisissez « Unité SANS personnalité juridique ». Ce choix ne pourra plus être modifié ensuite.\n- Complétez chaque champ correctement et complètement, prenez le temps nécessaire.\n- Assurez-vous de bien indiquer une adresse de site web.\n- Vous trouvez des modèles et des informations dans la documentation, consultez-la d’abord en cas de doute.\n- Téléchargez uniquement les documents figurant sur la liste des documents autorisés."
-  },
   "%ZkS": {
     "original": "De eenheid staat nu op inactief",
     "translation": "L’unité est désormais inactive"
@@ -1578,18 +1538,6 @@
   "%Zml": {
     "original": "Tip: Gebruik de ‘Inloggen als’-functie om te kijken hoe Keeo er voor een andere beheerder uitziet en de rechten uit te proberen.",
     "translation": "Astuce : utilisez la fonction « Se connecter en tant que » pour voir comment Keeo apparaît pour un autre administrateur et tester les droits d'accès."
-  },
-  "%Zn8": {
-    "original": "Inloggen als een andere gebruiker is niet ingeschakeld voor deze eenheid.",
-    "translation": "La connexion en tant qu'un autre utilisateur n'est pas activée pour cette unité."
-  },
-  "%ZnQ": {
-    "original": "Inloggen als een andere gebruiker (voor alle eenheden)",
-    "translation": "Se connecter en tant qu'un autre utilisateur (pour toutes les unités)"
-  },
-  "%ZnV": {
-    "original": "Hoofdbeheerders van deze eenheid kunnen via een link inloggen als één van hun gebruikers, om te zien wat die gebruiker ziet.",
-    "translation": "Les administrateurs principaux de cette unité peuvent utiliser un lien pour se connecter comme l'un de leurs utilisateurs, afin de voir ce que cet utilisateur voit."
   },
   "%Znp": {
     "original": "De standaardtaal van jouw eenheid. Stel dit in op de taal waarin je doorgaans communiceert. Kies enkel meertalig als emailcommunicatie actief in meerdere talen gebeurt, niet enkel voor uitzonderingen.",
@@ -2007,10 +1955,6 @@
     "original": "De gegevens van deze eenheid worden definitief verwijderd vanaf {date}.",
     "translation": "Les données de cette unité seront définitivement supprimées à partir du {date}."
   },
-  "%aDt": {
-    "original": "De naam van jouw eenheid is te kort",
-    "translation": "Le nom de ton unité est trop court"
-  },
   "%aEg": {
     "original": "De gegevens van deze eenheid zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
     "translation": "Les données de cette unité ont été supprimées. Elle ne peut pas être réactivée."
@@ -2034,6 +1978,190 @@
   "%aGv": {
     "original": "Wijzigingen die niet bij één eenheid horen",
     "translation": "Modifications qui ne sont pas liées à une seule unité"
+  },
+  "%aH4": {
+    "original": "Betaalt je facturen van Keeo",
+    "translation": "Règle vos factures Keeo"
+  },
+  "%aH9": {
+    "original": "Eenheid zonder winstoogmerk",
+    "translation": "Unité sans but lucratif"
+  },
+  "%aHC": {
+    "original": "Nog niet gefactureerd: de eenheid of haar betaalaccount bestaat niet meer",
+    "translation": "Pas encore facturé : l’unité ou son compte de paiement n’existe plus"
+  },
+  "%aHH": {
+    "original": "De naam van de eenheid staat niet op het document. Upload een document waarop die wel staat.",
+    "translation": "Le nom de l’unité ne figure pas sur le document. Importez un document sur lequel il apparaît."
+  },
+  "%aHI": {
+    "original": "Er is geen website ingevuld, maar Stripe vond er wel een. Vul de link in van de website of sociale media van de eenheid.",
+    "translation": "Aucun site web n’a été renseigné, mais Stripe en a trouvé un. Indiquez le lien vers le site web de l’unité ou sa page sur les réseaux sociaux."
+  },
+  "%aHL": {
+    "original": "Stripe kon de gegevens van de eenheid niet bevestigen. Kijk de naam, het ondernemingsnummer en het adres na, of upload een document waarop ze allemaal staan.",
+    "translation": "Stripe n’a pas pu confirmer les données de l’unité. Vérifiez le nom, le numéro d’entreprise et l’adresse ou importez un document reprenant toutes ces informations."
+  },
+  "%aI3": {
+    "original": "De website van je eenheid of, als je die niet hebt, je Facebookpagina.",
+    "translation": "Le site web de votre unité ou, si vous n’en avez pas, votre page Facebook."
+  },
+  "%aIu": {
+    "original": "De leeftijdsgroepen waarin het lid is ingeschreven tijdens het scoutsjaar van deze activiteit",
+    "translation": "Les groupes d’âge auxquels le membre est inscrit pendant l’année scoute de cette activité"
+  },
+  "%aJ1": {
+    "original": "{contacts} van eenheden met een openstaand bedrag",
+    "translation": "{contacts} des unités ayant un solde impayé"
+  },
+  "%aJN": {
+    "original": "gegevens van de eenheid",
+    "translation": "coordonnées de l’unité"
+  },
+  "%aJc": {
+    "original": "De website van je eenheid of, als je die niet hebt, je Facebookpagina. Heb je geen van beide? Maak dan eerst een webshop in Keeo en kom daarna terug.",
+    "translation": "Le site web de ton unité ou, si tu n’en as pas, ta page Facebook. Tu n’as ni l’un ni l’autre ? Crée d’abord une boutique en ligne dans Keeo, puis reviens ici."
+  },
+  "%aKJ": {
+    "original": "De website is nog leeg of in opbouw. Vul een website in waarop informatie over de eenheid staat.",
+    "translation": "Le site web est encore vide ou en construction. Indique un site web qui contient des informations sur l’unité."
+  },
+  "%aKN": {
+    "original": "We vulden dit al in op basis van wat je in Keeo doet. Pas het aan als het niet klopt.",
+    "translation": "Nous avons déjà rempli ce champ en fonction de ton utilisation de Keeo. Modifie-le si les informations sont incorrectes."
+  },
+  "%aKc": {
+    "original": "De leeftijdsgroepen waarin het lid is ingeschreven tijdens het scoutsjaar van deze wachtlijst",
+    "translation": "Les groupes d’âge auxquels le membre est inscrit pendant l’année scoute de cette liste d’attente"
+  },
+  "%aKh": {
+    "original": "Servicekosten van eenheden",
+    "translation": "Frais de service des unités"
+  },
+  "%aKr": {
+    "original": "Informele eenheid",
+    "translation": "Unité de fait"
+  },
+  "%aL5": {
+    "original": "Bevat enkel lokalen van eenheden waar je volledige toegang tot hebt.",
+    "translation": "Contient uniquement les salles des unités auxquelles vous avez un accès complet."
+  },
+  "%aL8": {
+    "original": "Stripe kon de naam van de eenheid niet bevestigen. Vul de officiële naam in of upload een document waarop die staat.",
+    "translation": "Stripe n’a pas pu vérifier le nom de l’unité. Saisissez le nom officiel ou importez un document sur lequel il figure."
+  },
+  "%aLJ": {
+    "original": "Upload een document waarop de naam, het ondernemingsnummer en het adres van de eenheid staan. Die moeten dezelfde zijn als in Stripe.",
+    "translation": "Importez un document mentionnant le nom, le numéro d’entreprise et l’adresse de l’unité. Ces informations doivent correspondre à celles enregistrées dans Stripe."
+  },
+  "%aLn": {
+    "original": "Een eenheid is meestal niet BTW-plichtig",
+    "translation": "Une unité n’est généralement pas assujettie à la TVA"
+  },
+  "%aM1": {
+    "original": "eenheden",
+    "translation": "unités"
+  },
+  "%aMA": {
+    "original": "Het adres van de eenheid staat niet op het document. Upload een document waarop dat wel staat.",
+    "translation": "L’adresse de l’unité ne figure pas sur le document. Téléverse un document sur lequel elle apparaît."
+  },
+  "%aMN": {
+    "original": "Scoutsjaar {period}",
+    "translation": "Année scoute {period}"
+  },
+  "%aMb": {
+    "original": "Gebruik het nieuwe account enkel voor Keeo. Komen er ook andere betalingen op, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.",
+    "translation": "Utilise le nouveau compte uniquement pour Keeo. Si tu y reçois également d’autres paiements, nos outils comptables ne pourront jamais rapprocher intégralement les versements de tes paiements."
+  },
+  "%aMt": {
+    "original": "{contacts} van eenheden met een betaling",
+    "translation": "{contacts} des unités ayant effectué un paiement"
+  },
+  "%aN4": {
+    "original": "Stripe laat deze betaalmethode niet toe voor jouw soort eenheid. Neem contact op met Stripe als dat niet klopt.",
+    "translation": "Stripe n’autorise pas ce mode de paiement pour votre type d’unité. Contactez Stripe si vous pensez qu’il s’agit d’une erreur."
+  },
+  "%aNB": {
+    "original": "Met deze naam herken je het account in Keeo en Stripe.",
+    "translation": "Ce nom vous permet de reconnaître le compte dans Keeo et Stripe."
+  },
+  "%aNl": {
+    "original": "Niet alle gegevens van jouw eenheid zijn in orde bij Stripe.",
+    "translation": "Certaines données de votre unité ne sont pas en règle chez Stripe."
+  },
+  "%aNy": {
+    "original": "Stripe kon niet bevestigen dat de vertegenwoordiger de eenheid mag vertegenwoordigen. Vul een wettelijke vertegenwoordiger in, of upload een ondertekende volmacht.",
+    "translation": "Stripe n’a pas pu confirmer que le représentant est habilité à représenter l’unité. Indique un représentant légal ou télécharge une procuration signée."
+  },
+  "%aNz": {
+    "original": "De beschrijving mag niet hetzelfde zijn als de website. Beschrijf wat de eenheid doet.",
+    "translation": "La description ne peut pas être identique à l’adresse du site web. Décris les activités de l’unité."
+  },
+  "%aO5": {
+    "original": "Deze website is te algemeen. Vul een link in die specifiek van de eenheid is.",
+    "translation": "Ce site web est trop général. Indique un lien propre à l’unité."
+  },
+  "%aOG": {
+    "original": "{contacts} van eenheden",
+    "translation": "{contacts} d’unités"
+  },
+  "%aOz": {
+    "original": "Muziekeenheid of orkest",
+    "translation": "Unité musicale ou orchestre"
+  },
+  "%aPF": {
+    "original": "Kies de eenheid of het bedrijf waarvan je de gegevens wilt overnemen.",
+    "translation": "Choisissez l’unité ou l’entreprise dont vous souhaitez reprendre les données."
+  },
+  "%aPV": {
+    "original": "Gegevens van je eenheid",
+    "translation": "Données de votre unité"
+  },
+  "%aPj": {
+    "original": "Stripe kon de eenheid niet herkennen op de website. Zorg dat de naam en een beschrijving van de eenheid op de website staan.",
+    "translation": "Stripe n’a pas pu identifier l’unité sur le site web. Assurez-vous que le nom et une description de l’unité figurent sur le site."
+  },
+  "%aQI": {
+    "original": "Het websiteadres klopt niet. Vul de volledige link in van de website van de eenheid.",
+    "translation": "L’adresse du site web est incorrecte. Saisissez l’adresse complète du site web de l’unité."
+  },
+  "%aQP": {
+    "original": "Bestuurders en bankrekening al in Keeo vragen bij een nieuw Stripe-account",
+    "translation": "Demander les informations sur les administrateurs et le compte bancaire directement dans Keeo lors de la création d’un compte Stripe"
+  },
+  "%aR0": {
+    "original": "Transactiekosten van eenheden",
+    "translation": "Frais de transaction des unités"
+  },
+  "%aRg": {
+    "original": "onbekende scoutsjaren",
+    "translation": "années scoutes inconnues"
+  },
+  "%aRk": {
+    "original": "Bijvoorbeeld voor een informele eenheid",
+    "translation": "Par exemple pour une unité constituée en association de fait"
+  },
+  "%aRr": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Kies de eenheid of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "Nous préremplissons ces informations pour toi sur Stripe. Sélectionne l’unité ou l’entreprise titulaire du compte bancaire sur lequel tu souhaites recevoir l’argent."
+  },
+  "%aRx": {
+    "original": "onbekend scoutsjaar",
+    "translation": "année scoute inconnue"
+  },
+  "%aS1": {
+    "original": "Jeugdbeweging, buurt- of andere eenheid",
+    "translation": "Mouvement de jeunesse, unité de quartier ou autre unité"
+  },
+  "%aSF": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de eenheid of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "Nous préremplissons ces informations pour toi sur Stripe. Utilise les coordonnées de l’unité ou de l’entreprise titulaire du compte bancaire sur lequel tu souhaites recevoir l’argent."
+  },
+  "%aT0": {
+    "original": "Deze groep hoort bij een andere eenheid",
+    "translation": "Ce groupe appartient à une autre unité"
   },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
@@ -2106,10 +2234,6 @@
   "%nf": {
     "original": "website van je eenheid",
     "translation": "site Web de votre unité"
-  },
-  "%nj": {
-    "original": "Niet alle gegevens van jouw eenheid werden in het Stripe dashboard ingevuld. Kijk na of alles werd ingevuld. Volgende zaken zouden ontbreken:",
-    "translation": "Toutes les données de votre unité n’ont pas été saisies dans le tableau de bord Stripe. Vérifiez si tout a été rempli. Les éléments suivants pourraient manquer :"
   },
   "%oP": {
     "original": "Open Keeo",

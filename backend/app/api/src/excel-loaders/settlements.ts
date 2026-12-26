@@ -35,19 +35,19 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Settlements, {
     getSheets: () => [
         {
             id: 'settlements',
-            name: $t('Uitbetalingen'),
+            name: $t('%Zj6'),
             columns: getSettlementColumns(),
         },
         {
             id: 'revenue',
-            name: $t('Opbrengsten'),
+            name: $t('%aGz'),
             transform: ({ settlement, revenue }: SettlementWithLines): SettlementWithLine[] =>
                 revenue.map((line) => ({ settlement, line })),
             columns: getLineColumns(),
         },
         {
             id: 'costs',
-            name: $t('Kosten'),
+            name: $t('%aI0'),
             transform: ({ settlement, costs }: SettlementWithLines): SettlementWithLine[] =>
                 costs.map((line) => ({ settlement, line })),
             columns: getLineColumns({ withInvoice: true }),
@@ -60,27 +60,27 @@ function getSettlementColumns(): XlsxTransformerConcreteColumn<SettlementWithLin
         ...getGeneralColumns(),
         {
             id: 'revenue',
-            name: $t('Opbrengsten'),
+            name: $t('%aGz'),
             width: 16,
             getValue: (row: SettlementWithLines) =>
                 getPriceCell(hasKnownContents(row.settlement, row) ? row.revenueTotal : null),
         },
         {
             id: 'costs',
-            name: $t('Kosten'),
+            name: $t('%aI0'),
             width: 16,
             getValue: (row: SettlementWithLines) =>
                 getPriceCell(hasKnownContents(row.settlement, row) ? row.costsTotal : null),
         },
         {
             id: 'amount',
-            name: $t('Bedrag'),
+            name: $t('%1JL'),
             width: 16,
             getValue: ({ settlement }: SettlementWithLines) => getPriceCell(settlement.amount),
         },
         {
             id: 'status',
-            name: $t('Status'),
+            name: $t('%1JM'),
             width: 20,
             getValue: ({ settlement }: SettlementWithLines) => ({
                 value: getSettlementStatusName(settlement.status),
@@ -88,7 +88,7 @@ function getSettlementColumns(): XlsxTransformerConcreteColumn<SettlementWithLin
         },
         {
             id: 'unexplainedAmount',
-            name: $t('Verschil'),
+            name: $t('%aIX'),
             width: 16,
             getValue: ({ settlement }: SettlementWithLines) =>
                 getPriceCell(settlement.unexplainedAmount),
@@ -104,7 +104,7 @@ function getLineColumns({
         ...getGeneralColumns(),
         {
             id: 'name',
-            name: $t('Omschrijving'),
+            name: $t('%ZrF'),
             width: 40,
             getValue: ({ line }: SettlementWithLine) => ({
                 value: line.name,
@@ -112,7 +112,7 @@ function getLineColumns({
         },
         {
             id: 'description',
-            name: $t('Toelichting'),
+            name: $t('%aMW'),
             width: 30,
             getValue: ({ line }: SettlementWithLine) => ({
                 value: line.description,
@@ -121,7 +121,7 @@ function getLineColumns({
         ...(withInvoice ? [getInvoiceColumn()] : []),
         {
             id: 'count',
-            name: $t('Aantal'),
+            name: $t('%M4'),
             width: 10,
             getValue: ({ line }: SettlementWithLine) => ({
                 value: line.count,
@@ -134,7 +134,7 @@ function getLineColumns({
         },
         {
             id: 'price',
-            name: $t('Bedrag'),
+            name: $t('%1JL'),
             width: 16,
             getValue: ({ line }: SettlementWithLine) => getPriceCell(line.price),
         },
@@ -145,7 +145,7 @@ function getLineColumns({
 function getInvoiceColumn(): XlsxTransformerConcreteColumn<SettlementWithLine> {
     return {
         id: 'invoice',
-        name: $t('Factuur'),
+        name: $t('%1Zw'),
         width: 30,
         getValue: ({ line }) => ({
             value: line.invoiceName ?? '',
@@ -160,7 +160,7 @@ function getGeneralColumns(): XlsxTransformerConcreteColumn<{ settlement: Settle
     return [
         {
             id: 'settledAt',
-            name: $t('Datum'),
+            name: $t('%7R'),
             width: 16,
             getValue: ({ settlement }) => ({
                 value: settlement.settledAt,
@@ -173,7 +173,7 @@ function getGeneralColumns(): XlsxTransformerConcreteColumn<{ settlement: Settle
         },
         {
             id: 'reference',
-            name: $t('Mededeling'),
+            name: $t('%J8'),
             width: 40,
             getValue: ({ settlement }) => ({
                 value: settlement.reference,
@@ -181,7 +181,7 @@ function getGeneralColumns(): XlsxTransformerConcreteColumn<{ settlement: Settle
         },
         {
             id: 'provider',
-            name: $t('Betaalprovider'),
+            name: $t('%wX'),
             width: 20,
             getValue: ({ settlement }) => ({
                 value: getPaymentProviderName(settlement.provider),
@@ -193,7 +193,7 @@ function getGeneralColumns(): XlsxTransformerConcreteColumn<{ settlement: Settle
 function getExternalIdColumn(): XlsxTransformerConcreteColumn<{ settlement: Settlement }> {
     return {
         id: 'externalId',
-        name: $t('ID bij betaalprovider'),
+        name: $t('%aQN'),
         width: 35,
         getValue: ({ settlement }) => ({
             value: settlement.externalId,

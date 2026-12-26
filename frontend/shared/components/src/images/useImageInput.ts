@@ -52,7 +52,7 @@ export function useImageInput(options: {
             errorBox.value = new ErrorBox(new SimpleError({
                 code: 'uploading',
                 message: 'Image is still uploading',
-                human: $t('Wacht tot de afbeelding geüpload is en probeer daarna opnieuw'),
+                human: $t('%aQ7'),
             }));
             return false;
         });
@@ -104,7 +104,7 @@ export function useImageInput(options: {
                 throw new SimpleError({
                     code: 'multiple_files',
                     message: 'Only one image can be dropped at a time',
-                    human: $t('Sleep één afbeelding tegelijk.'),
+                    human: $t('%aQV'),
                 });
             }
             return editor.editFile(files[0]);

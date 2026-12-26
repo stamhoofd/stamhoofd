@@ -51,9 +51,9 @@
                 </p>
                 <p v-else-if="firstName && email && member" class="style-description-small">
                     <template v-if="alternativeEmails.length">
-                        {{ $t('{parentName} kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.', {parentName: firstName, firstName: member.patchedMember.firstName}) }}
+                        {{ $t('%aQb', {parentName: firstName, firstName: member.patchedMember.firstName}) }}
                     </template><template v-else>
-                        {{ $t('{parentName} kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.', {parentName: firstName, firstName: member.patchedMember.firstName}) }}
+                        {{ $t('%aLZ', {parentName: firstName, firstName: member.patchedMember.firstName}) }}
                     </template>
                 </p>
 

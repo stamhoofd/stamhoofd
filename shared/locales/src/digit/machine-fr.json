@@ -27,14 +27,6 @@
     "original": "Deze ouder kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en ‘Mijn account’.",
     "translation": "Ce parent peut se connecter ou s'enregistrer avec l'adresse e-mail saisie et aura alors automatiquement accès aux données de {firstName} et à 'Mon compte'."
   },
-  "%15Q": {
-    "original": "{firstName} kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en ‘Mijn account’.",
-    "translation": "{firstName} peut se connecter ou s'enregistrer avec l'une des adresses e-mail indiquées et aura alors automatiquement accès aux données de {firstName} et à ‘Mon compte’."
-  },
-  "%15R": {
-    "original": "{firstName} kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en ‘Mijn account’.",
-    "translation": "{firstName} peut se connecter ou créer un compte avec l'adresse e-mail saisie et aura alors automatiquement accès aux données de {firstName} et à 'Mon compte'."
-  },
   "%16U": {
     "original": "Deze activiteit is enkel zichtbaar voor leden die inschreven zijn bij deze groep.",
     "translation": "Cette activité n’est visible que pour les membres inscrits à ce groupe."
@@ -134,18 +126,6 @@
   "%1EQ": {
     "original": "In sommige situaties (bv. in combinatie met artikelvoorwaarden), is het mogelijk dat er meerdere productkortingen in een winkelmandje actief zijn. Ravot kan dan de korting op hetzelfde item geven, als dat voordeliger zou zijn.",
     "translation": "Dans certains cas (par exemple avec des conditions d'article), il est possible que plusieurs réductions produit soient actives dans un panier. Ravot peut alors appliquer la réduction sur le même article si cela est plus avantageux."
-  },
-  "%1Eh": {
-    "original": "Dit bericht is enkel zichtbaar in ‘Mijn account’",
-    "translation": "Ce message est uniquement visible dans ‘Mon compte’"
-  },
-  "%1Eo": {
-    "original": "Je kan de inhoud van een bericht wijzigen, maar dit heeft enkel invloed op het zichtbare bericht in ‘Mijn account’.",
-    "translation": "Vous pouvez modifier le contenu d’un message, mais cela n’affecte que le message visible dans ‘Mon compte’."
-  },
-  "%1Eq": {
-    "original": "Stel in of het bericht zichtbaar is in ‘Mijn account’ of niet.",
-    "translation": "Définissez si le message est visible dans ‘Mon compte’ ou non."
   },
   "%1Ff": {
     "original": "Toon in ‘Mijn account’",
@@ -483,10 +463,6 @@
     "original": "bv. jouwgroep.be",
     "translation": "par ex. votregroupe.be"
   },
-  "%2r": {
-    "original": "Je kan online betalingen gebruiken in Ravot door te koppelen met Mollie via de onderstaande knop. Hiermee kan je betalingen via Bancontact, iDEAL en kredietkaart activeren.",
-    "translation": "Vous pouvez activer les paiements en ligne sur Ravot en connectant votre compte Mollie grâce au bouton ci-dessous. Vous pourrez alors accepter les paiements via Bancontact, iDEAL et carte de crédit."
-  },
   "%2t": {
     "original": "Je kan ook je eigen domeinnaam (bv. inschrijven.mijngroep.be) instellen. Hiervoor moet je wel de domeinnaam al gekocht hebben; meestal zal dat al het geval zijn als je al een eigen website hebt.",
     "translation": "Vous pouvez également définir votre propre nom de domaine (par ex. inscription.mongroupe.be). Pour ce faire, vous devez avoir déjà acheté le nom de domaine ; c'est généralement déjà le cas si vous avez déjà un site web."
@@ -502,10 +478,6 @@
   "%30": {
     "original": "Beheer hier alle personen die toegang hebben tot Ravot, en wijzig hun toegangsrechten.",
     "translation": "Gérez ici toutes les personnes ayant accès à Ravot et modifiez leurs droits d'accès."
-  },
-  "%31": {
-    "original": "Verwijder deze groep",
-    "translation": "Supprimer ce groupe"
   },
   "%32": {
     "original": "Bekijk alle leden van deze groep via het beheerdersportaal",
@@ -558,10 +530,6 @@
   "%3I": {
     "original": "Soms wil je personen die geen lid zijn toegang geven tot Ravot. Dat kan door externe beheerdersrollen aan te maken, en die rollen vervolgens toe te kennen aan externe beheerders.",
     "translation": "Parfois, vous souhaitez donner accès à Ravot à des personnes qui ne sont pas membres. Vous pouvez créer des rôles d'administrateurs externes et les attribuer ensuite à des administrateurs externes."
-  },
-  "%3s": {
-    "original": "Sluit eerst aan bij Stripe via de Ravot instellingen > Betaalaccounts, daarna kan je {paymentMethod} activeren.",
-    "translation": "Connectez d’abord Stripe via les paramètres Ravot > Comptes de paiement, ensuite vous pourrez activer {paymentMethod}."
   },
   "%3v": {
     "original": "Het bedrag wordt achteraf door KSA Nationaal aan je groep gefactureerd.",
@@ -691,10 +659,6 @@
     "original": "De velden {unlinkedAnswersText} werden manueel aangepast en zijn niet meer automatisch gelinkt met de waarden in Ravot",
     "translation": "Les champs {unlinkedAnswersText} ont été modifiés manuellement et ne sont plus automatiquement liés aux valeurs dans Ravot"
   },
-  "%5U": {
-    "original": "Account loskoppelen van Ravot",
-    "translation": "Déconnecter le compte de Ravot"
-  },
   "%5V": {
     "original": "Lees hier meer over Ravot.",
     "translation": "En savoir plus sur Ravot."
@@ -786,10 +750,6 @@
   "%7j": {
     "original": "Leden die je inschrijft in een leeftijdsgroep die je koppelt aan een standaard leeftijdsgroep van KSA Nationaal worden automatisch aangesloten. Voor andere leden kan je hier een aansluiting manueel aanvragen.",
     "translation": "Les membres inscrits dans un groupe d'âge lié à un groupe d'âge standard de KSA Nationaal seront automatiquement affiliés. Pour les autres membres, vous pouvez demander ici une affiliation manuelle."
-  },
-  "%7l": {
-    "original": "De link naar deze activiteit in ‘Mijn account’. Deel deze link met leden.",
-    "translation": "Le lien vers cette activité dans « Mon compte ». Partagez ce lien avec les membres."
   },
   "%7m": {
     "original": "Unieke groepen",
@@ -1003,14 +963,6 @@
     "original": "Kijk hieronder na of alle functies toegekend zijn. Om een functie toe te kennen zorg je er eerst voor dat de persoon is ingeschreven in Ravot, daarna kan je functies toekennen door het lid open te klikken in het tabblad ‘Leden’. Daar kan je met de rechtermuisknop op een lid klikken en \"Functies bewerken\" kiezen.",
     "translation": "Vérifiez ci-dessous si toutes les fonctions ont été attribuées. Pour attribuer une fonction, assurez-vous d'abord que la personne est inscrite dans Ravot, puis vous pouvez attribuer des fonctions en cliquant sur le membre dans l'onglet « Membres ». Là, vous pouvez cliquer avec le bouton droit de la souris sur un membre et choisir « Modifier les fonctions »."
   },
-  "%BJ": {
-    "original": "Hier kan je als beheerder leden inschrijven voor een activiteit. Het meest praktische is dat elk lid zichtzelf inschrijft via Ravot, maar dat is misschien niet altijd mogelijk.",
-    "translation": "Ici, en tant qu'administrateur, vous pouvez inscrire des membres à une activité. Le plus pratique est que chaque membre s'inscrive lui-même via Ravot, mais ce n'est peut-être pas toujours possible."
-  },
-  "%BK": {
-    "original": "Je kan zelf ook leden inschrijven voor deze activiteit. Jouw groep betaalt dan meteen de kostprijs aan de organisator, waarna Ravot automatisch één of meerdere openstaande bedragen aanmaakt van de ingeschreven leden aan jouw groep (te betalen via ‘Mijn account’ of manueel betaling te registreren).",
-    "translation": "Vous pouvez également inscrire vous-même des membres à cette activité. Votre groupe paie alors immédiatement le prix à l'organisateur, après quoi Ravot crée automatiquement un ou plusieurs montants dus des membres inscrits à votre groupe (à payer via « Mon compte » ou à enregistrer manuellement le paiement)."
-  },
   "%BP": {
     "original": "Aanrekening via KSA Nationaal",
     "translation": "Facturation via KSA National"
@@ -1046,10 +998,6 @@
   "%C": {
     "original": "Overloop alle stappen en bevestig dat je alles hebt nagekeken bij elke stap. Zorg dat alles ten laatste tegen 15 oktober is nagekeken.",
     "translation": "Consultez toutes les étapes et confirmez que vous avez tout vérifié à chaque étape. Assurez-vous que tout est vérifié au plus tard le 15 octobre."
-  },
-  "%C1": {
-    "original": "Je kan meerdere Stripe accounts aanmaken en koppelen aan jouw groep. Voor alle inschrijvingen en per webshop kan je een ander Stripe account selecteren bij de betaalinstellingen.",
-    "translation": "Vous pouvez créer plusieurs comptes Stripe et les lier à votre groupe. Pour toutes les inscriptions et par boutique en ligne, vous pouvez sélectionner un autre compte Stripe dans les paramètres de paiement."
   },
   "%C4": {
     "original": "de groep {name} op {platform}",
@@ -1315,14 +1263,6 @@
     "original": "Hoog",
     "translation": "Haut"
   },
-  "%KY": {
-    "original": "Dit document is zichtbaar in ‘Mijn account’.",
-    "translation": "Ce document est visible dans « Mon compte »."
-  },
-  "%Li": {
-    "original": "Open inschrijvingen van leden via ‘Mijn account’.",
-    "translation": "Ouvrir les inscriptions des membres via « Mon compte »."
-  },
   "%NP": {
     "original": "Maak een kopie van de instellingen van jouw groep.",
     "translation": "Faire une copie des paramètres de votre groupe."
@@ -1350,10 +1290,6 @@
   "%RZ": {
     "original": "Logo van groep gebruiken",
     "translation": "Utiliser le logo du groupe"
-  },
-  "%Ue": {
-    "original": "Sla een kopie van jouw zaalplan op zodat je het kan delen met andere groepen.",
-    "translation": "Enregistrez une copie de votre plan de salle afin de pouvoir le partager avec d'autres groupes."
   },
   "%WE": {
     "original": ". Ga naar ‘Mijn account’ als je je wilt inschrijven als lid.",
@@ -1415,10 +1351,6 @@
     "original": "Dit document werd vergrendeld omdat het werd aangemaakt in de oude versie van Ravot. Controleer in de volgend stap de instellingen van het document en klik op opslaan. Dan zal het document ontgrendeld worden. Door het ontgrendelen van het document zal de nieuwe layout van documenten gebruikt worden waardoor de documenten er anders uit zullen zien.",
     "translation": "Ce document est verrouillé car il a été créé dans l'ancienne version de Ravot. Vérifiez les paramètres du document à l'étape suivante et cliquez sur enregistrer. Le document sera alors déverrouillé. Après le déverrouillage, la nouvelle mise en page des documents sera utilisée, ce qui les rendra différents."
   },
-  "%Zaf": {
-    "original": "Dit document is vergrendeld omdat het werd aangemaakt in de oude versie van Ravot.",
-    "translation": "Ce document est verrouillé car il a été créé dans l'ancienne version de Ravot."
-  },
   "%ZbD": {
     "original": "{member} is al gekend in ons systeem, maar jouw e-mailadres ({email}) is er niet aan gekoppeld. We kunnen dus niet verifiëren of jij ({email}) wel toegang mag hebben tot {member}: jouw toegang is om veiligheidsredenen geblokkeerd. Om toegang te krijgen heb je de beveiligingscode nodig. Ofwel log je uit en log je daarna opnieuw in met een e-mailadres dat wél al gekend is in het systeem. Neem contact op met de groep om te achterhalen welk e-mailadres dat is, of om een ander e-mailadres toe te kennen aan {member}.",
     "translation": "{member} est déjà enregistré dans notre système, mais ton adresse e-mail ({email}) n'y est pas liée. Nous ne pouvons donc pas vérifier si tu ({email}) as bien le droit d'accéder à {member} : ton accès a été bloqué par mesure de sécurité. Pour accéder, tu as besoin du code de sécurité. Tu peux aussi te déconnecter puis te reconnecter avec une adresse e-mail déjà connue dans le système. Contacte le groupe pour savoir quelle adresse e-mail est utilisée, ou pour attribuer une autre adresse e-mail à {member}."
@@ -1430,10 +1362,6 @@
   "%ZgE": {
     "original": "Op zoek naar gemakkelijke ledenadministratie of wil je geld inzamelen via een webshop voor jouw groep? Wij gebruiken daarvoor Ravot en we mogen 25 euro tegoed uitdelen aan alle groepen die zich op Ravot registreren via onze link.",
     "translation": "Vous cherchez une gestion des membres simple ou souhaitez collecter des fonds avec une boutique en ligne pour votre groupe ? Nous utilisons Ravot pour cela et nous pouvons offrir un crédit de 25 euro à tous les groupes qui s’inscrivent sur Ravot via notre lien."
-  },
-  "%ZgG": {
-    "original": "- Selecteer de juiste bedrijfsvorm in Stripe\n- Heb je geen VZW maar een feitelijke vereniging? Selecteer dan ‘Groep ZONDER rechtspersoonlijkheid’. Je kan dit later niet meer wijzigen.\n- Vul alles correct en volledig in zoals gevraagd, neem je tijd\n- Vul zeker een websiteadres in.\n- Je vindt templates en info in de documentatie, ga eerst daarheen als je twijfelt.\n- Upload enkel documenten die in de lijst staan van toegestane documenten.",
-    "translation": "- Sélectionnez la bonne forme d'entreprise dans Stripe\n- Vous n'êtes pas une ASBL mais une association de fait ? Choisissez alors « Groupe SANS personnalité juridique ». Cette option ne pourra plus être modifiée par la suite.\n- Complétez soigneusement et entièrement toutes les informations demandées, prenez le temps nécessaire.\n- N'oubliez pas d'indiquer une adresse de site internet.\n- Des modèles et des informations utiles sont disponibles dans la documentation ; en cas de doute, consultez-la d'abord.\n- Téléchargez uniquement les documents figurant sur la liste des documents autorisés."
   },
   "%ZkS": {
     "original": "De groep staat nu op inactief",
@@ -1474,18 +1402,6 @@
   "%Zml": {
     "original": "Tip: Gebruik de ‘Inloggen als’-functie om te kijken hoe Ravot er voor een andere beheerder uitziet en de rechten uit te proberen.",
     "translation": "Astuce : utilisez la fonction « Se connecter en tant que » pour voir comment Ravot apparaît pour un autre administrateur et tester les droits d'accès."
-  },
-  "%Zn8": {
-    "original": "Inloggen als een andere gebruiker is niet ingeschakeld voor deze groep.",
-    "translation": "La connexion en tant qu'autre utilisateur n'est pas activée pour ce groupe."
-  },
-  "%ZnQ": {
-    "original": "Inloggen als een andere gebruiker (voor alle groepen)",
-    "translation": "Se connecter en tant qu'autre utilisateur (pour tous les groupes)"
-  },
-  "%ZnV": {
-    "original": "Hoofdbeheerders van deze groep kunnen via een link inloggen als één van hun gebruikers, om te zien wat die gebruiker ziet.",
-    "translation": "Les administrateurs principaux de ce groupe peuvent, via un lien, se connecter en tant qu'un de leurs utilisateurs pour voir l'application sous le même angle que cet utilisateur."
   },
   "%Znp": {
     "original": "De standaardtaal van jouw groep. Stel dit in op de taal waarin je doorgaans communiceert. Kies enkel meertalig als emailcommunicatie actief in meerdere talen gebeurt, niet enkel voor uitzonderingen.",
@@ -1803,10 +1719,6 @@
     "original": "De gegevens van deze groep worden definitief verwijderd vanaf {date}.",
     "translation": "Les données de ce groupe seront définitivement supprimées à partir du {date}."
   },
-  "%aDt": {
-    "original": "De naam van jouw groep is te kort",
-    "translation": "Le nom de ton groupe est trop court"
-  },
   "%aEg": {
     "original": "De gegevens van deze groep zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
     "translation": "Les données de ce groupe ont été supprimées. Le groupe ne peut plus être réactivé."
@@ -1818,6 +1730,194 @@
   "%aGv": {
     "original": "Wijzigingen die niet bij één groep horen",
     "translation": "Modifications qui ne sont pas liées à un seul groupe"
+  },
+  "%aH4": {
+    "original": "Betaalt je facturen van Ravot",
+    "translation": "Règle vos factures Ravot"
+  },
+  "%aH9": {
+    "original": "Groep zonder winstoogmerk",
+    "translation": "Groupe sans but lucratif"
+  },
+  "%aHC": {
+    "original": "Nog niet gefactureerd: de groep of haar betaalaccount bestaat niet meer",
+    "translation": "Pas encore facturé : le groupe ou son compte de paiement n’existe plus"
+  },
+  "%aHH": {
+    "original": "De naam van de groep staat niet op het document. Upload een document waarop die wel staat.",
+    "translation": "Le nom du groupe ne figure pas sur le document. Importe un document sur lequel il apparaît."
+  },
+  "%aHI": {
+    "original": "Er is geen website ingevuld, maar Stripe vond er wel een. Vul de link in van de website of sociale media van de groep.",
+    "translation": "Aucun site web n’a été renseigné, mais Stripe en a trouvé un. Indique le lien vers le site web du groupe ou sa page sur les réseaux sociaux."
+  },
+  "%aHL": {
+    "original": "Stripe kon de gegevens van de groep niet bevestigen. Kijk de naam, het ondernemingsnummer en het adres na, of upload een document waarop ze allemaal staan.",
+    "translation": "Stripe n’a pas pu vérifier les données du groupe. Vérifie le nom, le numéro d’entreprise et l’adresse ou importe un document sur lequel figurent toutes ces informations."
+  },
+  "%aI3": {
+    "original": "De website van je groep of, als je die niet hebt, je Facebookpagina.",
+    "translation": "Le site web de ton groupe ou, si tu n’en as pas, ta page Facebook."
+  },
+  "%aJ1": {
+    "original": "{contacts} van groepen met een openstaand bedrag",
+    "translation": "{contacts} des groupes ayant un solde à payer"
+  },
+  "%aJ9": {
+    "original": "Enkel e-mail, niet in ‘Mijn account’",
+    "translation": "Uniquement par e-mail, pas dans « Mon compte »"
+  },
+  "%aJH": {
+    "original": "Enkel ‘Mijn account’, niet verzonden als e-mail",
+    "translation": "Uniquement dans « Mon compte », sans envoi par e-mail"
+  },
+  "%aJN": {
+    "original": "gegevens van de groep",
+    "translation": "données du groupe"
+  },
+  "%aJc": {
+    "original": "De website van je groep of, als je die niet hebt, je Facebookpagina. Heb je geen van beide? Maak dan eerst een webshop in Ravot en kom daarna terug.",
+    "translation": "Le site web de ton groupe ou, si tu n’en as pas, ta page Facebook. Tu n’as ni l’un ni l’autre ? Crée d’abord une boutique en ligne dans Ravot, puis reviens ici."
+  },
+  "%aKJ": {
+    "original": "De website is nog leeg of in opbouw. Vul een website in waarop informatie over de groep staat.",
+    "translation": "Le site web est encore vide ou en construction. Indique un site web qui contient des informations sur le groupe."
+  },
+  "%aKN": {
+    "original": "We vulden dit al in op basis van wat je in Ravot doet. Pas het aan als het niet klopt.",
+    "translation": "Nous avons déjà rempli ce champ en fonction de ton utilisation de Ravot. Modifie-le si les informations sont incorrectes."
+  },
+  "%aKh": {
+    "original": "Servicekosten van groepen",
+    "translation": "Frais de service des groupes"
+  },
+  "%aKr": {
+    "original": "Informele groep",
+    "translation": "Groupe informel"
+  },
+  "%aL5": {
+    "original": "Bevat enkel lokalen van groepen waar je volledige toegang tot hebt.",
+    "translation": "Contient uniquement les salles des groupes auxquels vous avez un accès complet."
+  },
+  "%aL8": {
+    "original": "Stripe kon de naam van de groep niet bevestigen. Vul de officiële naam in of upload een document waarop die staat.",
+    "translation": "Stripe n’a pas pu vérifier le nom du groupe. Indique le nom officiel ou importe un document sur lequel il figure."
+  },
+  "%aLJ": {
+    "original": "Upload een document waarop de naam, het ondernemingsnummer en het adres van de groep staan. Die moeten dezelfde zijn als in Stripe.",
+    "translation": "Importe un document sur lequel figurent le nom, le numéro d’entreprise et l’adresse du groupe. Ces données doivent correspondre à celles renseignées sur Stripe."
+  },
+  "%aLZ": {
+    "original": "{parentName} kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en ‘Mijn account’.",
+    "translation": "{parentName} peut se connecter ou créer un compte avec l’adresse e-mail indiquée et aura alors automatiquement accès aux données de {firstName} et à la rubrique « Mon compte »."
+  },
+  "%aLn": {
+    "original": "Een groep is meestal niet BTW-plichtig",
+    "translation": "En général, un groupe n’est pas assujetti à la TVA"
+  },
+  "%aM1": {
+    "original": "groepen",
+    "translation": "groupes"
+  },
+  "%aMA": {
+    "original": "Het adres van de groep staat niet op het document. Upload een document waarop dat wel staat.",
+    "translation": "L’adresse du groupe ne figure pas sur le document. Importe un document sur lequel elle apparaît."
+  },
+  "%aMS": {
+    "original": "Zichtbaar in ‘Mijn account’.",
+    "translation": "Visible dans « Mon compte »."
+  },
+  "%aMb": {
+    "original": "Gebruik het nieuwe account enkel voor Ravot. Komen er ook andere betalingen op, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.",
+    "translation": "Utilise le nouveau compte uniquement pour Ravot. Si tu y reçois également d’autres paiements, nos outils comptables ne pourront jamais rapprocher intégralement les versements de tes paiements."
+  },
+  "%aMt": {
+    "original": "{contacts} van groepen met een betaling",
+    "translation": "{contacts} des groupes ayant effectué un paiement"
+  },
+  "%aN4": {
+    "original": "Stripe laat deze betaalmethode niet toe voor jouw soort groep. Neem contact op met Stripe als dat niet klopt.",
+    "translation": "Stripe n’autorise pas ce mode de paiement pour ton type de groupe. Contacte Stripe si tu penses qu’il s’agit d’une erreur."
+  },
+  "%aN8": {
+    "original": "Zichtbaar in ‘Mijn account’. Kan niet meer gewijzigd worden.",
+    "translation": "Visible dans « Mon compte ». Ne peut plus être modifié."
+  },
+  "%aNB": {
+    "original": "Met deze naam herken je het account in Ravot en Stripe.",
+    "translation": "Ce nom vous permet de reconnaître le compte dans Ravot et Stripe."
+  },
+  "%aNl": {
+    "original": "Niet alle gegevens van jouw groep zijn in orde bij Stripe.",
+    "translation": "Certaines données de ton groupe ne sont pas en ordre sur Stripe."
+  },
+  "%aNy": {
+    "original": "Stripe kon niet bevestigen dat de vertegenwoordiger de groep mag vertegenwoordigen. Vul een wettelijke vertegenwoordiger in, of upload een ondertekende volmacht.",
+    "translation": "Stripe n’a pas pu confirmer que le représentant est autorisé à agir au nom du groupe. Indique un représentant légal ou importe une procuration signée."
+  },
+  "%aNz": {
+    "original": "De beschrijving mag niet hetzelfde zijn als de website. Beschrijf wat de groep doet.",
+    "translation": "La description ne peut pas être identique à l’adresse du site web. Décris les activités du groupe."
+  },
+  "%aO5": {
+    "original": "Deze website is te algemeen. Vul een link in die specifiek van de groep is.",
+    "translation": "Ce site web est trop général. Indique un lien propre au groupe."
+  },
+  "%aOG": {
+    "original": "{contacts} van groepen",
+    "translation": "{contacts} des groupes"
+  },
+  "%aOz": {
+    "original": "Muziekgroep of orkest",
+    "translation": "Groupe de musique ou orchestre"
+  },
+  "%aPF": {
+    "original": "Kies de groep of het bedrijf waarvan je de gegevens wilt overnemen.",
+    "translation": "Choisis le groupe ou l’entreprise dont tu souhaites reprendre les données."
+  },
+  "%aPV": {
+    "original": "Gegevens van je groep",
+    "translation": "Données de ton groupe"
+  },
+  "%aPj": {
+    "original": "Stripe kon de groep niet herkennen op de website. Zorg dat de naam en een beschrijving van de groep op de website staan.",
+    "translation": "Stripe n’a pas pu identifier le groupe sur le site web. Assure-toi que le nom et une description du groupe figurent sur le site."
+  },
+  "%aQI": {
+    "original": "Het websiteadres klopt niet. Vul de volledige link in van de website van de groep.",
+    "translation": "L’adresse du site web est incorrecte. Indique le lien complet vers le site web du groupe."
+  },
+  "%aQP": {
+    "original": "Bestuurders en bankrekening al in Ravot vragen bij een nieuw Stripe-account",
+    "translation": "Demander les informations sur les administrateurs et le compte bancaire directement dans Ravot lors de la création d’un compte Stripe"
+  },
+  "%aQb": {
+    "original": "{parentName} kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en ‘Mijn account’.",
+    "translation": "{parentName} peut se connecter ou créer un compte avec l’une des adresses e-mail renseignées et aura alors automatiquement accès aux données de {firstName} et à la rubrique « Mon compte »."
+  },
+  "%aR0": {
+    "original": "Transactiekosten van groepen",
+    "translation": "Frais de transaction des groupes"
+  },
+  "%aRk": {
+    "original": "Bijvoorbeeld voor een informele groep",
+    "translation": "Par exemple, pour un groupe informel"
+  },
+  "%aRr": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Kies de groep of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "Nous préremplissons ces données pour toi sur Stripe. Choisis le groupe ou l’entreprise titulaire du compte bancaire sur lequel tu souhaites recevoir l’argent."
+  },
+  "%aS1": {
+    "original": "Jeugdbeweging, buurt- of andere groep",
+    "translation": "Mouvement de jeunesse, groupe de quartier ou autre groupe"
+  },
+  "%aSF": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de groep of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "Nous préremplissons ces données pour toi sur Stripe. Utilise les données du groupe ou de l’entreprise titulaire du compte bancaire sur lequel tu souhaites recevoir l’argent."
+  },
+  "%aT0": {
+    "original": "Deze groep hoort bij een andere groep",
+    "translation": "Ce groupe fait partie d’un autre groupe"
   },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
@@ -1918,10 +2018,6 @@
   "%nf": {
     "original": "website van je groep",
     "translation": "site web de votre groupe"
-  },
-  "%nj": {
-    "original": "Niet alle gegevens van jouw groep werden in het Stripe dashboard ingevuld. Kijk na of alles werd ingevuld. Volgende zaken zouden ontbreken:",
-    "translation": "Toutes les données de votre groupe n'ont pas été saisies dans le tableau de bord Stripe. Vérifiez si tout a été saisi. Les éléments suivants pourraient manquer :"
   },
   "%oP": {
     "original": "Open Ravot",

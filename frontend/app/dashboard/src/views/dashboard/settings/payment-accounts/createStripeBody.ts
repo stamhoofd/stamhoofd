@@ -27,15 +27,15 @@ function getProductDescription(organization: Organization): string {
     const sentences: string[] = [];
 
     if (meta.packages.useMembers) {
-        sentences.push($t('Leden van {name} schrijven zich online in en betalen zo hun lidgeld of deelname aan activiteiten.', { name }));
+        sentences.push($t('%aNR', { name }));
     }
 
     const names = webshops.filter(w => !w.isClosed()).slice(0, maximumWebshopNames).map(w => w.meta.name);
     if (names.length) {
-        sentences.push($t('{name} verkoopt tickets en producten via webshops, zoals {webshops}.', { name, webshops: Formatter.joinLast(names, ', ', ' ' + $t('%M1') + ' ') }));
+        sentences.push($t('%aOF', { name, webshops: Formatter.joinLast(names, ', ', ' ' + $t('%M1') + ' ') }));
     }
 
-    return sentences.join(' ') || $t('{name} ontvangt online betalingen van leden, deelnemers en klanten.', { name });
+    return sentences.join(' ') || $t('%aHT', { name });
 }
 
 /** We only know the person of a one-person business. The administrator adds the directors and owners. */

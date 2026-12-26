@@ -26,35 +26,35 @@ export class MerchantCategoryHelper {
     static getName(category: MerchantCategory): string {
         switch (category) {
             case MerchantCategory.Association:
-                return $t('Jeugdbeweging, buurt- of andere vereniging');
+                return $t('%aS1');
             case MerchantCategory.SportsClub:
-                return $t('Sportclub');
+                return $t('%aPw');
             case MerchantCategory.Charity:
-                return $t('Goed doel');
+                return $t('%1OY');
             case MerchantCategory.School:
-                return $t('School');
+                return $t('%aKn');
             case MerchantCategory.Courses:
-                return $t('Cursussen en opleidingen');
+                return $t('%aLh');
             case MerchantCategory.ChildCare:
-                return $t('Kinderopvang');
+                return $t('%aR8');
             case MerchantCategory.Camps:
-                return $t('Kampen');
+                return $t('%mZ');
             case MerchantCategory.Dance:
-                return $t('Dansschool');
+                return $t('%aOI');
             case MerchantCategory.Events:
-                return $t('Theater, evenementen en ticketverkoop');
+                return $t('%aO4');
             case MerchantCategory.Music:
-                return $t('Muziekvereniging of orkest');
+                return $t('%aOz');
             case MerchantCategory.Recreation:
-                return $t('Vrije tijd en recreatie');
+                return $t('%aOr');
             case MerchantCategory.Religion:
-                return $t('Religieuze organisatie');
+                return $t('%aO1');
             case MerchantCategory.Politics:
-                return $t('Politieke organisatie');
+                return $t('%aID');
             case MerchantCategory.Government:
-                return $t('Gemeente of andere overheid');
+                return $t('%aKu');
             case MerchantCategory.MembershipOrganization:
-                return $t('Andere organisatie met leden');
+                return $t('%aSA');
         }
     }
 

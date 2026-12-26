@@ -25,7 +25,7 @@ export function getSelectableWorkbook(_platform: Platform, auth: ContextPermissi
             new SelectableSheet({
                 id: 'organizations',
                 name: $t('%wP'),
-                description: isLimited ? $t('De export bevat enkel gegevens die je mag bekijken.') : undefined,
+                description: isLimited ? $t('%aNn') : undefined,
                 columns: [
                     new SelectableColumn({
                         id: 'id',
@@ -75,7 +75,7 @@ export function getSelectableWorkbook(_platform: Platform, auth: ContextPermissi
             new SelectableSheet({
                 id: 'responsibilities',
                 name: $t('%7D'),
-                description: canReadAllMembers ? undefined : $t('Bevat enkel personen waarvan je de gegevens mag bekijken.'),
+                description: canReadAllMembers ? undefined : $t('%aLe'),
                 columns: [
                     new SelectableColumn({
                         id: 'organization.id',
@@ -126,7 +126,7 @@ export function getSelectableWorkbook(_platform: Platform, auth: ContextPermissi
                         new SelectableSheet({
                             id: 'premises',
                             name: $t('%6c'),
-                            description: canReadAllPremises ? undefined : $t('Bevat enkel lokalen van #groepen waar je volledige toegang tot hebt.'),
+                            description: canReadAllPremises ? undefined : $t('%aL5'),
                             columns: [
                                 new SelectableColumn({
                                     id: 'organization.id',

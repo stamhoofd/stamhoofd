@@ -13,7 +13,7 @@
             <p v-for="code of checkout.discountCodes" :key="code.id" class="discount-box icon label">
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
 
-                <button class="button icon trash" type="button" :aria-label="$t('Kortingscode verwijderen')" @click="deleteCode(code)" />
+                <button class="button icon trash" type="button" :aria-label="$t('%aLf')" @click="deleteCode(code)" />
             </p>
 
             <STErrorsDefault :error-box="errors.errorBox" />

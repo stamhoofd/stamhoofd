@@ -1,11 +1,11 @@
 <template>
-    <SaveView class="image-editor-view" :title="isMobile || isPhone ? $t('Bijsnijden') : $t('Afbeelding bijsnijden')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :action="{ type: 'action', text: $t('%bt') }" :disabled="!crop" :loading="saving" @save="saveCrop">
+    <SaveView class="image-editor-view" :title="isMobile || isPhone ? $t('%aHG') : $t('%aIa')" show-title fill :hide-bars="cropper?.moving" :background-photo="background" :action="{ type: 'action', text: $t('%bt') }" :disabled="!crop" :loading="saving" @save="saveCrop">
         <template #navigation-buttons>
-            <STButton v-if="aspectRatio === null" v-tooltip="$t('Formaat')" variant="icon" icon="aspect-ratio" :label="$t('Formaat')" :disabled="!crop || saving" @click="chooseFormat" />
+            <STButton v-if="aspectRatio === null" v-tooltip="$t('%aMp')" variant="icon" icon="aspect-ratio" :label="$t('%aMp')" :disabled="!crop || saving" @click="chooseFormat" />
             <!-- On a phone, two fingers zoom -->
             <template v-if="!isMobile && !isPhone">
-                <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />
-                <STButton v-tooltip="$t('Inzoomen')" variant="icon" icon="zoom-in" :label="$t('Inzoomen')" :disabled="!cropper?.canZoomIn" @click="cropper?.zoomIn()" />
+                <STButton v-tooltip="$t('%aRY')" variant="icon" icon="zoom-out" :label="$t('%aRY')" :disabled="!cropper?.canZoomOut" @click="cropper?.zoomOut()" />
+                <STButton v-tooltip="$t('%aPA')" variant="icon" icon="zoom-in" :label="$t('%aPA')" :disabled="!cropper?.canZoomIn" @click="cropper?.zoomIn()" />
             </template>
         </template>
 
@@ -67,7 +67,7 @@ async function chooseFormat(event: MouseEvent) {
         .map(({ width, height }) => {
             const ratio = `${width}:${height}`;
             return new ContextMenuItem({
-                name: width === height ? $t('Vierkant') : ratio,
+                name: width === height ? $t('%kC') : ratio,
                 rightText: width === height ? ratio : null,
                 selected: Math.abs(current / (width / height) - 1) < 0.01,
                 action: () => cropper.value?.changeRatio(width / height),

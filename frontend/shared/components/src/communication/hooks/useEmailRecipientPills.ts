@@ -139,7 +139,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
                 return null;
             }
             const { customer } = order.data;
-            const number = $t('Bestelling {number}', { number: order.number?.toString() ?? '' }).trim();
+            const number = $t('%a1G', { number: order.number?.toString() ?? '' }).trim();
             const letters = Formatter.firstLetters(customer.name, 1);
             return {
                 name: customer.name.trim() || number,

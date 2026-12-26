@@ -3,7 +3,7 @@
         <div class="container">
             <STErrorsDefault :error-box="errors.errorBox" />
             <STInputBox v-if="(stripeAccountObject === null && stripeAccounts.length > 0) || stripeAccounts.length > 1 || (stripeAccounts.length > 0 && hasMollieOrBuckaroo)" error-fields="stripeAccountId" :title="$t(`%JM`)">
-                <STDropdown v-model="stripeAccountId" width="full" :label="$t('%JM')" :placeholder="$t('Kies een betaalaccount')" :options="accountOptions" />
+                <STDropdown v-model="stripeAccountId" width="full" :label="$t('%JM')" :placeholder="$t('%aLm')" :options="accountOptions" />
             </STInputBox>
             <p v-if="stripeAccountObject && stripeAccountObject.warning" class="with-button" :class="[stripeAccountObject.warning.type + '-box', { selectable: canManagePaymentAccounts }]" @click="canManagePaymentAccounts && navigate(Routes.Settings)">
                 {{ stripeAccountObject.warning.summary }}
@@ -466,7 +466,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
             const toast = new Toast(error.text, error.type === 'info' ? 'info' : 'error red');
 
             if (canManagePaymentAccounts.value) {
-                toast.setButton(new ToastButton($t('Open instellingen'), () => {
+                toast.setButton(new ToastButton($t('%aSJ'), () => {
                     navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
                 }, 'settings'));
             }
@@ -561,7 +561,7 @@ function getEnableError(paymentMethod: PaymentMethod): { text: string; type: 'in
         }
     }
 
-    return { text: $t('Je kan {paymentMethod} nog niet gebruiken. Koppel eerst een betaalaccount of vervolledig je gegevens via Instellingen > Betaalaccounts.', { paymentMethod: PaymentMethodHelper.getName(paymentMethod) }), type: 'error' };
+    return { text: $t('%aKV', { paymentMethod: PaymentMethodHelper.getName(paymentMethod) }), type: 'error' };
 }
 
 const enableMandates = computed({

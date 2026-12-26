@@ -1295,14 +1295,6 @@
     "original": "Deze ouder kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
     "translation": "This parent can log in or register at the entered email address and will then automatically get access to the data of {firstName} and the member portal."
   },
-  "%15Q": {
-    "original": "{firstName} kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
-    "translation": "{firstName} can log in or register at one of the entered email addresses and will then automatically get access to {firstName}'s data and the member portal."
-  },
-  "%15R": {
-    "original": "{firstName} kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
-    "translation": "{firstName} can log in or register at the entered email address and will then automatically get access to {firstName}'s data and the member portal."
-  },
   "%15S": {
     "original": "{firstName} ontvangt enkel communicatie op het eerste e-mailadres.",
     "translation": "{firstName} will only receive communication at the first email address."
@@ -1886,10 +1878,6 @@
   "%181": {
     "original": "Er ging iets mis bij het ophalen van de bijlage.",
     "translation": "Something went wrong while fetching the attachment."
-  },
-  "%182": {
-    "original": "Jouw bestand in bijlage mist een naam. Probeer eventuele om het document via een ander toestel te uploaden of een andere naam te geven.",
-    "translation": "The attached file is missing a name. Try uploading the document from another device or give it a different name."
   },
   "%183": {
     "original": "Nog te betalen specifiek voor deze inschrijving",
@@ -3487,10 +3475,6 @@
     "original": "Eén email werd overgeslagen",
     "translation": "One email was skipped"
   },
-  "%1Ed": {
-    "original": "Afzender van het bericht",
-    "translation": "Sender of the message"
-  },
   "%1Ee": {
     "original": "Gepubliceerd door",
     "translation": "Published by"
@@ -3499,49 +3483,9 @@
     "original": "Dit is enkel zichtbaar voor beheerders",
     "translation": "This is only visible to administrators"
   },
-  "%1Eg": {
-    "original": "Niet verzonden als e-mail",
-    "translation": "Not sent as an email"
-  },
-  "%1Eh": {
-    "original": "Dit bericht is enkel zichtbaar in het ledenportaal",
-    "translation": "This message is only visible in the member portal"
-  },
-  "%1Ei": {
-    "original": "Niet zichtbaar in ledenportaal",
-    "translation": "Not visible in member portal"
-  },
-  "%1Ej": {
-    "original": "Dit bericht is enkel verzonden als e-mail",
-    "translation": "This message was only sent as an email"
-  },
-  "%1Ek": {
-    "original": "E-mail ontvangers",
-    "translation": "Email recipients"
-  },
-  "%1El": {
-    "original": "Probeer het bericht opnieuw te versturen",
-    "translation": "Try sending the message again"
-  },
-  "%1Em": {
-    "original": "Wijzig inhoud",
-    "translation": "Change content"
-  },
-  "%1En": {
-    "original": "Wijzig inhoud en versturen",
-    "translation": "Change content and send"
-  },
-  "%1Eo": {
-    "original": "Je kan de inhoud van een bericht wijzigen, maar dit heeft enkel invloed op het zichtbare bericht in het ledenportaal.",
-    "translation": "You can edit the content of a message, but this will only affect the visible message in the member portal."
-  },
   "%1Ep": {
     "original": "Wijzig zichtbaarheid",
     "translation": "Change visibility"
-  },
-  "%1Eq": {
-    "original": "Stel in of het bericht zichtbaar is in het ledenportaal of niet.",
-    "translation": "Set whether the message is visible in the member portal."
   },
   "%1Er": {
     "original": "Dit bericht zal niet langer zichtbaar zijn en heeft uiteraard geen effect op reeds verzonden e-mails. Je kan dit niet ongedaan maken.",
@@ -3594,10 +3538,6 @@
   "%1F3": {
     "original": "Meerdere e-mails werden automatisch samengevoegd tot deze ene e-mail omdat de inhoud gelijk was. Op die manier heeft de ontvanger de e-mail niet meerdere keren ontvangen.",
     "translation": "Multiple emails were automatically combined into a single email because the content was identical. This way, the recipient did not receive the email multiple times."
-  },
-  "%1F4": {
-    "original": "Verzonden naar",
-    "translation": "Sent to"
   },
   "%1F5": {
     "original": "Verzonden op",
@@ -3975,14 +3915,6 @@
     "original": "QR-code maken",
     "translation": "Create QR code"
   },
-  "%1Gc": {
-    "original": "Maak een QR-code voor je webshop.",
-    "translation": "Generate a QR code for your webshop."
-  },
-  "%1Gd": {
-    "original": "Maak code",
-    "translation": "Create code"
-  },
   "%1Ge": {
     "original": "Het versturen van deze e-mail was initieel mislukt (bv. geblokkeerd e-mailadres), maar het versturen werd daarna opnieuw geprobeerd en is nu wel gelukt.",
     "translation": "Sending this email failed at first (e.g. blocked email address), but it was attempted again and succeeded."
@@ -3995,25 +3927,9 @@
     "original": "Blokkering opheffen",
     "translation": "Remove block"
   },
-  "%1Gh": {
-    "original": "Dit e-mailadres is momenteel geblokkeerd",
-    "translation": "This email address is currently blocked"
-  },
-  "%1Gi": {
-    "original": "Niet (meer) geblokkeerd",
-    "translation": "Not blocked (anymore)"
-  },
-  "%1Gj": {
-    "original": "Dit e-mailadres is momenteel niet (meer) geblokkeerd",
-    "translation": "This email address is no longer blocked"
-  },
   "%1Gk": {
     "original": "Opnieuw proberen versturen",
     "translation": "Try sending again"
-  },
-  "%1Gl": {
-    "original": "Probeer de e-mail opnieuw te versturen naar deze ontvanger",
-    "translation": "Try resending the email to this recipient"
   },
   "%1Gm": {
     "original": "Weet je zeker dat je deze e-mail opnieuw wilt proberen te versturen?",
@@ -4711,21 +4627,9 @@
     "original": "Het wijzigen van de bedragen heeft geen invloed op het te betalen bedrag, omdat de aanrekening geannuleerd is.",
     "translation": "Changing the amounts does not affect the total to pay, since this invoice is cancelled."
   },
-  "%1Jn": {
-    "original": "Heractiveer deze aanrekening",
-    "translation": "Reactivate this invoice"
-  },
-  "%1Jo": {
-    "original": "Markeer deze aanrekening opnieuw als te betalen.",
-    "translation": "Mark this invoice again as due."
-  },
   "%1Jp": {
     "original": "Annuleer deze aanrekening",
     "translation": "Cancel this invoice"
-  },
-  "%1Jq": {
-    "original": "Een geannuleerde aanrekening blijft in het systeem, maar het te betalen bedrag wordt 0 euro.",
-    "translation": "A cancelled invoice remains in the system, but the amount to pay becomes 0 euros."
   },
   "%1Jr": {
     "original": "De aanrekening werd geheractiveerd",
@@ -4763,21 +4667,9 @@
     "original": "Je kan dit ongedaan maken door de aanrekening later terug te markeren als te betalen.",
     "translation": "You can undo this later by marking the invoice as due again."
   },
-  "%1K0": {
-    "original": "Annuleer de overschrijving als je die na enkele dagen nog niet hebt ontvangen. De schuld komt dan opnieuw open te staan, de status ‘in verwerking’ vervalt en er kan een nieuwe betaalpoging worden ondernomen. Automatische herinneringsmails worden indien nodig opnieuw geactiveerd.",
-    "translation": "Cancel the transfer if you have not received it after a few days. The debt will be reopened, the status 'in processing' will be removed, and a new payment attempt can be made. Automatic reminder emails will be sent again if needed."
-  },
-  "%1K1": {
-    "original": "Annuleer de betaling als je die na enkele dagen nog niet hebt ontvangen. De schuld komt dan opnieuw open te staan, de status ‘in verwerking’ vervalt en er kan een nieuwe betaalpoging worden ondernomen. Automatische herinneringsmails worden indien nodig opnieuw geactiveerd.",
-    "translation": "Cancel the payment if you have not received it after a few days. The debt will be reopened, the status 'in processing' will be removed, and a new payment attempt can be made. Automatic reminder emails will be sent again if necessary."
-  },
   "%1K2": {
     "original": "Factuur opmaken",
     "translation": "Create invoice"
-  },
-  "%1K3": {
-    "original": "Maak een factuur voor deze betaling aan.",
-    "translation": "Create an invoice for this payment."
   },
   "%1K5": {
     "original": "Betaling als betaald markeren?",
@@ -4898,10 +4790,6 @@
   "%1Ka": {
     "original": "Activiteit dupliceren",
     "translation": "Duplicate activity"
-  },
-  "%1Kb": {
-    "original": "Maak een nieuwe activiteit met dezelfde instellingen.",
-    "translation": "Create a new activity with the same settings."
   },
   "%1Kc": {
     "original": "{price} terugbetaald",
@@ -5543,10 +5431,6 @@
     "original": "Groep aan het omzetten naar een activiteit...",
     "translation": "Converting group to activity..."
   },
-  "%1NI": {
-    "original": "Er ging iets mis bij het omzetten van de groep naar een activiteit",
-    "translation": "Something went wrong while converting the group into an activity."
-  },
   "%1NJ": {
     "original": "De groep is omgezet naar een activiteit",
     "translation": "The group has been converted into an activity."
@@ -5615,30 +5499,6 @@
     "original": "Ja, ik begrijp het",
     "translation": "Yes, I understand"
   },
-  "%1Na": {
-    "original": "Het verwijderen van deze bestelling kan financieel een vertekend beeld geven",
-    "translation": "Deleting this order may give a distorted overview of the finances"
-  },
-  "%1Nc": {
-    "original": "Begrepen",
-    "translation": "Understood"
-  },
-  "%1Nd": {
-    "original": "De bestelling wordt verwijderd maar de betaling blijft in het systeem staan. Daardoor zal het systeem denken dat deze klant te veel heeft betaald en later mogelijks een terugbetaling suggereren in het overzicht van openstaande bedragen.\n\nIndien je alle bestellingen wil verwijderen dan raden we aan om de webshop te dupliceren  om met een nieuwe lege webshop te starten. Indien de besteller de aankoop wil annuleren dan kan je de bestelling beter annuleren i.p.v. deze te verwijderen.",
-    "translation": "The order will be deleted, but the payment remains in the system. As a result, the system will consider this customer as having overpaid and may later suggest a refund in the list of open amounts.\n\nIf you want to remove all orders, we recommend duplicating the webshop to start with a new, empty shop. If the customer wants to cancel the purchase, it is better to cancel the order instead of deleting it."
-  },
-  "%1Ne": {
-    "original": "Het verwijderen van deze bestellingen kan financieel een vertekend beeld geven",
-    "translation": "Deleting these orders may give a distorted overview of the finances"
-  },
-  "%1Nf": {
-    "original": "De bestellingen worden verwijderd maar de betalingen blijven in het systeem staan. Daardoor zal het systeem denken dat deze klanten te veel hebben betaald en later mogelijks een terugbetaling suggereren in het overzicht van openstaande bedragen.\n\nIndien je alle bestellingen wil verwijderen dan raden we aan om de webshop te dupliceren om met een nieuwe lege webshop te starten. Indien de besteller de aankoop wil annuleren dan kan je de bestelling beter annuleren i.p.v. deze te verwijderen.",
-    "translation": "Orders will be deleted, but the payments remain in the system. This means the system will think these customers have overpaid and may later suggest a refund in the overview of open amounts.\n\nIf you want to remove all orders, it is best to duplicate the webshop to start with a new, empty shop. If the customer wishes to cancel their purchase, it is better to cancel the order instead of deleting it."
-  },
-  "%1Ng": {
-    "original": "Bestellingen verwijderen?",
-    "translation": "Delete orders?"
-  },
   "%1Nh": {
     "original": "Beheer",
     "translation": "Manage"
@@ -5667,10 +5527,6 @@
     "original": "Turnen",
     "translation": "Gymnastics"
   },
-  "%1Nr": {
-    "original": "Aansluiten bij Mollie",
-    "translation": "Connect with Mollie"
-  },
   "%1Ns": {
     "original": "Bedrijf",
     "translation": "Company"
@@ -5678,10 +5534,6 @@
   "%1Nt": {
     "original": "Aansluitingen",
     "translation": "Affiliations"
-  },
-  "%1Nu": {
-    "original": "Soms goedkoper",
-    "translation": "Sometimes cheaper"
   },
   "%1Nv": {
     "original": "Vul een geldig getal in",
@@ -5779,10 +5631,6 @@
     "original": "Geen webshops gevonden",
     "translation": "No webshops found"
   },
-  "%1OQ": {
-    "original": "Europees",
-    "translation": "European"
-  },
   "%1OR": {
     "original": "Nog niet aangerekend",
     "translation": "Not yet charged"
@@ -5871,10 +5719,6 @@
     "original": "Betaal met je Bancontact-app of met je bankapp die Bancontact-betalingen ondersteunt",
     "translation": "Pay with your Bancontact app or your banking app that supports Bancontact payments"
   },
-  "%1Ow": {
-    "original": "Meer lezen",
-    "translation": "Read more"
-  },
   "%1Ox": {
     "original": "Mollie",
     "translation": "Mollie"
@@ -5895,10 +5739,6 @@
     "original": "ID aansluiting",
     "translation": "Affiliation ID"
   },
-  "%1P3": {
-    "original": "iDEAL en kredietkaart via Mollie ",
-    "translation": "iDEAL and credit card via Mollie "
-  },
   "%1P4": {
     "original": "Bancontact Pay",
     "translation": "Bancontact Pay"
@@ -5910,10 +5750,6 @@
   "%1P6": {
     "original": "Aanrekening",
     "translation": "Charge"
-  },
-  "%1P7": {
-    "original": "Bancontact of kredietkaart via Mollie ",
-    "translation": "Bancontact or credit card via Mollie "
   },
   "%1P8": {
     "original": "Einddatum",
@@ -7107,10 +6943,6 @@
     "original": "Bancontact Pay betaling",
     "translation": "Bancontact Pay payment"
   },
-  "%1VF": {
-    "original": "Activiteiten waar je niet verplicht ingeschreven moet zijn voor een inschrijvingsgroep.",
-    "translation": "Activities for which you do not have to be registered in a registration group."
-  },
   "%1VG": {
     "original": "Actief maar vervalt binnenkort",
     "translation": "Active but expiring soon"
@@ -7471,10 +7303,6 @@
     "original": "Online inschrijvingen",
     "translation": "Online registrations"
   },
-  "%1XG": {
-    "original": "Je kan alle gegevens wijzigen via je Stripe Dashboard. Bovenaan klik je daar op het gebruikersicoontje > Platforminstellingen om gegevens aan te passen.",
-    "translation": "You can change all data through your Stripe Dashboard. At the top, click the user icon > Platform settings to update information."
-  },
   "%1XH": {
     "original": "Meisjes",
     "translation": "Girls"
@@ -7746,10 +7574,6 @@
   "%1Yd": {
     "original": "Je test momenteel de ledenadministratie functie. Je ledenportaal staat nog in demo-modus. Activeer de functie om het echt in gebruik te nemen.",
     "translation": "You are currently testing the member management role. Your member portal is still in demo mode. Activate the role to start using it for real."
-  },
-  "%1Yg": {
-    "original": "Vul hieronder jouw API-key in om betalingen rechtstreeks via Bancontact Pay | Wero te verwerken. ",
-    "translation": "Enter your API key below to process payments directly via Bancontact Pay | Wero. "
   },
   "%1Yh": {
     "original": "Wil je deze leden schrappen in de groepsadministratie?",
@@ -8103,10 +7927,6 @@
     "original": "Aangerekend in je openstaande saldo.",
     "translation": "Charged in your open balance."
   },
-  "%1ab": {
-    "original": "Bancontact Pay | Wero (vroeger Payconiq)",
-    "translation": "Bancontact Pay | Wero (formerly Payconiq)"
-  },
   "%1ad": {
     "original": "is groter dan of gelijk aan",
     "translation": "is greater than or equal to"
@@ -8210,10 +8030,6 @@
   "%1b7": {
     "original": "Registreerde op {date}. Er werd nog niets aangekocht of gefactureerd.",
     "translation": "Registered on {date}. No purchases or invoices yet."
-  },
-  "%1b8": {
-    "original": "Heel zeker?",
-    "translation": "Are you sure?"
   },
   "%1b9": {
     "original": "Vraag je VGA of groepsleiding om te synchroniseren.",
@@ -8498,10 +8314,6 @@
   "%1cV": {
     "original": "Stamhoofd",
     "translation": "Stamhoofd"
-  },
-  "%1cW": {
-    "original": "Jouw API-key vereist jouw aandacht. Jouw Payconiq acccount is niet overgezet naar het nieuwe handelaarportaal van Bancontact Pay. Je hebt mogelijks enkel een contract met Payconiq voor de sticker oplossing, niet voor de online oplossing. Lees de gids (klik hier) door om dit te verhelpen. We kunnen niet garanderen dat je huidige Payconiq koppeling blijft werken in de toekomst.",
-    "translation": "Your API key needs your attention. Your Payconiq account has not been migrated to the new merchant portal of Bancontact Pay. You may only have a contract with Payconiq for the sticker solution, not the online version. Please read the guide (click here) for more information. We cannot guarantee your current Payconiq connection will keep working."
   },
   "%1cY": {
     "original": "Automatische e-mail die 's ochtends wordt verzonden als het saldo van een groep omhoog is gegaan.",
@@ -8947,14 +8759,6 @@
     "original": "Bepaal hoe leden kunnen betalen voor inschrijvingen.",
     "translation": "Determine how members can pay for registrations."
   },
-  "%2q": {
-    "original": "Online betalingen (via o.a. Bancontact, iDEAL of kredietkaart) zijn mogelijk. Vink de betaalmethodes die je wilt activeren aan, en zorg dat ze ook in Mollie geactiveerd staan.",
-    "translation": "Online payments (via Bancontact, iDEAL or credit card) are possible. Tick the payment methods you want to activate, and make sure they are also activated in Mollie."
-  },
-  "%2r": {
-    "original": "Je kan online betalingen gebruiken in Stamhoofd door te koppelen met Mollie via de onderstaande knop. Hiermee kan je betalingen via Bancontact, iDEAL en kredietkaart activeren.",
-    "translation": "You can use online payments in Stamhoofd by linking to Mollie via the button below. This lets you activate payments with Bancontact, iDEAL, and credit card."
-  },
   "%2s": {
     "original": "Je kan e-mails versturen vanaf je eigen domeinnaam (bv. info@jouw-domeinnaam.be). Hiervoor moet je wel de domeinnaam al gekocht hebben; meestal zal dat al het geval zijn als je al een eigen website hebt.",
     "translation": "You can send emails from your own domain name (e.g. info@your-domainname.co.uk). For this you must have already purchased the domain name; this will usually already be the case if you already have your own website."
@@ -8994,10 +8798,6 @@
   "%30": {
     "original": "Beheer hier alle personen die toegang hebben tot Stamhoofd, en wijzig hun toegangsrechten.",
     "translation": "Manage all persons who have access to Stamhoofd here, and change their access rights."
-  },
-  "%31": {
-    "original": "Verwijder deze vereniging",
-    "translation": "Delete this association"
   },
   "%32": {
     "original": "Bekijk alle leden van deze vereniging via het beheerdersportaal",
@@ -9147,10 +8947,6 @@
     "original": "Je kan dit niet ongedaan maken. Er gaat mogelijks informatie verloren over alle gekoppelde leden.",
     "translation": "You cannot undo this. Information about all linked members may be lost."
   },
-  "%3l": {
-    "original": "Verwijder deze functie",
-    "translation": "Delete this role"
-  },
   "%3m": {
     "original": "Functie bewerken",
     "translation": "Edit role"
@@ -9170,10 +8966,6 @@
   "%3r": {
     "original": "Beschrijving van het lokaal (optioneel)",
     "translation": "Description of the premises (optional)"
-  },
-  "%3s": {
-    "original": "Sluit eerst aan bij Stripe via de Stamhoofd instellingen > Betaalaccounts, daarna kan je {paymentMethod} activeren.",
-    "translation": "First connect with Stripe via the Stamhoofd settings > Payment accounts, after that you can activate {paymentMethod}."
   },
   "%3t": {
     "original": "Aansluiten",
@@ -9555,10 +9347,6 @@
     "original": "De velden {unlinkedAnswersText} werden manueel aangepast en zijn niet meer automatisch gelinkt met de waarden in Stamhoofd",
     "translation": "The fields {unlinkedAnswersText} have been manually adjusted and are no longer automatically linked to the values in Stamhoofd"
   },
-  "%5U": {
-    "original": "Account loskoppelen van Stamhoofd",
-    "translation": "Disconnect account from Stamhoofd"
-  },
   "%5V": {
     "original": "Lees hier meer over Stamhoofd.",
     "translation": "Read more about Stamhoofd here."
@@ -9919,10 +9707,6 @@
     "original": "Voeg tag toe",
     "translation": "Add tag"
   },
-  "%71": {
-    "original": "Verwijder deze tag",
-    "translation": "Delete this tag"
-  },
   "%72": {
     "original": "Onderliggende tags zullen ook verwijderd worden.",
     "translation": "Subordinate tags will also be deleted."
@@ -10078,10 +9862,6 @@
   "%7j": {
     "original": "Leden die je inschrijft in een leeftijdsgroep die je koppelt aan een standaard leeftijdsgroep van Stamhoofd worden automatisch aangesloten. Voor andere leden kan je hier een aansluiting manueel aanvragen.",
     "translation": "Members registered in an age group linked to a default age group of Stamhoofd are connected automatically. For other members, you can manually request an affiliation here."
-  },
-  "%7l": {
-    "original": "De link naar deze activiteit in het ledenportaal. Deel deze link met leden.",
-    "translation": "The link to this activity in the member portal. Share this link with members."
   },
   "%7m": {
     "original": "Unieke verenigingen",
@@ -10839,10 +10619,6 @@
     "original": "Ingediend op",
     "translation": "Submitted on"
   },
-  "%Ax": {
-    "original": "Ingediend door {name} op {date}",
-    "translation": "Submitted by {name} on {date}"
-  },
   "%Ay": {
     "original": "Type activiteit",
     "translation": "Activity type"
@@ -10930,18 +10706,6 @@
   "%BI": {
     "original": "Opmerkingen wijzigen",
     "translation": "Change comments"
-  },
-  "%BJ": {
-    "original": "Hier kan je als beheerder leden inschrijven voor een activiteit. Het meest praktische is dat elk lid zichtzelf inschrijft via Stamhoofd, maar dat is misschien niet altijd mogelijk.",
-    "translation": "Here, as an administrator, you can register members for an activity.  It is most practical if each member registers themselves via Stamhoofd, but this may not always be possible."
-  },
-  "%BK": {
-    "original": "Je kan zelf ook leden inschrijven voor deze activiteit. Jouw groep betaalt dan meteen de kostprijs aan de organisator, waarna Stamhoofd automatisch één of meerdere openstaande bedragen aanmaakt van de ingeschreven leden aan jouw groep (te betalen via het ledenportaal of manueel betaling te registreren).",
-    "translation": "You can also register members for this activity yourself. Your group then immediately pays the cost price to the organiser, after which Stamhoofd automatically creates one or more outstanding amounts from the registered members to your group (payable via the member portal or by manually registering the payment)."
-  },
-  "%BL": {
-    "original": "Je kan zelf ook leden inschrijven voor deze activiteit.",
-    "translation": "You can also register members for this activity yourself."
   },
   "%BM": {
     "original": "Aangevinkt",
@@ -11082,10 +10846,6 @@
   "%C0": {
     "original": "Voorbeeldleeftijdsgroep",
     "translation": "Example age group"
-  },
-  "%C1": {
-    "original": "Een extra Stripe account naast je eerste Stripe account kost éénmalig 5 euro. Hiermee kan je betalingen per webshop op een andere rekening laten storten door een andere bankrekening te koppelen met je nieuwe account.",
-    "translation": "An extra Stripe account in addition to your first Stripe account costs €5 once. This allows you to have payments per webshop deposited into a different account by linking a different bank account to your new account."
   },
   "%C2": {
     "original": "Ben je zeker dat je alle antwoorden wilt wissen?",
@@ -12255,10 +12015,6 @@
     "original": "(BTW-plichtig)",
     "translation": "(VAT-liable)"
   },
-  "%Go": {
-    "original": "'Bewerken'",
-    "translation": "'Edit'"
-  },
   "%Gp": {
     "original": "Onbekende tag",
     "translation": "Unknown tag"
@@ -13127,18 +12883,6 @@
     "original": "Resetten",
     "translation": "Reset"
   },
-  "%KX": {
-    "original": "Dit document is nog een kladversie. Nu kan je alles nog wijzigen, maar ze is nog niet zichtbaar voor leden. Publiceer het document via de knop onderaan nadat je alles hebt nagekeken.",
-    "translation": "This document is still a draft version. You can still change everything now, but it is not yet visible to members. Publish the document using the button at the bottom after you have checked everything."
-  },
-  "%KY": {
-    "original": "Dit document is zichtbaar in het ledenportaal.",
-    "translation": "This document is visible in the member portal."
-  },
-  "%KZ": {
-    "original": "We raden aan om automatische wijzigingen uit te schakelen zodra alle documenten volledig zijn (of als leden voldoende kans hebben gehad om ontbrekende gegevens aan te vullen). Anders riskeer je dat documenten nog worden gewijzigd of verwijderd als leden worden uitgeschreven.",
-    "translation": "We recommend disabling automatic changes once all documents are complete (or if members have had sufficient opportunity to complete missing data). Otherwise, you risk documents being changed or deleted if members are unsubscribed."
-  },
   "%Ka": {
     "original": "Bekijk en bewerk de aangemaakte documenten.",
     "translation": "View and edit the created documents."
@@ -13155,21 +12899,9 @@
     "original": "Documenten automatisch wijzigen",
     "translation": "Automatically change documents"
   },
-  "%Ke": {
-    "original": "Document publiceren",
-    "translation": "Publish document"
-  },
-  "%Kf": {
-    "original": "Maak alle documenten toegankelijk voor alle leden.",
-    "translation": "Make all documents accessible to all members."
-  },
   "%Ki": {
     "original": "Document verwijderen",
     "translation": "Delete document"
-  },
-  "%Kj": {
-    "original": "Verwijder alle documenten definitief.",
-    "translation": "Delete all documents permanently."
   },
   "%Kk": {
     "original": "Verwijder",
@@ -13327,10 +13059,6 @@
     "original": "Opdelen in categorieën",
     "translation": "Divide into categories"
   },
-  "%LS": {
-    "original": "Verwijder deze categorie",
-    "translation": "Delete this category"
-  },
   "%LT": {
     "original": "Naam van deze categorie",
     "translation": "Name of this category"
@@ -13379,10 +13107,6 @@
     "original": "Inschrijvingen openen",
     "translation": "Open registrations"
   },
-  "%Li": {
-    "original": "Open inschrijvingen van leden via het ledenportaal.",
-    "translation": "Open registrations of members via the member portal."
-  },
   "%Lj": {
     "original": "Inschrijvingen sluiten",
     "translation": "Close registrations"
@@ -13390,10 +13114,6 @@
   "%Ll": {
     "original": "Groep definitief verwijderen",
     "translation": "Permanently delete group"
-  },
-  "%Lm": {
-    "original": "Verwijder deze groep en alle daarbij horende informatie. Dit is meestal niet nodig.",
-    "translation": "Delete this group and all associated information. This is usually not necessary."
   },
   "%Lo": {
     "original": "Deze inschrijvingsgroepen werden verwijderd. Je kan ze terugzetten door ze aan te klikken.",
@@ -13406,10 +13126,6 @@
   "%Lq": {
     "original": "De prullenmand is leeg.",
     "translation": "The bin is empty."
-  },
-  "%Lr": {
-    "original": "Deze foto wordt getoond met een grootte van 1800 x 750 pixels, bovenaan de informatiepagina van deze groep.",
-    "translation": "This photo will be displayed at a size of 1800 x 750 pixels, at the top of the information page for this group."
   },
   "%Ls": {
     "original": "Vierkante foto of icoontje",
@@ -13847,10 +13563,6 @@
     "original": "Volledig",
     "translation": "Complete"
   },
-  "%Ng": {
-    "original": "Geactiveerd",
-    "translation": "Activated"
-  },
   "%Nh": {
     "original": "Uitbetalingen gepauzeerd",
     "translation": "Payouts paused"
@@ -13879,14 +13591,6 @@
     "original": "Lees de gids",
     "translation": "Read the guide"
   },
-  "%Np": {
-    "original": "Aansluiten bij Stripe",
-    "translation": "Connect to Stripe"
-  },
-  "%Ns": {
-    "original": "Op naam van",
-    "translation": "In the name of"
-  },
   "%Nw": {
     "original": "Je kan nog geen betalingen verwerken omdat je eerst meer gegevens moet aanvullen.",
     "translation": "You cannot yet process payments because you must first add more data."
@@ -13902,10 +13606,6 @@
   "%Nz": {
     "original": "Jouw gegevens worden nagekeken door onze betaalpartner (Mollie).",
     "translation": "Your data is being checked by our payment partner (Mollie)."
-  },
-  "%O0": {
-    "original": "Ga naar het Mollie dashboard",
-    "translation": "Go to the Mollie dashboard"
   },
   "%O1": {
     "original": "Geverifieerd",
@@ -13934,10 +13634,6 @@
   "%O7": {
     "original": "Betaalmethodes",
     "translation": "Payment methods"
-  },
-  "%O9": {
-    "original": "Standaardprofiel",
-    "translation": "Default profile"
   },
   "%OA": {
     "original": "Als je een logo hebt kan je deze hier toevoegen. Je kan kiezen om een vierkant logo, een horizontaal logo of beide te uploaden. We kiezen dan automatisch het beste logo afhankelijk van de schermgrootte.",
@@ -14235,10 +13931,6 @@
     "original": "Toon op tickets",
     "translation": "Show on tickets"
   },
-  "%PP": {
-    "original": "Verwijder deze sponsor",
-    "translation": "Remove this sponsor"
-  },
   "%PQ": {
     "original": "Naam van deze sponsor",
     "translation": "Name of this sponsor"
@@ -14371,53 +14063,25 @@
     "original": "Webshop sluiten",
     "translation": "Close webshop"
   },
-  "%Py": {
-    "original": "Sluit de webshop, zodat geen nieuwe bestellingen meer mogelijk zijn.",
-    "translation": "Close the webshop so that no new orders are possible."
-  },
   "%Pz": {
     "original": "Webshop terug openen",
     "translation": "Reopen webshop"
-  },
-  "%Q0": {
-    "original": "Open de webshop opnieuw.",
-    "translation": "Reopen the webshop."
   },
   "%Q1": {
     "original": "Webshop archiveren",
     "translation": "Archive webshop"
   },
-  "%Q2": {
-    "original": "Verplaats de webshop naar het archief, maar behoud alle gegevens. De webshop is dan niet meer zo prominent zichtbaar in het menu.",
-    "translation": "Move the webshop to the archive, but retain all data. The webshop is then no longer so prominently visible in the menu."
-  },
-  "%Q3": {
-    "original": "Archiveren",
-    "translation": "Archive"
-  },
   "%Q4": {
     "original": "Webshop uit archief halen",
     "translation": "Retrieve webshop from archive"
-  },
-  "%Q5": {
-    "original": "Verplaats de webshop terug naar het hoofdmenu.",
-    "translation": "Move the webshop back to the main menu."
   },
   "%Q6": {
     "original": "Webshop dupliceren",
     "translation": "Duplicate webshop"
   },
-  "%Q7": {
-    "original": "Maak een nieuwe webshop met dezelfde instellingen, maar met een andere naam en link.",
-    "translation": "Create a new webshop with the same settings, but with a different name and link."
-  },
   "%Q8": {
     "original": "Webshop definitief verwijderen",
     "translation": "Permanently delete webshop"
-  },
-  "%Q9": {
-    "original": "Verwijder deze webshop en alle daarbij horende informatie en bestellingen. Dit is meestal niet nodig.",
-    "translation": "Delete this webshop and all related information and orders. This is usually not necessary."
   },
   "%QB": {
     "original": "Naar een website",
@@ -14755,14 +14419,6 @@
     "original": "Categorie toevoegen",
     "translation": "Add category"
   },
-  "%Ri": {
-    "original": "Met een winkelmandje kunnen bezoekers meerdere artikelcombinaties in één keer bestellen. Zet je het uit, dan kunnen bezoekers meteen afrekenen na het selecteren van een artikel. Voor formulieren waar je maar één ingevuld formulier (= artikel) verwacht, is het vaak nuttig om het uit te zetten.",
-    "translation": "A shopping cart allows visitors to order multiple combinations of articles at once. If you turn it off, visitors can check out immediately after selecting an article. For forms where you only expect one completed form (= article), it's often helpful to turn this off."
-  },
-  "%Rj": {
-    "original": "Winkelmandje gebruiken",
-    "translation": "Use shopping basket"
-  },
   "%Rk": {
     "original": "Je kan zelf kiezen welke extra informatie je van bestellers wilt verzamelen. Dit wordt maar één keer per bestelling gevraagd.",
     "translation": "You can choose which extra information you want to collect from buyers. This is only asked once per order."
@@ -14839,10 +14495,6 @@
     "original": "Korting toevoegen",
     "translation": "Add discount"
   },
-  "%S6": {
-    "original": "Verwijder deze code",
-    "translation": "Delete this code"
-  },
   "%S7": {
     "original": "Bv. BLACK-FRIDAY",
     "translation": "E.g. BLACK-FRIDAY"
@@ -14850,10 +14502,6 @@
   "%S8": {
     "original": "Kortingvoorwaarde bewerken",
     "translation": "Edit discount condition"
-  },
-  "%S9": {
-    "original": "Verwijder deze voorwaarde",
-    "translation": "Delete this condition"
   },
   "%SA": {
     "original": "Korting bewerken",
@@ -14890,10 +14538,6 @@
   "%SI": {
     "original": "Als de vereiste artikels meerdere keren aanwezig zijn, dan wordt de korting meerdere keren toegepast. Bijvoorbeeld als je korting op één artikel geeft op voorwaarde dat je eerst een ander artikel erbij bestelt.",
     "translation": "If the required items are present multiple times, the discount is applied multiple times. For example, if you give a discount on one item on condition that you first order another item."
-  },
-  "%SJ": {
-    "original": "Verwijder deze korting",
-    "translation": "Delete this discount"
   },
   "%SK": {
     "original": "Vast bedrag",
@@ -14991,10 +14635,6 @@
     "original": "Verplicht invullen",
     "translation": "Required"
   },
-  "%Si": {
-    "original": "Verwijder deze vraag",
-    "translation": "Delete this question"
-  },
   "%Sj": {
     "original": "Dit is de tekst die zichtbaar is in het veld als het leeg is. Bv. 'Vul hier jouw naam in'. Hou het kort.",
     "translation": "This is the text that is visible in the field when it is empty. E.g. 'Enter your name here'. Keep it short."
@@ -15034,10 +14674,6 @@
   "%Ss": {
     "original": "Je kan tijdsintervallen toevoegen waartussen je de bestelling aan huis kan leveren. Als je er geen toevoegt, dan moet er geen keuze gemaakt worden (bv. via post versturen). Als je leveren organiseert op één tijdstip, dan raden we je aan om hier één tijdstip toe te voegen (dan moet er nog steeds geen keuze gemaakt worden, maar dan kunnen we dit tijdstip duidelijk communiceren in de bestelbevestiging).",
     "translation": "You can add time intervals between which you can deliver the order to the home. If you don't add any, then no choice needs to be made (e.g. via post). If you organise delivery at one time, we recommend that you add one time here (then no choice still needs to be made, but then we can clearly communicate this time in the order confirmation)."
-  },
-  "%St": {
-    "original": "Verwijder deze leveringsoptie",
-    "translation": "Delete this delivery option"
   },
   "%Su": {
     "original": "Leveringsoptie",
@@ -15095,10 +14731,6 @@
     "original": "Tijdvak bewerken",
     "translation": "Edit time slot"
   },
-  "%T8": {
-    "original": "Nog {orders} bestellingen",
-    "translation": "{orders} orders remaining"
-  },
   "%T9": {
     "original": "Nog {persons} personen",
     "translation": "{persons} persons remaining"
@@ -15143,10 +14775,6 @@
     "original": "Keuzes",
     "translation": "Choices"
   },
-  "%TK": {
-    "original": "Verwijder dit keuzemenu",
-    "translation": "Delete this choice menu"
-  },
   "%TL": {
     "original": "Bij meerkeuze kunnen bestellers geen, één of meerdere keuzes aanduiden. In het andere geval moet er exact één keuze gemaakt worden (of je voegt nog een extra optie 'geen' toe).",
     "translation": "With multiple choice, orderers can select none, one or more choices. Otherwise, exactly one choice must be made (or you add an extra 'none' option)."
@@ -15162,10 +14790,6 @@
   "%TO": {
     "original": "Geannuleerde en verwijderde bestellingen worden niet meegerekend.",
     "translation": "Cancelled and deleted orders are not included."
-  },
-  "%TP": {
-    "original": "Verwijder deze keuze",
-    "translation": "Delete this choice"
   },
   "%TQ": {
     "original": "Meer of minkost",
@@ -15415,10 +15039,6 @@
     "original": "Exporteer zaalplan",
     "translation": "Export seating plan"
   },
-  "%Ue": {
-    "original": "Sla een kopie van jouw zaalplan op zodat je het kan delen met andere verenigingen.",
-    "translation": "Save a copy of your seating plan so you can share it with other associations."
-  },
   "%Uf": {
     "original": "Naam zaal",
     "translation": "Hall name"
@@ -15647,29 +15267,9 @@
     "original": "Leveringsmethode",
     "translation": "Delivery method"
   },
-  "%Vb": {
-    "original": "Wanneer afhalen?",
-    "translation": "When collecting?"
-  },
-  "%Vc": {
-    "original": "Wanneer?",
-    "translation": "When?"
-  },
-  "%Vd": {
-    "original": "Wanneer leveren?",
-    "translation": "When delivering?"
-  },
   "%Ve": {
     "original": "Notities",
     "translation": "Notes"
-  },
-  "%Vf": {
-    "original": "Afhaalopmerkingen",
-    "translation": "Collection notes"
-  },
-  "%Vg": {
-    "original": "Leveringsopmerkingen",
-    "translation": "Delivery notes"
   },
   "%Vh": {
     "original": "Verwijderd ticket",
@@ -15762,10 +15362,6 @@
   "%W3": {
     "original": "Deze bestelling werd geannuleerd",
     "translation": "This order has been cancelled"
-  },
-  "%W4": {
-    "original": "Informatie",
-    "translation": "Information"
   },
   "%W6": {
     "original": "Bestelling",
@@ -16739,10 +16335,6 @@
     "original": "Het totale bedrag van een terugbetaling moet kleiner zijn dan nul.",
     "translation": "The total amount for a refund must be less than zero."
   },
-  "%Zaf": {
-    "original": "Dit document is vergrendeld omdat het werd aangemaakt in de oude versie van Stamhoofd.",
-    "translation": "This document is locked because it was created in the old version of Stamhoofd."
-  },
   "%Zag": {
     "original": "De terugbetaling kan niet aangemaakt worden omdat de koppeling met Mollie ontbreekt.",
     "translation": "The refund cannot be created because the connection with Mollie is missing."
@@ -16750,10 +16342,6 @@
   "%Zai": {
     "original": "Er is een terugbetaling van {price} voor deze betaling in verwerking bij de betaalprovider.",
     "translation": "A refund of {price} for this payment is currently being processed by the payment provider."
-  },
-  "%Zaj": {
-    "original": "Betaal deze betaling volledig of gedeeltelijk terug via de betaalprovider.",
-    "translation": "Refund this payment, fully or partially, via the payment provider."
   },
   "%Zak": {
     "original": "Ontgrendelen",
@@ -16806,10 +16394,6 @@
   "%Zaw": {
     "original": "Er werd recent al een code verstuurd voor dit lid. Wacht enkele minuten en probeer het opnieuw.",
     "translation": "A code was recently sent for this member. Please wait a few minutes and try again."
-  },
-  "%Zax": {
-    "original": "Verstuur",
-    "translation": "Send"
   },
   "%Zay": {
     "original": "Vul het gsm-nummer in waarop je de code van {member} wil ontvangen. We sturen de code enkel als we dit nummer kennen van dit lid.",
@@ -16946,10 +16530,6 @@
   "%Zbf": {
     "original": "Naam van een subcategorie",
     "translation": "Name of a subcategory"
-  },
-  "%Zbg": {
-    "original": "UiTPAS-kansentarief op webshops",
-    "translation": "UiTPAS discount rate on webshops"
   },
   "%Zbh": {
     "original": "Er is al een aanrekening bezig, even geduld voor je een tweede aanrekening aanrekend.",
@@ -17327,17 +16907,9 @@
     "original": "Je bekijkt nu de versie in het {language}. Pas de huidige inhoud aan om alles te vertalen.",
     "translation": "You are now viewing the version in {language}. Adjust the current content to translate everything."
   },
-  "%Zdw": {
-    "original": "Wanneer ingeschakeld kan je vertalingen toevoegen aan e-mails en e-mailsjablonen. Bestaande vertalingen blijven altijd bewerkbaar.",
-    "translation": "If enabled, you can add translations to emails and email templates. Existing translations are always editable."
-  },
   "%Zdx": {
     "original": "Standaardvertaling",
     "translation": "Default translation"
-  },
-  "%Zdy": {
-    "original": "Vertalingen voor e-mails",
-    "translation": "Translations for emails"
   },
   "%Zdz": {
     "original": "De inhoud van deze taal gaat verloren. Ontvangers in deze taal ontvangen daarna de standaardtekst.",
@@ -17466,10 +17038,6 @@
   "%Zec": {
     "original": "Alle wachtlijsten worden gedupliceerd in het nieuwe werkjaar. Als je de wachtlijst wilt verderzetten kan je terugkeren naar het vorige werkjaar en alle leden van daaruit toevoegen aan de nieuwe wachtlijst.",
     "translation": "All waiting lists are duplicated for the new work year. If you want to continue the waiting list, you can go back to the previous work year and add all the members from there to the new waiting list."
-  },
-  "%Zed": {
-    "original": "Kolommen kiezen bij de Excel-export van bestellingen",
-    "translation": "Select columns when exporting orders to Excel"
   },
   "%Zee": {
     "original": "Ticket",
@@ -17627,10 +17195,6 @@
     "original": "Betaling en status",
     "translation": "Payment and status"
   },
-  "%ZfM": {
-    "original": "Toont een scherm om de werkbladen en kolommen te kiezen bij het exporteren van bestellingen naar Excel, inclusief een nieuw werkblad met de tickets.",
-    "translation": "Displays a screen to choose the worksheets and columns when exporting orders to Excel, including a new worksheet with the tickets."
-  },
   "%ZfN": {
     "original": "Het totaal voor dit artikel: de stukprijs maal het aantal, plus de meerprijs en na korting.",
     "translation": "The total for this item: the unit price times the amount, plus extra charges and after discount."
@@ -17775,10 +17339,6 @@
     "original": "Hiermee bevestig je zelf een geldig Peppol-ID te hebben ingevuld en ga je akkoord dat we Peppol facturen niet langer via het ondernemingsnummer versturen.",
     "translation": "By doing this, you confirm that you have entered a valid Peppol ID and agree that we will no longer send Peppol invoices via the company number."
   },
-  "%Zg4": {
-    "original": "Volgende zaken zouden ontbreken:",
-    "translation": "The following items may be missing:"
-  },
   "%Zg6": {
     "original": "Je hebt niet voldoende toegangsrechten om te filteren op dit gegevensveld",
     "translation": "You do not have sufficient access rights to filter by this data field"
@@ -17818,14 +17378,6 @@
   "%ZgF": {
     "original": "Hallo!",
     "translation": "Hello!"
-  },
-  "%ZgG": {
-    "original": "- Selecteer de juiste bedrijfsvorm in Stripe\n- Heb je geen VZW maar een feitelijke vereniging? Selecteer dan ‘Vereniging ZONDER rechtspersoonlijkheid’. Je kan dit later niet meer wijzigen.\n- Vul alles correct en volledig in zoals gevraagd, neem je tijd\n- Vul zeker een websiteadres in.\n- Je vindt templates en info in de documentatie, ga eerst daarheen als je twijfelt.\n- Upload enkel documenten die in de lijst staan van toegestane documenten.",
-    "translation": "- Select the correct company type in Stripe\n- If you are not a non-profit but an informal association, choose ‘Association WITHOUT legal personality’. You won’t be able to change this later.\n- Fill in all details accurately and completely as requested, take your time.\n- Make sure to enter a website address.\n- You can find templates and information in the documentation—check there first if you’re unsure.\n- Only upload documents that are listed as allowed."
-  },
-  "%ZgH": {
-    "original": "Enkel gebruikers met rechten op het platform kunnen tweestapsverificatie instellen.",
-    "translation": "Only users with rights on the platform can configure two-factor authentication."
   },
   "%ZgI": {
     "original": "Passkeys en beveiligingssleutels",
@@ -17927,21 +17479,9 @@
     "original": "Tweestapsverificatie (2FA)",
     "translation": "Two-factor authentication (2FA)"
   },
-  "%Zgl": {
-    "original": "Bepaal wie tweestapsverificatie kan instellen, en of het verplicht is voor beheerders van het platform.",
-    "translation": "Decide who can set up two-factor authentication, and whether it is required for platform administrators."
-  },
-  "%Zgo": {
-    "original": "Tweestapsverificatie inschakelen voor iedereen",
-    "translation": "Enable two-factor authentication for everyone"
-  },
   "%Zgp": {
     "original": "De ingevoerde code is ongeldig.",
     "translation": "The code you entered is invalid."
-  },
-  "%Zgq": {
-    "original": "Als dit uit staat, kan niemand tweestapsverificatie instellen (tenzij hieronder ingeschakeld voor beheerders).",
-    "translation": "If this is turned off, no one can set up two-factor authentication (unless enabled below for administrators)."
   },
   "%Zgr": {
     "original": "Optioneel. Bv. Pixel van Jan",
@@ -18034,10 +17574,6 @@
   "%ZhC": {
     "original": "Nog nooit gebruikt",
     "translation": "Never used"
-  },
-  "%ZhD": {
-    "original": "Tweestapsverificatie inschakelen voor beheerders van het platform",
-    "translation": "Enable two-factor authentication for platform administrators"
   },
   "%ZhE": {
     "original": "Passkeys zijn niet beschikbaar voor dit account. Gebruik een authenticator-app.",
@@ -18835,10 +18371,6 @@
     "original": "Of maak een nieuw account aan als je nog geen account hebt. Gebruik bij voorkeur een e-mailadres waarnaar we je al e-mails sturen.",
     "translation": "Or create a new account if you don't already have one. Preferably use an email address to which we already send emails."
   },
-  "%Zl0": {
-    "original": "Voeg een actie toe aan de tabel met betalingen om alle geselecteerde betalingen die via Mollie werden betaald in één keer terug te betalen.",
-    "translation": "Add an action to the payments table to refund all selected payments made through Mollie in one go."
-  },
   "%Zl1": {
     "original": "Kan niet online terugbetaald worden",
     "translation": "Cannot be refunded online"
@@ -18874,10 +18406,6 @@
   "%ZlC": {
     "original": "Wordt terugbetaald",
     "translation": "Being refunded"
-  },
-  "%ZlD": {
-    "original": "Meerdere betalingen tegelijk terugbetalen",
-    "translation": "Refund multiple payments at once"
   },
   "%ZlE": {
     "original": "Betalingen terugbetalen",
@@ -19003,10 +18531,6 @@
     "original": "Dit kan je niet doen terwijl je aangemeld bent als een andere gebruiker.",
     "translation": "You can't do this while logged in as another user."
   },
-  "%Zm1": {
-    "original": "Inloggen als een andere gebruiker",
-    "translation": "Log in as another user"
-  },
   "%Zm2": {
     "original": "Vragenlijst ‘{name}’ verwijderen?",
     "translation": "Delete form '{name}'?"
@@ -19106,10 +18630,6 @@
   "%ZmR": {
     "original": "Deze facturatiegegevens verwijderen?",
     "translation": "Delete these billing data?"
-  },
-  "%ZmT": {
-    "original": "Bekijk het platform zoals deze beheerder het ziet. Je krijgt een link die je in een privévenster opent.",
-    "translation": "View the platform as this administrator sees it. You'll receive a link you can open in a private window."
   },
   "%ZmU": {
     "original": "De deadline wordt pas echt verwijderd als je verder gaat en alle wijzigingen opslaat.",
@@ -19255,10 +18775,6 @@
     "original": "De zone wordt pas echt verwijderd als je verder gaat en alle wijzigingen opslaat.",
     "translation": "The zone will only be permanently deleted if you continue and save all changes."
   },
-  "%Zn8": {
-    "original": "Inloggen als een andere gebruiker is niet ingeschakeld voor deze vereniging.",
-    "translation": "Logging in as another user is not enabled for this association."
-  },
   "%Zn9": {
     "original": "Het sjabloon wordt pas echt verwijderd als je verder gaat en alle wijzigingen opslaat.",
     "translation": "The template will only be permanently deleted if you continue and save all changes."
@@ -19315,10 +18831,6 @@
     "original": "{names} verwijderen?",
     "translation": "Delete {names}?"
   },
-  "%ZnQ": {
-    "original": "Inloggen als een andere gebruiker (voor alle verenigingen)",
-    "translation": "Log in as another user (for all associations)"
-  },
   "%ZnR": {
     "original": "De rol wordt pas echt verwijderd als je verder gaat en alle wijzigingen opslaat.",
     "translation": "The role will only be permanently deleted if you continue and save all changes."
@@ -19334,10 +18846,6 @@
   "%ZnU": {
     "original": "Dit kan nare gevolgen hebben als er al lokalen van dit type zijn. Het lokaaltype wordt pas echt verwijderd als je verder gaat en alle wijzigingen opslaat.",
     "translation": "This can have negative consequences if there are already premises of this type. The premises type will only be deleted if you continue and save all changes."
-  },
-  "%ZnV": {
-    "original": "Hoofdbeheerders van deze vereniging kunnen via een link inloggen als één van hun gebruikers, om te zien wat die gebruiker ziet.",
-    "translation": "Admins of this association can log in as any of their users via a link, to see what that user sees."
   },
   "%ZnW": {
     "original": "Categorie ‘{categoryName}’ verwijderen?",
@@ -19730,10 +19238,6 @@
   "%Zq6": {
     "original": "Markeer manueel aanrekeningen als betaald in plaats van via het ledenportaal.",
     "translation": "Manually mark invoices as paid instead of using the member portal."
-  },
-  "%Zq7": {
-    "original": "Je moet gegevens aanvullen om te voorkomen dat uitbetalingen en betalingen worden stopgezet. Dit moet gebeuren voor {date}. Ga naar je Stripe dashboard om dit in orde te brengen.",
-    "translation": "You need to complete your data to avoid suspension of payouts and payments. This must be done by {date}. Visit your Stripe dashboard to complete this."
   },
   "%Zq9": {
     "original": "Herinneringsmail",
@@ -20583,10 +20087,6 @@
     "original": "Alle leden worden toegevoegd na jouw bevestiging bij het synchroniseren",
     "translation": "All members will be added after your confirmation during synchronization"
   },
-  "%Zui": {
-    "original": "Mailchimp-koppeling",
-    "translation": "Mailchimp connection"
-  },
   "%Zuj": {
     "original": "Er zijn nog geen kortingscodes.",
     "translation": "No discount codes yet."
@@ -20955,14 +20455,6 @@
     "original": "Welk antwoord betekent 'ja'?",
     "translation": "Which answer means 'yes'?"
   },
-  "%ZwQ": {
-    "original": "De Mailchimp-koppeling is niet beschikbaar.",
-    "translation": "The Mailchimp integration is not available."
-  },
-  "%ZwR": {
-    "original": "Contacten die al in Mailchimp staan, blijven daar staan.",
-    "translation": "Contacts already in Mailchimp will remain there."
-  },
   "%ZwS": {
     "original": "De bestellers van de geselecteerde bestellingen worden toegevoegd aan Mailchimp of bijgewerkt. Geannuleerde bestellingen worden overgeslagen.",
     "translation": "The purchasers of the selected orders will be added to or updated in Mailchimp. Cancelled orders will be skipped."
@@ -21158,10 +20650,6 @@
   "%ZxQ": {
     "original": "Je hebt geen toegangsrechten om te filteren of sorteren op financiële gegevens.",
     "translation": "You do not have access rights to filter or sort on financial data."
-  },
-  "%ZxR": {
-    "original": "Synchroniseer leden en bestellers naar Mailchimp via Instellingen → Integraties.",
-    "translation": "Sync members and purchasers to Mailchimp via Settings → Integrations."
   },
   "%ZxS": {
     "original": "Er zijn nog geen inschrijvingsgroepen",
@@ -21579,10 +21067,6 @@
     "original": "Bevestig jouw inschrijving",
     "translation": "Confirm your registration"
   },
-  "%ZzT": {
-    "original": "Nieuwe webshopfuncties: deelnemers en bulkbestellingen",
-    "translation": "New shop features: participants and bulk orders"
-  },
   "%ZzU": {
     "original": "Iedereen vult dezelfde gegevens in, ongeacht het gekozen ticket.",
     "translation": "Everyone fills in the same data, regardless of the ticket chosen."
@@ -21914,10 +21398,6 @@
   "%a10": {
     "original": "De wachtlijst {{g}}{{if org \" (\" org \")\"}} werd aangemaakt",
     "translation": "The waiting list {{g}}{{if org \" (\" org \")\"}} has been created"
-  },
-  "%a11": {
-    "original": "Jouw Mollie account blijft behouden en kan je later terug koppelen als je dat wilt.",
-    "translation": "Your Mollie account remains active and you can reconnect it later if you wish."
   },
   "%a12": {
     "original": "Afgelopen jaar",
@@ -22678,10 +22158,6 @@
   "%a4k": {
     "original": "Bericht {{e}} werd verwijderd",
     "translation": "Message {{e}} was deleted"
-  },
-  "%a4m": {
-    "original": "Je hebt al een Stripe account gekoppeld",
-    "translation": "You already have a Stripe account connected"
   },
   "%a4o": {
     "original": "De key of secret voor Buckaroo is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.",
@@ -23695,10 +23171,6 @@
     "original": "Het account en alle koppelingen worden definitief verwijderd. Leden, inschrijvingen en bestellingen blijven bestaan. Je kan dit niet ongedaan maken.",
     "translation": "The account and all connections will be permanently deleted. Members, registrations, and orders will remain. This action cannot be undone."
   },
-  "%a9q": {
-    "original": "Bekijk het platform zoals deze gebruiker het ziet. Je krijgt een link die je in een privévenster opent.",
-    "translation": "View the platform as this user sees it. You will get a link to open in a private window."
-  },
   "%a9r": {
     "original": "De titel verschilt per lid. Je kan die wijzigen bij de gegevens van elk lid.",
     "translation": "The title is different for each member. You can change it under each member's data."
@@ -23730,10 +23202,6 @@
   "%a9y": {
     "original": "Je kan je eigen tweestapsverificatie hier niet wissen. Beheer die via de instellingen van je account.",
     "translation": "You cannot delete your own two-factor authentication here. Manage it via your account settings."
-  },
-  "%a9z": {
-    "original": "Verwijder alle methodes en herstelcodes als deze persoon er geen toegang meer toe heeft.",
-    "translation": "Remove all methods and recovery codes if this person no longer has access to them."
   },
   "%aA": {
     "original": "Magische tekstvervanging",
@@ -23811,10 +23279,6 @@
     "original": "Let op: dit account of de gekoppelde leden hebben nog een openstaand bedrag van {price}.",
     "translation": "Note: this account or the linked members still have an open amount of {price}."
   },
-  "%aAI": {
-    "original": "Verwijder het account en alle koppelingen. Leden en bestellingen blijven bestaan.",
-    "translation": "Delete the account and all connections. Members and orders will remain."
-  },
   "%aAJ": {
     "original": "Wachtlijst wordt niet gekopieerd",
     "translation": "Waiting list will not be copied"
@@ -23850,10 +23314,6 @@
   "%aAR": {
     "original": "De automatische verwijderingen zijn nog niet ingeschakeld: tot dan wordt dit enkel gelogd.",
     "translation": "Automatic deletion has not yet been enabled: until then, this will only be logged."
-  },
-  "%aAS": {
-    "original": "Verwijderd. Leden zien deze documenten niet meer en ze worden niet meer automatisch gewijzigd.",
-    "translation": "Deleted. Members can no longer see these documents and they will no longer be updated automatically."
   },
   "%aAT": {
     "original": "Geüpload op",
@@ -24098,10 +23558,6 @@
   "%aBS": {
     "original": "Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden. Laad het originele pdf-bestand op.",
     "translation": "This file is not digitally signed. A printout, scan or photo cannot be verified. Upload the original PDF file."
-  },
-  "%aBT": {
-    "original": "Leden zien de documenten niet meer. Je kan het document later terugzetten.",
-    "translation": "Members can no longer see the documents. You can restore the document later."
   },
   "%aBU": {
     "original": "Dit bestand werd gewijzigd. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.",
@@ -24663,10 +24119,6 @@
     "original": "Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)",
     "translation": "Perform automatic deletions (otherwise they will only be logged)"
   },
-  "%aDt": {
-    "original": "De naam van jouw vereniging is te kort",
-    "translation": "Your association's name is too short"
-  },
   "%aDv": {
     "original": "We konden het uittreksel niet ophalen bij FOD Justitie. Probeer het opnieuw.",
     "translation": "We couldn't retrieve the extract from FPS Justice. Try again."
@@ -24975,10 +24427,6 @@
     "original": "({index})",
     "translation": "({index})"
   },
-  "%aFE": {
-    "original": "past bij",
-    "translation": "matches"
-  },
   "%aFG": {
     "original": "Op basis van hun beheerders",
     "translation": "Based on their administrators"
@@ -25102,10 +24550,6 @@
   "%aFo": {
     "original": "Bekijk bestellingen, betalingen, leden en inschrijvingen als lijst. Op de computer kan je via Weergave wisselen tussen lijst en kolommen.",
     "translation": "View orders, payments, members and registrations as a list. On a computer, you can switch between list and column views using the View menu."
-  },
-  "%aFp": {
-    "original": "Nog {amount}",
-    "translation": "{amount} remaining"
   },
   "%aFq": {
     "original": "Vroegste eerst",
@@ -25347,57 +24791,2873 @@
     "original": "Volgjaar indien ingesteld",
     "translation": "Cohort year if set"
   },
+  "%aGy": {
+    "original": "De bestuurders in Stripe komen niet overeen met de officiële gegevens. Verbeter de bestuurders in Stripe en upload een recent document waarop ze allemaal staan.",
+    "translation": "The directors listed in Stripe do not match the official records. Update the list of directors in Stripe and upload a recent document listing all of them."
+  },
+  "%aGz": {
+    "original": "Opbrengsten",
+    "translation": "Revenue"
+  },
   "%aH": {
     "original": "Schuine tekst",
     "translation": "Italic text"
+  },
+  "%aH0": {
+    "original": "Onbekende ontvanger",
+    "translation": "Unknown recipient"
+  },
+  "%aH1": {
+    "original": "VZW",
+    "translation": "NPO"
+  },
+  "%aH2": {
+    "original": "Hoek rechtsonder",
+    "translation": "Bottom right corner"
+  },
+  "%aH3": {
+    "original": "Gegevens van Mollie ophalen",
+    "translation": "Retrieve data from Mollie"
+  },
+  "%aH4": {
+    "original": "Betaalt je facturen van Stamhoofd",
+    "translation": "Pays your Stamhoofd invoices"
+  },
+  "%aH5": {
+    "original": "De gegevens bij Stripe moeten in orde zijn voor {date}.",
+    "translation": "Your data in Stripe must be in order by {date}."
+  },
+  "%aH6": {
+    "original": "{count} oudere uitbetalingen",
+    "translation": "{count} older payouts"
+  },
+  "%aH7": {
+    "original": "De scan van dit ticket is ongedaan gemaakt. Controleer het ticket opnieuw.",
+    "translation": "The scan of this ticket has been undone. Check the ticket again."
+  },
+  "%aH8": {
+    "original": "Je kan nog geen online betalingen ontvangen via Mollie. Mollie kijkt je gegevens nog na.",
+    "translation": "You can't receive online payments via Mollie yet. Mollie is still reviewing your data."
+  },
+  "%aH9": {
+    "original": "Vereniging zonder winstoogmerk",
+    "translation": "Non-profit association"
+  },
+  "%aHA": {
+    "original": "Coöperatie",
+    "translation": "Cooperative"
+  },
+  "%aHB": {
+    "original": "Waar",
+    "translation": "Where"
+  },
+  "%aHC": {
+    "original": "Nog niet gefactureerd: de vereniging of haar betaalaccount bestaat niet meer",
+    "translation": "Not yet invoiced: the association or its payment account no longer exists"
+  },
+  "%aHD": {
+    "original": "Identiteitsbewijs opladen",
+    "translation": "Upload proof of identity"
+  },
+  "%aHE": {
+    "original": "We vinden dit ondernemingsnummer niet in de KBO. Kijk het na. Pas opgericht? Probeer het dan over enkele dagen opnieuw.",
+    "translation": "We couldn't find this company number in the Crossroads Bank for Enterprises (CBE). Please check it. Recently incorporated? Try again in a few days."
+  },
+  "%aHG": {
+    "original": "Bijsnijden",
+    "translation": "Crop"
+  },
+  "%aHH": {
+    "original": "De naam van de vereniging staat niet op het document. Upload een document waarop die wel staat.",
+    "translation": "The association's name is missing from the document. Upload a document that includes it."
+  },
+  "%aHI": {
+    "original": "Er is geen website ingevuld, maar Stripe vond er wel een. Vul de link in van de website of sociale media van de vereniging.",
+    "translation": "No website was provided, but Stripe found one. Enter the link to the association's website or social media page."
+  },
+  "%aHJ": {
+    "original": "{amount} terug te betalen",
+    "translation": "{amount} to be refunded"
+  },
+  "%aHK": {
+    "original": "Hoek rechtsboven",
+    "translation": "Top right corner"
+  },
+  "%aHL": {
+    "original": "Stripe kon de gegevens van de vereniging niet bevestigen. Kijk de naam, het ondernemingsnummer en het adres na, of upload een document waarop ze allemaal staan.",
+    "translation": "Stripe couldn't verify the association's data. Check the name, company number and address, or upload a document that includes all three."
+  },
+  "%aHN": {
+    "original": "Verlagen",
+    "translation": "Decrease"
+  },
+  "%aHO": {
+    "original": "Het document is te oud. Upload een adresbewijs van minder dan 6 maanden oud.",
+    "translation": "The document is too old. Upload proof of address dated within the last 6 months."
+  },
+  "%aHP": {
+    "original": "Je kan momenteel geen online betalingen ontvangen.",
+    "translation": "You can't receive online payments at the moment."
+  },
+  "%aHQ": {
+    "original": "Je kan de naam van dit account enkel wijzigen in je Stripe Dashboard.",
+    "translation": "You can only change the name of this account in your Stripe Dashboard."
+  },
+  "%aHR": {
+    "original": "{count} bestellingen verwijderen?",
+    "translation": "Delete {count} orders?"
+  },
+  "%aHS": {
+    "original": "Je kan daarna geen betalingen meer ontvangen via deze koppeling. Vink Bancontact Pay | Wero eerst uit bij je webshops en inschrijvingen. Anders mislukken nieuwe betalingen.",
+    "translation": "You will no longer be able to receive payments through this connection. First, deselect Bancontact Pay | Wero in your online shops and registrations. Otherwise, new payments will fail."
+  },
+  "%aHT": {
+    "original": "{name} ontvangt online betalingen van leden, deelnemers en klanten.",
+    "translation": "{name} receives online payments from members, participants and customers."
+  },
+  "%aHU": {
+    "original": "Kies bij voorkeur je ledenportaal of een webshop.",
+    "translation": "Preferably, choose your member portal or an online shop."
+  },
+  "%aHV": {
+    "original": "Extra account, bijvoorbeeld voor een andere bankrekening.",
+    "translation": "Additional account, for example for a different bank account."
+  },
+  "%aHX": {
+    "original": "Niet gebruikt",
+    "translation": "Not used"
+  },
+  "%aHY": {
+    "original": "Stripe kan de website niet openen. Zorg dat ze voor iedereen bereikbaar is, zonder wachtwoord en vanuit alle landen.",
+    "translation": "Stripe can't access the website. Make sure everyone can access it without a password and from any country."
+  },
+  "%aHZ": {
+    "original": "niet-geverifieerde adressen van volwassen leden",
+    "translation": "unverified addresses of adult members"
+  },
+  "%aHa": {
+    "original": "Jouw bestand in bijlage mist een naam. Probeer eventueel om het document via een ander toestel te uploaden of een andere naam te geven.",
+    "translation": "Your attached file is missing a name. Try uploading the document from another device or renaming it."
+  },
+  "%aHb": {
+    "original": "We vonden geen leden in dit werkblad",
+    "translation": "We found no members in this worksheet"
+  },
+  "%aHc": {
+    "original": "sep",
+    "translation": "Sep"
+  },
+  "%aHd": {
+    "original": "Stripe voert een extra controle uit op dit account. Betalingen en uitbetalingen zijn geblokkeerd tot die controle is afgerond.",
+    "translation": "Stripe is carrying out an additional check on this account. Payments and payouts are blocked until the check is complete."
+  },
+  "%aHe": {
+    "original": "andere gegevens",
+    "translation": "other data"
+  },
+  "%aHf": {
+    "original": "Opzoeken",
+    "translation": "Look up"
+  },
+  "%aHg": {
+    "original": "Stripe heeft {methods} niet geactiveerd.",
+    "translation": "Stripe has not activated {methods}."
+  },
+  "%aHh": {
+    "original": "Stripe kijkt je gegevens na.",
+    "translation": "Stripe is reviewing your data."
+  },
+  "%aHi": {
+    "original": "bestelling",
+    "translation": "order"
+  },
+  "%aHj": {
+    "original": "Je kan daarna geen betalingen meer ontvangen via Mollie. Vink eerst de betaalmethodes uit bij webshops en inschrijvingen die Mollie gebruiken, of kies daar een ander betaalaccount. Anders mislukken nieuwe betalingen. Je Mollie-account blijft bestaan en kan je later opnieuw koppelen.",
+    "translation": "You will no longer be able to receive payments via Mollie. First, deselect the payment methods in the online shops and registrations that use Mollie, or choose a different payment account for them. Otherwise, new payments will fail. Your Mollie account will remain active and you can reconnect it later."
+  },
+  "%aHk": {
+    "original": "Het totaal van alle ingehouden kosten, als positief bedrag.",
+    "translation": "The total of all fees deducted, expressed as a positive amount."
+  },
+  "%aHl": {
+    "original": "Selectie",
+    "translation": "Selection"
+  },
+  "%aHm": {
+    "original": "Je hebt geen toegang tot de bestellingen van deze webshop.",
+    "translation": "You don't have access to the orders for this online shop."
+  },
+  "%aHn": {
+    "original": "Weergavenaam wijzigen",
+    "translation": "Change display name"
+  },
+  "%aHo": {
+    "original": "Hoek linksboven",
+    "translation": "Top left corner"
+  },
+  "%aHp": {
+    "original": "KBO-gegevens overnemen",
+    "translation": "Import CBE data"
+  },
+  "%aHq": {
+    "original": "Later",
+    "translation": "Later"
+  },
+  "%aHr": {
+    "original": "Het openstaande bedrag vervalt.",
+    "translation": "The outstanding amount will be cancelled."
+  },
+  "%aHs": {
+    "original": "Profielfoto toevoegen",
+    "translation": "Add profile picture"
+  },
+  "%aHt": {
+    "original": "Andere voorwaarden",
+    "translation": "Other conditions"
+  },
+  "%aHu": {
+    "original": "Stripe opent in een nieuw tabblad.",
+    "translation": "Stripe will open in a new tab."
+  },
+  "%aHv": {
+    "original": "Vul jouw KVK-nummer hier in",
+    "translation": "Enter your KVK number here"
+  },
+  "%aHx": {
+    "original": "De voorraad komt opnieuw vrij.",
+    "translation": "The stock will become available again."
+  },
+  "%aHy": {
+    "original": "Technisch",
+    "translation": "Technical"
+  },
+  "%aHz": {
+    "original": "Herinnering openstaand bedrag",
+    "translation": "Outstanding balance reminder"
   },
   "%aI": {
     "original": "Onderlijn tekst",
     "translation": "Underline text"
   },
+  "%aI0": {
+    "original": "Kosten",
+    "translation": "Fees"
+  },
+  "%aI1": {
+    "original": "Overschrijvingen van leden",
+    "translation": "Bank transfers from members"
+  },
+  "%aI2": {
+    "original": "Notities toevoegen",
+    "translation": "Add notes"
+  },
+  "%aI3": {
+    "original": "De website van je vereniging of, als je die niet hebt, je Facebookpagina.",
+    "translation": "Your association's website or, if you don't have one, your Facebook page."
+  },
+  "%aI5": {
+    "original": "Bestuurder of eigenaar",
+    "translation": "Director or owner"
+  },
+  "%aI6": {
+    "original": "Het ondernemingsnummer staat niet op het document. Upload een document waarop dat wel staat.",
+    "translation": "The company registration number is missing from the document. Upload a document that includes it."
+  },
+  "%aI7": {
+    "original": "beheerders met toegang tot de volledige boekhouding",
+    "translation": "administrators with full access to the accounting records"
+  },
+  "%aI8": {
+    "original": "Breng je gegevens bij Stripe in orde voor {date}.",
+    "translation": "Make sure your data is up to date with Stripe before {date}."
+  },
+  "%aIA": {
+    "original": "Kies een profiel",
+    "translation": "Choose a profile"
+  },
+  "%aIB": {
+    "original": "Overschrijvingen van {webshop}",
+    "translation": "Bank transfers from {webshop}"
+  },
+  "%aIC": {
+    "original": "{completed} van {total} stappen",
+    "translation": "{completed} of {total} steps"
+  },
+  "%aID": {
+    "original": "Politieke organisatie",
+    "translation": "Political organisation"
+  },
+  "%aIE": {
+    "original": "Mollie kijkt dit profiel nog na. Tot dan kan je er geen betalingen mee ontvangen.",
+    "translation": "Mollie is still reviewing this profile. You won't be able to receive payments through it until the review is complete."
+  },
+  "%aIF": {
+    "original": "Er bestaat al een account met een e-mailadres dat te sterk op het jouwe lijkt. Neem contact met ons op om dit op te lossen.",
+    "translation": "An account already exists with an email address that is too similar to yours. Contact us to resolve this."
+  },
+  "%aIG": {
+    "original": "We konden het aantal in je selectie niet laden. Zonder dat aantal kan je niets aanrekenen.",
+    "translation": "We couldn't load the number of items in your selection. You can't charge anything without this information."
+  },
+  "%aIH": {
+    "original": "Onbekende naam",
+    "translation": "Unknown name"
+  },
+  "%aII": {
+    "original": "nov",
+    "translation": "Nov"
+  },
+  "%aIJ": {
+    "original": "Het document is onvolledig. Upload een document met alle pagina's en gegevens.",
+    "translation": "The document is incomplete. Upload a document that includes all pages and data."
+  },
+  "%aIK": {
+    "original": "Mollie is even niet bereikbaar. Probeer het later opnieuw.",
+    "translation": "Mollie is temporarily unavailable. Try again later."
+  },
+  "%aIL": {
+    "original": "Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.",
+    "translation": "Stripe checks your website to see what you organise or sell. Make sure the page is online and its content is complete."
+  },
+  "%aIN": {
+    "original": "Zo neem je de gegevens over die Stripe al heeft nagekeken:",
+    "translation": "Here's how to reuse the data Stripe has already verified:"
+  },
+  "%aIO": {
+    "original": "Wil de besteller de aankoop annuleren? Annuleer de bestelling dan in plaats van ze te verwijderen.",
+    "translation": "Does the customer want to cancel their purchase? If so, cancel the order instead of deleting it."
+  },
+  "%aIP": {
+    "original": "Dit account is momenteel geblokkeerd. Neem contact met ons op via {email}.",
+    "translation": "This account is currently blocked. Contact us at {email}."
+  },
+  "%aIQ": {
+    "original": "Betalingen niet actief",
+    "translation": "Payments inactive"
+  },
+  "%aIR": {
+    "original": "{price} in wacht voor uitbetaling",
+    "translation": "{price} awaiting payout"
+  },
+  "%aIS": {
+    "original": "Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via {email} als je Mollie probeert te koppelen en het blijft mislukken.",
+    "translation": "Something went wrong while connecting. An unknown page tried to connect Mollie. Contact us at {email} if you're trying to connect Mollie and it keeps failing."
+  },
+  "%aIT": {
+    "original": "feb",
+    "translation": "Feb"
+  },
+  "%aIU": {
+    "original": "{count} aangevinkte rijen worden niet meegenomen",
+    "translation": "{count} selected rows will not be included"
+  },
+  "%aIV": {
+    "original": "rijen",
+    "translation": "rows"
+  },
+  "%aIW": {
+    "original": "Geen opbrengsten in deze uitbetaling",
+    "translation": "No revenue in this payout"
+  },
+  "%aIX": {
+    "original": "Verschil",
+    "translation": "Difference"
+  },
+  "%aIY": {
+    "original": "Wat is je website?",
+    "translation": "What's your website?"
+  },
+  "%aIZ": {
+    "original": "Stripe kijkt je gegevens na",
+    "translation": "Stripe is reviewing your data"
+  },
+  "%aIa": {
+    "original": "Afbeelding bijsnijden",
+    "translation": "Crop image"
+  },
+  "%aIb": {
+    "original": "Stripe heeft uitbetalingen stopgezet.",
+    "translation": "Stripe has stopped payouts."
+  },
+  "%aIc": {
+    "original": "Bevestig de toegangsrechten",
+    "translation": "Confirm access rights"
+  },
+  "%aIf": {
+    "original": "leden met dit document",
+    "translation": "members with this document"
+  },
+  "%aIg": {
+    "original": "De opbrengsten en kosten van deze uitbetaling zijn nog niet opgehaald bij je betaalprovider.",
+    "translation": "The revenue and costs for this payout have not yet been retrieved from your payment provider."
+  },
+  "%aIh": {
+    "original": "zo",
+    "translation": "Sun"
+  },
+  "%aIi": {
+    "original": "Je betaalt de officiële tarieven van Stripe, rechtstreeks aan Stripe. De tarieven voor online betalingen die wij communiceren, gelden niet voor dit account.",
+    "translation": "You pay Stripe's official rates directly to Stripe. The online payment rates we advertise do not apply to this account."
+  },
+  "%aIj": {
+    "original": "webshop",
+    "translation": "online shop"
+  },
+  "%aIk": {
+    "original": "Overheid of openbare instelling",
+    "translation": "Government or public institution"
+  },
+  "%aIm": {
+    "original": "Actie nodig",
+    "translation": "Action required"
+  },
+  "%aIn": {
+    "original": "Niet alle rijen konden worden geladen. Probeer opnieuw.",
+    "translation": "Not all rows could be loaded. Try again."
+  },
+  "%aIo": {
+    "original": "Kies hoe je je bestelling wil ontvangen",
+    "translation": "Choose how you want to receive your order"
+  },
+  "%aIp": {
+    "original": "De opbrengsten min de kosten komen overeen met het uitbetaalde bedrag.",
+    "translation": "The revenue minus the costs matches the amount paid out."
+  },
+  "%aIq": {
+    "original": "Andere rekening",
+    "translation": "Other bank account"
+  },
+  "%aIr": {
+    "original": "Profiel",
+    "translation": "Profile"
+  },
+  "%aIs": {
+    "original": "Tot {date}",
+    "translation": "Until {date}"
+  },
+  "%aIu": {
+    "original": "De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze activiteit",
+    "translation": "The age groups the member is registered in during the work year of this activity"
+  },
+  "%aIv": {
+    "original": "Doorgaan met 1 rij",
+    "translation": "Continue with 1 row"
+  },
+  "%aIw": {
+    "original": "Hoek linksonder",
+    "translation": "Bottom left corner"
+  },
+  "%aIx": {
+    "original": "De persoon is te jong. Kijk de geboortedatum na of kies iemand anders.",
+    "translation": "This person is too young. Check their date of birth or choose someone else."
+  },
+  "%aIy": {
+    "original": "Volgjaar / geboortejaar",
+    "translation": "Year of progression / year of birth"
+  },
+  "%aIz": {
+    "original": "{count} ontvangers",
+    "translation": "{count} recipients"
+  },
   "%aJ": {
     "original": "Koptekst",
     "translation": "Heading"
+  },
+  "%aJ0": {
+    "original": "Geen bestuurder",
+    "translation": "Not a director"
+  },
+  "%aJ1": {
+    "original": "{contacts} van verenigingen met een openstaand bedrag",
+    "translation": "{contacts} of associations with an outstanding balance"
+  },
+  "%aJ2": {
+    "original": "Bestuur",
+    "translation": "Board of directors"
+  },
+  "%aJ3": {
+    "original": "Je eigen website",
+    "translation": "Your own website"
+  },
+  "%aJ4": {
+    "original": "Niet groeperen",
+    "translation": "Do not group"
+  },
+  "%aJ5": {
+    "original": "Voeg iedereen toe die het bedrijf bestuurt of er minstens 25% van bezit. Stripe moet dat wettelijk weten.",
+    "translation": "Add everyone who runs the company or owns at least 25% of it. Stripe is legally required to collect this information."
+  },
+  "%aJ6": {
+    "original": "Persoon bewerken",
+    "translation": "Edit person"
+  },
+  "%aJ8": {
+    "original": "Schrijf minstens één korte zin",
+    "translation": "Write at least one short sentence"
+  },
+  "%aJ9": {
+    "original": "Enkel e-mail, niet in het ledenportaal",
+    "translation": "Email only, not in the member portal"
+  },
+  "%aJA": {
+    "original": "Account dupliceren",
+    "translation": "Duplicate account"
+  },
+  "%aJB": {
+    "original": "Staat altijd aan bij Stripe.",
+    "translation": "Always enabled in Stripe."
+  },
+  "%aJC": {
+    "original": "Je kan een actief Stripe-account niet zelf verwijderen",
+    "translation": "You can't delete an active Stripe account yourself"
+  },
+  "%aJD": {
+    "original": "Stripe zal je ondernemingsnummer vragen. Een feitelijke vereniging heeft er geen: laat dat veld leeg en ga gewoon door.",
+    "translation": "Stripe will ask for your company registration number. An unincorporated association doesn't have one: simply leave that field blank and continue."
+  },
+  "%aJE": {
+    "original": "Stripe kijkt je gegevens na. Dit duurt normaal tot 24 uur.",
+    "translation": "Stripe is reviewing your data. This usually takes up to 24 hours."
+  },
+  "%aJF": {
+    "original": "Stripe heeft deze gegevens van elke bestuurder en eigenaar nodig.",
+    "translation": "Stripe needs this data for each director and owner."
+  },
+  "%aJG": {
+    "original": "kortingscodes",
+    "translation": "discount codes"
+  },
+  "%aJH": {
+    "original": "Enkel het ledenportaal, niet verzonden als e-mail",
+    "translation": "Member portal only, not sent by email"
+  },
+  "%aJI": {
+    "original": "Je aansluiting is nog niet klaar. Je kan nog geen online betalingen ontvangen.",
+    "translation": "Your affiliation is not yet complete. You can't receive online payments yet."
+  },
+  "%aJJ": {
+    "original": "Opnieuw proberen?",
+    "translation": "Try again?"
+  },
+  "%aJK": {
+    "original": "We brengen je terug naar Stripe om die aan te vullen.",
+    "translation": "We'll take you back to Stripe to fill in the missing details."
+  },
+  "%aJL": {
+    "original": "We maken een nieuw account aan, dat je zelf beheert in je Stripe Dashboard. Werk je al met Stripe? Log dan in met je bestaande login: het nieuwe account komt daar als subaccount bij.",
+    "translation": "We'll create a new account that you can manage yourself in your Stripe Dashboard. Already using Stripe? Log in with your existing credentials: the new account will be added as a subaccount."
+  },
+  "%aJN": {
+    "original": "gegevens van de vereniging",
+    "translation": "association details"
+  },
+  "%aJO": {
+    "original": "Ander bedrag kiezen",
+    "translation": "Choose another amount"
+  },
+  "%aJP": {
+    "original": "Nog 1 persoon",
+    "translation": "1 more person"
+  },
+  "%aJR": {
+    "original": "Het document is vervallen. Upload een identiteitsbewijs dat nog geldig is.",
+    "translation": "The document has expired. Upload a valid identity document."
+  },
+  "%aJS": {
+    "original": "Alle tijdstippen zijn helaas volzet.",
+    "translation": "Unfortunately, all time slots are fully booked."
+  },
+  "%aJT": {
+    "original": "Geen bestellingen",
+    "translation": "No orders"
+  },
+  "%aJV": {
+    "original": "di",
+    "translation": "Tue"
+  },
+  "%aJW": {
+    "original": "Meer info over uitbetalingen",
+    "translation": "More information about payouts"
+  },
+  "%aJX": {
+    "original": "onbekende webshops",
+    "translation": "unknown online stores"
+  },
+  "%aJY": {
+    "original": "{start}-{end}u",
+    "translation": "{start}-{end}"
+  },
+  "%aJZ": {
+    "original": "Deze afbeelding kan niet geopend worden. Kies de afbeelding opnieuw om ze bij te snijden.",
+    "translation": "This image can't be opened. Select the image again to crop it."
+  },
+  "%aJa": {
+    "original": "Andere website",
+    "translation": "Other website"
+  },
+  "%aJb": {
+    "original": "Tarieven van Stripe",
+    "translation": "Stripe fees"
+  },
+  "%aJc": {
+    "original": "De website van je vereniging of, als je die niet hebt, je Facebookpagina. Heb je geen van beide? Maak dan eerst een webshop in Stamhoofd en kom daarna terug.",
+    "translation": "Your association's website or, if you don't have one, your Facebook page. Don't have either? Create an online store in Stamhoofd first, then come back."
+  },
+  "%aJd": {
+    "original": "Upload een identiteitsbewijs, zodat Stripe de identiteit kan controleren. De naam moet dezelfde zijn als in Stripe.",
+    "translation": "Upload an identity document so Stripe can verify the person's identity. The name must match the one on file with Stripe."
+  },
+  "%aJf": {
+    "original": "Geen ander geld in wacht",
+    "translation": "No other funds on hold"
+  },
+  "%aJg": {
+    "original": "Deze rij voldoet niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.",
+    "translation": "This row doesn't match your search or filters. Clear your search or filters to include it."
+  },
+  "%aJh": {
+    "original": "Stripe kon het document niet goedkeuren. Neem contact op met Stripe om te weten waarom.",
+    "translation": "Stripe couldn't approve the document. Contact Stripe to find out why."
+  },
+  "%aJi": {
+    "original": "rij",
+    "translation": "row"
+  },
+  "%aJj": {
+    "original": "Btw op kosten",
+    "translation": "VAT on fees"
+  },
+  "%aJk": {
+    "original": "Stripe kon het adres niet bevestigen. Verbeter het adres of upload een document waarop het staat.",
+    "translation": "Stripe couldn't verify the address. Correct the address or upload a document showing it."
+  },
+  "%aJl": {
+    "original": "Hiermee vind je de uitbetaling terug bij Mollie of Stripe.",
+    "translation": "Use this to find the payout in Mollie or Stripe."
+  },
+  "%aJm": {
+    "original": "Je Stripe-account is geblokkeerd.",
+    "translation": "Your Stripe account has been blocked."
+  },
+  "%aJp": {
+    "original": "Stripe laat deze wijziging van je betaalmethodes niet toe. Neem contact met ons op via {email} als je dit toch wilt aanpassen.",
+    "translation": "Stripe doesn't allow this change to your payment methods. Contact us at {email} if you still want to make this change."
+  },
+  "%aJq": {
+    "original": "wo",
+    "translation": "Wed"
+  },
+  "%aJr": {
+    "original": "{amount} te betalen",
+    "translation": "{amount} to pay"
+  },
+  "%aJs": {
+    "original": "Het document is niet ondertekend. Upload een ondertekend document.",
+    "translation": "The document hasn't been signed. Upload a signed document."
+  },
+  "%aJt": {
+    "original": "{price} in wacht, wordt uitbetaald als de problemen opgelost zijn",
+    "translation": "{price} on hold, to be paid out once the issues are resolved"
+  },
+  "%aJu": {
+    "original": "Deze tekst bevat te veel opmaak. Maak de tekst korter of eenvoudiger.",
+    "translation": "This text contains too much formatting. Shorten or simplify the text."
+  },
+  "%aJv": {
+    "original": "Vul eerst de ontbrekende gegevens aan van {members}. Klik op een lid om de gegevens aan te vullen.",
+    "translation": "First, fill in the missing details for {members}. Click on a member to fill in their details."
+  },
+  "%aJw": {
+    "original": "Je ontvangt een e-mail met het bestand zodra jouw Excel export klaar is",
+    "translation": "You'll receive an email with the file as soon as your Excel export is ready"
+  },
+  "%aJx": {
+    "original": "De wachtlijst van deze groep wordt ook gebruikt door andere groepen. Kies eerst een andere wachtlijst (of geen wachtlijst) voor deze groep.",
+    "translation": "Other groups also use this group's waiting list. First, choose a different waiting list (or no waiting list) for this group."
+  },
+  "%aJy": {
+    "original": "Vraag een hoofdbeheerder om de betaalaccounts na te kijken.",
+    "translation": "Ask a main administrator to check the payment accounts."
+  },
+  "%aJz": {
+    "original": "kolom",
+    "translation": "column"
   },
   "%aK": {
     "original": "Informatieve tekst",
     "translation": "Informative text"
   },
+  "%aK0": {
+    "original": "Proef tot {date}",
+    "translation": "Trial until {date}"
+  },
+  "%aK2": {
+    "original": "Geen methode",
+    "translation": "No method"
+  },
+  "%aK3": {
+    "original": "Facturatiegegevens toevoegen",
+    "translation": "Add billing data"
+  },
+  "%aK4": {
+    "original": "Profielfoto wijzigen",
+    "translation": "Change profile picture"
+  },
+  "%aK5": {
+    "original": "Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters",
+    "translation": "None of the selected rows match your search or filters"
+  },
+  "%aK6": {
+    "original": "Dit werkblad bevat één rij per uitbetaling, met de totale opbrengsten en kosten.",
+    "translation": "This worksheet contains one row per payout, showing the total revenue and fees."
+  },
+  "%aK8": {
+    "original": "Officiële tarieven van Stripe",
+    "translation": "Official Stripe fees"
+  },
+  "%aK9": {
+    "original": "Mollie is gekoppeld. Kies Mollie als betaalaccount bij je webshops en inschrijvingen, en vink daar de betaalmethodes aan.",
+    "translation": "Mollie is connected. Select Mollie as the payment account for your online stores and registrations, then select the payment methods you want to use."
+  },
+  "%aKA": {
+    "original": "Je gebruikt {methods} nog bij {places}. Zet de betaalmethode daar eerst uit.",
+    "translation": "You're still using {methods} in {places}. Disable the payment method there first."
+  },
+  "%aKC": {
+    "original": "onbekende documenten",
+    "translation": "unknown documents"
+  },
+  "%aKD": {
+    "original": "Overnemen",
+    "translation": "Copy"
+  },
+  "%aKE": {
+    "original": "Vervolledig eerst je andere Stripe-account.",
+    "translation": "Finish setting up your other Stripe account first."
+  },
+  "%aKF": {
+    "original": "1 aangevinkte rij wordt niet meegenomen",
+    "translation": "1 selected row will be excluded"
+  },
+  "%aKG": {
+    "original": "Nog {price} te ontvangen",
+    "translation": "{price} still to be received"
+  },
+  "%aKH": {
+    "original": "Uitbetalingen zijn gepauzeerd door Stripe.",
+    "translation": "Stripe has paused payouts."
+  },
+  "%aKJ": {
+    "original": "De website is nog leeg of in opbouw. Vul een website in waarop informatie over de vereniging staat.",
+    "translation": "The website is still empty or under construction. Enter a website that provides information about the association."
+  },
+  "%aKK": {
+    "original": "Vennootschap onder firma",
+    "translation": "General partnership"
+  },
+  "%aKL": {
+    "original": "Uitgenodigd {date}",
+    "translation": "Invited {date}"
+  },
+  "%aKM": {
+    "original": "We vinden dit ondernemingsnummer niet in de KBO. Kijk het na.",
+    "translation": "We couldn't find this company number in the Crossroads Bank for Enterprises. Please check it."
+  },
+  "%aKN": {
+    "original": "We vulden dit al in op basis van wat je in Stamhoofd doet. Pas het aan als het niet klopt.",
+    "translation": "We've already filled this in based on how you use Stamhoofd. Change it if it's incorrect."
+  },
+  "%aKO": {
+    "original": "De nationaliteit komt niet overeen met het document. Verbeter de nationaliteit in Stripe of upload het juiste document.",
+    "translation": "The nationality doesn't match the document. Correct the nationality in Stripe or upload the right document."
+  },
+  "%aKP": {
+    "original": "Kijk na of je het juiste ondernemingsnummer hebt ingevuld.",
+    "translation": "Check that you've entered the correct company number."
+  },
+  "%aKQ": {
+    "original": "We openen Stripe",
+    "translation": "We're opening Stripe"
+  },
+  "%aKR": {
+    "original": "In de KBO",
+    "translation": "In the Crossroads Bank for Enterprises"
+  },
+  "%aKS": {
+    "original": "Dit werkblad bevat de ingehouden kosten van elke uitbetaling, opgeteld per soort, betaalmethode en factuur.",
+    "translation": "This worksheet shows the fees deducted from each payout, totalled by type, payment method and invoice."
+  },
+  "%aKT": {
+    "original": "Wat je al invulde in de volgende stappen, wordt gewist. Enkel de website blijft behouden.",
+    "translation": "Anything you’ve already entered in the following steps will be cleared. Only the website will be kept."
+  },
+  "%aKU": {
+    "original": "document",
+    "translation": "document"
+  },
+  "%aKV": {
+    "original": "Je kan {paymentMethod} nog niet gebruiken. Koppel eerst een betaalaccount of vervolledig je gegevens via Instellingen > Betaalaccounts.",
+    "translation": "You can’t use {paymentMethod} yet. First connect a payment account or complete your details under Settings > Payment accounts."
+  },
+  "%aKW": {
+    "original": "apr",
+    "translation": "Apr"
+  },
+  "%aKX": {
+    "original": "Het bijsnijden van deze afbeelding is niet gelukt. Probeer het opnieuw of kies een andere afbeelding.",
+    "translation": "We couldn’t crop this image. Try again or choose another image."
+  },
+  "%aKY": {
+    "original": "Wie is de vertegenwoordiger?",
+    "translation": "Who is the representative?"
+  },
+  "%aKZ": {
+    "original": "Log bij Stripe in met hetzelfde e-mailadres als bij dit account.",
+    "translation": "Log in to Stripe using the same email address you use for this account."
+  },
+  "%aKb": {
+    "original": "We konden je Stripe-accounts niet laden. Probeer het later opnieuw.",
+    "translation": "We couldn’t load your Stripe accounts. Try again later."
+  },
+  "%aKc": {
+    "original": "De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze wachtlijst",
+    "translation": "The age groups the member is registered in during the work year this waiting list applies to"
+  },
+  "%aKd": {
+    "original": "Geweigerd door Stripe",
+    "translation": "Rejected by Stripe"
+  },
+  "%aKf": {
+    "original": "Stripe heeft nog gegevens van je nodig.",
+    "translation": "Stripe still needs some information from you."
+  },
+  "%aKg": {
+    "original": "mrt",
+    "translation": "Mar"
+  },
+  "%aKh": {
+    "original": "Servicekosten van verenigingen",
+    "translation": "Association service fees"
+  },
+  "%aKi": {
+    "original": "Profielfoto’s zijn niet beschikbaar",
+    "translation": "Profile pictures are unavailable"
+  },
+  "%aKj": {
+    "original": "adresbewijs van een persoon",
+    "translation": "proof of address for an individual"
+  },
+  "%aKk": {
+    "original": "De geboortedatum komt niet overeen met het document. Verbeter de geboortedatum in Stripe of upload het juiste document.",
+    "translation": "The date of birth doesn’t match the document. Correct the date of birth in Stripe or upload the right document."
+  },
+  "%aKl": {
+    "original": "Het adres klopt niet. Kijk de straat, het huisnummer, de postcode en de gemeente na.",
+    "translation": "The address is incorrect. Check the street, house number, postcode and municipality."
+  },
+  "%aKm": {
+    "original": "Kijk het rekeningnummer na of vul een andere rekening in.",
+    "translation": "Check the account number or enter a different bank account."
+  },
+  "%aKn": {
+    "original": "School",
+    "translation": "School"
+  },
+  "%aKo": {
+    "original": "Stripe aanvaardt dit websiteadres niet. Kijk het na of kies een ander adres.",
+    "translation": "Stripe doesn’t accept this website address. Check it or choose another address."
+  },
+  "%aKp": {
+    "original": "Je hebt geen toegangsrechten voor deze wachtlijst",
+    "translation": "You don’t have permission to access this waiting list"
+  },
+  "%aKq": {
+    "original": "Groeperen op",
+    "translation": "Group by"
+  },
+  "%aKr": {
+    "original": "Informele vereniging",
+    "translation": "Informal association"
+  },
+  "%aKs": {
+    "original": "Stripe aanvaardt deze naam niet. Kies een andere naam.",
+    "translation": "Stripe doesn’t accept this name. Choose another name."
+  },
+  "%aKu": {
+    "original": "Gemeente of andere overheid",
+    "translation": "Municipality or other public authority"
+  },
+  "%aKv": {
+    "original": "{paymentMethod} is nog niet geactiveerd.",
+    "translation": "{paymentMethod} hasn’t been activated yet."
+  },
+  "%aKw": {
+    "original": "Snelst en meest gebruikt.",
+    "translation": "The fastest and most widely used option."
+  },
+  "%aKx": {
+    "original": "Er ontbreken nog gegevens bij Stripe en andere gegevens zijn niet in orde.",
+    "translation": "Stripe is still missing some information, and some of the information provided is incorrect."
+  },
+  "%aKy": {
+    "original": "onbekende leden",
+    "translation": "unknown members"
+  },
+  "%aKz": {
+    "original": "De bestelling is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.",
+    "translation": "The order has been saved. Refresh the order list to see the changes on this device."
+  },
   "%aL": {
     "original": "Opsomming met bolletjes",
     "translation": "Bulleted list"
+  },
+  "%aL0": {
+    "original": "Profielfoto’s",
+    "translation": "Profile pictures"
+  },
+  "%aL1": {
+    "original": "Dit werkblad bevat de opbrengsten van elke uitbetaling, opgeteld per soort en betaalmethode.",
+    "translation": "This worksheet shows the proceeds from each payout, totalled by type and payment method."
+  },
+  "%aL3": {
+    "original": "Tot dan kan je geen uitbetalingen ontvangen.",
+    "translation": "Until then, you won’t be able to receive payouts."
+  },
+  "%aL4": {
+    "original": "Vlagmoment om de toegangsrechten van functies na te kijken (uitschakelen wist de bevestigingen van dit vlagmoment)",
+    "translation": "Checkpoint for reviewing role access rights (disabling this will clear all confirmations for this checkpoint)"
+  },
+  "%aL5": {
+    "original": "Bevat enkel lokalen van verenigingen waar je volledige toegang tot hebt.",
+    "translation": "Only includes premises belonging to associations you have full access to."
+  },
+  "%aL6": {
+    "original": "Mollie heeft al je profielen geblokkeerd, dus je kan geen betalingen ontvangen. Neem contact op met Mollie.",
+    "translation": "Mollie has blocked all your profiles, so you can’t receive payments. Contact Mollie."
+  },
+  "%aL7": {
+    "original": "Kies wat het best past",
+    "translation": "Choose the best fit"
+  },
+  "%aL8": {
+    "original": "Stripe kon de naam van de vereniging niet bevestigen. Vul de officiële naam in of upload een document waarop die staat.",
+    "translation": "Stripe couldn’t verify the association’s name. Enter its official name or upload a document showing it."
+  },
+  "%aL9": {
+    "original": "bankrekening",
+    "translation": "bank account"
+  },
+  "%aLA": {
+    "original": "Je hoeft niets te doen.",
+    "translation": "You don’t need to do anything."
+  },
+  "%aLB": {
+    "original": "Zoals ingesteld",
+    "translation": "As configured"
+  },
+  "%aLC": {
+    "original": "De voorwaarden van Stripe moeten opnieuw aanvaard worden.",
+    "translation": "You need to accept Stripe’s terms and conditions again."
+  },
+  "%aLE": {
+    "original": "De voorraad komt opnieuw vrij en de tickets worden ongeldig.",
+    "translation": "The stock will become available again and the tickets will no longer be valid."
+  },
+  "%aLF": {
+    "original": "Blijven wachten",
+    "translation": "Keep waiting"
+  },
+  "%aLG": {
+    "original": "Het totaal van alle opbrengsten in de uitbetaling.",
+    "translation": "The total proceeds included in the payout."
+  },
+  "%aLH": {
+    "original": "Gekoppeld aan Bancontact Pay",
+    "translation": "Connected to Bancontact Pay"
+  },
+  "%aLI": {
+    "original": "Je kan geen online betalingen ontvangen via Stripe.",
+    "translation": "You can’t receive online payments through Stripe."
+  },
+  "%aLJ": {
+    "original": "Upload een document waarop de naam, het ondernemingsnummer en het adres van de vereniging staan. Die moeten dezelfde zijn als in Stripe.",
+    "translation": "Upload a document showing the association’s name, enterprise number and address. These must match the details in Stripe."
+  },
+  "%aLK": {
+    "original": "Deze uitbetaling is niet gelukt. Het geld ging terug naar je saldo bij de betaalprovider, die het later opnieuw uitbetaalt.",
+    "translation": "This payout failed. The money was returned to your balance with the payment provider, who will try to pay it out again later."
+  },
+  "%aLL": {
+    "original": "Incl. {percentage}% BTW",
+    "translation": "Incl. {percentage}% VAT"
+  },
+  "%aLN": {
+    "original": "Aan te vullen voor {date}",
+    "translation": "To be completed before {date}"
+  },
+  "%aLO": {
+    "original": "Terugbetaald",
+    "translation": "Refunded"
+  },
+  "%aLP": {
+    "original": "Vul intussen de ontbrekende gegevens aan.",
+    "translation": "In the meantime, fill in the missing information."
+  },
+  "%aLQ": {
+    "original": "Vul jouw wachtwoord in",
+    "translation": "Enter your password"
+  },
+  "%aLR": {
+    "original": "Bancontact Pay | Wero koppelen",
+    "translation": "Connect Bancontact Pay | Wero"
+  },
+  "%aLS": {
+    "original": "Kies enkel wat je nodig hebt, dan vraagt Stripe minder gegevens. Je kan dit later nog wijzigen.",
+    "translation": "Choose only what you need so Stripe asks for less information. You can change this later."
+  },
+  "%aLT": {
+    "original": "Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.",
+    "translation": "Your change has been saved. Stripe needs more information before it can activate the new payment method."
+  },
+  "%aLU": {
+    "original": "Online betalingen via Stripe zijn niet actief.",
+    "translation": "Online payments through Stripe are not active."
+  },
+  "%aLV": {
+    "original": "BV",
+    "translation": "Private limited company (BV)"
+  },
+  "%aLW": {
+    "original": "Kies welke betaalmethodes je met {name} kan gebruiken. Daarna zet je ze aan bij je webshops en inschrijvingen.",
+    "translation": "Choose which payment methods you can use with {name}. Then enable them for your online shops and registrations."
+  },
+  "%aLX": {
+    "original": "Dit ticket is al gescand. Controleer het ticket opnieuw.",
+    "translation": "This ticket has already been scanned. Check the ticket again."
+  },
+  "%aLY": {
+    "original": "ouders van volwassen leden",
+    "translation": "parents of adult members"
+  },
+  "%aLZ": {
+    "original": "{parentName} kan inloggen of registreren op het ingevoerde e-mailadres en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
+    "translation": "{parentName} can log in or register using the email address you entered and will automatically get access to {firstName}'s data and the member portal."
+  },
+  "%aLa": {
+    "original": "De beschrijving is te kort. Vul minstens 10 tekens in.",
+    "translation": "The description is too short. Enter at least 10 characters."
+  },
+  "%aLb": {
+    "original": "Reeds betaalde bedragen worden niet automatisch terugbetaald: dat moet je zelf doen.",
+    "translation": "Amounts already paid are not refunded automatically: you'll need to do this yourself."
+  },
+  "%aLc": {
+    "original": "Nog 1 plaats",
+    "translation": "1 spot left"
+  },
+  "%aLe": {
+    "original": "Bevat enkel personen waarvan je de gegevens mag bekijken.",
+    "translation": "Only includes people whose data you have permission to view."
+  },
+  "%aLf": {
+    "original": "Kortingscode verwijderen",
+    "translation": "Delete discount code"
+  },
+  "%aLg": {
+    "original": "Ingevuld",
+    "translation": "Filled in"
+  },
+  "%aLh": {
+    "original": "Cursussen en opleidingen",
+    "translation": "Courses and training"
+  },
+  "%aLi": {
+    "original": "Er staat nog {price} in wacht op dit account. Zorg eerst dat dit bedrag uitbetaald is. Je kan dit niet ongedaan maken.",
+    "translation": "There's still {price} pending on this account. Make sure this amount has been paid out first. You can't undo this action."
+  },
+  "%aLk": {
+    "original": "Het document is niet goed leesbaar. Upload een nieuwe, scherpe foto of scan waarop alles zichtbaar is.",
+    "translation": "The document is difficult to read. Upload a new, clear photo or scan showing the entire document."
+  },
+  "%aLl": {
+    "original": "niet-geverifieerde adressen van minderjarige leden",
+    "translation": "unverified addresses of members under 18"
+  },
+  "%aLm": {
+    "original": "Kies een betaalaccount",
+    "translation": "Choose a payment account"
+  },
+  "%aLn": {
+    "original": "Een vereniging is meestal niet BTW-plichtig",
+    "translation": "Associations are generally not subject to VAT"
+  },
+  "%aLp": {
+    "original": "Het document is een kopie of schermafbeelding. Upload een foto of scan van het originele document.",
+    "translation": "The document is a copy or screenshot. Upload a photo or scan of the original document."
+  },
+  "%aLq": {
+    "original": "Nieuw openstaand bedrag",
+    "translation": "New outstanding amount"
+  },
+  "%aLr": {
+    "original": "{price} wordt uitbetaald rond {date}",
+    "translation": "{price} will be paid out around {date}"
+  },
+  "%aLs": {
+    "original": "Zonder nummer",
+    "translation": "Without a number"
+  },
+  "%aLt": {
+    "original": "Importeren en synchroniseren",
+    "translation": "Import and sync"
+  },
+  "%aLv": {
+    "original": "Enkel verplicht als je BTW-plichtig bent",
+    "translation": "Only required if you're subject to VAT"
+  },
+  "%aLw": {
+    "original": "Bancontact Pay | Wero loskoppelen?",
+    "translation": "Disconnect Bancontact Pay | Wero?"
+  },
+  "%aLx": {
+    "original": "iDEAL en kredietkaart",
+    "translation": "iDEAL and credit card"
+  },
+  "%aLy": {
+    "original": "Mollie heeft nog gegevens nodig. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.",
+    "translation": "Mollie needs more information. Ask a main administrator to check the payment accounts."
+  },
+  "%aLz": {
+    "original": "Doorgaan naar Stripe",
+    "translation": "Continue to Stripe"
   },
   "%aM": {
     "original": "Nieuw sjabloon",
     "translation": "New template"
   },
+  "%aM0": {
+    "original": "Bovenrand",
+    "translation": "Top border"
+  },
+  "%aM1": {
+    "original": "verenigingen",
+    "translation": "associations"
+  },
+  "%aM2": {
+    "original": "Geen geld in wacht voor uitbetaling",
+    "translation": "No funds pending payout"
+  },
+  "%aM3": {
+    "original": "Coöperatieve vennootschap",
+    "translation": "Cooperative company"
+  },
+  "%aM4": {
+    "original": "We maken een nieuw account aan en openen Stripe.",
+    "translation": "We'll create a new account and open Stripe."
+  },
+  "%aM5": {
+    "original": "webshops",
+    "translation": "online stores"
+  },
+  "%aM6": {
+    "original": "Stripe wil weten waarvoor je betalingen ontvangt. Klanten zien dit niet.",
+    "translation": "Stripe wants to know what you receive payments for. Customers won't see this."
+  },
+  "%aM7": {
+    "original": "De contactpersoon ontvangt de bevestiging via e-mail.",
+    "translation": "The contact person will receive the confirmation by email."
+  },
+  "%aM8": {
+    "original": "Contacteer Stripe",
+    "translation": "Contact Stripe"
+  },
+  "%aM9": {
+    "original": "Stripe aanvaardt dit soort document niet. Upload een document uit de lijst van toegestane documenten.",
+    "translation": "Stripe doesn't accept this type of document. Upload a document from the list of accepted documents."
+  },
+  "%aMA": {
+    "original": "Het adres van de vereniging staat niet op het document. Upload een document waarop dat wel staat.",
+    "translation": "The association's address is missing from the document. Upload a document that shows the address."
+  },
+  "%aMB": {
+    "original": "{count} uitgezonderd",
+    "translation": "{count} excluded"
+  },
+  "%aMD": {
+    "original": "Welke betaalmethodes wil je aanbieden?",
+    "translation": "Which payment methods would you like to offer?"
+  },
+  "%aME": {
+    "original": "Opnieuw beginnen",
+    "translation": "Start over"
+  },
+  "%aMF": {
+    "original": "Kijk na of elke functie nog de juiste toegangsrechten heeft.",
+    "translation": "Check that each role still has the correct access rights."
+  },
+  "%aMG": {
+    "original": "Bancontact Pay | Wero is gekoppeld. Vink de betaalmethode nu aan bij je webshops en inschrijvingen.",
+    "translation": "Bancontact Pay | Wero is connected. Now select this payment method for your online stores and registrations."
+  },
+  "%aMH": {
+    "original": "Stripe is {methods} nog aan het activeren.",
+    "translation": "Stripe is still activating {methods}."
+  },
+  "%aMI": {
+    "original": "Stripe denkt dat het document bewerkt werd en aanvaardt het niet. Neem contact op met Stripe.",
+    "translation": "Stripe believes the document has been altered and won't accept it. Contact Stripe."
+  },
+  "%aMJ": {
+    "original": "Niet alle betaalmethodes zijn actief",
+    "translation": "Not all payment methods are active"
+  },
+  "%aML": {
+    "original": "Een postbus is niet toegestaan. Vul een fysiek adres in.",
+    "translation": "PO boxes are not allowed. Enter a physical address."
+  },
+  "%aMM": {
+    "original": "Het document is vervallen. Upload een recent document.",
+    "translation": "The document has expired. Upload a recent document."
+  },
+  "%aMN": {
+    "original": "Werkjaar {period}",
+    "translation": "Work year {period}"
+  },
+  "%aMO": {
+    "original": "volwassen leden",
+    "translation": "adult members"
+  },
+  "%aMQ": {
+    "original": "{count} gescand",
+    "translation": "{count} scanned"
+  },
+  "%aMR": {
+    "original": "Wat organiseer of verkoop je?",
+    "translation": "What do you organise or sell?"
+  },
+  "%aMS": {
+    "original": "Zichtbaar in het ledenportaal.",
+    "translation": "Visible in the member portal."
+  },
+  "%aMT": {
+    "original": "De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.",
+    "translation": "The status has been saved. Refresh the orders to see the changes on this device."
+  },
+  "%aMV": {
+    "original": "Je kiest het juiste type dan bij Stripe.",
+    "translation": "You can then select the correct type in Stripe."
+  },
+  "%aMW": {
+    "original": "Toelichting",
+    "translation": "Additional information"
+  },
+  "%aMX": {
+    "original": "Accountkosten",
+    "translation": "Account fees"
+  },
+  "%aMY": {
+    "original": "onbekend document",
+    "translation": "unknown document"
+  },
+  "%aMZ": {
+    "original": "Het bedrag kon niet geladen worden",
+    "translation": "The amount could not be loaded"
+  },
+  "%aMa": {
+    "original": "+ {count} andere",
+    "translation": "+ {count} others"
+  },
+  "%aMb": {
+    "original": "Gebruik het nieuwe account enkel voor Stamhoofd. Komen er ook andere betalingen op, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.",
+    "translation": "Use the new account exclusively for Stamhoofd. If you also receive other payments on this account, our accounting tools will never be able to fully match your payouts to your payments."
+  },
+  "%aMc": {
+    "original": "De contactpersoon ontvangt de tickets en de bevestiging via e-mail.",
+    "translation": "The contact person will receive the tickets and confirmation by email."
+  },
+  "%aMd": {
+    "original": "De aangevinkte rijen staan niet meer in deze lijst",
+    "translation": "The selected rows are no longer in this list"
+  },
+  "%aMe": {
+    "original": "Ik bevestig dat alle functies de juiste toegangsrechten hebben",
+    "translation": "I confirm that all roles have the correct access rights"
+  },
+  "%aMf": {
+    "original": "Hetzelfde soort document werd twee keer gebruikt. Upload twee verschillende soorten documenten.",
+    "translation": "The same type of document was used twice. Upload two different types of documents."
+  },
+  "%aMg": {
+    "original": "Een andere website of je Facebookpagina.",
+    "translation": "Another website or your Facebook page."
+  },
+  "%aMh": {
+    "original": "Overloop alle functies hieronder en kijk na waartoe ze toegang geven. Klik op een functie om de toegangsrechten te bekijken of aan te passen.",
+    "translation": "Review all the roles below and check what each one grants access to. Click a role to view or change its access rights."
+  },
+  "%aMi": {
+    "original": "onbekende bestellingen",
+    "translation": "unknown orders"
+  },
+  "%aMj": {
+    "original": "Laad dat op bij Stripe.",
+    "translation": "Upload it to Stripe."
+  },
+  "%aMk": {
+    "original": "{count} bestellingen annuleren?",
+    "translation": "Cancel {count} orders?"
+  },
+  "%aMl": {
+    "original": "Van leden en accounts. Zichtbaar in de lijstweergave van leden, in de lidfiche en bij het inschrijven",
+    "translation": "For members and accounts. Visible in the member list, on member profiles and during registration"
+  },
+  "%aMm": {
+    "original": "ontvangers van kortingscodes",
+    "translation": "discount code recipients"
+  },
+  "%aMn": {
+    "original": "Nieuwe betalingen via Bancontact Pay | Wero gebruiken meteen de nieuwe API-key.",
+    "translation": "New payments via Bancontact Pay | Wero will use the new API key immediately."
+  },
+  "%aMo": {
+    "original": "Definitief niet afgeleverd",
+    "translation": "Permanently undeliverable"
+  },
+  "%aMp": {
+    "original": "Formaat",
+    "translation": "Format"
+  },
+  "%aMq": {
+    "original": "Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.",
+    "translation": "Mollie is connected. Now select the payment methods for your webshops and registrations."
+  },
+  "%aMr": {
+    "original": "Nog niet mogelijk",
+    "translation": "Not yet possible"
+  },
+  "%aMt": {
+    "original": "{contacts} van verenigingen met een betaling",
+    "translation": "{contacts} of associations with a payment"
+  },
+  "%aMu": {
+    "original": "Niet verzonden",
+    "translation": "Not sent"
+  },
+  "%aMv": {
+    "original": "Aantal {product}",
+    "translation": "Quantity of {product}"
+  },
+  "%aMw": {
+    "original": "Liever een Stripe-account in eigen beheer?",
+    "translation": "Prefer to manage your own Stripe account?"
+  },
+  "%aMx": {
+    "original": "Zichtbaar in",
+    "translation": "Visible in"
+  },
+  "%aMy": {
+    "original": "Je moet ingelogd zijn om dit bestand te uploaden",
+    "translation": "You must be logged in to upload this file"
+  },
+  "%aMz": {
+    "original": "Toon alle {count}",
+    "translation": "Show all {count}"
+  },
   "%aN": {
     "original": "Wijzig sjabloon",
     "translation": "Edit template"
+  },
+  "%aN0": {
+    "original": "Deze bestelling annuleren?",
+    "translation": "Cancel this order?"
+  },
+  "%aN1": {
+    "original": "De KBO is even niet bereikbaar. Probeer het later opnieuw.",
+    "translation": "The KBO is temporarily unavailable. Please try again later."
+  },
+  "%aN3": {
+    "original": "Stripe heeft later nog extra gegevens nodig. Intussen blijft alles gewoon werken.",
+    "translation": "Stripe will need additional data later. Everything will continue to work as usual in the meantime."
+  },
+  "%aN4": {
+    "original": "Stripe laat deze betaalmethode niet toe voor jouw soort vereniging. Neem contact op met Stripe als dat niet klopt.",
+    "translation": "Stripe does not allow this payment method for your type of association. Contact Stripe if you think this is incorrect."
+  },
+  "%aN5": {
+    "original": "Zet de kolomnamen op de eerste rij en elk lid op een rij eronder.",
+    "translation": "Put the column names in the first row and each member on a separate row below."
+  },
+  "%aN6": {
+    "original": "Mollie kijkt je profielen nog na. Tot dan kan je geen betalingen ontvangen.",
+    "translation": "Mollie is still reviewing your profiles. You cannot receive payments until the review is complete."
+  },
+  "%aN7": {
+    "original": "Enkel voor de app, vroeger Payconiq. Je hebt een API-key nodig.",
+    "translation": "Only for the app formerly known as Payconiq. You need an API key."
+  },
+  "%aN8": {
+    "original": "Zichtbaar in het ledenportaal. Kan niet meer gewijzigd worden.",
+    "translation": "Visible in the member portal. Can no longer be changed."
+  },
+  "%aN9": {
+    "original": "Kies bij voorkeur een webshop.",
+    "translation": "Choose a webshop if possible."
+  },
+  "%aNA": {
+    "original": "Je kan maximaal 1000 items tegelijkertijd bestellen",
+    "translation": "You can order a maximum of 1000 items at a time"
+  },
+  "%aNB": {
+    "original": "Met deze naam herken je het account in Stamhoofd en Stripe.",
+    "translation": "This name helps you identify the account in Stamhoofd and Stripe."
+  },
+  "%aNC": {
+    "original": "Stripe kan een volmacht van het bestuur vragen.",
+    "translation": "Stripe may request a power of attorney from the board."
+  },
+  "%aND": {
+    "original": "Er werd niets aangerekend: je bevestigde er {expectedCount}, maar nu zijn het er {count}. De selectie is ondertussen gewijzigd, of je hebt niet overal schrijfrechten. Kijk het aantal na en bevestig opnieuw.",
+    "translation": "Nothing was charged: you confirmed {expectedCount}, but the count is now {count}. The selection has changed in the meantime, or you don't have write access to everything. Check the count and confirm again."
+  },
+  "%aNE": {
+    "original": "Geef jouw UiTPAS-nummer in",
+    "translation": "Enter your UiTPAS number"
+  },
+  "%aNF": {
+    "original": "Voeg minstens één bestuurder toe.",
+    "translation": "Add at least one board member."
+  },
+  "%aNH": {
+    "original": "Je kan online betalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.",
+    "translation": "You can receive online payments once Stripe has verified one person's identity."
+  },
+  "%aNI": {
+    "original": "Koppelen mislukt",
+    "translation": "Connection failed"
+  },
+  "%aNJ": {
+    "original": "Deze tekst is te lang. Maak de tekst korter.",
+    "translation": "This text is too long. Please shorten it."
+  },
+  "%aNK": {
+    "original": "Vaak duurt dit maar enkele seconden.",
+    "translation": "This usually takes just a few seconds."
+  },
+  "%aNL": {
+    "original": "Webshop {name}",
+    "translation": "Webshop {name}"
+  },
+  "%aNM": {
+    "original": "ID bij {provider}",
+    "translation": "ID with {provider}"
+  },
+  "%aNN": {
+    "original": "Vul de naam van de rekeninghouder in",
+    "translation": "Enter the account holder's name"
+  },
+  "%aNO": {
+    "original": "Aanvullen",
+    "translation": "Complete"
+  },
+  "%aNP": {
+    "original": "Het deel van het uitbetaalde bedrag dat niet overeenkomt met de opbrengsten en kosten in deze uitbetaling.",
+    "translation": "The portion of the payout amount that cannot be accounted for by the revenue and costs included in this payout."
+  },
+  "%aNQ": {
+    "original": "Mollie heeft dit profiel geblokkeerd, dus je kan geen betalingen ontvangen. Kies een ander profiel.",
+    "translation": "Mollie has blocked this profile, so you cannot receive payments. Choose another profile."
+  },
+  "%aNR": {
+    "original": "Leden van {name} schrijven zich online in en betalen zo hun lidgeld of deelname aan activiteiten.",
+    "translation": "Members of {name} register online and pay their membership fees or activity fees that way."
+  },
+  "%aNT": {
+    "original": "Er kunnen nog betalingen of uitbetalingen lopen. Mail naar {email} als je dit account niet meer gebruikt.",
+    "translation": "Some payments or payouts may still be in progress. Email {email} if you no longer use this account."
+  },
+  "%aNV": {
+    "original": "Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.",
+    "translation": "None of the recipients have an email address. No one will receive this message by email."
+  },
+  "%aNW": {
+    "original": "{price} / bestelling",
+    "translation": "{price} / order"
+  },
+  "%aNX": {
+    "original": "onbekende functie",
+    "translation": "unknown role"
+  },
+  "%aNY": {
+    "original": "onbekende bestelling",
+    "translation": "unknown order"
+  },
+  "%aNZ": {
+    "original": "Geen KVK-nummer",
+    "translation": "No KVK number"
+  },
+  "%aNa": {
+    "original": "niet-geverifieerde adressen",
+    "translation": "unverified addresses"
+  },
+  "%aNb": {
+    "original": "documenten",
+    "translation": "documents"
+  },
+  "%aNc": {
+    "original": "Er zijn nog geen uitbetalingen. Je ziet hier enkel uitbetalingen van Mollie en Stripe.",
+    "translation": "There are no payouts yet. Only payouts from Mollie and Stripe are shown here."
+  },
+  "%aNd": {
+    "original": "jul",
+    "translation": "Jul"
+  },
+  "%aNe": {
+    "original": "Je kan momenteel geen uitbetalingen ontvangen van Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.",
+    "translation": "You cannot currently receive payouts from Stripe. Contact us at {email} if this lasts longer than 24 hours."
+  },
+  "%aNf": {
+    "original": "De naam komt niet overeen met de naam op het document. Verbeter de naam in Stripe en upload het document opnieuw.",
+    "translation": "The name does not match the name on the document. Correct the name in Stripe and upload the document again."
+  },
+  "%aNg": {
+    "original": "Foto verwijderen",
+    "translation": "Delete photo"
+  },
+  "%aNh": {
+    "original": "Je gegevens verschillen van de KBO",
+    "translation": "Your data does not match the KBO records"
+  },
+  "%aNi": {
+    "original": "Je hebt geen toestemming om tickets te scannen voor deze webshop.",
+    "translation": "You do not have permission to scan tickets for this webshop."
+  },
+  "%aNj": {
+    "original": "Kies een afhaal- of leveringsmethode",
+    "translation": "Choose a pickup or delivery method"
+  },
+  "%aNk": {
+    "original": "Je hebt al een Stripe-account dat nog niet volledig is. Sluit dit venster en vervolledig of verwijder eerst dat account.",
+    "translation": "You already have a Stripe account that is not fully set up. Close this window and finish setting up or delete that account first."
+  },
+  "%aNl": {
+    "original": "Niet alle gegevens van jouw vereniging zijn in orde bij Stripe.",
+    "translation": "There are issues with some of your association's data in Stripe."
+  },
+  "%aNm": {
+    "original": "Je account is niet overgezet naar het nieuwe handelaarsportaal van Bancontact Pay. Deze koppeling kan daardoor in de toekomst stoppen met werken.",
+    "translation": "Your account has not been transferred to the new Bancontact Pay merchant portal. As a result, this connection may stop working in the future."
+  },
+  "%aNn": {
+    "original": "De export bevat enkel gegevens die je mag bekijken.",
+    "translation": "The export only contains data you are allowed to view."
+  },
+  "%aNo": {
+    "original": "Het uitbetaalde bedrag.",
+    "translation": "The amount paid out."
+  },
+  "%aNp": {
+    "original": "Eigen Stripe-account",
+    "translation": "Own Stripe account"
+  },
+  "%aNq": {
+    "original": "Foto bijsnijden",
+    "translation": "Crop photo"
+  },
+  "%aNr": {
+    "original": "onbekende tags",
+    "translation": "unknown tags"
+  },
+  "%aNs": {
+    "original": "Betaald {date}",
+    "translation": "Paid on {date}"
+  },
+  "%aNt": {
+    "original": "De foto op het identiteitsbewijs komt niet overeen met de selfie. Neem een nieuwe selfie of upload het identiteitsbewijs van de juiste persoon.",
+    "translation": "The photo on the ID document doesn't match the selfie. Take a new selfie or upload the correct person's ID document."
+  },
+  "%aNv": {
+    "original": "Commanditaire vennootschap",
+    "translation": "Limited partnership"
+  },
+  "%aNw": {
+    "original": "Voor klanten met een Nederlandse bankrekening. Stripe vraagt je vertegenwoordiger hiervoor een extra identiteitscontrole met een selfie.",
+    "translation": "For customers with a Dutch bank account. Stripe requires your representative to complete an additional identity check using a selfie."
+  },
+  "%aNx": {
+    "original": "identiteitscontrole met een selfie",
+    "translation": "identity check using a selfie"
+  },
+  "%aNy": {
+    "original": "Stripe kon niet bevestigen dat de vertegenwoordiger de vereniging mag vertegenwoordigen. Vul een wettelijke vertegenwoordiger in, of upload een ondertekende volmacht.",
+    "translation": "Stripe couldn't confirm that the representative is authorised to represent the association. Enter the details of a legal representative or upload a signed power of attorney."
+  },
+  "%aNz": {
+    "original": "De beschrijving mag niet hetzelfde zijn als de website. Beschrijf wat de vereniging doet.",
+    "translation": "The description can't be the same as the website address. Describe what the association does."
   },
   "%aO": {
     "original": "Onderwerp",
     "translation": "Subject"
   },
+  "%aO0": {
+    "original": "Geen kosten ingehouden op deze uitbetaling",
+    "translation": "No fees deducted from this payout"
+  },
+  "%aO1": {
+    "original": "Religieuze organisatie",
+    "translation": "Religious organisation"
+  },
+  "%aO3": {
+    "original": "De geboortedatum klopt niet. Kijk de geboortedatum na.",
+    "translation": "The date of birth is incorrect. Please check the date of birth."
+  },
+  "%aO4": {
+    "original": "Theater, evenementen en ticketverkoop",
+    "translation": "Theatre, events and ticket sales"
+  },
+  "%aO5": {
+    "original": "Deze website is te algemeen. Vul een link in die specifiek van de vereniging is.",
+    "translation": "This website is too general. Enter a link specific to the association."
+  },
+  "%aO6": {
+    "original": "Niet wachten",
+    "translation": "Don't wait"
+  },
+  "%aO8": {
+    "original": "{count} bestellingen",
+    "translation": "{count} orders"
+  },
+  "%aOA": {
+    "original": "Soort organisatie",
+    "translation": "Type of organisation"
+  },
+  "%aOB": {
+    "original": "CV",
+    "translation": "CV"
+  },
+  "%aOC": {
+    "original": "Rechtsvorm",
+    "translation": "Legal form"
+  },
+  "%aOD": {
+    "original": "Betalen met {methods} staat uit voor je Stripe-account.",
+    "translation": "Payments with {methods} are disabled for your Stripe account."
+  },
+  "%aOE": {
+    "original": "Vul een naam in voor elke keuze",
+    "translation": "Enter a name for each option"
+  },
+  "%aOF": {
+    "original": "{name} verkoopt tickets en producten via webshops, zoals {webshops}.",
+    "translation": "{name} sells tickets and products through online shops, such as {webshops}."
+  },
+  "%aOG": {
+    "original": "{contacts} van verenigingen",
+    "translation": "{contacts} of associations"
+  },
+  "%aOI": {
+    "original": "Dansschool",
+    "translation": "Dance school"
+  },
+  "%aOJ": {
+    "original": "{paymentMethod} wordt nog geactiveerd door Stripe. Je hoeft niets te doen.",
+    "translation": "Stripe is still activating {paymentMethod}. You don't need to do anything."
+  },
+  "%aOK": {
+    "original": "Stripe heeft je account geweigerd.",
+    "translation": "Stripe has rejected your account."
+  },
+  "%aOL": {
+    "original": "{paymentMethod} is niet beschikbaar voor je Stripe account.",
+    "translation": "{paymentMethod} isn't available for your Stripe account."
+  },
+  "%aOM": {
+    "original": "{count} geselecteerd",
+    "translation": "{count} selected"
+  },
+  "%aON": {
+    "original": "Er zijn geen inschrijvingsgroepen waarin we deze leden kunnen inschrijven. Maak eerst een inschrijvingsgroep aan.",
+    "translation": "There are no registration groups available to register these members in. Create a registration group first."
+  },
+  "%aOO": {
+    "original": "Administratief",
+    "translation": "Administrative"
+  },
+  "%aOP": {
+    "original": "Reserve",
+    "translation": "Reserve"
+  },
+  "%aOQ": {
+    "original": "Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.",
+    "translation": "Have your ID document, bank account number and, if applicable, your articles of association ready."
+  },
+  "%aOR": {
+    "original": "Wie zit er in het bestuur?",
+    "translation": "Who's on the board?"
+  },
+  "%aOS": {
+    "original": "Eigenaar",
+    "translation": "Owner"
+  },
+  "%aOT": {
+    "original": "ma",
+    "translation": "Mon"
+  },
+  "%aOU": {
+    "original": "Bedrag kiezen",
+    "translation": "Choose amount"
+  },
+  "%aOV": {
+    "original": "Zonder KVK-nummer",
+    "translation": "Without a KVK number"
+  },
+  "%aOW": {
+    "original": "Breng je gegevens bij Stripe in orde voor {date}, anders worden betalingen en uitbetalingen stopgezet.",
+    "translation": "Update your details with Stripe before {date}, otherwise payments and payouts will be suspended."
+  },
+  "%aOX": {
+    "original": "Toegangsrechten van functies",
+    "translation": "Access rights for roles"
+  },
+  "%aOY": {
+    "original": "Account",
+    "translation": "Account"
+  },
+  "%aOZ": {
+    "original": "Het nummer komt niet overeen met het document. Verbeter het nummer in Stripe of upload het juiste document.",
+    "translation": "The number doesn't match the document. Correct the number in Stripe or upload the right document."
+  },
+  "%aOc": {
+    "original": "Betaalaccount toevoegen",
+    "translation": "Add payment account"
+  },
+  "%aOd": {
+    "original": "extra informatie gevraagd door Stripe",
+    "translation": "additional information requested by Stripe"
+  },
+  "%aOe": {
+    "original": "Niet in orde",
+    "translation": "Action required"
+  },
+  "%aOf": {
+    "original": "Tot dan kan je geen online betalingen ontvangen.",
+    "translation": "Until then, you can't receive online payments."
+  },
+  "%aOg": {
+    "original": "{recipients} van {webshop}",
+    "translation": "{recipients} from {webshop}"
+  },
+  "%aOh": {
+    "original": "Bestuurder",
+    "translation": "Board member"
+  },
+  "%aOi": {
+    "original": "Mogelijke redenen: het betaalaccount wordt ook gebruikt voor een ander platform, de betaalprovider deed een correctie of hield een reserve in, of nog niet alle transacties zijn opgehaald.",
+    "translation": "Possible reasons: the payment account is also used for another platform, the payment provider made an adjustment or withheld funds as a reserve, or not all transactions have been retrieved yet."
+  },
+  "%aOj": {
+    "original": "Stripe moet wettelijk weten wie het geld ontvangt.",
+    "translation": "Stripe is legally required to know who receives the money."
+  },
+  "%aOk": {
+    "original": "Keuze wissen",
+    "translation": "Clear selection"
+  },
+  "%aOl": {
+    "original": "Opties voor {name}",
+    "translation": "Options for {name}"
+  },
+  "%aOm": {
+    "original": "jun",
+    "translation": "Jun"
+  },
+  "%aOn": {
+    "original": "Stripe heeft {methods} nog niet geactiveerd.",
+    "translation": "Stripe hasn't activated {methods} yet."
+  },
+  "%aOo": {
+    "original": "Bancontact, iDEAL en kredietkaart",
+    "translation": "Bancontact, iDEAL and credit card"
+  },
+  "%aOp": {
+    "original": "Groepering actief",
+    "translation": "Grouping active"
+  },
+  "%aOq": {
+    "original": "Kies je leveringsmethode",
+    "translation": "Choose your delivery method"
+  },
+  "%aOr": {
+    "original": "Vrije tijd en recreatie",
+    "translation": "Leisure and recreation"
+  },
+  "%aOs": {
+    "original": "Persoon toevoegen",
+    "translation": "Add person"
+  },
+  "%aOt": {
+    "original": "Er werd niets uitgevoerd. Vink de rijen aan die je wilt gebruiken.",
+    "translation": "No action was taken. Select the rows you want to use."
+  },
+  "%aOu": {
+    "original": "De bestandsgrootte is te groot. Het bestand mag maximaal {size} groot zijn.",
+    "translation": "The file is too large. The maximum file size is {size}."
+  },
+  "%aOv": {
+    "original": "onbekende groepen",
+    "translation": "unknown groups"
+  },
+  "%aOw": {
+    "original": "Mollie Dashboard",
+    "translation": "Mollie Dashboard"
+  },
+  "%aOx": {
+    "original": "openstaand bedrag",
+    "translation": "outstanding amount"
+  },
+  "%aOy": {
+    "original": "{price} in wacht voor latere uitbetalingen",
+    "translation": "{price} on hold for future payouts"
+  },
+  "%aOz": {
+    "original": "Muziekvereniging of orkest",
+    "translation": "Music association or orchestra"
+  },
   "%aP": {
     "original": "E-mail template",
     "translation": "Email template"
+  },
+  "%aP0": {
+    "original": "identiteitsbewijs van een vertegenwoordiger",
+    "translation": "a representative's ID document"
+  },
+  "%aP1": {
+    "original": "Geen uitbetaling gepland",
+    "translation": "No payout scheduled"
+  },
+  "%aP2": {
+    "original": "Gevonden in de KBO: {company} (gegevens van {date}).",
+    "translation": "Found in the Crossroads Bank for Enterprises: {company} (data as of {date})."
+  },
+  "%aP3": {
+    "original": "onbekende functies",
+    "translation": "unknown roles"
+  },
+  "%aP5": {
+    "original": "{rows}, {columns}",
+    "translation": "{rows}, {columns}"
+  },
+  "%aP6": {
+    "original": "betalers",
+    "translation": "payers"
+  },
+  "%aP7": {
+    "original": "dec",
+    "translation": "Dec"
+  },
+  "%aP8": {
+    "original": "API-key wijzigen",
+    "translation": "Change API key"
+  },
+  "%aP9": {
+    "original": "Problemen oplossen",
+    "translation": "Troubleshoot"
+  },
+  "%aPA": {
+    "original": "Inzoomen",
+    "translation": "Zoom in"
+  },
+  "%aPB": {
+    "original": "Omgekeerd",
+    "translation": "Reversed"
+  },
+  "%aPC": {
+    "original": "Alle {recipients}",
+    "translation": "All {recipients}"
+  },
+  "%aPD": {
+    "original": "Niet beschikbare betaalmethodes",
+    "translation": "Unavailable payment methods"
+  },
+  "%aPE": {
+    "original": "Winkelmandje ({count})",
+    "translation": "Shopping cart ({count})"
+  },
+  "%aPF": {
+    "original": "Kies de vereniging of het bedrijf waarvan je de gegevens wilt overnemen.",
+    "translation": "Choose the association or company you want to copy the data from."
+  },
+  "%aPG": {
+    "original": "Stichting",
+    "translation": "Foundation"
+  },
+  "%aPH": {
+    "original": "Je betaling wordt als betaald gemarkeerd zodra we je overschrijving hebben ontvangen. Dat kan enkele dagen duren.",
+    "translation": "Your payment will be marked as paid once we receive your bank transfer. This may take a few days."
+  },
+  "%aPI": {
+    "original": "Niet gekend",
+    "translation": "Unknown"
+  },
+  "%aPJ": {
+    "original": "Maatschap",
+    "translation": "Partnership"
+  },
+  "%aPK": {
+    "original": "Nog niet zichtbaar voor leden. Kan niet meer gewijzigd worden.",
+    "translation": "Not yet visible to members. Can no longer be changed."
+  },
+  "%aPL": {
+    "original": "Saldobeweging",
+    "translation": "Balance transaction"
+  },
+  "%aPM": {
+    "original": "Je kijkt daar alles na en aanvaardt de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.",
+    "translation": "You can review everything there and accept the terms and conditions. Have your ID ready: Stripe may ask for it."
+  },
+  "%aPN": {
+    "original": "De opbrengsten min de kosten komen niet overeen met het uitbetaalde bedrag: er is een verschil van {difference}.",
+    "translation": "The revenue minus the fees does not match the amount paid out: there is a difference of {difference}."
+  },
+  "%aPO": {
+    "original": "De bedrijfsvorm klopt niet. Kies in Stripe de juiste bedrijfsvorm.",
+    "translation": "The business type is incorrect. Select the correct business type in Stripe."
+  },
+  "%aPP": {
+    "original": "Vestigingsadres",
+    "translation": "Business address"
+  },
+  "%aPQ": {
+    "original": "Wordt nagekeken door Stripe",
+    "translation": "Being reviewed by Stripe"
+  },
+  "%aPR": {
+    "original": "toegangsrechten van functies",
+    "translation": "access rights for roles"
+  },
+  "%aPS": {
+    "original": "gegevens van bestuurders of eigenaars",
+    "translation": "data of directors or owners"
+  },
+  "%aPT": {
+    "original": "Je kan nog geen uitbetalingen ontvangen van Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.",
+    "translation": "You can't receive payouts from Mollie yet. Check what additional data Mollie needs from you."
+  },
+  "%aPU": {
+    "original": "Kies een geverifieerd profiel, anders kunnen betalingen mislukken.",
+    "translation": "Choose a verified profile, otherwise payments may fail."
+  },
+  "%aPV": {
+    "original": "Gegevens van je vereniging",
+    "translation": "Your association's data"
+  },
+  "%aPW": {
+    "original": "{hour}u",
+    "translation": "{hour}:00"
+  },
+  "%aPX": {
+    "original": "Deze uitbetaling bestaat niet (meer)",
+    "translation": "This payout does not exist or is no longer available"
+  },
+  "%aPY": {
+    "original": "Bestanden groter dan 9,5 MB kunnen niet worden verstuurd.",
+    "translation": "Files larger than 9.5 MB cannot be sent."
+  },
+  "%aPZ": {
+    "original": "Straat en nummer",
+    "translation": "Street and house number"
+  },
+  "%aPa": {
+    "original": "Zonder ondernemingsnummer",
+    "translation": "Without a company registration number"
+  },
+  "%aPb": {
+    "original": "Waar wil je het geld ontvangen?",
+    "translation": "Where would you like to receive the money?"
+  },
+  "%aPc": {
+    "original": "Voeg alle bestuurders toe. Stripe moet wettelijk weten wie je organisatie bestuurt.",
+    "translation": "Add all directors. Stripe is legally required to know who runs your organisation."
+  },
+  "%aPe": {
+    "original": "Deze betaalmethode is uitgeschakeld. Neem contact met ons op via {email}.",
+    "translation": "This payment method is disabled. Contact us at {email}."
+  },
+  "%aPg": {
+    "original": "Het e-mailadres van je account bevat tekens die niet ondersteund worden",
+    "translation": "Your account's email address contains unsupported characters"
+  },
+  "%aPh": {
+    "original": "Opnieuw beginnen voor {name}?",
+    "translation": "Start over for {name}?"
+  },
+  "%aPi": {
+    "original": "{paymentMethod} staat uit voor je Stripe-account. Je kan dit aanzetten bij je betaalaccounts.",
+    "translation": "{paymentMethod} is disabled for your Stripe account. You can enable it under payment accounts."
+  },
+  "%aPj": {
+    "original": "Stripe kon de vereniging niet herkennen op de website. Zorg dat de naam en een beschrijving van de vereniging op de website staan.",
+    "translation": "Stripe couldn't identify the association on the website. Make sure the website includes the association's name and a description of the association."
+  },
+  "%aPk": {
+    "original": "CommV",
+    "translation": "Limited partnership"
+  },
+  "%aPl": {
+    "original": "okt",
+    "translation": "Oct"
+  },
+  "%aPm": {
+    "original": "Je kan nog geen online betalingen ontvangen via Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.",
+    "translation": "You can't receive online payments via Mollie yet. Check what additional data Mollie needs from you."
+  },
+  "%aPn": {
+    "original": "Dit kan even duren. Laat dit tabblad open, je gaat vanzelf verder naar Stripe.",
+    "translation": "This may take a moment. Leave this tab open and you'll automatically be redirected to Stripe."
+  },
+  "%aPo": {
+    "original": "Toevoegen aan mandje",
+    "translation": "Add to cart"
+  },
+  "%aPp": {
+    "original": "Doorgaan met {count} rijen",
+    "translation": "Continue with {count} rows"
+  },
+  "%aPq": {
+    "original": "Betwisting",
+    "translation": "Dispute"
+  },
+  "%aPr": {
+    "original": "Wie zijn de bestuurders en eigenaars?",
+    "translation": "Who are the directors and owners?"
+  },
+  "%aPs": {
+    "original": "{paymentMethod} is nog niet beschikbaar. Vul eerst je gegevens bij Stripe verder aan.",
+    "translation": "{paymentMethod} is not available yet. Complete your details in Stripe first."
+  },
+  "%aPt": {
+    "original": "Mollie moet opnieuw gekoppeld worden. Vraag een hoofdbeheerder om dat te doen bij de betaalaccounts.",
+    "translation": "Mollie needs to be reconnected. Ask a main administrator to do this under payment accounts."
+  },
+  "%aPu": {
+    "original": "De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.",
+    "translation": "The payment details for this order haven't been updated on this device. Refresh the orders and try again."
+  },
+  "%aPv": {
+    "original": "Kies je locatie",
+    "translation": "Choose your location"
+  },
+  "%aPw": {
+    "original": "Sportclub",
+    "translation": "Sports club"
+  },
+  "%aPx": {
+    "original": "Je kan nog geen online betalingen ontvangen via Mollie. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.",
+    "translation": "You can't receive online payments via Mollie yet. Ask a main administrator to check the payment accounts."
+  },
+  "%aPy": {
+    "original": "Ontbreekt nog",
+    "translation": "Still missing"
+  },
+  "%aPz": {
+    "original": "Je aansluiting is nog niet klaar.",
+    "translation": "Your affiliation is not yet complete."
   },
   "%aQ": {
     "original": "Typ hier het onderwerp van je bericht",
     "translation": "Enter the subject of your message here"
   },
+  "%aQ0": {
+    "original": "Koppelen...",
+    "translation": "Connecting..."
+  },
+  "%aQ1": {
+    "original": "Stripe heeft deze betaalmethode geweigerd. Neem contact op met Stripe om te weten waarom.",
+    "translation": "Stripe has rejected this payment method. Contact Stripe to find out why."
+  },
+  "%aQ2": {
+    "original": "Bekijk wat je betaalprovider uitbetaalde, met de opbrengsten en kosten per uitbetaling.",
+    "translation": "View your payment provider's payouts, including the revenue and fees for each payout."
+  },
+  "%aQ4": {
+    "original": "Kies bij voorkeur je ledenportaal.",
+    "translation": "We recommend choosing your member portal."
+  },
+  "%aQ5": {
+    "original": "onbekend lid",
+    "translation": "unknown member"
+  },
+  "%aQ6": {
+    "original": "Per productcombinatie",
+    "translation": "Per product combination"
+  },
+  "%aQ7": {
+    "original": "Wacht tot de afbeelding geüpload is en probeer daarna opnieuw",
+    "translation": "Wait for the image to finish uploading and then try again"
+  },
+  "%aQ9": {
+    "original": "Kies een rechtsvorm",
+    "translation": "Choose a legal structure"
+  },
+  "%aQA": {
+    "original": "Dit is het adres van je organisatie. Vul dit enkel in als deze persoon daar ook echt woont. Anders kan Stripe fraude vermoeden en extra controles uitvoeren.",
+    "translation": "This is your organisation's address. Only enter it if this person actually lives there. Otherwise, Stripe may suspect fraud and carry out additional checks."
+  },
+  "%aQB": {
+    "original": "Eenmanszaak",
+    "translation": "Sole proprietorship"
+  },
+  "%aQC": {
+    "original": "jan",
+    "translation": "Jan"
+  },
+  "%aQD": {
+    "original": "ouders van minderjarige leden",
+    "translation": "parents of members under 18"
+  },
+  "%aQE": {
+    "original": "We maken je Stripe-account aan",
+    "translation": "We're creating your Stripe account"
+  },
+  "%aQF": {
+    "original": "Penningmeester",
+    "translation": "Treasurer"
+  },
+  "%aQG": {
+    "original": "Verschil {amount}",
+    "translation": "Difference {amount}"
+  },
+  "%aQH": {
+    "original": "Niet alle verantwoordelijken zijn toegevoegd. Vul ze aan in Stripe.",
+    "translation": "Not everyone in charge has been added. Add the remaining people in Stripe."
+  },
+  "%aQI": {
+    "original": "Het websiteadres klopt niet. Vul de volledige link in van de website van de vereniging.",
+    "translation": "The website address is incorrect. Enter the full URL of the association's website."
+  },
+  "%aQJ": {
+    "original": "Europees en soms goedkoper.",
+    "translation": "European and sometimes cheaper."
+  },
+  "%aQK": {
+    "original": "Ingediend {date}",
+    "translation": "Submitted {date}"
+  },
+  "%aQM": {
+    "original": "Aangerekend door {platform}",
+    "translation": "Charged by {platform}"
+  },
+  "%aQN": {
+    "original": "ID bij betaalprovider",
+    "translation": "Payment provider ID"
+  },
+  "%aQO": {
+    "original": "1 ontvanger",
+    "translation": "1 recipient"
+  },
+  "%aQP": {
+    "original": "Bestuurders en bankrekening al in Stamhoofd vragen bij een nieuw Stripe-account",
+    "translation": "Ask for director and bank account details directly in Stamhoofd when creating a new Stripe account"
+  },
+  "%aQQ": {
+    "original": "{price} in wacht, uitbetalingen zijn gepauzeerd",
+    "translation": "{price} on hold, payouts are paused"
+  },
+  "%aQR": {
+    "original": "Voor klanten met een Belgische bankrekening.",
+    "translation": "For customers with a Belgian bank account."
+  },
+  "%aQS": {
+    "original": "Deze gegevens zijn nog niet volledig.",
+    "translation": "This data is still incomplete."
+  },
+  "%aQT": {
+    "original": "Voorzitter",
+    "translation": "Chairperson"
+  },
+  "%aQU": {
+    "original": "Suggesties",
+    "translation": "Suggestions"
+  },
+  "%aQV": {
+    "original": "Sleep één afbeelding tegelijk.",
+    "translation": "Drag one image at a time."
+  },
+  "%aQW": {
+    "original": "Ingehouden kosten",
+    "translation": "Fees deducted"
+  },
+  "%aQX": {
+    "original": "Online betalingen zijn momenteel niet actief voor dit account. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.",
+    "translation": "Online payments are currently disabled for this account. Contact us at {email} if this lasts longer than 24 hours."
+  },
+  "%aQY": {
+    "original": "In wacht",
+    "translation": "On hold"
+  },
+  "%aQZ": {
+    "original": "do",
+    "translation": "Thu"
+  },
+  "%aQa": {
+    "original": "Vul een weergavenaam in",
+    "translation": "Enter a display name"
+  },
+  "%aQb": {
+    "original": "{parentName} kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
+    "translation": "{parentName} can log in or register using one of the email addresses provided and will automatically gain access to {firstName}'s data and the member portal."
+  },
+  "%aQc": {
+    "original": "De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.",
+    "translation": "The selection has changed in the meantime. No changes were made. Check your selection and try again."
+  },
+  "%aQd": {
+    "original": "Uitbetalingen niet actief",
+    "translation": "Payouts disabled"
+  },
+  "%aQe": {
+    "original": "aug",
+    "translation": "Aug"
+  },
+  "%aQf": {
+    "original": "Voeg eerst een artikel toe aan je webshop. Daarna kan je hier artikels kiezen.",
+    "translation": "First, add a product to your online store. You can then select products here."
+  },
+  "%aQg": {
+    "original": "Zoals een gemeente of openbare school",
+    "translation": "Such as a municipality or public school"
+  },
+  "%aQh": {
+    "original": "Volgende uitbetaling",
+    "translation": "Next payout"
+  },
+  "%aQi": {
+    "original": "Geen tijdstip",
+    "translation": "No time specified"
+  },
+  "%aQj": {
+    "original": "Je kan uitbetalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.",
+    "translation": "You can receive payouts once Stripe has verified a person's identity."
+  },
+  "%aQk": {
+    "original": "Stripe heeft online betalingen stopgezet.",
+    "translation": "Stripe has disabled online payments."
+  },
+  "%aQl": {
+    "original": "{price} tekort, bijvoorbeeld door terugbetalingen",
+    "translation": "Shortfall of {price}, for example due to refunds"
+  },
+  "%aQn": {
+    "original": "Uitbetaald bedrag",
+    "translation": "Amount paid out"
+  },
+  "%aQo": {
+    "original": "Eigen beheer",
+    "translation": "Self-managed"
+  },
+  "%aQp": {
+    "original": "Partnercommissie",
+    "translation": "Partner commission"
+  },
+  "%aQq": {
+    "original": "Stripe toont al je gegevens nog eens. Kijk ze na, ga telkens door en aanvaard de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.",
+    "translation": "Stripe will show you all your data again. Review it, continue through each step and accept the terms and conditions. Keep your ID handy: Stripe may ask for it."
+  },
+  "%aQr": {
+    "original": "Profielfoto’s van leden en accounts",
+    "translation": "Profile photos for members and accounts"
+  },
+  "%aQs": {
+    "original": "Het Stripe-account is verwijderd",
+    "translation": "The Stripe account has been deleted"
+  },
+  "%aQt": {
+    "original": "Kan tot {date}",
+    "translation": "Available until {date}"
+  },
+  "%aQv": {
+    "original": "Leden zien de documenten niet meer.",
+    "translation": "Members can no longer see the documents."
+  },
+  "%aQw": {
+    "original": "Nagekeken door {name}",
+    "translation": "Checked by {name}"
+  },
+  "%aQx": {
+    "original": "Er werd niets uitgevoerd. Wis je zoekopdracht of filters als je de aangevinkte rijen wilt gebruiken.",
+    "translation": "No action was taken. Clear your search or filters if you want to use the selected rows."
+  },
+  "%aQy": {
+    "original": "Mollie is losgekoppeld",
+    "translation": "Mollie has been disconnected"
+  },
+  "%aQz": {
+    "original": "NV",
+    "translation": "Public limited company (NV)"
+  },
   "%aR": {
     "original": "Afzender toevoegen",
     "translation": "Add sender"
+  },
+  "%aR0": {
+    "original": "Transactiekosten van verenigingen",
+    "translation": "Transaction fees for associations"
+  },
+  "%aR1": {
+    "original": "Mollie heeft je profiel geblokkeerd, dus je kan geen betalingen ontvangen. Neem contact op met Mollie.",
+    "translation": "Mollie has blocked your profile, so you can't receive payments. Contact Mollie."
+  },
+  "%aR2": {
+    "original": "{age} jaar",
+    "translation": "{age} years old"
+  },
+  "%aR3": {
+    "original": "Deze groep bestaat al",
+    "translation": "This group already exists"
+  },
+  "%aR4": {
+    "original": "Je kan momenteel geen uitbetalingen ontvangen.",
+    "translation": "You can't currently receive payouts."
+  },
+  "%aR5": {
+    "original": "Later aan te vullen",
+    "translation": "To be completed later"
+  },
+  "%aR6": {
+    "original": "1 bestelling",
+    "translation": "1 order"
+  },
+  "%aR7": {
+    "original": "{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.",
+    "translation": "According to the Crossroads Bank for Enterprises (CBE), {name} has ceased operations. Check your enterprise number."
+  },
+  "%aR8": {
+    "original": "Kinderopvang",
+    "translation": "Childcare"
+  },
+  "%aR9": {
+    "original": "Intussen blijft alles gewoon werken.",
+    "translation": "In the meantime, everything will continue to work as usual."
+  },
+  "%aRA": {
+    "original": "Stripe heeft later nog extra gegevens nodig.",
+    "translation": "Stripe will need additional data later."
+  },
+  "%aRB": {
+    "original": "Thuisadres",
+    "translation": "Home address"
+  },
+  "%aRC": {
+    "original": "We geven deze gegevens enkel door aan Stripe. Tot je account aangemaakt is, onthoudt enkel deze browser wat je invult.",
+    "translation": "We only share this data with Stripe. Until your account is created, the information you enter is stored only in this browser."
+  },
+  "%aRD": {
+    "original": "Het bestand kon niet gelezen worden. Upload een nieuw bestand.",
+    "translation": "The file could not be read. Upload a new file."
+  },
+  "%aRE": {
+    "original": "Actief {date}",
+    "translation": "Active {date}"
+  },
+  "%aRF": {
+    "original": "Verhogen",
+    "translation": "Increase"
+  },
+  "%aRG": {
+    "original": "openstaande bedragen",
+    "translation": "outstanding amounts"
+  },
+  "%aRH": {
+    "original": "kortingscode",
+    "translation": "discount code"
+  },
+  "%aRJ": {
+    "original": "hoofdbeheerders",
+    "translation": "main administrators"
+  },
+  "%aRK": {
+    "original": "bestellingen",
+    "translation": "orders"
+  },
+  "%aRL": {
+    "original": "{count} keer gebruikt",
+    "translation": "Used {count} times"
+  },
+  "%aRN": {
+    "original": "Terug naar klad",
+    "translation": "Revert to draft"
+  },
+  "%aRO": {
+    "original": "Vervolledig of verwijder eerst je bestaande Stripe-account.",
+    "translation": "Finish setting up or delete your existing Stripe account first."
+  },
+  "%aRP": {
+    "original": "Vul je API-key in om betalingen rechtstreeks via Bancontact Pay | Wero te ontvangen.",
+    "translation": "Enter your API key to receive payments directly through Bancontact Pay | Wero."
+  },
+  "%aRR": {
+    "original": "{paymentMethod} wordt nog geactiveerd door Stripe.",
+    "translation": "Stripe is still activating {paymentMethod}."
+  },
+  "%aRS": {
+    "original": "aanvaarding van de voorwaarden van Stripe",
+    "translation": "acceptance of Stripe's terms and conditions"
+  },
+  "%aRT": {
+    "original": "Andere foto kiezen",
+    "translation": "Choose another photo"
+  },
+  "%aRU": {
+    "original": "VOF",
+    "translation": "General partnership (VOF)"
+  },
+  "%aRV": {
+    "original": "…",
+    "translation": "…"
+  },
+  "%aRW": {
+    "original": "de online inschrijvingen",
+    "translation": "the online registrations"
+  },
+  "%aRX": {
+    "original": "Onderrand",
+    "translation": "Bottom edge"
+  },
+  "%aRY": {
+    "original": "Uitzoomen",
+    "translation": "Zoom out"
+  },
+  "%aRZ": {
+    "original": "Deze profielfoto is ongeldig. Upload de foto opnieuw.",
+    "translation": "This profile photo is invalid. Upload the photo again."
+  },
+  "%aRa": {
+    "original": "Stripe kon het woonadres niet bevestigen. Vul het adres in waar de persoon woont, een postbus is niet toegestaan.",
+    "translation": "Stripe could not verify the residential address. Enter the address where the person lives. PO boxes are not allowed."
+  },
+  "%aRb": {
+    "original": "Je kan nog geen uitbetalingen ontvangen van Mollie. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.",
+    "translation": "You can't receive payouts from Mollie yet. Ask a main administrator to check the payment accounts."
+  },
+  "%aRc": {
+    "original": "Stripe heeft deze gegevens van elke bestuurder nodig.",
+    "translation": "Stripe needs this data for each director."
+  },
+  "%aRd": {
+    "original": "We weten niet of er nog geld in wacht staat op dit account. Kijk dat eerst na in je Stripe Dashboard. Je kan dit niet ongedaan maken.",
+    "translation": "We don't know if there are any pending funds on this account. Check your Stripe Dashboard first. You can't undo this."
+  },
+  "%aRe": {
+    "original": "Bestelling {number} annuleren?",
+    "translation": "Cancel order {number}?"
+  },
+  "%aRf": {
+    "original": "De achterkant van het document ontbreekt. Upload zowel de voorkant als de achterkant.",
+    "translation": "The back of the document is missing. Upload both the front and back."
+  },
+  "%aRg": {
+    "original": "onbekende werkjaren",
+    "translation": "unknown work years"
+  },
+  "%aRi": {
+    "original": "ondernemingsnummer of KVK-nummer",
+    "translation": "company registration number or KVK number"
+  },
+  "%aRj": {
+    "original": "Vorige uitbetaling",
+    "translation": "Previous payout"
+  },
+  "%aRk": {
+    "original": "Bijvoorbeeld voor een informele vereniging",
+    "translation": "For example, for an informal association"
+  },
+  "%aRl": {
+    "original": "De bestandsgrootte is te groot. De afbeelding mag maximaal 10MB groot zijn. Probeer de afbeelding te verkleinen en daarna opnieuw te selecteren.",
+    "translation": "The file is too large. The maximum image size is 10MB. Try reducing the image size and selecting it again."
+  },
+  "%aRm": {
+    "original": "vr",
+    "translation": "Fri"
+  },
+  "%aRn": {
+    "original": "Het document is in zwart-wit. Upload een foto of scan in kleur.",
+    "translation": "The document is in black and white. Upload a colour photo or scan."
+  },
+  "%aRo": {
+    "original": "contactpersonen",
+    "translation": "contact persons"
+  },
+  "%aRp": {
+    "original": "Voor wie",
+    "translation": "Who it's for"
+  },
+  "%aRq": {
+    "original": "De voorkant van het document ontbreekt. Upload zowel de voorkant als de achterkant.",
+    "translation": "The front of the document is missing. Upload both the front and back."
+  },
+  "%aRr": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "We'll pre-fill these details for you in Stripe. Select the association or company that holds the bank account you want to receive the money in."
+  },
+  "%aRs": {
+    "original": "Het bestand is te groot. Upload een bestand van maximaal 10 MB.",
+    "translation": "The file is too large. Upload a file no larger than 10 MB."
+  },
+  "%aRt": {
+    "original": "Betaalmethodes worden geactiveerd door Stripe",
+    "translation": "Payment methods are activated by Stripe"
+  },
+  "%aRu": {
+    "original": "Nieuw eerst",
+    "translation": "Newest first"
+  },
+  "%aRv": {
+    "original": "Naam van de rekeninghouder",
+    "translation": "Account holder's name"
+  },
+  "%aRw": {
+    "original": "Gevonden in de KBO: {company}.",
+    "translation": "Found in the KBO: {company}."
+  },
+  "%aRx": {
+    "original": "onbekend werkjaar",
+    "translation": "unknown work year"
+  },
+  "%aRy": {
+    "original": "Stripe kon de selfie niet goedkeuren. Neem een scherpe selfie met genoeg licht, waarop het gezicht volledig zichtbaar is en lijkt op de foto van het identiteitsbewijs.",
+    "translation": "Stripe couldn't approve the selfie. Take a clear, well-lit selfie that shows your entire face and matches the photo on your ID."
+  },
+  "%aRz": {
+    "original": "Je kan geen uitbetalingen ontvangen van Stripe.",
+    "translation": "You can't receive payouts from Stripe."
   },
   "%aS": {
     "original": "Afzender bewerken",
     "translation": "Edit sender"
   },
+  "%aS0": {
+    "original": "Vul die aan bij Stripe.",
+    "translation": "Fill in the missing details in Stripe."
+  },
+  "%aS1": {
+    "original": "Jeugdbeweging, buurt- of andere vereniging",
+    "translation": "Youth organisation, neighbourhood association or other association"
+  },
+  "%aS2": {
+    "original": "bv. Ruimtereis",
+    "translation": "e.g. Space adventure"
+  },
+  "%aS4": {
+    "original": "onbekende tag",
+    "translation": "unknown tag"
+  },
+  "%aS5": {
+    "original": "Er ontbreken nog gegevens.",
+    "translation": "Some details are still missing."
+  },
+  "%aS6": {
+    "original": "Stripe zet betalingen en uitbetalingen stop als je gegevens niet op tijd in orde zijn.",
+    "translation": "Stripe will suspend payments and payouts if your details aren't in order by the deadline."
+  },
+  "%aS7": {
+    "original": "Deze rijen voldoen niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.",
+    "translation": "These rows don't match your search or filters. Clear your search or filters to include them."
+  },
+  "%aS8": {
+    "original": "Gepauzeerd",
+    "translation": "Paused"
+  },
+  "%aS9": {
+    "original": "Naamloze vennootschap",
+    "translation": "Public limited company"
+  },
+  "%aSA": {
+    "original": "Andere organisatie met leden",
+    "translation": "Other membership organisation"
+  },
+  "%aSB": {
+    "original": "Het adres ontbreekt nog.",
+    "translation": "The address is still missing."
+  },
+  "%aSC": {
+    "original": "Wie ben je?",
+    "translation": "Who are you?"
+  },
+  "%aSD": {
+    "original": "Stripe vraagt nog een identiteitsbewijs",
+    "translation": "Stripe still requires proof of identity"
+  },
+  "%aSE": {
+    "original": "eigen beheer",
+    "translation": "self-managed"
+  },
+  "%aSF": {
+    "original": "We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.",
+    "translation": "We'll pre-fill these details for you in Stripe. Use the details of the association or company that holds the bank account you want to receive the money in."
+  },
+  "%aSG": {
+    "original": "Iets anders",
+    "translation": "Something else"
+  },
+  "%aSH": {
+    "original": "Secretaris",
+    "translation": "Secretary"
+  },
+  "%aSI": {
+    "original": "Reeds betaalde bedragen worden niet terugbetaald.",
+    "translation": "Amounts already paid will not be refunded."
+  },
+  "%aSJ": {
+    "original": "Open instellingen",
+    "translation": "Open settings"
+  },
+  "%aSK": {
+    "original": "Je moet dit bedrag nog ter plaatse betalen.",
+    "translation": "You still need to pay this amount on site."
+  },
+  "%aSL": {
+    "original": "Stripe heeft dit account geweigerd. Je kan er geen online betalingen meer mee ontvangen. Neem contact op met Stripe als je denkt dat dit niet klopt.",
+    "translation": "Stripe has rejected this account. You can no longer use it to receive online payments. Contact Stripe if you think this is a mistake."
+  },
+  "%aSM": {
+    "original": "Dit ticket is niet meer beschikbaar. Vernieuw de bestelling.",
+    "translation": "This ticket is no longer available. Refresh the order."
+  },
+  "%aSN": {
+    "original": "Vul je andere gegevens aan voor {date}.",
+    "translation": "Fill in your remaining details before {date}."
+  },
+  "%aSO": {
+    "original": "Er ontbreken nog gegevens bij Stripe.",
+    "translation": "Some details are still missing in Stripe."
+  },
+  "%aSP": {
+    "original": "leden met een openstaand bedrag",
+    "translation": "members with an outstanding balance"
+  },
+  "%aSR": {
+    "original": "Het nummer van de factuur waarop de kosten staan. Leeg als er (nog) geen factuur bekend is.",
+    "translation": "The number of the invoice listing the charges. Blank if no invoice is available (yet)."
+  },
+  "%aSS": {
+    "original": "Deze persoon vertegenwoordigt je organisatie, rondt de registratie bij Stripe af en toont daar een identiteitsbewijs als Stripe ernaar vraagt.",
+    "translation": "This person represents your organisation, completes the registration with Stripe and provides proof of identity if Stripe requests it."
+  },
+  "%aST": {
+    "original": "Stripe heeft deze betaalmethode uitgeschakeld omdat ze lang niet gebruikt werd. Neem contact met ons op via {email}.",
+    "translation": "Stripe has disabled this payment method because it hasn't been used in a long time. Contact us at {email}."
+  },
+  "%aSU": {
+    "original": "Oorspronkelijke betaalmethode",
+    "translation": "Original payment method"
+  },
+  "%aSV": {
+    "original": "Herstel",
+    "translation": "Restore"
+  },
+  "%aSW": {
+    "original": "Je kan nog geen uitbetalingen ontvangen van Mollie. Mollie kijkt je gegevens nog na.",
+    "translation": "You can't receive payouts from Mollie yet. Mollie is still reviewing your details."
+  },
+  "%aSX": {
+    "original": "Volgorde groepen",
+    "translation": "Group order"
+  },
+  "%aSY": {
+    "original": "Hiervan wordt geen e-mail verstuurd: je moet dit zelf communiceren.",
+    "translation": "No email will be sent about this: you'll need to communicate it yourself."
+  },
+  "%aSZ": {
+    "original": "Gekoppeld aan Mollie",
+    "translation": "Connected to Mollie"
+  },
+  "%aSa": {
+    "original": "minderjarige leden",
+    "translation": "underage members"
+  },
+  "%aSb": {
+    "original": "Bestelling {number} ({customer}) annuleren?",
+    "translation": "Cancel order {number} ({customer})?"
+  },
+  "%aSc": {
+    "original": "Het adres komt niet overeen met het document. Verbeter het adres in Stripe en upload het document opnieuw.",
+    "translation": "The address doesn't match the document. Correct the address in Stripe and upload the document again."
+  },
+  "%aSe": {
+    "original": "Kopiëren is niet gelukt. Dit is de link: {link}",
+    "translation": "Couldn't copy the link. Here's the link: {link}"
+  },
+  "%aSf": {
+    "original": "Gemeld als spam",
+    "translation": "Reported as spam"
+  },
+  "%aSg": {
+    "original": "Geannuleerd eerst",
+    "translation": "Cancelled first"
+  },
+  "%aSh": {
+    "original": "Mollie is gekoppeld",
+    "translation": "Mollie is connected"
+  },
+  "%aSi": {
+    "original": "Stripe stort de online betalingen door naar deze rekening. De rekening moet op naam staan van {company}.",
+    "translation": "Stripe transfers online payments to this account. The account must be in the name of {company}."
+  },
+  "%aSj": {
+    "original": "Niet annuleren",
+    "translation": "Don't cancel"
+  },
+  "%aSk": {
+    "original": "Stripe vraagt nog extra gegevens",
+    "translation": "Stripe needs more information"
+  },
+  "%aSl": {
+    "original": "Niet afgeleverd",
+    "translation": "Not delivered"
+  },
+  "%aSm": {
+    "original": "Eigen website",
+    "translation": "Own website"
+  },
+  "%aSn": {
+    "original": "Je browser blokkeerde het nieuwe tabblad. Sta pop-ups toe en probeer opnieuw.",
+    "translation": "Your browser blocked the new tab. Allow pop-ups and try again."
+  },
+  "%aSo": {
+    "original": "Rechterrand",
+    "translation": "Right edge"
+  },
+  "%aSp": {
+    "original": "In behandeling",
+    "translation": "Pending"
+  },
+  "%aSq": {
+    "original": "Bepaal of tweestapsverificatie verplicht is voor beheerders van het platform.",
+    "translation": "Choose whether two-factor authentication is mandatory for platform administrators."
+  },
+  "%aSr": {
+    "original": "UiTPAS-nummer {number}",
+    "translation": "UiTPAS number {number}"
+  },
+  "%aSs": {
+    "original": "Ontbrekende gegevens: {fields}",
+    "translation": "Missing data: {fields}"
+  },
+  "%aSt": {
+    "original": "Deze groep is al gekoppeld aan een andere activiteit",
+    "translation": "This group is already connected to another activity"
+  },
+  "%aSu": {
+    "original": "{paymentMethod} is niet beschikbaar voor je Stripe account. Lees de melding over je Stripe account op deze pagina.",
+    "translation": "{paymentMethod} is not available for your Stripe account. Read the notification about your Stripe account on this page."
+  },
+  "%aSv": {
+    "original": "Linkerrand",
+    "translation": "Left edge"
+  },
+  "%aSx": {
+    "original": "{count} van {maximum} gebruikt",
+    "translation": "{count} of {maximum} used"
+  },
+  "%aSy": {
+    "original": "Geen inschrijving in groep vereist",
+    "translation": "No group registration required"
+  },
+  "%aSz": {
+    "original": "Bezit iemand minstens 25% van het bedrijf? Duid die persoon dan aan als eigenaar.",
+    "translation": "Does anyone own at least 25% of the company? If so, mark them as an owner."
+  },
   "%aT": {
     "original": "Inschrijvingsgroepen",
     "translation": "Registration groups"
+  },
+  "%aT0": {
+    "original": "Deze groep hoort bij een andere vereniging",
+    "translation": "This group belongs to another association"
+  },
+  "%aT1": {
+    "original": "Mollie kijkt je profiel nog na. Tot dan kan je geen betalingen ontvangen.",
+    "translation": "Mollie is still reviewing your profile. You cannot receive payments until the review is complete."
+  },
+  "%aT2": {
+    "original": "Kerkgenootschap",
+    "translation": "Religious organisation"
+  },
+  "%aT3": {
+    "original": "Bekijk deze uitbetaling in je account bij {provider} om het verschil te vinden.",
+    "translation": "View this payout in your {provider} account to identify the discrepancy."
+  },
+  "%aT4": {
+    "original": "Nog niet zichtbaar voor leden.",
+    "translation": "Not yet visible to members."
+  },
+  "%aT5": {
+    "original": "We brengen je terug naar Stripe om dat op te laden.",
+    "translation": "We'll take you back to Stripe to upload it."
+  },
+  "%aT7": {
+    "original": "Vul de volledige code van 6 cijfers uit de e-mail in.",
+    "translation": "Enter the full 6-digit code from the email."
+  },
+  "%aT9": {
+    "original": "Deze uitbetaling is nog in behandeling. De opbrengsten en kosten verschijnen zodra ze is uitbetaald.",
+    "translation": "This payout is still pending. The proceeds and fees will appear once the payout is complete."
+  },
+  "%aTA": {
+    "original": "za",
+    "translation": "Sat"
+  },
+  "%aTB": {
+    "original": "Afgemeld",
+    "translation": "Unsubscribed"
+  },
+  "%aTC": {
+    "original": "Bezit minstens 25% van het bedrijf.",
+    "translation": "Owns at least 25% of the company."
+  },
+  "%aTD": {
+    "original": "Besloten vennootschap",
+    "translation": "Private limited company"
+  },
+  "%aTE": {
+    "original": "Dit ondernemingsnummer is ongeldig. Kijk het na.",
+    "translation": "This company registration number is invalid. Please check it."
+  },
+  "%aTF": {
+    "original": "Betaalmethodes wijzigen",
+    "translation": "Change payment methods"
+  },
+  "%aTG": {
+    "original": "Nog één stap bij Stripe",
+    "translation": "One more step with Stripe"
+  },
+  "%aTH": {
+    "original": "Vul de website en activiteit van het nieuwe account in.",
+    "translation": "Enter the website and business activity for the new account."
+  },
+  "%aTI": {
+    "original": "De datum ontbreekt op het document. Upload een document waarop de vervaldatum of uitgiftedatum staat.",
+    "translation": "The document is missing a date. Upload a document that shows the expiry date or issue date."
+  },
+  "%aTJ": {
+    "original": "Profielfoto",
+    "translation": "Profile picture"
+  },
+  "%aTK": {
+    "original": "Automatisch verstuurd naar {recipients}",
+    "translation": "Automatically sent to {recipients}"
+  },
+  "%aTL": {
+    "original": "Zet dit uit zodra alle documenten volledig zijn. Anders kunnen ze nog wijzigen of verdwijnen als je leden uitschrijft.",
+    "translation": "Turn this off once all documents are complete. Otherwise, they may still change or disappear when you deregister members."
+  },
+  "%aTM": {
+    "original": "Dit geldt voor {count} personen.",
+    "translation": "This applies to {count} people."
+  },
+  "%aTN": {
+    "original": "andere ontvangers",
+    "translation": "other recipients"
   },
   "%aU": {
     "original": "Selecteer de groepen die standaard met dit e-mailadres moeten versturen.",
@@ -25475,25 +27735,9 @@
     "original": "Goedkeuren",
     "translation": "Approve"
   },
-  "%an": {
-    "original": "Keur deze melding goed.",
-    "translation": "Approve this notification."
-  },
-  "%ao": {
-    "original": "Voorlopig goedgekeurd",
-    "translation": "Provisionally approved"
-  },
-  "%ap": {
-    "original": "Als alles wel in orde is, maar er nog iets klein moet worden aangevuld op een later tijdstip.",
-    "translation": "If everything is alright, but something small needs to be added at a later date."
-  },
   "%aq": {
     "original": "Afkeuren",
     "translation": "Reject"
-  },
-  "%ar": {
-    "original": "Hierna zijn er terug wijzigingen mogelijk. Laat eventueel een opmerking achter.",
-    "translation": "Changes are possible again afterwards. Leave a comment if necessary."
   },
   "%as": {
     "original": "Opnieuw indienen",
@@ -25535,25 +27779,9 @@
     "original": "Toon wekelijkse suggesties voor",
     "translation": "Show weekly suggestions for"
   },
-  "%b2": {
-    "original": "Inschrijven mogelijk van",
-    "translation": "Registration possible from"
-  },
-  "%b3": {
-    "original": "Inschrijven mogelijk vanaf",
-    "translation": "Registration possible from"
-  },
   "%b4": {
     "original": "De inschrijvingen zijn gesloten",
     "translation": "Registrations are closed"
-  },
-  "%b5": {
-    "original": "Inschrijven kan tot",
-    "translation": "Registration possible until"
-  },
-  "%b6": {
-    "original": "Inschrijvingen zijn geopend",
-    "translation": "Registrations are open"
   },
   "%b7": {
     "original": "Voor",
@@ -26227,10 +28455,6 @@
     "original": "Bedankt voor de bijdrage 😊",
     "translation": "Thank you for your contribution 😊"
   },
-  "%eO": {
-    "original": "Totaal:",
-    "translation": "Total:"
-  },
   "%eP": {
     "original": "Jouw bijdrage",
     "translation": "Your contribution"
@@ -26523,10 +28747,6 @@
     "original": "Dit is een account van {member} zelf",
     "translation": "This is an account of {member} themselves"
   },
-  "%fj": {
-    "original": "Gegevens wijzigen",
-    "translation": "Change data"
-  },
   "%fk": {
     "original": "{member} inschrijven",
     "translation": "Register {member}"
@@ -26538,14 +28758,6 @@
   "%fm": {
     "original": "Familie",
     "translation": "Family"
-  },
-  "%fn": {
-    "original": "Verjaardag",
-    "translation": "Birthday"
-  },
-  "%fo": {
-    "original": "({age} jaar)",
-    "translation": "({age} years)"
   },
   "%fp": {
     "original": "Gestart op",
@@ -26779,10 +28991,6 @@
     "original": "Er werd nog geen betaling aangemaakt voor deze afrekening",
     "translation": "No payment has yet been created for this invoice"
   },
-  "%go": {
-    "original": "Verwijder deze aanrekening",
-    "translation": "Remove this charge"
-  },
   "%gp": {
     "original": "Bv. Aankoop T-shirt",
     "translation": "E.g. T-shirt purchase"
@@ -26895,10 +29103,6 @@
     "original": "Terugbetaald vanaf",
     "translation": "Refunded from"
   },
-  "%hI": {
-    "original": "Om {time}",
-    "translation": "At {time}"
-  },
   "%hJ": {
     "original": "Betaald via IBAN",
     "translation": "Paid via IBAN"
@@ -26914,10 +29118,6 @@
   "%hM": {
     "original": "Transactiekost",
     "translation": "Transaction cost"
-  },
-  "%hN": {
-    "original": "Incl. {percentage}% BTW —",
-    "translation": "Incl. {percentage}% VAT —"
   },
   "%hO": {
     "original": "Deze betaling heeft geen facturatiegegevens.",
@@ -26935,25 +29135,9 @@
     "original": "Toch niet betaald",
     "translation": "Not paid after all"
   },
-  "%hS": {
-    "original": "Overschrijving per ongeluk gemarkeerd als betaald? Maak dat hiermee ongedaan.",
-    "translation": "Transfer accidentally marked as paid? Undo it here."
-  },
-  "%hT": {
-    "original": "Betaling per ongeluk gemarkeerd als betaald? Maak dat hiermee ongedaan.",
-    "translation": "Payment accidentally marked as paid? Undo it here."
-  },
-  "%hU": {
-    "original": "Maak deze transactie ongedaan",
-    "translation": "Undo this transaction"
-  },
   "%hV": {
     "original": "Je laat een terugbetaling best niet op 'in verwerking' staan. Annuleer de terugbetaling als je deze nog niet hebt uitgevoerd.",
     "translation": "You should not leave a refund on 'in process'. Cancel the refund if you have not yet carried it out."
-  },
-  "%hW": {
-    "original": "Wijzig de status terug naar 'wacht op betaling'.",
-    "translation": "Change the status back to 'waiting for payment'."
   },
   "%hX": {
     "original": "Geen openstaand bedrag",
@@ -27150,10 +29334,6 @@
   "%iW": {
     "original": "Foutmelding",
     "translation": "Error message"
-  },
-  "%iX": {
-    "original": "Optie verwijderen",
-    "translation": "Remove option"
   },
   "%iY": {
     "original": "Voor zaken die echt heel belangrijk zijn. Probeer dit weinig te gebruiken, zet niet alles op 'foutmelding', anders valt het niet meer op.",
@@ -28394,18 +30574,6 @@
   "%nf": {
     "original": "website van je vereniging",
     "translation": "website of your association"
-  },
-  "%nh": {
-    "original": "De betaalmethode {method} werd nog niet door Stripe geactiveerd. Kijk na of alle informatie in je Stripe dashboard volledig ingevuld werd.",
-    "translation": "The payment method {method} has not yet been activated by Stripe. Check if all the information in your Stripe dashboard has been completed."
-  },
-  "%ni": {
-    "original": "De betaalmethodes {methods} werden nog niet door Stripe geactiveerd. Kijk na of alle informatie in je Stripe dashboard volledig ingevuld werd.",
-    "translation": "The payment methods {methods} have not yet been activated by Stripe. Check if all the information in your Stripe dashboard has been completed."
-  },
-  "%nj": {
-    "original": "Niet alle gegevens van jouw vereniging werden in het Stripe dashboard ingevuld. Kijk na of alles werd ingevuld. Volgende zaken zouden ontbreken:",
-    "translation": "Not all details of your association have been filled in the Stripe dashboard. Check if everything has been filled in. The following items may be missing:"
   },
   "%nk": {
     "original": "Chirojeugd Vlaanderen",
@@ -30251,10 +32419,6 @@
     "original": "De e-mail wordt nu verzonden. Het kan even duren voor alle e-mails zijn verstuurd.",
     "translation": "The email is being sent now. It may take a while for all emails to be delivered."
   },
-  "%vK": {
-    "original": "Bestanden groter dan 10MB kunnen niet worden verstuurd.",
-    "translation": "Files larger than 10MB cannot be sent."
-  },
   "%vL": {
     "original": "We raden af om Word of Excel bestanden door te sturen omdat veel mensen hun e-mails lezen op hun smartphone en die bestanden vaak niet (correct) kunnen openen. Sommige mensen hebben ook geen licentie voor Word/Excel, want dat is niet gratis. Zet de bestanden om in een PDF en stuur die door.",
     "translation": "We advise against forwarding Word or Excel files because many people read their emails on their smartphone and often cannot open these files (correctly). Some people also do not have a licence for Word/Excel, as it is not free. Convert the files to a PDF and send them through."
@@ -31130,10 +33294,6 @@
   "%z2": {
     "original": "Ongeldig rekeningnummer:",
     "translation": "Invalid account number:"
-  },
-  "%z3": {
-    "original": "De bestandsgrootte is te groot. De afbeelding mag maximaal 5MB groot zijn. Probeer de afbeelding te verkleinen en daarna opnieuw te selecteren.",
-    "translation": "The file size is too large. The image may be a maximum of 5MB in size. Try to reduce the size of the image and then select it again."
   },
   "%z4": {
     "original": "Vul een rijksregisternummer in",

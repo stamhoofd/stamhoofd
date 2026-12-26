@@ -2,7 +2,7 @@
     <STInputBox :title="title" error-fields="*" :error-box="errorBox">
         <template v-if="modelValue && !loading" #right>
             <div class="image-input-buttons" :style="{ gap: buttonGap + 'px' }">
-                <STButton v-tooltip="$t('Bijsnijden')" variant="icon" size="small" icon="crop" :label="$t('Bijsnijden')" :touch-area="{ right: buttonGap / 2 }" @click="crop" />
+                <STButton v-tooltip="$t('%aHG')" variant="icon" size="small" icon="crop" :label="$t('%aHG')" :touch-area="{ right: buttonGap / 2 }" @click="crop" />
                 <STButton v-if="!required" v-tooltip="$t('%CJ')" variant="icon" size="small" icon="trash" :label="$t('%CJ')" :touch-area="{ left: buttonGap / 2 }" @click="modelValue = null" />
             </div>
         </template>

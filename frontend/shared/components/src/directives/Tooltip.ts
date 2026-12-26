@@ -83,7 +83,7 @@ function hide(el: TooltipElement) {
 
 /**
  * Shows a tooltip below the element while the mouse rests on it or while it has keyboard focus:
- * `v-tooltip="$t('…')"`. An empty value shows no tooltip. Not on touch screens.
+ * `v-tooltip="$t('%aRV')"`. An empty value shows no tooltip. Not on touch screens.
  */
 const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefined> = {
     beforeMount(el, binding) {

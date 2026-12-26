@@ -7,33 +7,33 @@ export function getSelectableWorkbook() {
         sheets: [
             new SelectableSheet({
                 id: 'settlements',
-                name: $t('Uitbetalingen'),
-                description: $t('Dit werkblad bevat één rij per uitbetaling, met de totale opbrengsten en kosten.'),
+                name: $t('%Zj6'),
+                description: $t('%aK6'),
                 columns: [
                     ...getGeneralColumns(),
                     new SelectableColumn({
                         id: 'revenue',
-                        name: $t('Opbrengsten'),
-                        description: $t('Het totaal van alle opbrengsten in de uitbetaling.'),
+                        name: $t('%aGz'),
+                        description: $t('%aLG'),
                     }),
                     new SelectableColumn({
                         id: 'costs',
-                        name: $t('Kosten'),
-                        description: $t('Het totaal van alle ingehouden kosten, als positief bedrag.'),
+                        name: $t('%aI0'),
+                        description: $t('%aHk'),
                     }),
                     new SelectableColumn({
                         id: 'amount',
-                        name: $t('Bedrag'),
-                        description: $t('Het uitbetaalde bedrag.'),
+                        name: $t('%1JL'),
+                        description: $t('%aNo'),
                     }),
                     new SelectableColumn({
                         id: 'status',
-                        name: $t('Status'),
+                        name: $t('%1JM'),
                     }),
                     new SelectableColumn({
                         id: 'unexplainedAmount',
-                        name: $t('Verschil'),
-                        description: $t('Het deel van het uitbetaalde bedrag dat niet overeenkomt met de opbrengsten en kosten in deze uitbetaling.'),
+                        name: $t('%aIX'),
+                        description: $t('%aNP'),
                         enabled: false,
                     }),
                     getExternalIdColumn(),
@@ -41,14 +41,14 @@ export function getSelectableWorkbook() {
             }),
             new SelectableSheet({
                 id: 'revenue',
-                name: $t('Opbrengsten'),
-                description: $t('Dit werkblad bevat de opbrengsten van elke uitbetaling, opgeteld per soort en betaalmethode.'),
+                name: $t('%aGz'),
+                description: $t('%aL1'),
                 columns: getLineColumns(),
             }),
             new SelectableSheet({
                 id: 'costs',
-                name: $t('Kosten'),
-                description: $t('Dit werkblad bevat de ingehouden kosten van elke uitbetaling, opgeteld per soort, betaalmethode en factuur.'),
+                name: $t('%aI0'),
+                description: $t('%aKS'),
                 columns: getLineColumns({ withInvoice: true }),
             }),
         ],
@@ -60,28 +60,28 @@ function getLineColumns({ withInvoice = false } = {}) {
         ...getGeneralColumns(),
         new SelectableColumn({
             id: 'name',
-            name: $t('Omschrijving'),
+            name: $t('%ZrF'),
         }),
         new SelectableColumn({
             id: 'description',
-            name: $t('Toelichting'),
+            name: $t('%aMW'),
         }),
         ...(withInvoice
             ? [
                     new SelectableColumn({
                         id: 'invoice',
-                        name: $t('Factuur'),
-                        description: $t('Het nummer van de factuur waarop de kosten staan. Leeg als er (nog) geen factuur bekend is.'),
+                        name: $t('%1Zw'),
+                        description: $t('%aSR'),
                     }),
                 ]
             : []),
         new SelectableColumn({
             id: 'count',
-            name: $t('Aantal'),
+            name: $t('%M4'),
         }),
         new SelectableColumn({
             id: 'price',
-            name: $t('Bedrag'),
+            name: $t('%1JL'),
         }),
         getExternalIdColumn(),
     ];
@@ -91,15 +91,15 @@ function getGeneralColumns() {
     return [
         new SelectableColumn({
             id: 'settledAt',
-            name: $t('Datum'),
+            name: $t('%7R'),
         }),
         new SelectableColumn({
             id: 'reference',
-            name: $t('Mededeling'),
+            name: $t('%J8'),
         }),
         new SelectableColumn({
             id: 'provider',
-            name: $t('Betaalprovider'),
+            name: $t('%wX'),
         }),
     ];
 }
@@ -107,8 +107,8 @@ function getGeneralColumns() {
 function getExternalIdColumn() {
     return new SelectableColumn({
         id: 'externalId',
-        name: $t('ID bij betaalprovider'),
-        description: $t('Hiermee vind je de uitbetaling terug bij Mollie of Stripe.'),
+        name: $t('%aQN'),
+        description: $t('%aJl'),
         enabled: false,
     });
 }

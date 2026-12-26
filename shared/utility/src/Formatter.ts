@@ -157,18 +157,18 @@ export class Formatter {
      */
     static monthShort(index: number): string {
         const monthNames = [
-            $t('jan'),
-            $t('feb'),
-            $t('mrt'),
-            $t('apr'),
-            $t('mei'),
-            $t('jun'),
-            $t('jul'),
-            $t('aug'),
-            $t('sep'),
-            $t('okt'),
-            $t('nov'),
-            $t('dec'),
+            $t('%aQC'),
+            $t('%aIT'),
+            $t('%aKg'),
+            $t('%aKW'),
+            $t('%tS'),
+            $t('%aOm'),
+            $t('%aNd'),
+            $t('%aQe'),
+            $t('%aHc'),
+            $t('%aPl'),
+            $t('%aII'),
+            $t('%aP7'),
         ];
         return monthNames[index - 1];
     }
@@ -206,7 +206,15 @@ export class Formatter {
      * ma, di, ...
      */
     static weekDayShort(date: Date): string {
-        const dayNames = [$t('ma'), $t('di'), $t('wo'), $t('do'), $t('vr'), $t('za'), $t('zo')];
+        const dayNames = [
+            $t('%aOT'),
+            $t('%aJV'),
+            $t('%aJq'),
+            $t('%aQZ'),
+            $t('%aRm'),
+            $t('%aTA'),
+            $t('%aIh'),
+        ];
         return dayNames[this.luxon(date).weekday - 1];
     }
 
@@ -791,9 +799,9 @@ export class Formatter {
 
         if (start % 60 === 0 && end % 60 === 0) {
             if (start === end) {
-                return $t('{hour}u', { hour: (start / 60).toString() });
+                return $t('%aPW', { hour: (start / 60).toString() });
             }
-            return $t('{start}-{end}u', {
+            return $t('%aJY', {
                 start: (start / 60).toString(),
                 end: (endOfRange / 60).toString(),
             });

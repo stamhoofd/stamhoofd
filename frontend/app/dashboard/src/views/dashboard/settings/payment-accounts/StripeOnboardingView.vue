@@ -23,12 +23,12 @@ const props = defineProps<{
 }>();
 
 const titles: Record<StripeOnboardingStep, string> = {
-    'company': $t('Gegevens'),
-    'website': $t('Website'),
-    'payment-methods': $t('Betaalmethodes'),
-    'activity': $t('Activiteit'),
-    'persons': $t('Bestuur'),
-    'bank-account': $t('Rekening'),
+    'company': $t('%zM'),
+    'website': $t('%Zr2'),
+    'payment-methods': $t('%O7'),
+    'activity': $t('%1IR'),
+    'persons': $t('%aJ2'),
+    'bank-account': $t('%zN'),
 };
 
 const { steps, current, continueHandler } = useProvideStripeOnboarding(

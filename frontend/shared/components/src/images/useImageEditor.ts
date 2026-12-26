@@ -198,7 +198,7 @@ function createDownloadError() {
     return new SimpleError({
         code: 'download_failed',
         message: 'Could not download the image',
-        human: $t('Deze afbeelding kan niet geopend worden. Kies de afbeelding opnieuw om ze bij te snijden.'),
+        human: $t('%aJZ'),
     });
 }
 

@@ -30,7 +30,7 @@ export const organizationListRow: ListRow<Organization> = {
                 isPlatform ? '' : uri,
                 [fields.text('city'), fields.text('country')].filter(Boolean).join(', '),
                 fields.text('type'),
-                fields.has('setupSteps') && completed < total ? $t('{completed} van {total} stappen', { completed: completed.toString(), total: total.toString() }) : '',
+                fields.has('setupSteps') && completed < total ? $t('%aIC', { completed: completed.toString(), total: total.toString() }) : '',
             ],
             pills: fields.has('status') && !organization.active ? [{ label: $t('%7G'), icon: 'canceled', variant: 'error' }] : [],
         };

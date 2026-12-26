@@ -33,9 +33,9 @@ function setMethod(method: PaymentMethod, isOn: boolean) {
 
 function getDescription(method: PaymentMethod) {
     switch (method) {
-        case PaymentMethod.Bancontact: return $t('Voor klanten met een Belgische bankrekening.');
-        case PaymentMethod.CreditCard: return $t('Staat altijd aan bij Stripe.');
-        case PaymentMethod.iDEAL: return $t('Voor klanten met een Nederlandse bankrekening. Stripe vraagt je vertegenwoordiger hiervoor een extra identiteitscontrole met een selfie.');
+        case PaymentMethod.Bancontact: return $t('%aQR');
+        case PaymentMethod.CreditCard: return $t('%aJB');
+        case PaymentMethod.iDEAL: return $t('%aNw');
         default: return undefined;
     }
 }

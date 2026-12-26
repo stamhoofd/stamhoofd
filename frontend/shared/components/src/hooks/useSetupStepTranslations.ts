@@ -9,7 +9,7 @@ export function useSetupStepTranslations(): {
 } {
     const reviewTitleMap: Record<SetupStepType, string> = {
         [SetupStepType.Responsibilities]: $t('%4i'),
-        [SetupStepType.ResponsibilityPermissions]: $t('Bevestig de toegangsrechten'),
+        [SetupStepType.ResponsibilityPermissions]: $t('%aIc'),
         [SetupStepType.Companies]: $t('%4d'),
         [SetupStepType.Groups]: $t('%4n'),
         [SetupStepType.Premises]: $t('%4q'),
@@ -20,7 +20,7 @@ export function useSetupStepTranslations(): {
 
     const reviewDescriptionMap: Record<SetupStepType, string> = {
         [SetupStepType.Responsibilities]: $t('%4h'),
-        [SetupStepType.ResponsibilityPermissions]: $t('Kijk na of elke functie nog de juiste toegangsrechten heeft.'),
+        [SetupStepType.ResponsibilityPermissions]: $t('%aMF'),
         [SetupStepType.Companies]: $t('%4c'),
         [SetupStepType.Groups]: $t('%4m'),
         [SetupStepType.Premises]: $t('%4p'),
@@ -31,7 +31,7 @@ export function useSetupStepTranslations(): {
 
     const reviewCheckboxTitleMap: Record<SetupStepType, string> = {
         [SetupStepType.Responsibilities]: $t('%4j'),
-        [SetupStepType.ResponsibilityPermissions]: $t('Ik bevestig dat alle functies de juiste toegangsrechten hebben'),
+        [SetupStepType.ResponsibilityPermissions]: $t('%aMe'),
         [SetupStepType.Companies]: $t('%4e'),
         [SetupStepType.Groups]: $t('%4o'),
         [SetupStepType.Premises]: $t('%4r'),

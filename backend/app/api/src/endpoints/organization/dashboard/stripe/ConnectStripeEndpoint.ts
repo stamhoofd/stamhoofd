@@ -304,9 +304,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                 throw new SimpleError({
                     code: 'invalid_field',
                     message: error.message,
-                    human: $t(
-                        'Stripe aanvaardt dit websiteadres niet. Kijk het na of kies een ander adres.',
-                    ),
+                    human: $t('%aKo'),
                     field: 'website',
                 });
             }

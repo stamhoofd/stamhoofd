@@ -11,5 +11,5 @@ export function getListPeriod<Row extends { startDate: Date; endDate: Date }>({ 
     if (showStart) {
         return $t('%kR', { date: Formatter.dateShort(startDate) });
     }
-    return showEnd ? $t('Tot {date}', { date: Formatter.dateShort(endDate) }) : '';
+    return showEnd ? $t('%aIs', { date: Formatter.dateShort(endDate) }) : '';
 }

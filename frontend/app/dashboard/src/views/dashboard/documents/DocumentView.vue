@@ -34,7 +34,7 @@
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDateTime(document.createdAt)" />
-                <STDefinitionListItem icon="file" :label="$t('%Kq')" :value="document.number?.toString()" :placeholder="$t('Zonder nummer')" copyable />
+                <STDefinitionListItem icon="file" :label="$t('%Kq')" :value="document.number?.toString()" :placeholder="$t('%aLs')" copyable />
                 <STDefinitionListItem icon="feedback-line" :label="$t('%6o')" :value="document.data.description" />
             </STDefinitionList>
 
@@ -42,7 +42,7 @@
 
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Technisch') }}
+                {{ $t('%aHy') }}
             </STTitle>
             <STDefinitionList>
                 <STDefinitionListItem :label="$t('%d')" :value="document.id" copyable />

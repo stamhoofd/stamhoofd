@@ -8,7 +8,7 @@
             {{ title }}
         </h1>
         <p v-if="isReview">
-            {{ $t('Overloop alle functies hieronder en kijk na waartoe ze toegang geven. Klik op een functie om de toegangsrechten te bekijken of aan te passen.') }}
+            {{ $t('%aMh') }}
         </p>
         <p v-else>
             {{ $t('%1dj') }}

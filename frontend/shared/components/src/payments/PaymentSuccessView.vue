@@ -83,9 +83,9 @@ const { title, description } = (() => {
     if (!isPaid && (props.payment.method === PaymentMethod.DirectDebit)) {
         d = $t('%1ak');
     } else if (!isPaid && props.payment.method === PaymentMethod.Transfer) {
-        d = $t('Je betaling wordt als betaald gemarkeerd zodra we je overschrijving hebben ontvangen. Dat kan enkele dagen duren.');
+        d = $t('%aPH');
     } else if (!isPaid && props.payment.method === PaymentMethod.PointOfSale) {
-        d = $t('Je moet dit bedrag nog ter plaatse betalen.');
+        d = $t('%aSK');
     }
 
     let packages = false;

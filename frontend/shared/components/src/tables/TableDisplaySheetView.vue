@@ -10,17 +10,17 @@
                     :model-value="display.preferences.mode.value"
                     @update:model-value="display.preferences.setMode"
                 />
-                <STInputBox v-if="list && groupable.length" v-slot="{ id }" :label="$t('Groeperen op')" width="full">
+                <STInputBox v-if="list && groupable.length" v-slot="{ id }" :label="$t('%aKq')" width="full">
                     <div class="display-fields">
                         <STDropdown :id="id" width="full" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
                             <option value="">
-                                {{ $t('Niet groeperen') }}
+                                {{ $t('%aJ4') }}
                             </option>
                             <option v-for="column in groupable" :key="column.id" :value="column.id">
                                 {{ column.group?.menuLabel ?? column.name }}
                             </option>
                         </STDropdown>
-                        <STDropdown v-if="grouping" icon-only :label="$t('Volgorde groepen')" :options="directionOptions(groupDirections(grouping.column))" :model-value="grouping.direction" @update:model-value="setGroupDirection" />
+                        <STDropdown v-if="grouping" icon-only :label="$t('%aSX')" :options="directionOptions(groupDirections(grouping.column))" :model-value="grouping.direction" @update:model-value="setGroupDirection" />
                     </div>
                 </STInputBox>
                 <STInputBox v-if="sortable.length" v-slot="{ id }" :label="$t('%aEv')" width="full">

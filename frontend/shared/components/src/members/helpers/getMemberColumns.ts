@@ -48,10 +48,10 @@ export class OptionMenuColumn<Row> extends Column<Row, RegisterItemOption[]> {
 }
 
 export function birthYearColumn<Row>(id: 'birthYear' | 'member.birthYear', getValue: (row: Row) => number | null) {
-    const format = (year: number | null) => year === null ? $t('Onbekend') : String(year);
+    const format = (year: number | null) => year === null ? $t('%Gr') : String(year);
     return new Column<Row, number | null>({
         id,
-        name: $t('Volgjaar / geboortejaar'),
+        name: $t('%aIy'),
         description: $t('%aGx'),
         enabled: false,
         getValue,

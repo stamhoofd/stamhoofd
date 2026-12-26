@@ -73,7 +73,7 @@ export class PaymentBreakdownBuilder {
                 comparePaymentSettlements(this.settlements.get(a.id)!, this.settlements.get(b.id)!),
                 BIGGEST_FIRST.compare(a, b),
             ),
-        describeRest: (count) => $t('{count} oudere uitbetalingen', { count }),
+        describeRest: (count) => $t('%aH6', { count }),
     });
     private readonly timeline = new BreakdownTimeline();
 

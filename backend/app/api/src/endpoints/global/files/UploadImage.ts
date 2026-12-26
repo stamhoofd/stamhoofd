@@ -100,7 +100,7 @@ export class UploadImage extends Endpoint<Params, Query, Body, ResponseBody> {
             throw new SimpleError({
                 code: 'permission_denied',
                 message: 'You need to be signed in to upload public files',
-                human: $t('Je moet ingelogd zijn om dit bestand te uploaden'),
+                human: $t('%aMy'),
                 statusCode: 403,
             });
         }

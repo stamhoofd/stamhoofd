@@ -88,18 +88,18 @@ const emit = defineEmits<{
 }>();
 
 const $t = useTranslate();
-const defaultLabel = $t('Foto bijsnijden');
-const resetText = $t('Herstel');
+const defaultLabel = $t('%aNq');
+const resetText = $t('%aSV');
 
 const handles: (CropHandle & { name: string; label: string })[] = [
-    { name: 'top-left', x: -1, y: -1, label: $t('Hoek linksboven') },
-    { name: 'top', x: 0, y: -1, label: $t('Bovenrand') },
-    { name: 'top-right', x: 1, y: -1, label: $t('Hoek rechtsboven') },
-    { name: 'right', x: 1, y: 0, label: $t('Rechterrand') },
-    { name: 'bottom-right', x: 1, y: 1, label: $t('Hoek rechtsonder') },
-    { name: 'bottom', x: 0, y: 1, label: $t('Onderrand') },
-    { name: 'bottom-left', x: -1, y: 1, label: $t('Hoek linksonder') },
-    { name: 'left', x: -1, y: 0, label: $t('Linkerrand') },
+    { name: 'top-left', x: -1, y: -1, label: $t('%aHo') },
+    { name: 'top', x: 0, y: -1, label: $t('%aM0') },
+    { name: 'top-right', x: 1, y: -1, label: $t('%aHK') },
+    { name: 'right', x: 1, y: 0, label: $t('%aSo') },
+    { name: 'bottom-right', x: 1, y: 1, label: $t('%aH2') },
+    { name: 'bottom', x: 0, y: 1, label: $t('%aRX') },
+    { name: 'bottom-left', x: -1, y: 1, label: $t('%aIw') },
+    { name: 'left', x: -1, y: 0, label: $t('%aSv') },
 ];
 
 const stage = useTemplateRef<HTMLElement>('stage');

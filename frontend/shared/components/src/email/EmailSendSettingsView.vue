@@ -14,7 +14,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STMessageBox v-if="hasNoEmailRecipients" variant="warning">
-            {{ $t('Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.') }}
+            {{ $t('%aNV') }}
         </STMessageBox>
 
         <STList>

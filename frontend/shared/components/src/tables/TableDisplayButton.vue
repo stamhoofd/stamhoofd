@@ -4,7 +4,7 @@
         :label="$t('%1Zb')"
         icon="sliders"
         :active="!!preferences.grouping.value"
-        :active-description="$t('Groepering actief')"
+        :active-description="$t('%aOp')"
         @click="show"
     />
 </template>

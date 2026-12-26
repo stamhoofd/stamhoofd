@@ -69,7 +69,7 @@ test.each([true, false])('only changes matching payments after searching a parti
     await action.handle(selection.buildSelectionObject());
     expect(markPaid).toHaveBeenCalledExactlyOnceWith([match], paid);
     expect(confirm).toHaveBeenCalledOnce();
-    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met 1 rij'));
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('%aIv'));
     expect(fetch.mock.calls.map(([{ search, filter }]) => ({ search, filter }))).toEqual([
         { search: 'Peeters', filter: { id: { $in: [previous.id] } } },
         { search: 'Peeters', filter: { id: { $in: [match.id] } } },

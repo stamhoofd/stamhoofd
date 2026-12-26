@@ -126,15 +126,15 @@ function createSourcePill(kind: RecipientSourceKind, icon: string, objects: Reci
 }
 
 function createGroupPill(ids: string[], context: RecipientConditionContext) {
-    return createSourcePill('group', 'group', getObjects(ids, context.objects.group, { singular: $t('onbekende groep'), plural: $t('onbekende groepen') }));
+    return createSourcePill('group', 'group', getObjects(ids, context.objects.group, { singular: $t('%19T'), plural: $t('%aOv') }));
 }
 
 function createPeriodPill(ids: string[], context: RecipientConditionContext) {
-    return createSourcePill('period', 'calendar', getObjects(ids, context.objects.period, { singular: $t('onbekend werkjaar'), plural: $t('onbekende werkjaren') }));
+    return createSourcePill('period', 'calendar', getObjects(ids, context.objects.period, { singular: $t('%aRx'), plural: $t('%aRg') }));
 }
 
 function createWebshopPill(ids: string[], context: RecipientConditionContext) {
-    return createSourcePill('webshop', 'basket', getObjects(ids, context.objects.webshop, context.isOtherOrganization ? { singular: $t('webshop'), plural: $t('webshops') } : { singular: $t('onbekende webshop'), plural: $t('onbekende webshops') }));
+    return createSourcePill('webshop', 'basket', getObjects(ids, context.objects.webshop, context.isOtherOrganization ? { singular: $t('%aIj'), plural: $t('%aM5') } : { singular: $t('%ls'), plural: $t('%aJX') }));
 }
 
 /**
@@ -180,14 +180,14 @@ function createSelectionReader({ count, getRow, unknownRow }: Pick<RecipientType
             if (rows) {
                 return [createSourcePill('selection', 'success', rows)];
             }
-            return [createPill({ icon: 'success', name: $t('{count} geselecteerd', { count: count(selected.length) }) })];
+            return [createPill({ icon: 'success', name: $t('%aOM', { count: count(selected.length) }) })];
         }
         if (key === '$not' && isFilterObject(value) && Object.keys(value).length === 1) {
             const [excludedKey] = Object.keys(value);
             const excluded = readRowIds(excludedKey, value[excludedKey]);
             if (excluded !== null) {
                 const rows = getRows(excluded, context);
-                return [{ ...createPill({ icon: 'canceled', name: $t('{count} uitgezonderd', { count: count(excluded.length) }) }), allValues: rows ? [rows] : undefined }];
+                return [{ ...createPill({ icon: 'canceled', name: $t('%aMB', { count: count(excluded.length) }) }), allValues: rows ? [rows] : undefined }];
             }
         }
         return null;
@@ -280,7 +280,7 @@ const readDiscountCodeCondition: ConditionReader = (key, value, context) => {
 const readDocumentCondition: ConditionReader = (key, value, context) => {
     if (key === 'templateId') {
         const ids = readIds(value);
-        return ids ? [createSourcePill('template', 'file-filled', getObjects(ids, context.objects.template, context.isOtherOrganization ? { singular: $t('document'), plural: $t('documenten') } : { singular: $t('onbekend document'), plural: $t('onbekende documenten') }))] : null;
+        return ids ? [createSourcePill('template', 'file-filled', getObjects(ids, context.objects.template, context.isOtherOrganization ? { singular: $t('%aKU'), plural: $t('%aNb') } : { singular: $t('%aMY'), plural: $t('%aKC') }))] : null;
     }
     return null;
 };
@@ -327,7 +327,7 @@ function createReceivableBalanceTypeConditions(): Pick<RecipientTypeConditions, 
                 return [];
             }
             const names = Formatter.uniqueArray(types.map(type => Formatter.capitalizeFirstLetter(getReceivableBalanceTypeName(type))));
-            return [createPill({ icon: 'label', name: $t('%1B'), operator: $t('%1q'), value: names.join(', ') || $t('Geen') })];
+            return [createPill({ icon: 'label', name: $t('%1B'), operator: $t('%1q'), value: names.join(', ') || $t('%1FW') })];
         },
     };
 }
@@ -360,7 +360,7 @@ const readOrganizationCondition: ConditionReader = (key, value, context) => {
         if (!ids) {
             return null;
         }
-        return [createSourcePill('tag', 'company', getObjects(ids, context.objects.tag, { singular: $t('onbekende tag'), plural: $t('onbekende tags') }))];
+        return [createSourcePill('tag', 'company', getObjects(ids, context.objects.tag, { singular: $t('%aS4'), plural: $t('%aNr') }))];
     }
     return null;
 };
@@ -382,25 +382,25 @@ function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditi
         case EmailRecipientFilterType.Members:
         case EmailRecipientFilterType.MemberParents:
         case EmailRecipientFilterType.MemberUnverified:
-            return { count: amount => Formatter.pluralText(amount, $t('lid'), $t('leden')), getRow: (id, context) => context.objects.member(id), unknownRow: { singular: $t('onbekend lid'), plural: $t('onbekende leden') }, readers: [readMemberCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%79'), $t('%It')), getRow: (id, context) => context.objects.member(id), unknownRow: { singular: $t('%aQ5'), plural: $t('%aKy') }, readers: [readMemberCondition] };
         case EmailRecipientFilterType.RegistrationMembers:
         case EmailRecipientFilterType.RegistrationParents:
         case EmailRecipientFilterType.RegistrationUnverified:
-            return { count: amount => Formatter.pluralText(amount, $t('lid'), $t('leden')), getRow: (id, context) => context.objects.registration(id), unknownRow: { singular: $t('onbekend lid'), plural: $t('onbekende leden') }, readers: [readRegistrationCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%79'), $t('%It')), getRow: (id, context) => context.objects.registration(id), unknownRow: { singular: $t('%aQ5'), plural: $t('%aKy') }, readers: [readRegistrationCondition] };
         case EmailRecipientFilterType.Orders:
-            return { count: amount => Formatter.pluralText(amount, $t('bestelling'), $t('bestellingen')), getRow: (id, context) => context.objects.order(id), unknownRow: { singular: $t('onbekende bestelling'), plural: $t('onbekende bestellingen') }, readers: [readOrderCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%aHi'), $t('%aRK')), getRow: (id, context) => context.objects.order(id), unknownRow: { singular: $t('%aNY'), plural: $t('%aMi') }, readers: [readOrderCondition] };
         case EmailRecipientFilterType.ReceivableBalances:
-            return { count: amount => Formatter.pluralText(amount, $t('openstaand bedrag'), $t('openstaande bedragen')), ...createReceivableBalanceTypeConditions() };
+            return { count: amount => Formatter.pluralText(amount, $t('%aOx'), $t('%aRG')), ...createReceivableBalanceTypeConditions() };
         case EmailRecipientFilterType.Documents:
-            return { count: amount => Formatter.pluralText(amount, $t('document'), $t('documenten')), readers: [readDocumentCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%aKU'), $t('%aNb')), readers: [readDocumentCondition] };
         case EmailRecipientFilterType.Organizations:
-            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('verenigingen')), readers: [readOrganizationCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('%aM1')), readers: [readOrganizationCondition] };
         case EmailRecipientFilterType.WebshopDiscountCodes:
-            return { count: amount => Formatter.pluralText(amount, $t('kortingscode'), $t('kortingscodes')), readers: [readDiscountCodeCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%aRH'), $t('%aJG')), readers: [readDiscountCodeCondition] };
         case EmailRecipientFilterType.Payment:
-            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [] };
+            return { count: amount => Formatter.pluralText(amount, $t('%14a'), $t('%Zj2')), readers: [] };
         case EmailRecipientFilterType.PaymentOrganization:
-            return { count: amount => Formatter.pluralText(amount, $t('betaling'), $t('betalingen')), readers: [] };
+            return { count: amount => Formatter.pluralText(amount, $t('%14a'), $t('%Zj2')), readers: [] };
     }
     // A type added by a newer version
     return { count: amount => amount.toString(), readers: [] };

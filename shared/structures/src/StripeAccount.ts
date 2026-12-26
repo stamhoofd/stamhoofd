@@ -180,7 +180,7 @@ export class StripeMetaData extends AutoEncoder {
 
 function requirementToString(key: string) {
     if (key.endsWith('.proof_of_liveness')) {
-        return $t('identiteitscontrole met een selfie');
+        return $t('%aNx');
     }
 
     if (key.match(/person_.+?\.verification.document/)) {
@@ -237,7 +237,7 @@ function requirementToString(key: string) {
 
     // The additional document of a person proves the address
     if (key.endsWith('.verification.additional_document')) {
-        return $t('adresbewijs van een persoon');
+        return $t('%aKj');
     }
 
     if (key.match(/(?:representative|person|individual|director)_/)) {
@@ -245,7 +245,7 @@ function requirementToString(key: string) {
     }
 
     if (key.match(/representative\.verification/)) {
-        return $t('identiteitsbewijs van een vertegenwoordiger');
+        return $t('%aP0');
     }
 
     if (key.match(/company_.+?\.address/) || key.startsWith('company.address')) {
@@ -253,15 +253,15 @@ function requirementToString(key: string) {
     }
 
     if (key.startsWith('company.tax_id') || key.startsWith('company.registration_number')) {
-        return $t('ondernemingsnummer of KVK-nummer');
+        return $t('%aRi');
     }
 
     if (key === 'external_account') {
-        return $t('bankrekening');
+        return $t('%aL9');
     }
 
     if (key.startsWith('tos_acceptance')) {
-        return $t('aanvaarding van de voorwaarden van Stripe');
+        return $t('%aRS');
     }
 
     if (
@@ -269,12 +269,12 @@ function requirementToString(key: string) {
             /^(?:directors|owners|executives|company\.(?:directors|owners|executives)_provided)/,
         )
     ) {
-        return $t('gegevens van bestuurders of eigenaars');
+        return $t('%aPS');
     }
 
     // Questions of the risk or compliance team of Stripe
     if (key.startsWith('interv_')) {
-        return $t('extra informatie gevraagd door Stripe');
+        return $t('%aOd');
     }
 
     if (key === 'company.phone') {
@@ -301,7 +301,7 @@ function requirementToString(key: string) {
         return $t('%nf');
     }
 
-    return $t('andere gegevens');
+    return $t('%aHe');
 }
 
 /**
@@ -311,7 +311,7 @@ function getSubjectName(key: string) {
     if (key.match(/^(?:person_|individual|representative|director)/)) {
         return $t('%nY');
     }
-    return key.startsWith('company') ? $t('gegevens van de vereniging') : null;
+    return key.startsWith('company') ? $t('%aJN') : null;
 }
 
 function getRequirementIcon(key: string) {
@@ -554,22 +554,19 @@ export class StripeAccount extends AutoEncoder {
 
         if (!status && StripePaymentMethodHelper.capabilities.has(method)) {
             return {
-                text: $t(
-                    '{paymentMethod} staat uit voor je Stripe-account. Je kan dit aanzetten bij je betaalaccounts.',
-                    { paymentMethod },
-                ),
+                text: $t('%aPi', { paymentMethod }),
                 type: 'info',
             };
         }
         if (!status || status.reason) {
             // Without a status we never request the method, so waiting or completing data doesn't help
-            const text = $t('{paymentMethod} is niet beschikbaar voor je Stripe account.', {
+            const text = $t('%aOL', {
                 paymentMethod,
             });
             return { text: [text, status?.reason].filter(Boolean).join(' '), type: 'error' };
         }
         if (this.warning && this.isWaitingForReview) {
-            const text = $t('{paymentMethod} is nog niet geactiveerd.', { paymentMethod });
+            const text = $t('%aKv', { paymentMethod });
             return { text: `${text} ${this.warning.text}`, type: 'info' };
         }
         const isWaiting = this.meta.charges_enabled && !this.getBlockedText();
@@ -577,26 +574,15 @@ export class StripeAccount extends AutoEncoder {
             return {
                 text:
                     this.laterDeadline || this.warning?.deadline
-                        ? $t('{paymentMethod} wordt nog geactiveerd door Stripe.', {
+                        ? $t('%aRR', {
                               paymentMethod,
                           })
-                        : $t(
-                              '{paymentMethod} wordt nog geactiveerd door Stripe. Je hoeft niets te doen.',
-                              { paymentMethod },
-                          ),
+                        : $t('%aOJ', { paymentMethod }),
                 type: 'info',
             };
         }
         return {
-            text: this.warning
-                ? $t(
-                      '{paymentMethod} is niet beschikbaar voor je Stripe account. Lees de melding over je Stripe account op deze pagina.',
-                      { paymentMethod },
-                  )
-                : $t(
-                      '{paymentMethod} is nog niet beschikbaar. Vul eerst je gegevens bij Stripe verder aan.',
-                      { paymentMethod },
-                  ),
+            text: this.warning ? $t('%aSu', { paymentMethod }) : $t('%aPs', { paymentMethod }),
             type: 'error',
         };
     }
@@ -608,44 +594,41 @@ export class StripeAccount extends AutoEncoder {
         const { charges_enabled, payouts_enabled, details_submitted } = this.meta;
 
         if (this.isRejected) {
-            return { text: $t('Geweigerd door Stripe'), type: 'error' };
+            return { text: $t('%aKd'), type: 'error' };
         }
         if (this.getBlockedText()) {
-            return { text: $t('Geblokkeerd'), type: 'error' };
+            return { text: $t('%O3'), type: 'error' };
         }
         if (!details_submitted) {
             return { text: $t('%Ni'), type: 'error' };
         }
         if (this.isWaitingForReview) {
-            return { text: $t('Wordt nagekeken door Stripe'), type: 'pending' };
+            return { text: $t('%aPQ'), type: 'pending' };
         }
         if (!charges_enabled) {
             return {
-                text: this.meta.hadChargesEnabled ? $t('%Nj') : $t('Betalingen niet actief'),
+                text: this.meta.hadChargesEnabled ? $t('%Nj') : $t('%aIQ'),
                 type: 'error',
             };
         }
         if (!payouts_enabled) {
             const isUrgent = this.hasUrgentIssues || this.nearFutureDeadline;
             return {
-                text: this.meta.hadPayoutsEnabled ? $t('%Nh') : $t('Uitbetalingen niet actief'),
+                text: this.meta.hadPayoutsEnabled ? $t('%Nh') : $t('%aQd'),
                 type: isUrgent ? 'error' : 'pending',
             };
         }
 
         const warning = this.warning;
         if (warning?.type === 'info') {
-            return { text: $t('Betaalmethodes worden geactiveerd door Stripe'), type: 'pending' };
+            return { text: $t('%aRt'), type: 'pending' };
         }
         if (warning?.onlyPaymentMethods) {
-            return { text: $t('Niet alle betaalmethodes zijn actief'), type: 'warning' };
+            return { text: $t('%aMJ'), type: 'warning' };
         }
         if (warning) {
             return {
-                text:
-                    this.hasUrgentIssues || warning.deadline
-                        ? $t('Actie nodig')
-                        : $t('Later aan te vullen'),
+                text: this.hasUrgentIssues || warning.deadline ? $t('%aIm') : $t('%aR5'),
                 type: warning.type === 'error' ? 'error' : 'warning',
             };
         }
@@ -766,11 +749,7 @@ export class StripeAccount extends AutoEncoder {
             // Stripe asks for the bank account again when a payout to it failed
             const isKnownBankAccount = key === 'external_account' && this.meta.bank_account_last4;
             if (isKnownBankAccount) {
-                add(
-                    key,
-                    $t('Kijk het rekeningnummer na of vul een andere rekening in.'),
-                    'refused',
-                );
+                add(key, $t('%aKm'), 'refused');
             } else {
                 add(key, null, 'missing');
             }
@@ -780,7 +759,7 @@ export class StripeAccount extends AutoEncoder {
         }
         for (const [issue, { size }] of persons) {
             if (size > 1) {
-                const count = $t('Dit geldt voor {count} personen.', { count: size.toString() });
+                const count = $t('%aTM', { count: size.toString() });
                 // Not every description ends with a full stop
                 issue.description = issue.description
                     ? issue.description.replace(/\.?$/, '. ') + count
@@ -796,11 +775,9 @@ export class StripeAccount extends AutoEncoder {
     getIssuesText() {
         const isMissing = this.issues.some(({ type }) => type === 'missing');
         if (!this.issues.some(({ type }) => type === 'refused')) {
-            return $t('Er ontbreken nog gegevens bij Stripe.');
+            return $t('%aSO');
         }
-        return isMissing
-            ? $t('Er ontbreken nog gegevens bij Stripe en andere gegevens zijn niet in orde.')
-            : $t('Niet alle gegevens van jouw vereniging zijn in orde bij Stripe.');
+        return isMissing ? $t('%aKx') : $t('%aNl');
     }
 
     /**
@@ -808,36 +785,27 @@ export class StripeAccount extends AutoEncoder {
      */
     getBlockedText() {
         if (this.isRejected) {
-            return $t(
-                'Stripe heeft dit account geweigerd. Je kan er geen online betalingen meer mee ontvangen. Neem contact op met Stripe als je denkt dat dit niet klopt.',
-            );
+            return $t('%aSL');
         }
 
         switch (this.meta.requirements.disabled_reason) {
             case 'listed':
-                return $t(
-                    'Stripe voert een extra controle uit op dit account. Betalingen en uitbetalingen zijn geblokkeerd tot die controle is afgerond.',
-                );
+                return $t('%aHd');
             case 'platform_paused':
             case 'action_required.requested_capabilities':
             case 'other':
-                return $t(
-                    'Dit account is momenteel geblokkeerd. Neem contact met ons op via {email}.',
-                    { email: $t('%2a') },
-                );
+                return $t('%aIP', { email: $t('%2a') });
         }
     }
 
     get stoppedSummary(): string | null {
         if (!this.meta.charges_enabled) {
-            return $t('Online betalingen via Stripe zijn niet actief.');
+            return $t('%aLU');
         }
         if (this.meta.payouts_enabled) {
             return null;
         }
-        return this.meta.hadPayoutsEnabled
-            ? $t('Uitbetalingen zijn gepauzeerd door Stripe.')
-            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
+        return this.meta.hadPayoutsEnabled ? $t('%aKH') : $t('%aRz');
     }
 
     /**
@@ -845,25 +813,21 @@ export class StripeAccount extends AutoEncoder {
      */
     getPastDueSummary() {
         if (!this.meta.charges_enabled) {
-            return this.meta.hadChargesEnabled
-                ? $t('Stripe heeft online betalingen stopgezet.')
-                : $t('Je kan geen online betalingen ontvangen via Stripe.');
+            return this.meta.hadChargesEnabled ? $t('%aQk') : $t('%aLI');
         }
-        return this.meta.hadPayoutsEnabled
-            ? $t('Stripe heeft uitbetalingen stopgezet.')
-            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
+        return this.meta.hadPayoutsEnabled ? $t('%aIb') : $t('%aRz');
     }
 
     /**
      * What works while Stripe is reviewing the account.
      */
     getReviewText() {
-        const text = $t('Stripe kijkt je gegevens na. Dit duurt normaal tot 24 uur.');
+        const text = $t('%aJE');
         if (!this.meta.charges_enabled) {
-            return `${text} ${$t('Tot dan kan je geen online betalingen ontvangen.')}`;
+            return `${text} ${$t('%aOf')}`;
         }
         if (!this.meta.payouts_enabled) {
-            return `${text} ${$t('Tot dan kan je geen uitbetalingen ontvangen.')}`;
+            return `${text} ${$t('%aL3')}`;
         }
         return text;
     }
@@ -887,22 +851,20 @@ export class StripeAccount extends AutoEncoder {
         if (blocked) {
             return {
                 text: blocked,
-                summary: this.isRejected
-                    ? $t('Stripe heeft je account geweigerd.')
-                    : $t('Je Stripe-account is geblokkeerd.'),
+                summary: this.isRejected ? $t('%aOK') : $t('%aJm'),
                 type: 'error',
             };
         }
 
-        const reviewSummary = $t('Stripe kijkt je gegevens na.');
+        const reviewSummary = $t('%aHh');
         const isStopped = !this.meta.charges_enabled || !this.meta.payouts_enabled;
         if (this.isWaitingForReview) {
-            let advice = $t('Intussen blijft alles gewoon werken.');
+            let advice = $t('%aR9');
             if (this.laterDeadline) {
                 const date = Formatter.date(this.laterDeadline);
-                advice = $t('Vul je andere gegevens aan voor {date}.', { date });
+                advice = $t('%aSN', { date });
             } else if (isStopped || this.unavailablePaymentMethods.length) {
-                advice = $t('Je hoeft niets te doen.');
+                advice = $t('%aLA');
             }
             return {
                 text: `${this.getReviewText()} ${advice}`,
@@ -916,13 +878,7 @@ export class StripeAccount extends AutoEncoder {
             const summary = this.getPastDueSummary();
             let text = `${summary} ${this.getIssuesText()}`;
             if (this.needsOnlyIdentityCheck) {
-                text = this.meta.charges_enabled
-                    ? $t(
-                          'Je kan uitbetalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
-                      )
-                    : $t(
-                          'Je kan online betalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
-                      );
+                text = this.meta.charges_enabled ? $t('%aQj') : $t('%aNH');
             }
             return { text, summary, type: 'error' };
         }
@@ -935,12 +891,12 @@ export class StripeAccount extends AutoEncoder {
             return this.getDeadlineWarning(first, 'error');
         }
 
-        const missingSummary = this.stoppedSummary ?? $t('Stripe heeft nog gegevens van je nodig.');
+        const missingSummary = this.stoppedSummary ?? $t('%aKf');
         const hasErrors = requirements.errors.length || future_requirements.errors.length;
         const missingType = isStopped || hasErrors ? 'error' : 'warning';
         if (this.meta.details_submitted && this.isDisabledForReview) {
             return {
-                text: `${this.getReviewText()} ${$t('Vul intussen de ontbrekende gegevens aan.')}`,
+                text: `${this.getReviewText()} ${$t('%aLP')}`,
                 summary: missingSummary,
                 type: missingType,
             };
@@ -949,18 +905,12 @@ export class StripeAccount extends AutoEncoder {
         if (this.meta.details_submitted && isStopped && !this.hasUrgentIssues) {
             return this.meta.charges_enabled
                 ? {
-                      text: $t(
-                          'Je kan momenteel geen uitbetalingen ontvangen van Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
-                          { email: $t('%2a') },
-                      ),
+                      text: $t('%aNe', { email: $t('%2a') }),
                       summary: this.stoppedSummary!,
                       type: 'warning',
                   }
                 : {
-                      text: $t(
-                          'Online betalingen zijn momenteel niet actief voor dit account. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
-                          { email: $t('%2a') },
-                      ),
+                      text: $t('%aQX', { email: $t('%2a') }),
                       summary: this.stoppedSummary!,
                       type: 'error',
                   };
@@ -978,7 +928,7 @@ export class StripeAccount extends AutoEncoder {
             );
         // Stripe can also refuse a method because of the data that is missing
         if (this.meta.charges_enabled && refused.length && !this.hasUrgentIssues) {
-            const text = $t('Stripe heeft {methods} niet geactiveerd.', {
+            const text = $t('%aHg', {
                 methods: joinMethods(refused.map(({ method }) => method)),
             });
             return {
@@ -995,7 +945,7 @@ export class StripeAccount extends AutoEncoder {
                 !this.requestedPaymentMethods.includes(method),
         );
         if (this.meta.charges_enabled && turnedOff.length && !this.hasUrgentIssues) {
-            const text = $t('Betalen met {methods} staat uit voor je Stripe-account.', {
+            const text = $t('%aOD', {
                 methods: joinMethods(turnedOff),
             });
             return { text, summary: text, type: missingType };
@@ -1008,11 +958,11 @@ export class StripeAccount extends AutoEncoder {
 
         // Activating a method can wait for the data that is missing
         if (this.meta.charges_enabled && unavailable.length && !this.hasUrgentIssues) {
-            const summary = $t('Stripe is {methods} nog aan het activeren.', {
+            const summary = $t('%aMH', {
                 methods: joinMethods(unavailable.map(({ method }) => method)),
             });
             return {
-                text: `${summary} ${$t('Je hoeft niets te doen.')}`,
+                text: `${summary} ${$t('%aLA')}`,
                 summary,
                 type: 'info',
                 onlyPaymentMethods: !this.canCompleteData,
@@ -1022,10 +972,8 @@ export class StripeAccount extends AutoEncoder {
         if (this.meta.details_submitted && this.missingRequirements.length) {
             if (!this.hasUrgentIssues) {
                 return {
-                    text: $t(
-                        'Stripe heeft later nog extra gegevens nodig. Intussen blijft alles gewoon werken.',
-                    ),
-                    summary: $t('Stripe heeft later nog extra gegevens nodig.'),
+                    text: $t('%aN3'),
+                    summary: $t('%aRA'),
                     type: 'warning',
                 };
             }
@@ -1034,7 +982,7 @@ export class StripeAccount extends AutoEncoder {
             const withoutReason = refused.filter(({ reason }) => !reason);
             if (this.meta.charges_enabled && withoutReason.length) {
                 const methods = joinMethods(withoutReason.map(({ method }) => method));
-                text += ` ${$t('Stripe heeft {methods} nog niet geactiveerd.', { methods })}`;
+                text += ` ${$t('%aOn', { methods })}`;
             }
             return {
                 text,
@@ -1050,15 +998,12 @@ export class StripeAccount extends AutoEncoder {
     ): StripeAccountWarning {
         const deadline = new Date(timestamp * 1000);
         const date = Formatter.date(deadline);
-        const summary = $t('Breng je gegevens bij Stripe in orde voor {date}.', { date });
-        let text = $t(
-            'Breng je gegevens bij Stripe in orde voor {date}, anders worden betalingen en uitbetalingen stopgezet.',
-            { date },
-        );
+        const summary = $t('%aI8', { date });
+        let text = $t('%aOW', { date });
         if (!this.meta.charges_enabled) {
-            text = `${$t('Je kan momenteel geen online betalingen ontvangen.')} ${summary}`;
+            text = `${$t('%aHP')} ${summary}`;
         } else if (!this.meta.payouts_enabled) {
-            text = `${$t('Je kan momenteel geen uitbetalingen ontvangen.')} ${summary}`;
+            text = `${$t('%aR4')} ${summary}`;
         }
         return {
             text,

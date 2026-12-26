@@ -75,7 +75,7 @@ export class PatchStripeAccountEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Display name is empty',
-                human: $t('Vul een weergavenaam in'),
+                human: $t('%aQa'),
                 field: 'displayName',
             });
         }
@@ -84,7 +84,7 @@ export class PatchStripeAccountEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'not_supported',
                 message: 'The name of a standard account can only be changed in Stripe',
-                human: $t('Je kan de naam van dit account enkel wijzigen in je Stripe Dashboard.'),
+                human: $t('%aHQ'),
             });
         }
 
@@ -116,7 +116,7 @@ export class PatchStripeAccountEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Stripe refused the display name',
-                human: $t('Stripe aanvaardt deze naam niet. Kies een andere naam.'),
+                human: $t('%aKs'),
                 field: 'displayName',
             });
         }

@@ -131,7 +131,7 @@ export class WebshopManager {
             code: 'permission_denied',
             statusCode: 403,
             message: 'Cannot read orders for this webshop',
-            human: $t('Je hebt geen toegang tot de bestellingen van deze webshop.'),
+            human: $t('%aHm'),
         });
     }
 

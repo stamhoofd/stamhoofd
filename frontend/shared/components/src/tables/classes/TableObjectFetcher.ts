@@ -412,7 +412,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.scheduleRetry(new SimpleError({
                 code: 'inconsistent_grouped_pages',
                 message: 'Inconsistent grouped pages after refresh',
-                human: $t('Niet alle rijen konden worden geladen. Probeer opnieuw.'),
+                human: $t('%aIn'),
             }));
             return;
         }

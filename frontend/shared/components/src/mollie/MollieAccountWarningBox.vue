@@ -72,16 +72,16 @@ function getFullAdministratorWarning(onboarding: MollieOnboarding) {
 
     if (!onboarding.canReceivePayments) {
         if (inReview) {
-            return { type: 'warning' as const, text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Mollie kijkt je gegevens nog na.'), action: view };
+            return { type: 'warning' as const, text: $t('%aH8'), action: view };
         }
-        return { type: 'warning' as const, text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.'), action: fix };
+        return { type: 'warning' as const, text: $t('%aPm'), action: fix };
     }
 
     if (!onboarding.canReceiveSettlements) {
         if (inReview) {
-            return { type: 'warning' as const, text: $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Mollie kijkt je gegevens nog na.'), action: view };
+            return { type: 'warning' as const, text: $t('%aSW'), action: view };
         }
-        return { type: 'warning' as const, text: $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.'), action: fix };
+        return { type: 'warning' as const, text: $t('%aPT'), action: fix };
     }
 
     if (onboarding.status === MollieStatus.NeedsData) {
@@ -102,16 +102,16 @@ function getFullAdministratorWarning(onboarding: MollieOnboarding) {
  */
 function getOtherAdministratorWarning(onboarding: MollieOnboarding) {
     if (!onboarding.canReceivePayments) {
-        return { type: 'warning' as const, text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.') };
+        return { type: 'warning' as const, text: $t('%aPx') };
     }
     if (!onboarding.canReceiveSettlements) {
-        return { type: 'warning' as const, text: $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.') };
+        return { type: 'warning' as const, text: $t('%aRb') };
     }
     if (onboarding.status === MollieStatus.NeedsData) {
-        return { type: 'warning' as const, text: $t('Mollie heeft nog gegevens nodig. Vraag een hoofdbeheerder om de betaalaccounts na te kijken.') };
+        return { type: 'warning' as const, text: $t('%aLy') };
     }
     if (onboarding.missingScopes.length > 0) {
-        return { type: 'warning' as const, text: $t('Mollie moet opnieuw gekoppeld worden. Vraag een hoofdbeheerder om dat te doen bij de betaalaccounts.') };
+        return { type: 'warning' as const, text: $t('%aPt') };
     }
     // Nothing to do during a review, and they would keep seeing it after the review
     return null;

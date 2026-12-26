@@ -80,8 +80,8 @@
                 <EmailRecipientsDefinitionItems :key="email.id" :email="email" @open="navigate(Routes.Recipients)" />
                 <STDefinitionListItem v-if="email.membersCount && email.status !== EmailStatus.Draft" icon="user" :label="$t('%1EH')" :value="formatInteger(email.membersCount)" selectable @click="navigate(Routes.Members)" />
                 <STDefinitionListItem v-if="email.user && (!user || email.user.id !== user.id)" icon="user" :label="$t('%1Ee')" :value="email.user.name ? `${email.user.name} (${email.user.email})` : email.user.email" :description="$t('%1Ef')" />
-                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && !email.sendAsEmail && email.showInMemberPortal" icon="eye" :label="$t('Zichtbaar in')" :value="$t('Enkel het ledenportaal, niet verzonden als e-mail')" />
-                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && email.sendAsEmail && !email.showInMemberPortal && email.recipientFilter.canShowInMemberPortal" icon="eye" :label="$t('Zichtbaar in')" :value="$t('Enkel e-mail, niet in het ledenportaal')" />
+                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && !email.sendAsEmail && email.showInMemberPortal" icon="eye" :label="$t('%aMx')" :value="$t('%aJH')" />
+                <STDefinitionListItem v-if="email.status !== EmailStatus.Draft && email.sendAsEmail && !email.showInMemberPortal && email.recipientFilter.canShowInMemberPortal" icon="eye" :label="$t('%aMx')" :value="$t('%aJ9')" />
             </STDefinitionList>
 
             <EmailPreviewBox :email="email" />

@@ -26,9 +26,9 @@
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="group.settings.displayStartEndTime ? `${formatDateTime(group.settings.startDate)} - ${formatDateTime(group.settings.endDate)}` : `${formatDate(group.settings.startDate)} - ${formatDate(group.settings.endDate)}`" />
-                <STDefinitionListItem icon="location" :label="$t('Waar')" :value="group.settings.location" />
+                <STDefinitionListItem icon="location" :label="$t('%aHB')" :value="group.settings.location" />
                 <template v-if="whoList.length === 1">
-                    <STDefinitionListItem v-for="who of whoList" :key="who.title" icon="group" :label="$t('Voor wie')" :value="Formatter.capitalizeFirstLetter(who.textIfSingleItem ?? who.title)" :selectable="who.isSelectable" @click="openWhoDetails(who)" />
+                    <STDefinitionListItem v-for="who of whoList" :key="who.title" icon="group" :label="$t('%aRp')" :value="Formatter.capitalizeFirstLetter(who.textIfSingleItem ?? who.title)" :selectable="who.isSelectable" @click="openWhoDetails(who)" />
                 </template>
                 <template v-if="priceList.length === 1">
                     <template v-for="(price, index) of priceList" :key="index">

@@ -13,5 +13,5 @@ export function isOwnStripeAccount(account: StripeAccount) {
  */
 export function getStripeAccountLabel(account: StripeAccount) {
     const name = account.name || $t('%e');
-    return isOwnStripeAccount(account) ? `${name} (${$t('eigen beheer')})` : name;
+    return isOwnStripeAccount(account) ? `${name} (${$t('%aSE')})` : name;
 }

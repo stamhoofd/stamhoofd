@@ -57,26 +57,26 @@ function joinAudiences(audiences: string[]): string {
 export function getEmailRecipientSummary({ type, audiences, source, hasPills, automatic }: { type: EmailRecipientFilterType; audiences: string[]; source: RecipientConditionPill | null; hasPills: boolean; automatic: RecipientObject | null }): EmailRecipientSummary {
     const audience = joinAudiences(audiences);
     if (automatic) {
-        return { title: automatic.name, description: $t('Automatisch verstuurd naar {recipients}', { recipients: audience }), objects: [automatic] };
+        return { title: automatic.name, description: $t('%aTK', { recipients: audience }), objects: [automatic] };
     }
     if (source?.source && source.source.kind !== 'period') {
         const { objects } = source.source;
         const parentNames = Formatter.uniqueArray(objects.flatMap(object => object.parentName ?? []));
         const isSingleOrder = type === EmailRecipientFilterType.Orders && source.source.kind === 'selection' && objects.length === 1;
-        const recipients = isSingleOrder ? $t('Besteller') : Formatter.capitalizeFirstLetter(audience);
+        const recipients = isSingleOrder ? $t('%ZwU') : Formatter.capitalizeFirstLetter(audience);
         return {
             title: source.name ?? summarizeObjects(objects),
-            description: parentNames.length === 1 ? $t('{recipients} van {webshop}', { recipients, webshop: parentNames[0] }) : recipients,
+            description: parentNames.length === 1 ? $t('%aOg', { recipients, webshop: parentNames[0] }) : recipients,
             objects,
         };
     }
-    const recipients = memberTypes.has(type) && !hasPills ? $t('Alle {recipients}', { recipients: audience }) : Formatter.capitalizeFirstLetter(audience);
+    const recipients = memberTypes.has(type) && !hasPills ? $t('%aPC', { recipients: audience }) : Formatter.capitalizeFirstLetter(audience);
     // Without anything they were selected in, who gets the email is all there is to say
     if (!source?.name) {
         return { title: recipients, objects: [] };
     }
     const isUnknown = source.source?.objects.some(object => object.unknownAmount);
-    return { title: isUnknown ? source.name : $t('Werkjaar {period}', { period: source.name }), description: recipients, objects: [] };
+    return { title: isUnknown ? source.name : $t('%aMN', { period: source.name }), description: recipients, objects: [] };
 }
 
 /**
@@ -94,10 +94,10 @@ export function getAutomaticEmail(type: EmailRecipientFilterType, conditions: un
             continue;
         }
         if (Array.isArray(condition.$or) && condition.$or.some(part => isFilterObject(part) && part.reminderAmountIncreased === true)) {
-            return { name: $t('Nieuw openstaand bedrag'), icon: 'notification' };
+            return { name: $t('%aLq'), icon: 'notification' };
         }
         if ('reminderEmailCount' in condition) {
-            return { name: $t('Herinnering openstaand bedrag'), icon: 'clock' };
+            return { name: $t('%aHz'), icon: 'clock' };
         }
     }
     return null;

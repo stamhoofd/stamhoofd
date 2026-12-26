@@ -91,7 +91,7 @@ function validate() {
         errorBox.value = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: 'Invalid company number',
-            human: $t('Dit ondernemingsnummer is ongeldig. Kijk het na.'),
+            human: $t('%aTE'),
             field: 'companyNumber',
         }));
         return false;

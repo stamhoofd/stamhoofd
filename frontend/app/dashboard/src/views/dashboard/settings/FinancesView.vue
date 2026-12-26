@@ -81,9 +81,9 @@
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/bank.svg">
                         </template>
-                        <STListItemTitle :title="$t('Uitbetalingen')" :level="2" />
+                        <STListItemTitle :title="$t('%Zj6')" :level="2" />
                         <p class="style-description">
-                            {{ $t('Bekijk wat je betaalprovider uitbetaalde, met de opbrengsten en kosten per uitbetaling.') }}
+                            {{ $t('%aQ2') }}
                         </p>
                         <template #right>
                             <STListItemArrow />

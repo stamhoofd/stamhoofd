@@ -668,7 +668,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
         defaultOptions: [{
             name: $t('%1FW'),
             value: null,
-            description: $t('Geen inschrijving in groep vereist'),
+            description: $t('%aSy'),
         }],
     });
 

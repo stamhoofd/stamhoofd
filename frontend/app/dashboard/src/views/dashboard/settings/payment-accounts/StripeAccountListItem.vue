@@ -2,16 +2,16 @@
     <PaymentAccountListItem
         :logo="logo"
         provider="Stripe"
-        :status="account.status ?? { type: 'success', text: $t('Actief') }"
+        :status="account.status ?? { type: 'success', text: $t('%1H0') }"
         :title="account.name || $t('%e')"
         :account-id="account.accountId"
-        :tag="isOwnAccount ? { label: $t('Eigen beheer'), icon: 'key' } : undefined"
+        :tag="isOwnAccount ? { label: $t('%aQo'), icon: 'key' } : undefined"
         :description="description"
         @menu="showMenu"
     >
         <STDefinitionList size="small">
-            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Account')" :value="account.accountId" copyable />
-            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Tarieven')" :value="$t('Officiële tarieven van Stripe')" />
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('%aOY')" :value="account.accountId" copyable />
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('%61')" :value="$t('%aK8')" />
             <STDefinitionListItem v-if="account.meta.business_profile.name !== account.name" :label="$t('%Ne')" :value="account.meta.business_profile.name" />
             <STDefinitionListItem v-if="account.meta.bank_account_last4" :label="$t('%zN')" :value="'•••• ' + account.meta.bank_account_last4 + (account.meta.bank_account_bank_name ? ` (${account.meta.bank_account_bank_name})` : '')" />
             <STDefinitionListItem v-for="(payout, index) of payouts" :key="payout.label" :label="payout.label">
@@ -20,7 +20,7 @@
                     {{ payout.text }}
                 </template>
                 <template v-if="index === 0 && !isPhoneWidth && !isTouch" #suffix>
-                    <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
+                    <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%aJW')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
                 </template>
             </STDefinitionListItem>
         </STDefinitionList>
@@ -47,7 +47,7 @@
                 </STButton>
             </STButtonBar>
 
-            <STCard v-if="refusedPaymentMethods.length" size="small" :title="$t('Niet beschikbare betaalmethodes')" title-position="above">
+            <STCard v-if="refusedPaymentMethods.length" size="small" :title="$t('%aPD')" title-position="above">
                 <STList>
                     <PaymentAccountIssueListItem v-for="{ method, reason } of refusedPaymentMethods" :key="method" :title="PaymentMethodHelper.getNameCapitalized(method)" :description="reason" :visual="getPaymentMethodVisual(method)" type="refused" />
                 </STList>
@@ -61,7 +61,7 @@
                     {{ $t('%19t') }}
                 </STButton>
                 <STButton v-if="account.needsContactWithStripe" variant="outline" size="small" icon="email" :href="$domains.getDocs('contacteer-stripe')" target="_blank">
-                    {{ $t('Contacteer Stripe') }}
+                    {{ $t('%aM8') }}
                 </STButton>
             </STButtonBar>
         </template>
@@ -148,15 +148,15 @@ const issueGroups = computed(() => {
     const missing = account.issues.filter(i => i.type === 'missing');
     const later = account.issues.filter(i => i.type === 'later');
     if (refused.length) {
-        groups.push({ title: $t('Niet in orde'), issues: refused, type: 'refused' });
+        groups.push({ title: $t('%aOe'), issues: refused, type: 'refused' });
     }
     if (missing.length) {
-        groups.push({ title: $t('Ontbreekt nog'), issues: missing, type: 'missing' });
+        groups.push({ title: $t('%aPy'), issues: missing, type: 'missing' });
     }
     if (later.length) {
         const deadline = account.laterDeadline ?? (groups.length ? undefined : account.warning?.deadline);
         groups.push({
-            title: deadline ? $t('Aan te vullen voor {date}', { date: Formatter.date(deadline) }) : $t('Later aan te vullen'),
+            title: deadline ? $t('%aLN', { date: Formatter.date(deadline) }) : $t('%aR5'),
             issues: later,
             type: 'later',
             deadline,
@@ -174,9 +174,9 @@ const buttonsGroup = computed(() => issueGroups.value.filter(g => g.type !== 'la
 
 function getCompleteText() {
     if (props.account.needsOnlyIdentityCheck && !props.account.getBlockedText()) {
-        return $t('Identiteitsbewijs opladen');
+        return $t('%aHD');
     }
-    return hasRefusedData.value && !props.account.getBlockedText() ? $t('Problemen oplossen') : $t('%Nk');
+    return hasRefusedData.value && !props.account.getBlockedText() ? $t('%aP9') : $t('%Nk');
 }
 
 function getCompleteVariant(group: IssueGroup) {
@@ -193,12 +193,12 @@ const description = computed(() => {
     const { warning, unavailablePaymentMethods, meta } = props.account;
     if (!meta.details_submitted && !props.account.getBlockedText()) {
         return meta.charges_enabled
-            ? $t('Je aansluiting is nog niet klaar.')
-            : $t('Je aansluiting is nog niet klaar. Je kan nog geen online betalingen ontvangen.');
+            ? $t('%aPz')
+            : $t('%aJI');
     }
     if (warning?.deadline && issueGroups.value.length && issueGroups.value.every(g => g.deadline) && meta.charges_enabled && meta.payouts_enabled) {
         // The title of the issues contains the date
-        return $t('Stripe zet betalingen en uitbetalingen stop als je gegevens niet op tijd in orde zijn.');
+        return $t('%aS6');
     }
     if (warning?.onlyPaymentMethods && unavailablePaymentMethods.every(s => s.reason)) {
         // All of them are listed with the reason
@@ -218,7 +218,7 @@ const payouts = computed((): { label: string; text: string | null }[] => {
     }
     return [
         { label: $t('%MA'), text: getNextPayoutText() },
-        { label: $t('In wacht'), text: getWaitingText() },
+        { label: $t('%aQY'), text: getWaitingText() },
     ];
 });
 
@@ -245,15 +245,15 @@ function getNextPayoutText() {
     if (nextPayout.value) {
         const { amount, date, isEstimated } = nextPayout.value;
         const replacements = { price: Formatter.price(amount), date: Formatter.date(date) };
-        return isEstimated ? $t('{price} wordt uitbetaald rond {date}', replacements) : $t('{price} wordt uitbetaald op {date}', replacements);
+        return isEstimated ? $t('%aLr', replacements) : $t('{price} wordt uitbetaald op {date}', replacements);
     }
     if (balance === null) {
-        return $t('Niet gekend');
+        return $t('%aPI');
     }
     if (account.meta.payouts_enabled) {
-        return $t('Geen uitbetaling gepland');
+        return $t('%aP1');
     }
-    return account.meta.hadPayoutsEnabled ? $t('Gepauzeerd') : $t('Nog niet mogelijk');
+    return account.meta.hadPayoutsEnabled ? $t('%aS8') : $t('%aMr');
 }
 
 function getWaitingText() {
@@ -262,24 +262,24 @@ function getWaitingText() {
         return null;
     }
     if (balance === null) {
-        return $t('Het bedrag kon niet geladen worden');
+        return $t('%aMZ');
     }
 
     const waiting = balance.waitingAmount - (nextPayout.value?.amount ?? 0);
     if (waiting < 0) {
         // Refunds exceed the balance
-        return $t('{price} tekort, bijvoorbeeld door terugbetalingen', { price: Formatter.price(-waiting) });
+        return $t('%aQl', { price: Formatter.price(-waiting) });
     }
     if (waiting === 0) {
-        return nextPayout.value ? $t('Geen ander geld in wacht') : $t('Geen geld in wacht voor uitbetaling');
+        return nextPayout.value ? $t('%aJf') : $t('%aM2');
     }
     const price = Formatter.price(waiting);
     if (!account.meta.payouts_enabled) {
         return account.hasUrgentIssues && !account.getBlockedText()
-            ? $t('{price} in wacht, wordt uitbetaald als de problemen opgelost zijn', { price })
-            : $t('{price} in wacht, uitbetalingen zijn gepauzeerd', { price });
+            ? $t('%aJt', { price })
+            : $t('%aQQ', { price });
     }
-    return nextPayout.value ? $t('{price} in wacht voor latere uitbetalingen', { price }) : $t('{price} in wacht voor uitbetaling', { price });
+    return nextPayout.value ? $t('%aOy', { price }) : $t('%aIR', { price });
 }
 
 function showMenu(event: MouseEvent) {
@@ -297,7 +297,7 @@ function showMenu(event: MouseEvent) {
             ...(props.account.isRejected
                 ? []
                 : [new ContextMenuItem({
-                        name: $t('Betaalmethodes wijzigen'),
+                        name: $t('%aTF'),
                         icon: 'card',
                         action: () => {
                             emit('paymentMethods');
@@ -306,7 +306,7 @@ function showMenu(event: MouseEvent) {
             // The name of a standard account can only be changed in the Stripe Dashboard
             ...(props.account.meta.type === 'express'
                 ? [new ContextMenuItem({
-                        name: $t('Weergavenaam wijzigen'),
+                        name: $t('%aHn'),
                         icon: 'label',
                         action: () => {
                             emit('rename');
@@ -315,8 +315,8 @@ function showMenu(event: MouseEvent) {
                 : []),
             ...(props.account.meta.details_submitted && !props.account.isRejected
                 ? [new ContextMenuItem({
-                        name: $t('Account dupliceren'),
-                        description: props.canAddAccount ? '' : $t('Vervolledig eerst je andere Stripe-account.'),
+                        name: $t('%aJA'),
+                        description: props.canAddAccount ? '' : $t('%aKE'),
                         icon: 'copy',
                         disabled: props.disabled || !props.canAddAccount,
                         action: () => {
@@ -333,7 +333,7 @@ function showMenu(event: MouseEvent) {
             }),
             ...(isPhoneWidth.value || isTouch.value
                 ? [new ContextMenuItem({
-                        name: $t('Meer info over uitbetalingen'),
+                        name: $t('%aJW'),
                         icon: 'book',
                         action: () => {
                             window.open(LocalizedDomains.getDocs(payoutDocs), '_blank');

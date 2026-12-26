@@ -168,8 +168,8 @@
                 <STCheckboxListItem
                     v-if="!platform.config.featureFlags.includes(profilePictureFeatureFlag)"
                     data-testid="profile-pictures-checkbox"
-                    :title="$t('Profielfoto’s')"
-                    :description="$t('Van leden en accounts. Zichtbaar in de lijstweergave van leden, in de lidfiche en bij het inschrijven')"
+                    :title="$t('%aL0')"
+                    :description="$t('%aMl')"
                     :model-value="getFeatureFlag(profilePictureFeatureFlag)"
                     @update:model-value="setFeatureFlag(profilePictureFeatureFlag, $event)"
                 />

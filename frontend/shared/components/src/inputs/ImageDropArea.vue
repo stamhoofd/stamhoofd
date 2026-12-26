@@ -13,7 +13,7 @@
                 <div class="actions">
                     <button class="button text" type="button" data-testid="image-drop-area-crop" @click.prevent.stop="crop">
                         <span class="icon crop" />
-                        <span>{{ $t('Bijsnijden') }}</span>
+                        <span>{{ $t('%aHG') }}</span>
                     </button>
                     <span class="button text">
                         <span class="icon sync" />

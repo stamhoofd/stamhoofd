@@ -1,8 +1,8 @@
 <template>
     <STDefinitionList :aria-label="$t('%YI')">
         <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="capitalizeFirstLetter(event.dateRange)" />
-        <STDefinitionListItem v-if="event.meta.location" icon="location" :label="$t('Waar')" :value="event.meta.location.name || event.meta.location.address?.toString()" :description="event.meta.location.name ? event.meta.location.address?.toString() : null" :href="googleMapsUrl ?? undefined" arrow="external" />
-        <STDefinitionListItem icon="group" :label="$t('Voor wie')" :value="ageGroups || ageDescription" :description="ageGroups ? ageDescription : null" />
+        <STDefinitionListItem v-if="event.meta.location" icon="location" :label="$t('%aHB')" :value="event.meta.location.name || event.meta.location.address?.toString()" :description="event.meta.location.name ? event.meta.location.address?.toString() : null" :href="googleMapsUrl ?? undefined" arrow="external" />
+        <STDefinitionListItem icon="group" :label="$t('%aRp')" :value="ageGroups || ageDescription" :description="ageGroups ? ageDescription : null" />
         <STDefinitionListItem v-if="event.group && !hideGroupStatus" icon="edit" :label="$t('%XE')" :value="registrationDescription" :description="onlyMembersCanRegister ? $t('%5c') : null" :selectable="!differentOrganization && !event.group.closed" @click="openGroup" />
     </STDefinitionList>
 </template>
@@ -96,7 +96,7 @@ const registrationDescription = computed(() => {
     if (group.closed) {
         return $t('%1PH');
     }
-    return registrationEndDate ? $t('Kan tot {date}', { date: Formatter.endDate(registrationEndDate) }) : $t('%28');
+    return registrationEndDate ? $t('%aQt', { date: Formatter.endDate(registrationEndDate) }) : $t('%28');
 });
 
 const onlyMembersCanRegister = computed(() => {

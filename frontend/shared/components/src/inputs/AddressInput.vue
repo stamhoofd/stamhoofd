@@ -10,10 +10,10 @@
         </div>
 
         <template v-else>
-            <input v-model="addressLine1" enterkeyhint="next" class="input" type="text" :placeholder="$t('Straat en nummer')" name="street-address" autocomplete="street-address" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
+            <input v-model="addressLine1" enterkeyhint="next" class="input" type="text" :placeholder="$t('%aPZ')" name="street-address" autocomplete="street-address" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
             <div class="input-group">
                 <div>
-                    <input v-model="postalCode" enterkeyhint="next" class="input" type="text" :placeholder="$t('Postcode')" name="postal-code" autocomplete="postal-code" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
+                    <input v-model="postalCode" enterkeyhint="next" class="input" type="text" :placeholder="$t('%c5')" name="postal-code" autocomplete="postal-code" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur">
                 </div>
                 <div>
                     <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->

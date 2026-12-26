@@ -30,7 +30,7 @@ export const settlementListRow: ListRow<Settlement> = {
                 settlement.status === SettlementStatus.Paid ? '' : { value: status, ...settlementStatusVisuals[settlement.status] },
             ],
             value: fields.text('amount'),
-            pills: hasDifference ? [{ label: $t('Verschil {amount}', { amount: Formatter.price(settlement.unexplainedAmount) }), icon: 'warning', variant: 'warning' }] : [],
+            pills: hasDifference ? [{ label: $t('%aQG', { amount: Formatter.price(settlement.unexplainedAmount) }), icon: 'warning', variant: 'warning' }] : [],
         };
     },
 };

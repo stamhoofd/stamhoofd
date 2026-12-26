@@ -24,7 +24,7 @@
         </p>
 
         <STMessageBox v-if="!stripeAccountsLoaded" variant="error">
-            {{ $t('We konden je Stripe-accounts niet laden. Probeer het later opnieuw.') }}
+            {{ $t('%aKb') }}
             <template #button>
                 <STButton variant="outline" size="small" icon="retry" :loading="retryingStripeAccounts" @click="retryStripeAccounts">
                     {{ $t('%1EU') }}
@@ -71,7 +71,7 @@
         <!-- Without the list, somebody could add an account that already exists -->
         <STButtonBar v-if="stripeAccountsLoaded">
             <STButton :variant="hasAccounts ? 'outline' : 'primary'" icon="add" :loading="creatingStripeAccount" data-testid="add-payment-account" @click="showAddMenu">
-                {{ $t('Betaalaccount toevoegen') }}
+                {{ $t('%aOc') }}
             </STButton>
         </STButtonBar>
 
@@ -389,7 +389,7 @@ async function disconnectMollie() {
     if (await CenteredMessage.confirm({
         title: $t('%a1g'),
         confirmText: $t('%1Ap'),
-        description: $t('Je kan daarna geen betalingen meer ontvangen via Mollie. Vink eerst de betaalmethodes uit bij webshops en inschrijvingen die Mollie gebruiken, of kies daar een ander betaalaccount. Anders mislukken nieuwe betalingen. Je Mollie-account blijft bestaan en kan je later opnieuw koppelen.'),
+        description: $t('%aHj'),
     })) {
         try {
             const response = await context.value.authenticatedServer.request({
@@ -402,7 +402,7 @@ async function disconnectMollie() {
 
             organizationChanges++;
             context.value.updateOrganization(response.data);
-            new Toast($t('Mollie is losgekoppeld'), 'success green').show();
+            new Toast($t('%aQy'), 'success green').show();
         } catch (e) {
             Toast.fromError(e).show();
         }
@@ -410,7 +410,7 @@ async function disconnectMollie() {
 }
 
 async function doLinkMollie(code: string, state: string) {
-    const toast = new Toast($t('Koppelen...'), 'spinner').setHide(null).show();
+    const toast = new Toast($t('%aQ0'), 'spinner').setHide(null).show();
 
     try {
         const savedState = await Storage.keyValue.getItem('mollie-saved-state');
@@ -418,7 +418,7 @@ async function doLinkMollie(code: string, state: string) {
             throw new SimpleError({
                 code: 'state_verification_failed',
                 message: 'State is not the same',
-                human: $t('Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via {email} als je Mollie probeert te koppelen en het blijft mislukken.', { email: $t('%2a') }),
+                human: $t('%aIS', { email: $t('%2a') }),
             });
         }
         const isReconnect = !!mollieOnboarding.value;
@@ -440,11 +440,11 @@ async function doLinkMollie(code: string, state: string) {
         if (!isReconnect && response.data.privateMeta?.mollieOnboarding?.canReceivePayments) {
             // Webshops and registrations with a Stripe account keep using it
             const text = stripeAccounts.value.length
-                ? $t('Mollie is gekoppeld. Kies Mollie als betaalaccount bij je webshops en inschrijvingen, en vink daar de betaalmethodes aan.')
-                : $t('Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.');
+                ? $t('%aK9')
+                : $t('%aMq');
             Toast.success(text).setHide(15_000).show();
         } else {
-            Toast.success($t('Mollie is gekoppeld')).show();
+            Toast.success($t('%aSh')).show();
         }
         await Storage.keyValue.removeItem('mollie-saved-state');
         await Storage.keyValue.removeItem('mollie-saved-redirect-url');
@@ -469,7 +469,7 @@ onMounted(() => {
         } else {
             const error = mollieMatch.query.get('error') ?? '';
             if (error) {
-                new Toast($t('Koppelen mislukt'), 'error red').show();
+                new Toast($t('%aNI'), 'error red').show();
             }
             updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
@@ -524,12 +524,12 @@ const hasDuplicateNames = computed(() => {
 });
 
 function showAddMenu(event: MouseEvent) {
-    const methods = isBelgium.value ? $t('Bancontact, iDEAL en kredietkaart') : $t('iDEAL en kredietkaart');
-    let stripeDescription = methods + '. ' + $t('Snelst en meest gebruikt.');
+    const methods = isBelgium.value ? $t('%aOo') : $t('%aLx');
+    let stripeDescription = methods + '. ' + $t('%aKw');
     if (!canCreateMultipleStripeAccounts.value) {
-        stripeDescription = $t('Vervolledig of verwijder eerst je bestaande Stripe-account.');
+        stripeDescription = $t('%aRO');
     } else if (stripeAccounts.value.length) {
-        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening.');
+        stripeDescription = $t('%aHV');
     }
     const items = [
         new ContextMenuItem({
@@ -546,7 +546,7 @@ function showAddMenu(event: MouseEvent) {
     if (mollieEnabled && !enableBuckaroo.value && !mollieOnboarding.value) {
         items.push(new ContextMenuItem({
             name: $t('%1Ox'),
-            description: methods + '. ' + $t('Europees en soms goedkoper.'),
+            description: methods + '. ' + $t('%aQJ'),
             image: mollieLogo,
             action: () => {
                 linkMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
@@ -557,7 +557,7 @@ function showAddMenu(event: MouseEvent) {
     if (!payconiqAccount.value) {
         items.push(new ContextMenuItem({
             name: $t('%1cA'),
-            description: $t('Enkel voor de app, vroeger Payconiq. Je hebt een API-key nodig.'),
+            description: $t('%aN7'),
             image: bancontactPayLogo,
             action: () => {
                 editPayconiqAccount();
@@ -579,10 +579,10 @@ async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
 function editPayconiqAccount() {
     const isNew = !payconiqAccount.value;
     CenteredMessage.prompt({
-        title: isNew ? $t('Bancontact Pay | Wero koppelen') : $t('API-key wijzigen'),
+        title: isNew ? $t('%aLR') : $t('%aP8'),
         description: isNew
-            ? $t('Vul je API-key in om betalingen rechtstreeks via Bancontact Pay | Wero te ontvangen.')
-            : $t('Nieuwe betalingen via Bancontact Pay | Wero gebruiken meteen de nieuwe API-key.'),
+            ? $t('%aRP')
+            : $t('%aMn'),
         docs: LocalizedDomains.getDocs('payconiq'),
         confirmText: isNew ? $t('%Zve') : $t('%1Op'),
         input: {
@@ -593,7 +593,7 @@ function editPayconiqAccount() {
             // The backend validates the key
             await savePayconiqAccounts([PayconiqAccount.create({ apiKey })]);
             if (isNew) {
-                Toast.success($t('Bancontact Pay | Wero is gekoppeld. Vink de betaalmethode nu aan bij je webshops en inschrijvingen.')).setHide(15_000).show();
+                Toast.success($t('%aMG')).setHide(15_000).show();
             } else {
                 Toast.success($t('%HA')).show();
             }
@@ -603,9 +603,9 @@ function editPayconiqAccount() {
 
 async function deletePayconiqAccount() {
     if (!await CenteredMessage.confirm({
-        title: $t('Bancontact Pay | Wero loskoppelen?'),
-        confirmText: $t('Loskoppelen'),
-        description: $t('Je kan daarna geen betalingen meer ontvangen via deze koppeling. Vink Bancontact Pay | Wero eerst uit bij je webshops en inschrijvingen. Anders mislukken nieuwe betalingen.'),
+        title: $t('%aLw'),
+        confirmText: $t('%1Ai'),
+        description: $t('%aHS'),
         destructive: true,
     })) {
         return;
@@ -622,11 +622,11 @@ async function deletePayconiqAccount() {
 
 function renameStripeAccount(account: StripeAccount) {
     CenteredMessage.prompt({
-        title: $t('Weergavenaam wijzigen'),
-        description: $t('Met deze naam herken je het account in Stamhoofd en Stripe.'),
+        title: $t('%aHn'),
+        description: $t('%aNB'),
         confirmText: $t('%1Op'),
         input: {
-            label: $t('Weergavenaam'),
+            label: $t('%Nd'),
             value: account.name,
         },
         action: async (name) => {
@@ -657,27 +657,27 @@ async function editStripePaymentMethods(account: StripeAccount) {
 }
 
 function askToCompleteStripe(account: StripeAccount) {
-    new CenteredMessage($t('Nog één stap bij Stripe'), $t('Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.'))
-        .addButton(reactive(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
+    new CenteredMessage($t('%aTG'), $t('%aLT'))
+        .addButton(reactive(new CenteredMessageButton($t('%aLz'), {
             action: () => openStripeForm(account),
         })))
-        .addCloseButton($t('Later'))
+        .addCloseButton($t('%aHq'))
         .show();
 }
 
 function confirmDuplicateStripeAccount(account: StripeAccount) {
     const steps = [
-        $t('We maken een nieuw account aan en openen Stripe.'),
-        $t('Log bij Stripe in met hetzelfde e-mailadres als bij dit account.'),
-        $t('Kies de vereniging of het bedrijf waarvan je de gegevens wilt overnemen.'),
-        $t('Vul de website en activiteit van het nieuwe account in.'),
+        $t('%aM4'),
+        $t('%aKZ'),
+        $t('%aPF'),
+        $t('%aTH'),
     ];
     const description = [
-        $t('Zo neem je de gegevens over die Stripe al heeft nagekeken:'),
+        $t('%aIN'),
         steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
     ].join('\n\n');
 
-    new CenteredMessage($t('Account dupliceren'), description)
+    new CenteredMessage($t('%aJA'), description)
         // Reactive, so the dialog follows the loading state
         .addButton(reactive(new CenteredMessageButton($t('%1Pj'), {
             action: () => duplicateStripeAccount(account.id),
@@ -708,8 +708,8 @@ async function addStripeAccount() {
 async function deleteStripeAccount(account: StripeAccount) {
     if (!account.canDelete && !isStamhoofd.value) {
         new CenteredMessage(
-            $t('Je kan een actief Stripe-account niet zelf verwijderen'),
-            $t('Er kunnen nog betalingen of uitbetalingen lopen. Mail naar {email} als je dit account niet meer gebruikt.', { email: $t('%2a') }),
+            $t('%aJC'),
+            $t('%aNT', { email: $t('%2a') }),
         ).addCloseButton().show();
         return;
     }
@@ -717,9 +717,9 @@ async function deleteStripeAccount(account: StripeAccount) {
     const waitingAmount = stripeBalances.value.get(account.id)?.response?.waitingAmount ?? null;
     let description = $t('%1Fc');
     if (waitingAmount !== null && waitingAmount > 0) {
-        description = $t('Er staat nog {price} in wacht op dit account. Zorg eerst dat dit bedrag uitbetaald is. Je kan dit niet ongedaan maken.', { price: Formatter.price(waitingAmount) });
+        description = $t('%aLi', { price: Formatter.price(waitingAmount) });
     } else if (waitingAmount === null && account.meta.details_submitted) {
-        description = $t('We weten niet of er nog geld in wacht staat op dit account. Kijk dat eerst na in je Stripe Dashboard. Je kan dit niet ongedaan maken.');
+        description = $t('%aRd');
     }
 
     if (!(await CenteredMessage.confirm({
@@ -808,7 +808,7 @@ async function mollieDashboard() {
 
     if (!tab && !AppManager.shared.isNative) {
         loadingMollie.value = false;
-        new Toast($t('Je browser blokkeerde het nieuwe tabblad. Sta pop-ups toe en probeer opnieuw.'), 'error red').show();
+        new Toast($t('%aSn'), 'error red').show();
         return;
     }
 

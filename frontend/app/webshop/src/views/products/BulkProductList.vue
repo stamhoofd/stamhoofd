@@ -39,7 +39,7 @@
                                     </p>
                                     <PriceInputBox v-if="price.allowCustomPrice && getAmount(product, price) > 0" :model-value="getCustomPrice(product, price)" class="max custom-price-box" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" :validator="null" data-testid="custom-price-input" @update:model-value="setCustomPrice(product, price, $event)" />
                                     <template v-if="webshop.allowsMultiple(product)" #right>
-                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, price) || ''" placeholder="0" :aria-label="$t('Aantal {product}', { product: product.name + ' ' + (price.name || $t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="focusedAmountKey = null" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, price) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name + ' ' + (price.name || $t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="focusedAmountKey = null" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                                         <StepperInput :model-value="getAmount(product, price)" :min="0" :max="getMaximum(product, price)" data-testid="bulk-stepper" @update:model-value="setAmount(product, price, $event)" />
                                     </template>
                                 </STListItem>
@@ -49,12 +49,12 @@
                         <PriceInputBox v-else-if="getPrices(product)[0]?.allowCustomPrice && getAmount(product, getPrices(product)[0]) > 0" :model-value="getCustomPrice(product, getPrices(product)[0])" class="max custom-price-box" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" :validator="null" data-testid="custom-price-input" @update:model-value="setCustomPrice(product, getPrices(product)[0], $event)" />
 
                         <template v-if="getPrices(product).length === 1" #right>
-                            <input v-if="webshop.allowsMultiple(product)" class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, getPrices(product)[0]) || ''" placeholder="0" :aria-label="$t('Aantal {product}', { product: product.name })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, getPrices(product)[0])" @blur="focusedAmountKey = null" @change="onAmountInput(product, getPrices(product)[0], $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+                            <input v-if="webshop.allowsMultiple(product)" class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, getPrices(product)[0]) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, getPrices(product)[0])" @blur="focusedAmountKey = null" @change="onAmountInput(product, getPrices(product)[0], $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                             <StepperInput v-if="webshop.allowsMultiple(product)" :model-value="getAmount(product, getPrices(product)[0])" :min="0" :max="getMaximum(product, getPrices(product)[0])" data-testid="bulk-stepper" @update:model-value="setAmount(product, getPrices(product)[0], $event)" />
                             <STCheckbox v-else :id="checkboxId(group, product)" :model-value="getAmount(product, getPrices(product)[0]) > 0" :disabled="!canOrderProduct(product)" data-testid="bulk-checkbox" @update:model-value="setAmount(product, getPrices(product)[0], $event ? 1 : 0)" />
                         </template>
                         <template v-else-if="!webshop.allowsMultiple(product) && getSelectedPriceId(product)" #right>
-                            <button class="button icon trash gray" type="button" :aria-label="$t('Keuze wissen')" data-testid="bulk-clear-product" @click="clearProduct(product)" />
+                            <button class="button icon trash gray" type="button" :aria-label="$t('%aOk')" data-testid="bulk-clear-product" @click="clearProduct(product)" />
                         </template>
 
                         <template v-if="getErrors(product).length > 0" #footer>

@@ -3,7 +3,7 @@
         :logo="logo"
         provider="Bancontact Pay"
         is-logo-transparent
-        :status="account.legacyApi ? { type: 'error', text: $t('Actie nodig') } : { type: 'success', text: $t('Actief') }"
+        :status="account.legacyApi ? { type: 'error', text: $t('%aIm') } : { type: 'success', text: $t('%1H0') }"
         :title="$t('%1cA')"
         :suffix="account.name ?? undefined"
         :description="account.iban ?? undefined"
@@ -11,7 +11,7 @@
     >
         <template v-if="account.legacyApi" #footer>
             <STMessageBox variant="error" size="small">
-                {{ $t('Je account is niet overgezet naar het nieuwe handelaarsportaal van Bancontact Pay. Deze koppeling kan daardoor in de toekomst stoppen met werken.') }}
+                {{ $t('%aNm') }}
                 <template #button>
                     <STButton variant="outline" size="small" icon="book" :href="$domains.getDocs('oude-payconiq-accounts')" target="_blank">
                         {{ $t('%19t') }}
@@ -45,7 +45,7 @@ function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('API-key wijzigen'),
+                name: $t('%aP8'),
                 icon: 'key',
                 action: () => {
                     emit('edit');
@@ -61,7 +61,7 @@ function showMenu(event: MouseEvent) {
         ],
         [
             new ContextMenuItem({
-                name: $t('Loskoppelen'),
+                name: $t('%1Ai'),
                 icon: 'trash',
                 destructive: true,
                 action: () => {

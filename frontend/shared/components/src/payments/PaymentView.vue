@@ -61,12 +61,12 @@
                     <NameWithThumbnail :name="balance.name" :icon="balance.objectType === ReceivableBalanceType.organization ? 'company' : 'user'" :picture="getPicture(balance)" />
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="payment.settlement" icon="receive" :label="$t('%hL')" :value="formatDate(payment.settlement.settledAt, true)" />
-                <STDefinitionListItem v-if="payment.transferFee" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFee)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
+                <STDefinitionListItem v-if="payment.transferFee" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFee)" :description="$t('%aLL', {percentage: VATPercentage.toString()})">
                     <template #suffix>
                         <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
                 </STDefinitionListItem>
-                <STDefinitionListItem v-if="payment.serviceFeePayout" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeePayout)" :description="$t('Incl. {percentage}% BTW', {percentage: VATPercentage.toString()})">
+                <STDefinitionListItem v-if="payment.serviceFeePayout" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeePayout)" :description="$t('%aLL', {percentage: VATPercentage.toString()})">
                     <template #suffix>
                         <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
@@ -105,10 +105,10 @@
             <template v-if="showPaidAt || (payment.provider && payment.providerPaymentId) || payment.payingOrganization">
                 <STSeparator />
                 <STTitle :level="2">
-                    {{ $t('Technisch') }}
+                    {{ $t('%aHy') }}
                 </STTitle>
                 <STDefinitionList>
-                    <STDefinitionListItem v-if="payment.provider" :label="$t('ID bij {provider}', {provider: getPaymentProviderName(payment.provider)})" :value="payment.providerPaymentId" copyable data-testid="provider-payment-id" />
+                    <STDefinitionListItem v-if="payment.provider" :label="$t('%aNM', {provider: getPaymentProviderName(payment.provider)})" :value="payment.providerPaymentId" copyable data-testid="provider-payment-id" />
                     <STDefinitionListItem :label="$t('%5')" :value="payment.payingOrganization?.uri" copyable />
                     <STDefinitionListItem v-if="showPaidAt" :label="$t('%1JJ')" :value="formatDateTime(payment.createdAt)" />
                 </STDefinitionList>
@@ -202,7 +202,7 @@ const statusLabel = computed(() => {
     }
     switch (props.payment.type) {
         case PaymentType.Payment: return $t('%1OD');
-        case PaymentType.Refund: return $t('Terugbetaald');
+        case PaymentType.Refund: return $t('%aLO');
         default: return null;
     }
 });

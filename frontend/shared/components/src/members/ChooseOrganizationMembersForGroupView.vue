@@ -256,7 +256,7 @@ async function goToCheckout() {
             throw new SimpleError({
                 code: 'missing_member_data',
                 message: 'Missing member data',
-                human: $t('Vul eerst de ontbrekende gegevens aan van {members}. Klik op een lid om de gegevens aan te vullen.', {
+                human: $t('%aJv', {
                     members: Formatter.joinLast(incompleteMembers, ', ', ' ' + $t('%M1') + ' '),
                 }),
             });

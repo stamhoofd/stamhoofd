@@ -79,10 +79,10 @@ export class ChargeMembersEndpoint extends Endpoint<Params, Query, Body, Respons
             throw new SimpleError({
                 code: 'charge_count_changed',
                 message: `Expected to charge ${body.expectedCount} rows, but found ${count}`,
-                human: $t(
-                    'Er werd niets aangerekend: je bevestigde er {expectedCount}, maar nu zijn het er {count}. De selectie is ondertussen gewijzigd, of je hebt niet overal schrijfrechten. Kijk het aantal na en bevestig opnieuw.',
-                    { expectedCount: String(body.expectedCount), count: count.toString() },
-                ),
+                human: $t('%aND', {
+                    expectedCount: String(body.expectedCount),
+                    count: count.toString(),
+                }),
                 meta: { count },
             });
         }

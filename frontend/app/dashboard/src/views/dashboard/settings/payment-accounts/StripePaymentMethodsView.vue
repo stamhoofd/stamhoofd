@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Kies enkel wat je nodig hebt, dan vraagt Stripe minder gegevens. Je kan dit later nog wijzigen.') }}</p>
+        <p>{{ $t('%aLS') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -27,7 +27,7 @@ const props = defineProps<{
     nextHandler: () => Promise<void>;
 }>();
 
-const title = $t('Welke betaalmethodes wil je aanbieden?');
+const title = $t('%aMD');
 const errors = useErrors();
 const saving = ref(false);
 const paymentMethods = ref(props.draft.paymentMethods ?? props.defaultMethods);

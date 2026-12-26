@@ -11,7 +11,7 @@
 
         <STSeparator />
         <STTitle :level="2">
-            {{ $t('Technisch') }}
+            {{ $t('%aHy') }}
         </STTitle>
         <STDefinitionList>
             <STDefinitionListItem v-for="row in technicalRows" :key="row.id" :label="row.label" :value="row.value" copyable />

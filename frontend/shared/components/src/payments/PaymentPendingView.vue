@@ -83,10 +83,10 @@ onMounted(() => {
 
 async function retry() {
     const confirmed = await CenteredMessage.confirm({
-        title: $t('Opnieuw proberen?'),
+        title: $t('%aJJ'),
         description: $t('%12i'),
         confirmText: $t('%1Et'),
-        cancelText: $t('Blijven wachten'),
+        cancelText: $t('%aLF'),
         destructive: false,
     });
 

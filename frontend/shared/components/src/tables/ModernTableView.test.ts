@@ -369,7 +369,7 @@ test('explains on a phone that no checked row matches the search', async () => {
     onTestFinished(() => CenteredMessage.removeListener(titles));
     expect(button().disabled).toBe(false);
     button().click();
-    await expect.poll(() => titles).toEqual([$t('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters')]);
+    await expect.poll(() => titles).toEqual([$t('%aK5')]);
     expect(handler).not.toHaveBeenCalled();
 });
 

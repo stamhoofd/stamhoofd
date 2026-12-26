@@ -7,18 +7,18 @@
 
         <STList v-if="persons.length">
             <STListItem v-for="person of persons" :key="person.id" data-testid="stripe-person">
-                <STListItemTitle :title="person.name || $t('Naamloos')" :level="2" />
+                <STListItemTitle :title="person.name || $t('%CL')" :level="2" />
                 <STSecondaryText v-if="getDescription(person)" :label="getDescription(person)" />
 
                 <template #right>
-                    <STButton variant="icon" icon="edit" :label="$t('Persoon bewerken')" @click="editPerson(person)" />
+                    <STButton variant="icon" icon="edit" :label="$t('%aJ6')" @click="editPerson(person)" />
                 </template>
                 <template v-if="!isComplete(person)" #footer>
                     <STMessageBox variant="warning" size="small">
-                        {{ $t('Deze gegevens zijn nog niet volledig.') }}
+                        {{ $t('%aQS') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" data-testid="complete-person" @click="editPerson(person)">
-                                {{ $t('Aanvullen') }}
+                                {{ $t('%aNO') }}
                             </STButton>
                         </template>
                     </STMessageBox>
@@ -27,17 +27,17 @@
         </STList>
 
         <STMessageBox v-if="persons.length && !hasDirector" variant="warning" data-testid="missing-director">
-            {{ $t('Voeg minstens één bestuurder toe.') }}
+            {{ $t('%aNF') }}
         </STMessageBox>
 
         <STMessageBox v-else-if="persons.length && !hasOwner" data-testid="missing-owner">
-            {{ $t('Bezit iemand minstens 25% van het bedrijf? Duid die persoon dan aan als eigenaar.') }}
+            {{ $t('%aSz') }}
         </STMessageBox>
 
-        <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
+        <STCard v-if="visibleSuggestions.length" :title="$t('%aQU')" title-position="above">
             <STList>
                 <STListItem v-for="person of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
-                    <STListItemTitle :title="person.name || $t('Naamloos')" />
+                    <STListItemTitle :title="person.name || $t('%CL')" />
                     <STSecondaryText v-if="person.email" :label="person.email" />
                     <template #right>
                         <STButton variant="outline" size="small" icon="add" @click="addSuggestion(person)">
@@ -50,7 +50,7 @@
 
         <template v-if="stakeholders !== 'one-person'" #toolbar>
             <STButton variant="secondary" width="full" icon="add" data-testid="add-person" @click="addPerson">
-                {{ stakeholders === 'directors-and-owners' ? $t('Bestuurder of eigenaar') : $t('Bestuurder') }}
+                {{ stakeholders === 'directors-and-owners' ? $t('%aI5') : $t('%aOh') }}
             </STButton>
         </template>
     </SaveView>
@@ -100,24 +100,24 @@ const visibleSuggestions = computed(() => props.suggestions
     // Keep what was already filled in for a representative
     .map(s => props.draft.persons.find(p => p.id === s.id)?.patch({ title: s.title }) ?? s));
 
-const privacy = $t('We geven deze gegevens enkel door aan Stripe. Tot je account aangemaakt is, onthoudt enkel deze browser wat je invult.');
+const privacy = $t('%aRC');
 const { title, description } = {
     'one-person': {
-        title: $t('Wie ben je?'),
-        description: $t('Stripe moet wettelijk weten wie het geld ontvangt.') + ' ' + privacy,
+        title: $t('%aSC'),
+        description: $t('%aOj') + ' ' + privacy,
     },
     'directors': {
-        title: $t('Wie zit er in het bestuur?'),
-        description: $t('Voeg alle bestuurders toe. Stripe moet wettelijk weten wie je organisatie bestuurt.') + ' ' + privacy,
+        title: $t('%aOR'),
+        description: $t('%aPc') + ' ' + privacy,
     },
     'directors-and-owners': {
-        title: $t('Wie zijn de bestuurders en eigenaars?'),
-        description: $t('Voeg iedereen toe die het bedrijf bestuurt of er minstens 25% van bezit. Stripe moet dat wettelijk weten.') + ' ' + privacy,
+        title: $t('%aPr'),
+        description: $t('%aJ5') + ' ' + privacy,
     },
 }[props.stakeholders];
 
 function getDescription(person: StripePerson) {
-    const roles = props.stakeholders === 'one-person' ? [] : [person.title, props.stakeholders === 'directors-and-owners' && person.isOwner ? $t('Eigenaar') : null];
+    const roles = props.stakeholders === 'one-person' ? [] : [person.title, props.stakeholders === 'directors-and-owners' && person.isOwner ? $t('%aOS') : null];
     return [roles.filter(Boolean).join(' · '), person.email].filter(Boolean).join('\n');
 }
 
@@ -142,7 +142,7 @@ async function addSuggestion(person: StripePerson) {
 }
 
 async function addPerson() {
-    const person = StripePerson.create({ title: $t('Bestuurder') });
+    const person = StripePerson.create({ title: $t('%aOh') });
     await presentPerson(person, true);
 }
 

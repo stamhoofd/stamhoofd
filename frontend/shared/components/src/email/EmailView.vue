@@ -113,7 +113,7 @@
                 </p>
             </template>
             <STMessageBox v-if="hasNoEmailRecipients" variant="warning">
-                {{ $t('Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.') }}
+                {{ $t('%aNV') }}
             </STMessageBox>
         </editorview>
     </LoadingViewTransition>
@@ -933,7 +933,7 @@ function deleteAttachment(attachment: EmailAttachment) {
 async function appendAttachment(file: File) {
     // Add this file as an attachment
     if (file.size > 9.5 * 1024 * 1024) {
-        const error = $t('Bestanden groter dan 9,5 MB kunnen niet worden verstuurd.');
+        const error = $t('%aPY');
         Toast.error(error).setHide(20 * 1000).show();
         return;
     }
@@ -944,7 +944,7 @@ async function appendAttachment(file: File) {
     }
 
     if (!file.name) {
-        const error = $t('Jouw bestand in bijlage mist een naam. Probeer eventueel om het document via een ander toestel te uploaden of een andere naam te geven.');
+        const error = $t('%aHa');
         Toast.error(error).setHide(20 * 1000).show();
         return;
     }

@@ -20,7 +20,7 @@ export function getRegisteredCompanyDifferences(company: Company, registered: Re
             after: isSameName ? null : name,
         },
         {
-            label: $t('Rechtsvorm'),
+            label: $t('%aOC'),
             before: legalForm ? CompanyLegalFormHelper.getName(legalForm, Country.Belgium) : '',
             after: registered.legalForm ? CompanyLegalFormHelper.getName(registered.legalForm, Country.Belgium) : null,
         },

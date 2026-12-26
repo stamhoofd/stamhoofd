@@ -72,7 +72,7 @@ export function useStripeReturn({ reload, requestFormUrl }: {
         if (checkingMessageTimeout) {
             return;
         }
-        showMessage($t('Stripe kijkt je gegevens na'), $t('Vaak duurt dit maar enkele seconden.'), [createStopButton($t('Niet wachten'))]);
+        showMessage($t('%aIZ'), $t('%aNK'), [createStopButton($t('%aO6'))]);
         checkingMessageTimeout = setTimeout(hideMessage, maximumMessageTime);
     }
 
@@ -142,13 +142,13 @@ export function useStripeReturn({ reload, requestFormUrl }: {
             await sleep(leavingTime);
         };
 
-        const buttons = [new CenteredMessageButton($t('Doorgaan naar Stripe'), { action: leave }), createStopButton($t('Later'))];
-        const title = account.needsOnlyIdentityCheck ? $t('Stripe vraagt nog een identiteitsbewijs') : $t('Stripe vraagt nog extra gegevens');
+        const buttons = [new CenteredMessageButton($t('%aLz'), { action: leave }), createStopButton($t('%aHq'))];
+        const title = account.needsOnlyIdentityCheck ? $t('%aSD') : $t('%aSk');
         if (!isWaiting) {
-            showMessage(title, account.needsOnlyIdentityCheck ? $t('Laad dat op bij Stripe.') : $t('Vul die aan bij Stripe.'), buttons, 'none');
+            showMessage(title, account.needsOnlyIdentityCheck ? $t('%aMj') : $t('%aS0'), buttons, 'none');
             return;
         }
-        showMessage(title, account.needsOnlyIdentityCheck ? $t('We brengen je terug naar Stripe om dat op te laden.') : $t('We brengen je terug naar Stripe om die aan te vullen.'), buttons);
+        showMessage(title, account.needsOnlyIdentityCheck ? $t('%aT5') : $t('%aJK'), buttons);
 
         await Promise.all([getUrl(), sleep(readingTime)]);
         if (!isStopped && !isLeaving) {

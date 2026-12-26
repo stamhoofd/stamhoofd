@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Kies welke betaalmethodes je met {name} kan gebruiken. Daarna zet je ze aan bij je webshops en inschrijvingen.', { name: account.name || $t('%e') }) }}</p>
+        <p>{{ $t('%aLW', { name: account.name || $t('%e') }) }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -26,7 +26,7 @@ const props = defineProps<{
     saveHandler: (paymentMethods: PaymentMethod[]) => Promise<void>;
 }>();
 
-const title = $t('Betaalmethodes wijzigen');
+const title = $t('%aTF');
 const errors = useErrors();
 const dismiss = useDismiss();
 const saving = ref(false);

@@ -7,7 +7,7 @@ export function getOpenAmountPill(amount: number): ListRowPill | undefined {
         return;
     }
     const label = amount > 0
-        ? $t('{amount} te betalen', { amount: Formatter.price(amount) })
-        : $t('{amount} terug te betalen', { amount: Formatter.price(-amount) });
+        ? $t('%aJr', { amount: Formatter.price(amount) })
+        : $t('%aHJ', { amount: Formatter.price(-amount) });
     return { label, icon: 'warning', variant: 'warning' };
 }

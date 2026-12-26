@@ -2,9 +2,9 @@
     <STSplitInputs>
         <LegalFormInput v-model="legalForm" :country="country" :error="legalFormError" include-unregistered />
         <div v-if="isRegistered" @input="onTypeNumber">
-            <CompanyNumberInput v-model="companyNumber" :country="country" :validator="validator" :placeholder="isNetherlands ? $t('Vul jouw KVK-nummer hier in') : undefined" strict>
+            <CompanyNumberInput v-model="companyNumber" :country="country" :validator="validator" :placeholder="isNetherlands ? $t('%aHv') : undefined" strict>
                 <template #right>
-                    <STSecondaryText v-if="isLoading" loading role="status" :label="$t('Opzoeken')" />
+                    <STSecondaryText v-if="isLoading" loading role="status" :label="$t('%aHf')" />
                     <STSecondaryText v-else-if="registeredCompany?.hasVATNumber" icon="success" variant="success" role="status" :label="$t('%1CK')" />
                 </template>
             </CompanyNumberInput>
@@ -16,17 +16,17 @@
     <template v-if="areDetailsVisible">
         <STSplitInputs>
             <STInputBox :title="isRegistered ? $t('%1JI') : $t('%1PW')" error-fields="companyName" :error-box="errors.errorBox">
-                <STInput v-model="name" :placeholder="$t('bv. Ruimtereis')" autocomplete="organization" />
+                <STInput v-model="name" :placeholder="$t('%aS2')" autocomplete="organization" />
             </STInputBox>
             <div v-if="isRegistered && isNetherlands">
                 <VATNumberInput v-model="VATNumber" :country="country" :validator="validator" :required="false" :title="$t('%1CK')" />
-                <STSecondaryText class="field-description" :label="$t('Enkel verplicht als je BTW-plichtig bent')" />
+                <STSecondaryText class="field-description" :label="$t('%aLv')" />
             </div>
         </STSplitInputs>
 
         <STSplitInputs>
             <div>
-                <AddressInput v-model="address" :required="true" :title="isRegistered ? (isNetherlands ? $t('Vestigingsadres') : $t('%gR')) : $t('%Cn')" :validator="validator" />
+                <AddressInput v-model="address" :required="true" :title="isRegistered ? (isNetherlands ? $t('%aPP') : $t('%gR')) : $t('%Cn')" :validator="validator" />
             </div>
             <EmailInput v-model="administrationEmail" :validator="validator" :required="false" :title="$t('%gS')" :placeholder="$t('%14p')" />
         </STSplitInputs>
@@ -261,7 +261,7 @@ useValidation(props.validator, () => {
     let isValid = true;
     errors.errorBox = null;
     if (!legalForm.value) {
-        legalFormError.value = $t('Kies een rechtsvorm');
+        legalFormError.value = $t('%aQ9');
         isValid = false;
     }
 
@@ -312,13 +312,13 @@ async function confirmDifferences(): Promise<boolean> {
         return true;
     }
     const choice = await CenteredMessage.show({
-        title: $t('Je gegevens verschillen van de KBO'),
-        description: $t('Kijk na of je het juiste ondernemingsnummer hebt ingevuld.'),
-        diff: { beforeLabel: $t('Ingevuld'), afterLabel: $t('In de KBO'), items: differences.value },
+        title: $t('%aNh'),
+        description: $t('%aKP'),
+        diff: { beforeLabel: $t('%aLg'), afterLabel: $t('%aKR'), items: differences.value },
         buttons: [
             // A stopped company is most often the wrong number
-            ...(registered.isActive ? [{ text: $t('KBO-gegevens overnemen'), value: 'use-register' as const }] : []),
-            { text: $t('Toch opslaan'), value: 'keep', type: 'destructive' },
+            ...(registered.isActive ? [{ text: $t('%aHp'), value: 'use-register' as const }] : []),
+            { text: $t('%Zdp'), value: 'keep', type: 'destructive' },
             { text: $t('%1Lh'), value: 'cancel', type: 'secundary' },
         ],
     });

@@ -114,7 +114,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'timeslot_full',
                 message: 'All timeslots are full',
-                human: $t('Alle tijdstippen zijn helaas volzet.'),
+                human: $t('%aJS'),
                 field: 'timeSlot',
             });
         }
@@ -133,7 +133,7 @@ onMounted(() => {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'timeslot_full',
             message: 'The chosen timeslot is full',
-            human: availableSlots.value.length ? $t('%se') : $t('Alle tijdstippen zijn helaas volzet.'),
+            human: availableSlots.value.length ? $t('%se') : $t('%aJS'),
             field: 'timeSlot',
         }));
     }

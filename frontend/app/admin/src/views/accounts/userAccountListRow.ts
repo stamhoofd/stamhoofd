@@ -9,7 +9,7 @@ export const userAccountListRow: ListRow<UserAccount> = {
     isDefaultField: column => defaults.includes(column.id),
     getContent({ user: { name, lastActiveAt } }, fields) {
         const email = fields.text('email');
-        const activity = lastActiveAt ? $t('Actief {date}', { date: Formatter.dateShort(lastActiveAt) }) : $t('Nooit actief');
+        const activity = lastActiveAt ? $t('%aRE', { date: Formatter.dateShort(lastActiveAt) }) : $t('Nooit actief');
         return {
             facts: [name ? email : '', fields.text('organization')],
             note: fields.has('lastActiveAt') ? activity : '',

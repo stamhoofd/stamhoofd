@@ -48,7 +48,7 @@ export class GetSettlementEndpoint extends Endpoint<Params, Query, Body, Respons
             throw new SimpleError({
                 code: 'not_found',
                 message: 'Settlement not found',
-                human: $t('Deze uitbetaling bestaat niet (meer)'),
+                human: $t('%aPX'),
                 statusCode: 404,
             });
         }

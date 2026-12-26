@@ -21,7 +21,7 @@
                         </span>
                     </p>
                     <p class="style-description-small" data-testid="statistics-orders-average">
-                        {{ statistics ? $t('{price} / bestelling', { price: formatPrice(statistics.averagePrice) }) : '-' }}
+                        {{ statistics ? $t('%aNW', { price: formatPrice(statistics.averagePrice) }) : '-' }}
                     </p>
                 </STInputBox>
 
@@ -31,7 +31,7 @@
                             {{ ticketStatistics?.totalTickets ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-tickets-scanned">
-                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedTickets }) : '-' }}
+                            {{ ticketStatistics ? $t('%aMQ', { count: ticketStatistics.totalScannedTickets }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -42,7 +42,7 @@
                             {{ ticketStatistics?.totalVouchers ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-vouchers-scanned">
-                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedVouchers }) : '-' }}
+                            {{ ticketStatistics ? $t('%aMQ', { count: ticketStatistics.totalScannedVouchers }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -50,7 +50,7 @@
 
             <div v-for="category of totalByCategory" :key="category.name" class="container">
                 <hr>
-                <h2>{{ totalByCategory.length > 1 ? category.name : $t('Per productcombinatie') }}</h2>
+                <h2>{{ totalByCategory.length > 1 ? category.name : $t('%aQ6') }}</h2>
 
                 <STList>
                     <STListItem v-for="(info, index) in category.products" :key="index" class="right-small" data-testid="statistics-product-row">

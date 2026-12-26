@@ -76,7 +76,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
 
     const setupStepFilterNameMap: Record<SetupStepType, string> = {
         [SetupStepType.Responsibilities]: $t('%7D'),
-        [SetupStepType.ResponsibilityPermissions]: $t('Toegangsrechten van functies'),
+        [SetupStepType.ResponsibilityPermissions]: $t('%aOX'),
         [SetupStepType.Companies]: $t('%6b'),
         [SetupStepType.Groups]: $t('%P4'),
         [SetupStepType.Premises]: $t('%6c'),

@@ -20,8 +20,8 @@ export const judicialRecordListRow: ListRow<PlatformMember> = {
         const decision = fields.has('reviewDecision') ? judicialRecord?.reviewDecision : undefined;
         return {
             facts: [
-                deliveredAt ? $t('Ingediend {date}', { date: deliveredAt }) : '',
-                reviewer && (judicialRecord?.reviewDetails?.name ? $t('Nagekeken door {name}', { name: reviewer }) : $t('{name} nagekeken', { name: reviewer })),
+                deliveredAt ? $t('%aQK', { date: deliveredAt }) : '',
+                reviewer && (judicialRecord?.reviewDetails?.name ? $t('%aQw', { name: reviewer }) : $t('{name} nagekeken', { name: reviewer })),
             ],
             // Also when it is approved: that is what someone looks for here
             pills: [decision ? { label: JudicialRecordHelper.getReviewDecisionName(decision), ...decisionIcons[decision] } : undefined],

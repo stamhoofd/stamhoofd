@@ -1,6 +1,6 @@
 <template>
-    <STButton v-if="model" v-tooltip="variant === 'icon' ? $t('Bijsnijden') : null" :variant="variant" icon="crop" class="only-icon-smartphone" :label="$t('Bijsnijden')" :loading="loading" @click="crop">
-        {{ $t('Bijsnijden') }}
+    <STButton v-if="model" v-tooltip="variant === 'icon' ? $t('%aHG') : null" :variant="variant" icon="crop" class="only-icon-smartphone" :label="$t('%aHG')" :loading="loading" @click="crop">
+        {{ $t('%aHG') }}
     </STButton>
 </template>
 

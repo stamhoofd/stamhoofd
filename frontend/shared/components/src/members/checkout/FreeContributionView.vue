@@ -14,7 +14,7 @@
         </Radio>
 
         <Radio v-model="amountOption" :value="null">
-            {{ amounts.length === 0 ? $t('Bedrag kiezen') : $t('Ander bedrag kiezen') }}
+            {{ amounts.length === 0 ? $t('%aOU') : $t('%aJO') }}
         </Radio>
 
         <div v-if="amountOption === null" class="textarea-container">

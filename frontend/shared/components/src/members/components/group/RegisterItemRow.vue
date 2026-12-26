@@ -56,10 +56,10 @@
             <!-- In separate blocks, because the footer can't space message boxes that are next to each other -->
             <div v-if="missingData.length">
                 <STMessageBox variant="error" size="small" data-testid="register-item-missing-data">
-                    {{ $t('Ontbrekende gegevens: {fields}', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
+                    {{ $t('%aSs', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
                     <template #button>
                         <STButton variant="outline" size="small">
-                            {{ $t('Aanvullen') }}
+                            {{ $t('%aNO') }}
                         </STButton>
                     </template>
                 </STMessageBox>

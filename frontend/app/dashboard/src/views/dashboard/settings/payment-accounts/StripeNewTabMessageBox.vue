@@ -1,9 +1,9 @@
 <template>
     <STMessageBox>
-        {{ isNative ? text : $t('Stripe opent in een nieuw tabblad.') + ' ' + text }}
+        {{ isNative ? text : $t('%aHu') + ' ' + text }}
         <template #button>
             <STButton variant="outline" size="small" icon="book" :href="$domains.getDocs('stripe')" target="_blank">
-                {{ $t('Lees de gids') }}
+                {{ $t('%No') }}
             </STButton>
         </template>
     </STMessageBox>

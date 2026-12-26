@@ -1,8 +1,8 @@
 <template>
     <STInputBox class="max">
         <STList>
-            <CheckboxListItem v-model="doesNotHaveCompanyNumber" :description="isNetherlands ? $t('Bijvoorbeeld voor een informele vereniging') : $t('%gI')" :label="isNetherlands ? $t('Geen KVK-nummer') : $t(`%1CH`)" />
-            <CheckboxListItem v-if="hasCompanyNumber" v-model="hasVATNumber" :description="isNetherlands ? $t('Een vereniging is meestal niet BTW-plichtig') : $t('%gJ')" :label="$t(`%gM`)" />
+            <CheckboxListItem v-model="doesNotHaveCompanyNumber" :description="isNetherlands ? $t('%aRk') : $t('%gI')" :label="isNetherlands ? $t('%aNZ') : $t(`%1CH`)" />
+            <CheckboxListItem v-if="hasCompanyNumber" v-model="hasVATNumber" :description="isNetherlands ? $t('%aLn') : $t('%gJ')" :label="$t(`%gM`)" />
         </STList>
     </STInputBox>
 
@@ -23,7 +23,7 @@
 
     <div class="split-inputs">
         <div>
-            <AddressInput v-model="companyAddress" :required="true" :title="doesNotHaveCompanyNumber ? $t(`%Cn`) : (isNetherlands ? $t('Vestigingsadres') : $t(`%gR`))" :validator="validator" />
+            <AddressInput v-model="companyAddress" :required="true" :title="doesNotHaveCompanyNumber ? $t(`%Cn`) : (isNetherlands ? $t('%aPP') : $t(`%gR`))" :validator="validator" />
         </div>
         <EmailInput v-model="administrationEmail" :validator="validator" :required="false" :title="$t(`%gS`)" :placeholder="$t(`%14p`)" />
     </div>

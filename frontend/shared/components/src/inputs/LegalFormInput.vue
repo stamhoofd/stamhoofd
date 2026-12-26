@@ -1,6 +1,6 @@
 <template>
-    <STInputBox :label="$t('Rechtsvorm')" :error="error">
-        <STDropdown v-model="model" width="full" :label="$t('Rechtsvorm')" :placeholder="$t('Kies een rechtsvorm')" :options="options" data-testid="legal-form" />
+    <STInputBox :label="$t('%aOC')" :error="error">
+        <STDropdown v-model="model" width="full" :label="$t('%aOC')" :placeholder="$t('%aQ9')" :options="options" data-testid="legal-form" />
     </STInputBox>
 </template>
 
@@ -31,10 +31,10 @@ const options = computed(() => CompanyLegalFormHelper.getAll(props.country)
 
 function getDescription(form: CompanyLegalForm) {
     if (form === CompanyLegalForm.UnincorporatedAssociation) {
-        return props.country === Country.Netherlands ? $t('Zonder KVK-nummer') : $t('Zonder ondernemingsnummer');
+        return props.country === Country.Netherlands ? $t('%aOV') : $t('%aPa');
     }
     if (form === CompanyLegalForm.PublicBody) {
-        return $t('Zoals een gemeente of openbare school');
+        return $t('%aQg');
     }
     return CompanyLegalFormHelper.getAbbreviation(form, props.country) ?? undefined;
 }

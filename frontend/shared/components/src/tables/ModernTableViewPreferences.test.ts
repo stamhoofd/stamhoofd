@@ -883,7 +883,7 @@ test('applies the menu action only to 120 search matches of 500 explicit column 
         confirm.mockRestore();
     });
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
-    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met {count} rijen', { count: '120' }));
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('%aPp', { count: '120' }));
     expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3);
     expect(fetch.mock.calls.every(([request]) => request.search === 'Kamp')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();

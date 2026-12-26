@@ -59,31 +59,31 @@ export class CompanyLegalFormHelper {
         const isNetherlands = country === Country.Netherlands;
         switch (form) {
             case CompanyLegalForm.Association:
-                return isNetherlands ? $t('Vereniging') : $t('Vereniging zonder winstoogmerk');
+                return isNetherlands ? $t('%1PI') : $t('%aH9');
             case CompanyLegalForm.UnincorporatedAssociation:
-                return isNetherlands ? $t('Informele vereniging') : $t('Feitelijke vereniging');
+                return isNetherlands ? $t('%aKr') : $t('%1CH');
             case CompanyLegalForm.Foundation:
-                return $t('Stichting');
+                return $t('%aPG');
             case CompanyLegalForm.ReligiousOrganization:
-                return $t('Kerkgenootschap');
+                return $t('%aT2');
             case CompanyLegalForm.PrivateLimitedCompany:
-                return $t('Besloten vennootschap');
+                return $t('%aTD');
             case CompanyLegalForm.PublicLimitedCompany:
-                return $t('Naamloze vennootschap');
+                return $t('%aS9');
             case CompanyLegalForm.Cooperative:
-                return isNetherlands ? $t('Coöperatie') : $t('Coöperatieve vennootschap');
+                return isNetherlands ? $t('%aHA') : $t('%aM3');
             case CompanyLegalForm.GeneralPartnership:
-                return $t('Vennootschap onder firma');
+                return $t('%aKK');
             case CompanyLegalForm.LimitedPartnership:
-                return $t('Commanditaire vennootschap');
+                return $t('%aNv');
             case CompanyLegalForm.CivilPartnership:
-                return $t('Maatschap');
+                return $t('%aPJ');
             case CompanyLegalForm.SoleProprietorship:
-                return $t('Eenmanszaak');
+                return $t('%aQB');
             case CompanyLegalForm.PublicBody:
-                return $t('Overheid of openbare instelling');
+                return $t('%aIk');
             case CompanyLegalForm.Other:
-                return $t('Andere');
+                return $t('%1JG');
         }
     }
 
@@ -92,17 +92,17 @@ export class CompanyLegalFormHelper {
         const isNetherlands = country === Country.Netherlands;
         switch (form) {
             case CompanyLegalForm.Association:
-                return isNetherlands ? null : $t('VZW');
+                return isNetherlands ? null : $t('%aH1');
             case CompanyLegalForm.PrivateLimitedCompany:
-                return $t('BV');
+                return $t('%aLV');
             case CompanyLegalForm.PublicLimitedCompany:
-                return $t('NV');
+                return $t('%aQz');
             case CompanyLegalForm.Cooperative:
-                return isNetherlands ? null : $t('CV');
+                return isNetherlands ? null : $t('%aOB');
             case CompanyLegalForm.GeneralPartnership:
-                return $t('VOF');
+                return $t('%aRU');
             case CompanyLegalForm.LimitedPartnership:
-                return isNetherlands ? $t('CV') : $t('CommV');
+                return isNetherlands ? $t('%aOB') : $t('%aPk');
             default:
                 return null;
         }

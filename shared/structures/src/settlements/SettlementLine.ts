@@ -80,13 +80,11 @@ function getTotal(lines: SettlementLine[]): number {
 function getApplicationFeeStateName(state: SettlementApplicationFeeState): string {
     switch (state) {
         case SettlementApplicationFeeState.Invoiced:
-            return $t('Gefactureerd');
+            return $t('%1JO');
         case SettlementApplicationFeeState.Pending:
-            return $t('Nog niet gefactureerd');
+            return $t('%1JB');
         case SettlementApplicationFeeState.Uncollectible:
-            return $t(
-                'Nog niet gefactureerd: de vereniging of haar betaalaccount bestaat niet meer',
-            );
+            return $t('%aHC');
     }
 }
 
@@ -100,11 +98,11 @@ function getChargedBy(
     switch (type) {
         case SettlementChargeType.ApplicationFeeService:
         case SettlementChargeType.ApplicationFeeTransfer:
-            return $t('Aangerekend door {platform}', { platform: platformName });
+            return $t('%aQM', { platform: platformName });
         case SettlementChargeType.ProviderTransactionFee:
         case SettlementChargeType.ProviderAccountFee:
         case SettlementChargeType.Tax:
-            return $t('Aangerekend door {platform}', {
+            return $t('%aQM', {
                 platform: getPaymentProviderName(provider),
             });
         case SettlementChargeType.Reserve:
@@ -218,9 +216,7 @@ export function getSettlementLines(
 
         revenue.push({
             id: [SettlementEntrySource.ApplicationFees, type, state].join('-'),
-            name: isService
-                ? $t('Servicekosten van verenigingen')
-                : $t('Transactiekosten van verenigingen'),
+            name: isService ? $t('%aKh') : $t('%aR0'),
             description: getApplicationFeeStateName(state),
             invoiceName: null,
             count,

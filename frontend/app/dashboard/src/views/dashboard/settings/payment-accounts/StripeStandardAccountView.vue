@@ -1,25 +1,25 @@
 <template>
-    <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: $t('Doorgaan naar Stripe') }" @save="save">
+    <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: $t('%aLz') }" @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('We maken een nieuw account aan, dat je zelf beheert in je Stripe Dashboard. Werk je al met Stripe? Log dan in met je bestaande login: het nieuwe account komt daar als subaccount bij.') }}</p>
+        <p>{{ $t('%aJL') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STMessageBox variant="warning">
-            {{ $t('Je betaalt de officiële tarieven van Stripe, rechtstreeks aan Stripe. De tarieven voor online betalingen die wij communiceren, gelden niet voor dit account.') }}
+            {{ $t('%aIi') }}
             <template #button>
                 <STButton variant="outline" size="small" icon="external" href="https://stripe.com/pricing" target="_blank">
-                    {{ $t('Tarieven van Stripe') }}
+                    {{ $t('%aJb') }}
                 </STButton>
             </template>
         </STMessageBox>
         <STMessageBox class="separate-account" variant="warning" data-testid="separate-account-warning">
-            {{ $t('Gebruik het nieuwe account enkel voor Stamhoofd. Komen er ook andere betalingen op, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.') }}
+            {{ $t('%aMb') }}
         </STMessageBox>
 
         <STSeparator />
         <STTitle :level="2">
-            {{ $t('Betaalmethodes') }}
+            {{ $t('%O7') }}
         </STTitle>
         <StripePaymentMethodsInput v-model="paymentMethods" />
     </SaveView>
@@ -47,7 +47,7 @@ const props = defineProps<{
     createHandler: (paymentMethods: PaymentMethod[]) => Promise<void>;
 }>();
 
-const title = $t('Eigen Stripe-account');
+const title = $t('%aNp');
 useStripeOnboardingStep(null);
 const organization = useRequiredOrganization();
 const errors = useErrors();

@@ -140,7 +140,7 @@ function save() {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: 'Option name is empty',
-            human: $t('Vul een naam in voor elke keuze'),
+            human: $t('%aOE'),
         }));
         return;
     }

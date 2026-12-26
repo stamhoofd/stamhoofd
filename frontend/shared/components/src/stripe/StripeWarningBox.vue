@@ -97,9 +97,9 @@ function getOtherAdministratorText({ stoppedSummary }: StripeAccount, { type, su
         return summary;
     }
     const problem = deadline && !stoppedSummary
-        ? $t('De gegevens bij Stripe moeten in orde zijn voor {date}.', { date: Formatter.date(deadline) })
+        ? $t('%aH5', { date: Formatter.date(deadline) })
         : summary;
-    return `${problem} ${$t('Vraag een hoofdbeheerder om de betaalaccounts na te kijken.')}`;
+    return `${problem} ${$t('%aJy')}`;
 }
 
 function open() {

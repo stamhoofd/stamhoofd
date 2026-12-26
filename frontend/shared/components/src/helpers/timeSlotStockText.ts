@@ -12,13 +12,13 @@ export function timeSlotStockText(timeSlot: WebshopTimeSlot): string | null {
 
     if (timeSlot.remainingPersons !== null) {
         if (count === 1) {
-            return $t('Nog 1 persoon');
+            return $t('%aJP');
         }
         return $t('%T9', { persons: count.toString() });
     }
 
     if (count === 1) {
-        return $t('Nog 1 plaats');
+        return $t('%aLc');
     }
     return $t('%1d9', { count: count.toString() });
 }

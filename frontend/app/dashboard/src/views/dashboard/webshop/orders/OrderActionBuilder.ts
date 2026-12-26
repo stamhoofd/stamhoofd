@@ -120,7 +120,7 @@ export class OrderActionBuilder {
     /** For the menu of a single order, where the notes are only visible once there are any. */
     getCommentsAction(order: PrivateOrder): TableAction<PrivateOrderWithTickets> {
         return new InMemoryTableAction({
-            name: order.data.comments ? $t('%ZoU') : $t('Notities toevoegen'),
+            name: order.data.comments ? $t('%ZoU') : $t('%aI2'),
             enabled: () => this.webshopManager.hasWrite,
             icon: 'edit',
             priority: 1,
@@ -421,31 +421,31 @@ export class OrderActionBuilder {
     async confirmCancel(orders: PrivateOrder[]) {
         const description = [
             this.webshopManager.preview.hasTickets
-                ? $t('De voorraad komt opnieuw vrij en de tickets worden ongeldig.')
-                : $t('De voorraad komt opnieuw vrij.'),
+                ? $t('%aLE')
+                : $t('%aHx'),
         ];
 
         if (orders.some(o => o.openBalance > 0)) {
-            description.push($t('Het openstaande bedrag vervalt.'));
+            description.push($t('%aHr'));
         }
 
         if (orders.some(o => o.pricePaid > 0)) {
-            description.push($t('Reeds betaalde bedragen worden niet automatisch terugbetaald: dat moet je zelf doen.'));
+            description.push($t('%aLb'));
         }
 
-        description.push($t('Hiervan wordt geen e-mail verstuurd: je moet dit zelf communiceren.'));
+        description.push($t('%aSY'));
 
-        let title = $t('{count} bestellingen annuleren?', { count: orders.length });
+        let title = $t('%aMk', { count: orders.length });
         if (orders.length === 1) {
             const number = orders[0].number?.toString();
             const customer = orders[0].data.customer.name.trim();
 
             if (!number) {
-                title = $t('Deze bestelling annuleren?');
+                title = $t('%aN0');
             } else if (!customer) {
-                title = $t('Bestelling {number} annuleren?', { number });
+                title = $t('%aRe', { number });
             } else {
-                title = $t('Bestelling {number} ({customer}) annuleren?', { number, customer });
+                title = $t('%aSb', { number, customer });
             }
         }
 
@@ -453,7 +453,7 @@ export class OrderActionBuilder {
             title,
             description: description.join('\n\n'),
             confirmText: $t('%1Jy'),
-            cancelText: $t('Niet annuleren'),
+            cancelText: $t('%aSj'),
             destructive: true,
         });
     }
@@ -504,7 +504,7 @@ export class OrderActionBuilder {
             }
 
             if (refreshFailed) {
-                new Toast($t('De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
+                new Toast($t('%aMT'), 'warning yellow').setHide(10000).show();
             } else if (status === OrderStatus.Deleted) {
                 new Toast(orders.length == 1 ? $t('%VG') : $t('%VH'), 'success').setHide(1500).show();
             } else {
@@ -716,15 +716,15 @@ export class OrderActionBuilder {
         const confirmText = $t('%CJ');
         const description = [$t('%1Fc')];
         if (orders.some(o => o.pricePaid > 0)) {
-            description.push($t('Reeds betaalde bedragen worden niet terugbetaald.'));
+            description.push($t('%aSI'));
         }
         if (orders.some(o => o.pricePaid > 0 && o.status !== OrderStatus.Canceled)) {
-            description.push($t('Wil de besteller de aankoop annuleren? Annuleer de bestelling dan in plaats van ze te verwijderen.'));
+            description.push($t('%aIO'));
         }
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
                 ? $t('%VN', { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
-                : $t('{count} bestellingen verwijderen?', { count: Formatter.integer(orders.length) }),
+                : $t('%aHR', { count: Formatter.integer(orders.length) }),
             confirmText,
             description: description.join('\n\n'),
             destructive: true,

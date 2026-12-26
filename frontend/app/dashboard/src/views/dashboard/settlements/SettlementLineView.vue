@@ -1,10 +1,10 @@
 <template>
     <STView :title="line.name">
         <STDefinitionList :aria-label="$t('%YI')">
-            <STDefinitionListItem :label="$t('Totaal')" :value="formatPrice(line.price)" />
-            <STDefinitionListItem :label="$t('Aantal')" :value="formatInteger(line.count)" />
-            <STDefinitionListItem :label="$t('Omschrijving')" :value="line.description" />
-            <STDefinitionListItem :label="$t('Factuur')" :value="line.invoiceName" copyable />
+            <STDefinitionListItem :label="$t('%xL')" :value="formatPrice(line.price)" />
+            <STDefinitionListItem :label="$t('%M4')" :value="formatInteger(line.count)" />
+            <STDefinitionListItem :label="$t('%ZrF')" :value="line.description" />
+            <STDefinitionListItem :label="$t('%1Zw')" :value="line.invoiceName" copyable />
         </STDefinitionList>
 
         <STSeparator />
@@ -20,7 +20,7 @@
                 <STSecondaryText v-if="entry.payment?.getShortDescription()" :label="entry.payment.getShortDescription()" />
                 <STSecondaryText v-if="entry.description" :label="entry.description" />
                 <STSecondaryText :label="formatDate(entry.payment?.paidAt ?? entry.occurredAt, true)" />
-                <STSecondaryText v-if="entry.payment && entry.payment.price !== entry.amount" :label="$t('Betaling van {price}', { price: formatPrice(entry.payment.price) })" />
+                <STSecondaryText v-if="entry.payment && entry.payment.price !== entry.amount" :label="$t('%hs', { price: formatPrice(entry.payment.price) })" />
 
                 <template #right>
                     <STPrice :label="formatPrice(getPrice(entry))" :variant="getPrice(entry) < 0 ? 'negative' : undefined" />
@@ -29,7 +29,7 @@
             </STListItem>
         </STList>
 
-        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t('Geen resultaten')" />
+        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t('%1XB')" />
     </STView>
 </template>
 

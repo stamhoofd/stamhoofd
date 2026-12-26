@@ -64,7 +64,7 @@ function getAge({ member }: PlatformMember): string {
 function getGroupNames(groups: Group[]): string {
     const names = groups.slice(0, 2).map(group => group.settings.name.toString()).join(', ');
     const others = groups.length - 2;
-    return others > 0 ? names + ' ' + $t('+ {count} andere', { count: others.toString() }) : names;
+    return others > 0 ? names + ' ' + $t('%aMa', { count: others.toString() }) : names;
 }
 
 /** An amount that is being paid needs no action, so it is not in the pill. */
@@ -82,7 +82,7 @@ type Membership = { status: MembershipStatus; hasFutureMembership: boolean };
 /** At most one pill: a membership that is not active, or else the trial. */
 function getStatus<Row>(fields: ListRowFields<Row>, membershipField: string): { pill?: ListRowPill; trial: string } {
     const trialUntil = fields.value<Date>('trialUntil');
-    const trial = trialUntil ? $t('Proef tot {date}', { date: Formatter.dateShort(trialUntil) }) : '';
+    const trial = trialUntil ? $t('%aK0', { date: Formatter.dateShort(trialUntil) }) : '';
     const membership = fields.value<Membership>(membershipField);
     const style = membership && getMembershipStyle(membership);
     if (!style || (trial && membership.status === MembershipStatus.Trial)) {

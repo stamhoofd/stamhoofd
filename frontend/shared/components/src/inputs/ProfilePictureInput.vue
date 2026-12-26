@@ -1,5 +1,5 @@
 <template>
-    <STInputBox :title="$t('Profielfoto')" :error-box="null">
+    <STInputBox :title="$t('%aTJ')" :error-box="null">
         <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="model" :save="save" :validator="validator" menu class="profile-picture-input" data-testid="profile-picture-input">
             <STThumbnail
                 :src="model?.getPathForSize(92, 92)"

@@ -66,8 +66,8 @@ function takeConditions(filter: StamhoofdFilter | null, isAudienceCondition: (ke
 }
 
 function getResponsibilityNames(ids: string[], context: RecipientConditionContext): string {
-    const responsibilities = getObjects(ids, context.objects.responsibility, { singular: $t('onbekende functie'), plural: $t('onbekende functies') });
-    return responsibilities.every(responsibility => responsibility.unknownAmount) ? $t('contactpersonen') : summarizeObjects(responsibilities);
+    const responsibilities = getObjects(ids, context.objects.responsibility, { singular: $t('%aNX'), plural: $t('%aP3') });
+    return responsibilities.every(responsibility => responsibility.unknownAmount) ? $t('%aRo') : summarizeObjects(responsibilities);
 }
 
 /**
@@ -92,7 +92,7 @@ function readOrganizationMembers(filter: unknown): { responsibilityIds: string[]
  * The contacts of an organization with a payment or an outstanding balance, or the administrators of an organization.
  */
 function getContactsName(subfilter: unknown, context: RecipientConditionContext): string {
-    const contacts = $t('contactpersonen');
+    const contacts = $t('%aRo');
     if (!isFilterObject(subfilter)) {
         return contacts;
     }
@@ -103,10 +103,10 @@ function getContactsName(subfilter: unknown, context: RecipientConditionContext)
     }
 
     if (hasOnlyKey(permissions, 'level') && permissions.level === PermissionLevel.Full) {
-        return $t('hoofdbeheerders');
+        return $t('%aRJ');
     }
     if (hasOnlyKey(permissions, '$or') && Array.isArray(permissions.$or) && permissions.$or.some(part => hasOnlyKey(part, 'accessRights') && hasOnlyKey(part.accessRights, '$elemMatch') && part.accessRights.$elemMatch === AccessRight.OrganizationFinanceDirector)) {
-        return $t('beheerders met toegang tot de volledige boekhouding');
+        return $t('%aI7');
     }
     return contacts;
 }
@@ -134,13 +134,13 @@ export function getEmailRecipientAudience(subfilter: EmailRecipientSubfilter, co
             const organizationMembers = readOrganizationMembers(filter);
             if (organizationMembers) {
                 const { responsibilityIds, organizationFilter } = organizationMembers;
-                return { name: $t('{contacts} van verenigingen', { contacts: getResponsibilityNames(responsibilityIds, context) }), filter: organizationFilter, rows: EmailRecipientFilterType.Organizations };
+                return { name: $t('%aOG', { contacts: getResponsibilityNames(responsibilityIds, context) }), filter: organizationFilter, rows: EmailRecipientFilterType.Organizations };
             }
             const { age, filter: rest } = takeAgeOption(filter, context);
             switch (age) {
-                case 'adults': return { name: $t('volwassen leden'), filter: rest };
-                case 'minors': return { name: $t('minderjarige leden'), filter: rest };
-                case null: return { name: $t('leden'), filter: rest };
+                case 'adults': return { name: $t('%aMO'), filter: rest };
+                case 'minors': return { name: $t('%aSa'), filter: rest };
+                case null: return { name: $t('%It'), filter: rest };
             }
         }
         // eslint-disable-next-line no-fallthrough
@@ -148,9 +148,9 @@ export function getEmailRecipientAudience(subfilter: EmailRecipientSubfilter, co
         case EmailRecipientFilterType.RegistrationParents: {
             const { age, filter: rest } = takeAgeOption(filter, context);
             switch (age) {
-                case 'adults': return { name: $t('ouders van volwassen leden'), filter: rest };
-                case 'minors': return { name: $t('ouders van minderjarige leden'), filter: rest };
-                case null: return { name: $t('ouders'), filter: rest };
+                case 'adults': return { name: $t('%aLY'), filter: rest };
+                case 'minors': return { name: $t('%aQD'), filter: rest };
+                case null: return { name: $t('%zc'), filter: rest };
             }
         }
         // eslint-disable-next-line no-fallthrough
@@ -158,40 +158,40 @@ export function getEmailRecipientAudience(subfilter: EmailRecipientSubfilter, co
         case EmailRecipientFilterType.RegistrationUnverified: {
             const { age, filter: rest } = takeAgeOption(filter, context);
             switch (age) {
-                case 'adults': return { name: $t('niet-geverifieerde adressen van volwassen leden'), filter: rest };
-                case 'minors': return { name: $t('niet-geverifieerde adressen van minderjarige leden'), filter: rest };
-                case null: return { name: $t('niet-geverifieerde adressen'), filter: rest };
+                case 'adults': return { name: $t('%aHZ'), filter: rest };
+                case 'minors': return { name: $t('%aLl'), filter: rest };
+                case null: return { name: $t('%aNa'), filter: rest };
             }
         }
         // eslint-disable-next-line no-fallthrough
         case EmailRecipientFilterType.Orders:
-            return { name: $t('bestellers'), filter };
+            return { name: $t('%Is'), filter };
         case EmailRecipientFilterType.ReceivableBalances: {
             if (subfilter.subfilter) {
                 return {
-                    name: $t('{contacts} van verenigingen met een openstaand bedrag', { contacts: getContactsName(subfilter.subfilter, context) }),
+                    name: $t('%aJ1', { contacts: getContactsName(subfilter.subfilter, context) }),
                     filter: takeConditions(filter, (key, value) => key === 'objectType' && value === ReceivableBalanceType.organization, context),
                 };
             }
             return {
-                name: $t('leden met een openstaand bedrag'),
+                name: $t('%aSP'),
                 filter: takeConditions(filter, (key, value) => key === 'objectType' && hasOnlyKey(value, '$neq') && value.$neq === ReceivableBalanceType.organization, context),
             };
         }
         case EmailRecipientFilterType.Documents:
-            return { name: $t('leden met dit document'), filter };
+            return { name: $t('%aIf'), filter };
         case EmailRecipientFilterType.Organizations:
-            return { name: subfilter.subfilter ? $t('{contacts} van verenigingen', { contacts: getContactsName(subfilter.subfilter, context) }) : $t('beheerders van verenigingen'), filter };
+            return { name: subfilter.subfilter ? $t('%aOG', { contacts: getContactsName(subfilter.subfilter, context) }) : $t('beheerders van verenigingen'), filter };
         case EmailRecipientFilterType.WebshopDiscountCodes:
-            return { name: $t('ontvangers van kortingscodes'), filter };
+            return { name: $t('%aMm'), filter };
         case EmailRecipientFilterType.Payment:
-            return { name: $t('betalers'), filter: takeConditions(filter, isPayerCondition, context) };
+            return { name: $t('%aP6'), filter: takeConditions(filter, isPayerCondition, context) };
         case EmailRecipientFilterType.PaymentOrganization:
             return {
-                name: $t('{contacts} van verenigingen met een betaling', { contacts: getContactsName(subfilter.subfilter, context) }),
+                name: $t('%aMt', { contacts: getContactsName(subfilter.subfilter, context) }),
                 filter: takeConditions(filter, isPayerCondition, context),
             };
     }
     // A type added by a newer version
-    return { name: $t('andere ontvangers'), filter };
+    return { name: $t('%aTN'), filter };
 }

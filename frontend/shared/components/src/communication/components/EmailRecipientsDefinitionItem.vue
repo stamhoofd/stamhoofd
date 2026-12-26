@@ -9,7 +9,7 @@
         </template>
 
         <template v-if="hasMenu" #suffix>
-            <STButton variant="icon" size="tiny" icon="arrow-down-small" :label="$t('Toon alle {count}', { count: countObjects(objects) })" @click="showValuesMenu([objects], $event)" />
+            <STButton variant="icon" size="tiny" icon="arrow-down-small" :label="$t('%aMz', { count: countObjects(objects) })" @click="showValuesMenu([objects], $event)" />
         </template>
 
         <template v-if="!loading && selection?.pills.length" #footer>
@@ -63,7 +63,7 @@ const countText = computed(() => {
     if (props.count === null) {
         return null;
     }
-    return props.count === 1 ? $t('1 ontvanger') : $t('{count} ontvangers', { count: Formatter.integer(props.count) });
+    return props.count === 1 ? $t('%aQO') : $t('%aIz', { count: Formatter.integer(props.count) });
 });
 const title = computed(() => props.selection?.summary.title ?? countText.value);
 const description = computed(() => props.selection ? [props.selection.summary.description, countText.value].filter(text => !!text).join('\n') : null);

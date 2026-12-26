@@ -11,7 +11,7 @@
         <hr>
         <h2>{{ $t('%Zhg') }}</h2>
 
-        <p>{{ $t('Bepaal of tweestapsverificatie verplicht is voor beheerders van het platform.') }}</p>
+        <p>{{ $t('%aSq') }}</p>
 
         <STList>
             <STListItem :selectable="true" element-name="label" data-testid="mfa-required">
@@ -104,14 +104,14 @@
         </Checkbox>
 
         <STCheckbox v-if="$isPlatform" :model-value="getFeatureFlag(responsibilityPermissionsStepFeatureFlag)" @update:model-value="setFeatureFlag(responsibilityPermissionsStepFeatureFlag, $event)">
-            {{ $t('Vlagmoment om de toegangsrechten van functies na te kijken (uitschakelen wist de bevestigingen van dit vlagmoment)') }}
+            {{ $t('%aL4') }}
         </STCheckbox>
         <STCheckbox :model-value="getFeatureFlag('stripe-kyc')" data-testid="stripe-kyc" @update:model-value="setFeatureFlag('stripe-kyc', $event)">
-            {{ $t('Bestuurders en bankrekening al in Stamhoofd vragen bij een nieuw Stripe-account') }}
+            {{ $t('%aQP') }}
         </STCheckbox>
 
         <STCheckbox v-if="isStamhoofd" :model-value="getFeatureFlag(profilePictureFeatureFlag)" data-testid="profile-pictures" @update:model-value="setFeatureFlag(profilePictureFeatureFlag, $event)">
-            {{ $t('Profielfoto’s van leden en accounts') }}
+            {{ $t('%aQr') }}
         </STCheckbox>
 
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">

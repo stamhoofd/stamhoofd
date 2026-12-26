@@ -230,7 +230,7 @@ async function submit() {
             new SimpleError({
                 code: 'invalid_field',
                 message: 'Password is required',
-                human: $t('Vul jouw wachtwoord in'),
+                human: $t('%aLQ'),
                 field: 'password',
             }),
         );

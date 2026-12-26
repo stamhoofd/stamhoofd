@@ -8,12 +8,12 @@ export enum SettlementStatus {
 export function getSettlementStatusName(status: SettlementStatus): string {
     switch (status) {
         case SettlementStatus.Paid:
-            return $t('Uitbetaald');
+            return $t('%ZkA');
         case SettlementStatus.Pending:
-            return $t('In behandeling');
+            return $t('%aSp');
         case SettlementStatus.Failed:
-            return $t('Mislukt');
+            return $t('%1D5');
         case SettlementStatus.Canceled:
-            return $t('Geannuleerd');
+            return $t('%gg');
     }
 }

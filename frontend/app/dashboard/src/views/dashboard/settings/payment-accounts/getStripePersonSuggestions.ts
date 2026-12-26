@@ -104,7 +104,7 @@ function createStripePerson(user: User, members: { id: string; details: MemberDe
         birthDay: member?.birthDay ?? null,
         phone: member?.phone ?? parent?.phone ?? null,
         address: member?.address ?? parent?.address ?? null,
-        title: $t('Bestuurder'),
+        title: $t('%aOh'),
     });
 }
 

@@ -2,7 +2,7 @@
     <div class="container">
         <STSeparator />
         <STTitle :level="2">
-            {{ $t('Administratief') }}
+            {{ $t('%aOO') }}
         </STTitle>
 
         <STDefinitionList>

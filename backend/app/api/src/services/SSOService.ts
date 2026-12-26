@@ -725,9 +725,7 @@ export class SSOServiceWithSession {
                 throw new SimpleError({
                     code: 'invalid_user',
                     message: 'Email address contains unsupported characters',
-                    human: $t(
-                        'Het e-mailadres van je account bevat tekens die niet ondersteund worden',
-                    ),
+                    human: $t('%aPg'),
                     statusCode: 400,
                 });
             }
@@ -782,9 +780,7 @@ export class SSOServiceWithSession {
                 throw new SimpleError({
                     code: 'invalid_user',
                     message: 'Email address does not match the account',
-                    human: $t(
-                        'Er bestaat al een account met een e-mailadres dat te sterk op het jouwe lijkt. Neem contact met ons op om dit op te lossen.',
-                    ),
+                    human: $t('%aIF'),
                     statusCode: 403,
                 });
             }

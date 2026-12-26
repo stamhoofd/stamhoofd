@@ -1,5 +1,5 @@
 <template>
-    <STStepperInput v-model="model" :min="min" :max="max" :disabled="disabled" :decrease-label="$t('Verlagen')" :increase-label="$t('Verhogen')" @limit="showLimit" />
+    <STStepperInput v-model="model" :min="min" :max="max" :disabled="disabled" :decrease-label="$t('%aHN')" :increase-label="$t('%aRF')" @limit="showLimit" />
 </template>
 
 <script setup lang="ts">

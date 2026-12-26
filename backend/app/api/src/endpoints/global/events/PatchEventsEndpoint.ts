@@ -98,7 +98,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             throw new SimpleError({
                 code: 'invalid_group',
                 message: 'Group has different organization id',
-                human: $t('Deze groep hoort bij een andere vereniging'),
+                human: $t('%aT0'),
             });
         }
 
@@ -106,7 +106,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             throw new SimpleError({
                 code: 'invalid_group',
                 message: 'Group is already linked to another event',
-                human: $t('Deze groep is al gekoppeld aan een andere activiteit'),
+                human: $t('%aSt'),
             });
         }
 
@@ -120,7 +120,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             throw new SimpleError({
                 code: 'invalid_group',
                 message: 'Group is already linked to another event',
-                human: $t('Deze groep is al gekoppeld aan een andere activiteit'),
+                human: $t('%aSt'),
             });
         }
 
@@ -130,7 +130,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 waitingList &&
                 !(await Context.auth.canAccessGroup(waitingList, PermissionLevel.Full))
             ) {
-                throw Context.auth.error($t('Je hebt geen toegangsrechten voor deze wachtlijst'));
+                throw Context.auth.error($t('%aKp'));
             }
 
             // The waiting list gets the restrictions of the event, which would also affect the other groups
@@ -144,9 +144,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 throw new SimpleError({
                     code: 'shared_waiting_list',
                     message: 'The waiting list of this group is shared with other groups',
-                    human: $t(
-                        'De wachtlijst van deze groep wordt ook gebruikt door andere groepen. Kies eerst een andere wachtlijst (of geen wachtlijst) voor deze groep.',
-                    ),
+                    human: $t('%aJx'),
                 });
             }
         }

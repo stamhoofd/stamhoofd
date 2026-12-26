@@ -63,7 +63,7 @@ export class GetRegisteredCompanyEndpoint extends Endpoint<Params, Query, Body, 
             throw new SimpleError({
                 code: 'company_not_found',
                 message: 'Company not found in the company register',
-                human: $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na.'),
+                human: $t('%aKM'),
                 field: 'companyNumber',
                 statusCode: 404,
             });
@@ -75,7 +75,7 @@ export class GetRegisteredCompanyEndpoint extends Endpoint<Params, Query, Body, 
         const unavailable = new SimpleError({
             code: 'company_register_unavailable',
             message: 'The company register is unavailable',
-            human: $t('De KBO is even niet bereikbaar. Probeer het later opnieuw.'),
+            human: $t('%aN1'),
             statusCode: 503,
         });
         if (!KboApi.isConfigured) {

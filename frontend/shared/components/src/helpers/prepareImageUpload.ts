@@ -29,7 +29,7 @@ export async function prepareImageUpload(file: File, resolutions: ResolutionRequ
                 // Never upload the parts the user removed
                 throw new SimpleError({
                     code: 'crop_failed',
-                    message: $t('Het bijsnijden van deze afbeelding is niet gelukt. Probeer het opnieuw of kies een andere afbeelding.'),
+                    message: $t('%aKX'),
                 });
             }
             // The API decides whether the file is valid
@@ -39,7 +39,7 @@ export async function prepareImageUpload(file: File, resolutions: ResolutionRequ
     if (result.size > maxFileSize) {
         throw new SimpleError({
             code: 'file_too_large',
-            message: $t('De bestandsgrootte is te groot. De afbeelding mag maximaal 10MB groot zijn. Probeer de afbeelding te verkleinen en daarna opnieuw te selecteren.'),
+            message: $t('%aRl'),
         });
     }
     return result;

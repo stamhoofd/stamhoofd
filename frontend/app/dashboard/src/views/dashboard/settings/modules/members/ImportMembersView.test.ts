@@ -65,7 +65,7 @@ describe('ImportMembersView', () => {
 
         chooseFile(container, 'Voornaam;Achternaam\n', 'leden.csv');
 
-        await expect.poll(() => messages.map(m => m.title)).toEqual([$t('We vonden geen leden in dit werkblad')]);
+        await expect.poll(() => messages.map(m => m.title)).toEqual([$t('%aHb')]);
     });
 
     test('does not count the row with column names', async () => {
@@ -73,7 +73,7 @@ describe('ImportMembersView', () => {
 
         chooseFile(container, 'Voornaam;Achternaam\nLid;Een\nLid;Twee\n', 'leden.csv');
 
-        await expect.element(page.getByText($t('{rows}, {columns}', { rows: `2 ${$t('rijen')}`, columns: `2 ${$t('%19v')}` }))).toBeVisible();
+        await expect.element(page.getByText($t('%aP5', { rows: `2 ${$t('%aIV')}`, columns: `2 ${$t('%19v')}` }))).toBeVisible();
         expect(messages).toEqual([]);
     });
 
@@ -86,7 +86,7 @@ describe('ImportMembersView', () => {
         XLSX.utils.book_append_sheet(workbook, sheet, 'Leden');
         chooseFile(container, XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }), 'leden.xlsx');
 
-        await expect.element(page.getByText($t('{rows}, {columns}', { rows: $t('%tN', { singular: $t('rij') }), columns: `2 ${$t('%19v')}` }))).toBeVisible();
+        await expect.element(page.getByText($t('%aP5', { rows: $t('%tN', { singular: $t('%aJi') }), columns: `2 ${$t('%19v')}` }))).toBeVisible();
     });
 
     test('forgets the previous file when the next one cannot be read', async () => {

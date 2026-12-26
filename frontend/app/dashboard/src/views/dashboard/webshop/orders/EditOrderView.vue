@@ -474,7 +474,7 @@ const emailDescription = computed(() => {
 
 const title = computed(() => {
     if (props.mode === 'comments') {
-        return order.data.comments ? $t('%ZoU') : $t('Notities toevoegen');
+        return order.data.comments ? $t('%ZoU') : $t('%aI2');
     }
     if (isNew) {
         return $t('%ZoC');
@@ -657,7 +657,7 @@ async function save() {
         }
         saving.value = false;
         if (refreshFailed) {
-            new Toast($t('De bestelling is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
+            new Toast($t('%aKz'), 'warning yellow').setHide(10000).show();
         } else {
             new Toast($t('%54'), 'success').setHide(1000).show();
         }

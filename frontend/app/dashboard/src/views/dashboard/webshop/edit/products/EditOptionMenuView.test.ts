@@ -55,7 +55,7 @@ test('a new choice menu with a nameless option is not saved', async () => {
 
     await userEvent.click(saveButton());
 
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="save-view"]')?.textContent).toContain($t('Vul een naam in voor elke keuze')));
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="save-view"]')?.textContent).toContain($t('%aOE')));
     expect(saveHandler).not.toHaveBeenCalled();
 });
 

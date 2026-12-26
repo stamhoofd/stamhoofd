@@ -73,7 +73,7 @@
                 </Checkbox>
 
                 <STMessageBox v-if="!isDraft && template.updatesEnabled" variant="warning">
-                    {{ $t('Zet dit uit zodra alle documenten volledig zijn. Anders kunnen ze nog wijzigen of verdwijnen als je leden uitschrijft.') }}
+                    {{ $t('%aTL') }}
                 </STMessageBox>
             </template>
         </main>
@@ -167,7 +167,7 @@ const status = computed(() => {
     if (isDeleted.value) {
         return {
             name: $t('%1FX'),
-            description: $t('Leden zien de documenten niet meer.'),
+            description: $t('%aQv'),
             icon: 'trash',
             variant: 'error' as const,
             action: { name: $t('%KL'), loading: restoring.value, run: restoreTemplate },
@@ -176,7 +176,7 @@ const status = computed(() => {
     if (isLocked.value) {
         return {
             name: $t('%Bb'),
-            description: isDraft.value ? $t('Nog niet zichtbaar voor leden. Kan niet meer gewijzigd worden.') : $t('Zichtbaar in het ledenportaal. Kan niet meer gewijzigd worden.'),
+            description: isDraft.value ? $t('%aPK') : $t('%aN8'),
             icon: 'lock',
             action: props.template.privateSettings.templateDefinition.type === 'participation' ? { name: $t('%Zak'), loading: false, run: migrateDocumentTemplateFromV1 } : undefined,
         };
@@ -184,13 +184,13 @@ const status = computed(() => {
     if (isDraft.value) {
         return {
             name: $t('%Kn'),
-            description: $t('Nog niet zichtbaar voor leden.'),
+            description: $t('%aT4'),
             action: { name: $t('%1Fe'), loading: publishing.value, run: publishTemplate },
         };
     }
     return {
         name: $t('%m5'),
-        description: $t('Zichtbaar in het ledenportaal.'),
+        description: $t('%aMS'),
         icon: 'success',
         variant: 'success' as const,
     };

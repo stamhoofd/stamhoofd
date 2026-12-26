@@ -48,7 +48,7 @@ describe('ImportMembersQuestionsView', () => {
 
         await page.getByRole('button', { name: 'Importeer 1 leden' }).click();
 
-        await expect.element(page.getByText($t('Er zijn geen inschrijvingsgroepen waarin we deze leden kunnen inschrijven. Maak eerst een inschrijvingsgroep aan.'))).toBeVisible();
+        await expect.element(page.getByText($t('%aON'))).toBeVisible();
         expect(member.importRegistrationResult.autoAssignedGroup).toBeNull();
         expect(member.isMemberImported).toBe(false);
     });

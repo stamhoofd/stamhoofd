@@ -1,10 +1,10 @@
 <template>
-    <EmailRecipientsDefinitionItem v-if="selections.length !== 1 && count !== null" data-testid="email-recipients" :label="$t('Voor')" :selection="null" :loading="false" :count="count" :selectable="canOpen" @open="emit('open')" />
+    <EmailRecipientsDefinitionItem v-if="selections.length !== 1 && count !== null" data-testid="email-recipients" :label="$t('%b7')" :selection="null" :loading="false" :count="count" :selectable="canOpen" @open="emit('open')" />
     <EmailRecipientsDefinitionItem
         v-for="(selection, index) in selections"
         :key="index"
         :data-testid="selections.length === 1 ? 'email-recipients' : 'email-recipient-selection'"
-        :label="selections.length > 1 ? $t('Selectie') : $t('Voor')"
+        :label="selections.length > 1 ? $t('%aHl') : $t('%b7')"
         :selection="selection"
         :loading="loading"
         :count="selections.length === 1 ? count : null"

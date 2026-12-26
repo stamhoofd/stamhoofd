@@ -2,19 +2,19 @@
     <PaymentAccountListItem
         :logo="logo"
         provider="Mollie"
-        :status="{ type: status.type, text: status.text ?? (status.type === 'success' ? $t('Actief') : $t('Actie nodig')) }"
+        :status="{ type: status.type, text: status.text ?? (status.type === 'success' ? $t('%1H0') : $t('%aIm')) }"
         :title="account?.name || $t('%1Ox')"
         :account-id="account?.id"
         :description="status.text"
         @menu="showMenu"
     >
-        <STSecondaryText v-if="loadingDetails" loading role="status" :label="$t('Gegevens van Mollie ophalen')" />
+        <STSecondaryText v-if="loadingDetails" loading role="status" :label="$t('%aH3')" />
         <STDefinitionList v-else-if="account?.iban || waitingText || profiles.length > 1" size="small">
             <STDefinitionListItem :label="$t('%zN')" :value="account?.iban ? Formatter.iban(account.iban) : null" copyable />
-            <STDefinitionListItem :label="$t('In wacht')" :value="waitingText" />
-            <STDefinitionListItem v-if="profiles.length > 1" :label="$t('Profiel')">
+            <STDefinitionListItem :label="$t('%aQY')" :value="waitingText" />
+            <STDefinitionListItem v-if="profiles.length > 1" :label="$t('%aIr')">
                 <STErrorsInput error-fields="mollieProfile" :error-box="errorBox">
-                    <STDropdown v-model="selectedProfile" size="small" :label="$t('Profiel')" :placeholder="$t('Kies een profiel')" :options="profileOptions" />
+                    <STDropdown v-model="selectedProfile" size="small" :label="$t('%aIr')" :placeholder="$t('%aIA')" :options="profileOptions" />
                 </STErrorsInput>
             </STDefinitionListItem>
         </STDefinitionList>
@@ -89,9 +89,9 @@ const waitingText = computed(() => {
     }
     if (amount < 0) {
         // Refunds exceed the balance
-        return $t('{price} tekort, bijvoorbeeld door terugbetalingen', { price: Formatter.price(-amount) });
+        return $t('%aQl', { price: Formatter.price(-amount) });
     }
-    return amount === 0 ? $t('Geen geld in wacht voor uitbetaling') : $t('{price} in wacht voor uitbetaling', { price: Formatter.price(amount) });
+    return amount === 0 ? $t('%aM2') : $t('%aIR', { price: Formatter.price(amount) });
 });
 
 const profileStatuses: Record<MollieProfileStatus, { icon: string; iconVariant?: IconVariant; text: string }> = {
@@ -115,7 +115,7 @@ const status = computed<{ type: PaymentAccountStatus['type']; text?: string; nee
     const isInReview = onboarding.status === MollieStatus.InReview;
     if (!onboarding.canReceivePayments) {
         return isInReview
-            ? { type: 'pending', text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Mollie kijkt je gegevens nog na.') }
+            ? { type: 'pending', text: $t('%aH8') }
             : { type: 'error', text: $t('%Nw'), needsData: true };
     }
 
@@ -127,13 +127,13 @@ const status = computed<{ type: PaymentAccountStatus['type']; text?: string; nee
     const usedStatuses = new Set(usedProfiles.map(p => p.status));
     if (usedStatuses.size === 1 && usedStatuses.has(MollieProfileStatus.Blocked)) {
         if (selected) {
-            return { type: 'error', text: $t('Mollie heeft dit profiel geblokkeerd, dus je kan geen betalingen ontvangen. Kies een ander profiel.') };
+            return { type: 'error', text: $t('%aNQ') };
         }
         return {
             type: 'error',
             text: hasMultiple
-                ? $t('Mollie heeft al je profielen geblokkeerd, dus je kan geen betalingen ontvangen. Neem contact op met Mollie.')
-                : $t('Mollie heeft je profiel geblokkeerd, dus je kan geen betalingen ontvangen. Neem contact op met Mollie.'),
+                ? $t('%aL6')
+                : $t('%aR1'),
         };
     }
 
@@ -143,25 +143,25 @@ const status = computed<{ type: PaymentAccountStatus['type']; text?: string; nee
             return { type: 'error', text: $t('%Nw'), needsData: true };
         }
         if (selected) {
-            return { type: 'pending', text: $t('Mollie kijkt dit profiel nog na. Tot dan kan je er geen betalingen mee ontvangen.') };
+            return { type: 'pending', text: $t('%aIE') };
         }
         return {
             type: 'pending',
             text: hasMultiple
-                ? $t('Mollie kijkt je profielen nog na. Tot dan kan je geen betalingen ontvangen.')
-                : $t('Mollie kijkt je profiel nog na. Tot dan kan je geen betalingen ontvangen.'),
+                ? $t('%aN6')
+                : $t('%aT1'),
         };
     }
     if (!onboarding.canReceiveSettlements && !isInReview) {
         return { type: 'error', text: $t('%Nx'), needsData: true };
     }
     if (usedStatuses.size > 1 && usedStatuses.has(MollieProfileStatus.Verified)) {
-        return { type: 'warning', text: $t('Kies een geverifieerd profiel, anders kunnen betalingen mislukken.') };
+        return { type: 'warning', text: $t('%aPU') };
     }
     if (isInReview) {
         return {
             type: 'pending',
-            text: onboarding.canReceiveSettlements ? $t('%Nz') : $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Mollie kijkt je gegevens nog na.'),
+            text: onboarding.canReceiveSettlements ? $t('%Nz') : $t('%aSW'),
         };
     }
     if (onboarding.status === MollieStatus.NeedsData) {
@@ -174,7 +174,7 @@ function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Mollie Dashboard'),
+                name: $t('%aOw'),
                 icon: 'external',
                 disabled: props.loading,
                 action: () => {
@@ -191,7 +191,7 @@ function showMenu(event: MouseEvent) {
         ],
         [
             new ContextMenuItem({
-                name: $t('Loskoppelen'),
+                name: $t('%1Ai'),
                 icon: 'trash',
                 destructive: true,
                 action: () => {

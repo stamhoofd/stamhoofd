@@ -9,7 +9,7 @@
                         <span class="icon close" />
                         <span>{{ $t('%9b') }}</span>
                     </button>
-                    <button v-if="cartEnabled && !showingOrder" class="primary button" type="button" :aria-label="$t('Winkelmandje ({count})', { count: cartCount })" data-testid="cart-button" @click="openCart().catch(reportCaughtException('browser.webshop.webshop_controller'))">
+                    <button v-if="cartEnabled && !showingOrder" class="primary button" type="button" :aria-label="$t('%aPE', { count: cartCount })" data-testid="cart-button" @click="openCart().catch(reportCaughtException('browser.webshop.webshop_controller'))">
                         <span class="icon basket" />
                         <span>{{ cartCount }}</span>
                     </button>

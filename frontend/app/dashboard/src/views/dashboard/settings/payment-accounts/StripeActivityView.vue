@@ -1,12 +1,12 @@
 <template>
-    <SaveView :title="title" :loading="saving" :action="isLastStep ? { type: 'next', text: $t('Doorgaan naar Stripe') } : { type: 'next' }" @save="goNext">
+    <SaveView :title="title" :loading="saving" :action="isLastStep ? { type: 'next', text: $t('%aLz') } : { type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Stripe wil weten waarvoor je betalingen ontvangt. Klanten zien dit niet.') }}</p>
+        <p>{{ $t('%aM6') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STInputBox :label="$t('Soort organisatie')" :error="categoryError" width="full">
-            <STDropdown v-model="category" :options="options" searchable width="full" :label="$t('Soort organisatie')" :placeholder="$t('Kies wat het best past')" data-testid="stripe-category" />
+        <STInputBox :label="$t('%aOA')" :error="categoryError" width="full">
+            <STDropdown v-model="category" :options="options" searchable width="full" :label="$t('%aOA')" :placeholder="$t('%aL7')" data-testid="stripe-category" />
         </STInputBox>
 
         <STInputBox :label="$t('%6o')" :error="descriptionError" width="full">
@@ -14,10 +14,10 @@
                 <STTextarea :id="id" v-model="description" :aria-describedby="describedBy" data-testid="stripe-description" />
             </template>
         </STInputBox>
-        <STSecondaryText :label="$t('We vulden dit al in op basis van wat je in Stamhoofd doet. Pas het aan als het niet klopt.')" />
+        <STSecondaryText :label="$t('%aKN')" />
 
         <StripeCompanyNumberMessageBox v-if="isLastStep" class="preparation" :company="company" />
-        <StripeNewTabMessageBox v-if="isLastStep" class="preparation" :text="$t('Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.')" />
+        <StripeNewTabMessageBox v-if="isLastStep" class="preparation" :text="$t('%aOQ')" />
     </SaveView>
 </template>
 
@@ -52,7 +52,7 @@ const props = defineProps<{
 /** Stripe refuses shorter descriptions. */
 const minimumDescriptionLength = 10;
 
-const title = $t('Wat organiseer of verkoop je?');
+const title = $t('%aMR');
 const errors = useErrors();
 const dismiss = useDismiss();
 const saving = ref(false);
@@ -65,7 +65,7 @@ const descriptionError = ref<string | undefined>();
 
 const options: DropdownOption<MerchantCategory | null>[] = [
     ...Object.values(MerchantCategory).map(value => ({ value, label: MerchantCategoryHelper.getName(value) })),
-    { value: null, label: $t('Iets anders'), description: $t('Je kiest het juiste type dan bij Stripe.') },
+    { value: null, label: $t('%aSG'), description: $t('%aMV') },
 ];
 
 watch(category, (value) => {
@@ -88,10 +88,10 @@ async function goNext() {
     errors.errorBox = null;
 
     if (category.value === undefined) {
-        categoryError.value = $t('Kies wat het best past');
+        categoryError.value = $t('%aL7');
     }
     if (description.value.trim().length < minimumDescriptionLength) {
-        descriptionError.value = $t('Schrijf minstens één korte zin');
+        descriptionError.value = $t('%aJ8');
     }
     if (categoryError.value || descriptionError.value) {
         return;

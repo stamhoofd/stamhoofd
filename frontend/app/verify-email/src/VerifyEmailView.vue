@@ -153,7 +153,7 @@ async function submit() {
             code: 'invalid_field',
             field: 'code',
             message: 'Incomplete code',
-            human: $t('Vul de volledige code van 6 cijfers uit de e-mail in.'),
+            human: $t('%aT7'),
         }));
         return;
     }

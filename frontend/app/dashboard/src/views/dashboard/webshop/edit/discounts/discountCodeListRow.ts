@@ -17,7 +17,7 @@ export const discountCodeListRow: ListRow<PrivateDiscountCode> = {
 
 function getUsage(count: number, maximum: number | null): string {
     if (maximum !== null) {
-        return $t('{count} van {maximum} gebruikt', { count: Formatter.integer(count), maximum: Formatter.integer(maximum) });
+        return $t('%aSx', { count: Formatter.integer(count), maximum: Formatter.integer(maximum) });
     }
-    return count === 0 ? $t('Niet gebruikt') : $t('{count} keer gebruikt', { count: Formatter.integer(count) });
+    return count === 0 ? $t('%aHX') : $t('%aRL', { count: Formatter.integer(count) });
 }

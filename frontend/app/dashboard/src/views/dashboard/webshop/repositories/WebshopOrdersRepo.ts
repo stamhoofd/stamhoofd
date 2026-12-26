@@ -84,7 +84,7 @@ export class StalePaymentError extends SimpleError {
         super({
             code: 'loading_failed',
             message: 'Local order payment data is stale',
-            human: $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.'),
+            human: $t('%aPu'),
         });
     }
 }

@@ -214,11 +214,11 @@ export abstract class TableAction<T extends { id: string }> {
         const count = selection.markedRows.size;
         if (count === 0) {
             const title = hidden > 0
-                ? $t('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters')
-                : $t('De aangevinkte rijen staan niet meer in deze lijst');
+                ? $t('%aK5')
+                : $t('%aMd');
             const description = hidden > 0
-                ? $t('Er werd niets uitgevoerd. Wis je zoekopdracht of filters als je de aangevinkte rijen wilt gebruiken.')
-                : $t('Er werd niets uitgevoerd. Vink de rijen aan die je wilt gebruiken.');
+                ? $t('%aQx')
+                : $t('%aOt');
             new CenteredMessage(title, description).addCloseButton().show();
             return false;
         }
@@ -228,14 +228,14 @@ export abstract class TableAction<T extends { id: string }> {
 
         return await CenteredMessage.confirm({
             title: hidden === 1
-                ? $t('1 aangevinkte rij wordt niet meegenomen')
-                : $t('{count} aangevinkte rijen worden niet meegenomen', { count: hidden.toString() }),
+                ? $t('%aKF')
+                : $t('%aIU', { count: hidden.toString() }),
             description: hidden === 1
-                ? $t('Deze rij voldoet niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.')
-                : $t('Deze rijen voldoen niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.'),
+                ? $t('%aJg')
+                : $t('%aS7'),
             confirmText: count === 1
-                ? $t('Doorgaan met 1 rij')
-                : $t('Doorgaan met {count} rijen', { count: count.toString() }),
+                ? $t('%aIv')
+                : $t('%aPp', { count: count.toString() }),
             destructive: false,
         });
     }
@@ -468,7 +468,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private showSelectionChanged() {
-        new Toast($t('De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.'), 'warning yellow').setHide(10_000).show();
+        new Toast($t('%aQc'), 'warning yellow').setHide(10_000).show();
     }
 
     async handle(data: TableActionSelection<T>) {

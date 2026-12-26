@@ -25,15 +25,15 @@ export function getStripeBankAccountSuggestions({ organization, company, mollieA
 }): StripeBankAccountSuggestion[] {
     const { transferSettings } = organization.meta.registrationPaymentConfiguration;
     const candidates: { iban: string | null; holderName: string | null; description: string }[] = [
-        { iban: mollieAccount?.iban ?? null, holderName: null, description: $t('Gekoppeld aan Mollie') },
-        ...(organization.privateMeta?.payconiqAccounts ?? []).map(a => ({ iban: a.iban, holderName: a.name, description: $t('Gekoppeld aan Bancontact Pay') })),
-        { iban: transferSettings.iban, holderName: transferSettings.creditor, description: $t('Overschrijvingen van leden') },
+        { iban: mollieAccount?.iban ?? null, holderName: null, description: $t('%aSZ') },
+        ...(organization.privateMeta?.payconiqAccounts ?? []).map(a => ({ iban: a.iban, holderName: a.name, description: $t('%aLH') })),
+        { iban: transferSettings.iban, holderName: transferSettings.creditor, description: $t('%aI1') },
         ...organization.webshops.map(({ meta }) => ({
             iban: meta.paymentConfiguration.transferSettings.iban,
             holderName: meta.paymentConfiguration.transferSettings.creditor,
-            description: $t('Overschrijvingen van {webshop}', { webshop: meta.name }),
+            description: $t('%aIB', { webshop: meta.name }),
         })),
-        ...mandates.map(m => ({ iban: m.details.iban, holderName: m.details.name, description: $t('Betaalt je facturen van Stamhoofd') })),
+        ...mandates.map(m => ({ iban: m.details.iban, holderName: m.details.name, description: $t('%aH4') })),
     ];
 
     const suggestions = new Map<string, StripeBankAccountSuggestion>();

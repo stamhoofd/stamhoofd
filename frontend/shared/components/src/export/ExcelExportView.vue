@@ -186,7 +186,7 @@ async function doExport() {
                 .setForceButtonClick()
                 .show();
         } else {
-            Toast.success($t('Je ontvangt een e-mail met het bestand zodra jouw Excel export klaar is')).setHide(15000).show();
+            Toast.success($t('%aJw')).setHide(15000).show();
         }
 
         await pop();

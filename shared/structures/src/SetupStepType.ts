@@ -19,7 +19,7 @@ export function getSetupStepName(step: SetupStepType) {
         case SetupStepType.Responsibilities:
             return $t('%14U');
         case SetupStepType.ResponsibilityPermissions:
-            return $t('toegangsrechten van functies');
+            return $t('%aPR');
         case SetupStepType.Companies:
             return $t('%14V');
         case SetupStepType.Groups:

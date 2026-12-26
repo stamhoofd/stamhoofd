@@ -36,7 +36,7 @@ const memberManager = useMemberManager();
 const show = useShow();
 const platform = usePlatform();
 const dismiss = useDismiss();
-const addToCartText = $t('Toevoegen aan mandje');
+const addToCartText = $t('%aPo');
 
 updateBalance().catch(reportCaughtException('browser.registration.member_payable_balance_view'));
 

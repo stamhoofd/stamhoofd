@@ -45,7 +45,7 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
 useImageErrorToast(errorBox);
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
-const label = computed(() => props.image ? $t('Profielfoto wijzigen') : $t('Profielfoto toevoegen'));
+const label = computed(() => props.image ? $t('%aK4') : $t('%aHs'));
 
 async function onClick(event: MouseEvent) {
     if (loading.value) {
@@ -58,11 +58,11 @@ async function onClick(event: MouseEvent) {
     }
     await new ContextMenu([
         [
-            new ContextMenuItem({ name: $t('Andere foto kiezen'), icon: 'camera', action: chooseFile }),
-            new ContextMenuItem({ name: $t('Bijsnijden'), icon: 'crop', action: crop }),
+            new ContextMenuItem({ name: $t('%aRT'), icon: 'camera', action: chooseFile }),
+            new ContextMenuItem({ name: $t('%aHG'), icon: 'crop', action: crop }),
         ],
         [
-            new ContextMenuItem({ name: $t('Foto verwijderen'), icon: 'trash', destructive: true, action: () => props.save(null) }),
+            new ContextMenuItem({ name: $t('%aNg'), icon: 'trash', destructive: true, action: () => props.save(null) }),
         ],
     ]).show({ button: event.currentTarget as HTMLElement, yOffset: 5 });
 }

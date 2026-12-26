@@ -2,7 +2,7 @@
     <SaveView :title="title" :loading="saving" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>
-            {{ $t('Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.') }}
+            {{ $t('%aIL') }}
             <template v-if="!hasOwnWebsite">
                 {{ advice }}
             </template>
@@ -21,13 +21,13 @@
                 :description="suggestion.description"
                 data-testid="stripe-website"
             />
-            <STRadioListItem v-model="selectedUrl" :value="null" name="stripe-website" :title="hasOwnWebsite ? $t('Andere website') : $t('Eigen website')" :description="hasOwnWebsite ? $t('Een andere website of je Facebookpagina.') : $t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" data-testid="stripe-website">
-                <UrlInput v-model="otherUrl" :label="$t('Website')" :validator="errors.validator" />
+            <STRadioListItem v-model="selectedUrl" :value="null" name="stripe-website" :title="hasOwnWebsite ? $t('%aJa') : $t('%aSm')" :description="hasOwnWebsite ? $t('%aMg') : $t('%aI3')" data-testid="stripe-website">
+                <UrlInput v-model="otherUrl" :label="$t('%Zr2')" :validator="errors.validator" />
             </STRadioListItem>
         </STList>
         <template v-else>
-            <UrlInput v-model="otherUrl" :title="$t('Website')" :validator="errors.validator" />
-            <STSecondaryText :label="$t('De website van je vereniging of, als je die niet hebt, je Facebookpagina. Heb je geen van beide? Maak dan eerst een webshop in Stamhoofd en kom daarna terug.')" />
+            <UrlInput v-model="otherUrl" :title="$t('%Zr2')" :validator="errors.validator" />
+            <STSecondaryText :label="$t('%aJc')" />
         </template>
     </SaveView>
 </template>
@@ -56,7 +56,7 @@ const props = defineProps<{
 /** Somebody with more webshops can still paste the link of an older one. */
 const maximumWebshops = 3;
 
-const title = $t('Wat is je website?');
+const title = $t('%aIY');
 const organization = useRequiredOrganization();
 const errors = useErrors();
 const saving = ref(false);
@@ -85,11 +85,11 @@ function getSuggestions() {
     const list: { url: string; description: string }[] = [];
 
     if (website) {
-        list.push({ url: website, description: $t('Je eigen website') });
+        list.push({ url: website, description: $t('%aJ3') });
     }
 
     if (meta.packages.useMembers) {
-        list.push({ url: registerUrl, description: $t('Ledenportaal') });
+        list.push({ url: registerUrl, description: $t('%2g') });
     }
 
     const openWebshops = webshops
@@ -97,7 +97,7 @@ function getSuggestions() {
         .sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt))
         .slice(0, maximumWebshops);
     for (const webshop of openWebshops) {
-        list.push({ url: 'https://' + webshop.getUrl(organization.value), description: $t('Webshop {name}', { name: webshop.meta.name }) });
+        list.push({ url: 'https://' + webshop.getUrl(organization.value), description: $t('%aNL', { name: webshop.meta.name }) });
     }
 
     // The own website can be a page of Stamhoofd
@@ -108,9 +108,9 @@ function getAdvice() {
     const hasMemberPortal = organization.value.meta.packages.useMembers;
     const hasWebshops = suggestions.length > (hasMemberPortal ? 1 : 0);
     if (hasMemberPortal && hasWebshops) {
-        return $t('Kies bij voorkeur je ledenportaal of een webshop.');
+        return $t('%aHU');
     }
-    return hasMemberPortal ? $t('Kies bij voorkeur je ledenportaal.') : hasWebshops ? $t('Kies bij voorkeur een webshop.') : null;
+    return hasMemberPortal ? $t('%aQ4') : hasWebshops ? $t('%aN9') : null;
 }
 
 useStripeOnboardingStep('website', goNext, (error) => {

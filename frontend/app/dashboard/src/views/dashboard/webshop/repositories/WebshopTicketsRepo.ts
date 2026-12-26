@@ -314,7 +314,7 @@ export class WebshopTicketsRepo {
             throw new SimpleError({
                 code: 'permission_denied',
                 message: 'Cannot scan tickets for this webshop',
-                human: $t('Je hebt geen toestemming om tickets te scannen voor deze webshop.'),
+                human: $t('%aNi'),
             });
         }
     }
@@ -821,7 +821,7 @@ export class WebshopTicketPatchesStore {
             throw new SimpleError({
                 code: 'ticket_not_found',
                 message: 'Ticket no longer available',
-                human: $t('Dit ticket is niet meer beschikbaar. Vernieuw de bestelling.'),
+                human: $t('%aSM'),
             });
         }
         const current = pending?.scannedAt === undefined ? ticket.scannedAt : pending.scannedAt;
@@ -829,7 +829,7 @@ export class WebshopTicketPatchesStore {
             throw new SimpleError({
                 code: 'ticket_scan_changed',
                 message: 'Ticket scan status changed since opening',
-                human: current ? $t('Dit ticket is al gescand. Controleer het ticket opnieuw.') : $t('De scan van dit ticket is ongedaan gemaakt. Controleer het ticket opnieuw.'),
+                human: current ? $t('%aLX') : $t('%aH7'),
             });
         }
     }

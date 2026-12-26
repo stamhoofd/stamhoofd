@@ -2251,7 +2251,7 @@ describe('Breakdown builders', () => {
 
             const last = breakdown.bySettlement[99];
             expect(last.name.toString()).toBe($t('%mV'));
-            expect(last.description).toBe($t('{count} oudere uitbetalingen'));
+            expect(last.description).toBe($t('%aH6'));
             expect(last.price).toBe(
                 payouts.slice(98).reduce((total, payment) => total + payment.price, 0),
             );

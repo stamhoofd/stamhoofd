@@ -15,7 +15,7 @@
         <slot />
 
         <template #right>
-            <STButton variant="icon" icon="more" :label="$t('Opties voor {name}', { name: title })" @click="emit('menu', $event)" />
+            <STButton variant="icon" icon="more" :label="$t('%aOl', { name: title })" @click="emit('menu', $event)" />
         </template>
 
         <template v-if="$slots.footer" #footer>

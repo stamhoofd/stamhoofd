@@ -58,7 +58,7 @@ function throwIfTooLong(value: string) {
         throw new SimpleError({
             code: 'invalid_field',
             message: 'Rich text is too long',
-            human: $t('Deze tekst is te lang. Maak de tekst korter.'),
+            human: $t('%aNJ'),
             statusCode: 400,
         });
     }
@@ -115,7 +115,7 @@ function sanitizeOnce(input: string): string {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Rich text has too many elements',
-                human: $t('Deze tekst bevat te veel opmaak. Maak de tekst korter of eenvoudiger.'),
+                human: $t('%aJu'),
                 statusCode: 400,
             });
         }

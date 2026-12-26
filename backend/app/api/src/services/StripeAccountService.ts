@@ -26,9 +26,7 @@ export class StripeAccountService {
             throw new SimpleError({
                 code: 'already_connected',
                 message: 'An existing Stripe account is not completed yet',
-                human: $t(
-                    'Je hebt al een Stripe-account dat nog niet volledig is. Sluit dit venster en vervolledig of verwijder eerst dat account.',
-                ),
+                human: $t('%aNk'),
             });
         }
     }
@@ -138,10 +136,7 @@ export class StripeAccountService {
             throw new SimpleError({
                 code: 'stripe_refused',
                 message: error.message,
-                human: $t(
-                    'Stripe laat deze wijziging van je betaalmethodes niet toe. Neem contact met ons op via {email} als je dit toch wilt aanpassen.',
-                    { email: $t('%2a') },
-                ),
+                human: $t('%aJp', { email: $t('%2a') }),
             });
         }
     }
@@ -171,7 +166,7 @@ export class StripeAccountService {
                 account.id &&
             registrationPaymentConfiguration.paymentMethods.some((m) => used.includes(m))
         ) {
-            places.push($t('de online inschrijvingen'));
+            places.push($t('%aRW'));
         }
 
         const webshops = await Webshop.where({ organizationId: organization.id });
@@ -189,17 +184,14 @@ export class StripeAccountService {
             throw new SimpleError({
                 code: 'payment_method_in_use',
                 message: 'The payment method is still used',
-                human: $t(
-                    'Je gebruikt {methods} nog bij {places}. Zet de betaalmethode daar eerst uit.',
-                    {
-                        methods: Formatter.joinLast(
-                            used.map((m) => PaymentMethodHelper.getName(m)),
-                            ', ',
-                            ' ' + $t('%M1') + ' ',
-                        ),
-                        places: Formatter.joinLast(places, ', ', ' ' + $t('%M1') + ' '),
-                    },
-                ),
+                human: $t('%aKA', {
+                    methods: Formatter.joinLast(
+                        used.map((m) => PaymentMethodHelper.getName(m)),
+                        ', ',
+                        ' ' + $t('%M1') + ' ',
+                    ),
+                    places: Formatter.joinLast(places, ', ', ' ' + $t('%M1') + ' '),
+                }),
             });
         }
     }

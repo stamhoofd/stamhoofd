@@ -2,7 +2,7 @@
     <SaveView :title="title" :loading="saving" :disabled="companies.length ? !selected || registeredCompany === null : companyInput?.isBlocked" :action="{ type: 'next' }" @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>
-            {{ companies.length ? $t('We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') : $t('We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') }}
+            {{ companies.length ? $t('%aRr') : $t('%aSF') }}
         </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
@@ -26,18 +26,18 @@
                 </template>
                 <template v-if="needsLegalForm(company) || !company.address || registeredCompany === null" #default>
                     <STMessageBox v-if="!company.address" variant="warning" size="small">
-                        {{ $t('Het adres ontbreekt nog.') }}
+                        {{ $t('%aSB') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" @click="editCompany(company)">
-                                {{ $t('Aanvullen') }}
+                                {{ $t('%aNO') }}
                             </STButton>
                         </template>
                     </STMessageBox>
                     <STMessageBox v-else-if="registeredCompany === null" variant="warning" size="small">
-                        {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na. Pas opgericht? Probeer het dan over enkele dagen opnieuw.') }}
+                        {{ $t('%aHE') }}
                         <template #button>
                             <STButton variant="outline" size="small" icon="edit" @click="editCompany(company)">
-                                {{ $t('Aanpassen') }}
+                                {{ $t('%e5') }}
                             </STButton>
                         </template>
                     </STMessageBox>
@@ -48,7 +48,7 @@
 
         <STButtonBar v-if="companies.length">
             <STButton variant="text" icon="add" data-testid="add-company" :disabled="saving" @click="addCompany">
-                {{ $t('Facturatiegegevens toevoegen') }}
+                {{ $t('%aK3') }}
             </STButton>
         </STButtonBar>
 
@@ -56,7 +56,7 @@
             <STSeparator />
             <STButtonBar size="small">
                 <STButton variant="text" size="small" data-testid="standard-stripe-account" :disabled="saving" @click="showStandardAccount(createStandardHandler)">
-                    {{ $t('Liever een Stripe-account in eigen beheer?') }}
+                    {{ $t('%aMw') }}
                 </STButton>
             </STButtonBar>
         </template>
@@ -118,7 +118,7 @@ const props = defineProps<{
     mollieAccount: MollieAccount | null;
 }>();
 
-const title = $t('Gegevens van je vereniging');
+const title = $t('%aPV');
 const organization = useRequiredOrganization();
 const user = useUser();
 const auth = useAuth();
@@ -213,9 +213,9 @@ async function confirmOtherCompany(company: Company): Promise<boolean> {
         return true;
     }
     return await CenteredMessage.confirm({
-        title: $t('Opnieuw beginnen voor {name}?', { name: company.name }),
-        description: $t('Wat je al invulde in de volgende stappen, wordt gewist. Enkel de website blijft behouden.'),
-        confirmText: $t('Opnieuw beginnen'),
+        title: $t('%aPh', { name: company.name }),
+        description: $t('%aKT'),
+        confirmText: $t('%aME'),
     });
 }
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
@@ -383,7 +383,7 @@ async function goNext() {
         }
 
         if (needsLegalForm(company) && !legalForm.value) {
-            legalFormError.value = $t('Kies een rechtsvorm');
+            legalFormError.value = $t('%aQ9');
             return;
         }
 

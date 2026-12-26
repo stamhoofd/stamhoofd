@@ -269,14 +269,14 @@ const sheetKey = computed({
         }
 
         if (columns.value.length === 0 || rowCount.value === 0) {
-            new CenteredMessage($t('We vonden geen leden in dit werkblad'), $t('Zet de kolomnamen op de eerste rij en elk lid op een rij eronder.')).addCloseButton().show();
+            new CenteredMessage($t('%aHb'), $t('%aN5')).addCloseButton().show();
         }
     },
 });
 
-const sizeDescription = computed(() => $t('{rows}, {columns}', {
-    rows: Formatter.pluralText(rowCount.value, $t('rij'), $t('rijen')),
-    columns: Formatter.pluralText(columns.value.length, $t('kolom'), $t('%19v')),
+const sizeDescription = computed(() => $t('%aP5', {
+    rows: Formatter.pluralText(rowCount.value, $t('%aJi'), $t('%aIV')),
+    columns: Formatter.pluralText(columns.value.length, $t('%aJz'), $t('%19v')),
 }));
 
 const sheet = computed(() => {

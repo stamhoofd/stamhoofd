@@ -227,8 +227,8 @@ test.each(partlyVisible)('warns about checked members outside the results and le
     // Once per action
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(confirm.mock.calls[0][0]).toMatchObject({
-        title: $t('1 aangevinkte rij wordt niet meegenomen'),
-        confirmText: $t('Doorgaan met {count} rijen', { count: '2' }),
+        title: $t('%aKF'),
+        confirmText: $t('%aPp', { count: '2' }),
     });
 
     // The checks stay for after the search
@@ -245,8 +245,8 @@ test('does nothing after cancelling the warning', async () => {
 
     expect(await run()).toEqual({ inMemory: null, async: null });
     expect(confirm.mock.calls[0][0]).toMatchObject({
-        title: $t('{count} aangevinkte rijen worden niet meegenomen', { count: '2' }),
-        confirmText: $t('Doorgaan met 1 rij'),
+        title: $t('%aIU', { count: '2' }),
+        confirmText: $t('%aIv'),
     });
     table.show({});
     expect([...table.selection.buildSelectionObject().markedRows.keys()]).toEqual(['Dirk', 'Els', 'Kamp An']);
@@ -272,7 +272,7 @@ test.each(partlyVisible)('explains that no checked member is in the results ($na
     expect(await run()).toEqual({ inMemory: null, async: null });
     expect(confirm).not.toHaveBeenCalled();
     expect(messages).toHaveLength(2);
-    expect(messages[0].title).toBe($t('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters'));
+    expect(messages[0].title).toBe($t('%aK5'));
     expect(messages[0].buttons.map(button => button.text)).toEqual([$t('%9b')]);
 });
 
@@ -362,7 +362,7 @@ test('leaves out checked members that are gone from the list, without blaming a 
     table.show({});
     expect(await run()).toEqual({ inMemory: null, async: null });
     expect(confirm).not.toHaveBeenCalled();
-    expect(messages.map(message => message.title)).toEqual(Array(2).fill($t('De aangevinkte rijen staan niet meer in deze lijst')));
+    expect(messages.map(message => message.title)).toEqual(Array(2).fill($t('%aMd')));
 });
 
 test('only checks members that are not loaded, and keeps the members in memory', async () => {
@@ -402,7 +402,7 @@ test('checks a large selection in short requests', async () => {
     table.show({ search: 'Kamp', loaded: 10 });
 
     expect((await run()).inMemory).toEqual(large);
-    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met {count} rijen', { count: '1020' }));
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('%aPp', { count: '1020' }));
     for (const [request] of [...table.fetch.mock.calls, ...table.fetchCount.mock.calls]) {
         expect(JSON.stringify(request.filter).length).toBeLessThan(1_000);
     }

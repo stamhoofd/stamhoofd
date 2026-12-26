@@ -14,7 +14,7 @@ export const eventNotificationListRow: ListRow<EventNotification> = {
         const isSubmitted = status && notification.status === EventNotificationStatus.Pending;
         return {
             facts: [getListPeriod(notification, fields), fields.text('organization.name')],
-            note: submittedAt && !isSubmitted ? $t('Ingediend {date}', { date: submittedAt }) : submittedAt,
+            note: submittedAt && !isSubmitted ? $t('%aQK', { date: submittedAt }) : submittedAt,
             // Also when it is accepted: that is what someone looks for here
             pills: [status ? { label: status, ...eventNotificationStatusVisuals[notification.status] } : undefined],
         };

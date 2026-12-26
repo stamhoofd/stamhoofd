@@ -908,7 +908,7 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         // types don't give access to their waiting list, so there it can be shared without access to it.
         if (group.type === GroupType.EventRegistration || group.eventId) {
             if (!(await Context.auth.canAccessGroup(waitingList, PermissionLevel.Full))) {
-                throw Context.auth.error($t('Je hebt geen toegangsrechten voor deze wachtlijst'));
+                throw Context.auth.error($t('%aKp'));
             }
         }
 
@@ -925,7 +925,7 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 code: 'group_already_exists',
                 field: 'id',
                 message: 'A group with this id already exists',
-                human: $t('Deze groep bestaat al'),
+                human: $t('%aR3'),
             });
         }
     }

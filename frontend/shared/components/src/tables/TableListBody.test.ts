@@ -1083,7 +1083,7 @@ test('checks 500 explicit column choices against a partial search without groupi
     const handler = vi.fn<(orders: Item[], fetched: boolean) => void>();
     const confirm = confirmLeftOutRows();
     await new InMemoryTableAction<Item>({ handler, destructive: true }).handle(selection.buildSelectionObject());
-    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met {count} rijen', { count: '120' }));
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('%aPp', { count: '120' }));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][0]).toHaveLength(120);
     expect(handler.mock.calls[0][0]).toEqual(matches);
