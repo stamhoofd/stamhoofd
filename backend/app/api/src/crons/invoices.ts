@@ -58,7 +58,7 @@ async function invoices(): Promise<CronJobResult> {
                 continue;
             }
 
-            await createInvoicesFor(organization);
+            await createInvoicesFor(organization, { previousRun: previousFullRun });
         }
     });
     if (iterator.lastFullRun === previousFullRun) {
@@ -112,6 +112,7 @@ function getInvoiceCutoffs(now: Date) {
         monthly: monthly.toJSDate(),
         /** Negligible invoices are made when a payment was paid before this date */
         negligible: negligible.toJSDate(),
+        lastMonthlyInvoiceDay: lastMonthlyInvoiceDay.toJSDate(),
     };
 }
 
@@ -120,7 +121,8 @@ export async function createInvoicesFor(
     {
         maxPaymentsPerPayer = MAX_PAYMENTS_PER_PAYER,
         now = new Date(),
-    }: { maxPaymentsPerPayer?: number; now?: Date } = {},
+        previousRun = Formatter.luxon(now).minus({ days: 1 }).toJSDate(),
+    }: { maxPaymentsPerPayer?: number; now?: Date; previousRun?: Date } = {},
 ) {
     const seller = organization.meta.companies[0];
     if (!seller) {
@@ -128,6 +130,13 @@ export async function createInvoicesFor(
     }
 
     const cutoffs = getInvoiceCutoffs(now);
+
+    // Failed invoices are retried every day. A failure is emailed the first time, and after that on Monday and on the
+    // monthly invoice day. The previous run can be longer ago than yesterday, and is unknown after a restart.
+    const previousRunDay = Formatter.luxon(previousRun).startOf('day').toJSDate();
+    const remindErrors =
+        Formatter.luxon(now).startOf('week').toJSDate() > previousRunDay ||
+        cutoffs.lastMonthlyInvoiceDay > previousRunDay;
 
     const uninvoiced = <T extends object>(query: SQLSelect<T>) =>
         query
@@ -168,6 +177,7 @@ export async function createInvoicesFor(
     });
 
     const errors: string[] = [];
+    let errorsCount = 0;
     const invoices: Invoice[] = [];
 
     for (const payingOrganizationId of payingOrganizationIds) {
@@ -245,12 +255,20 @@ export async function createInvoicesFor(
                 invoices.push(model);
                 outcome = 'success';
             } catch (e) {
+                errorsCount++;
                 void reportException({
                     error: e,
                     boundary: 'backend.invoice.create',
                     logger,
                     body: 'Failed to create invoice from payments',
                 });
+
+                if (
+                    !remindErrors &&
+                    !payments.some((payment) => payment.paidAt! >= previousRunDay)
+                ) {
+                    continue;
+                }
 
                 const prefix =
                     customer +
@@ -286,7 +304,7 @@ export async function createInvoicesFor(
     logger.emit({
         severityNumber: SeverityNumber.INFO,
         body: 'Finished creating invoices',
-        attributes: { invoicesCount: invoices.length, errorsCount: errors.length },
+        attributes: { invoicesCount: invoices.length, errorsCount },
     });
 
     if (errors.length) {

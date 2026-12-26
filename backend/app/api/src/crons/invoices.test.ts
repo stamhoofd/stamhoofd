@@ -7,6 +7,7 @@ import {
     Invoice,
     OrganizationFactory,
     Payment,
+    UserFactory,
 } from '@stamhoofd/models';
 import { EmailMocker } from '@stamhoofd/email';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
@@ -17,7 +18,9 @@ import {
     PaymentMethod,
     PaymentStatus,
     PaymentType,
+    Permissions,
 } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
 import { InvoiceService } from '../services/InvoiceService.js';
@@ -399,6 +402,54 @@ describe('Cron.invoices', () => {
             expect((await Payment.getByID(payment.id))?.invoiceId).toBeNull();
         } finally {
             setExceptionReporter(undefined);
+            create.mockRestore();
+        }
+    });
+
+    test('[Regression] a known invoice error is emailed weekly instead of daily', async () => {
+        const context = await init();
+        await new EmailTemplateFactory({
+            type: EmailTemplateType.InvoiceGenerationErrors,
+        }).create();
+        await new UserFactory({
+            organization: context.organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const create = vi
+            .spyOn(InvoiceService, 'createFrom')
+            .mockRejectedValue(new SimpleError({ code: 'invoice_rejected', message: 'Refused' }));
+        const emailsOn = async (day: number, previousDay = day - 1) => {
+            const before = (await EmailMocker.transactional.getSucceededEmails()).length;
+            await createInvoicesFor(context.organization, {
+                now: brussels(12, day).toJSDate(),
+                previousRun: brussels(12, previousDay).toJSDate(),
+            });
+            return (await EmailMocker.transactional.getSucceededEmails()).length - before;
+        };
+
+        try {
+            // Paid on Tuesday
+            const paidAt = brussels(12, 15).toJSDate();
+            const payment = await createPayment({ ...context, price: 10_0000, paidAt });
+
+            expect(await emailsOn(16)).toBe(1);
+            expect(await emailsOn(17)).toBe(0);
+            expect(await emailsOn(20)).toBe(0);
+            expect(await emailsOn(21)).toBe(1);
+            expect(await emailsOn(22)).toBe(0);
+            expect(create).toHaveBeenCalledTimes(5);
+
+            // Days without a completed run
+            expect(await emailsOn(17, 15)).toBe(1);
+            expect(await emailsOn(22, 20)).toBe(1);
+
+            // Tried for the first time on the monthly invoice day (a Saturday)
+            payment.price = 1_0000;
+            payment.paidAt = lastMonth();
+            await payment.save();
+            expect(await emailsOn(MONTHLY_INVOICE_DAY)).toBe(1);
+            expect(await emailsOn(MONTHLY_INVOICE_DAY + 1)).toBe(0);
+        } finally {
             create.mockRestore();
         }
     });
