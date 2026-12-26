@@ -4,13 +4,13 @@ import { Email, EmailAddress } from '@stamhoofd/email';
 import type {
     EmailContent,
     EmailRecipient as EmailRecipientStruct,
-    EmailTemplateType,
     OrganizationEmail,
     Platform as PlatformStruct,
     Recipient,
 } from '@stamhoofd/structures';
 import {
     BalanceItem as BalanceItemStruct,
+    EmailTemplateType,
     getAppHost,
     getUsedReplacementFiles,
     ReceivableBalanceType,
@@ -251,7 +251,10 @@ export async function getDefaultEmailFrom(
 
 export async function sendEmailTemplate(
     organization: Organization | null,
-    options: Omit<EmailBuilderOptions, 'subject' | 'html' | 'from' | 'replyTo'> & {
+    options: Omit<
+        EmailBuilderOptions,
+        'subject' | 'html' | 'from' | 'replyTo' | 'isAccountEmail'
+    > & {
         template: Omit<EmailTemplateOptions, 'organizationId'>;
     },
 ) {
@@ -272,7 +275,7 @@ export async function sendEmailTemplate(
 
 async function getEmailBuilderForTemplate(
     organization: Organization | null,
-    options: Omit<EmailBuilderOptions, 'subject' | 'html'> & {
+    options: Omit<EmailBuilderOptions, 'subject' | 'html' | 'isAccountEmail'> & {
         template: Omit<EmailTemplateOptions, 'organizationId'>;
     },
 ) {
@@ -290,8 +293,28 @@ async function getEmailBuilderForTemplate(
         subject: template.subject,
         html: template.html,
         translations: template.translations,
+        isAccountEmail: accountEmailTypes.has(options.template.type),
     });
 }
+
+/**
+ * Emails somebody needs to get access to an account or a member, or to notice a change to their account.
+ * These are also sent to addresses that unsubscribed from all emails.
+ */
+const accountEmailTypes: ReadonlySet<EmailTemplateType> = new Set([
+    EmailTemplateType.ForgotPassword,
+    EmailTemplateType.ForgotPasswordButNoAccount,
+    EmailTemplateType.SignupAlreadyHasAccount,
+    EmailTemplateType.VerifyEmail,
+    EmailTemplateType.VerifyEmailWithoutCode,
+    EmailTemplateType.EmailChangedNotification,
+    EmailTemplateType.TwoFactorResetNotification,
+    EmailTemplateType.TwoFactorResetAdminNotification,
+    EmailTemplateType.AdminInvitation,
+    EmailTemplateType.AdminInvitationNewUser,
+    EmailTemplateType.MemberSecurityCode,
+    EmailTemplateType.DeleteAccountConfirmation,
+]);
 
 export type EmailAttachmentData = {
     filename: string;
@@ -320,6 +343,8 @@ export type EmailBuilderOptions = {
     attachments?: EmailAttachmentData[];
     type?: 'transactional' | 'broadcast';
     unsubscribeType?: 'all' | 'marketing';
+    /** Also send to recipients that unsubscribed from all emails. Bounces and spam complaints are still skipped. */
+    isAccountEmail?: boolean;
     fromStamhoofd?: boolean;
     singleBcc?: EmailInterfaceRecipient;
     replaceAll?: { from: string; to: string }[]; // replace in all e-mails, not recipient dependent
@@ -488,7 +513,7 @@ export async function getEmailBuilder(
                 email.fromStamhoofd || !organization ? null : organization.id,
             );
             if (
-                unsubscribe.unsubscribedAll ||
+                (unsubscribe.unsubscribedAll && !email.isAccountEmail) ||
                 unsubscribe.hardBounce ||
                 unsubscribe.markedAsSpam ||
                 !unsubscribe.token ||
