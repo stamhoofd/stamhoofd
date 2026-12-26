@@ -1,17 +1,20 @@
 import type { LimitedFilteredRequest } from '@stamhoofd/structures';
 import {
+    AuditLogType,
     BalanceItemType,
     EmailRecipientFilter,
     EmailRecipientsStatus,
     EmailRecipient as EmailRecipientStruct,
     EmailRecipientSubfilter,
     EmailStatus,
+    EmailTemplateType,
     OrganizationMetaData,
     PaginatedResponse,
 } from '@stamhoofd/structures';
 import { EmailMocker } from '@stamhoofd/email';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import {
+    AuditLog,
     BalanceItemFactory,
     CachedBalance,
     Email,
@@ -21,6 +24,8 @@ import {
     Platform,
     UserFactory,
 } from '@stamhoofd/models';
+import '../audit-logs/init.js';
+import { AuditLogService } from './AuditLogService.js';
 import { EmailSendService } from './EmailSendService.js';
 import { Formatter } from '@stamhoofd/utility';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
@@ -118,6 +123,10 @@ async function buildFailEmail(
 }
 
 describe('EmailSendService', () => {
+    beforeAll(() => {
+        AuditLogService.listen();
+    });
+
     it.each([EmailStatus.Queued, EmailStatus.Sending, EmailStatus.Failed])(
         'only resets the original queue time when retrying a failed send from %s',
         async (status) => {
@@ -140,6 +149,30 @@ describe('EmailSendService', () => {
             }
         },
     );
+
+    it('Does not log that an automated email without recipients is deleted', async () => {
+        const model = await buildEmail({
+            recipients: [],
+            emailType: EmailTemplateType.UserBalanceReminder,
+        });
+
+        await EmailSendService.queueForSending(model, true);
+
+        expect(await Email.getByID(model.id)).toBeUndefined();
+        expect(await AuditLog.select().where('objectId', model.id).fetch()).toEqual([]);
+    });
+
+    it('Still logs the deletion of an email that is not automated', async () => {
+        const model = await buildEmail({ recipients: [] });
+
+        await EmailSendService.queueForSending(model, true);
+
+        const logs = await AuditLog.select()
+            .where('objectId', model.id)
+            .where('type', AuditLogType.EmailDeleted)
+            .fetch();
+        expect(logs).toHaveLength(1);
+    });
 
     it('Correctly whitelists email recipients', async () => {
         TestUtils.setEnvironment('WHITELISTED_EMAIL_DESTINATIONS', [
