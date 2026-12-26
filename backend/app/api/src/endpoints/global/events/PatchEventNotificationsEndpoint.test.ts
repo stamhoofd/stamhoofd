@@ -133,8 +133,10 @@ describe('Endpoint.PatchEventNotificationsEndpoint', () => {
     });
 
     test('A normal user can create new event notifications for an event', async () => {
-        const startDate = new Date(2024, 8, 1, 0, 0, 0, 0);
-        const endDate = new Date(2025, 7, 31, 0, 0, 0, 0);
+        // Other test files leave periods behind, also locked ones, and in platform mode any period
+        // on the start date can be used. So use dates that no other test uses.
+        const startDate = new Date(2060, 8, 1, 0, 0, 0, 0);
+        const endDate = new Date(2061, 7, 31, 0, 0, 0, 0);
         const registrationPeriod = await new RegistrationPeriodFactory({
             startDate,
             endDate,
@@ -187,6 +189,9 @@ describe('Endpoint.PatchEventNotificationsEndpoint', () => {
             createdBy: expect.objectContaining({ id: user.id }),
             submittedBy: null,
         });
+
+        const notification = await EventNotification.getByID(result.body[0].id);
+        expect(notification!.periodId).toBe(registrationPeriod.id);
 
         const log = await AuditLog.select()
             .where('type', AuditLogType.EventNotificationAdded)
