@@ -1078,7 +1078,10 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     this.requirePeppolPermission();
                 }
 
-                await ViesService.checkCompany(put, null, { forceValidation: true });
+                await ViesService.checkCompany(put, null, {
+                    forceValidation: true,
+                    useCachedInvalidResult: false,
+                });
             }
         } else {
             if (companies.length > 5) {

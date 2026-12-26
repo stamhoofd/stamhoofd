@@ -105,7 +105,8 @@ const legalForm = computed({
         if (legalForm === CompanyLegalForm.UnincorporatedAssociation) {
             addPatch({ legalForm, companyNumber: null, VATNumber: null });
         } else {
-            addPatch({ legalForm, companyNumber: props.company.companyNumber ?? '' });
+            // A number in the patch is checked again, so leave it out when it is already filled in
+            addPatch({ legalForm, companyNumber: props.company.companyNumber === null ? '' : undefined });
         }
     },
 });

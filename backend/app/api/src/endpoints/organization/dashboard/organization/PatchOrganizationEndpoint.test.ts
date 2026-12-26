@@ -46,7 +46,9 @@ import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
+import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
 import { ViesService } from '@stamhoofd/vies';
+import { ViesMocker } from '../../../../../tests/helpers/ViesMocker.js';
 import nock from 'nock';
 import { vi } from 'vitest';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
@@ -2150,6 +2152,37 @@ describe('Endpoint.PatchOrganization', () => {
         ])('changing %o checks it again', async (data) => {
             const { checkCompany } = await patchCompany(data);
             expect(checkCompany).toHaveBeenCalledOnce();
+        });
+
+        test('a new company does not use an old answer that it is not liable for VAT', async () => {
+            await ViesCachedResult.saveResult('BE0411905847', false, new Date());
+            const vies = new ViesMocker();
+            vies.validNumbers.add('0411905847');
+            vies.start();
+
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+            companies.addPut(
+                Company.create({ name: 'Demo Company', companyNumber: '0411905847', address }),
+            );
+
+            try {
+                const response = await patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        meta: OrganizationMetaData.patch({ companies }),
+                    }),
+                    organization,
+                    token: await SessionService.createSession(user),
+                });
+                expect(response.body.meta.companies[0].VATNumber).toBe('BE0411905847');
+            } finally {
+                vies.stop();
+            }
         });
     });
 

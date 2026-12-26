@@ -1,4 +1,5 @@
 import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
+import { Address, Company } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import nock from 'nock';
@@ -43,14 +44,14 @@ describe('ViesService cache', () => {
         expect(scope.isDone()).toBe(false);
     });
 
-    test('returns a fresh cached invalid result without contacting VIES', async () => {
+    test('asks VIES again when the cached result is invalid', async () => {
         await cache(false, THREE_MONTHS_AGO);
-        const scope = mockVies({ valid: true });
+        mockVies({ valid: true });
 
-        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
-            STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).resolves.toBe(
+            VAT_NUMBER,
         );
-        expect(scope.isDone()).toBe(false);
+        expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({ result: true });
     });
 
     test('stores a successful valid API result with the cleaned VAT number', async () => {
@@ -111,19 +112,21 @@ describe('ViesService cache', () => {
         });
     });
 
-    test('falls back to a stale cached invalid result when VIES is unavailable', async () => {
-        const checkedAt = OVER_THREE_MONTHS_AGO;
-        await cache(false, checkedAt);
-        mockVies({ message: 'Internal Server Error' }, 500);
+    test.each([THREE_MONTHS_AGO, OVER_THREE_MONTHS_AGO])(
+        'throws that VIES is unavailable instead of using a cached invalid result of %s',
+        async (checkedAt) => {
+            await cache(false, checkedAt);
+            mockVies({ message: 'Internal Server Error' }, 500);
 
-        await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
-            STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
-        );
-        expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({
-            result: false,
-            checkedAt,
-        });
-    });
+            await expect(ViesService.checkVATNumber(Country.Belgium, VAT_NUMBER)).rejects.toThrow(
+                STExpect.simpleError({ code: 'service_unavailable', field: 'VATNumber' }),
+            );
+            expect(await ViesCachedResult.getByID(VAT_NUMBER)).toMatchObject({
+                result: false,
+                checkedAt,
+            });
+        },
+    );
 
     test('throws when VIES is unavailable and no cached result exists', async () => {
         mockVies({ message: 'Internal Server Error' }, 500);
@@ -188,16 +191,80 @@ describe('ViesService cache', () => {
             });
         });
 
+        test('returns a fresh cached invalid result without contacting VIES', async () => {
+            await cache(false, THREE_MONTHS_AGO);
+            const scope = mockVies({ valid: true });
+
+            await expect(
+                ViesService.checkCompanyNumber(Country.Belgium, '0411905847', {
+                    useCachedInvalidResult: true,
+                }),
+            ).resolves.toEqual({
+                companyNumber: '0411905847',
+                VATNumber: null,
+            });
+            expect(scope.isDone()).toBe(false);
+        });
+
         test('falls back to a stale cached invalid result when VIES is unavailable', async () => {
             await cache(false, OVER_THREE_MONTHS_AGO);
             mockVies({ message: 'Internal Server Error' }, 500);
 
             await expect(
-                ViesService.checkCompanyNumber(Country.Belgium, '0411905847'),
+                ViesService.checkCompanyNumber(Country.Belgium, '0411905847', {
+                    useCachedInvalidResult: true,
+                }),
             ).resolves.toEqual({
                 companyNumber: '0411905847',
                 VATNumber: null,
             });
+        });
+    });
+
+    describe('checkCompany', () => {
+        // The billing details in the dashboard only ask the company number of a Belgian company
+        const company = Company.create({
+            name: 'Test company',
+            companyNumber: '0411905847',
+            address: Address.createDefault(Country.Belgium),
+        });
+        const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
+
+        test('asks VIES again for a company number in the patch when the cached result is invalid', async () => {
+            await cache(false, THREE_MONTHS_AGO);
+            mockVies({ valid: true });
+
+            const patch = numberPatch();
+            await ViesService.checkCompany(company.patch(patch), patch);
+            expect(patch.VATNumber).toBe(VAT_NUMBER);
+        });
+
+        test('throws that VIES is unavailable for a company number in the patch', async () => {
+            await cache(false, THREE_MONTHS_AGO);
+            mockVies({ message: 'Internal Server Error' }, 500);
+
+            const patch = numberPatch();
+            await expect(ViesService.checkCompany(company.patch(patch), patch)).rejects.toThrow(
+                STExpect.simpleError({ code: 'service_unavailable', field: 'VATNumber' }),
+            );
+        });
+
+        test('uses a cached invalid result when the company number did not change', async () => {
+            await cache(false, OVER_THREE_MONTHS_AGO);
+            mockVies({ message: 'Internal Server Error' }, 500);
+
+            const patch = Company.patch({ name: 'Other name' });
+            await ViesService.checkCompany(company.patch(patch), patch);
+            expect(patch.VATNumber).toBeNull();
+        });
+
+        test('uses a cached invalid result for a full company, like on an invoice', async () => {
+            await cache(false, OVER_THREE_MONTHS_AGO);
+            mockVies({ message: 'Internal Server Error' }, 500);
+
+            const customer = company.clone();
+            await ViesService.checkCompany(customer, null, { forceValidation: true });
+            expect(customer.VATNumber).toBeNull();
         });
     });
 });
