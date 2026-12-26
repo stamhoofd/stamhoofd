@@ -50,7 +50,7 @@
         </div>
 
         <STInputBox v-if="showDescription" error-fields="description" :error-box="errorBox" class="max" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" autocomplete="off" enterkeyhint="next" :placeholder="$t(`%U1`)" />
+            <WYSIWYGTextInput v-model="description" :color="webshop.meta.color" :placeholder="$t(`%U1`)" />
         </STInputBox>
 
         <template v-if="isTicket">
@@ -484,6 +484,7 @@ import TimeInput from '@stamhoofd/components/inputs/TimeInput.vue';
 import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
 import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
+import WYSIWYGTextInput from '@stamhoofd/components/inputs/WYSIWYGTextInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -491,7 +492,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useSetUitpasEvent } from '@stamhoofd/components/uitpas/useSetUitpasEvent.ts';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
-import type { Image, PrivateWebshop } from '@stamhoofd/structures';
+import type { Image, PrivateWebshop, RichText } from '@stamhoofd/structures';
 import { Address, OptionMenu, ProductDateRange, Product, ProductPrice, ProductType, ResolutionRequest, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper, Version, WebshopField, WebshopTicketType, ProductLocation } from '@stamhoofd/structures';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Country } from '@stamhoofd/types/Country';
@@ -568,7 +569,7 @@ function shows(isUsed: (product: Product) => boolean) {
 
 const showName = computed(() => shows(p => p.name !== props.webshop.meta.name));
 const showType = computed(() => shows(p => p.type === ProductType.Voucher || p.type === ProductType.Person));
-const showDescription = computed(() => shows(p => p.description.length > 0));
+const showDescription = computed(() => shows(p => !p.description.isEmpty));
 const { goToUitpasConfiguration, goToUitpasEventSearch, goToUitpasSettings } = useGoToUitpasConfiguration(patchedProduct, addProductPatch);
 const { clearUitpasEvent } = useSetUitpasEvent(patchedProduct, addProductPatch);
 
@@ -748,7 +749,7 @@ const type = computed({
 
 const description = computed({
     get: () => patchedProduct.value.description,
-    set: (description: string) => {
+    set: (description: RichText) => {
         addProductPatch({ description });
     },
 });

@@ -1,7 +1,13 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions, PrivateWebshop, RichText, WebshopMetaData } from '@stamhoofd/structures';
+import {
+    Permissions,
+    PrivateWebshop,
+    Product,
+    RichText,
+    WebshopMetaData,
+} from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -266,5 +272,30 @@ describe('Endpoint.CreateWebshop', () => {
 
         const stored = await Webshop.getByID(response.body.id);
         expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
+    });
+
+    test('The description of a product is stored sanitized', async () => {
+        const { organization, token } = await createAdminContext();
+        const body = PrivateWebshop.create({
+            meta: WebshopMetaData.create({ name: 'Promo' }),
+            products: [
+                Product.create({
+                    name: 'Spaghetti',
+                    description: RichText.create({
+                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                        text: 'Welkom klik',
+                    }),
+                }),
+            ],
+        });
+        const request = Request.buildJson('POST', '/webshop', organization.getApiHost(), body);
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        const response = await testServer.test(endpoint, request);
+        expect(response.body.products[0].description.html).toBe('<p>Welkom</p><p>klik</p>');
+
+        const stored = await Webshop.getByID(response.body.id);
+        expect(stored!.products[0].description.html).toBe('<p>Welkom</p><p>klik</p>');
+        expect(stored!.products[0].description.text).toBe('Welkom klik');
     });
 });

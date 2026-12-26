@@ -1,6 +1,7 @@
 import { ObjectData } from '@stamhoofd/common-encoding';
 import { describe, expect, it } from 'vitest';
 
+import { RichText } from '../RichText.js';
 import { Product } from './Product.js';
 
 function encode(product: Product | ReturnType<typeof Product.patch>, version: number) {
@@ -70,5 +71,61 @@ describe('Product.allowMultiple 423 <-> 424', () => {
         expect(
             encode(Product.patch({ id: product.id, name: 'Nieuwe naam' }), before).allowMultiple,
         ).toBeUndefined();
+    });
+});
+
+/**
+ * 431 makes description a RichText instead of a string
+ */
+describe('Product.description 430 <-> 431', () => {
+    const before = 430;
+    const after = 431;
+    const html = '<p>Met <strong>saus</strong></p>';
+    const rich = Product.create({ description: RichText.create({ html, text: 'Met saus' }) });
+
+    it('keeps the text of older data', () => {
+        expect(decode({ description: 'Met saus' }, before).description).toEqual(
+            RichText.create({ html: '', text: 'Met saus' }),
+        );
+    });
+
+    it('is empty for older data without a description', () => {
+        const data = encode(Product.create({}), before);
+        delete data.description;
+        const product = Product.decode(new ObjectData(data, { version: before }));
+        expect(product.description).toEqual(RichText.create({}));
+    });
+
+    it('keeps the html on 431', () => {
+        expect(Product.decode(new ObjectData(encode(rich, after), { version: after }))).toEqual(
+            rich,
+        );
+    });
+
+    it('sends the text to an older client', () => {
+        expect(encode(rich, before).description).toBe('Met saus');
+    });
+
+    it('replaces the html when an older client changes the text', () => {
+        const patch = decodePatch({ id: rich.id, description: 'Zonder saus' }, before);
+        expect(rich.patch(patch).description).toEqual(
+            RichText.create({ html: '', text: 'Zonder saus' }),
+        );
+    });
+
+    it('keeps the html when an older client changes something else', () => {
+        const patch = decodePatch({ id: rich.id, name: 'Spaghetti' }, before);
+        expect(rich.patch(patch).description.html).toBe(html);
+    });
+
+    it('downgrades patches', () => {
+        const patch = Product.patch({ id: rich.id, description: rich.description });
+        expect(encode(patch, before).description).toBe('Met saus');
+        expect(encode(Product.patch({ id: rich.id }), before).description).toBeUndefined();
+    });
+
+    it('is empty after the editor is cleared', () => {
+        expect(RichText.create({ html: '<p></p><p></p>', text: '\n\n' }).isEmpty).toBe(true);
+        expect(rich.description.isEmpty).toBe(false);
     });
 });

@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { PaymentMethod, Permissions, Product, ProductDateRange, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopOrderMode, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { PaymentMethod, Permissions, Product, ProductDateRange, ProductPrice, ProductType, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopOrderMode, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
@@ -97,7 +97,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         // webshop itself are hidden.
         await expect(page.getByTestId('add-product-button')).toBeVisible();
         await expect(page.getByText('Keuze voor aantal stuks verbergen')).toHaveCount(0);
-        await expect(page.locator('textarea')).toHaveCount(0);
+        await expect(page.locator('.ProseMirror')).toHaveCount(0);
         await page.locator('.st-view').last().getByTestId('save-button').click();
 
         await expect.poll(async () => (await Webshop.getByID(webshop.id))!.products.length).toBe(1);
@@ -288,14 +288,14 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             name: `Formulier ${WorkerData.id}`,
             orderMode: WebshopOrderMode.Single,
             buildProducts: () => [
-                Product.create({ name: 'Eigen naam', description: 'Oude beschrijving', allowMultiple: true, prices: [ProductPrice.create({ price: 10_0000 })] }),
+                Product.create({ name: 'Eigen naam', description: RichText.create({ text: 'Oude beschrijving' }), allowMultiple: true, prices: [ProductPrice.create({ price: 10_0000 })] }),
             ],
         });
 
         await openProductOffer(page, organization, webshop);
 
         await expect(page.getByTestId('add-product-button')).toBeVisible();
-        await expect(page.locator('textarea')).toHaveValue('Oude beschrijving');
+        await expect(page.locator('.ProseMirror')).toHaveText('Oude beschrijving');
         await expect(page.locator('.st-input-box').filter({ hasText: 'Naam' }).locator('input')).toHaveValue('Eigen naam');
         await expect(page.getByText('Keuze voor aantal stuks verbergen')).toBeVisible();
     });

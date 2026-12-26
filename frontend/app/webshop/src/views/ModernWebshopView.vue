@@ -311,8 +311,7 @@ const almostClosed = computed(() => webshop.value.isClosed(6 * 60 * 60 * 1000) &
 const showOpenAt = computed(() => closed.value && webshop.value.opensInTheFuture());
 const products = computed(() => getVisibleProducts(webshop.value));
 
-// Check the text: a description that was cleared in the editor still has html like <p></p>
-const hasDescription = computed(() => webshop.value.meta.description.text.trim().length > 0);
+const hasDescription = computed(() => !webshop.value.meta.description.isEmpty);
 
 // Next to the content, above the products. The embedded form defaults to the name of the product instead
 const orderListTitle = computed(() => webshop.value.meta.orderTitle || getProductListTitle(webshop.value));
@@ -333,7 +332,7 @@ const embeddedProduct = computed(() => {
         return product;
     }
 
-    const productHasDescription = product.description.trim().length > 0;
+    const productHasDescription = !product.description.isEmpty;
     if (product.images.length > 0 || (hasDescription.value && productHasDescription)) {
         return null;
     }

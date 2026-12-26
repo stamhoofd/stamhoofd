@@ -1,3 +1,4 @@
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import {
     ArrayDecoder,
     AutoEncoder,
@@ -14,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Address } from '../addresses/Address.js';
 import { UitpasEventResponse } from '../endpoints/UitpasEventsResponse.js';
 import { Image } from '../files/Image.js';
+import { RichText } from '../RichText.js';
 import { ReservedSeat } from '../SeatingPlan.js';
 import type { Webshop } from './Webshop.js';
 import { WebshopField } from './WebshopField.js';
@@ -218,7 +220,20 @@ export class Product extends AutoEncoder {
     name = '';
 
     @field({ decoder: StringDecoder })
-    description = '';
+    @field({
+        decoder: RichText,
+        ...NextVersion,
+        // Older data without a description already has the default RichText here
+        upgrade: (old: string | RichText) =>
+            typeof old === 'string' ? RichText.create({ text: old }) : old,
+        downgrade: (richText: RichText) => richText.text,
+        // An older client only knows the text: clear the html, otherwise the old html stays visible
+        upgradePatch: (text: string | undefined) =>
+            text === undefined ? undefined : RichText.create({ text }),
+        downgradePatch: (richText: RichText | AutoEncoderPatchType<RichText> | undefined) =>
+            richText?.text,
+    })
+    description = RichText.create({});
 
     @field({ decoder: BooleanDecoder })
     enabled = true;

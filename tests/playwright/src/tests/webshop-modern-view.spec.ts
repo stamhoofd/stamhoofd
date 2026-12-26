@@ -355,7 +355,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [Product.create({
                 name: 'Inkomticket',
-                description: 'Toegang tot het hele weekend',
+                description: RichText.create({ text: 'Toegang tot het hele weekend' }),
                 prices: [ProductPrice.create({ price: 1500 })],
                 // Like the existing webshops that order one at a time: the amount can still be chosen
                 allowMultiple: true,
@@ -445,7 +445,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' });
-        webshop.products[0].description = 'Info over het product';
+        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
@@ -490,7 +490,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = RichText.create({ text: 'Alle info over deze voorstelling', html: '<p>Alle info over deze voorstelling</p>' });
-        webshop.products[0].description = 'Info over de voorstelling';
+        webshop.products[0].description = RichText.create({ text: 'Info over de voorstelling' });
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
@@ -580,7 +580,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' });
-        webshop.products[0].description = 'Info over het product';
+        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -600,7 +600,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = longDescription();
-        webshop.products[0].description = 'Info over het product';
+        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -819,7 +819,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         });
         webshop.meta.description = longDescription();
         webshop.meta.openAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        webshop.products[0].description = 'Info over het product';
+        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
