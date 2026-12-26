@@ -215,17 +215,20 @@ const NavigationController = defineComponent({
         this.cancelContentAnimation();
 
         // Prevent memory issues by removing all references and destroying kept alive components
-        for (const component of this.components) {
-            // Destroy them one by one
-            if (component.isKeptAlive && component.vnode) {
-                component.destroy(component.vnode);
-            }
-        }
+        this.destroyCovered(this.components);
 
         this.components = [];
         this.mainComponent = null;
     },
     methods: {
+        /** Destroys the views that are kept alive below another view. Vue unmounts the visible view itself. */
+        destroyCovered(components: ComponentWithPropertiesType[]) {
+            for (const component of components) {
+                if (component.isKeptAlive && component.vnode) {
+                    component.destroy(component.vnode);
+                }
+            }
+        },
         cacheComponentProvides(newComponent: ComponentWithPropertiesType) {
             if (this.animationType === 'modal') {
                 this.cachedProvides.set(newComponent.key, {
@@ -823,6 +826,10 @@ const NavigationController = defineComponent({
                 // }
 
                 this.mainComponent = component;
+                if (destroy) {
+                    // Not earlier: destroying a view also removes its history index
+                    this.destroyCovered(popped);
+                }
                 this.$emit('didPush');
 
                 // Await mount
@@ -917,6 +924,10 @@ const NavigationController = defineComponent({
                 this.mainComponent = this.components[this.components.length - 1];
 
                 this.mainComponent.returnToHistoryIndex();
+
+                if (destroy) {
+                    this.destroyCovered(popped);
+                }
 
                 // Await mount
                 await this.$nextTick();

@@ -74,7 +74,8 @@ const el = ref<HTMLElement | null>(null);
 
 // Keep track whether the ref stays in view
 const observer = new IntersectionObserver((entries) => {
-    props.fetcher.setReachedEnd(entries[0].isIntersecting);
+    // A busy browser can report several positions at once, oldest first
+    props.fetcher.setReachedEnd(entries[entries.length - 1].isIntersecting);
 }, {
     root: null,
     rootMargin: '0px',

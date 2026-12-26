@@ -331,6 +331,44 @@ describe('NavigationController keep-alive', () => {
         expect(mounts).toBe(1);
         expect(host!.querySelector('[data-testid="root-view"]')).toBe(rootElement);
     });
+
+    test.each([
+        { action: 'pop', destroy: true },
+        { action: 'replace', destroy: true },
+        { action: 'pop', destroy: false },
+        { action: 'replace', destroy: false },
+    ])('unmounts a covered view that is removed together with the visible view, unless it may not be destroyed ($action, destroy: $destroy)', async ({ action, destroy }) => {
+        const onUnmount = vi.fn();
+        const CoveredView = defineComponent({
+            name: 'CoveredView',
+            setup() {
+                onUnmounted(onUnmount);
+                return () => h('div', { style: viewStyle(INITIAL_HEIGHT) }, 'Covered view');
+            },
+        });
+        const push = (component: ReturnType<typeof defineComponent>, replace = 0) => controller.push({
+            components: [new ComponentWithProperties(component)],
+            animated: false,
+            adjustHistory: false,
+            replace,
+            destroy,
+        });
+
+        const controller = await mountController(new ComponentWithProperties(fixedHeightView('Root view', INITIAL_HEIGHT)));
+        await push(CoveredView);
+        await push(fixedHeightView('Visible view', INITIAL_HEIGHT));
+        expect(onUnmount).not.toHaveBeenCalled();
+
+        if (action === 'pop') {
+            await controller.pop({ count: 2, animated: false, destroy });
+        } else {
+            await push(fixedHeightView('Replacement', INITIAL_HEIGHT), 2);
+        }
+        await nextTick();
+
+        expect(onUnmount).toHaveBeenCalledTimes(destroy ? 1 : 0);
+        expect(host!.querySelector(`[data-testid="${action === 'pop' ? 'root-view' : 'replacement'}"]`)).not.toBeNull();
+    });
 });
 
 function fixedHeightView(name: string, height: number) {

@@ -153,6 +153,7 @@ import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS, useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import { useHideTabBar } from '@stamhoofd/ui/navigation/useHideTabBar.ts';
 import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
 import BackButton from '#navigation/BackButton.vue';
@@ -308,6 +309,8 @@ const present = usePresent();
 
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
+// Without a back button (the first view of a tab), the tab bar is the only way to leave the table
+useHideTabBar({ whileVisible: () => isMobile.value && canPop.value, whileCovered: isMobile });
 defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
 const hasListRow = !!props.listRow;
