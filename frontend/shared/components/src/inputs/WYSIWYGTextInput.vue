@@ -49,6 +49,7 @@ import type { Ref } from 'vue';
 import { ColorHelper } from '../ColorHelper';
 import { RichTextLink } from '../editor/EditorRichTextLink';
 import { WarningBox } from '../editor/EditorWarningBox';
+import { keepCaretVisible } from '../editor/keepCaretVisible';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
@@ -156,6 +157,7 @@ function buildEditor() {
             attributes: {
                 class: props.editorClass,
             },
+            handleScrollToSelection: keepCaretVisible,
         },
     });
 }
@@ -320,6 +322,7 @@ function clearLink() {
         line-height: 1.4;
         outline: none;
         min-height: 100px;
+        scroll-margin-bottom: 50px; // room for .tools, which sticks over the last visible lines
 
         @extend %style-wysiwyg;
     }

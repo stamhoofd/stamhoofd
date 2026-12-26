@@ -29,9 +29,8 @@ import { UpdateStatus } from './src/UpdateStatus.js';
 import { WrapperHTTPRequest } from './src/WrapperHTTPRequest.js';
 
 function setKeyboardHeight(height: number) {
-    document.documentElement.style.setProperty('--keyboard-height', `${height}px`);
-    document.documentElement.style.setProperty('--keyboard-open', `${height > 0 ? '1' : '0'}`);
     document.documentElement.style.setProperty('--keyboard-closed', `${height > 0 ? '0' : '1'}`);
+    ViewportHelper.setKeyboardHeight(height);
 }
 
 if ('virtualKeyboard' in navigator) {
@@ -75,10 +74,6 @@ if (Capacitor.getPlatform() === 'ios' || Capacitor.getPlatform() === 'android') 
         throttledSetKeyboardHeight(info.keyboardHeight);
         // Bottom sheets animate to this height themselves
         NativeKeyboard.setHeight(info.keyboardHeight);
-        /* document.documentElement.style.setProperty("--keyboard-height", `${info.keyboardHeight}px`);
-        requestAnimationFrame(() => {
-            document.activeElement?.scrollIntoView({ behavior: 'smooth', block: "start", inline: "center" });
-        }); */
     }).catch(e => console.error(e));
 
     Keyboard.addListener('keyboardDidShow', (info) => {

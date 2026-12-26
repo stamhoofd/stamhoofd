@@ -3,6 +3,8 @@ import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 
 export class ViewportHelper {
     static currentVh: number | null = null;
+    /** Null without a keyboard over the page. */
+    static keyboardTop: number | null = null;
     static modern = false;
     static supportsDvh = this.checkDvh();
 
@@ -242,6 +244,7 @@ export class ViewportHelper {
     static setOverlaidKeyboardHeight() {
         const keyboardHeight = getOverlaidKeyboardHeight();
         if (keyboardHeight <= 0) {
+            this.keyboardTop = null;
             // No keyboard: a scrollbar or pinch zoom (desktop) also makes the visual viewport smaller
             document.documentElement.style.removeProperty('--keyboard-height');
             document.documentElement.style.setProperty('--keyboard-open', '0');
@@ -250,8 +253,55 @@ export class ViewportHelper {
         // Without dvh, --vh already follows the visual viewport, so views end above the autofill bar
         const visual = this.supportsDvh ? (window.visualViewport ?? null) : null;
         const { bottom } = getKeyboardViewport(window.innerHeight, visual, keyboardHeight);
-        document.documentElement.style.setProperty('--keyboard-height', `${bottom}px`);
-        document.documentElement.style.setProperty('--keyboard-open', '1');
+        this.setKeyboardHeight(bottom);
+    }
+
+    /**
+     * Call this when the keyboard opens over the page, in a native app or Chrome on Android. Nothing scrolls to the field
+     * that has the focus then, and there was no room to do that before the views had the padding for the keyboard.
+     */
+    static setKeyboardHeight(height: number) {
+        document.documentElement.style.setProperty('--keyboard-height', `${height}px`);
+        document.documentElement.style.setProperty('--keyboard-open', height > 0 ? '1' : '0');
+
+        // Not only the height: while the keyboard opens, Chrome first makes the page higher for a moment
+        const keyboardTop = height > 0 ? window.innerHeight - height : null;
+        const changed = keyboardTop !== this.keyboardTop;
+        this.keyboardTop = keyboardTop;
+
+        // Bottom sheets animate to the keyboard, and scroll to the field themselves
+        if (changed && height > 0 && !document.activeElement?.closest('.bottom-sheet')) {
+            this.scrollFocusIntoView();
+        }
+    }
+
+    static scrollFocusIntoView() {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || focused.tagName === 'BUTTON') {
+            return;
+        }
+        if (!focused.isContentEditable) {
+            this.scrollIntoView(focused, 'center').catch(console.error);
+            return;
+        }
+
+        // A text editor can be longer than the screen, so scroll to the caret
+        const selection = document.getSelection();
+        if (!selection?.focusNode || !focused.contains(selection.focusNode)) {
+            return;
+        }
+        const { focusNode, focusOffset } = selection;
+        const caret = document.createRange();
+        caret.setStart(focusNode, focusOffset);
+        if (caret.getBoundingClientRect().height === 0) {
+            // No text to measure, such as on an empty line or next to an image
+            caret.selectNode(focusNode.childNodes[focusOffset] ?? focusNode.childNodes[focusOffset - 1] ?? focusNode);
+        }
+        const rect = caret.getBoundingClientRect();
+
+        // A bar can stick over the last visible lines
+        const room = parseInt(window.getComputedStyle(focused).scrollMarginBottom) || 0;
+        this.scrollIntoView(focused, 'center', true, new DOMRect(rect.x, rect.y, rect.width, rect.height + room)).catch(console.error);
     }
 
     static getBottomPadding() {
@@ -271,12 +321,13 @@ export class ViewportHelper {
     }
 
     /**
-     * Resolves when the scroll animation finished (or was skipped or interrupted)
+     * Resolves when the scroll animation finished (or was skipped or interrupted). Pass `elRect` to scroll to a part of the
+     * element, such as the caret.
      */
-    static async scrollIntoView(element: HTMLElement, align: 'top' | 'bottom' | 'center' = 'bottom', skipIfAlreadyVisible = true): Promise<void> {
+    static async scrollIntoView(element: HTMLElement, align: 'top' | 'bottom' | 'center' = 'bottom', skipIfAlreadyVisible = true, elRect = element.getBoundingClientRect()): Promise<void> {
         // default scrollIntoView is broken on Safari and sometimes causes the scrollview to scroll too far and get stuck
-        const scrollElement = ViewportHelper.getScrollElement(element);
-        const elRect = element.getBoundingClientRect();
+        // From the parent on: a textarea scrolls its own text
+        const scrollElement = ViewportHelper.getScrollElement(element.parentElement ?? element);
         const scrollRect = scrollElement.getBoundingClientRect();
 
         let topPadding = parseInt(window.getComputedStyle(scrollElement, null).getPropertyValue('padding-top'));
@@ -311,7 +362,7 @@ export class ViewportHelper {
             }
         }
 
-        if (align === 'center' && element.clientHeight > scrollElement.clientHeight) {
+        if (align === 'center' && elRect.height > scrollElement.clientHeight - topPadding - bottomPadding) {
             align = 'top';
         }
 
@@ -319,7 +370,7 @@ export class ViewportHelper {
             scrollPosition = elRect.top - scrollRect.top + scrollElement.scrollTop;
 
             if (align === 'center') {
-                scrollPosition -= ((scrollElement.clientHeight - bottomPadding - topPadding) / 2) - ((element.clientHeight - elTopPadding - elBottomPadding) / 2);
+                scrollPosition -= ((scrollElement.clientHeight - bottomPadding - topPadding) / 2) - ((elRect.height - elTopPadding - elBottomPadding) / 2);
             }
 
             scrollPosition -= Math.max(0, topPadding - elTopPadding);

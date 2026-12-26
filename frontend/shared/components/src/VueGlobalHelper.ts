@@ -187,17 +187,18 @@ export class VueGlobalHelper {
                 }
             }, { passive: true });
 
-            document.addEventListener('focusin', (event) => {
-                const el = document.activeElement as HTMLElement;
-                if (el && el.tagName !== 'BUTTON') {
-                    ViewportHelper.scrollIntoView(el, 'center').catch(console.error);
-
-                    window.setTimeout(() => {
-                        if (el === document.activeElement) {
-                            ViewportHelper.scrollIntoView(el, 'center').catch(console.error);
-                        }
-                    }, 250);
+            document.addEventListener('focusin', () => {
+                const el = document.activeElement;
+                // The caret of a text editor is still at its old place now
+                if (el instanceof HTMLElement && !el.isContentEditable) {
+                    ViewportHelper.scrollFocusIntoView();
                 }
+
+                window.setTimeout(() => {
+                    if (el === document.activeElement) {
+                        ViewportHelper.scrollFocusIntoView();
+                    }
+                }, 250);
             }, { passive: true });
         }
 
