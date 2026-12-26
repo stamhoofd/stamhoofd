@@ -15,6 +15,13 @@ export class I18n {
     // Reference to messages in loadedLocales
     messages: Map<string, string>;
 
+    private markLoaded: () => void;
+
+    /** Resolves when the first locale is set. Before that, $t returns the key instead of the text. */
+    readonly loaded = new Promise<void>((resolve) => {
+        this.markLoaded = resolve;
+    });
+
     install(app: App) {
         const translate = this.$t.bind(this);
         (app.config.globalProperties as any).$t = translate;
@@ -48,6 +55,7 @@ export class I18n {
             throw new Error('Locale not loaded when creating I18n for ' + locale);
         }
         this.messages = messages;
+        this.markLoaded();
     }
 
     isLocaleLoaded(namespace: string, locale: string) {
