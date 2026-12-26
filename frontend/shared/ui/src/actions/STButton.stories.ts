@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { landscapePhoto } from '../../tests/sampleImages.ts';
+import STIcon from '../typography/STIcon.vue';
 import STButton from './STButton.vue';
 
 const variants = ['primary', 'secondary', 'destructive', 'outline', 'text'] as const;
@@ -176,6 +177,18 @@ export const Filters: Story = {
                 </div>
                 <STButton variant="primary" width="full">Toepassen</STButton>
             </div>`,
+    }),
+};
+
+/** Een status die je met een menu wijzigt. */
+export const StatusMenu: Story = {
+    render: () => ({
+        components: { STButton, STIcon },
+        template: `
+            <STButton variant="outline" size="small" icon="clock" icon-variant="success" label="Status: Verwerkt" aria-haspopup="menu">
+                Verwerkt
+                <template #suffix><STIcon name="arrow-down-small" size="small" /></template>
+            </STButton>`,
     }),
 };
 

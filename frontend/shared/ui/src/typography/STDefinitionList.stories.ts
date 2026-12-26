@@ -43,16 +43,18 @@ const meta = {
                     '- De eerste lijst staat meteen onder de titel van de view, zonder eigen titel, met hoogstens een zestal rijen. Geef ze een `aria-label`. Enkel hier staan iconen: alle rijen hebben er een, of geen enkele. Het label blijft altijd staan.',
                     '- Een volgend onderwerp krijgt een titel van niveau 2 en een eigen lijst. Kleinere titels daaronder gebruiken we niet.',
                     '- Volgorde: bedragen en datums, personen en contact, antwoorden op vragen, technische gegevens.',
-                    '- Gerelateerde items, zoals de betalingen of tickets van een bestelling, zijn rijen in een `STList`. Totalen blijven een prijsoverzicht.',
+                    '- Gerelateerde items, zoals de betalingen op een factuur, zijn rijen in een `STList`. Zijn het er meestal maar één of twee, zoals de betalingen van een bestelling, dan mogen het rijen in de eerste lijst zijn. Totalen blijven een prijsoverzicht.',
                     '',
                     '**Waarden**',
                     '',
                     '- Een rij zonder waarde wordt niet getoond. Gebruik `placeholder` als het belangrijk is dat de waarde ontbreekt.',
                     '- `copyable` is voor wat mensen elders plakken: een rekeningnummer, mededeling, e-mailadres, gsm-nummer of adres. Niet voor datums en bedragen.',
                     '- Een rij opent iets (`selectable` of `href`), of heeft kleine knoppen in `actions`. Niet allebei.',
-                    '- `variant` toont een probleem bij de waarde waar het over gaat, met een icoon helemaal rechts. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
+                    '- `variant` toont een probleem bij de waarde waar het over gaat, met een icoon helemaal rechts. De tekst zelf krijgt geen kleur. Gaat het over het hele item, gebruik dan een `STMessageBox`.',
                     '- Meer uitleg over een waarde is een `STButton` met `size="tiny"` en het icoon `info-circle` in `suffix`, meteen achter de waarde.',
-                    '- `layout="stacked"` is voor vragen die verenigingen zelf schrijven en lange antwoorden. `size="small"` is voor enkele waarden onder de titel van een rij in een `STList`.',
+                    '- `layout="stacked"` is voor vragen die verenigingen zelf schrijven en lange antwoorden. `size="small"` is voor enkele waarden onder de titel van een rij in een `STList`, of voor de details van een waarde in `footer`.',
+                    '- `right` is voor een bedrag per rij, zoals bij meerdere betalingen.',
+                    '- `truncate-description` kapt een lang e-mailadres af, als de rij het bij het openen volledig toont.',
                     '- `size="large"` is voor wat mensen in één oogopslag lezen, zoals een ticket. Gebruik er geen iconen.',
                     '- `STDefinitionListColumns` zet korte waarden die samenhoren naast elkaar, zoals de rij en zetel van een ticket.',
                 ].join('\n'),
@@ -181,6 +183,53 @@ export const Problemen: Story = {
             <STDefinitionList>
                 <STDefinitionListItem label="E-mailadres" value="lotte@demovereniging.be" variant="error" description="E-mails kwamen niet aan: deze mailbox bestaat niet." />
                 <STDefinitionListItem label="Tweestapsverificatie" value="Uitgeschakeld" variant="warning" description="Beheerders moeten tweestapsverificatie inschakelen." />
+            </STDefinitionList>`,
+    }),
+};
+
+/** Een bedrag per rij staat rechts, voor het pijltje. */
+export const BedragRechts: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Betaling 1" value="Bancontact" selectable>
+                    <template #right><STPrice label="€ 50" /></template>
+                </STDefinitionListItem>
+                <STDefinitionListItem label="Betaling 2" value="Overschrijving" selectable>
+                    <template #right><STPrice label="€ 31" /></template>
+                </STDefinitionListItem>
+            </STDefinitionList>`,
+    }),
+};
+
+/** Een lang e-mailadres dat de rij bij het openen volledig toont, wordt afgekapt: de labels blijven naast de waarden. */
+export const AfgekapteBeschrijving: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList style="max-width: 340px">
+                <STDefinitionListItem label="Besteller" value="Lotte Peeters" description="lotte.peeters.penningmeester@demovereniging.be" truncate-description selectable />
+                <STDefinitionListItem label="Geplaatst op" value="14 november 2026" />
+            </STDefinitionList>`,
+    }),
+};
+
+/** De details van een waarde staan eronder in een kleine lijst, in dezelfde kleur. In een smalle lijst is de waarde erboven groter. */
+export const DetailsVanEenWaarde: Story = {
+    render: () => ({
+        components,
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Datum" value="13 oktober 2026" />
+                <STDefinitionListItem label="Klant" value="Demobedrijf bv">
+                    <template #footer>
+                        <STDefinitionList size="small">
+                            <STDefinitionListItem label="Btw-nummer" value="BE0123.456.749" copyable />
+                            <STDefinitionListItem label="Adres" value="Molenstraat 48, 9000 Gent" copyable />
+                        </STDefinitionList>
+                    </template>
+                </STDefinitionListItem>
             </STDefinitionList>`,
     }),
 };

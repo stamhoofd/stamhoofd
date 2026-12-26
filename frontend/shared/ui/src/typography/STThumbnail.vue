@@ -335,6 +335,12 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         object-fit: contain;
     }
 
+    // A smaller logo is hard to recognize
+    &[data-fit='contain'][data-size='medium'] > .picture > .image {
+        width: calc(var(--st-thumbnail-size) * 0.8);
+        height: calc(var(--st-thumbnail-size) * 0.8);
+    }
+
     // 24 px like the logos in the legacy avatars, also when --block-width makes the square smaller, but never larger than the square
     &[data-fit='contain'][data-size='large'] > .picture > .image {
         width: min(24px, var(--st-thumbnail-size));

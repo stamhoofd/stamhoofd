@@ -381,10 +381,10 @@ test('shows a contained image at 24 px with a margin in the color of its variant
     expect(image.getBoundingClientRect().width).toBe(24);
 });
 
-test('a contained image is two thirds of a medium thumbnail', () => {
+test('a contained image is four fifths of a medium thumbnail', () => {
     const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', size: 'medium' } });
 
-    expect(container.querySelector('img')!.getBoundingClientRect().width).toBeCloseTo(20 * 2 / 3, 1);
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBeCloseTo(16, 1);
 });
 
 test('the white variant has a white square with a light shadow, like the legacy white avatars', () => {

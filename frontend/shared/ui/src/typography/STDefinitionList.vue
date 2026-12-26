@@ -12,7 +12,7 @@ import { useLabelsNextToValues } from './useLabelsNextToValues.ts';
 const props = withDefaults(defineProps<{
     /**
      * Small is for a few short values below the title of a row in an STList, or in the `footer` of an STDefinitionListItem
-     * for the details of its value. It has the text style of a description. Large is for what people read at a glance,
+     * for the details of its value. It has the text style of a description, and in a row the color of the value above it. Large is for what people read at a glance,
      * such as a ticket: colored labels above large values, without icons.
      */
     size?: 'small' | 'medium' | 'large';

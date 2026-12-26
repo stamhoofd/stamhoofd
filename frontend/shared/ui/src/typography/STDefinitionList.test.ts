@@ -48,7 +48,7 @@ test.each([
 });
 
 test('a label that does not fit in its column is not broken', () => {
-    const { container } = renderList([{ label: 'Rijksregisternummer', value: '14.05.14-001.23' }], { width: 300 });
+    const { container } = renderList([{ label: 'Rijksregisternummerregistratie', value: 'Ja' }], { width: 300 });
 
     expect(isBeside(container)).toBe(false);
 });
@@ -196,18 +196,57 @@ test('a row can be a link, or a button that opens a menu', async () => {
     await expect.element(screen.getByRole('button', { name: 'Status Nieuw' })).toHaveAttribute('aria-haspopup', 'menu');
 });
 
-test('a variant adds its icon at the end of the row and colors the description', () => {
+test('a variant only adds its icon at the end of the row', () => {
     const { container } = renderList([
-        { label: 'Betaald', value: '€ 50', variant: 'warning', description: 'Nog € 31 te ontvangen' },
+        { label: 'Betaald', value: '€ 50', variant: 'warning', variantLabel: 'Niet volledig betaald', description: 'Nog € 31 te ontvangen' },
         { label: 'Totaal', value: '€ 81', description: 'Incl. btw' },
     ]);
     const [warning, plain] = [...container.querySelectorAll('dd')];
 
-    expect(warning!.querySelector('.icon.warning')).not.toBeNull();
+    expect(warning!.querySelector('.icon.warning')!.getAttribute('aria-label')).toBe('Niet volledig betaald');
     expect(warning!.querySelector('.icon.warning')!.getBoundingClientRect().right).toBeCloseTo(warning!.getBoundingClientRect().right, 0);
     expect(plain!.querySelector('.icon')).toBeNull();
     const color = (row: Element) => getComputedStyle(row.querySelector('.st-definition-list-item-description')!).color;
-    expect(color(warning!)).not.toBe(color(plain!));
+    expect(color(warning!)).toBe(color(plain!));
+});
+
+test('a long word in a truncated description does not place the labels above the values', () => {
+    const email = 'lotte.peeters.penningmeester@demovereniging.be';
+    const { container } = renderList([{ label: 'Besteller', value: 'Lotte Peeters', description: email, truncateDescription: true }], { width: 300 });
+    const description = container.querySelector('.st-definition-list-item-description')!;
+
+    expect(isBeside(container)).toBe(true);
+    expect(description.scrollWidth).toBeGreaterThan(description.clientWidth);
+
+    expect(isBeside(renderList([{ label: 'Besteller', value: 'Lotte Peeters', description: email }], { width: 300 }).container)).toBe(false);
+});
+
+test('an amount on the right stands before the arrow', () => {
+    const { container } = renderList([{ label: 'Betaling 1', value: 'Overschrijving', selectable: true }], { slots: { right: () => '€ 50' } });
+    const right = container.querySelector('.st-definition-list-item-right')!.getBoundingClientRect();
+
+    expect(right.left).toBeGreaterThan(container.querySelector('.st-definition-list-item-content')!.getBoundingClientRect().left);
+    expect(right.right).toBeLessThanOrEqual(container.querySelector('.st-definition-list-item-arrow')!.getBoundingClientRect().left);
+});
+
+test('a list below a value has the color of that value, which is larger in a narrow list', () => {
+    const details = () => h(STDefinitionList, { size: 'small' }, () => h(STDefinitionListItem, { label: 'Btw-nummer', value: 'BE0123.456.749' }));
+    const style = (width: number) => {
+        const { container } = renderList([{ label: 'Klant', value: 'Demobedrijf' }], { width, slots: { footer: details } });
+        return {
+            value: getComputedStyle(container.querySelector('dd .st-definition-list-item-value')!),
+            details: [...container.querySelectorAll('dl dl :is(dt, dd)')].map(element => getComputedStyle(element).color),
+        };
+    };
+    const wide = style(600);
+    const narrow = style(300);
+
+    expect(wide.details).toEqual([wide.value.color, wide.value.color]);
+    expect([wide.value.fontSize, narrow.value.fontSize]).toEqual(['15px', '17px']);
+
+    // Below the title of a list row it is a description
+    const { container } = renderList([{ label: 'Rekening', value: 'BE68 5390 0754 7034' }], { size: 'small' });
+    expect(getComputedStyle(container.querySelector('dd')!).color).not.toBe(wide.value.color);
 });
 
 test('a button in the suffix or the actions of a selectable row does not open the row', async () => {

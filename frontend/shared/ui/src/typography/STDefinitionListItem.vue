@@ -38,7 +38,7 @@
                     </div>
                 </template>
                 <span v-if="$slots.suffix" class="st-definition-list-item-suffix"><slot name="suffix" /></span>
-                <div v-if="description" class="st-definition-list-item-description" :data-variant="variant">
+                <div v-if="description" class="st-definition-list-item-description" :class="{ 'st-definition-list-item-truncated': truncateDescription }">
                     {{ description }}
                 </div>
                 <slot name="footer" />
@@ -46,7 +46,10 @@
             <div v-if="$slots.actions" class="st-definition-list-item-actions">
                 <slot name="actions" />
             </div>
-            <STIcon v-if="variant" class="st-definition-list-item-variant-icon" :name="variant" size="small" :variant="variant" />
+            <STIcon v-if="variant" class="st-definition-list-item-variant-icon" :name="variant" size="small" :variant="variant" :label="variantLabel" />
+            <div v-if="$slots.right" class="st-definition-list-item-right">
+                <slot name="right" />
+            </div>
             <STIcon v-if="interactive" class="st-definition-list-item-arrow" :name="arrowIcon" :size="arrow === 'external' ? 'medium' : 'large'" />
         </dd>
     </div>
@@ -77,14 +80,21 @@ const props = withDefaults(defineProps<{
     placeholder?: string;
     /** Already translated gray text below the value. Line breaks are preserved. */
     description?: string | null;
+    /**
+     * Cuts off a description that does not fit on one line. For a long word that the row shows in full once it opens, such
+     * as an email address: otherwise it places all the labels of a narrow list above their values.
+     */
+    truncateDescription?: boolean;
     /** Decorative icon before the label, hidden in a list narrower than 400 px. Only in the first list below the title of a view: there either all rows have one or none. */
     icon?: string;
     /** Copies each value with a click, for what people paste elsewhere: an IBAN, reference, email address, phone number or address. */
     copyable?: boolean;
     /** Overrides the layout of the list for this row, such as a long note between short values. */
     layout?: 'default' | 'stacked';
-    /** A problem with this value: adds an icon at the end of the row and colors the description, which explains the problem. */
+    /** A problem with this value: adds an icon at the end of the row. The description can explain the problem. */
     variant?: 'warning' | 'error';
+    /** Already translated description of the problem for screen readers, when the row does not show it as text. */
+    variantLabel?: string;
     /** Not for a list with size small. Makes the whole row a button that emits `click`. It then has no other buttons: use `actions` on a row that is not selectable. */
     selectable?: boolean;
     /** Makes the whole row a link. */
@@ -98,6 +108,7 @@ const props = withDefaults(defineProps<{
     icon: undefined,
     layout: undefined,
     variant: undefined,
+    variantLabel: undefined,
     href: undefined,
     arrow: 'right',
 });
@@ -114,6 +125,8 @@ defineSlots<{
     suffix?(): any;
     /** Small buttons at the end of a row that is not selectable, such as edit or delete. */
     actions?(): any;
+    /** An amount at the end of the row, before the arrow, such as an STPrice for each of several payments. */
+    right?(): any;
     /** More lines below the value and description, such as several STSecondaryText. */
     footer?(): any;
 }>();
@@ -147,10 +160,10 @@ const arrowIcon = computed(() => props.arrow === 'external' ? 'external' : `arro
 dt {
     display: flex;
     gap: 8px;
-    // Darker than the gray of a description in a list row: this small text is most of what a detail view shows
-    color: $color-dark-lighter;
+    // Bolder than the value, so it can be lighter and still easy to read
+    color: $color-dark-light;
     font-size: 13px;
-    font-weight: $font-weight-default;
+    font-weight: $font-weight-semibold;
     line-height: 1.5;
     text-wrap: pretty;
 }
@@ -212,14 +225,12 @@ dd {
 .st-definition-list-item-description {
     font-size: 13px;
     line-height: 1.5;
+}
 
-    &[data-variant='warning'] {
-        color: $color-warning-dark;
-    }
-
-    &[data-variant='error'] {
-        @include color-on-background($color-error);
-    }
+.st-definition-list-item-truncated {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .st-definition-list-item-variant-icon {
@@ -242,6 +253,11 @@ dd {
     margin: -6px 0;
 }
 
+.st-definition-list-item-right {
+    flex: none;
+    align-self: center;
+}
+
 // The buttons stay clickable in a selectable row, and the rest opens the row
 .st-definition-list-item[data-selectable] :is(.st-definition-list-item-suffix, .st-definition-list-item-actions) {
     position: relative;
@@ -257,7 +273,7 @@ dd {
     align-self: center;
     // Does not make the row higher
     margin: -2px 0;
-    color: $color-dark-lighter;
+    color: $color-gray-1;
 }
 
 .st-definition-list-item-action {
@@ -372,6 +388,13 @@ dd {
         }
     }
 
+    // The value is the title of the list below it. In a wide list, their place next to the label already shows that.
+    @container st-definition-list not (min-width: 400px) {
+        &:has(> dd dl) > dd > .st-definition-list-item-content > .st-definition-list-item-value {
+            font-size: 17px;
+        }
+    }
+
     @container st-definition-list (min-width: 400px) {
         .st-definition-list-item-label-icon {
             display: inline-flex;
@@ -387,8 +410,12 @@ dd {
     > dt,
     > dd,
     .st-definition-list-item-placeholder,
-    .st-definition-list-item-description:not([data-variant]) {
+    .st-definition-list-item-description {
         color: $color-gray-text;
+    }
+
+    > dt {
+        font-weight: $font-weight-default;
     }
 
     > dd {
@@ -402,6 +429,14 @@ dd {
     > dt:has(+ dd .input),
     > dd:has(.input) {
         align-self: center;
+    }
+}
+
+// In a row of another list it is not a description: the color of the value above it, so it differs from the labels around it
+.st-definition-list-item .st-definition-list-item[data-size='small'] {
+    > dt,
+    > dd {
+        color: $color-dark;
     }
 }
 

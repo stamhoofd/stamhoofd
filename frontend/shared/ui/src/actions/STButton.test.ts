@@ -88,6 +88,12 @@ test.each([
     expect(getComputedStyle(button.querySelector('.icon')!).height).toBe(iconSize);
 });
 
+test('the icon can have the color of a status', () => {
+    const screen = render(STButton, { props: { variant: 'outline', icon: 'clock', iconVariant: 'success' }, slots: { default: () => 'Verwerkt' } });
+
+    expect(screen.container.querySelector('.icon')!.getAttribute('data-variant')).toBe('success');
+});
+
 test('renders an icon button with the icon class and an accessible name', () => {
     const screen = render(STButton, { props: { variant: 'icon', icon: 'trash', label: 'Verwijderen', size: 'small' } });
     const button = screen.getByRole('button', { name: 'Verwijderen' }).element();

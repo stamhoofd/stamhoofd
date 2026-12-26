@@ -16,7 +16,7 @@
         @click="onClick"
     >
         <template v-if="variant !== 'icon'">
-            <STIcon v-if="icon" :name="icon" :size="iconSize" />
+            <STIcon v-if="icon" :name="icon" :size="iconSize" :variant="iconVariant" />
             <span v-if="$slots.default"><slot /></span>
             <slot name="suffix" />
         </template>
@@ -30,6 +30,7 @@
 import type { AnchorHTMLAttributes } from 'vue';
 import { computed } from 'vue';
 import STSpinner from '../feedback/STSpinner.vue';
+import type { IconVariant } from '../typography/IconVariant.ts';
 import STIcon from '../typography/STIcon.vue';
 
 /** Attributes of the rendered link. They are passed on to the element, so they are not props. */
@@ -53,6 +54,8 @@ const props = withDefaults(defineProps<{
     width?: 'auto' | 'full';
     /** Icon name from the Stamhoofd icon set, shown before the text. */
     icon?: string;
+    /** Color of the icon, when it shows a status. Not for icon buttons. */
+    iconVariant?: IconVariant;
     /** Accessible name. Required for icon buttons, which have no visible text. */
     label?: string;
     disabled?: boolean;
@@ -74,6 +77,7 @@ const props = withDefaults(defineProps<{
     size: 'large',
     width: 'auto',
     icon: undefined,
+    iconVariant: undefined,
     label: undefined,
     disabled: false,
     loading: false,

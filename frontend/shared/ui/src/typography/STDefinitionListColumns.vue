@@ -75,9 +75,9 @@ function getPosition(index: number, line: 1 | 2) {
 }
 
 dt {
-    color: $color-dark-lighter;
+    color: $color-dark-light;
     font-size: 13px;
-    font-weight: $font-weight-default;
+    font-weight: $font-weight-semibold;
     line-height: 1.5;
 }
 

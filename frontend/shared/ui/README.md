@@ -268,8 +268,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
 - [Typography/STDefinitionList](http://localhost:6006/?path=/docs/typography-stdefinitionlist--docs) shows the
   properties of one resource, such as a member, payment or order. The label is next to the value. In a list
   narrower than 400 px it is above the value when a word of one of the labels or values does not fit, and icons are hidden. The Docs tab describes how to build a detail view with it: the first list directly below
-  the title of the view (with icons, without its own title), then a level 2 title per topic and no smaller titles.
-  Related resources, such as the payments of an order, stay rows in an `STList`, and totals stay a price breakdown.
+  the title of the view (without its own title, optionally with icons for all its rows), then a level 2 title per topic and no smaller titles.
+  Related resources, such as the payments of an invoice, stay rows in an `STList`, and totals stay a price breakdown.
   Pass text as `value`, which keeps its line breaks, and other content in the default slot, such as an `STPrice`, or an
   `STSkeleton` while it loads. A row without a value is not shown, so it needs no `v-if`, unless it has a `placeholder`.
   Use `copyable` for what people paste elsewhere. In the apps, `EmailAddresses` of `@stamhoofd/components` shows email
