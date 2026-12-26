@@ -33,6 +33,8 @@ export class WebshopDatabase {
     private openError: SimpleError | null = null;
     private readonly writes = new Map<IDBDatabase, number>();
     private _database: IDBDatabase | null = null;
+    private lost: IDBDatabase | null = null;
+    private hasOpened = false;
     private isDeleting = false;
 
     constructor({ webshopId, userId }: { webshopId: string; userId?: string }) {
@@ -104,8 +106,12 @@ export class WebshopDatabase {
                     return;
                 }
                 resolved = true;
-                this._database = DBOpenRequest.result;
-                resolve(DBOpenRequest.result);
+                const database = DBOpenRequest.result;
+                this._database = database;
+                this.hasOpened = true;
+                // The browser closed the connection, for example while the phone was locked
+                database.onclose = () => this.closeLost(database);
+                resolve(database);
             };
 
             DBOpenRequest.onblocked = function (e) {
@@ -138,6 +144,12 @@ export class WebshopDatabase {
 
             DBOpenRequest.onupgradeneeded = (event: IDBVersionChangeEvent) => {
                 if (resolved) {
+                    DBOpenRequest.transaction?.abort();
+                    return;
+                }
+                if (this.hasOpened && event.oldVersion === 0) {
+                    // The browser removed the data while the webshop was open. Fail like any other open error: the sync
+                    // cursors in memory still describe the removed data.
                     DBOpenRequest.transaction?.abort();
                     return;
                 }
@@ -234,6 +246,19 @@ export class WebshopDatabase {
             this._database.close();
         }
         this._database = null;
+        this.lost = null;
+    }
+
+    /**
+     * Drop a connection that stopped working, so the next use opens a new one.
+     * @returns false if we closed the connection ourselves
+     */
+    closeLost(connection: IDBDatabase): boolean {
+        if (this._database === connection) {
+            this.close();
+            this.lost = connection;
+        }
+        return this.lost === connection;
     }
 
     /**
@@ -283,6 +308,7 @@ export class WebshopDatabase {
             });
 
             await deletePromise;
+            this.hasOpened = false;
             WebshopDatabase.failedWrites.delete(this.databaseName);
             this.isDeleting = false;
             return true;

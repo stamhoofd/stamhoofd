@@ -491,6 +491,47 @@ it('stops a direct order download when the webshop closes without an explicit si
     expect(open).not.toHaveBeenCalled();
 });
 
+it.each([true, false])('[Regression] reconnects after the browser closed the IndexedDB connection (reported: %s)', async (reported) => {
+    const { manager } = await useTicketOrders();
+    const lost = await manager.database.get();
+    lost.close();
+    if (reported) {
+        lost.dispatchEvent(new Event('close'));
+    }
+
+    await Promise.all([
+        manager.assertCachedOrderAccess(manager.syncSignal),
+        manager.assertCachedOrderAccess(manager.syncSignal),
+    ]);
+    expect(await manager.database.get()).not.toBe(lost);
+    expect(await manager.orders.get('1')).toMatchObject({ number: 1 });
+});
+
+it('does not continue in an empty database after the browser removed the data', async () => {
+    const { manager } = await useTicketOrders();
+    const lost = await manager.database.get();
+    lost.close();
+    await new Promise((resolve, reject) => {
+        const request = window.indexedDB.deleteDatabase(manager.database.databaseName);
+        request.onsuccess = resolve;
+        request.onerror = reject;
+    });
+    lost.dispatchEvent(new Event('close'));
+
+    await expect(manager.assertCachedOrderAccess(manager.syncSignal)).rejects.toMatchObject({ code: 'not_supported' });
+    await expect(manager.database.get()).rejects.toMatchObject({ code: 'not_supported' });
+});
+
+it('does not reopen the database for a setting that is read while the webshop closes', async () => {
+    const { manager } = await useTicketOrders();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const reading = manager.settings.get(WebshopSettingsKeys.Webshop).catch((error: unknown) => error);
+    manager.closeDatabase();
+    expect(await reading).toMatchObject({ name: 'InvalidStateError' });
+    expect(open).not.toHaveBeenCalled();
+});
+
 it('closes a pending first IndexedDB connection without losing the next connection', async () => {
     const { manager } = await useTicketOrders();
     const second = new WebshopManager({} as SessionContext, manager.preview);
