@@ -214,7 +214,7 @@ export class ViesServiceStatic {
         // If this is a valid VAT number, we can assume it's a valid company number
         try {
             const corrected = await this.checkVATNumber(Country.Belgium, correctedVATNumber, {
-                useCachedInvalidResult: !allowUnverified,
+                returnCachedInvalidWithoutChecking: !allowUnverified,
                 savedVATNumber,
             });
 
@@ -247,16 +247,16 @@ export class ViesServiceStatic {
     }
 
     /**
-     * @param useCachedInvalidResult Don't ask VIES again when it recently said that the number is not valid
+     * @param returnCachedInvalidWithoutChecking Don't ask VIES again when it recently said that the number is not valid
      * @param savedVATNumber When VIES is unavailable, this number stays valid
      */
     async checkVATNumber(
         country: Country,
         vatNumber: string,
         {
-            useCachedInvalidResult = false,
+            returnCachedInvalidWithoutChecking = false,
             savedVATNumber = null,
-        }: { useCachedInvalidResult?: boolean; savedVATNumber?: string | null } = {},
+        }: { returnCachedInvalidWithoutChecking?: boolean; savedVATNumber?: string | null } = {},
     ): Promise<string> {
         const result = jsvat.checkVAT(
             vatNumber,
@@ -281,7 +281,7 @@ export class ViesServiceStatic {
             const isSaved = !!savedVATNumber && isSameNumber(savedVATNumber, formatted);
             if (
                 !(await this.isVATNumberValid(country, formatted, {
-                    useCachedInvalidResult,
+                    returnCachedInvalidWithoutChecking,
                     isSaved,
                 }))
             ) {
@@ -316,14 +316,17 @@ export class ViesServiceStatic {
     private async isVATNumberValid(
         country: Country,
         VATNumber: string,
-        { useCachedInvalidResult, isSaved }: { useCachedInvalidResult: boolean; isSaved: boolean },
+        {
+            returnCachedInvalidWithoutChecking,
+            isSaved,
+        }: { returnCachedInvalidWithoutChecking: boolean; isSaved: boolean },
     ): Promise<boolean> {
         const cached = await ViesCachedResult.getByID(VATNumber);
 
         // After an invalid result, the company can have become liable for VAT
         if (
             cached &&
-            (cached.result || useCachedInvalidResult) &&
+            (cached.result || returnCachedInvalidWithoutChecking) &&
             cached.checkedAt >= monthsAgo(RefreshAfterMonths)
         ) {
             return cached.result;
