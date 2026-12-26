@@ -439,8 +439,7 @@ describe('Cron.invoices', () => {
             expect(await emailsOn(22)).toBe(0);
             expect(create).toHaveBeenCalledTimes(5);
 
-            // Days without a completed run
-            expect(await emailsOn(17, 15)).toBe(1);
+            // Monday without a completed run
             expect(await emailsOn(22, 20)).toBe(1);
 
             // Tried for the first time on the monthly invoice day (a Saturday)
@@ -452,6 +451,227 @@ describe('Cron.invoices', () => {
         } finally {
             create.mockRestore();
         }
+    });
+
+    test('[Regression] an error of a payment that succeeded days after its paid date is emailed the first time', async () => {
+        const context = await init();
+        await new EmailTemplateFactory({
+            type: EmailTemplateType.InvoiceGenerationErrors,
+        }).create();
+        await new UserFactory({
+            organization: context.organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const create = vi
+            .spyOn(InvoiceService, 'createFrom')
+            .mockRejectedValue(new SimpleError({ code: 'invoice_rejected', message: 'Refused' }));
+        const emailsOn = async (day: number) => {
+            const before = (await EmailMocker.transactional.getSucceededEmails()).length;
+            await createInvoicesFor(context.organization, { now: brussels(12, day).toJSDate() });
+            return (await EmailMocker.transactional.getSucceededEmails()).length - before;
+        };
+
+        try {
+            // Mollie reports on Thursday that a refund of Tuesday succeeded
+            await createPayment({
+                ...context,
+                price: -10_0000,
+                paidAt: brussels(12, 15).toJSDate(),
+                type: PaymentType.Refund,
+            });
+
+            expect(await emailsOn(18)).toBe(1);
+            expect(await emailsOn(19)).toBe(0);
+        } finally {
+            create.mockRestore();
+        }
+    });
+
+    test('an error after the payments were linked to the invoice is not emailed every day', async () => {
+        const context = await init();
+        await new EmailTemplateFactory({
+            type: EmailTemplateType.InvoiceGenerationErrors,
+        }).create();
+        await new UserFactory({
+            organization: context.organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const assign = vi
+            .spyOn(InvoiceCounter, 'assignNextNumber')
+            .mockRejectedValue(new SimpleError({ code: 'failed', message: 'Failed' }));
+        const emailsOn = async (daysFromNow: number) => {
+            const before = (await EmailMocker.transactional.getSucceededEmails()).length;
+            await createInvoicesFor(context.organization, {
+                now: monday.plus({ days: daysFromNow }).toJSDate(),
+            });
+            return (await EmailMocker.transactional.getSucceededEmails()).length - before;
+        };
+        // Linking changes the payment at the real time
+        const monday = DateTime.now().setZone(Formatter.timezone).startOf('week').set({ hour: 12 });
+
+        try {
+            await createPayment({
+                ...context,
+                price: 10_0000,
+                paidAt: monday.minus({ days: 10 }).toJSDate(),
+            });
+
+            expect(await emailsOn(0)).toBe(1);
+            // Skip the monthly invoice day, which always sends a reminder
+            const days = [1, 2, 3].filter(
+                (day) => monday.plus({ days: day }).day !== MONTHLY_INVOICE_DAY,
+            );
+            for (const day of days) {
+                expect(await emailsOn(day)).toBe(0);
+            }
+            expect(assign).toHaveBeenCalledTimes(1 + days.length);
+        } finally {
+            assign.mockRestore();
+        }
+    });
+
+    test('[Regression] a payment is invoiced together with its refund below five euro', async () => {
+        // The refund lowered the amount due from 10 to 7 euro
+        const context = await init({ unitPrice: 7_0000 });
+        const payment = await createPayment({
+            ...context,
+            price: 10_0000,
+            paidAt: brussels(12, 19, 10).toJSDate(),
+        });
+        const refund = await createPayment({
+            ...context,
+            price: -3_0000,
+            paidAt: brussels(12, 19, 11).toJSDate(),
+            type: PaymentType.Refund,
+        });
+        const unrelated = await createPayment({
+            ...context,
+            balanceItem: await createBalanceItem(context.organization, 3_0000),
+            price: 3_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+        });
+
+        await createInvoicesFor(context.organization, { now });
+
+        const invoiceId = await invoiceIdOf(payment);
+        expect(invoiceId).not.toBeNull();
+        expect(await invoiceIdOf(refund)).toBe(invoiceId);
+        expect(await invoiceIdOf(unrelated)).toBeNull();
+        expect((await Invoice.getByID(invoiceId!))!.totalWithVAT).toBe(7_0000);
+    });
+
+    test('[Regression] a payment is invoiced together with its refund of the day after', async () => {
+        const context = await init({ unitPrice: 7_0000 });
+        const payment = await createPayment({
+            ...context,
+            price: 10_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+        });
+        const refund = await createPayment({
+            ...context,
+            price: -3_0000,
+            paidAt: brussels(12, 20, 1).toJSDate(),
+            type: PaymentType.Refund,
+        });
+
+        await createInvoicesFor(context.organization, { now });
+
+        const invoiceId = await invoiceIdOf(payment);
+        expect(invoiceId).not.toBeNull();
+        expect(await invoiceIdOf(refund)).toBe(invoiceId);
+    });
+
+    test('a small payment that was paid too much does not block the invoice of the first payment', async () => {
+        const context = await init();
+        const payment = await createPayment({
+            ...context,
+            price: 10_0000,
+            paidAt: brussels(12, 18).toJSDate(),
+        });
+        const paidTooMuch = await createPayment({
+            ...context,
+            price: 3_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+        });
+
+        await createInvoicesFor(context.organization, { now });
+
+        expect(await invoiceIdOf(payment)).not.toBeNull();
+        expect(await invoiceIdOf(paidTooMuch)).toBeNull();
+    });
+
+    test('the refund of another payer or company is never added to an invoice', async () => {
+        const context = await init();
+        const payment = await createPayment({
+            ...context,
+            price: 10_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+        });
+        const refund = {
+            ...context,
+            price: -3_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+            type: PaymentType.Refund,
+        };
+        const others = [
+            await createPayment({
+                ...refund,
+                payingOrganization: await new OrganizationFactory({}).create(),
+            }),
+            await createPayment({
+                ...refund,
+                customer: PaymentCustomer.create({
+                    company: Company.create({ name: 'Other', companyNumber: '0123456789' }),
+                }),
+            }),
+            await createPayment({ ...refund, method: PaymentMethod.AccountDeductions }),
+        ];
+
+        await createInvoicesFor(context.organization, { now });
+
+        expect(await invoiceIdOf(payment)).not.toBeNull();
+        for (const other of others) {
+            expect(await invoiceIdOf(other)).toBeNull();
+        }
+    });
+
+    test('[Regression] a payment is invoiced together with the payments its refund also belongs to', async () => {
+        const context = await init({ unitPrice: 9_0000 });
+        const smallItem = await createBalanceItem(context.organization, 2_0000);
+        const payment = await createPayment({
+            ...context,
+            price: 10_0000,
+            paidAt: brussels(12, 18).toJSDate(),
+        });
+        const smallPayment = await createPayment({
+            ...context,
+            balanceItem: smallItem,
+            price: 3_0000,
+            paidAt: brussels(12, 18).toJSDate(),
+        });
+        // Refunds one euro of both
+        const refund = await createPayment({
+            ...context,
+            price: -1_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+            type: PaymentType.Refund,
+        });
+        refund.price = -2_0000;
+        await refund.save();
+        const refundOfSmallItem = new BalanceItemPayment();
+        refundOfSmallItem.balanceItemId = smallItem.id;
+        refundOfSmallItem.paymentId = refund.id;
+        refundOfSmallItem.organizationId = context.organization.id;
+        refundOfSmallItem.price = -1_0000;
+        await refundOfSmallItem.save();
+
+        await createInvoicesFor(context.organization, { now });
+
+        const invoiceId = await invoiceIdOf(payment);
+        expect(invoiceId).not.toBeNull();
+        expect(await invoiceIdOf(smallPayment)).toBe(invoiceId);
+        expect(await invoiceIdOf(refund)).toBe(invoiceId);
+        expect((await Invoice.getByID(invoiceId!))!.totalWithVAT).toBe(11_0000);
     });
 
     test('a refund on its own is booked with a credit note', async () => {
