@@ -902,6 +902,52 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
 
+  backend/app/reservations:
+    dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
+      '@stamhoofd/backend-env':
+        specifier: workspace:*
+        version: link:../../shared/env
+      '@stamhoofd/common-encoding':
+        specifier: workspace:*
+        version: link:../../../packages/common/encoding
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
+      '@stamhoofd/node-application-production':
+        specifier: workspace:*
+        version: link:../../../packages/node/application-production
+      '@stamhoofd/node-database':
+        specifier: workspace:*
+        version: link:../../../packages/node/database
+      '@stamhoofd/node-sql':
+        specifier: workspace:*
+        version: link:../../../packages/node/sql
+      '@stamhoofd/structures':
+        specifier: workspace:*
+        version: link:../../../shared/structures
+      '@stamhoofd/types':
+        specifier: workspace:*
+        version: link:../../../shared/types
+    devDependencies:
+      '@stamhoofd/test-utils':
+        specifier: workspace:*
+        version: link:../../../shared/test-utils
+      '@types/node':
+        specifier: 22.20.4
+        version: 22.20.4
+      oxlint-plugin-stamhoofd:
+        specifier: workspace:*
+        version: link:../../../shared/oxlint
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@8.4.4(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
+
   backend/app/statistics-syncer:
     dependencies:
       '@opentelemetry/api':

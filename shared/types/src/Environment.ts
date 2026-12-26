@@ -77,6 +77,24 @@ export type StatisticsEnvironment = {
 };
 
 /**
+ * The reservations service only uses its own tables, so it can run on the database of the API or on a
+ * MySQL of its own.
+ */
+export type ReservationsEnvironment = {
+    /**
+     * We'll map the value of NODE_ENV to the corresponsing value. But staging value isn't valid for NODE_ENV, hence our own variable
+     */
+    readonly environment: 'production' | 'development' | 'staging' | 'test';
+    readonly PORT: number;
+
+    readonly DB_HOST: string;
+    readonly DB_DATABASE: string;
+    readonly DB_USER: string;
+    readonly DB_PASS: string;
+    readonly DB_PORT?: number;
+};
+
+/**
  * The specific backend environment values, only available in the backend services
  */
 export type BackendSpecificEnvironment = {
