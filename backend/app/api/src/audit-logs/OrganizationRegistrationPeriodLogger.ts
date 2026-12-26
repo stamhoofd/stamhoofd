@@ -51,7 +51,7 @@ export const OrganizationRegistrationPeriodLogger = new ModelLogger(
         createReplacements(_, { data }) {
             return new Map([
                 [
-                    'o',
+                    'org',
                     AuditLogReplacement.create({
                         id: data.organization.id,
                         value: data.organization.name,
