@@ -153,4 +153,30 @@ describe('clearExcelCacheHelper', () => {
             { recursive: true, force: true },
         );
     });
+
+    it('should not fail when the cache folder does not exist yet', async () => {
+        fsMock.readdir.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+
+        const didClear = await clearExcelCacheHelper({
+            lastExcelClear: null,
+            now: new Date(2024, 0, 5, 3, 5),
+            cachePath: testPath,
+            environment: 'production',
+        });
+
+        expect(didClear).toBe(true);
+    });
+
+    it('should throw when the cache folder cannot be read', async () => {
+        fsMock.readdir.mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+        await expect(
+            clearExcelCacheHelper({
+                lastExcelClear: null,
+                now: new Date(2024, 0, 5, 3, 5),
+                cachePath: testPath,
+                environment: 'production',
+            }),
+        ).rejects.toThrow('EACCES');
+    });
 });

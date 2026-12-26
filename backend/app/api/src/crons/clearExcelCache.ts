@@ -1,6 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
+import type { Dirent } from 'fs';
 import fs from 'fs/promises';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -60,7 +61,16 @@ export async function clearExcelCacheHelper({
 
     const dateLimit = new Date(currentYear, currentMonth, currentDay - maxDaysInCache, 0, 0, 0, 0);
 
-    const files = await fs.readdir(cachePath, { withFileTypes: true });
+    let files: Dirent[];
+    try {
+        files = await fs.readdir(cachePath, { withFileTypes: true });
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            // The folder is only created by the first Excel export
+            return true;
+        }
+        throw error;
+    }
 
     for (const file of files) {
         if (file.isDirectory()) {
