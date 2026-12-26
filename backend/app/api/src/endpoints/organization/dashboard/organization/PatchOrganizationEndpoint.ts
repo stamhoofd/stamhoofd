@@ -51,6 +51,7 @@ import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../../helpers/TagHelper.js';
+import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { ViesService } from '@stamhoofd/vies';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
 import { VATService } from '../../../../services/VATService.js';
@@ -934,6 +935,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             }
 
             if (struct.meta) {
+                await WebshopMetaGuard.guardMeta(model.organizationId, struct.meta);
                 model.meta.patchOrPut(struct.meta);
                 if (struct.meta.description !== undefined) {
                     sanitizeRichText(model.meta.description);
@@ -941,6 +943,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             }
 
             if (struct.privateMeta) {
+                WebshopMetaGuard.guardPrivateMeta(struct.privateMeta);
                 model.privateMeta.patchOrPut(struct.privateMeta);
             }
 

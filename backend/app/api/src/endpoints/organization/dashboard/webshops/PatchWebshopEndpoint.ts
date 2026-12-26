@@ -17,6 +17,7 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
+import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { WebshopCrowdfundingService } from '../../../../services/WebshopCrowdfundingService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -64,23 +65,7 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
 
             // Do all updates
             if (request.body.meta) {
-                request.body.meta.domainActive = undefined;
-                if (
-                    request.body.meta.customCode !== undefined &&
-                    !(await Context.auth.hasFullAccess(organization.id))
-                ) {
-                    throw Context.auth.error($t('%15n'));
-                }
-
-                if (
-                    request.body.meta.noServiceFees &&
-                    !(
-                        Context.user?.email.endsWith('@stamhoofd.be') ||
-                        Context.user?.email.endsWith('@stamhoofd.nl')
-                    )
-                ) {
-                    throw Context.auth.error($t('%ZrG'));
-                }
+                await WebshopMetaGuard.guardMeta(organization.id, request.body.meta);
 
                 if (request.body.meta.recordCategories) {
                     RecordAnswerHelper.throwIfPatchOrPutIsInvalid(
@@ -101,8 +86,7 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
             }
 
             if (request.body.privateMeta) {
-                // Prevent editing internal fields
-                (request.body.privateMeta as any).dnsRecords = undefined;
+                WebshopMetaGuard.guardPrivateMeta(request.body.privateMeta);
                 webshop.privateMeta.patchOrPut(request.body.privateMeta);
             }
 

@@ -19,6 +19,8 @@ import {
     Address,
     BuckarooSettings,
     Company,
+    DNSRecord,
+    DNSRecordType,
     MemberResponsibility,
     OrganizationMetaData,
     OrganizationPrivateMetaData,
@@ -34,6 +36,7 @@ import {
     Version,
     WebshopMetaData,
     WebshopPreview,
+    WebshopPrivateMetaData,
 } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { SessionService } from '../../../../services/SessionService.js';
@@ -2944,5 +2947,122 @@ describe('Endpoint.PatchOrganization', () => {
         const stored = await WebshopModel.getByID(webshop.id);
         expect(stored!.meta.title).toBe('Nieuwe titel');
         expect(stored!.meta.description.html).toBe(legacyHtml);
+    });
+
+    describe('Patch webshops', () => {
+        const createWebshopAdmin = async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Webshops,
+                            new Map([
+                                [
+                                    webshop.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Full }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const token = await SessionService.createSession(user);
+            return { organization, webshop, token };
+        };
+
+        const webshopPatch = (
+            organization: Organization,
+            webshopPatch: AutoEncoderPatchType<WebshopPreview>,
+        ) => {
+            const webshops: PatchableArrayAutoEncoder<WebshopPreview> = new PatchableArray();
+            webshops.addPatch(webshopPatch);
+            return OrganizationStruct.patch({ id: organization.id, webshops });
+        };
+
+        test('A webshop admin cannot set custom code', async () => {
+            const { organization, webshop, token } = await createWebshopAdmin();
+
+            const patch = webshopPatch(
+                organization,
+                WebshopPreview.patch({
+                    id: webshop.id,
+                    meta: WebshopMetaData.patch({ customCode: '<script>alert(1)</script>' }),
+                }),
+            );
+
+            await expect(patchOrganization({ patch, organization, token })).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
+
+            await webshop.refresh();
+            expect(webshop.meta.customCode).not.toEqual('<script>alert(1)</script>');
+        });
+
+        test('A webshop admin cannot disable service fees', async () => {
+            const { organization, webshop, token } = await createWebshopAdmin();
+
+            const patch = webshopPatch(
+                organization,
+                WebshopPreview.patch({
+                    id: webshop.id,
+                    meta: WebshopMetaData.patch({ noServiceFees: true }),
+                }),
+            );
+
+            await expect(patchOrganization({ patch, organization, token })).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
+
+            await webshop.refresh();
+            expect(webshop.meta.noServiceFees).toBe(false);
+        });
+
+        test('Domain activation and DNS records are ignored', async () => {
+            const { organization, webshop, token } = await createWebshopAdmin();
+
+            const patch = webshopPatch(
+                organization,
+                WebshopPreview.patch({
+                    id: webshop.id,
+                    meta: WebshopMetaData.patch({ domainActive: true }),
+                    privateMeta: WebshopPrivateMetaData.patch({
+                        dnsRecords: [
+                            DNSRecord.create({
+                                type: DNSRecordType.CNAME,
+                                name: 'shop.example.com.',
+                                value: 'attacker.example.com.',
+                            }),
+                        ],
+                    }),
+                }),
+            );
+
+            await patchOrganization({ patch, organization, token });
+
+            await webshop.refresh();
+            expect(webshop.meta.domainActive).toBe(false);
+            expect(webshop.privateMeta.dnsRecords).toEqual([]);
+        });
+
+        test('A webshop admin can still change the default email', async () => {
+            const { organization, webshop, token } = await createWebshopAdmin();
+
+            const patch = webshopPatch(
+                organization,
+                WebshopPreview.patch({
+                    id: webshop.id,
+                    privateMeta: WebshopPrivateMetaData.patch({ defaultEmailId: 'email-id' }),
+                }),
+            );
+
+            await patchOrganization({ patch, organization, token });
+
+            await webshop.refresh();
+            expect(webshop.privateMeta.defaultEmailId).toEqual('email-id');
+        });
     });
 });
