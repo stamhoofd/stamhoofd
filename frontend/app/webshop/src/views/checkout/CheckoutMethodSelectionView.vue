@@ -137,6 +137,16 @@ async function goNext() {
 }
 
 onMounted(() => {
+    const chosen = checkoutMethods.value.find(method => method.id === checkoutManager.checkout.checkoutMethod?.id);
+    if (chosen && isFull(chosen)) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'timeslot_full',
+            message: 'The chosen checkout method is full',
+            human: availableMethods.value.length ? $t('%se') : $t('%sf'),
+            field: 'timeSlot',
+        }));
+    }
+
     // The progress steps are built from the saved method: save what the radio shows
     selectedMethod.value = selectedMethod.value as any;
 });
