@@ -24,6 +24,7 @@ import {
     BalanceItemRelation,
     BalanceItemRelationType,
     Gender,
+    NationalRegisterNumberOptOut,
     ParentType,
     TranslatedString,
 } from '@stamhoofd/structures';
@@ -316,6 +317,11 @@ export function mergeMemberDetails(base: Member, other: Member): void {
 
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'memberNumber');
 
+    if (typeof baseDetails.nationalRegisterNumber !== 'string') {
+        baseDetails.nationalRegisterNumber =
+            otherDetails.nationalRegisterNumber ?? baseDetails.nationalRegisterNumber;
+    }
+
     baseDetails.profilePicture ??= otherDetails.profilePicture;
 
     // uitpas number
@@ -476,7 +482,10 @@ function mergeParent(base: Parent, other: Parent, baseDetails: MemberDetails) {
     mergePhone(base, other, baseDetails);
     mergeAddress(base, other, baseDetails);
 
-    if (other.nationalRegisterNumber) {
+    if (other.nationalRegisterNumber === NationalRegisterNumberOptOut) {
+        // Keep a number we already know
+        base.nationalRegisterNumber = base.nationalRegisterNumber ?? NationalRegisterNumberOptOut;
+    } else if (other.nationalRegisterNumber) {
         base.nationalRegisterNumber = other.nationalRegisterNumber;
     }
     merge(base, other, 'isMemberTaxDependent');
