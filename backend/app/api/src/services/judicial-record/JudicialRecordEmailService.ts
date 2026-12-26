@@ -1,8 +1,16 @@
+import { logs } from '@opentelemetry/api';
 import type { I18n } from '@stamhoofd/backend-i18n/I18n';
-import type { Organization } from '@stamhoofd/models';
+import { reportException } from '@stamhoofd/common-errors';
+import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
+import { Organization, User } from '@stamhoofd/models';
 import type { EmailRecipient, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
-import { getAppHost, Replacement } from '@stamhoofd/structures';
-import { getRecipientI18n } from '../../helpers/EmailBuilder.js';
+import { EmailTemplateType, getAppHost, Replacement } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import { AuthenticatedStructures } from '../../helpers/AuthenticatedStructures.js';
+import { ContextInstance } from '../../helpers/Context.js';
+import { getRecipientI18n, sendEmailTemplate } from '../../helpers/EmailBuilder.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /** Who we email about the judicial record extract of a member, and the link they get. */
 export class JudicialRecordEmailService {
@@ -44,5 +52,51 @@ export class JudicialRecordEmailService {
 
         // The portal accepts the path of every language
         return `https://${host}/start/strafregister/${encodeURIComponent(memberId)}`;
+    }
+
+    /**
+     * Tell the member why their extract was rejected.
+     *
+     * Sent directly instead of as an `Email` model: everyone who can read the sent emails of the organization would
+     * be able to read the comment.
+     *
+     * Never throws, because the review is already saved.
+     */
+    static async sendRejection(
+        member: MemberWithUsersRegistrationsAndGroups,
+        comment: string,
+    ): Promise<void> {
+        try {
+            const organization = member.organizationId
+                ? ((await Organization.getByID(member.organizationId)) ?? null)
+                : null;
+
+            // As the system, because the reviewer does not always have access to the email addresses
+            const { members } = await ContextInstance.startForUser(
+                await User.getSystem(),
+                organization,
+                () => AuthenticatedStructures.membersBlob([member]),
+            );
+            const recipients = await this.getRecipients(members[0], organization);
+
+            await sendEmailTemplate(organization, {
+                recipients: recipients.map((recipient) => recipient.getRecipient()),
+                template: { type: EmailTemplateType.JudicialRecordRejected },
+                defaultReplacements: [
+                    Replacement.create({
+                        token: 'feedbackText',
+                        html: `<p class="pre-wrap"><em>${Formatter.escapeHtml(comment)}</em></p>`,
+                    }),
+                ],
+                type: 'transactional',
+            });
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'backend.judicial_record_email.rejection',
+                logger,
+                body: 'Failed to send the judicial record rejection email',
+            });
+        }
     }
 }
