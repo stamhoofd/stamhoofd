@@ -2,6 +2,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import { Event } from './Event.js';
 import { Group } from './Group.js';
+import { GroupSettings } from './GroupSettings.js';
 import { GroupType } from './GroupType.js';
 import { RegistrationPeriod } from './RegistrationPeriod.js';
 
@@ -68,6 +69,31 @@ describe('Group.getRecommendedFilter', () => {
 
         expect(getOrganizationIdFilters(filter)).toEqual([
             { $in: [organization.id, 'other-organization-id'] },
+        ]);
+    });
+});
+
+describe('Group.getTags', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const getTagStyles = (registrationStartDate: Date | null, registrationEndDate: Date) =>
+        Group.create({
+            settings: GroupSettings.create({ registrationStartDate, registrationEndDate }),
+        })
+            // The views pass a time that can be a bit older
+            .getTags({ app: 'dashboard', organization: null, now: new Date(Date.now() - 2 * DAY) })
+            .map((tag) => [tag.icon, tag.style]);
+
+    it('[Regression] does not show when registrations close if they are already closed', () => {
+        expect(getTagStyles(null, new Date(Date.now() - DAY))).toEqual([['lock', 'error']]);
+    });
+
+    it('shows when registrations close if they are open or not yet open', () => {
+        const end = new Date(Date.now() + 2 * DAY);
+
+        expect(getTagStyles(null, end)).toEqual([['lock', 'warn']]);
+        expect(getTagStyles(new Date(Date.now() + DAY), end)).toEqual([
+            ['calendar', 'warn'],
+            ['lock', 'warn'],
         ]);
     });
 });
