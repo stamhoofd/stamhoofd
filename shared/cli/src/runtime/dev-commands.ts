@@ -6,7 +6,7 @@ export function shellQuote(value: string): string {
     return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export type BackendDevApp = 'api' | 'renderer' | 'stats';
+export type BackendDevApp = 'api' | 'renderer' | 'stats' | 'reservations';
 
 /** Resolves a development executable independently of the application's working directory. */
 export function devToolPath(
@@ -29,7 +29,7 @@ export function backendDevCommand(rootDir: string, app: BackendDevApp): string {
     const prepare =
         app === 'api'
             ? 'tsc --build tsconfig.build.json --clean && pnpm run copy-assets && '
-            : app === 'stats'
+            : app === 'stats' || app === 'reservations'
               ? "mkdir -p ./dist/src/migrations && rsync --delete --exclude='*.ts' --exclude='*.js' --exclude='*.map' -r --checksum ./src/migrations/ ./dist/src/migrations/ && "
               : '';
     const watches = [

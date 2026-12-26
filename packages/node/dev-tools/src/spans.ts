@@ -2,7 +2,7 @@ import { channel } from 'node:diagnostics_channel';
 
 /** Finished application operation, with no SDK objects, resource attributes or arbitrary labels. */
 export type DevSpan = {
-    service: 'api' | 'renderer' | 'stats';
+    service: 'api' | 'renderer' | 'stats' | 'reservations';
     name: string;
     kind: number;
     traceId: string;
@@ -43,7 +43,7 @@ export function parseDevSpan(value: unknown): DevSpan | undefined {
         reason, retry, endpoint, route, operation, tables, method, status, worker,
     } = value as Record<string, unknown>;
     if (
-        (service !== 'api' && service !== 'renderer' && service !== 'stats')
+        (service !== 'api' && service !== 'renderer' && service !== 'stats' && service !== 'reservations')
         || !safeText(name, 256) || !name.trim()
         || !integer(kind, 0, 4) || !id(traceId, 32) || !id(spanId, 16)
         || (parentId !== undefined && !id(parentId, 16))

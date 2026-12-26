@@ -226,6 +226,7 @@ export async function buildAll(context: CliContext): Promise<void> {
             '--env-mode=loose',
             '--filter=@stamhoofd/backend',
             '--filter=@stamhoofd/backend-renderer',
+            '--filter=@stamhoofd/backend-reservations',
             '--filter=@stamhoofd/backend-statistics-syncer',
             '--filter=@stamhoofd/web-app',
             '--filter=@stamhoofd/webshop',

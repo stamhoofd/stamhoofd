@@ -4,7 +4,14 @@ import { stripVTControlCharacters } from 'node:util';
 import { isPortListening } from './port-probe.js';
 import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
 
-export type DevAppId = 'dashboard' | 'api' | 'docs' | 'webshop' | 'renderer' | 'stats';
+export type DevAppId =
+    | 'dashboard'
+    | 'api'
+    | 'docs'
+    | 'webshop'
+    | 'renderer'
+    | 'stats'
+    | 'reservations';
 export type DevApp = { id: DevAppId; label: string; href?: string; port?: number };
 export type DevAppState = 'starting' | 'running' | 'warning' | 'failed';
 type AppState = {
@@ -20,6 +27,7 @@ const packages = new Map<string, DevAppId>([
     ['webshop', 'webshop'],
     ['backend-renderer', 'renderer'],
     ['backend-statistics-syncer', 'stats'],
+    ['backend-reservations', 'reservations'],
 ]);
 
 /**
@@ -174,7 +182,7 @@ export class DevStatus {
         const source = /^\[(apps|docs|shared)\]/.exec(line);
         if (!source) return;
         const message = line.slice(source[0].length).trimStart();
-        const short = /^\[(dashboard|api|webshop|renderer|stats)\] /.exec(message);
+        const short = /^\[(dashboard|api|webshop|renderer|stats|reservations)\] /.exec(message);
         const match = /^@stamhoofd\/([^:]+):dev:/.exec(message);
         const id =
             source[1] === 'docs'

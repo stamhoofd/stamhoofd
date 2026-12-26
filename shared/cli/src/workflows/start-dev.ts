@@ -313,6 +313,7 @@ export async function runDev(
                     STAM_DEV_API_INSPECT_PORT: String(ports.apiInspector),
                     STAM_DEV_STATS_INSPECT_PORT: String(ports.statsInspector),
                     STAM_DEV_RENDERER_INSPECT_PORT: String(ports.rendererInspector),
+                    STAM_DEV_RESERVATIONS_INSPECT_PORT: String(ports.reservationsInspector),
                     ...(!context.verbose
                         ? { PNPM_CONFIG_LOGLEVEL: 'warn', CONSOLA_LEVEL: '1' }
                         : {}),
@@ -416,6 +417,12 @@ export function devApps(
                 href: `https://${domains.renderer}`,
                 port: ports.renderer,
             },
+            {
+                id: 'reservations',
+                label: 'reservations',
+                href: `https://${domains.reservations}`,
+                port: ports.reservations,
+            },
             { id: 'stats', label: 'stats' },
         );
     return apps;
@@ -424,7 +431,7 @@ export function devApps(
 function appCommand(rootDir: string, target: DevTarget): string {
     const apps: { name: string; path: string; command: string }[] = [];
     if (target !== DevTarget.Frontend) {
-        for (const app of ['api', 'renderer', 'stats'] as const) {
+        for (const app of ['api', 'renderer', 'reservations', 'stats'] as const) {
             apps.push({
                 name: app,
                 path: `backend/app/${app === 'stats' ? 'statistics-syncer' : app}`,

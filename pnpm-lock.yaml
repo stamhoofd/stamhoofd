@@ -910,6 +910,9 @@ importers:
       '@stamhoofd/backend-env':
         specifier: workspace:*
         version: link:../../shared/env
+      '@stamhoofd/backend-middleware':
+        specifier: workspace:*
+        version: link:../../shared/middleware
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../../packages/common/encoding
@@ -925,6 +928,9 @@ importers:
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
+      '@stamhoofd/node-endpoints':
+        specifier: workspace:*
+        version: link:../../../packages/node/endpoints
       '@stamhoofd/node-sql':
         specifier: workspace:*
         version: link:../../../packages/node/sql
@@ -934,6 +940,9 @@ importers:
       '@stamhoofd/types':
         specifier: workspace:*
         version: link:../../../shared/types
+      jose:
+        specifier: 5.10.0
+        version: 5.10.0
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*

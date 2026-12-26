@@ -7,6 +7,15 @@
         "directory": "backend/app/reservations"
     },
     "type": "module",
+    "main": "./dist/src/application.js",
+    "exports": {
+        ".": {
+            "types": "./dist-types/src/application.d.ts",
+            "import": "./dist/src/application.js",
+            "require": "./dist/src/application.js"
+        }
+    },
+    "types": "./dist-types/src/application.d.ts",
     "files": [
         "dist",
         "dist-types",
@@ -23,19 +32,23 @@
         "migrations": "pnpm run build:full && node ./dist/migrations.js",
         "typecheck": "tsc --project tsconfig.test.json --noEmit --composite false --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
         "test": "vitest",
-        "test:coverage": "vitest --coverage"
+        "test:coverage": "vitest --coverage",
+        "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js"
     },
     "dependencies": {
         "@opentelemetry/api": "1.10.0",
+        "@stamhoofd/backend-env": "workspace:*",
+        "@stamhoofd/backend-middleware": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-application-production": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
+        "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/node-sql": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
-        "@stamhoofd/backend-env": "workspace:*",
-        "@stamhoofd/types": "workspace:*"
+        "@stamhoofd/types": "workspace:*",
+        "jose": "5.10.0"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",

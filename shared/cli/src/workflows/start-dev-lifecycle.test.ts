@@ -38,6 +38,7 @@ vi.mock('../context/ports.js', () => ({
         apiInspector: 7058,
         statsInspector: 7059,
         rendererInspector: 7060,
+        reservationsInspector: 7061,
     }),
 }));
 vi.mock('../runtime/port-probe.js', () => ({ isPortListening: vi.fn(async () => false) }));
@@ -156,6 +157,7 @@ it('attributes process logs without swallowing their contents', async () => {
             STAM_DEV_API_INSPECT_PORT: '7058',
             STAM_DEV_STATS_INSPECT_PORT: '7059',
             STAM_DEV_RENDERER_INSPECT_PORT: '7060',
+            STAM_DEV_RESERVATIONS_INSPECT_PORT: '7061',
         });
         expect(
             options?.log?.('info', '[docs] WARN example\n', { 'diagnostic.kind': 'stderr' }),
@@ -290,13 +292,22 @@ it('lists only selected apps in the requested order, retaining links for short l
         docs: 'docs.test',
         webshop: 'shop.test',
         renderer: 'renderer.test',
+        reservations: 'reservations.test',
     };
-    const ports = { webApp: 8080, api: 9091, docs: 3100, webshop: 8082, renderer: 9093 };
+    const ports = {
+        webApp: 8080,
+        api: 9091,
+        docs: 3100,
+        webshop: 8082,
+        renderer: 9093,
+        reservations: 9094,
+    };
     expect(devApps(DevTarget.All, domains as never, ports as never).map((app) => app.id)).toEqual([
         'dashboard',
         'api',
         'webshop',
         'renderer',
+        'reservations',
         'stats',
     ]);
     const all = devApps(DevTarget.All, domains as never, ports as never, { docs: true });
@@ -306,6 +317,7 @@ it('lists only selected apps in the requested order, retaining links for short l
         'docs',
         'webshop',
         'renderer',
+        'reservations',
         'stats',
     ]);
     expect(all.map((app) => app.href)).toEqual([
@@ -314,11 +326,12 @@ it('lists only selected apps in the requested order, retaining links for short l
         'https://docs.test',
         'https://shop.test',
         'https://renderer.test',
+        'https://reservations.test',
         undefined,
     ]);
     expect(
         devApps(DevTarget.Backend, domains as never, ports as never).map((app) => app.id),
-    ).toEqual(['api', 'renderer', 'stats']);
+    ).toEqual(['api', 'renderer', 'reservations', 'stats']);
     expect(
         devApps(DevTarget.Frontend, domains as never, ports as never).map((app) => app.id),
     ).toEqual(['dashboard', 'webshop']);

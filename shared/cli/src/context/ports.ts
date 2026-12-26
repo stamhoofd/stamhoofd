@@ -18,9 +18,11 @@ export function buildPorts(context: CliContext) {
         webshop: 8082 + offset,
         api: 9091 + offset,
         renderer: 9093 + offset,
+        reservations: 9094 + offset,
         apiInspector: 5858 + offset,
         statsInspector: 5859 + offset,
         rendererInspector: 5860 + offset,
+        reservationsInspector: 5861 + offset,
         docs: 3100 + offset,
         browserTest:
             browserPort > 0 && browserPort <= lastBrowserStartPort ? browserPort : browserBasePort,
