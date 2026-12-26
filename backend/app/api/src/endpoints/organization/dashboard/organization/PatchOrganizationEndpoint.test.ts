@@ -2210,6 +2210,7 @@ describe('Endpoint.PatchOrganization', () => {
             const organization = await new OrganizationFactory({}).create();
             organization.meta.companies = [saved.clone()];
             await organization.save();
+            await ViesCachedResult.saveResult(saved.VATNumber!, true, new Date());
             const user = await new UserFactory({
                 organization,
                 permissions: Permissions.create({ level: PermissionLevel.Full }),

@@ -35,11 +35,6 @@ function monthsAgo(months: number): Date {
     return date;
 }
 
-function isSameNumber(a: string, b: string) {
-    const clean = (number: string) => number.replace(/[^a-z0-9]/gi, '').toUpperCase();
-    return clean(a) === clean(b);
-}
-
 export class ViesServiceStatic {
     /**
      * Validate a company.
@@ -50,7 +45,6 @@ export class ViesServiceStatic {
      * @param allowUnverified For billing details that somebody edits: when VIES is unavailable, a company number
      * without a recent answer can still be saved. Also asks VIES again when it said earlier that the company is not
      * liable for VAT.
-     * @param savedCompany The company before the changes, to keep its VAT number when VIES is unavailable
      */
     async checkCompany(
         company: Company,
@@ -58,11 +52,9 @@ export class ViesServiceStatic {
         {
             forceValidation = false,
             allowUnverified = false,
-            savedCompany = null,
         }: {
             forceValidation?: boolean;
             allowUnverified?: boolean;
-            savedCompany?: Company | null;
         } = {},
     ) {
         // Validate the custom PEPPOL endpoint id, but only when it actually changed.
@@ -133,11 +125,7 @@ export class ViesServiceStatic {
 
         if (company.VATNumber !== null) {
             // Changed VAT number
-            const VATNumber = await this.checkVATNumber(
-                company.address.country,
-                company.VATNumber,
-                { savedVATNumber: savedCompany?.VATNumber },
-            );
+            const VATNumber = await this.checkVATNumber(company.address.country, company.VATNumber);
 
             if (patch) {
                 patch.VATNumber = VATNumber;
@@ -160,7 +148,7 @@ export class ViesServiceStatic {
                 const result = await this.checkCompanyNumber(
                     company.address.country,
                     company.companyNumber,
-                    { allowUnverified, savedVATNumber: savedCompany?.VATNumber },
+                    { allowUnverified },
                 );
                 if (patch) {
                     patch.companyNumber = result.companyNumber;
@@ -180,10 +168,7 @@ export class ViesServiceStatic {
     async checkCompanyNumber(
         country: Country,
         companyNumber: string,
-        {
-            allowUnverified = false,
-            savedVATNumber = null,
-        }: { allowUnverified?: boolean; savedVATNumber?: string | null } = {},
+        { allowUnverified = false }: { allowUnverified?: boolean } = {},
     ): Promise<{ companyNumber: string | null; VATNumber?: string | null }> {
         if (country !== Country.Belgium) {
             // Not supported
@@ -215,7 +200,6 @@ export class ViesServiceStatic {
         try {
             const corrected = await this.checkVATNumber(Country.Belgium, correctedVATNumber, {
                 returnCachedInvalidWithoutChecking: !allowUnverified,
-                savedVATNumber,
             });
 
             // this is a VAT number, not a company number
@@ -248,15 +232,13 @@ export class ViesServiceStatic {
 
     /**
      * @param returnCachedInvalidWithoutChecking Don't ask VIES again when it recently said that the number is not valid
-     * @param savedVATNumber When VIES is unavailable, this number stays valid
      */
     async checkVATNumber(
         country: Country,
         vatNumber: string,
         {
             returnCachedInvalidWithoutChecking = false,
-            savedVATNumber = null,
-        }: { returnCachedInvalidWithoutChecking?: boolean; savedVATNumber?: string | null } = {},
+        }: { returnCachedInvalidWithoutChecking?: boolean } = {},
     ): Promise<string> {
         const result = jsvat.checkVAT(
             vatNumber,
@@ -281,8 +263,6 @@ export class ViesServiceStatic {
             if (
                 !(await this.isVATNumberValid(country, formatted, {
                     returnCachedInvalidWithoutChecking,
-                    assumeValidWhenUnavailable:
-                        !!savedVATNumber && isSameNumber(savedVATNumber, formatted),
                 }))
             ) {
                 throw new SimpleError({
@@ -316,10 +296,7 @@ export class ViesServiceStatic {
     private async isVATNumberValid(
         country: Country,
         VATNumber: string,
-        {
-            returnCachedInvalidWithoutChecking,
-            assumeValidWhenUnavailable,
-        }: { returnCachedInvalidWithoutChecking: boolean; assumeValidWhenUnavailable: boolean },
+        { returnCachedInvalidWithoutChecking }: { returnCachedInvalidWithoutChecking: boolean },
     ): Promise<boolean> {
         const cached = await ViesCachedResult.getByID(VATNumber);
 
@@ -336,16 +313,14 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
-            const cachedResult =
-                cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths) ? cached.result : null;
-            const fallback = assumeValidWhenUnavailable ? true : cachedResult;
-            if (fallback !== null) {
+            const useCachedResult = cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths);
+            if (useCachedResult) {
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
                     body: 'VIES error',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
-                return fallback;
+                return cached.result;
             }
             throw error;
         }

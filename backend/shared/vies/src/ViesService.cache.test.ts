@@ -225,7 +225,7 @@ describe('ViesService cache', () => {
             address: Address.createDefault(Country.Belgium),
         });
         // The billing details of an organization
-        const settings = { allowUnverified: true, savedCompany: company };
+        const settings = { allowUnverified: true };
         const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
 
         test('asks VIES again for a company number in the patch when the cached result is invalid', async () => {
@@ -255,31 +255,14 @@ describe('ViesService cache', () => {
             { name: 'Other name' },
             { companyNumber: '0411905847', VATNumber: null },
             { VATNumber: 'BE 0411.905.847' },
-        ])('keeps a saved VAT number when VIES is unavailable with patch %o', async (data) => {
-            // Also when VIES said once that it was not valid
-            await cache(false, OVER_THREE_MONTHS_AGO);
+        ])('uses the cached valid result when VIES is unavailable with patch %o', async (data) => {
+            await cache(true, OVER_THREE_MONTHS_AGO);
             mockVies({ message: 'Internal Server Error' }, 500);
 
-            const savedCompany = company.patch({ VATNumber: VAT_NUMBER });
+            const saved = company.patch({ VATNumber: VAT_NUMBER });
             const patch = Company.patch(data);
-            await ViesService.checkCompany(savedCompany.patch(patch), patch, {
-                allowUnverified: true,
-                savedCompany,
-            });
+            await ViesService.checkCompany(saved.patch(patch), patch, settings);
             expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: VAT_NUMBER });
-        });
-
-        test('refuses a saved VAT number that VIES says is not valid', async () => {
-            mockVies({ valid: false });
-
-            const savedCompany = company.patch({ VATNumber: VAT_NUMBER });
-            const patch = Company.patch({ name: 'Other name' });
-            await expect(
-                ViesService.checkCompany(savedCompany.patch(patch), patch, {
-                    allowUnverified: true,
-                    savedCompany,
-                }),
-            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
         });
 
         test('refuses a new VAT number with a cached invalid result when VIES is unavailable', async () => {

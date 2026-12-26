@@ -1060,7 +1060,6 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 const prepatched = original.patch(patch);
                 await ViesService.checkCompany(prepatched, patch, {
                     allowUnverified: true,
-                    savedCompany: original,
                 });
             }
 
@@ -1084,7 +1083,6 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 await ViesService.checkCompany(put, null, {
                     forceValidation: true,
                     allowUnverified: true,
-                    savedCompany: organization.meta.companies.find((c) => c.id === put.id),
                 });
             }
         } else {
@@ -1105,7 +1103,6 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 await ViesService.checkCompany(company, null, {
                     forceValidation: true,
                     allowUnverified: true,
-                    savedCompany: organization.meta.companies.find((c) => c.id === company.id),
                 });
             }
         }
