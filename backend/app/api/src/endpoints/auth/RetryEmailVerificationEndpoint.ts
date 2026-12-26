@@ -32,14 +32,15 @@ export const retryEmailVerificationTokenLimiter = new RateLimiter({
     ],
 });
 
+/** A school or event shares one address, so this is as high as the limit of /verify-email. */
 export const retryEmailVerificationIPLimiter = new RateLimiter({
     limits: [
         {
-            limit: 10,
+            limit: 60,
             duration: 15 * 60 * 1000,
         },
         {
-            limit: 30,
+            limit: 200,
             duration: 60 * 60 * 1000,
         },
     ],

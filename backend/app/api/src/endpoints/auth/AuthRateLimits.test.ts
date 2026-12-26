@@ -86,6 +86,23 @@ describe('Auth endpoint rate limits', () => {
             // Also from another address: the limit follows the mailbox that gets the email
             await expect(signup('5.6.7.8')).rejects.toMatchObject({ code: 'rate_limit' });
         });
+
+        test('one address can create a limited number of accounts', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const signup = (email: string, ip?: string) =>
+                testServer.test(
+                    signupEndpoint,
+                    request('/sign-up', organization, { email, password: 'password-1234' }, ip),
+                );
+
+            signupIPLimiter.track('1.2.3.4', 59);
+            await signup('new1@example.com');
+
+            await expect(signup('new2@example.com')).rejects.toMatchObject({ code: 'rate_limit' });
+
+            // Another address keeps its own budget
+            await signup('new2@example.com', '5.6.7.8');
+        });
     });
 
     describe('/forgot-password', () => {
@@ -113,16 +130,15 @@ describe('Auth endpoint rate limits', () => {
         test('one address can only ask for a limited number of addresses', async () => {
             const organization = await new OrganizationFactory({}).create();
 
-            for (let i = 0; i < 10; i++) {
-                await forgotPassword(organization, `nobody${i}@example.com`);
-            }
+            forgotPasswordIPLimiter.track('1.2.3.4', 59);
+            await forgotPassword(organization, 'nobody1@example.com');
 
-            await expect(
-                forgotPassword(organization, 'nobody10@example.com'),
-            ).rejects.toMatchObject({ code: 'rate_limit' });
+            await expect(forgotPassword(organization, 'nobody2@example.com')).rejects.toMatchObject(
+                { code: 'rate_limit' },
+            );
 
             // Another address keeps its own budget
-            await forgotPassword(organization, 'nobody10@example.com', '5.6.7.8');
+            await forgotPassword(organization, 'nobody2@example.com', '5.6.7.8');
         });
     });
 

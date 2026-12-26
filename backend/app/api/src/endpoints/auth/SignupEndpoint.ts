@@ -34,15 +34,16 @@ type ResponseBody = SignupResponse;
 
 /**
  * Bounds the accounts, and with that the verification emails, one address can create.
+ * A school or event shares one address, so this is as high as the limit of /verify-email.
  */
 export const signupIPLimiter = new RateLimiter({
     limits: [
         {
-            limit: 20,
+            limit: 60,
             duration: 15 * 60 * 1000,
         },
         {
-            limit: 60,
+            limit: 200,
             duration: 60 * 60 * 1000,
         },
     ],
