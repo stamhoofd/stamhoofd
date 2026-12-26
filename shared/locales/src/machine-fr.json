@@ -27839,6 +27839,10 @@
     "original": "andere ontvangers",
     "translation": "autres destinataires"
   },
+  "%aTO": {
+    "original": "nooit",
+    "translation": "jamais"
+  },
   "%aU": {
     "original": "Selecteer de groepen die standaard met dit e-mailadres moeten versturen.",
     "translation": "Sélectionnez les groupes qui doivent envoyer par défaut avec cette adresse e-mail."

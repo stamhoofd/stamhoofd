@@ -8496,5 +8496,6 @@
   "%aTK": "Automatisch verstuurd naar {recipients}",
   "%aTL": "Zet dit uit zodra alle documenten volledig zijn. Anders kunnen ze nog wijzigen of verdwijnen als je leden uitschrijft.",
   "%aTM": "Dit geldt voor {count} personen.",
-  "%aTN": "andere ontvangers"
+  "%aTN": "andere ontvangers",
+  "%aTO": "nooit"
 }
