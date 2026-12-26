@@ -64,7 +64,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -110,6 +110,8 @@ const webshop = computed(() => webshopManager.webshop);
 const orderMode = computed(() => webshop.value.orderMode);
 const cartEnabled = computed(() => webshop.value.shouldEnableCart);
 const cartCount = computed(() => checkoutManager.cart.count);
+// Before the form on the page adds its item to the cart
+const startedWithEmptyCart = checkoutManager.cart.count === 0;
 const showCartButton = computed(() => cartEnabled.value && cartCount.value > 0);
 const webshopLayout = computed(() => webshop.value.meta.layout);
 // Whether the ordering part fits next to the content
@@ -237,12 +239,24 @@ function getLiveCartItem(product: Product): CartItem {
     if (existing) {
         try {
             // Only refresh it against the webshop: a half filled in item is kept as is
-            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: false, validateDetails: false });
+            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: CheckoutStepsManager.for(checkoutManager).allSeatsChosen, validateDetails: false });
             saveLiveCartItem(existing);
             return existing;
         } catch (e) {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
+
+            if (isSimpleError(e) && (e.meta as any)?.recoverable) {
+                // E.g. a chosen seat that got taken, or fewer left than chosen: keep the item, the form shows the error
+                existing.cartError = e;
+                if (existing.product.maxPerOrder === 1 && existing.amount > 1) {
+                    // The form has no field to lower the amount
+                    existing.amount = 1;
+                    Toast.fromError(e).show();
+                }
+                saveLiveCartItem(existing);
+                return existing;
+            }
         }
     }
     const item = CartItem.createDefault(product, checkoutManager.cart, webshop.value, { admin: false });
@@ -483,9 +497,7 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 */
 async function check() {
     try {
-        // Bulk: seats and details are only collected during the checkout
-        const bulk = webshop.value.orderMode === WebshopOrderMode.Bulk;
-        if (bulk) {
+        if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
         } else if (webshop.value.orderMode === WebshopOrderMode.Cart) {
             // Combine the units of a cart that was saved in bulk mode again, like adding them to the cart one by one
@@ -494,7 +506,10 @@ async function check() {
                 cart.value.items = grouped.items;
             }
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats: !bulk, validateDetails: !bulk });
+        // Only the items in a cart are always complete. Bulk collects the seats and details during the checkout, and single
+        // edits the item with the form, before the seats are chosen. Once all seats are chosen, one can be taken by someone else.
+        const validateSeats = cartEnabled.value || CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: cartEnabled.value });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
@@ -602,6 +617,14 @@ onMounted(() => {
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
+        // E.g. a link to a checkout step that someone shared: this visitor first has to choose what to order
+        if (startedWithEmptyCart && !cartEnabled.value) {
+            return;
+        }
+        // Single: the seats are chosen before the checkout
+        if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
+            return;
+        }
         resumeStep('/' + path.join('/'), false).catch((e) => {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);

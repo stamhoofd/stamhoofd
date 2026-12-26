@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, RichText, STPackageBundle, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -359,6 +359,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
                 prices: [ProductPrice.create({ price: 1500 })],
                 // Like the existing webshops that order one at a time: the amount can still be chosen
                 allowMultiple: true,
+                customFields: [WebshopField.create({ name: 'Naam op badge', required: true })],
             })],
         });
         // A description that was cleared in the editor leaves empty html behind
@@ -366,7 +367,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        // A link to the checkout that someone shared opens the webshop, without an error about the form
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
 
         // The form replaces the order button and shows the description of the product, but not its name: the page
         // already has the title of the webshop.
@@ -377,14 +379,49 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(view.getByTestId('single-order-button')).toHaveCount(0);
         await expect(view.getByRole('heading', { level: 1 })).toHaveText(`Modern inline ${WorkerData.id}`);
         await expect(form).toContainText('Toegang tot het hele weekend');
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await expect(form.getByRole('heading', { name: 'Inkomticket' })).toHaveCount(0);
 
-        // Changes are saved right away, so they survive a reload
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(form).toBeVisible({ timeout: 15000 });
+
+        // Changes are saved right away, so they survive reloads, also while the required field is still empty
         const amountInput = form.getByTestId('amount-number-input').locator('input');
         await amountInput.fill('2');
         await amountInput.press('Tab');
+        for (let i = 0; i < 2; i++) {
+            await page.reload();
+            await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+            await expect(form.locator('.error-box')).toHaveCount(0);
+        }
+        const badgeInput = form.locator('.field-box input');
+        await badgeInput.fill('Jan');
+        await amountInput.fill('3');
+        await amountInput.press('Tab');
+
+        await form.getByTestId('save-button').click();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Fewer left than chosen during the checkout: back to the form, which kept what was filled in
+        webshop.products[0].stock = 2;
+        await webshop.save();
+        await flow.fillCustomer();
+        const toast = page.locator('.toast-view').first();
+        await expect(toast).toContainText('nog maar 2 stuks beschikbaar', { timeout: 15000 });
+        await toast.click();
+        await expect(form.locator('.error-box')).toContainText('nog maar 2 stuks beschikbaar');
+        await expect(badgeInput).toHaveValue('Jan');
+        await amountInput.fill('2');
+        await amountInput.press('Tab');
+
+        // Only one per order anymore: the amount can't be chosen in the form, so it is lowered with a message
+        webshop.products[0].maxPerOrder = 1;
+        await webshop.save();
         await page.reload();
-        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+        await expect(toast).toBeVisible({ timeout: 15000 });
+        await toast.click();
+        await expect(badgeInput).toHaveValue('Jan');
+        await expect(amountInput).toHaveCount(0);
         await form.getByTestId('save-button').click();
 
         await flow.goToCheckout();
@@ -394,7 +431,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
-        expect(orders[0].data.cart.items.map(i => i.amount)).toEqual([2]);
+        expect(orders[0].data.cart.items.map(i => i.amount)).toEqual([1]);
     });
 
     test('Continues to the checkout from the product form of a free webshop', async ({ page }) => {
@@ -449,11 +486,13 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        // A link to the checkout that someone shared opens the webshop, without an error about an empty cart
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
 
         // One product, no cart and two descriptions: the page has a single order button instead of a product list
         const orderButton = page.getByTestId('single-order-button');
         await expect(orderButton).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await orderButton.click();
         const cartItemView = page.getByTestId('cart-item-view');
         await expect(cartItemView).toBeVisible();
@@ -496,12 +535,27 @@ test.describe('Modern webshop view @webshop-modern', () => {
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
 
+        const form = page.getByTestId('cart-item-view');
         await page.getByTestId('single-order-button').click();
-        await page.getByTestId('cart-item-view').getByTestId('save-button').click();
+        await form.getByTestId('save-button').click();
 
         const seatsView = page.getByTestId('choose-seats-view');
         await expect(seatsView).toBeVisible();
         await seatsView.getByTestId('seat-button').first().click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await expect(seatsView).toBeHidden();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Someone else takes the chosen seat during the checkout: back to the webshop, where the form still tells it
+        await TestWebshops.takeFirstSeat(webshop);
+        await flow.fillCustomer();
+        const toast = page.locator('.toast-view').first();
+        await expect(toast).toContainText('niet meer beschikbaar', { timeout: 15000 });
+        await toast.click();
+        await page.getByTestId('single-order-button').click();
+        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar');
+        await form.getByTestId('save-button').click();
+        await seatsView.getByTestId('seat-button').nth(1).click();
         await seatsView.getByTestId('confirm-seats-button').click();
         await expect(seatsView).toBeHidden();
 
@@ -512,6 +566,82 @@ test.describe('Modern webshop view @webshop-modern', () => {
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
         expect(orders[0].data.cart.items[0].seats).toHaveLength(1);
+    });
+
+    test('Only shows a seat error in the form on the page when a chosen seat got taken', async ({ page }) => {
+        const organization = await createOrganization();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Modern inline seats ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            productCount: 1,
+            cartEnabled: false,
+            withSeatingPlan: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+
+        const flow = new WebshopOrderFlow(page, { cartEnabled: false });
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+
+        // The seats are only chosen after the form: missing seats are not an error yet
+        const form = page.locator('.modern-webshop-view').getByTestId('cart-item-view');
+        await expect(form.getByTestId('save-button')).toContainText('Kies plaatsen', { timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+
+        // Also not with a link to the checkout that someone shared
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
+        await expect(form.getByTestId('save-button')).toBeVisible({ timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+        await expect(page.locator('.toast-view')).toHaveCount(0);
+
+        await form.getByTestId('save-button').click();
+        const seatsView = page.getByTestId('choose-seats-view');
+        // Continuing without a seat is not possible
+        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
+        await seatsView.getByTestId('seat-button').first().click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // With the seats chosen, the checkout continues after a reload
+        await page.reload();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Someone else takes the chosen seat
+        await TestWebshops.takeFirstSeat(webshop);
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
+
+        // With one more ticket, seats still have to be chosen: not an error
+        const amountInput = form.getByTestId('amount-number-input').locator('input');
+        await amountInput.fill('2');
+        await amountInput.press('Tab');
+        await page.reload();
+        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+
+        // The taken seat is no longer selected, so two other seats can be chosen
+        await form.getByTestId('save-button').click();
+        await seatsView.getByTestId('seat-button').nth(1).click();
+        await seatsView.getByTestId('seat-button').nth(2).click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await flow.fillCustomer();
+        await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
+        // The order view reloads the webshop after it cleared the cart
+        const reloaded = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/webshop/' + webshop.id));
+        await flow.confirmPayment();
+        await flow.expectOrderConfirmed();
+        await reloaded;
+
+        const orders = await fetchOrders(webshop.id);
+        expect(orders).toHaveLength(1);
+        expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2', 'A3']);
+
+        // Back in the webshop, the next order starts without the seats of the previous one
+        await page.goBack();
+        await expect(form).toBeVisible({ timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+        await form.getByTestId('save-button').click();
+        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
     });
 
     test('Shows the products next to the content in the split layout @extra', async ({ page }) => {

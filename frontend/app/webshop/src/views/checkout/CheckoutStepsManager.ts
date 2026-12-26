@@ -326,8 +326,11 @@ export class CheckoutStepsManager {
         // Bulk: options, fields and customers are collected in the details step, so don't require them before it
         const detailsPending = bulk && (stepId === undefined || stepId.startsWith(CheckoutStepsManager.seatsStepPrefix));
 
-        // Bulk: seats are checked as soon as every unit has one, so a taken seat is found when leaving the last seats step
-        const validateSeats = !bulk || this.allSeatsChosen;
+        // Bulk: a taken seat can only be replaced in the seats step of its product, so the seats are checked when leaving the
+        // last seats step
+        const seatsStepIds = this.getSteps().map(s => s.id).filter(id => id.startsWith(CheckoutStepsManager.seatsStepPrefix));
+        const seatsPending = stepId === undefined || seatsStepIds.slice(0, -1).includes(stepId);
+        const validateSeats = !bulk || (!seatsPending && this.allSeatsChosen);
 
         try {
             this.$checkoutManager.checkout.validateCart(this.$webshopManager.webshop, this.$webshopManager.organization.meta, false, { validateSeats, validateDetails: !detailsPending });
@@ -364,10 +367,16 @@ export class CheckoutStepsManager {
     }
 
     /**
-     * Bulk: seats are only checked once every unit has one, before that the seats steps still have to collect them
+     * Whether every unit that needs a seat has one. Without a cart, the seats are only checked from then on: before that
+     * the visitor still has to choose them.
      */
-    private get allSeatsChosen() {
-        return this.$checkoutManager.cart.items.every(i => !i.product.seatingPlanId || i.seats.length === i.amount);
+    get allSeatsChosen() {
+        const products = this.$webshopManager.webshop.products;
+        return this.$checkoutManager.cart.items.every((item) => {
+            // The product in a stored cart can be from before it got a seating plan
+            const product = products.find(p => p.id === item.product.id) ?? item.product;
+            return !product.seatingPlanId || item.seats.length === item.amount;
+        });
     }
 
     /**
@@ -382,7 +391,7 @@ export class CheckoutStepsManager {
 
     /**
      * Reload the webshop and navigate back to where the user can fix the cart.
-     * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the product view.
+     * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the webshop itself.
      */
     async handleCartError(error: SimpleError | SimpleErrors, navigate: NavigationActions) {
         await this.$webshopManager.reload();

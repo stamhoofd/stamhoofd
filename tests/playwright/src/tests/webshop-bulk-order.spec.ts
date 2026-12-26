@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -254,14 +254,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
 
         // Someone else takes the first seat (A1) while this visitor is at the payment step
-        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-        const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: seatingPlan.sections[0].rows[0].label,
-            seat: seatingPlan.sections[0].rows[0].seats[0].label,
-        }));
-        await model.save();
+        await TestWebshops.takeFirstSeat(webshop);
 
         await flow.confirmPayment();
 
@@ -282,6 +275,64 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         expect(orders).toHaveLength(1);
         expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
         expect(orders[0].data.cart.items[0].options[0].option.name).toBe('Vegetarisch');
+    });
+
+    test('Only shows a seat error in the product list when a chosen seat got taken', async ({ page }) => {
+        const organization = await createOrganization({ modernWebshop: true });
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Bulk reopen ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            orderMode: WebshopOrderMode.Bulk,
+            withSeatingPlan: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+            buildProducts: ({ seatingPlanId }) => [
+                Product.create({
+                    name: 'Matinee',
+                    type: ProductType.Ticket,
+                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    seatingPlanId,
+                }),
+                Product.create({
+                    name: 'Voorstelling',
+                    type: ProductType.Ticket,
+                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                }),
+            ],
+        });
+
+        const flow = new WebshopOrderFlow(page, { orderMode: WebshopOrderMode.Bulk });
+        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await flow.setBulkAmount('Matinee', 1);
+        await flow.setBulkAmount('Voorstelling', 1);
+
+        // The product gets a seating plan while it is already in the stored cart: the seats are chosen later
+        webshop.products[1].seatingPlanId = TestWebshops.seatingPlanOf(webshop).id;
+        await webshop.save();
+        await page.reload();
+        await expect(flow.bulkAmount('Voorstelling')).toHaveValue('1', { timeout: 15000 });
+        await expect(page.locator('.error-box')).toHaveCount(0);
+        await flow.startBulkOrder();
+        await flow.chooseBulkSeats('Matinee', 1);
+        await flow.chooseBulkSeats('Voorstelling', 1);
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Someone else takes the chosen seat (A1) of the second product: its seats step tells it, to choose another one
+        await TestWebshops.takeFirstSeat(webshop, 1);
+        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(page.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
+        await flow.startBulkOrder();
+        await flow.chooseBulkSeats('Matinee', 0);
+        await expect(page.getByTestId('bulk-seats-view')).toContainText('Voorstelling');
+        await expect(page.getByTestId('bulk-seats-view').locator('.error-box')).toContainText('niet meer beschikbaar');
+        await flow.chooseBulkSeats('Voorstelling', 1);
+        await flow.fillCustomer();
+        await flow.confirmPayment();
+        await flow.expectTicketsDownloadable();
+
+        const orders = await fetchOrders(webshop.id);
+        expect(orders).toHaveLength(1);
+        expect(orders[0].data.cart.items.map(i => i.product.name + ':' + i.seats.map(s => s.row + s.seat).join())).toEqual(['Matinee:A1', 'Voorstelling:A2']);
     });
 
     test('Stays on the seats step when a seat got taken before confirming it, without a details step', async ({ page }) => {
@@ -313,14 +364,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await seatsView.getByTestId('seat-button').first().click();
 
         // Someone else takes the selected seat (A1) before the visitor confirms it
-        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-        const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: seatingPlan.sections[0].rows[0].label,
-            seat: seatingPlan.sections[0].rows[0].seats[0].label,
-        }));
-        await model.save();
+        await TestWebshops.takeFirstSeat(webshop);
 
         // There is no details step that checks the seats later: the seats step itself does, before the contact details
         await seatsView.getByTestId('save-button').click();
