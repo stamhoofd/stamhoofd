@@ -190,7 +190,7 @@ const actions: TableAction<ObjectType>[] = [
         priority: 11,
         groupIndex: 3,
         needsSelection: true,
-        allowAutoSelectAll: true,
+        allowAutoSelectAll: false,
         enabled: () => !!organization.value && organization.value.meta.registrationPaymentConfiguration.enableMandates,
         destructive: true,
         handler: async (selection) => {
