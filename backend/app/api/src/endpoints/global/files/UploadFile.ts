@@ -189,11 +189,14 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
             });
         }
 
+        // Control characters such as line breaks don't belong in a file name
+        const originalFilename = file.originalFilename?.replace(/\p{Cc}+/gu, ' ').trim();
+
         // Never trust the content type of the uploader: it is served back to browsers when the file is
         // downloaded, so we only allow content types we know are safe to serve.
         const uploadType = File.resolveUploadType({
             contentType: file.mimetype,
-            filename: file.originalFilename,
+            filename: originalFilename,
         });
 
         if (!uploadType) {
@@ -203,7 +206,7 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
                     'Unsupported file type ' +
                     (file.mimetype ?? 'unknown') +
                     ' for file ' +
-                    (file.originalFilename ?? 'unknown'),
+                    (originalFilename ?? 'unknown'),
                 human: $t('%ZiD'),
                 field: 'file',
                 statusCode: 400,
@@ -237,9 +240,7 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
         // Also include the source, in private mode
         const fileId = uuidv4();
 
-        const filenameWithoutExt = file.originalFilename
-            ? File.removeExtension(file.originalFilename)
-            : '';
+        const filenameWithoutExt = originalFilename ? File.removeExtension(originalFilename) : '';
         const key =
             prefix +
             fileId +

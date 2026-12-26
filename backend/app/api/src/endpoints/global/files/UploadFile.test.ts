@@ -293,6 +293,20 @@ describe('Endpoint.UploadFile', () => {
         });
     });
 
+    test('It removes line breaks from the name of a file', async () => {
+        // Formidable decodes the HTML entity to a real line break
+        const r = await buildUploadRequest({
+            filename: 'contract&#0010;path: users/other.pdf',
+            contentType: 'application/pdf',
+            isPrivate: true,
+        });
+        const response = await testServer.test(endpoint, r);
+
+        expect(response.body.name).toBe('contract path: users/other.pdf');
+        expect(response.body.signature).not.toBeNull();
+        expect(await response.body.verify()).toBe(true);
+    });
+
     test('It cleans up the temporary file of the upload', async () => {
         const rejected = await buildUploadRequest({
             filename: 'evil.html',

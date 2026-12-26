@@ -325,26 +325,35 @@ export class File implements Encodeable {
         });
     }
 
+    /**
+     * Every field is on its own line. Line breaks inside a field are left out, otherwise the signature of one
+     * file would also match a file with other fields (for example another path).
+     *
+     * A verified file can therefore still have line breaks in its path, name or content type.
+     */
     get signPayload() {
+        // A missing name is signed as 'null', as it always was
+        const line = (value: string | null) => String(value).replace(/[\r\n]/g, '');
+
         return (
             'id: ' +
-            this.id +
+            line(this.id) +
             '\n' +
             'server: ' +
-            this.server +
+            line(this.server) +
             '\n' +
             'path: ' +
-            this.path +
+            line(this.path) +
             '\n' +
             'size: ' +
             this.size.toFixed(0) +
             '\n' +
             'name: ' +
-            this.name +
+            line(this.name) +
             '\n' +
             'isPrivate: ' +
             (this.isPrivate ? 'true' : 'false') +
-            (this.contentType ? '\ncontentType: ' + this.contentType : '')
+            (this.contentType ? '\ncontentType: ' + line(this.contentType) : '')
         );
     }
 
