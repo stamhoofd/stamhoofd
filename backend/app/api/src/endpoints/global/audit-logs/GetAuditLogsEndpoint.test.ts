@@ -3,7 +3,15 @@ import type { Organization, User } from '@stamhoofd/models';
 import { AuditLog, OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { LimitedFilteredRequest, Permissions, SortItemDirection } from '@stamhoofd/structures';
+import {
+    AuditLogPatchItem,
+    AuditLogPatchItemType,
+    AuditLogReplacement,
+    AuditLogType,
+    LimitedFilteredRequest,
+    Permissions,
+    SortItemDirection,
+} from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
@@ -329,6 +337,112 @@ describe('Endpoint.GetAuditLogs', () => {
                     ),
                 ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
             }
+        });
+    });
+
+    describe('Logs that were stored with sensitive values of a member', () => {
+        const sensitiveKeys = [
+            AuditLogReplacement.key('details.securityCode'),
+            AuditLogReplacement.key('details.nationalRegisterNumber'),
+            AuditLogReplacement.array([
+                AuditLogReplacement.key('details.parents'),
+                AuditLogReplacement.string('Jane Doe'),
+                AuditLogReplacement.key('nationalRegisterNumber'),
+            ]),
+        ];
+
+        async function createSensitiveLog(organization: Organization, type: AuditLogType) {
+            const log = await createLog(organization);
+            log.type = type;
+            log.patchList = [AuditLogReplacement.key('details.firstName'), ...sensitiveKeys].map(
+                (key) =>
+                    AuditLogPatchItem.create({
+                        key,
+                        oldValue: AuditLogReplacement.string('OLD-VALUE'),
+                        value: AuditLogReplacement.string('NEW-VALUE'),
+                        type: AuditLogPatchItemType.Changed,
+                    }),
+            );
+            await log.save();
+            return log;
+        }
+
+        test.each([
+            ['An organization admin', AuditLogType.MemberEdited, false],
+            ['An organization admin', AuditLogType.MemberAdded, false],
+            ['A platform admin', AuditLogType.MemberEdited, true],
+        ])(
+            '%s with full access does not receive the values of a %s log',
+            async (_, type, isPlatformAdmin) => {
+                const organization = await new OrganizationFactory({}).create();
+                const log = await createSensitiveLog(organization, type);
+                const permissions = Permissions.create({ level: PermissionLevel.Full });
+                const admin = await new UserFactory(
+                    isPlatformAdmin
+                        ? { globalPermissions: permissions }
+                        : { organization, permissions },
+                ).create();
+
+                const [firstName, ...sensitive] = (await getLog(organization, admin, log))
+                    .patchList;
+                expect(firstName.oldValue?.value).toBe('OLD-VALUE');
+                expect(firstName.value?.value).toBe('NEW-VALUE');
+
+                expect(sensitive.map((i) => i.key.toKey())).toEqual(
+                    sensitiveKeys.map((k) => k.toKey()),
+                );
+                for (const item of sensitive) {
+                    expect(item.type).toBe(AuditLogPatchItemType.Changed);
+                    expect(item.oldValue).toBeUndefined();
+                    expect(item.value).toBeUndefined();
+                }
+            },
+        );
+
+        test('An older change without a type still tells what happened', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const log = await createLog(organization);
+            log.type = AuditLogType.MemberEdited;
+            log.patchList = [
+                AuditLogPatchItem.create({
+                    key: AuditLogReplacement.key('details.securityCode'),
+                    value: AuditLogReplacement.string('NEW-VALUE'),
+                }),
+            ];
+            await log.save();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const [item] = (await getLog(organization, admin, log)).patchList;
+            expect(item.type).toBe(AuditLogPatchItemType.Added);
+            expect(item.value).toBeUndefined();
+        });
+
+        test('The setting of the national register number keeps its values', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const log = await createLog(organization);
+            log.type = AuditLogType.OrganizationEdited;
+            log.patchList = [
+                AuditLogPatchItem.create({
+                    key: AuditLogReplacement.key(
+                        'meta.recordsConfiguration.nationalRegisterNumber',
+                    ),
+                    oldValue: AuditLogReplacement.key('alwaysEnabledAndOptional'),
+                    value: AuditLogReplacement.key('alwaysEnabledAndRequired'),
+                    type: AuditLogPatchItemType.Changed,
+                }),
+            ];
+            await log.save();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const [item] = (await getLog(organization, admin, log)).patchList;
+            expect(item.oldValue?.value).toBe('alwaysEnabledAndOptional');
+            expect(item.value?.value).toBe('alwaysEnabledAndRequired');
         });
     });
 });

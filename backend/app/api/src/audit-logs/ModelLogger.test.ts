@@ -1,7 +1,10 @@
+import type { ModelEvent } from '@stamhoofd/node-database';
 import { Database } from '@stamhoofd/node-database';
 import { AuditLog, OrganizationFactory, User, UserFactory } from '@stamhoofd/models';
+import { AuditLogPatchItemType, AuditLogType } from '@stamhoofd/structures';
 import { AuditLogService } from '../services/AuditLogService.js';
 import './init.js';
+import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
 
 describe('ModelLogger', () => {
     const deadlock = Object.assign(new Error('Deadlock'), { code: 'ER_LOCK_DEADLOCK' });
@@ -72,5 +75,47 @@ describe('ModelLogger', () => {
 
         expect(logsInTransaction).toBe(1);
         expect(await AuditLog.select().where('objectId', organization.id).count()).toBe(0);
+    });
+
+    test('Logs a change of a sensitive field without its values', async () => {
+        const user = await AuditLogService.disable(
+            async () => await new UserFactory({ firstName: 'John', lastName: 'Doe' }).create(),
+        );
+        const sensitiveLogger = new ModelLogger(User, {
+            sensitiveKeys: ['lastName'],
+            renamedKeys: new Map([['lastName', 'familyName']]),
+            optionsGenerator: getDefaultGenerator({ updated: AuditLogType.UserEdited }),
+        });
+        const events: ModelEvent<User>[] = [];
+        const listener = {};
+        User.modelEventBus.addListener(listener, (event) => {
+            events.push(event as ModelEvent<User>);
+            return Promise.resolve();
+        });
+
+        try {
+            user.firstName = 'Jane';
+            user.lastName = 'Secret';
+            await AuditLogService.disable(async () => await user.save());
+        } finally {
+            User.modelEventBus.removeListener(listener);
+        }
+        expect(events).toHaveLength(1);
+        await sensitiveLogger.logEvent(events[0]);
+
+        const logs = await AuditLog.select()
+            .where('objectId', user.id)
+            .where('type', AuditLogType.UserEdited)
+            .fetch();
+        expect(logs).toHaveLength(1);
+        expect(JSON.stringify(logs[0].patchList)).not.toContain('Doe');
+        expect(JSON.stringify(logs[0].patchList)).not.toContain('Secret');
+
+        const sensitive = logs[0].patchList.find((i) => i.key.toKey() === 'familyName');
+        expect(sensitive?.type).toBe(AuditLogPatchItemType.Changed);
+
+        const firstName = logs[0].patchList.find((i) => i.key.toKey() === 'firstName');
+        expect(firstName?.oldValue?.value).toBe('John');
+        expect(firstName?.value?.value).toBe('Jane');
     });
 });

@@ -485,6 +485,10 @@ export class MemberDetails extends AutoEncoder {
         return this.firstName + ' ' + this.lastName;
     }
 
+    getDiffCensoredProperties(): (keyof MemberDetails)[] {
+        return ['securityCode', 'nationalRegisterNumber'];
+    }
+
     /// The age this member will become according to his tracking year or birth year, this year
     trackedAgeForYear(year: number): number | null {
         const trackedBirthYear = this.trackedBirthYear;

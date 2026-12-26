@@ -84,6 +84,7 @@ import { Sorter } from '@stamhoofd/utility';
 
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
+import { getCensoredPatchList } from '../audit-logs/censoredPatchItems.js';
 import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
@@ -1828,6 +1829,7 @@ export class AuthenticatedStructures {
                 AuditLogStruct.create({
                     ...log,
                     replacements,
+                    patchList: getCensoredPatchList(log),
                     user: userStruct,
                     // The IP address is private: organization admins never get it, not even for their own organization.
                     ip: canAccessIp ? log.ip : null,

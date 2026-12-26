@@ -37,6 +37,10 @@ type EventOptionsGenerator<M extends Model, D> = (
 export type ModelLoggerOptions<M extends Model, D = undefined> = {
     optionsGenerator: EventOptionsGenerator<M, D>;
     skipKeys?: string[];
+    /**
+     * Changes of these model fields are logged without their values. For a property inside a field, add
+     * getDiffCensoredProperties() to its structure.
+     */
     sensitiveKeys?: string[];
     /** Model field names mapped to audit-log keys; unmapped fields keep their original name. */
     renamedKeys?: Map<string, string>;
@@ -232,7 +236,7 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
                         const renamedKey = this.renamedKeys.get(key) ?? key;
                         if (
                             ModelLogger.sharedSensitiveKeys.includes(key) ||
-                            (this.skipKeys && this.skipKeys.includes(key))
+                            this.sensitiveKeys.includes(key)
                         ) {
                             log.patchList.push(
                                 AuditLogPatchItem.create({
