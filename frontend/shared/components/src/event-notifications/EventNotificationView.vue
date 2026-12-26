@@ -1,23 +1,26 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="title">
-            <template #right>
-                <button v-if="isReviewer" v-long-press="(e: any) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
-            </template>
-        </STNavigationBar>
+        <ViewNavigationBar :title="title" :actions="actions" has-toolbar />
 
         <main>
             <STTitle>
                 {{ title }}
-                <template #suffix>
-                    <STTag :label="capitalizeFirstLetter(EventNotificationStatusHelper.getName(notification.status))" :icon="statusVisual.icon" :variant="statusVisual.variant" />
-                </template>
             </STTitle>
             <p>{{ type.description }}</p>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem icon="flag" :label="$t('%1A')" :value="statusName(notification.status)">
+                    <template #suffix>
+                        <STIcon :name="statusVisual.icon" size="small" :variant="statusVisual.variant" />
+                    </template>
+                    <template v-if="isReviewer && !canReview" #actions>
+                        <STButton variant="outline" size="small" data-testid="change-status" @click="chooseStatus">
+                            {{ $t('%1Ki') }}
+                        </STButton>
+                    </template>
+                </STDefinitionListItem>
                 <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="capitalizeFirstLetter(formatDateRange(notification.startDate, notification.endDate, undefined, false))" />
                 <STDefinitionListItem v-for="event of notification.events" :key="event.id" icon="event" :label="$t('%B9')" :value="event.name" :selectable="isReviewer" @click="openEvent(event)" />
                 <STDefinitionListItem v-if="notification.events.length === 0" icon="event" :label="$t('%uB')" :placeholder="$t('%1FW')" />
@@ -73,77 +76,9 @@
                     </template>
                 </ViewRecordCategoryAnswersBox>
             </template>
-
-            <div v-if="notification.status === EventNotificationStatus.Pending && isComplete && isReviewer" class="container">
-                <hr>
-                <h2>{{ $t('%al') }}</h2>
-
-                <STList>
-                    <STListItem :selectable="true" element-name="button" @click="doAccept">
-                        <template #left>
-                            <STThumbnail size="large" icon="notification" variant="success" badge="success" badge-variant="success" badge-size="medium" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%am') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%an') }}
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem :selectable="true" element-name="button" @click="doAcceptPartially">
-                        <template #left>
-                            <STThumbnail size="large" icon="notification" variant="secondary" badge="partially" badge-variant="secondary" badge-size="medium" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%ao') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%ap') }}
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem :selectable="true" element-name="button" @click="doReject">
-                        <template #left>
-                            <STThumbnail size="large" icon="notification" variant="error" badge="canceled" badge-variant="error" badge-size="medium" />
-                        </template>
-
-                        <h3 class="style-title-list">
-                            {{ $t('%aq') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%ar') }}
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </div>
         </main>
 
-        <STToolbar v-if="notification.status === EventNotificationStatus.Draft || notification.status === EventNotificationStatus.Rejected || notification.status === EventNotificationStatus.PartiallyAccepted">
-            <template #right>
-                <LoadingButton :loading="isSaving">
-                    <button class="button primary" :disabled="!isComplete" type="button" @click="doSubmit">
-                        <span v-if="notification.status === EventNotificationStatus.Rejected || notification.status === EventNotificationStatus.PartiallyAccepted" class="icon retry" />
-                        <span v-else class="icon success" />
-
-                        <span v-if="notification.status === EventNotificationStatus.Rejected || notification.status === EventNotificationStatus.PartiallyAccepted">{{ $t('%as') }}</span>
-                        <span v-else>{{ $t('%at') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
+        <ViewActionsToolbar :actions="actions" />
     </div>
 </template>
 
@@ -164,7 +99,7 @@ import ViewRecordCategoryAnswersBox from '#records/components/ViewRecordCategory
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
-import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ObjectDiffer } from '@stamhoofd/object-differ';
@@ -174,6 +109,9 @@ import { EventNotification, EventNotificationStatus, EventNotificationStatusHelp
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useErrors } from '../errors/useErrors';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewActionsToolbar from '#navigation/ViewActionsToolbar.vue';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
 import type { EventNotificationViewModel } from './classes/EventNotificationViewModel';
 import { eventNotificationStatusVisuals } from './eventNotificationStatusVisuals.ts';
 
@@ -341,7 +279,6 @@ async function doAccept() {
     if (!await CenteredMessage.confirm({
         title: $t('%BD'),
         confirmText: $t('%BE'),
-        description: $t('%BC'),
         destructive: false,
     })) {
         return;
@@ -448,62 +385,56 @@ async function doDraft() {
     }
 }
 
-async function showContextMenu(event: MouseEvent) {
-    const menu = new ContextMenu([
-        [
-            new ContextMenuItem({
-                name: $t('%vW'),
-                childMenu: new ContextMenu([
-                    [
-                        new ContextMenuItem({
-                            name: Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(EventNotificationStatus.Draft)),
-                            action: async () => {
-                                await doDraft();
-                            },
-                        }),
-                        new ContextMenuItem({
-                            name: Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(EventNotificationStatus.Pending)),
-                            icon: 'clock',
-                            action: async () => {
-                                await doSubmit();
-                            },
-                        }),
-                        new ContextMenuItem({
-                            name: Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(EventNotificationStatus.Rejected)),
-                            icon: 'canceled',
-                            action: async () => {
-                                await doReject();
-                            },
-                        }),
-                        new ContextMenuItem({
-                            name: Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(EventNotificationStatus.PartiallyAccepted)),
-                            icon: 'partially',
-                            action: async () => {
-                                await doAcceptPartially();
-                            },
-                        }),
-                        new ContextMenuItem({
-                            name: Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(EventNotificationStatus.Accepted)),
-                            icon: 'success',
-                            action: async () => {
-                                await doAccept();
-                            },
-                        }),
-                    ],
-                ]),
-            }),
-            new ContextMenuItem({
-                name: $t('%CJ'),
-                icon: 'trash',
-                destructive: true,
-                action: async () => {
-                    await doDelete();
-                },
-            }),
-        ],
-    ]);
+const statusName = (status: EventNotificationStatus) => Formatter.capitalizeFirstLetter(EventNotificationStatusHelper.getName(status));
 
-    await menu.show({ button: event.target as HTMLElement });
+const statusChanges: Record<EventNotificationStatus, () => Promise<void>> = {
+    [EventNotificationStatus.Draft]: doDraft,
+    [EventNotificationStatus.Pending]: doSubmit,
+    [EventNotificationStatus.Rejected]: doReject,
+    [EventNotificationStatus.PartiallyAccepted]: doAcceptPartially,
+    [EventNotificationStatus.Accepted]: doAccept,
+};
+
+/** A reviewer changes the status of a reviewed notification next to the status instead. */
+const canSubmit = computed(() => notification.value.status === EventNotificationStatus.Draft
+    || (!isReviewer.value && [EventNotificationStatus.Rejected, EventNotificationStatus.PartiallyAccepted].includes(notification.value.status)));
+
+const canReview = computed(() => isReviewer.value && notification.value.status === EventNotificationStatus.Pending && isComplete.value);
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    {
+        name: notification.value.status === EventNotificationStatus.Draft ? $t('%at') : $t('%as'),
+        placement: 'main',
+        icon: notification.value.status === EventNotificationStatus.Draft ? 'success' : 'retry',
+        enabled: canSubmit.value,
+        disabled: !isComplete.value,
+        loading: isSaving.value,
+        action: doSubmit,
+    },
+    { name: $t('%aBA'), placement: 'main', enabled: canReview.value, loading: isSaving.value, testId: 'review-notification', action: review },
+    { name: $t('%CJ'), icon: 'trash', destructive: true, enabled: isReviewer.value, action: doDelete },
+]);
+
+async function review(button: HTMLElement) {
+    await new ContextMenu([
+        [
+            new ContextMenuItem({ name: $t('%am'), icon: 'success', action: doAccept }),
+            new ContextMenuItem({ name: $t('%Cb'), icon: 'partially', action: doAcceptPartially }),
+            new ContextMenuItem({ name: $t('%aq'), icon: 'canceled', action: doReject }),
+        ],
+        [
+            new ContextMenuItem({ name: $t('Terug naar klad'), icon: 'undo', action: doDraft }),
+        ],
+    ]).show({ button, xPlacement: 'left', yPlacement: 'top' });
+}
+
+/** After the review the status can still change, for example when a rejection was a mistake. */
+async function chooseStatus(event: MouseEvent) {
+    const others = Object.values(EventNotificationStatus).filter(status => status !== notification.value.status);
+
+    await new ContextMenu([
+        others.map(status => new ContextMenuItem({ name: statusName(status), icon: eventNotificationStatusVisuals[status].icon, action: statusChanges[status] })),
+    ]).show({ button: event.currentTarget as HTMLElement, xPlacement: 'left', yPlacement: 'bottom' });
 }
 
 </script>

@@ -176,6 +176,19 @@ export const Knoppen: Story = {
     }),
 };
 
+/** De status met een rustige knop om ze te wijzigen. Zie Actions/Actions of a view. */
+export const StatusMetKnop: Story = {
+    render: () => ({
+        components: { ...components, STButton },
+        template: `
+            <STDefinitionList>
+                <STDefinitionListItem label="Status" value="Klad" description="Nog niet zichtbaar voor leden.">
+                    <template #actions><STButton variant="outline" size="small">Publiceren</STButton></template>
+                </STDefinitionListItem>
+            </STDefinitionList>`,
+    }),
+};
+
 export const Problemen: Story = {
     render: () => ({
         components,

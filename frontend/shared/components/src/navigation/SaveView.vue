@@ -4,7 +4,7 @@
             <div v-if="backgroundPhoto" class="save-view-background" aria-hidden="true">
                 <img :src="backgroundPhoto" alt="">
             </div>
-            <STNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
+            <ViewNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :actions="actions" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
                 <template v-if="canPop || closeOnLeft" #left>
                     <BackButton v-if="canPop" @click="pop()" />
                     <button v-else class="button icon close" type="button" :aria-label="$t('%9b')" data-testid="close-button" @click="canDismiss ? dismiss() : pop()" />
@@ -17,11 +17,13 @@
                     <LoadingButton v-if="canDelete" :loading="deleting">
                         <button v-tooltip="$t('%CJ')" class="button icon trash" type="button" :disabled="deleting" @click="$emit('delete')" />
                     </LoadingButton>
+                </template>
+                <template #end>
                     <STViewActionButton v-if="inNavigationBar" ref="actionButton" :action="action" placement="navigation-bar" :loading="loading" :disabled="disabled" data-testid="save-button" />
                     <button v-else-if="canDismiss && !closeOnLeft && !isStep && barStyle !== 'android'" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </template>
                 <slot name="fixed" />
-            </STNavigationBar>
+            </ViewNavigationBar>
             <main :class="mainClass">
                 <slot />
                 <SaveViewToolbar v-if="hasToolbar && behindKeyboard" ref="toolbar" :behind-keyboard="true" v-bind="toolbarProps" @cancel="pop()">
@@ -58,14 +60,14 @@ import { getViewActionPlacement, isDestructiveViewAction } from '@stamhoofd/ui/a
 import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer';
 import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarStyle';
 import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { computed, getCurrentInstance, useTemplateRef } from 'vue';
+import { computed, getCurrentInstance, onBeforeUpdate, ref, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { defineEditorContext } from '../inputs/hooks/useEditorContext';
 import BackButton from './BackButton.vue';
 import LoadingButton from './LoadingButton.vue';
 import STButtonToolbar from './STButtonToolbar.vue';
-import STNavigationBar from './STNavigationBar.vue';
 import SaveViewToolbar from './SaveViewToolbar.vue';
+import ViewNavigationBar from './ViewNavigationBar.vue';
 import type { SaveViewProps } from './SaveViewProps';
 import { SaveViewDefaults } from './SaveViewProps';
 
@@ -78,10 +80,17 @@ const props = withDefaults(
     SaveViewDefaults,
 );
 
-const canDelete = computed(() => {
-    // Check has delete listener
-    return !!getCurrentInstance()?.vnode.props?.onDelete;
+const instance = getCurrentInstance();
+
+/** Whether the view listens to `delete`. Listeners are not reactive, so this is read again on every update. */
+const canDelete = ref(hasDeleteListener());
+onBeforeUpdate(() => {
+    canDelete.value = hasDeleteListener();
 });
+
+function hasDeleteListener() {
+    return !!instance?.vnode.props?.onDelete;
+}
 
 const barStyle = useNavigationBarStyle();
 const isPhone = useIsPhone();

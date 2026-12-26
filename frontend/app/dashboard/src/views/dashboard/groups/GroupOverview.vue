@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div v-if="invitationsCount !== null" id="webshop-overview" class="st-view background">
-            <STNavigationBar :title="title" />
+            <ViewNavigationBar :actions="groupManageActions" :title="title" />
 
             <main>
                 <h1 class="style-navigation-title with-block-icon-and-description">
@@ -179,8 +179,6 @@
                             </template>
                         </STListItem>
                     </STList>
-
-                    <ActionButtonsBox :title="$t('%16X')" :actions="groupManageActions" />
                 </template>
             </main>
         </div>
@@ -189,6 +187,8 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, defineRoute, defineRoutes, NavigationController, useNavigate, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
@@ -207,7 +207,6 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import MemberCountSpan from '@stamhoofd/components/members/components/MemberCountSpan.vue';
 
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -226,8 +225,6 @@ import GroupTag from '@stamhoofd/components/auth/components/GroupTag.vue';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import { useRegistrationInvitationsObjectFetcher } from '@stamhoofd/components/fetchers/useRegistrationInvitationsObjectFetcher';
 import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
-import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
-import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import { useRegistrationInvitationEventListener } from '@stamhoofd/components/registrations/classes/useRegistrationInvitationEventListener';
 import { countAll } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import { Formatter } from '@stamhoofd/utility';
@@ -261,31 +258,24 @@ const getPeriods = useGetPeriods();
 const featureFlag = useFeatureFlag();
 const isDifferentPeriod = computed(() => organization.value && organization.value.period.period.id !== props.group.periodId);
 
-const groupManageActions = computed<ActionButton[]>(() => [
+const groupManageActions = computed<SecondaryViewAction[]>(() => [
     {
         name: $t('%Lh'),
-        description: $t('%Li'),
         icon: 'unlock',
-        iconClass: 'success',
-        listItemClass: 'left-center',
         enabled: hasFullPermissions.value && !isDifferentPeriod.value && !isArchive.value && !isOpen.value,
         action: openGroup,
     },
     {
         name: $t('%Lj'),
-        description: $t('%1QD'),
         icon: 'lock',
-        iconClass: 'error',
-        listItemClass: 'left-center',
+        destructive: true,
         enabled: hasFullPermissions.value && !isDifferentPeriod.value && !isArchive.value && isOpen.value,
         action: closeGroup,
     },
     {
         name: $t('%Ll'),
-        description: $t('%Lm'),
         icon: 'trash',
-        iconClass: 'error',
-        listItemClass: 'left-center',
+        destructive: true,
         enabled: hasFullPermissions.value,
         action: deleteGroup,
     },

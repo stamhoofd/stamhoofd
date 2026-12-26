@@ -92,6 +92,15 @@ export const NavigationBar: Story = {
     }),
 };
 
+/** Large, for the main button at the bottom of a detail view: next to a floating toolbar, or on its own. */
+export const Large: Story = {
+    args: {
+        action: { type: 'action', text: 'Beoordelen' },
+        placement: 'navigation-bar',
+        size: 'large',
+    },
+};
+
 /** A confirmation with a delay stays disabled until the outline is complete. */
 export const Delay: Story = {
     args: {

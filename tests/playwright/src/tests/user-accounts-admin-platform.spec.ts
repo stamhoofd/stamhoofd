@@ -11,6 +11,7 @@ import { AuditLog, BalanceItemFactory, CachedBalance, MemberFactory, MFATOTP, Or
 import { AuditLogType, Permissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { TableHelper, WorkerData } from '../helpers/index.js';
 
 /**
@@ -96,12 +97,18 @@ test.describe('Accounts in the administration portal @user-accounts', () => {
         await expect(page.getByTestId('two-factor-status')).toHaveText('Ingeschakeld');
 
         // Two confirmations: the second one asks whether the identity was checked
-        await page.getByTestId('reset-two-factor').click();
+        await chooseViewAction(page, 'Tweestapsverificatie wissen');
         await confirm(page, 'Tweestapsverificatie van Lotte Zonder Telefoon wissen?', 'Wissen');
         await confirm(page, 'Heb je de identiteit van deze persoon gecontroleerd?', 'Ja, wissen');
 
         await expect(page.getByTestId('two-factor-status')).toHaveText('Uitgeschakeld');
-        await expect(page.getByTestId('reset-two-factor')).toHaveCount(0);
+
+        // There is nothing left to reset
+        await page.getByTestId('view-actions-more').filter({ visible: true }).last().click();
+        await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Account verwijderen' })).toBeVisible();
+        await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Tweestapsverificatie wissen' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('context-menu-item-title')).toHaveCount(0);
 
         expect(await MFATOTP.getForUser(user.id)).toHaveLength(0);
 
@@ -136,7 +143,7 @@ test.describe('Accounts in the administration portal @user-accounts', () => {
         await openAccounts(page);
         await openAccount(page, user.email);
 
-        await page.getByTestId('delete-account').click();
+        await chooseViewAction(page, 'Account verwijderen');
         await expect(page.getByTestId('centered-message').filter({ hasText: 'Tijdelijk Account' })).toContainText('openstaand bedrag van € 45');
         await confirm(page, 'Tijdelijk Account', 'Ja, verwijderen');
 

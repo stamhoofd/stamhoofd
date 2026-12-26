@@ -2,7 +2,7 @@
  * The icons a view can add to the text of its main button. A fixed list, so the same action looks the same everywhere: only
  * add one for an action that is not here yet. The types `next` and `send` always have their own icon.
  */
-export type ViewActionIcon = 'basket' | 'calculator' | 'card' | 'copy' | 'download' | 'edit' | 'lock' | 'send' | 'success' | 'sync' | 'trash' | 'undo';
+export type ViewActionIcon = 'basket' | 'calculator' | 'card' | 'copy' | 'download' | 'edit' | 'lock' | 'retry' | 'send' | 'success' | 'sync' | 'trash' | 'undo' | 'unlock';
 
 /**
  * What the main button of a view does. The design system chooses the place, color and shape that go with it on each

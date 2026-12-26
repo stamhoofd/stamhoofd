@@ -1,17 +1,6 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="title">
-            <template v-if="auth.canAccessEmail(email, PermissionLevel.Write) && email.deletedAt === null && email.status !== EmailStatus.Sending && email.status !== EmailStatus.Queued" #right>
-                <LoadingButton v-if="email.status === EmailStatus.Failed" :loading="isRetryingEmail">
-                    <button v-tooltip="$t('%1EU')" type="button" class="button icon retry" @click="retrySending" />
-                </LoadingButton>
-                <button v-if="email.status === EmailStatus.Draft" v-tooltip="$t('%1EV')" type="button" class="button icon send" @click="editEmail" />
-                <button v-else v-tooltip="$t('%1EW')" type="button" class="button icon edit" @click="editEmail" />
-                <LoadingButton v-if="email.status === EmailStatus.Draft && auth.canAccessEmail(email, PermissionLevel.Full)" :loading="isDeletingEmail">
-                    <button v-tooltip="$t('%CJ')" type="button" class="button icon trash" @click="doDelete" />
-                </LoadingButton>
-            </template>
-        </STNavigationBar>
+        <ViewNavigationBar :actions="emailActions" has-toolbar :title="title" />
 
         <main>
             <STTitle>
@@ -96,84 +85,9 @@
             </STDefinitionList>
 
             <EmailPreviewBox :email="email" />
-
-            <template v-if="email.deletedAt === null && email.status !== EmailStatus.Sending && email.status !== EmailStatus.Queued && auth.canAccessEmail(email, PermissionLevel.Write)">
-                <hr>
-                <h2>{{ $t('%16X') }}</h2>
-
-                <STList>
-                    <STListItem v-if="email.status === EmailStatus.Failed" :selectable="true" element-name="button" @click="retrySending">
-                        <template #left>
-                            <STThumbnail size="large" icon="email" variant="secondary" badge="retry" badge-variant="secondary" badge-size="medium" badge-outlined />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%1EU') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%1El') }}
-                        </p>
-
-                        <template #right>
-                            <Spinner v-if="isRetryingEmail" />
-                            <span v-else class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem :selectable="true" element-name="button" @click="editEmail">
-                        <template #left>
-                            <STThumbnail v-if="email.status !== EmailStatus.Draft" size="large" icon="email" badge="edit" badge-size="medium" badge-outlined />
-                            <STThumbnail v-else size="large" icon="send" />
-                        </template>
-                        <h3 v-if="email.status !== EmailStatus.Draft" class="style-title-list">
-                            {{ $t('%1Em') }}
-                        </h3>
-                        <h3 v-else class="style-title-list">
-                            {{ $t('%1En') }}
-                        </h3>
-                        <p v-if="email.status !== EmailStatus.Draft" class="style-description-small">
-                            {{ $t('%1Eo') }}
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="email.status !== EmailStatus.Draft && email.recipientFilter.canShowInMemberPortal" :selectable="true" element-name="button" @click="editSendSettings">
-                        <template #left>
-                            <STThumbnail size="large" icon="eye-off" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%1Ep') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%1Eq') }}
-                        </p>
-
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-
-                    <STListItem v-if="auth.canAccessEmail(email, PermissionLevel.Full)" :selectable="true" element-name="button" @click="doDelete">
-                        <template #left>
-                            <STThumbnail size="large" icon="email" variant="error" badge="trash" badge-variant="error" badge-size="medium" badge-outlined />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%CJ') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('%1Er') }}
-                        </p>
-
-                        <template #right>
-                            <Spinner v-if="isDeletingEmail" />
-                            <span v-else class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </template>
         </main>
+
+        <ViewActionsToolbar :actions="emailActions" />
     </div>
 </template>
 
@@ -186,9 +100,10 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import Spinner from '#Spinner.vue';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewActionsToolbar from '#navigation/ViewActionsToolbar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useInterval } from '#hooks/useInterval.ts';
@@ -390,6 +305,7 @@ async function doDelete() {
     if (!await CenteredMessage.confirm({
         title: $t('%ZmY', { subject: title.value }),
         confirmText: $t('%55'),
+        description: props.email.status === EmailStatus.Draft ? $t('%1Fc') : $t('%1Er'),
         destructive: true,
         availabilityDelay: 2_000,
     })) {
@@ -425,6 +341,18 @@ async function editEmail() {
         modalDisplayStyle: 'popup',
     });
 }
+
+const canEdit = computed(() => props.email.deletedAt === null && props.email.status !== EmailStatus.Sending && props.email.status !== EmailStatus.Queued && auth.canAccessEmail(props.email, PermissionLevel.Write));
+
+const emailActions = computed<SecondaryViewAction[]>(() => !canEdit.value
+    ? []
+    : [
+            { name: $t('%1EU'), placement: 'main', icon: 'retry', loading: isRetryingEmail.value, enabled: props.email.status === EmailStatus.Failed, action: retrySending },
+            { name: $t('%1EV'), placement: 'main', icon: 'send', enabled: props.email.status === EmailStatus.Draft, action: editEmail },
+            { name: $t('%1EW'), placement: 'icon', icon: 'edit', enabled: props.email.status !== EmailStatus.Draft, action: editEmail },
+            { name: $t('%1Ep'), icon: 'eye-off', enabled: props.email.status !== EmailStatus.Draft && !!props.email.recipientFilter.canShowInMemberPortal, action: editSendSettings },
+            { name: $t('%CJ'), icon: 'trash', destructive: true, loading: isDeletingEmail.value, enabled: auth.canAccessEmail(props.email, PermissionLevel.Full), action: doDelete },
+        ]);
 
 async function editSendSettings() {
     await present({

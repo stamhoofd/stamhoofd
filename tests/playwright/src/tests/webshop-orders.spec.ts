@@ -34,6 +34,7 @@ import {
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { DashboardPage, DashboardTab, TableHelper, WorkerData } from '../helpers/index.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -918,7 +919,7 @@ function registerWebshopOrderTests() {
 
         // Open the payment of the order and start a refund
         await adminPage.getByTestId('order-payment-row').click();
-        await adminPage.getByTestId('refund-online-button').click();
+        await chooseViewAction(adminPage, 'Terugbetalen');
 
         // The edit payment view preselects all items of the payment for a full
         // refund and defaults to an online refund via the payment provider

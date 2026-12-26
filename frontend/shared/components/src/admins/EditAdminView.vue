@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :title="isNew ? $t(`%Yv`) : user.name" :disabled="!isNew && !hasChanges" @save="save">
+    <SaveView :loading="saving" :title="isNew ? $t(`%Yv`) : user.name" :disabled="!isNew && !hasChanges" :deleting="deleting" @save="save" v-on="canDelete ? { delete: doDelete } : {}">
         <template v-if="!getPermissions(user)">
             <h1 v-if="isNew">
                 {{ $t('%Yi') }}
@@ -48,6 +48,18 @@
 
         <EmailInput v-model="email" :validator="$errors.validator" :required="true" :disabled="!canEditEmail" :title="$t(`%1FK`)" :placeholder="$t(`%1FK`)" />
 
+        <STList v-if="showImpersonate">
+            <STListItem selectable left-align="center" data-testid="impersonate-admin" @click="impersonate(user)">
+                <template #left>
+                    <STIcon name="eye" />
+                </template>
+                <STListItemTitle :title="$t('%ZnX')" :level="2" />
+                <template #right>
+                    <STListItemArrow />
+                </template>
+            </STListItem>
+        </STList>
+
         <template v-if="getUnloadedPermissions(user)">
             <div v-if="!user.memberId || getUnloadedPermissions(user)" class="container">
                 <hr>
@@ -71,8 +83,6 @@
             {{ $t('%Yt') }}
         </p>
         <code v-if="STAMHOOFD.environment === 'development'" class="style-code">{{ JSON.stringify(getUnloadedPermissions(user)?.encode({version: 1000}), undefined, '    ') }}</code>
-
-        <ActionButtonsBox :title="$t('%16X')" :actions="adminActions" />
     </SaveView>
 </template>
 
@@ -97,8 +107,11 @@ import type { Permissions } from '@stamhoofd/structures';
 import { User, UserWithMembers } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
-import ActionButtonsBox from '#payments/components/ActionButtonsBox.vue';
-import type { ActionButton } from '#payments/components/ActionButtonsBox.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
+import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import ResourcePermissionRow from './components/ResourcePermissionRow.vue';
 import { useAdminLabels } from './hooks/useAdminLabels';
 import { useAdmins, usePermissionsCache } from './hooks/useAdmins';
@@ -145,30 +158,9 @@ const canEditDetails = computed(() => {
 const canEditEmail = computed(() => props.isNew || patched.value.id === $context.value?.user?.id);
 
 const { canImpersonate, impersonate } = useImpersonation();
-const showImpersonate = computed(() => canImpersonate(props.user));
+const showImpersonate = computed(() => !props.isNew && canImpersonate(props.user));
 
-const adminActions = computed<ActionButton[]>(() => [
-    {
-        name: $t('%ZnX'),
-        description: $t('%ZmT'),
-        icon: 'eye',
-        asideIcon: 'key tiny stroke',
-        testId: 'impersonate-admin',
-        enabled: !props.isNew && showImpersonate.value,
-        action: () => impersonate(props.user),
-    },
-    {
-        name: $t('%CJ'),
-        description: $t('%Yu'),
-        icon: 'trash',
-        iconClass: 'error',
-        listItemClass: 'theme-error',
-        enabled: !props.isNew && !!getUnloadedPermissions(props.user),
-        action: async () => {
-            await doDelete();
-        },
-    },
-]);
+const canDelete = computed(() => !props.isNew && !!getUnloadedPermissions(props.user));
 
 const addPermissionPatch = (patch: AutoEncoderPatchType<Permissions>) => {
     addPatch(User.patch({
@@ -267,6 +259,7 @@ const doDelete = async () => {
     if (!await CenteredMessage.confirm({
         title: props.user.name ? $t('%Zn2', { name: props.user.name }) : $t('Deze beheerder verwijderen?'),
         confirmText: $t('%CJ'),
+        description: $t('%Yu'),
         availabilityDelay: 2_000,
     })) {
         return false;

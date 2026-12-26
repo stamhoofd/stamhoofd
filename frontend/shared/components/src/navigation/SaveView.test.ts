@@ -169,3 +169,31 @@ test.each([
     expect(container.querySelector('.st-navigation-bar .left .close') !== null).toBe(left);
     expect(container.querySelector('.st-navigation-bar .right .close') !== null).toBe(right);
 });
+
+test('the delete button follows the listener of the view after it is shown', async () => {
+    const canDelete = ref(false);
+    render(() => h(SaveView, {
+        title: 'Bewerken',
+        ...(canDelete.value ? { onDelete: () => {} } : {}),
+    // Stable, like the content that a template passes: it does not render again on its own
+    }, { default: () => [h('p', 'Inhoud')], _: 1 }), {
+        global: {
+            provide: {
+                reactive_navigation_pop: vi.fn(),
+                reactive_navigation_dismiss: vi.fn(),
+            },
+            config: {
+                globalProperties: { $t: (key: string) => key, $isMobile: false, $isPhone: false, $isIOS: false, $isAndroid: false } as any,
+            },
+            directives: { tooltip: {} },
+        },
+    });
+    const deleteButton = () => document.querySelector('.button.icon.trash');
+    expect(deleteButton()).toBeNull();
+
+    canDelete.value = true;
+    await vi.waitFor(() => expect(deleteButton()).not.toBeNull());
+
+    canDelete.value = false;
+    await vi.waitFor(() => expect(deleteButton()).toBeNull());
+});

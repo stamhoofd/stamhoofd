@@ -39,6 +39,7 @@ import {
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { DashboardTab, WorkerData } from '../helpers/index.js';
 import type { Pages } from '../helpers/index.js';
 
@@ -427,7 +428,7 @@ test.describe('Duplicate event', () => {
         await eventRow(page, scenario.eventName).click();
 
         // Open the duplicate popup from the event overview
-        await page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' }).click();
+        await chooseViewAction(page, 'Activiteit dupliceren');
 
         const popup = page.locator('div.popup.focused').last();
         await expect(popup.getByTestId('save-view')).toBeVisible();
@@ -638,7 +639,7 @@ test.describe('Duplicate event', () => {
         }).create();
 
         await openEvent(page, pages, scenario);
-        await page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' }).click();
+        await chooseViewAction(page, 'Activiteit dupliceren');
         const { duplicateEvent, duplicateGroup } = await saveDuplicate(page, scenario);
 
         expect(duplicateGroup.waitingListId).not.toBeNull();
@@ -695,7 +696,7 @@ test.describe('Duplicate event', () => {
         });
 
         await openEvent(page, pages, scenario);
-        await page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' }).click();
+        await chooseViewAction(page, 'Activiteit dupliceren');
         const { duplicateGroup } = await saveDuplicate(page, scenario);
 
         await expect(page.getByText('De wachtlijst kon niet gekopieerd worden.').first()).toBeVisible();
@@ -733,18 +734,17 @@ test.describe('Duplicate event', () => {
 
             await openEvent(page, pages, scenario);
 
-            const duplicateButton = page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' });
             const dialog = page.getByTestId('centered-message');
 
             // Cancelling stops the duplication
-            await duplicateButton.click();
+            await chooseViewAction(page, 'Activiteit dupliceren');
             await expect(dialog).toContainText('Wachtlijst wordt niet gekopieerd');
             await page.getByTestId('centered-message-button').filter({ hasText: 'Annuleren' }).click();
             await expect(dialog).toHaveCount(0);
             await expect(page.locator('div.popup.focused')).toHaveCount(0);
 
             // Continuing duplicates the event without a waiting list
-            await duplicateButton.click();
+            await chooseViewAction(page, 'Activiteit dupliceren');
             await expect(dialog).toContainText('Wachtlijst wordt niet gekopieerd');
             await page.getByTestId('centered-message-button').filter({ hasText: 'Verdergaan zonder wachtlijst' }).click();
 

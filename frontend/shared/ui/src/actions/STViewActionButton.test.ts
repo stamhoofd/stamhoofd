@@ -33,6 +33,14 @@ test.each(['iOS', 'android', 'web'] as const)('an action shows its icon before i
     expect([...button.children].map(child => child.classList.contains('download') ? 'icon' : child.textContent)).toEqual(['icon', 'Exporteren']);
 });
 
+test.each([['iOS', 48, '24px'], ['android', 56, '16px']] as const)('a large button fits next to the floating toolbar on %s', (platform, height, radius) => {
+    setTestDevice({ platform, phone: true });
+    const screen = render(STViewActionButton, { props: { placement: 'navigation-bar', action: { type: 'action', text: 'Beoordelen' }, size: 'large' } });
+    const button = screen.container.querySelector('button')!;
+    expect(button.offsetHeight).toBe(height);
+    expect(getComputedStyle(button).borderRadius).toBe(radius);
+});
+
 test('a destructive action is destructive on every platform', () => {
     const action: ViewAction = { type: 'destructive', text: 'Verwijderen' };
     expect(renderAction(action).classList).toContain('destructive');

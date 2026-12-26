@@ -171,7 +171,7 @@
 
             <template v-if="!props.period">
                 <hr>
-                <h2>{{ $t('%16X') }}</h2>
+                <h2>{{ $t('Importeren en synchroniseren') }}</h2>
 
                 <STList>
                     <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.MembersImport)">

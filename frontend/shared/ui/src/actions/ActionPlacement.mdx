@@ -1,0 +1,74 @@
+import { Canvas, Markdown, Meta } from '@storybook/addon-docs/blocks';
+import * as ListItemStories from '../layout/STListItem.stories.ts';
+import * as DefinitionListStories from '../typography/STDefinitionList.stories.ts';
+import * as ActionStories from './STViewActionButton.stories.ts';
+
+<Meta title="Actions/Actions of a view" />
+
+# Actions of a view
+
+Where the actions of a detail view or overview go. Never list them under a title "Acties" at the end of the view: on a
+phone nobody sees them there. For saving, sending and the steps of a flow, see **Button placement**.
+
+## Which place?
+
+Take the first row that fits:
+
+<Markdown>
+    {`
+| Question | Place | Example |
+| --- | --- | --- |
+| Does the user open the view to do this? | **Button at the bottom**, at most one | mark a transfer as paid, review a notification |
+| Does it change the status that the view shows? | **Button next to the status**, at the top | publish a document, change a reviewed status |
+| Does it open another screen, and must users discover it? | **Row in the content**, near what it is about | log in as this administrator |
+| Is it used often, with an icon that is clear without text? | **Icon**, at most three | edit |
+| Everything else | **Menu (…)** | duplicate, export, delete |
+`}
+</Markdown>
+
+## Button at the bottom
+
+It stays in view while the user reads, so it strongly suggests to press it. Only use it when that is what the user came for.
+An optional step looks required here, like saving.
+
+<Canvas of={ActionStories.Large} />
+
+**Several outcomes? Group them behind one neutral button.** "Beoordelen" opens a menu to approve, approve provisionally or
+reject. A button "Goedkeuren" with the rest in a menu would favor approving.
+
+## Button next to the status
+
+The status, one short sentence about what it means, and a quiet button to change it. It replaces a colored message that
+explains the status. The button names the next status when there is one ("Publiceren"), or says "Wijzigen" and opens a menu
+with the other statuses. A status that users cannot change here is an `STTag` next to the title.
+
+<Canvas of={DefinitionListStories.StatusMetKnop} />
+
+## Row in the content
+
+For an important function that does not change anything here. It stays visible without the weight of a button.
+
+<Canvas of={ListItemStories.OpensScreen} />
+
+## Icons and menu
+
+In the toolbar at the bottom, next to the button for what the user came for. On phones that toolbar floats. All actions of a
+view are in one bar, the same one on a phone and a desktop: never a part at the top and a part at the bottom. They are in the
+navigation bar at the top in:
+
+- a view with only a menu
+- a view with a save button
+- an overview below a tab, as a toolbar hides the tab bar
+
+For the menu:
+
+- Menu items have an icon and a name, without a description. Explain the consequences in the confirmation.
+- Changes of the status that are an exception go here too, such as archiving a webshop or undoing a payment.
+- What is hard to undo is red, in the last group.
+- In a view with a save button, deleting is the trash icon in the navigation bar.
+
+## In code
+
+Describe the actions once as a list of `SecondaryViewAction` from `@stamhoofd/components/navigation/viewActions.ts`, and pass
+it to `ViewNavigationBar` and `ViewActionsToolbar`, or to the `actions` of `SaveView`. They show the actions in the style of
+each platform.

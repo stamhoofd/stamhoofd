@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div class="st-view">
-            <STNavigationBar :title="title" />
+            <ViewNavigationBar :title="title" :actions="actions" has-toolbar />
 
             <main>
                 <h1>
@@ -31,43 +31,9 @@
                     <STDefinitionListItem v-if="emailInformation.unsubscribedAll" :label="$t('%1MC')" :value="$t('%1MD')" variant="warning" />
                     <STDefinitionListItem v-if="emailInformation.unsubscribedMarketing" :label="$t('%1ME')" :value="$t('%1MF')" variant="warning" />
                 </STDefinitionList>
-
-                <template v-if="canManageEmailAddress && wasBlocked">
-                    <hr>
-                    <h2>{{ $t('%16X') }}</h2>
-
-                    <STList>
-                        <STListItem v-if="isBlocked" :selectable="true" element-name="button" @click="unblockEmailAddress">
-                            <template #left>
-                                <STThumbnail size="large" icon="email" variant="error" badge="unlock" badge-variant="error" badge-size="medium" badge-outlined />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ $t('%1Gg') }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ $t('%1Gh') }}
-                            </p>
-
-                            <template #right>
-                                <Spinner v-if="isUnblockingEmailAddress" />
-                                <span v-else class="icon arrow-right-small gray" />
-                            </template>
-                        </STListItem>
-
-                        <STListItem v-else-if="wasBlocked">
-                            <template #left>
-                                <STThumbnail size="large" icon="email" variant="success" badge="success" badge-size="medium" badge-outlined />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ $t('%1Gi') }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ $t('%1Gj') }}
-                            </p>
-                        </STListItem>
-                    </STList>
-                </template>
             </main>
+
+            <ViewActionsToolbar :actions="actions" />
         </div>
     </LoadingViewTransition>
 </template>
@@ -81,7 +47,9 @@ import type { EmailInformation } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import ViewActionsToolbar from '#navigation/ViewActionsToolbar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
@@ -98,12 +66,15 @@ const context = useContext();
 const owner = useRequestOwner();
 
 const isBlocked = computed(() => props.emailInformation.markedAsSpam || props.emailInformation.hardBounce || props.emailInformation.unsubscribedAll);
-const wasBlocked = isBlocked.value;
 
 const auth = useAuth();
 const canManageEmailAddress = computed(() => auth.hasFullAccess() || auth.hasPlatformFullAccess());
 
 const isUnblockingEmailAddress = ref(false);
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%1Gg'), placement: 'main', icon: 'unlock', loading: isUnblockingEmailAddress.value, enabled: canManageEmailAddress.value && isBlocked.value, action: unblockEmailAddress },
+]);
 
 async function unblockEmailAddress() {
     if (isUnblockingEmailAddress.value) {

@@ -1,6 +1,6 @@
 <template>
     <div class="st-view background">
-        <STNavigationBar :title="template.settings.name" />
+        <ViewNavigationBar :actions="documentTemplateActions" :title="template.settings.name" />
 
         <main>
             <h1 class="larger">
@@ -16,29 +16,20 @@
                 </I18nComponent>
             </p>
 
-            <p v-if="isDeleted" class="error-box with-button">
-                {{ $t('%aAS') }}
-                <button class="button text" type="button" :disabled="restoring" @click="restoreTemplate">
-                    {{ $t('%KL') }}
-                </button>
-            </p>
+            <STDefinitionList>
+                <STDefinitionListItem :label="$t('%1A')" :value="status.name" :description="status.description">
+                    <template v-if="status.icon" #suffix>
+                        <STIcon :name="status.icon" size="small" :variant="status.variant" />
+                    </template>
+                    <template v-if="status.action" #actions>
+                        <STButton variant="outline" size="small" :loading="status.action.loading" @click="status.action.run()">
+                            {{ status.action.name }}
+                        </STButton>
+                    </template>
+                </STDefinitionListItem>
+            </STDefinitionList>
 
-            <template v-else>
-                <p v-if="isLocked" class="info-box">
-                    {{ $t('%1Uc') }}
-                </p>
-
-                <p v-if="isDraft" class="warning-box">
-                    {{ $t('%KX') }}
-                </p>
-                <p v-else class="success-box">
-                    {{ $t('%KY') }}
-                </p>
-
-                <p v-if="!isLocked && !isDraft && template.updatesEnabled" class="warning-box">
-                    {{ $t('%KZ') }}
-                </p>
-            </template>
+            <STSeparator />
 
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Documents)">
@@ -80,15 +71,25 @@
                 <Checkbox :model-value="template.updatesEnabled" :disabled="settingUpdatesEnabled" @update:model-value="toggleUpdatesEnabled">
                     {{ $t('%Kd') }}
                 </Checkbox>
-            </template>
 
-            <ActionButtonsBox v-if="!isDeleted" :title="$t('%16X')" :actions="documentTemplateActions" />
+                <STMessageBox v-if="!isDraft && template.updatesEnabled" variant="warning">
+                    {{ $t('Zet dit uit zodra alle documenten volledig zijn. Anders kunnen ze nog wijzigen of verdwijnen als je leden uitschrijft.') }}
+                </STMessageBox>
+            </template>
         </main>
     </div>
 </template>
 
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import ViewNavigationBar from '@stamhoofd/components/navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -97,11 +98,8 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
-import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
-import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -164,6 +162,39 @@ const isLocked = computed(() => props.template.isLocked);
 const isDeleted = computed(() => props.template.deletedAt !== null);
 
 const restoring = ref(false);
+
+const status = computed(() => {
+    if (isDeleted.value) {
+        return {
+            name: $t('%1FX'),
+            description: $t('Leden zien de documenten niet meer.'),
+            icon: 'trash',
+            variant: 'error' as const,
+            action: { name: $t('%KL'), loading: restoring.value, run: restoreTemplate },
+        };
+    }
+    if (isLocked.value) {
+        return {
+            name: $t('%Bb'),
+            description: isDraft.value ? $t('Nog niet zichtbaar voor leden. Kan niet meer gewijzigd worden.') : $t('Zichtbaar in het ledenportaal. Kan niet meer gewijzigd worden.'),
+            icon: 'lock',
+            action: props.template.privateSettings.templateDefinition.type === 'participation' ? { name: $t('%Zak'), loading: false, run: migrateDocumentTemplateFromV1 } : undefined,
+        };
+    }
+    if (isDraft.value) {
+        return {
+            name: $t('%Kn'),
+            description: $t('Nog niet zichtbaar voor leden.'),
+            action: { name: $t('%1Fe'), loading: publishing.value, run: publishTemplate },
+        };
+    }
+    return {
+        name: $t('%m5'),
+        description: $t('Zichtbaar in het ledenportaal.'),
+        icon: 'success',
+        variant: 'success' as const,
+    };
+});
 
 async function restoreTemplate() {
     if (restoring.value) {
@@ -449,43 +480,12 @@ function gotoRecordCategory(index: number) {
 
 const xmlExportDescription = computed(() => props.template.privateSettings.templateDefinition.xmlExportDescription);
 
-const documentTemplateActions = computed<ActionButton[]>(() => [
-    {
-        name: $t('%Zak'),
-        description: $t('%Zaf'),
-        icon: 'unlock',
-        listItemClass: 'left-center',
-        enabled: isLocked.value && props.template.privateSettings.templateDefinition.type === 'participation',
-        action: migrateDocumentTemplateFromV1,
-    },
-    {
-        name: $t('%1Kq'),
-        description: xmlExportDescription.value ?? undefined,
-        icon: 'government',
-        asideIcon: 'download stroke small',
-        listItemClass: 'left-center',
-        enabled: !isDraft.value && !isLocked.value && !!xmlExportDescription.value,
-        action: exportXml,
-    },
-    {
-        name: $t('%Ke'),
-        description: $t('%Kf'),
-        icon: 'file-pdf',
-        iconClass: 'success',
-        asideIcon: 'success small',
-        enabled: isDraft.value && !isLocked.value,
-        action: publishTemplate,
-    },
-    {
-        name: $t('%Ki'),
-        description: isDraft.value ? $t('%Kj') : $t('%aBT'),
-        icon: 'file-pdf',
-        iconClass: 'error',
-        asideIcon: 'trash stroke small',
-        enabled: true,
-        action: deleteTemplate,
-    },
-]);
+const documentTemplateActions = computed<SecondaryViewAction[]>(() => isDeleted.value
+    ? []
+    : [
+            { name: $t('%1Kq'), icon: 'download', enabled: !isDraft.value && !isLocked.value && !!xmlExportDescription.value, action: exportXml },
+            { name: $t('%Ki'), icon: 'trash', destructive: true, action: deleteTemplate },
+        ]);
 
 async function migrateDocumentTemplateFromV1() {
     if (!await CenteredMessage.confirm({

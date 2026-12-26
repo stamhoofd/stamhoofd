@@ -51,31 +51,14 @@
                 <span class="icon add" />
                 <span>{{ $t('%UN') }}</span>
             </button>
+            <LoadingButton :loading="importingSeatingPlan">
+                <label v-tooltip="$t('%49')" class="button text">
+                    <span class="icon upload" />
+                    <span>{{ $t('%UO') }}</span>
+                    <input type="file" style="display: none;" accept=".plan" @change="importSeatingPlan">
+                </label>
+            </LoadingButton>
         </p>
-
-        <hr>
-        <h2>{{ $t('%16X') }}</h2>
-
-        <STList class="illustration-list">
-            <STListItem :selectable="true" class="left-center" element-name="label">
-                <input type="file" multiple style="display: none;" accept=".plan" @change="importSeatingPlan"><template #left>
-                    <img src="@stamhoofd/assets/images/illustrations/box-upload.svg">
-                </template>
-
-                <h2 class="style-title-list">
-                    {{ $t('%UO') }}
-                </h2>
-                <p class="style-description">
-                    {{ $t('%49') }}
-                </p>
-
-                <template #right>
-                    <LoadingButton :loading="importingSeatingPlan">
-                        <span class="icon download gray" />
-                    </LoadingButton>
-                </template>
-            </STListItem>
-        </STList>
     </SaveView>
 </template>
 

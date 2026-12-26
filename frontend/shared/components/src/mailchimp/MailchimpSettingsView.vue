@@ -1,6 +1,6 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="$t('%Zuo')" />
+        <ViewNavigationBar :title="$t('%Zuo')" :actions="actions" />
 
         <main>
             <h1>{{ $t('%Zuo') }}</h1>
@@ -121,16 +121,6 @@
                     </STListItem>
                 </STList>
             </template>
-
-            <template v-if="settings">
-                <hr>
-                <h2>{{ $t('%Zuv') }}</h2>
-                <p>{{ $t('%Zv0') }}</p>
-                <button class="button secundary danger" type="button" @click="disconnect">
-                    <span class="icon trash" />
-                    <span>{{ $t('%Zuv') }}</span>
-                </button>
-            </template>
         </main>
     </div>
 </template>
@@ -160,7 +150,8 @@ import STCard from '#layout/STCard.vue';
 import STCardGroup from '#layout/STCardGroup.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
-import STNavigationBar from '#navigation/STNavigationBar.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getMailchimpRecordGroups, useMailchimpSettings } from './useMailchimp.ts';
@@ -311,11 +302,15 @@ async function openSync(sync: MailchimpSync) {
     });
 }
 
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('%Zuv'), icon: 'trash', destructive: true, enabled: !!settings.value, action: disconnect },
+]);
+
 async function disconnect() {
     if (!await CenteredMessage.confirm({
         title: $t('%Zv1'),
         confirmText: $t('%CJ'),
-        description: $t('%ZwR'),
+        description: $t('%Zv0'),
     })) {
         return;
     }
