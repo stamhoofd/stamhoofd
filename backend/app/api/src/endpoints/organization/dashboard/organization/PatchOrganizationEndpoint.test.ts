@@ -9,6 +9,7 @@ import {
     Platform,
     RegistrationPeriodFactory,
     UserFactory,
+    Webshop as WebshopModel,
     WebshopFactory,
 } from '@stamhoofd/models';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -29,7 +30,10 @@ import {
     Permissions,
     PermissionsResourceKey,
     ResourcePermissions,
+    RichText,
     Version,
+    WebshopMetaData,
+    WebshopPreview,
 } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { SessionService } from '../../../../services/SessionService.js';
@@ -2873,5 +2877,72 @@ describe('Endpoint.PatchOrganization', () => {
             await organization.refresh();
             expect(organization.active).toBe(false);
         });
+    });
+
+    test('A webshop description patched via the organization is stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(user);
+        const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+
+        const webshops: PatchableArrayAutoEncoder<WebshopPreview> = new PatchableArray();
+        webshops.addPatch(
+            WebshopPreview.patch({
+                id: webshop.id,
+                meta: WebshopMetaData.patch({
+                    description: RichText.create({
+                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                        text: 'Welkom klik',
+                    }),
+                }),
+            }),
+        );
+
+        await patchOrganization({
+            patch: OrganizationStruct.patch({ id: organization.id, webshops }),
+            organization,
+            token,
+        });
+
+        const stored = await WebshopModel.getByID(webshop.id);
+        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
+        expect(stored!.meta.description.text).toBe('Welkom klik');
+    });
+
+    test('A webshop patch without a description leaves a stored description untouched', async () => {
+        const legacyHtml = '<p>Oud</p><img src="x" onerror="alert(1)"><div>tekst</div>';
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(user);
+        const webshop = await new WebshopFactory({
+            organizationId: organization.id,
+            meta: WebshopMetaData.patch({
+                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+            }),
+        }).create();
+
+        const webshops: PatchableArrayAutoEncoder<WebshopPreview> = new PatchableArray();
+        webshops.addPatch(
+            WebshopPreview.patch({
+                id: webshop.id,
+                meta: WebshopMetaData.patch({ title: 'Nieuwe titel' }),
+            }),
+        );
+
+        await patchOrganization({
+            patch: OrganizationStruct.patch({ id: organization.id, webshops }),
+            organization,
+            token,
+        });
+
+        const stored = await WebshopModel.getByID(webshop.id);
+        expect(stored!.meta.title).toBe('Nieuwe titel');
+        expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 });

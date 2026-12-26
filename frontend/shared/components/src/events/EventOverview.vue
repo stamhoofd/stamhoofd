@@ -16,7 +16,7 @@
                         </h1>
 
                         <template v-if="event.meta.description.html">
-                            <div class="description style-wysiwyg gray large" v-html="event.meta.description.html" />
+                            <div class="description style-wysiwyg gray large" v-rich-text-html="event.meta.description.html" />
                         </template>
 
                         <EventInfoTable :event="event" />
@@ -216,6 +216,7 @@
 </template>
 
 <script setup lang="ts">
+import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent, LoadComponent } from '#containers/AsyncComponent.ts';
 import PromiseView from '#containers/PromiseView.vue';

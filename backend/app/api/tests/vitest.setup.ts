@@ -12,6 +12,7 @@ const lightweightTests = [
     'src/endpoints/global/members/throwIfDrasticMemberDetailsChange.test.ts',
     'src/helpers/PaymentCustomerResolver.test.ts',
     'src/helpers/RecordAnswerHelper.test.ts',
+    'src/helpers/RichTextSanitizer.test.ts',
     'src/helpers/TagHelper.test.ts',
     'src/helpers/XlsxTransformerColumnHelper.test.ts',
     'src/helpers/streamForBreakdown.test.ts',

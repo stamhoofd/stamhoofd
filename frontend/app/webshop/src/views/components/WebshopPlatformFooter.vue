@@ -1,12 +1,12 @@
 <template>
-    <!-- eslint-disable-next-line vue/no-v-html -> cleaned in backend -->
-    <div v-if="STAMHOOFD.platformName !== 'stamhoofd'" class="webshop-platform-footer style-wysiwyg gray no-underline-links" v-html="platform.config.shopFooterText.html" />
+    <div v-if="STAMHOOFD.platformName !== 'stamhoofd'" class="webshop-platform-footer style-wysiwyg gray no-underline-links" v-rich-text-html="platform.config.shopFooterText.html" />
     <div v-else class="webshop-platform-footer stamhoofd-badge">
         <a :href="'https://'+ LocalizedDomains.marketing +'?utm_medium=webshop'">{{ $t('%Zkw') }} <Logo /></a>
     </div>
 </template>
 
 <script lang="ts" setup>
+import { RichTextHtmlDirective as vRichTextHtml } from '@stamhoofd/components/directives/RichTextHtmlDirective.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import Logo from '@stamhoofd/components/icons/Logo.vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';

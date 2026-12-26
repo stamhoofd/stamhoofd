@@ -16,6 +16,7 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Context } from '../../../../helpers/Context.js';
+import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -60,6 +61,7 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
 
         webshop.id = uuidv4();
         webshop.meta = request.body.meta;
+        sanitizeRichText(webshop.meta.description);
         webshop.meta.domainActive = false;
 
         // Only Stamhoofd staff can disable service fees (also prevents copying the setting when duplicating a webshop)

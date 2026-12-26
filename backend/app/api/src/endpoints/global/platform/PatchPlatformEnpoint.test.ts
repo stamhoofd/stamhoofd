@@ -17,9 +17,12 @@ import {
     PermissionRoleForResponsibility,
     Permissions,
     PlatformConfig,
+    PlatformPolicy,
     PlatformPrivateConfig,
     Platform as PlatformStruct,
+    PrivacySettings,
     responsibilityPermissionsStepFeatureFlag,
+    RichText,
     Version,
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -486,5 +489,170 @@ describe('Endpoint.PatchPlatform', () => {
             expect(period).toBeDefined();
             expect(period?.organizationId).toBeNull();
         });
+    });
+
+    test('Footer texts and policy texts are stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+
+        const maliciousHtml =
+            '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
+        const sanitizedHtml = '<p>Welkom</p><p>klik</p>';
+        const before = (await Platform.getForEditing()).config.clone();
+
+        try {
+            const response = await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({
+                        footerText: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        shopFooterText: RichText.create({
+                            html: maliciousHtml,
+                            text: 'Welkom klik',
+                        }),
+                        privacy: PrivacySettings.create({
+                            policies: [
+                                PlatformPolicy.create({
+                                    name: 'Privacy',
+                                    richText: RichText.create({
+                                        html: maliciousHtml,
+                                        text: 'Welkom klik',
+                                    }),
+                                }),
+                            ],
+                        }),
+                    }),
+                }),
+                organization,
+                token,
+            });
+
+            expect(response.body.config.footerText.html).toBe(sanitizedHtml);
+            expect(response.body.config.footerText.text).toBe('Welkom klik');
+            expect(response.body.config.shopFooterText.html).toBe(sanitizedHtml);
+            expect(response.body.config.privacy.policies[0].richText.html).toBe(sanitizedHtml);
+
+            const stored = await Platform.getForEditing();
+            expect(stored.config.footerText.html).toBe(sanitizedHtml);
+            expect(stored.config.shopFooterText.html).toBe(sanitizedHtml);
+            expect(stored.config.privacy.policies[0].richText.html).toBe(sanitizedHtml);
+        } finally {
+            const platform = await Platform.getForEditing();
+            platform.config = before;
+            await platform.save();
+        }
+    });
+
+    test('A patch without rich texts leaves stored footer and policy texts untouched', async () => {
+        const legacyHtml = '<p>Oud</p><img src="x" onerror="alert(1)"><div>tekst</div>';
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+
+        const platform = await Platform.getForEditing();
+        const before = platform.config.clone();
+        platform.config.footerText = RichText.create({ html: legacyHtml, text: 'Oud' });
+        platform.config.shopFooterText = RichText.create({ html: legacyHtml, text: 'Oud' });
+        platform.config.privacy = PrivacySettings.create({
+            policies: [
+                PlatformPolicy.create({
+                    name: 'Privacy',
+                    richText: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                }),
+            ],
+        });
+        await platform.save();
+
+        try {
+            const response = await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({ color: '#ff0000' }),
+                }),
+                organization,
+                token,
+            });
+            expect(response.body.config.color).toBe('#ff0000');
+
+            const stored = await Platform.getForEditing();
+            expect(stored.config.footerText.html).toBe(legacyHtml);
+            expect(stored.config.shopFooterText.html).toBe(legacyHtml);
+            expect(stored.config.privacy.policies[0].richText.html).toBe(legacyHtml);
+
+            // Patching one rich text only sanitizes that one
+            await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({
+                        footerText: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                    }),
+                }),
+                organization,
+                token,
+            });
+
+            const patched = await Platform.getForEditing();
+            expect(patched.config.footerText.html).toBe('<p>Oud</p>tekst');
+            expect(patched.config.shopFooterText.html).toBe(legacyHtml);
+            expect(patched.config.privacy.policies[0].richText.html).toBe(legacyHtml);
+        } finally {
+            const restore = await Platform.getForEditing();
+            restore.config = before;
+            await restore.save();
+        }
+    });
+
+    test('A policy text patched by id is stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+
+        const platform = await Platform.getForEditing();
+        const before = platform.config.clone();
+        const policy = PlatformPolicy.create({
+            name: 'Privacy',
+            richText: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+        });
+        platform.config.privacy = PrivacySettings.create({ policies: [policy] });
+        await platform.save();
+
+        try {
+            const policies: PatchableArrayAutoEncoder<PlatformPolicy> = new PatchableArray();
+            policies.addPatch(
+                PlatformPolicy.patch({
+                    id: policy.id,
+                    richText: RichText.patch({
+                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                    }),
+                }),
+            );
+
+            const response = await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({
+                        privacy: PrivacySettings.patch({ policies }),
+                    }),
+                }),
+                organization,
+                token,
+            });
+            expect(response.body.config.privacy.policies[0].richText.html).toBe(
+                '<p>Welkom</p><p>klik</p>',
+            );
+
+            const stored = await Platform.getForEditing();
+            expect(stored.config.privacy.policies[0].richText.html).toBe(
+                '<p>Welkom</p><p>klik</p>',
+            );
+            expect(stored.config.privacy.policies[0].richText.text).toBe('Oud');
+        } finally {
+            const restore = await Platform.getForEditing();
+            restore.config = before;
+            await restore.save();
+        }
     });
 });

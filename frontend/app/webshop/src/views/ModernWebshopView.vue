@@ -18,8 +18,7 @@
                     </template>
 
                     <template v-if="hasDescription">
-                        <!-- eslint-disable-next-line vue/no-v-html -> cleaned in backend -->
-                        <div v-if="webshop.meta.description.html" class="style-wysiwyg gray" v-html="webshop.meta.description.html" />
+                        <div v-if="webshop.meta.description.html" class="style-wysiwyg gray" v-rich-text-html="webshop.meta.description.html" />
                         <p v-else class="description" v-text="webshop.meta.description.text" />
                     </template>
 
@@ -63,6 +62,7 @@
 </template>
 
 <script lang="ts" setup>
+import { RichTextHtmlDirective as vRichTextHtml } from '@stamhoofd/components/directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
