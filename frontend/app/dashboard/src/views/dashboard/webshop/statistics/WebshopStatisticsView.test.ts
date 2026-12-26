@@ -1,6 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { GraphViewConfiguration } from '@stamhoofd/components/views/GraphViewConfiguration.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { OrderData, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
@@ -46,6 +47,46 @@ test('recovers the remaining payment before publishing statistics after an empty
     await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50 / bestelling');
     expect(refresh).toHaveBeenCalledExactlyOnceWith('b', manager.syncSignal);
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
+});
+
+test.each([[499_0000, false], [501_0000, true]])('[Regression] only asks for a review with few orders above € 500 (%i)', async (revenue, asksReview) => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValue();
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({
+        id: 'a', number: 1, webshopId: preview.id, data: OrderData.create({ administrationFee: revenue }),
+    })]);
+    const mark = vi.spyOn(AppManager.shared, 'markReviewMoment').mockReturnValue(undefined);
+    const timeout = vi.spyOn(window, 'setTimeout');
+    onTestFinished(async () => {
+        timeout.mockRestore();
+        mark.mockRestore();
+        await manager.database.delete();
+    });
+
+    const result = render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('1');
+    // Asked five seconds after the statistics are loaded
+    const delayed = () => timeout.mock.calls.filter(([, delay]) => delay === 5000).map(([handler]) => handler as () => void);
+    if (asksReview) {
+        await expect.poll(() => delayed().length).toBeGreaterThan(0);
+    } else {
+        await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    result.unmount();
+    delayed().forEach(handler => handler());
+    expect(mark).toHaveBeenCalledTimes(asksReview ? 1 : 0);
 });
 
 test('closing statistics during a ticket write does not reopen the database or show a warning', async () => {

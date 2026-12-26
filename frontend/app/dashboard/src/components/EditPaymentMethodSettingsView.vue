@@ -173,7 +173,7 @@ const useMinimumAmount = computed({
     get: () => settings.value.minimumAmount !== 0,
     set: (useMinimumAmount) => {
         if (useMinimumAmount) {
-            minimumAmount.value = 100000;
+            minimumAmount.value = 1000_0000;
         } else {
             minimumAmount.value = 0;
         }
@@ -215,7 +215,7 @@ const useWarningAmount = computed({
         }
 
         if (useWarningAmount) {
-            warningAmount.value = 10000;
+            warningAmount.value = 100_0000;
         } else {
             warningAmount.value = null;
         }
