@@ -3,6 +3,7 @@ import { ObjectData } from '@stamhoofd/common-encoding';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Customer, DocumentStatus, DocumentTemplatePrivate, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, Group, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberResponsibility, MembersBlob, MemberWithRegistrationsBlob, mergeFilters, OrderData, OrderStatus, Organization, OrganizationRegistrationPeriod, OrganizationTag, PaymentMethod, Permissions, Platform, PlatformConfig, PrivateOrder, ReceivableBalanceType, RegistrationPeriod, RegistrationPeriodBase, RegistrationPeriodList, RegistrationsBlob, TranslatedString, UserPermissions, UserWithMembers, Version, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
+import { createResponsibleMembersSubfilter } from '@stamhoofd/structures/email/createResponsibleMembersSubfilter.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -307,8 +308,24 @@ describe('members (MembersTableView + MemberActionBuilder.openMail)', () => {
 
         test('shows the filter on the organizations', () => {
             const organizationFilter = mergeFilters([{ name: { $contains: 'gent' } }, { tags: { $eq: gouwGent.id } }]);
-            const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization: organizationFilter } } };
-            expect(readSelection({ type, filter, search: 'scouts' }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”', 'Naam bevat gent'] });
+            const { filter, search } = createResponsibleMembersSubfilter({ responsibilityIds: [groepsleiding.id], filter: organizationFilter, search: 'scouts' });
+            expect(readSelection({ type, filter, search }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”', 'Naam bevat gent'] });
+        });
+
+        test('shows a search for an email address', () => {
+            const { filter, search } = createResponsibleMembersSubfilter({ responsibilityIds: [groepsleiding.id], filter: null, search: 'info@scouts.be' });
+            expect(readSelection({ type, filter, search }, { inOrganization: false }).pills).toEqual(['“info@scouts.be”']);
+        });
+
+        test('does not show another filter with the same name as a search', () => {
+            const organization: StamhoofdFilter = { $or: [{ name: { $contains: 'gent' } }, { uri: 'antwerpen' }] };
+            const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization } } };
+            expect(readSelection({ type, filter }, { inOrganization: false }).pills).not.toContain('“gent”');
+        });
+
+        test('shows an email that was stored with the search on the members', () => {
+            const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization: { tags: { $eq: gouwGent.id } } } } };
+            expect(readSelection({ type, filter, search: 'scouts' }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”'] });
         });
     });
 

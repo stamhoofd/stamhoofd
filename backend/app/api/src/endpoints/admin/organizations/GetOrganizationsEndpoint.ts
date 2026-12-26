@@ -16,6 +16,7 @@ import {
     LimitedFilteredRequest,
     PaginatedResponse,
     assertSort,
+    getOrganizationSearchFilter,
     getSortFilter,
 } from '@stamhoofd/structures';
 
@@ -78,47 +79,8 @@ export class GetOrganizationsEndpoint extends Endpoint<Params, Query, Body, Resp
             query.where(await compileToSQLFilter(q.filter, filterCompilers));
         }
 
-        if (q.search) {
-            let searchFilter: StamhoofdFilter;
-
-            if (q.search.includes('@')) {
-                // Automatically search in the email addresses of admins instead of the organization name
-                searchFilter = {
-                    $or: [
-                        {
-                            name: {
-                                $contains: q.search,
-                            },
-                        },
-                        {
-                            uri: q.search,
-                        },
-                        {
-                            admins: {
-                                $elemMatch: {
-                                    email: {
-                                        $contains: q.search,
-                                    },
-                                },
-                            },
-                        },
-                    ],
-                };
-            } else {
-                searchFilter = {
-                    $or: [
-                        {
-                            name: {
-                                $contains: q.search,
-                            },
-                        },
-                        {
-                            uri: q.search,
-                        },
-                    ],
-                };
-            }
-
+        const searchFilter = getOrganizationSearchFilter(q.search);
+        if (searchFilter) {
             query.where(await compileToSQLFilter(searchFilter, filterCompilers));
         }
 

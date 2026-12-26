@@ -46,7 +46,8 @@ import type { OrganizationTag, OrganizationType, StamhoofdFilter, UmbrellaOrgani
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Address, CountFilteredRequest, CountryHelper, EmailRecipientSubfilter, ExcelExportType, isEmptyFilter, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationTypeHelper, STPackageType, STPackageTypeHelper, TagHelper, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
+import { Address, CountFilteredRequest, CountryHelper, EmailRecipientSubfilter, ExcelExportType, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationTypeHelper, STPackageType, STPackageTypeHelper, TagHelper, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
+import { createResponsibleMembersSubfilter } from '@stamhoofd/structures/email/createResponsibleMembersSubfilter.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import type { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
@@ -482,24 +483,8 @@ async function openMail(selection: TableActionSelection<Organization>) {
         type: 'MultipleChoice',
         options: [],
         build: (selectedIds: string[]) => {
-            const q = EmailRecipientSubfilter.create({
-                type: EmailRecipientFilterType.Members,
-                filter: {
-                    responsibilities: {
-                        $elemMatch: {
-                            responsibilityId: {
-                                $in: selectedIds,
-                            },
-                            endDate: null,
-                            ...(isEmptyFilter(filter) ? {} : { organization: filter }),
-                        },
-                    },
-                },
-                search,
-            });
-
             return [
-                q,
+                createResponsibleMembersSubfilter({ responsibilityIds: selectedIds, filter, search }),
             ];
         },
     };
