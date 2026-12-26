@@ -12,11 +12,12 @@
                 :key="item.id"
                 ref="itemElements"
                 class="st-tab-bar-item"
-                :class="{ selected: item.id === selected }"
+                :class="{ selected: item.id === selected, ripple: rippleIds.has(item.id) }"
                 type="button"
                 data-testid="tab-button"
                 :data-tab-id="item.id"
                 :aria-current="item.id === selected ? 'page' : undefined"
+                v-on="isAndroid ? { pointerdown: (event: PointerEvent) => onRipplePointerdown(event, item.id) } : {}"
                 @click="emit('select', item.id, $event)"
             >
                 <ItemContent :item="item" />
@@ -49,6 +50,7 @@ import type { FunctionalComponent } from 'vue';
 import { h, useTemplateRef } from 'vue';
 import STIcon from '../typography/STIcon.vue';
 import { useTabBarLens } from './useTabBarLens.ts';
+import { useTabBarRipple } from './useTabBarRipple.ts';
 
 export type STTabBarItem = {
     id: string;
@@ -86,11 +88,15 @@ const isAndroid = useIsAndroid();
 const ItemContent: FunctionalComponent<{ item: STTabBarItem }> = ({ item }) => h('span', { class: 'st-tab-bar-item-content' }, [
     h('span', { class: 'st-tab-bar-item-icon' }, [
         h(STIcon, { name: item.icon }),
+        // Fades in over the other icon when the item is selected
+        isAndroid ? h('span', { class: 'st-tab-bar-item-icon-selected' }, h(STIcon, { name: item.icon })) : null,
         item.badge ? h('span', { class: 'st-tab-bar-item-badge' }, item.badge) : null,
     ]),
     h('span', { class: 'st-tab-bar-item-label' }, item.label),
 ]);
 ItemContent.props = ['item'];
+
+const { rippleIds, onPointerdown: onRipplePointerdown } = useTabBarRipple();
 
 const containerElement = useTemplateRef<HTMLElement>('containerElement');
 const itemElements = useTemplateRef<HTMLElement[]>('itemElements');
@@ -118,9 +124,8 @@ $android-spring-closing: linear(0, 0.126, 0.388, 0.659, 0.874, 1);
 // The default effects of Material 3 Expressive
 $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
 
-// The active indicator of Android, which opens from its center, and the layer on top of it while pressed. Only the
-// indicator is animated: with a transition on the pressed layer or the color of the icon, Chrome draws the icons again
-// during the animation, and they can disappear for a few frames on a slow device.
+// The active indicator of Android, which opens from its center, and the ripple on top of it. Nothing else in the bar may be
+// drawn again while these move, such as an icon that gets another color: the icons then disappear for some frames in Chrome.
 @mixin android-indicator($radius) {
     position: relative;
     isolation: isolate;
@@ -154,6 +159,16 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
 
     &::after {
         background: color-mix(in srgb, #{$color-dark} 10%, transparent);
+        // The circle of the ripple starts at 60% of the width, and is higher than the indicator from the start
+        transform: scaleX(0.6);
+        // Fades out at its full size
+        transition:
+            opacity 0.15s linear,
+            transform 0s 0.15s;
+
+        @media (prefers-reduced-motion: reduce) {
+            transform: none;
+        }
     }
 }
 
@@ -167,9 +182,13 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
     }
 }
 
-@mixin android-indicator-pressed {
+@mixin android-indicator-ripple {
     &::after {
         opacity: 1;
+        transform: none;
+        transition:
+            opacity 0.075s linear,
+            transform 0.225s cubic-bezier(0.4, 0, 0.2, 1);
     }
 }
 
@@ -550,15 +569,33 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
         @include android-indicator(16px);
     }
 
-    .st-tab-bar-item:active .st-tab-bar-item-icon,
+    .st-tab-bar-item.ripple .st-tab-bar-item-icon,
     .st-tab-bar-item:focus-visible .st-tab-bar-item-icon {
-        @include android-indicator-pressed;
+        @include android-indicator-ripple;
     }
 
-    // The icon in on secondary container
     .st-tab-bar-item.selected .st-tab-bar-item-icon {
-        color: $color-primary-dark;
         @include android-indicator-selected;
+    }
+
+    // On secondary container. A second icon that fades in, instead of a change of color.
+    .st-tab-bar-item-icon-selected {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: $color-primary-dark;
+        opacity: 0;
+        transition: opacity $android-effects;
+        will-change: opacity;
+    }
+
+    .st-tab-bar-item.selected .st-tab-bar-item-icon-selected {
+        opacity: 1;
     }
 
     // Label medium. The label of the selected item keeps its color: only the icon and the indicator change.
@@ -615,9 +652,9 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
             }
         }
 
-        .st-tab-bar-item:active .st-tab-bar-item-content,
+        .st-tab-bar-item.ripple .st-tab-bar-item-content,
         .st-tab-bar-item:focus-visible .st-tab-bar-item-content {
-            @include android-indicator-pressed;
+            @include android-indicator-ripple;
         }
 
         .st-tab-bar-item.selected .st-tab-bar-item-content {

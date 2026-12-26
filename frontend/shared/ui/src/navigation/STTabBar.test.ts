@@ -204,3 +204,72 @@ test.each(['web', 'android'] as const)('has no lens on %s', async (platform) => 
     expect(onSelect).toHaveBeenCalledOnce();
     expect(screen.container.querySelector('.lifted')).toBeNull();
 });
+
+describe('the ripple of the Android tab bar', () => {
+    function renderTabBar(platform: 'web' | 'iOS' | 'android') {
+        setTestDevice({ platform, phone: true });
+        const screen = render(STTabBar, { props: { items, selected: 'leden' } });
+        const buttons = screen.container.querySelectorAll('button');
+        return {
+            screen,
+            send: async (type: string, index = 1, isPrimary = true) => {
+                buttons[index].dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary, pointerType: 'touch' }));
+                await nextTick();
+            },
+            hasRipple: (index = 1) => buttons[index].classList.contains('ripple'),
+        };
+    }
+
+    test('stays visible for a moment after a short tap', async () => {
+        const { send, hasRipple } = renderTabBar('android');
+        await send('pointerdown');
+        expect(hasRipple()).toBe(true);
+        await send('pointerup');
+        expect(hasRipple()).toBe(true);
+        await expect.poll(() => hasRipple()).toBe(false);
+    });
+
+    test('stays visible while a finger holds the tab', async () => {
+        const { send, hasRipple } = renderTabBar('android');
+        await send('pointerdown');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(hasRipple()).toBe(true);
+        await send('pointerup');
+        await expect.poll(() => hasRipple()).toBe(false);
+    });
+
+    test('stays on the first tab when a second finger touches another tab', async () => {
+        const { send, hasRipple } = renderTabBar('android');
+        await send('pointerdown', 1);
+        await send('pointerdown', 0, false);
+        expect(hasRipple(1)).toBe(true);
+        expect(hasRipple(0)).toBe(false);
+    });
+
+    test('finishes on a tab when another tab is tapped right after it', async () => {
+        const { send, hasRipple } = renderTabBar('android');
+        await send('pointerdown', 1);
+        await send('pointerup', 1);
+        await send('pointerdown', 0);
+        expect(hasRipple(1)).toBe(true);
+        expect(hasRipple(0)).toBe(true);
+
+        // The end of the first ripple does not end the one of the tab that is still pressed
+        await expect.poll(() => hasRipple(1)).toBe(false);
+        expect(hasRipple(0)).toBe(true);
+    });
+
+    test('ends when the browser cancels the touch', async () => {
+        const { send, hasRipple } = renderTabBar('android');
+        await send('pointerdown');
+        await send('pointercancel');
+        await expect.poll(() => hasRipple()).toBe(false);
+    });
+
+    test.each(['web', 'iOS'] as const)('does not exist on %s, and neither does the second icon', async (platform) => {
+        const { screen, send, hasRipple } = renderTabBar(platform);
+        await send('pointerdown');
+        expect(hasRipple()).toBe(false);
+        expect(screen.container.querySelector('.st-tab-bar-item-icon-selected')).toBeNull();
+    });
+});
