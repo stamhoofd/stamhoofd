@@ -34,6 +34,7 @@ defineProps<{
     margin-top: auto;
     display: grid;
     grid-template-columns: 1fr auto;
+    align-items: baseline;
     padding: 15px 0;
 
     .left {

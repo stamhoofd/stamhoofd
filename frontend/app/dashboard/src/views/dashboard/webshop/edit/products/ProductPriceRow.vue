@@ -1,5 +1,5 @@
 <template>
-    <STListItem v-long-press="(e: MouseEvent) => showContextMenu(e)" :selectable="true" class="right-description right-stack" @click="editPrice()" @contextmenu.prevent="showContextMenu">
+    <STListItem v-long-press="(e: MouseEvent) => showContextMenu(e)" :selectable="true" class="right-price right-stack" @click="editPrice()" @contextmenu.prevent="showContextMenu">
         <h3 class="style-title-list product-price-title">
             <span>{{ productPrice.name || 'Naamloos' }}</span>
             <img v-if="productPrice.uitpasBaseProductPriceId !== null" src="@stamhoofd/assets/images/illustrations/uitpas.svg" class="uitpas-logo">
