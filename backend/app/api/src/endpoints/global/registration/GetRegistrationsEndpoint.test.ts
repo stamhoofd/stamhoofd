@@ -2166,8 +2166,16 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
 
         beforeAll(async () => {
             organization = await new OrganizationFactory({ period }).create();
-            allowedGroup = await new GroupFactory({ organization, period }).create();
-            forbiddenGroup = await new GroupFactory({ organization, period }).create();
+            allowedGroup = await new GroupFactory({
+                organization,
+                period,
+                name: new TranslatedString({ nl: 'Kapoenen', en: 'Beavers' }),
+            }).create();
+            forbiddenGroup = await new GroupFactory({
+                organization,
+                period,
+                name: new TranslatedString({ nl: 'Welpen', en: 'Cubs' }),
+            }).create();
 
             const user = await new UserFactory({
                 organization,
@@ -2338,7 +2346,14 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             );
         });
 
+        test('Registrations can be filtered on the id and translated name of their group', async () => {
+            await expectVisible({ group: { id: allowedGroup.id } }, [allowedRegistration.id]);
+            await expectVisible({ group: { name: 'Kapoenen' } }, [allowedRegistration.id]);
+            await expectVisible({ group: { name: 'Welpen' } }, []);
+        });
+
         test('A forbidden group anywhere in the filter is rejected', async () => {
+            await expectDenied({ group: { id: forbiddenGroup.id } });
             await expectDenied([{ groupId: forbiddenGroup.id }]);
             await expectDenied([{ groupId: allowedGroup.id }, { groupId: forbiddenGroup.id }]);
             await expectDenied({

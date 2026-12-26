@@ -705,8 +705,14 @@ describe('Endpoint.GetRegistrationInvitationsEndpoint', () => {
 
         beforeEach(async () => {
             organization = await new OrganizationFactory({}).create();
-            allowedGroup = await new GroupFactory({ organization }).create();
-            forbiddenGroup = await new GroupFactory({ organization }).create();
+            allowedGroup = await new GroupFactory({
+                organization,
+                name: new TranslatedString({ nl: 'Kapoenen', en: 'Beavers' }),
+            }).create();
+            forbiddenGroup = await new GroupFactory({
+                organization,
+                name: new TranslatedString({ nl: 'Welpen', en: 'Cubs' }),
+            }).create();
 
             const user = await new UserFactory({
                 organization,
@@ -815,6 +821,14 @@ describe('Endpoint.GetRegistrationInvitationsEndpoint', () => {
                 [{ groupId: { $: '$rel', value: allowedGroup.id, name: 'Allowed' } }],
                 expected,
             );
+        });
+
+        test('Invitations can be filtered on the id and translated name of their group', async () => {
+            const expected = [allowedInvitation.id, otherAllowedInvitation.id];
+            await expectVisible({ group: { id: allowedGroup.id } }, expected);
+            await expectVisible({ group: { id: forbiddenGroup.id } }, []);
+            await expectVisible({ group: { name: 'Kapoenen' } }, expected);
+            await expectVisible({ group: { name: 'Welpen' } }, []);
         });
 
         test('A group filter inside an $or does not lift the scope filter', async () => {

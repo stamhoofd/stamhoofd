@@ -8,11 +8,15 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
-import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import {
+    baseRegistrationFilterCompilers,
+    checkGroupIdFilterAccess,
+} from './base-registration-filter-compilers.js';
 import { memberFilterCompilers } from './members.js';
 import { organizationFilterCompilers } from './organizations.js';
 import { createRecordAnswersFilter } from './record-answers.js';
+import { baseGroupRelationFilterCompilers } from './shared/GroupRelationFilterCompilers.js';
 
 export const memberJoin = SQL.join(Member.table).where(
     SQL.column(Member.table, 'id'),
@@ -60,48 +64,16 @@ export const registrationFilterCompilers = ({
             createJoinedRelationFilter(
                 groupJoin,
                 new Map([
-                    ...baseSQLFilterCompilers,
+                    ...baseGroupRelationFilterCompilers,
                     [
                         'id',
                         createColumnFilter({
-                            expression: SQL.column('groupId'),
+                            expression: SQL.column('groups', 'id'),
                             type: SQLValueType.String,
                             nullable: false,
-                        }),
-                    ],
-                    [
-                        'type',
-                        createColumnFilter({
-                            expression: SQL.column('groups', 'type'),
-                            type: SQLValueType.String,
-                            nullable: false,
-                        }),
-                    ],
-                    [
-                        'name',
-                        createColumnFilter({
-                            expression: new SQLTranslatedString(
-                                SQL.column('groups', 'settings'),
-                                '$.value.name',
-                            ),
-                            type: SQLValueType.String,
-                            nullable: true,
-                        }),
-                    ],
-                    [
-                        'status',
-                        createColumnFilter({
-                            expression: SQL.column('groups', 'status'),
-                            type: SQLValueType.String,
-                            nullable: false,
-                        }),
-                    ],
-                    [
-                        'defaultAgeGroupId',
-                        createColumnFilter({
-                            expression: SQL.column('groups', 'defaultAgeGroupId'),
-                            type: SQLValueType.String,
-                            nullable: true,
+                            async checkPermission(filter) {
+                                await checkGroupIdFilterAccess(filter, PermissionLevel.Read);
+                            },
                         }),
                     ],
                     [
