@@ -320,6 +320,18 @@ export type RendererEnvironment = {
      */
     readonly PRERENDER_IP_WHITELIST_URL?: string;
 
+    /**
+     * IP addresses of our own web servers that serve the dashboard, registration and webshop
+     * frontends, custom domains included. Each entry is a single IP, a CIDR range or a "start-end"
+     * range (IPv4 and IPv6). The /prerender endpoint only returns a page when one of these servers
+     * answered it, so list every address the renderer can reach them on: public IPv4 and IPv6,
+     * floating IPs, and private addresses if traffic is routed internally.
+     *
+     * Prerendering is disabled while this is unset or empty, except in development where
+     * loopback is the default.
+     */
+    readonly PRERENDER_ALLOWED_SERVER_IPS?: string[];
+
     readonly HEALTH_ACCESS_KEY?: string;
 };
 

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { BrowserPool } from '../classes/BrowserPool.js';
+import { RenderGuard } from '../classes/RenderGuard.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { rendererMetrics } from '../helpers/rendererMetrics.js';
 
@@ -188,17 +189,24 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (Number.isInteger(retry) && retry >= 0 && retry <= 2) {
                         span.setAttribute('retry.count', retry);
                     }
-                    const pdf = await BrowserPool.usePage(browser, 'pdf', async (page) => {
+                    const pdf = await BrowserPool.usePage(browser, 'pdf', async (page, proxy) => {
                         await page.setJavaScriptEnabled(false);
                         await page.emulateMediaType('screen');
+                        const guard = await RenderGuard.attach(page, 'pdf', proxy);
+                        // Write the HTML into an empty document that carries the content security policy.
+                        await guard.openDocument();
                         await page.setContent(html, { waitUntil: 'load' });
-                        return await page.pdf({
+                        guard.assertClean();
+                        const pdf = await page.pdf({
                             margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
                             printBackground: true,
                             format: 'A4',
                             preferCSSPageSize: true,
                             displayHeaderFooter: false,
                         });
+                        // Again after printing: resources can still finish loading while the PDF is made.
+                        guard.assertClean();
+                        return pdf;
                     });
 
                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });

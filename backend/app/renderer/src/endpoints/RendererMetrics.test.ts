@@ -7,6 +7,7 @@ import type { Browser, Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
 import type { Mock } from 'vitest';
 import { BrowserPool } from '../classes/BrowserPool.js';
+import { RenderGuard } from '../classes/RenderGuard.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
 import { PrerenderEndpoint } from './PrerenderEndpoint.js';
 
@@ -73,10 +74,12 @@ function mockBrowser(): {
     const close = vi.fn<Browser['close']>(async () => {
         events.emit('disconnected');
     });
+    // The request guard needs a real page, so it is stubbed.
+    vi.spyOn(RenderGuard, 'attach').mockResolvedValue({ openDocument: async () => {}, assertClean: () => {} } as unknown as RenderGuard);
     const browser = {
         connected: true,
         once: events.once.bind(events),
-        newPage,
+        createBrowserContext: async () => ({ newPage, close: closePage }),
         close,
     } as unknown as Browser;
     return { browser, events, newPage, closePage, close };

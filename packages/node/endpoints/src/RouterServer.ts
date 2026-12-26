@@ -251,6 +251,18 @@ export class RouterServer {
                 for (const middleware of this.requestMiddlewares) {
                     middleware.onHttpRequestStart?.(req, res);
                 }
+                // Routing only understands origin-form targets ("/path"). Absolute-form, authority-form
+                // and "*" targets are parsed differently by a proxy in front of us, which would let
+                // a request skip a path rule there and still match a route here.
+                if (!req.url?.startsWith('/')) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Rejected HTTP request target that is not a path',
+                    });
+                    res.statusCode = 400;
+                    res.end();
+                    return;
+                }
                 parsingIncomingRequest = true;
                 request = Request.fromHttp(req);
             } catch (error) {

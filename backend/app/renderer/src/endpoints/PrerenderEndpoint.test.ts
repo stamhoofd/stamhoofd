@@ -3,6 +3,7 @@ import { PrerenderEndpoint } from './PrerenderEndpoint.js';
 import nock from 'nock';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import fs from 'fs/promises';
+import { lookup } from 'node:dns/promises';
 import { BrowserPool } from '../classes/BrowserPool.js';
 import { TrustedIPWhitelist } from '../classes/TrustedIPWhitelist.js';
 
@@ -37,12 +38,18 @@ describe('Endpoint.Prerender', () => {
     const endpoint = new PrerenderEndpoint();
     const testServer = new TestServer();
 
+    // These tests render the live site, so "our own web servers" are whatever serves it right now.
+    let liveServers: string[] = [];
+
     beforeAll(async () => {
         await PrerenderEndpoint.fileCache.clear();
+        const records = await Promise.all(['shop.stamhoofd.be', 'shop.stamhoofd.nl'].map(host => lookup(host, { all: true })));
+        liveServers = records.flat().map(record => record.address);
     });
 
     beforeEach(() => {
         nock.enableNetConnect();
+        TestUtils.setEnvironment('PRERENDER_ALLOWED_SERVER_IPS', liveServers);
     });
 
     test('Returns 200 when healthy', async () => {

@@ -12,10 +12,27 @@ import { once } from 'node:events';
 import { rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { join } from 'node:path';
-import type { Browser, Page } from 'puppeteer';
+import type { Browser, BrowserContext, Page } from 'puppeteer';
 import { FileCache } from '../helpers/FileCache.js';
 import { BrowserPool } from '../classes/BrowserPool.js';
+import { RenderGuard } from '../classes/RenderGuard.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
+
+/** A browser whose pages render without Chromium. The request guard needs a real page, so it is stubbed. */
+function mockBrowser(page: Partial<Page>, close: BrowserContext['close']): Browser {
+    vi.spyOn(RenderGuard, 'attach').mockResolvedValue({ openDocument: async () => {}, assertClean: () => {} } as unknown as RenderGuard);
+    return {
+        createBrowserContext: async () => ({
+            newPage: async (): Promise<Partial<Page>> => ({
+                setJavaScriptEnabled: vi.fn<Page['setJavaScriptEnabled']>().mockResolvedValue(undefined),
+                emulateMediaType: vi.fn<Page['emulateMediaType']>().mockResolvedValue(undefined),
+                setContent: vi.fn<Page['setContent']>().mockResolvedValue(undefined),
+                ...page,
+            }),
+            close,
+        }),
+    } as unknown as Browser;
+}
 
 describe('render request tracing', () => {
     const traceId = '12345678901234567890123456789012';
@@ -143,16 +160,8 @@ describe('render request tracing', () => {
         const report = vi.fn();
         setExceptionReporter(report);
         const pdf = vi.fn<Page['pdf']>().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
-        const close = vi.fn<Page['close']>().mockResolvedValue(undefined);
-        const browser = {
-            newPage: async (): Promise<Partial<Page>> => ({
-                setJavaScriptEnabled: vi.fn<Page['setJavaScriptEnabled']>().mockResolvedValue(undefined),
-                emulateMediaType: vi.fn<Page['emulateMediaType']>().mockResolvedValue(undefined),
-                setContent: vi.fn<Page['setContent']>().mockResolvedValue(undefined),
-                pdf,
-                close,
-            }),
-        } as unknown as Browser;
+        const close = vi.fn<BrowserContext['close']>().mockResolvedValue(undefined);
+        const browser = mockBrowser({ pdf }, close);
         vi.spyOn(BrowserPool, 'useBrowser').mockImplementation(callback => callback(browser));
         vi.spyOn(FileCache, 'write').mockResolvedValue();
 
@@ -204,16 +213,8 @@ describe('render request tracing', () => {
             .mockRejectedValueOnce(new Error('First browser error'))
             .mockRejectedValueOnce(new Error('Second browser error'))
             .mockRejectedValueOnce(finalError);
-        const close = vi.fn<Page['close']>().mockResolvedValue(undefined);
-        const browser = {
-            newPage: async (): Promise<Partial<Page>> => ({
-                setJavaScriptEnabled: vi.fn<Page['setJavaScriptEnabled']>().mockResolvedValue(undefined),
-                emulateMediaType: vi.fn<Page['emulateMediaType']>().mockResolvedValue(undefined),
-                setContent: vi.fn<Page['setContent']>().mockResolvedValue(undefined),
-                pdf,
-                close,
-            }),
-        } as unknown as Browser;
+        const close = vi.fn<BrowserContext['close']>().mockResolvedValue(undefined);
+        const browser = mockBrowser({ pdf }, close);
         vi.spyOn(BrowserPool, 'useBrowser').mockImplementation(callback => callback(browser));
 
         const html = '<html>Document</html>';

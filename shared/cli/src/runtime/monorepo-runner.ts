@@ -106,6 +106,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     },
     { name: 'observability', path: 'packages/node/observability', needsDatabase: false },
     { name: 'node-application', path: 'packages/node/application', needsDatabase: false },
+    { name: 'node-endpoints', path: 'packages/node/endpoints', needsDatabase: false },
     {
         name: 'application-production',
         path: 'packages/node/application-production',

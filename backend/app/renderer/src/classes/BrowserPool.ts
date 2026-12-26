@@ -1,9 +1,11 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
-import type { Browser, Page } from 'puppeteer';
+import type { Browser, BrowserContext, Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
 import { rendererMetrics, type RenderOperation } from '../helpers/rendererMetrics.js';
+import { DestinationPolicy } from './DestinationPolicy.js';
+import { RenderProxy } from './RenderProxy.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -46,11 +48,31 @@ export class BrowserPool {
         });
     }
 
+    /**
+     * Each render has its own browser context with its own proxy. These flags close what is
+     * left outside of that.
+     */
+    private static readonly CHROMIUM_ARGS = [
+        // QUIC and WebRTC use UDP, which does not go through an HTTP proxy.
+        '--disable-quic',
+        '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+        // The browser itself (its default context, outside any render) requests Google hosts
+        // for updates and similar. Its proxy is a port where nothing listens and it resolves
+        // no names, so the renderer process makes no connection of its own. A render context
+        // replaces this proxy with its own.
+        '--proxy-server=http://127.0.0.1:1',
+        '--proxy-bypass-list=<-loopback>',
+        '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+        '--disable-component-update',
+        '--disable-domain-reliability',
+        '--no-pings',
+    ];
+
     /** Track unexpected disconnects separately from deliberate pool shutdown and recycling. */
     private static async launchBrowser(): Promise<Browser> {
         let browser: Browser;
         try {
-            browser = await puppeteer.launch({});
+            browser = await puppeteer.launch({ args: [...this.CHROMIUM_ARGS] });
         } catch (error) {
             rendererMetrics.recordLifecycleFailure('launch');
             throw error;
@@ -90,40 +112,62 @@ export class BrowserPool {
     }
 
     /**
-     * Open a render page and attempt to close it before leaving the browser slot.
-     * If rendering and closing both fail, propagate the original render error.
+     * Open a render page in its own browser context, so cookies, cache and storage are never
+     * shared between renders. The context reaches the network only through its own proxy,
+     * which applies `policy` to every connection. Before leaving the browser slot the page is
+     * emptied, the context (and with it the page) is closed and the proxy stops. If rendering
+     * and closing both fail, propagate the original render error.
      */
-    static async usePage<T>(browser: Browser, operation: RenderOperation, callback: (page: Page) => Promise<T>): Promise<T> {
+    static async usePage<T>(browser: Browser, operation: RenderOperation, callback: (page: Page, proxy: RenderProxy) => Promise<T>, policy = DestinationPolicy.shared): Promise<T> {
+        const proxy = await RenderProxy.listen(policy);
+        let context: BrowserContext;
         let page: Page;
         try {
-            page = await browser.newPage();
+            // Chromium skips the proxy for loopback unless told otherwise.
+            context = await browser.createBrowserContext({ proxyServer: proxy.url, proxyBypassList: ['<-loopback>'] });
         } catch (error) {
             rendererMetrics.recordLifecycleFailure('page_open');
+            await proxy.close();
+            throw error;
+        }
+        try {
+            page = await context.newPage();
+        } catch (error) {
+            rendererMetrics.recordLifecycleFailure('page_open');
+            await context.close().catch(() => {});
+            await proxy.close();
             throw error;
         }
 
         rendererMetrics.changeActivePages(operation, 1);
         let result: T;
         try {
-            result = await callback(page);
+            result = await callback(page, proxy);
         } catch (error) {
             // Cleanup failures are counted separately; preserve the original render error.
-            await this.closePage(page, operation).catch(() => {});
+            await this.closeContext(context, page, proxy, operation).catch(() => {});
             throw error;
         }
-        await this.closePage(page, operation);
+        await this.closeContext(context, page, proxy, operation);
         return result;
     }
 
     /** Stop counting the page as owned even if Chromium rejects the close request. */
-    private static async closePage(page: Page, operation: RenderOperation): Promise<void> {
+    private static async closeContext(context: BrowserContext, page: Page, proxy: RenderProxy, operation: RenderOperation): Promise<void> {
         try {
-            await page.close();
+            // Closing a context lifts request interception while scripts may still run.
+            // Stop the page's network first, then unload its document while it is still guarded.
+            proxy.refuseAll('closed');
+            await Promise.resolve().then(() => page.goto('about:blank', { timeout: this.UNLOAD_TIMEOUT_MS })).catch(() => {});
+            await context.close();
         } catch (error) {
             rendererMetrics.recordLifecycleFailure('page_close');
             throw error;
         } finally {
             rendererMetrics.changeActivePages(operation, -1);
+            await proxy.close();
         }
     }
+
+    private static readonly UNLOAD_TIMEOUT_MS = 2000;
 }
