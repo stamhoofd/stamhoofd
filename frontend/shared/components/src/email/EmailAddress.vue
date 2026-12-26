@@ -1,11 +1,8 @@
 <template>
-    <button v-if="emailWarningMessage" v-tooltip="emailWarningMessage" type="button" :class="{'style-tooltip': canManageEmailAddress && emailWarningMessage}" class="st-email-address" @click="onClickEmail">
-        <span class="truncate">{{ email }} </span>
-        <span class="icon warning text-size" />
-    </button>
-    <span v-else v-copyable :class="{'st-email-address': true, 'style-copyable': copyable}">
-        <span class="truncate">{{ email }} </span>
-        <span class="icon text-size" />
+    <span class="email-address">
+        <STCopyable :value="email" show-icon>{{ email }}</STCopyable>
+        <STButton v-if="emailWarningMessage && canManageEmailAddress" v-tooltip="emailWarningMessage" class="email-warning email-warning-button" variant="icon" size="tiny" icon="warning" :label="emailWarningMessage" @click="onClickEmail" />
+        <STIcon v-else-if="emailWarningMessage" v-tooltip="emailWarningMessage" class="email-warning" name="warning" size="small" variant="warning" :label="emailWarningMessage" />
     </span>
 </template>
 
@@ -14,18 +11,18 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { EmailInformation } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STCopyable from '@stamhoofd/ui/typography/STCopyable.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
 
 import { useEmailInformation } from '../hooks/useEmailInformation';
 import { useEmailWarning } from '../hooks/useEmailWarning';
 import { useAuth } from '../hooks/useAuth';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     email: string | null;
-    copyable?: boolean;
-}>(), {
-    copyable: true,
-});
+}>();
 const auth = useAuth();
 const present = usePresent();
 
@@ -55,19 +52,23 @@ async function presentEmailInformation(emailInformation: EmailInformation) {
 
 </script>
 
-<style lang="scss">
-@use "@stamhoofd/scss/base/variables.scss" as *;
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
 
-.st-email-address {
-    display: inline-grid;
-    grid-template-columns: 1fr auto;
-    gap: 3px;
-
-    .truncate {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+.email-address {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
+// At the end of the row, like the icon of an STDefinitionListItem with a problem
+.email-warning {
+    margin-left: auto;
+}
+
+// The same color as the icon for someone that cannot manage the address
+.email-address > .email-warning-button {
+    --color-icon: #{$color-warning};
+    color: $color-warning;
+}
 </style>

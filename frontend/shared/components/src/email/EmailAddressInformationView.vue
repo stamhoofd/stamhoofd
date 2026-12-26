@@ -8,64 +8,29 @@
                     {{ title }}
                 </h1>
 
-                <STList class="info">
-                    <STListItem>
-                        <h3 class="style-definition-label">
-                            {{ $t('%1FK') }}
-                        </h3>
-                        <p v-copyable class="style-definition-text style-copyable">
-                            <span>{{ emailInformation.email }}</span>
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="emailInformation.markedAsSpam" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1M9') }}</span><span class="icon warning tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            <I18nComponent :t="$t('%1MA')">
-                                <template #button="{content}">
-                                    <a class="inline-link" :href="LocalizedDomains.getDocs('spam-complaints')" target="_blank">
-                                        {{ content }}
-                                    </a>
-                                </template>
-                            </I18nComponent>
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="emailInformation.hardBounce" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1F8') }}</span><span class="icon warning tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            <I18nComponent :t="$t('%1MB')">
-                                <template #button="{content}">
-                                    <a class="inline-link" :href="LocalizedDomains.getDocs('bounces')" target="_blank">
-                                        {{ content }}
-                                    </a>
-                                </template>
-                            </I18nComponent>
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="emailInformation.unsubscribedAll" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1MC') }}</span><span class="icon warning tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ $t('%1MD') }}
-                        </p>
-                    </STListItem>
-
-                    <STListItem v-if="emailInformation.unsubscribedMarketing" class="theme-warning">
-                        <h3 class="style-definition-label">
-                            <span>{{ $t('%1ME') }}</span><span class="icon warning tiny" />
-                        </h3>
-                        <p class="style-definition-text">
-                            {{ $t('%1MF') }}
-                        </p>
-                    </STListItem>
-                </STList>
+                <STDefinitionList :aria-label="$t('%YI')">
+                    <STDefinitionListItem :label="$t('%1FK')" :value="emailInformation.email" copyable />
+                    <STDefinitionListItem v-if="emailInformation.markedAsSpam" :label="$t('%1M9')" variant="warning">
+                        <I18nComponent :t="$t('%1MA')">
+                            <template #button="{content}">
+                                <a class="inline-link" :href="LocalizedDomains.getDocs('spam-complaints')" target="_blank">
+                                    {{ content }}
+                                </a>
+                            </template>
+                        </I18nComponent>
+                    </STDefinitionListItem>
+                    <STDefinitionListItem v-if="emailInformation.hardBounce" :label="$t('%1F8')" variant="warning">
+                        <I18nComponent :t="$t('%1MB')">
+                            <template #button="{content}">
+                                <a class="inline-link" :href="LocalizedDomains.getDocs('bounces')" target="_blank">
+                                    {{ content }}
+                                </a>
+                            </template>
+                        </I18nComponent>
+                    </STDefinitionListItem>
+                    <STDefinitionListItem v-if="emailInformation.unsubscribedAll" :label="$t('%1MC')" :value="$t('%1MD')" variant="warning" />
+                    <STDefinitionListItem v-if="emailInformation.unsubscribedMarketing" :label="$t('%1ME')" :value="$t('%1MF')" variant="warning" />
+                </STDefinitionList>
 
                 <template v-if="canManageEmailAddress && wasBlocked">
                     <hr>
@@ -114,6 +79,8 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { EmailInformation } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';

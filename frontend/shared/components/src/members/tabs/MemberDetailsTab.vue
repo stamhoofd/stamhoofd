@@ -10,6 +10,7 @@
             <ViewMemberParentsBox :member="member" />
             <ViewMemberEmergencyContactsBox :member="member" />
             <ViewMemberRecordCategoriesBox :member="member" />
+            <ViewMemberAdministrativeBox :member="member" />
 
             <!-- Last: the status is rarely what someone opens a member for, and the warning block carries the urgent half. -->
             <ViewMemberJudicialRecordBox :member="member" />
@@ -31,6 +32,7 @@ import { useLoadFamily } from '#members/hooks/useLoadFamily.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { onMounted } from 'vue';
 import ViewMemberAccountsBox from '#members/components/view/ViewMemberAccountsBox.vue';
+import ViewMemberAdministrativeBox from '#members/components/view/ViewMemberAdministrativeBox.vue';
 import ViewMemberEmergencyContactsBox from '#members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberFamilyBox from '#members/components/view/ViewMemberFamilyBox.vue';
 import ViewMemberGeneralBox from '#members/components/view/ViewMemberGeneralBox.vue';

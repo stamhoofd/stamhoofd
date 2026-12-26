@@ -157,7 +157,7 @@ test('It shows a spinner while it waits for the signed url', async () => {
     });
 
     // The download can't be started a second time while it is running
-    expect(downloadButton().disabled).toBe(true);
+    expect(downloadButton().getAttribute('aria-busy')).toBe('true');
     await userEvent.click(downloadButton(), { force: true });
     expect(request).toHaveBeenCalledTimes(1);
 

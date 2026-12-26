@@ -1,24 +1,28 @@
 <template>
     <div v-if="shouldShow">
-        <div class="hover-box container">
-            <hr>
-            <h2 class="style-with-button">
-                <div>{{ $t('%f0') }}</div>
-            </h2>
+        <div class="container">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('%f0') }}
+            </STTitle>
             <p>{{ $t('%g4') }}</p>
-            <dl class="details-grid hover">
-                <template v-for="(email, index) of unverifiedEmails" :key="index">
-                    <MemberDetailWithButton :label="formatWithIndex('E-mailadres', index, unverifiedEmails)" :value="email" icon="trash" color="gray" :on-click="() => deleteEmail(email)" />
-                </template>
-
-                <template v-for="(phone, index) of unverifiedPhones" :key="index">
-                    <MemberDetailWithButton :label="formatWithIndex($t('%2k'), index, unverifiedPhones)" :value="phone" icon="trash" color="gray" :on-click="() => deletePhone(phone)" />
-                </template>
-
-                <template v-for="(address, index) of unverifiedAddresses" :key="index">
-                    <MemberDetailWithButton :label="formatWithIndex('Adres', index, unverifiedAddresses)" :value="addressToLines(address)" icon="trash" color="gray" :on-click="() => deleteAddress(address)" />
-                </template>
-            </dl>
+            <STDefinitionList>
+                <STDefinitionListItem v-for="email of unverifiedEmails" :key="email" :label="$t('%1FK')" :value="email" copyable>
+                    <template v-if="auth.hasFullAccess()" #actions>
+                        <STButton variant="icon" size="small" icon="trash" :label="$t('%CJ')" :loading="deleting.has(email)" @click="deleteEmail(email)" />
+                    </template>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-for="phone of unverifiedPhones" :key="phone" :label="$t('%2k')" :value="phone" copyable>
+                    <template v-if="auth.hasFullAccess()" #actions>
+                        <STButton variant="icon" size="small" icon="trash" :label="$t('%CJ')" :loading="deleting.has(phone)" @click="deletePhone(phone)" />
+                    </template>
+                </STDefinitionListItem>
+                <STDefinitionListItem v-for="address of unverifiedAddresses" :key="address.id" :label="$t('%Cn')" :value="formatAddress(address)" copyable>
+                    <template v-if="auth.hasFullAccess()" #actions>
+                        <STButton variant="icon" size="small" icon="trash" :label="$t('%CJ')" :loading="deleting.has(address.id)" @click="deleteAddress(address)" />
+                    </template>
+                </STDefinitionListItem>
+            </STDefinitionList>
         </div>
     </div>
 </template>
@@ -27,13 +31,19 @@
 import type { AutoEncoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import type { Address, PlatformMember } from '@stamhoofd/structures';
-import { CountryHelper, MemberDetails, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
-import { computed } from 'vue';
-import { useCountry } from '#hooks/useCountry.ts';
+import { MemberDetails, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { Formatter } from '@stamhoofd/utility';
+import { computed, ref } from 'vue';
+import { useAuth } from '#hooks/useAuth.ts';
+import { useFormatAddress } from '#hooks/useFormatAddress.ts';
 import { CenteredMessage } from '../../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePlatformFamilyManager } from '../../PlatformFamilyManager';
-import MemberDetailWithButton from '../detail/MemberDetailWithButton.vue';
 
 defineOptions({
     inheritAttrs: false,
@@ -45,27 +55,17 @@ const props = defineProps<{
 
 const platformFamilyManager = usePlatformFamilyManager();
 
-const currentCountry = useCountry();
+const auth = useAuth();
+const formatAddress = useFormatAddress();
+/** The values that are being deleted: an email address, phone number or the id of an address. */
+const deleting = ref(new Set<string>());
 
 const memberDetails = computed(() => props.member.patchedMember.details);
 const unverifiedAddresses = computed(() => memberDetails.value.unverifiedAddresses ?? []);
-const unverifiedPhones = computed(() => memberDetails.value.unverifiedPhones ?? []);
-const unverifiedEmails = computed(() => memberDetails.value.unverifiedEmails ?? []);
+const unverifiedPhones = computed(() => Formatter.uniqueArray(memberDetails.value.unverifiedPhones ?? []));
+const unverifiedEmails = computed(() => Formatter.uniqueArray(memberDetails.value.unverifiedEmails ?? []));
 
 const shouldShow = computed(() => unverifiedAddresses.value.length > 0 || unverifiedPhones.value.length > 0 || unverifiedEmails.value.length > 0);
-
-function formatWithIndex<T>(label: string, index: number, array: T[]) {
-    if (array.length === 1) return label;
-    return `${label} ${index + 1}`;
-}
-
-function addressToLines(address: Address): string[] {
-    const lines = [`${address.street} ${address.number}`, `${address.postalCode} ${address.city}`];
-    if (address.country !== currentCountry.value) {
-        lines.push(CountryHelper.getName(address.country));
-    }
-    return lines;
-}
 
 async function deletePhone(phone: string) {
     await deleteFromMemberDetails({
@@ -106,7 +106,12 @@ async function deleteFromMemberDetails<T extends string | number | (AutoEncoder 
 
         if (typeof valueToDelete === 'string' || typeof valueToDelete === 'number') {
             const arrayPatch = new PatchableArray<typeof valueToDelete, typeof valueToDelete, typeof valueToDelete>();
-            arrayPatch.addDelete(valueToDelete);
+            // One delete only removes the first of equal values, and they are shown as one row
+            for (const value of memberDetails.value[key] as unknown[]) {
+                if (value === valueToDelete) {
+                    arrayPatch.addDelete(valueToDelete);
+                }
+            }
             detailsPatch = arrayPatch;
         } else {
             const arrayPatch = new PatchableArray() as PatchableArrayAutoEncoder<AutoEncoder & { id: string }>;
@@ -119,10 +124,14 @@ async function deleteFromMemberDetails<T extends string | number | (AutoEncoder 
             details: MemberDetails.patch({ [key]: detailsPatch }),
         }));
 
+        const deletingKey = typeof valueToDelete === 'object' ? valueToDelete.id : valueToDelete.toString();
+        deleting.value.add(deletingKey);
         try {
             await platformFamilyManager.isolatedPatch([member], membersPatch);
         } catch (error) {
             Toast.fromError(error).show();
+        } finally {
+            deleting.value.delete(deletingKey);
         }
     }
 }
