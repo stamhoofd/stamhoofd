@@ -46,27 +46,36 @@ export const MemberResponsibilityRecordLogger = new ModelLogger(MemberResponsibi
             result.generatePatchList = false;
         }
 
+        const platform = await Platform.getSharedStruct();
+        let responsibility = platform.config.responsibilities.find(
+            (r) => r.id === event.model.responsibilityId,
+        );
+        if (!responsibility && event.model.organizationId) {
+            // Created by the organization itself
+            const organization = await Organization.getByID(event.model.organizationId);
+            responsibility = organization?.privateMeta.responsibilities.find(
+                (r) => r.id === event.model.responsibilityId,
+            );
+        }
+
         return {
             ...result,
             data: {
                 member,
                 group,
-                platform: await Platform.getSharedStruct(),
+                responsibility,
             },
             objectId: event.model.memberId,
         };
     },
 
     createReplacements(model, options) {
-        const name = options.data.platform.config.responsibilities.find(
-            (r) => r.id === model.responsibilityId,
-        )?.name;
         const map = new Map([
             [
                 'r',
                 AuditLogReplacement.create({
                     id: model.responsibilityId,
-                    value: name,
+                    value: options.data.responsibility?.name,
                     type: AuditLogReplacementType.MemberResponsibility,
                 }),
             ],
