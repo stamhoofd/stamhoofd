@@ -77,6 +77,12 @@ test.describe('Anonymization of an inactive organization (organization mode) @or
 
         await expect(page.getByTestId('anonymization-not-planned')).toContainText('De gegevens van deze vereniging blijven bewaard.');
 
+        // Only administrators with full access can delete an organization
+        await page.getByTestId('view-actions-more').filter({ visible: true }).click();
+        await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Verwijderen' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('context-menu-item-title')).toHaveCount(0);
+
         // Plan the anonymization: 30 days from now by default
         const saveView = await openEditView(page);
         await saveView.getByTestId('plan-anonymization').click();

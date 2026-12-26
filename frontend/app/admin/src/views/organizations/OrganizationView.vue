@@ -280,7 +280,7 @@ async function editOrganization() {
 
 const actions = computed<SecondaryViewAction[]>(() => [
     { name: $t('%f9'), placement: 'icon', icon: 'edit', enabled: hasWrite.value, action: editOrganization },
-    { name: $t('%CJ'), icon: 'trash', destructive: true, loading: deleting.value, action: deleteMe },
+    { name: $t('%CJ'), icon: 'trash', destructive: true, enabled: auth.hasPlatformFullAccess(), loading: deleting.value, action: deleteMe },
 ]);
 
 async function deleteMe() {
