@@ -32,6 +32,7 @@ import {
     testDatabaseUserVariable,
     testDatabaseVariable,
     testStatisticsDatabaseVariable,
+    testReservationsDatabaseVariable,
     unitTestDatabaseBaseNames,
 } from '../config/test-database-config.js';
 import type { CliContext } from '../context/create-context.js';
@@ -154,6 +155,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'renderer', path: 'backend/app/renderer', needsDatabase: false },
     { name: 'redirecter', path: 'backend/app/redirecter', needsDatabase: false },
     { name: 'statistics-syncer', path: 'backend/app/statistics-syncer', needsDatabase: true },
+    { name: 'reservations', path: 'backend/app/reservations', needsDatabase: true },
     { name: 'backup', path: 'backend/app/backup', needsDatabase: false },
     { name: 'api', path: 'backend/app/api', needsDatabase: true },
     // Browser tests (vitest browser mode); need a Playwright Chromium: `pnpm --dir tests/playwright exec playwright install chromium`.
@@ -724,7 +726,9 @@ async function prepareUnitTestDatabase(
                 developmentMysqlServer(mysql),
                 [
                     ...(clear
-                        ? [names.main, names.statistics].map((name) => dropDatabaseStatement(name))
+                        ? [names.main, names.statistics, names.reservations].map((name) =>
+                              dropDatabaseStatement(name),
+                          )
                         : []),
                     createDatabaseStatement(names.main),
                 ],
@@ -738,6 +742,7 @@ async function prepareUnitTestDatabase(
         ...sharedServerTestEnv(context, mysql),
         [testDatabaseVariable]: names.main,
         [testStatisticsDatabaseVariable]: names.statistics,
+        [testReservationsDatabaseVariable]: names.reservations,
     };
 }
 

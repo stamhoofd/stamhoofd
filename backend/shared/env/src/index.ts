@@ -57,6 +57,10 @@ export async function load(settings?: { path?: string; service?: BackendApp }) {
     if (settings?.service === BackendApp.Renderer) {
         return;
     }
+    // Connects to its own database with the settings in reservationsDatabase, never to the main one
+    if (settings?.service === BackendApp.Reservations) {
+        return;
+    }
 
     // The syncer reads the administration through the models, so the shared connection is pointed at
     // the database it was given. It writes to the statistics database, which lives on the Metabase

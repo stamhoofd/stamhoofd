@@ -36,6 +36,7 @@ export function updateLinkedEnvs() {
 function applyDatabaseOverrides(env: typeof testEnv) {
     const database = process.env.STAMHOOFD_TEST_DB_DATABASE;
     const statisticsDatabase = process.env.STAMHOOFD_TEST_STATISTICS_DB_DATABASE;
+    const reservationsDatabase = process.env.STAMHOOFD_TEST_RESERVATIONS_DB_DATABASE;
     const user = process.env.STAMHOOFD_TEST_DB_USER;
     const password = process.env.STAMHOOFD_TEST_DB_PASS;
 
@@ -46,7 +47,15 @@ function applyDatabaseOverrides(env: typeof testEnv) {
     if (statisticsDatabase) {
         env.statisticsDatabase.DB_DATABASE = statisticsDatabase;
     }
-    for (const connection of [env, env.stamhoofdDatabase, env.statisticsDatabase]) {
+    if (reservationsDatabase) {
+        env.reservationsDatabase.DB_DATABASE = reservationsDatabase;
+    }
+    for (const connection of [
+        env,
+        env.stamhoofdDatabase,
+        env.statisticsDatabase,
+        env.reservationsDatabase,
+    ]) {
         if (user) {
             connection.DB_USER = user;
         }

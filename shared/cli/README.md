@@ -895,14 +895,14 @@ The integrated libraries are standalone, published packages under `packages/comm
 `pnpm stam test` runs `build:shared` first and only prepares MySQL when a selected package needs one. Which MySQL depends on the [MySQL mode](#mysql-mode):
 
 - `per-run`: a MySQL container that runs off a data volume that persists between runs (so the data dir + migrations are reused, mapped `DB_PORT`), and is shut down after the run. Both the container and volume are namespaced per worktree so runs don't collide.
-- `shared` and `local`: the shared container or your local MySQL, which keep running afterwards. Each worktree uses its own databases: `stamhoofd-tests` and `statistics-tests` in the primary worktree, `stamhoofd-tests-<instance>` and `statistics-tests-<instance>` in the others. `stam test` passes them to the tests as `STAMHOOFD_TEST_DB_DATABASE` and `STAMHOOFD_TEST_STATISTICS_DB_DATABASE` (plus `STAMHOOFD_TEST_DB_USER` / `STAMHOOFD_TEST_DB_PASS` for a local MySQL); without them the tests keep the defaults of `shared/test-utils`.
+- `shared` and `local`: the shared container or your local MySQL, which keep running afterwards. Each worktree uses its own databases: `stamhoofd-tests`, `statistics-tests` and `reservations-tests` in the primary worktree, with `-<instance>` behind the name in the others. `stam test` passes them to the tests as `STAMHOOFD_TEST_DB_DATABASE`, `STAMHOOFD_TEST_STATISTICS_DB_DATABASE` and `STAMHOOFD_TEST_RESERVATIONS_DB_DATABASE` (plus `STAMHOOFD_TEST_DB_USER` / `STAMHOOFD_TEST_DB_PASS` for a local MySQL); without them the tests keep the defaults of `shared/test-utils`.
 
 Every CLI-managed MySQL container, including the shared development container `stamhoofd-mysql`, disables binary logging and uses `innodb_flush_log_at_trx_commit=2` to avoid syncing every write to disk. Transactions, redo recovery, constraints, and collations are unchanged, but a host failure can lose recent writes, also in the development database: use `stam db backup` for data you want to keep. Test data is rebuildable; use `--clear` if necessary. A local MySQL keeps its own settings until `stam setup mysql` applies these (see [MySQL mode](#mysql-mode)).
 
 ```bash
 pnpm stam test unit                                 # every unit package (excludes Playwright)
 pnpm stam test coverage                             # package coverage with the same isolated MySQL lifecycle
-pnpm stam test api                                  # one package (api, models, vies, sql, statistics-syncer, backup, filters, structures, signed-pdf, renderer, redirecter, queues, utility, sgv, object-differ, eslint, vite-config, metabase, i18n-uuid, cli, ui, web-environment, components, networking, sgv-frontend, pdf-viewer, node-endpoints)
+pnpm stam test api                                  # one package (api, models, vies, sql, statistics-syncer, reservations, backup, filters, structures, signed-pdf, renderer, redirecter, queues, utility, sgv, object-differ, eslint, vite-config, metabase, i18n-uuid, cli, ui, web-environment, components, networking, sgv-frontend, pdf-viewer, node-endpoints)
 pnpm stam test api --coverage                       # collect coverage for one package
 pnpm stam test unit SomeFile                         # filter by filename across all packages
 pnpm stam test structures bundle-discounts           # package + filename filter

@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-types
+.cache
+coverage
+*.tsbuildinfo
+.env.json

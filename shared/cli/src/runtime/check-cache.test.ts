@@ -24,6 +24,7 @@ const typecheckPackages = [
     'backend/app/redirecter',
     'backend/app/renderer',
     'backend/app/statistics-syncer',
+    'backend/app/reservations',
 ];
 
 const frontendPackages = readdirSync(new URL('frontend/shared/', root))
