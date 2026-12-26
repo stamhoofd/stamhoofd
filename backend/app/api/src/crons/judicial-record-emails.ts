@@ -41,11 +41,11 @@ async function judicialRecordEmails() {
         return;
     }
 
-    await sendJudicialRecordEmails();
+    await sendJudicialRecordEmails(now);
     lastRunDate = now.getDate();
 }
 
-export async function sendJudicialRecordEmails() {
+export async function sendJudicialRecordEmails(now = new Date()) {
     if ((await getJudicialRecordMinimumAges()).size === 0) {
         return;
     }
@@ -53,7 +53,7 @@ export async function sendJudicialRecordEmails() {
     const platform = await Platform.getSharedPrivateStruct();
 
     if (STAMHOOFD.userMode === 'platform' && hasJudicialRecordFeature({ platform })) {
-        await sendEmails(null);
+        await sendEmails({ organization: null, now });
         return;
     }
 
@@ -72,28 +72,60 @@ export async function sendJudicialRecordEmails() {
         if (STAMHOOFD.userMode === 'platform') {
             organizationIds.push(organization.id);
         } else {
-            await sendEmails(organization);
+            await sendEmails({ organization, now });
         }
     }
 
     if (organizationIds.length > 0) {
         // Also sent by the platform, but only to the members of the organizations that enabled the feature
-        await sendEmails(null, {
-            responsibilities: { $elemMatch: { organizationId: { $in: organizationIds } } },
+        await sendEmails({
+            organization: null,
+            now,
+            scope: {
+                responsibilities: { $elemMatch: { organizationId: { $in: organizationIds } } },
+            },
         });
     }
 }
 
-async function sendEmails(organization: Organization | null, scope: StamhoofdFilter = null) {
+async function sendEmails({
+    organization,
+    now,
+    scope = null,
+}: {
+    organization: Organization | null;
+    now: Date;
+    scope?: StamhoofdFilter;
+}) {
+    // The end of the day, because a run can start a few minutes earlier than the one a month before
+    const monthsAgo = (months: number) =>
+        Formatter.luxon(now).minus({ months }).endOf('day').toJSDate();
+
     await sendTemplate({
         organization,
         type: EmailTemplateType.JudicialRecordRequired,
         filter: mergeFilters([
             scope,
+            { judicialRecordStatus: JudicialRecordStatus.Required },
             {
-                judicialRecordStatus: JudicialRecordStatus.Required,
-                judicialRecordEmailedAt: null,
+                $or: [
+                    { judicialRecordEmailedAt: null },
+                    // The monthly reminders stopped in between, so this is a new request.
+                    // E.g. the previous approval expired
+                    { judicialRecordEmailedAt: { $lte: monthsAgo(2) } },
+                ],
             },
+        ]),
+    });
+
+    await sendTemplate({
+        organization,
+        type: EmailTemplateType.JudicialRecordReminder,
+        filter: mergeFilters([
+            scope,
+            { judicialRecordStatus: JudicialRecordStatus.Required },
+            { judicialRecordEmailedAt: { $gt: monthsAgo(2) } },
+            { judicialRecordEmailedAt: { $lte: monthsAgo(1) } },
         ]),
     });
 }
