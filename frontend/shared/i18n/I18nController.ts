@@ -286,6 +286,12 @@ export class I18nController {
         return false;
     }
 
+    /** Also for a country that isn't used on this platform, unlike isValidLocale. */
+    static hasLocaleFormat(part: string) {
+        const [language, country, ...other] = part.split('-');
+        return other.length === 0 && languages.includes(language.toLowerCase() as Language) && countries.includes(country?.toUpperCase() as Country);
+    }
+
     static isValidLanguage(language: string): language is Language {
         return languages.includes(language as Language);
     }

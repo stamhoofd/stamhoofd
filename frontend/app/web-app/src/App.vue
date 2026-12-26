@@ -19,6 +19,7 @@ import { ModalStackEventBus, ReplaceRootEventBus } from '@stamhoofd/components/o
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ToastBox from '@stamhoofd/components/overlays/ToastBox.vue';
 import { useProvidePaymentViews } from '@stamhoofd/components/payments/providePaymentViews';
+import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { loadSessionLocale } from '@stamhoofd/frontend-application/SessionLocalization';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
@@ -43,6 +44,9 @@ HistoryManager.debug = STAMHOOFD.environment === 'test';
 if (STAMHOOFD.environment === 'development') {
     Error.stackTraceLimit = Infinity; // unlimited stack trace to debug infinite loops
 }
+
+// Before the first use of the path
+UrlHelper.isLocale = part => I18nController.hasLocaleFormat(part);
 
 const root = new ComponentWithProperties(PromiseView, {
     promise: async () => {

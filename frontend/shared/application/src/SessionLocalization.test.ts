@@ -78,6 +78,17 @@ describe('session localization', () => {
         expect(I18nController.shared.locale).toBe('fr-BE');
     });
 
+    test('a path that looks like a locale is not removed from the URL', async () => {
+        vi.spyOn(UrlHelper, 'isLocale').mockImplementation(part => I18nController.hasLocaleFormat(part));
+
+        const getParts = (path: string) => new UrlHelper('https://shop.stamhoofd.app' + path).getParts();
+        expect(getParts('/nl-BE/webshop')).toEqual(['webshop']);
+        expect(getParts('/fr-nl/webshop')).toEqual(['webshop']);
+        expect(getParts('/nl-BE/ab-cd')).toEqual(['ab-cd']);
+        expect(getParts('/ab-cd')).toEqual(['ab-cd']);
+        expect(getParts('/31-12')).toEqual(['31-12']);
+    });
+
     test('only the active session updates country on organization changes', async () => {
         const first = createSession();
         await loadSessionLocale(first, { country: Country.Belgium, locales });
