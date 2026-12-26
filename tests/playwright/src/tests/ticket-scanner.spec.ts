@@ -10,6 +10,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Cart, CartItem, Customer, OrderData, OrderStatus, Permissions, ResourcePermissions, UserPermissions, WebshopTicketType } from '@stamhoofd/structures';
+import { getOpenedCameras } from '../helpers/fakeCamera.js';
 import { WorkerData } from '../helpers/index.js';
 import { getTicketUrl, isTicketLookup, TicketScannerDevice, toOfflineTickets } from '../helpers/page/webshop/TicketScannerDevice.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -119,6 +120,35 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
     }
 
     test.describe('Scanning', () => {
+        test('Should open the main back camera in a high resolution and switch between the cameras', async ({ browser, storageState }) => {
+            const webshop = await createTicketWebshop('Camera');
+            const device = await TicketScannerDevice.create({ browser, storageState, organization, webshop });
+
+            await device.openScanner();
+            await device.waitUntilReady();
+
+            const expectOpenedCamera = async (label: string) => {
+                await expect.poll(async () => (await getOpenedCameras(device.page)).at(-1)?.label).toBe(label);
+            };
+
+            // The browser itself opens camera 3 by default
+            await expectOpenedCamera('camera2 0, facing back');
+
+            const switchButton = device.scannerView.getByTestId('switch-camera-button');
+            for (const label of ['camera2 1, facing front', 'camera2 3, facing back', 'camera2 2, facing back', 'camera2 0, facing back']) {
+                await switchButton.click();
+                await expectOpenedCamera(label);
+            }
+
+            // Without a resolution, browsers use 640x480, which is too blurry for QR codes at a distance
+            for (const { constraints } of await getOpenedCameras(device.page)) {
+                expect(constraints).toMatchObject({
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                });
+            }
+        });
+
         test('Should accept a valid ticket once and warn when it is scanned again', async ({ browser, storageState }) => {
             const webshop = await createTicketWebshop('Geldig');
             const ticket = await createTicket(webshop);
