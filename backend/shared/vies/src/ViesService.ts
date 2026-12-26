@@ -40,10 +40,6 @@ function isSameNumber(a: string, b: string) {
     return clean(a) === clean(b);
 }
 
-function isUnavailable(e: unknown) {
-    return (isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('service_unavailable');
-}
-
 export class ViesServiceStatic {
     /**
      * Validate a company.
@@ -51,9 +47,9 @@ export class ViesServiceStatic {
      * If validating a company before a patch is applied, also send the patch (make sure company is already patched with that patch).
      * This will also apply small corrections to the patch itself, so it is safe to apply later.
      *
-     * @param allowUnverified For billing details that somebody edits: when VIES is unavailable, only refuse a new VAT
-     * number. Everything else can be saved, also a company number that VIES could not check. Also asks VIES again when it
-     * said earlier that the company is not liable for VAT.
+     * @param allowUnverified For billing details that somebody edits: when VIES is unavailable, a company number
+     * without a recent answer can still be saved. Also asks VIES again when it said earlier that the company is not
+     * liable for VAT.
      * @param savedCompany The company before the changes, to keep its VAT number when VIES is unavailable
      */
     async checkCompany(
@@ -140,18 +136,8 @@ export class ViesServiceStatic {
             const VATNumber = await this.checkVATNumber(
                 company.address.country,
                 company.VATNumber,
-            ).catch((e) => {
-                const saved = savedCompany?.VATNumber;
-                if (
-                    allowUnverified &&
-                    saved &&
-                    isSameNumber(saved, company.VATNumber!) &&
-                    isUnavailable(e)
-                ) {
-                    return saved;
-                }
-                throw e;
-            });
+                { savedVATNumber: savedCompany?.VATNumber },
+            );
 
             if (patch) {
                 patch.VATNumber = VATNumber;
@@ -229,6 +215,7 @@ export class ViesServiceStatic {
         try {
             const corrected = await this.checkVATNumber(Country.Belgium, correctedVATNumber, {
                 useCachedInvalidResult: !allowUnverified,
+                savedVATNumber,
             });
 
             // this is a VAT number, not a company number
@@ -239,14 +226,12 @@ export class ViesServiceStatic {
         } catch (e) {
             if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('invalid_field')) {
                 // Ignore: normal that it is not a valid VAT number
-            } else if (allowUnverified && isUnavailable(e)) {
-                // We don't know whether it is a VAT number
-                if (savedVATNumber && isSameNumber(savedVATNumber, correctedVATNumber)) {
-                    return {
-                        companyNumber: savedVATNumber.substring(2),
-                        VATNumber: savedVATNumber,
-                    };
-                }
+            } else if (
+                allowUnverified &&
+                (isSimpleError(e) || isSimpleErrors(e)) &&
+                e.hasCode('service_unavailable')
+            ) {
+                // No recent answer: we don't know whether it is a VAT number
             } else {
                 // Other errors should be thrown
                 throw e;
@@ -261,10 +246,17 @@ export class ViesServiceStatic {
         };
     }
 
+    /**
+     * @param useCachedInvalidResult Don't ask VIES again when it recently said that the number is not valid
+     * @param savedVATNumber When VIES is unavailable, this number stays valid
+     */
     async checkVATNumber(
         country: Country,
         vatNumber: string,
-        { useCachedInvalidResult = false }: { useCachedInvalidResult?: boolean } = {},
+        {
+            useCachedInvalidResult = false,
+            savedVATNumber = null,
+        }: { useCachedInvalidResult?: boolean; savedVATNumber?: string | null } = {},
     ): Promise<string> {
         const result = jsvat.checkVAT(
             vatNumber,
@@ -286,7 +278,13 @@ export class ViesServiceStatic {
         }
 
         try {
-            if (!(await this.isVATNumberValid(country, formatted, { useCachedInvalidResult }))) {
+            const isSaved = !!savedVATNumber && isSameNumber(savedVATNumber, formatted);
+            if (
+                !(await this.isVATNumberValid(country, formatted, {
+                    useCachedInvalidResult,
+                    isSaved,
+                }))
+            ) {
                 throw new SimpleError({
                     code: 'invalid_field',
                     message: $t('%1TG', { 'vat-number': formatted }),
@@ -318,15 +316,16 @@ export class ViesServiceStatic {
     private async isVATNumberValid(
         country: Country,
         VATNumber: string,
-        { useCachedInvalidResult }: { useCachedInvalidResult: boolean },
+        { useCachedInvalidResult, isSaved }: { useCachedInvalidResult: boolean; isSaved: boolean },
     ): Promise<boolean> {
-        let cached = await ViesCachedResult.getByID(VATNumber);
-        if (cached?.result === false && !useCachedInvalidResult) {
-            // The company can have become liable for VAT since then
-            cached = undefined;
-        }
+        const cached = await ViesCachedResult.getByID(VATNumber);
 
-        if (cached && cached.checkedAt >= monthsAgo(RefreshAfterMonths)) {
+        // After an invalid result, the company can have become liable for VAT
+        if (
+            cached &&
+            (cached.result || useCachedInvalidResult) &&
+            cached.checkedAt >= monthsAgo(RefreshAfterMonths)
+        ) {
             return cached.result;
         }
 
@@ -334,13 +333,16 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
-            if (cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths)) {
+            const cachedResult =
+                cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths) ? cached.result : null;
+            const fallback = isSaved ? true : cachedResult;
+            if (fallback !== null) {
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
                     body: 'VIES error',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
-                return cached.result;
+                return fallback;
             }
             throw error;
         }
