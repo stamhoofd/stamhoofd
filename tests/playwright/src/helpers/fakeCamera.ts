@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Replaces the camera and the QR code detector of the page, so showQRCodeToCamera decides what gets scanned.
+ * Replaces the cameras by those of an Android phone with multiple back lenses, and the QR code detector of the page, so showQRCodeToCamera decides what gets scanned.
  * Call before the page loads.
  */
 export async function installFakeCamera(page: Page) {
@@ -37,12 +37,28 @@ export async function installFakeCamera(page: Page) {
             requestAnimationFrame(draw);
         };
 
-        navigator.mediaDevices.getUserMedia = async () => {
+        // In the order of Chromium on an Android phone: the front camera first, and the back cameras in reverse
+        const cameras = ['camera2 1, facing front', 'camera2 3, facing back', 'camera2 2, facing back', 'camera2 0, facing back']
+            .map((label, index) => ({ kind: 'videoinput', label, deviceId: `fake-camera-${index}`, groupId: '' }));
+        const openedCameras: { label: string; constraints: MediaTrackConstraints }[] = [];
+        (window as any).getOpenedCameras = () => openedCameras;
+
+        navigator.mediaDevices.enumerateDevices = async () => cameras as MediaDeviceInfo[];
+        navigator.mediaDevices.getUserMedia = async (options) => {
+            const constraints = options!.video as MediaTrackConstraints;
+            const deviceId = (constraints.deviceId as ConstrainDOMStringParameters | undefined)?.exact;
+            const camera = cameras.find(c => deviceId ? c.deviceId === deviceId : c.label.includes('facing back'))!;
+            openedCameras.push({ label: camera.label, constraints });
+
             if (!isDrawing) {
                 isDrawing = true;
                 draw();
             }
-            return canvas.captureStream(10);
+            const stream = canvas.captureStream(10);
+            const track = stream.getVideoTracks()[0];
+            const settings = track.getSettings();
+            track.getSettings = () => ({ ...settings, deviceId: camera.deviceId });
+            return stream;
         };
     });
 }
@@ -52,4 +68,11 @@ export async function installFakeCamera(page: Page) {
  */
 export async function showQRCodeToCamera(page: Page, value: string | null) {
     await page.evaluate(value => (window as any).showToFakeCamera(value), value);
+}
+
+/**
+ * Every camera the page opened, oldest first.
+ */
+export async function getOpenedCameras(page: Page): Promise<{ label: string; constraints: MediaTrackConstraints }[]> {
+    return await page.evaluate(() => (window as any).getOpenedCameras());
 }

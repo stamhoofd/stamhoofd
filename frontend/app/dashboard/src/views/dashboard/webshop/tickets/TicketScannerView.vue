@@ -11,7 +11,7 @@
                     <button v-if="hasFlash" class="round-button" :class="{ selected: isFlashOn }" type="button" @click="toggleFlash">
                         <span class="icon flashlight" />
                     </button>
-                    <button v-if="cameras.length > 1" class="round-button" type="button" @click="switchCamera">
+                    <button v-if="cameras.length > 1" class="round-button" type="button" :aria-label="$t('%aAY')" data-testid="switch-camera-button" @click="switchCamera">
                         <span class="icon reverse" />
                     </button>
                     <button v-if="isDevelopment" class="round-button" type="button" :title="$t('%Ztq')" @click="deleteDatabaseAndReload">
@@ -58,6 +58,7 @@ import { Request } from '@stamhoofd/common-networking';
 import { isSyncCancelled } from '../repositories/syncProgress';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
+import { openCamera, stopCamera } from '@stamhoofd/components/helpers/cameras.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '@stamhoofd/components/Spinner.vue';
@@ -222,10 +223,7 @@ function switchCamera() {
     console.log(cameraIndex.value);
     // this.scanner?.setCamera(cameras.value[cameraIndex.value].id)
 
-    setStream({
-        video: { deviceId: cameras.value[cameraIndex.value].deviceId },
-        audio: false,
-    }, true).catch(console.error);
+    setStream(cameras.value[cameraIndex.value].deviceId, true).catch(console.error);
 }
 
 function toggleFlash() {
@@ -428,7 +426,7 @@ function stopStream() {
     }
 }
 
-async function setStream(constraints: MediaStreamConstraints, force = false) {
+async function setStream(cameraId: string | null, force = false) {
     if (videoRef.value === null) {
         return;
     }
@@ -449,13 +447,9 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         video.srcObject = stream.value;
     } else {
         stopStream();
-        // Not adding `{ audio: true }` since we only want video now
-        const mediaStream = await navigator.mediaDevices
-            .getUserMedia(constraints);
+        const mediaStream = await openCamera(cameraId);
         if (request !== cameraRequest || videoRef.value !== video) {
-            for (const track of mediaStream.getTracks()) {
-                track.stop();
-            }
+            stopCamera(mediaStream);
             return;
         }
         stream.value = mediaStream;
@@ -751,16 +745,7 @@ async function startScanning() {
 
     // Get access to the camera!
     if (navigator.mediaDevices) {
-        await setStream(
-            cameras.value.length > 0
-                ? {
-                        video: { deviceId: cameras.value[cameraIndex.value].deviceId },
-                        audio: false,
-                    }
-                : {
-                        video: { facingMode: 'environment' },
-                        audio: false,
-                    });
+        await setStream(cameras.value.length > 0 ? cameras.value[cameraIndex.value].deviceId : null);
     }
 
     /* this.scanner = new QrScanner(videoRef.value as HTMLVideoElement, (result) => {
