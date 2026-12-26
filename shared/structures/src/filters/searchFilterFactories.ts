@@ -41,3 +41,38 @@ export function getOrderSearchFilter(
         },
     };
 }
+
+/**
+ * The organizations a search in the organizations table finds.
+ */
+export function getOrganizationSearchFilter(search: string | null): StamhoofdFilter | null {
+    if (!search) {
+        return null;
+    }
+
+    const filters: StamhoofdFilter[] = [
+        {
+            name: {
+                $contains: search,
+            },
+        },
+        {
+            uri: search,
+        },
+    ];
+
+    if (search.includes('@')) {
+        // Also search in the email addresses of admins
+        filters.push({
+            admins: {
+                $elemMatch: {
+                    email: {
+                        $contains: search,
+                    },
+                },
+            },
+        });
+    }
+
+    return { $or: filters };
+}
