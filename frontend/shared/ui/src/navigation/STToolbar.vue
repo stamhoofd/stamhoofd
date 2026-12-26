@@ -177,6 +177,11 @@ function updateSize() {
         @include end-aligned;
     }
 
+    // Only in sheets: the width of a container does not depend on its content, so the view sets its own (minimum) width
+    .sheet & {
+        container: st-toolbar / inline-size;
+    }
+
     // Phones are detected by device, because they are wider than 600px in landscape or when unfolded
     &.phone {
         @include end-aligned;
@@ -276,9 +281,15 @@ function updateSize() {
             }
         }
 
-        // Same in sheets and small views, but only for a single button
+        // Same in small views and in sheets that are not wide, but only for a single button
         &:not(.has-left):not(:has(> div:last-child > :nth-child(2))) {
-            .sheet &, :where(.st-view.small, .st-view:has(> main.small)) > &, :where(.st-view.small > main, .st-view > main.small) > & {
+            .sheet & {
+                @container st-toolbar (max-width: 600px) {
+                    @include single-full-width-button;
+                }
+            }
+
+            :where(.st-view.small, .st-view:has(> main.small)) > &, :where(.st-view.small > main, .st-view > main.small) > & {
                 @include single-full-width-button;
             }
         }

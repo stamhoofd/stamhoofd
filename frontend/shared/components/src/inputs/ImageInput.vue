@@ -75,8 +75,8 @@ const { loading, errorBox, dragging, dropHandlers, onChangeFile, crop } = useIma
     validator: props.validator,
 });
 
-/** Between the buttons, in pixels: enough to not remove the image by accident */
-const buttonGap = 24;
+/** Between the buttons, in pixels. Their touch areas do not overlap, to not remove the image by accident. */
+const buttonGap = 12;
 
 const isSquare = computed(() => {
     if (props.resolutions === null) {
