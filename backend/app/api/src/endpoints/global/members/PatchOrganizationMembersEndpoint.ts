@@ -296,7 +296,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
 
             // We risk creating a new member without being able to access it manually afterwards
             // Cache access to this member temporarily in memory. Only after a successful save: the id is chosen by the client.
-            await Context.auth.temporarilyGrantMemberAccess(member, PermissionLevel.Full);
+            // Not for an existing member: that would give access to data the user can't access.
+            if (!duplicate) {
+                await Context.auth.temporarilyGrantMemberAccess(member, PermissionLevel.Full);
+            }
 
             members.push(member);
             updateMembershipMemberIds.add(member.id);
