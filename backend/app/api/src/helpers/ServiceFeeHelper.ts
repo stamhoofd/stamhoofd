@@ -185,12 +185,9 @@ export class ServiceFeeHelper {
         let fee = 0;
         const vat = await this.getVATPercentage(organization);
 
+        // Excluding VAT
         function calculateFee(fixed: number, percentageTimes100: number) {
-            return STMath.round(
-                (STMath.round(fixed + Math.max(1, (totalPrice * percentageTimes100) / 100 / 100)) *
-                    (100 + vat)) /
-                    100,
-            ); // € 0,21 + 0,2%
+            return STMath.round(fixed + Math.max(1, (totalPrice * percentageTimes100) / 100 / 100)); // € 0,21 + 0,2%
         }
 
         if (payment.method === PaymentMethod.iDEAL) {
@@ -201,11 +198,12 @@ export class ServiceFeeHelper {
             fee = calculateFee(25, 150); // € 0,25 + 1,5%
         }
 
-        payment.transferFee = fee * 100; // Convert back to 4 decimal places for storage
+        // Convert back to 4 decimal places for storage
+        payment.transferFee = STMath.round((fee * (100 + vat)) / 100) * 100;
 
         if (payment.provider === PaymentProvider.Buckaroo) {
-            // We'll need to charge
-            payment.transferFeeManual = payment.transferFee;
+            // We'll need to charge this separately, VAT is added to the balance item
+            payment.transferFeeManual = fee * 100;
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });
         } else {
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });
