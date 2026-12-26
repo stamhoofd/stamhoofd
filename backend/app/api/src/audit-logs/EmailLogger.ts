@@ -30,6 +30,7 @@ export const EmailLogger = new ModelLogger(Email, {
         'recipientsStatus',
         'recipientsErrors',
         'emailErrors',
+        'queuedAt',
         'sentAt',
     ],
 
@@ -38,6 +39,11 @@ export const EmailLogger = new ModelLogger(Email, {
 
         if (event.type === 'updated') {
             oldStatus = event.originalFields.status as EmailStatus;
+        }
+
+        if (event.type === 'deleted' && event.model.emailType) {
+            // Automated emails are only deleted when nobody has to receive them, so nothing was sent
+            return;
         }
 
         if (
