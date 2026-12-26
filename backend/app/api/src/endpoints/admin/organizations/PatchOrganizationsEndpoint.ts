@@ -119,6 +119,10 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
             }
 
             await organization.delete();
+
+            if (organization.meta.tags.length > 0) {
+                await this.updateTagCounts();
+            }
         }
 
         // Organization creation
@@ -296,13 +300,17 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
         }
 
         if (result.some((organization) => organization.meta.tags.length > 0)) {
-            try {
-                await TagHelper.updateOrganizations();
-            } catch (e) {
-                if (!isAbortedError(e) && !isCanceledError(e)) throw e;
-            }
+            await this.updateTagCounts();
         }
 
         return new Response(await AuthenticatedStructures.adminOrganizations(result));
+    }
+
+    private async updateTagCounts() {
+        try {
+            await TagHelper.updateOrganizations();
+        } catch (e) {
+            if (!isAbortedError(e) && !isCanceledError(e)) throw e;
+        }
     }
 }

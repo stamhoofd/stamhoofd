@@ -341,6 +341,8 @@ async function deleteMe() {
             owner,
         });
 
+        // Updates the number of organizations per tag in the menu
+        context.value.fetchPlatform().catch(reportCaughtException('browser.admin.reload_platform'));
         GlobalEventBus.sendEvent('organizations-deleted', [props.organization]).catch(reportCaughtException('browser.application.event_listener'));
         Toast.success($t('%1LO')).show();
         await pop({ force: true });

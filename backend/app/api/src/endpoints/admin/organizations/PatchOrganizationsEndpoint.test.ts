@@ -315,6 +315,21 @@ describe('Endpoint.PatchOrganizationsEndpoint', () => {
             ).toBeGreaterThan(0);
         });
 
+        test('Deleting an organization updates the number of organizations of its tags', async () => {
+            const admin = await createAdmin({
+                accessRights: [AccessRight.PlatformCreateOrganizations],
+            });
+            const getCount = async () =>
+                (await Platform.getShared()).config.tags.find((t) => t.id === managedTag.id)!
+                    .organizationCount;
+            const organization = await createOrganization(admin, [managedTag.id]);
+            const count = await getCount();
+
+            await deleteOrganization(organization);
+
+            expect(await getCount()).toBe(count - 1);
+        });
+
         test('The uri is slugified and the id is chosen by the server for admins without full access', async () => {
             const admin = await createAdmin({
                 accessRights: [AccessRight.PlatformCreateOrganizations],
