@@ -336,8 +336,9 @@ export class DatabaseInstance {
         const metrics = this.poolMetrics;
         const connection = await this.acquireConnection();
         const running: Transaction = { connection, state: 'open', warned: false, afterCommit: [] };
-        // When the rollback or commit failed, the transaction may still be open on the connection
-        let broken = false;
+        // When the rollback or commit failed, the transaction may still be open on the connection. When
+        // it did not begin, the connection may keep the isolation level for whoever uses it next.
+        let broken = true;
         let result: T;
         const finish = metrics.startTransaction(connection);
         try {
@@ -348,6 +349,7 @@ export class DatabaseInstance {
                 }
                 await connection.beginTransaction();
             });
+            broken = false;
 
             try {
                 result = await this.transactionStorage.run(running, transaction);

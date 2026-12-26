@@ -130,6 +130,33 @@ describe('Database.beginTransaction', () => {
         }
     });
 
+    test('Does not use a connection again when the transaction could not begin', async () => {
+        const database = new DatabaseInstance({ connectionLimit: 1 });
+        const getConnectionId = async () => {
+            const [rows] = await database.select('SELECT CONNECTION_ID() AS id', [], {
+                nestTables: false,
+            });
+            return rows[0].id;
+        };
+
+        try {
+            const connection = await database.getConnection();
+            const begin = vi
+                .spyOn(Object.getPrototypeOf(connection), 'beginTransaction')
+                .mockRejectedValueOnce(new Error('Query was killed'));
+            connection.release();
+            const before = await getConnectionId();
+
+            await expect(
+                database.beginTransaction(async () => {}, { isolationLevel: 'READ COMMITTED' }),
+            ).rejects.toThrow('Query was killed');
+            begin.mockRestore();
+            expect(await getConnectionId()).not.toBe(before);
+        } finally {
+            await database.end();
+        }
+    });
+
     test('Rolls back an update query and rethrows when the method throws', async () => {
         const name = uniqueName();
         await insertModel(name);

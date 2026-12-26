@@ -1,4 +1,4 @@
-import { column, Database } from '@stamhoofd/node-database';
+import { column, Database, DatabaseInstance } from '@stamhoofd/node-database';
 import { QueryableModel } from '../src/QueryableModel.js';
 import { SQL } from '../src/SQL.js';
 import {
@@ -89,6 +89,28 @@ describe('SQLSelect', () => {
                 query: string;
             };
             expect(query).toMatch(/LIMIT 1 FOR UPDATE$/);
+        });
+
+        it('reads the clock in UTC, whatever the time zone of the connection is', async () => {
+            const database = new DatabaseInstance({ connectionLimit: 1 });
+            try {
+                await database.statement("SET time_zone = '+05:00'");
+                const row = await DatabaseInstance.use(database, () =>
+                    SQL.select(
+                        new SQLSelectAs(
+                            SQL.cast(new SQLUTCNow(3), 'CHAR'),
+                            new SQLAlias('times__now'),
+                        ),
+                    )
+                        .from(lockTable)
+                        .first(true),
+                );
+                const now = (row.times.now as string).replace(' ', 'T') + 'Z';
+                const difference = new Date(now).getTime() - Date.now();
+                expect(Math.abs(difference)).toBeLessThan(60 * 1000);
+            } finally {
+                await database.end();
+            }
         });
 
         it('calculates with times and fractions of a second', async () => {
