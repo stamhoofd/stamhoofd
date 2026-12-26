@@ -3,7 +3,7 @@ import type { LogRecord } from '@opentelemetry/api';
 import { setExceptionReporter, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { Database } from './Database.js';
+import { Database, DatabaseInstance } from './Database.js';
 
 const emit = vi.fn<(record: LogRecord) => void>();
 
@@ -99,6 +99,35 @@ describe('Database.beginTransaction', () => {
         expect(await getCount(name)).toEqual(5);
 
         await Database.delete('DELETE FROM testModels where name = ?', [name]);
+    });
+
+    test('Only uses the isolation level in that transaction', async () => {
+        const name = uniqueName();
+        await insertModel(name);
+        const database = new DatabaseInstance({ connectionLimit: 1 });
+        const readTwice = async () => {
+            const read = async () => {
+                const [rows] = await database.select(
+                    'SELECT count from testModels where name = ?',
+                    [name],
+                    { nestTables: false },
+                );
+                return rows[0].count as number;
+            };
+            const first = await read();
+            // On another connection
+            await updateCount(name, first + 1);
+            return (await read()) - first;
+        };
+
+        try {
+            const isolationLevel = 'READ COMMITTED';
+            expect(await database.beginTransaction(readTwice, { isolationLevel })).toBe(1);
+            expect(await database.beginTransaction(readTwice)).toBe(0);
+        } finally {
+            await database.end();
+            await deleteModel(name);
+        }
     });
 
     test('Rolls back an update query and rethrows when the method throws', async () => {

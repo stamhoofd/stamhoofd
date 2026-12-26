@@ -5,7 +5,7 @@ import {
     SQLAlias,
     SQLDateAddSeconds,
     SQLLeast,
-    SQLNow,
+    SQLUTCNow,
     SQLSelectAs,
 } from '../src/SQLExpressions.js';
 import { SQLSelect } from '../src/SQLSelect.js';
@@ -99,7 +99,11 @@ describe('SQLSelect', () => {
                     new SQLAlias('times__earliest'),
                 ),
                 new SQLSelectAs(
-                    SQL.if(new SQLDateAddSeconds(new SQLNow(3), 1.5), '>', new SQLNow(3)).then(1),
+                    SQL.if(
+                        new SQLDateAddSeconds(new SQLUTCNow(3), 1.5),
+                        '>',
+                        new SQLUTCNow(3),
+                    ).then(1),
                     new SQLAlias('times__isLater'),
                 ),
             )

@@ -415,11 +415,18 @@ export class SQLNull implements SQLExpression {
 }
 
 export class SQLNow implements SQLExpression {
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return 'NOW()';
+    }
+}
+
+/** The clock of MySQL in UTC, whatever the time zone of the server or the connection is. */
+export class SQLUTCNow implements SQLExpression {
     /** @param precision - decimals of the seconds: 3 for a datetime(3) column */
     constructor(readonly precision: 0 | 3 | 6 = 0) {}
 
     getSQL(options?: SQLExpressionOptions): SQLQuery {
-        return this.precision === 0 ? 'NOW()' : `NOW(${this.precision})`;
+        return `UTC_TIMESTAMP(${this.precision})`;
     }
 }
 
