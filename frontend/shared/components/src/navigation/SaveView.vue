@@ -60,7 +60,7 @@ import { getViewActionPlacement, isDestructiveViewAction } from '@stamhoofd/ui/a
 import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer';
 import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarStyle';
 import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { computed, getCurrentInstance, useTemplateRef } from 'vue';
+import { computed, getCurrentInstance, onBeforeUpdate, ref, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { defineEditorContext } from '../inputs/hooks/useEditorContext';
 import BackButton from './BackButton.vue';
@@ -80,10 +80,17 @@ const props = withDefaults(
     SaveViewDefaults,
 );
 
-const canDelete = computed(() => {
-    // Check has delete listener
-    return !!getCurrentInstance()?.vnode.props?.onDelete;
+const instance = getCurrentInstance();
+
+/** Whether the view listens to `delete`. Listeners are not reactive, so this is read again on every update. */
+const canDelete = ref(hasDeleteListener());
+onBeforeUpdate(() => {
+    canDelete.value = hasDeleteListener();
 });
+
+function hasDeleteListener() {
+    return !!instance?.vnode.props?.onDelete;
+}
 
 const barStyle = useNavigationBarStyle();
 const isPhone = useIsPhone();

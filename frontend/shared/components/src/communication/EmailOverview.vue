@@ -305,7 +305,7 @@ async function doDelete() {
     if (!await CenteredMessage.confirm({
         title: $t('%ZmY', { subject: title.value }),
         confirmText: $t('%55'),
-        description: props.email.status === EmailStatus.Draft ? undefined : $t('%1Er'),
+        description: props.email.status === EmailStatus.Draft ? $t('%1Fc') : $t('%1Er'),
         destructive: true,
         availabilityDelay: 2_000,
     })) {
@@ -347,7 +347,7 @@ const canEdit = computed(() => props.email.deletedAt === null && props.email.sta
 const emailActions = computed<SecondaryViewAction[]>(() => !canEdit.value
     ? []
     : [
-            { name: $t('%1EU'), placement: 'main', icon: 'sync', loading: isRetryingEmail.value, enabled: props.email.status === EmailStatus.Failed, action: retrySending },
+            { name: $t('%1EU'), placement: 'main', icon: 'retry', loading: isRetryingEmail.value, enabled: props.email.status === EmailStatus.Failed, action: retrySending },
             { name: $t('%1EV'), placement: 'main', icon: 'send', enabled: props.email.status === EmailStatus.Draft, action: editEmail },
             { name: $t('%1EW'), placement: 'icon', icon: 'edit', enabled: props.email.status !== EmailStatus.Draft, action: editEmail },
             { name: $t('%1Ep'), icon: 'eye-off', enabled: props.email.status !== EmailStatus.Draft && !!props.email.recipientFilter.canShowInMemberPortal, action: editSendSettings },

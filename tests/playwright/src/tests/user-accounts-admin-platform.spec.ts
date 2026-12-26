@@ -103,6 +103,13 @@ test.describe('Accounts in the administration portal @user-accounts', () => {
 
         await expect(page.getByTestId('two-factor-status')).toHaveText('Uitgeschakeld');
 
+        // There is nothing left to reset
+        await page.getByTestId('view-actions-more').filter({ visible: true }).last().click();
+        await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Account verwijderen' })).toBeVisible();
+        await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Tweestapsverificatie wissen' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('context-menu-item-title')).toHaveCount(0);
+
         expect(await MFATOTP.getForUser(user.id)).toHaveLength(0);
 
         // The members of the account open their own view

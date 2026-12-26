@@ -29,7 +29,7 @@ import { showViewActionsMenu, useViewActions } from './viewActions.ts';
 /** An STNavigationBar with the actions of a view. Its props are those of STNavigationBar. */
 const props = withDefaults(defineProps<{
     actions?: SecondaryViewAction[];
-    /** The view also has a ViewActionsToolbar, which shows the actions on phones */
+    /** The view also has a ViewActionsToolbar, which shows the actions unless there is only a menu */
     hasToolbar?: boolean;
 }>(), {
     actions: () => [],

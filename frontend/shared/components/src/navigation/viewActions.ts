@@ -1,6 +1,5 @@
 import type { ViewActionIcon } from '@stamhoofd/ui/actions/viewAction';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import type { MaybeRefOrGetter } from 'vue';
 import { computed, toValue } from 'vue';
 
@@ -18,6 +17,8 @@ export type SecondaryViewAction = BaseViewAction & ({
     /** What the user opened the view for, such as marking a transfer as paid or reviewing a notification: a button with text at the bottom. At most one per view. */
     placement: 'main';
     icon?: ViewActionIcon;
+    /** Shown, but not possible yet, such as submitting an incomplete form. */
+    disabled?: boolean;
     testId?: string;
 } | {
     /** Often used, with an icon that is clear without text. At most three per view. */
@@ -32,9 +33,8 @@ export type SecondaryViewAction = BaseViewAction & ({
     destructive?: boolean;
 });
 
-/** Divides the actions of a view over its bars. On phones the toolbar at the bottom replaces the navigation bar. */
+/** Divides the actions of a view over its bars. All actions are in the same bar: the toolbar at the bottom if the view has one. */
 export function useViewActions(actions: MaybeRefOrGetter<SecondaryViewAction[]>, hasToolbar: MaybeRefOrGetter<boolean>) {
-    const compact = useIsMobile() || useIsPhone();
     const enabled = computed(() => toValue(actions).filter(action => action.enabled !== false));
 
     const main = computed(() => enabled.value.find(action => action.placement === 'main'));
@@ -42,9 +42,9 @@ export function useViewActions(actions: MaybeRefOrGetter<SecondaryViewAction[]>,
     const menu = computed(() => enabled.value.filter(action => action.placement === undefined || action.placement === 'menu'));
 
     // A toolbar with only the menu button takes room without making anything easier to reach
-    const inToolbar = computed(() => compact && toValue(hasToolbar) && (main.value !== undefined || icons.value.length > 0));
+    const inToolbar = computed(() => toValue(hasToolbar) && (main.value !== undefined || icons.value.length > 0));
 
-    return { compact, main, icons, menu, inToolbar };
+    return { main, icons, menu, inToolbar };
 }
 
 /** Opens the menu with the other actions of a view, with the destructive ones in the last group. */

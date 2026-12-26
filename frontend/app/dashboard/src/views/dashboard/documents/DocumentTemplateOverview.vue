@@ -176,7 +176,7 @@ const status = computed(() => {
     if (isLocked.value) {
         return {
             name: $t('%Bb'),
-            description: $t('Kan niet meer gewijzigd worden.'),
+            description: isDraft.value ? $t('Nog niet zichtbaar voor leden. Kan niet meer gewijzigd worden.') : $t('Zichtbaar in het ledenportaal. Kan niet meer gewijzigd worden.'),
             icon: 'lock',
             action: props.template.privateSettings.templateDefinition.type === 'participation' ? { name: $t('%Zak'), loading: false, run: migrateDocumentTemplateFromV1 } : undefined,
         };

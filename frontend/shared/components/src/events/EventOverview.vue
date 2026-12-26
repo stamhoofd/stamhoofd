@@ -833,8 +833,13 @@ const eventActions = computed<SecondaryViewAction[]>(() => [
 ]);
 
 async function copyLink() {
-    await navigator.clipboard.writeText(link.value);
-    Toast.success($t('%V7')).show();
+    try {
+        await navigator.clipboard.writeText(link.value);
+        Toast.success($t('%V7')).show();
+    } catch (e) {
+        console.error(e);
+        Toast.error($t('Kopiëren is niet gelukt. Dit is de link: {link}', { link: link.value })).show();
+    }
 }
 
 async function addMembers() {

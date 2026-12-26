@@ -79,20 +79,6 @@
         </main>
 
         <ViewActionsToolbar :actions="actions" />
-
-        <STToolbar v-if="canSubmit">
-            <template #right>
-                <LoadingButton :loading="isSaving">
-                    <button class="button primary" :disabled="!isComplete" type="button" @click="doSubmit">
-                        <span v-if="notification.status === EventNotificationStatus.Rejected || notification.status === EventNotificationStatus.PartiallyAccepted" class="icon retry" />
-                        <span v-else class="icon success" />
-
-                        <span v-if="notification.status === EventNotificationStatus.Rejected || notification.status === EventNotificationStatus.PartiallyAccepted">{{ $t('%as') }}</span>
-                        <span v-else>{{ $t('%at') }}</span>
-                    </button>
-                </LoadingButton>
-            </template>
-        </STToolbar>
     </div>
 </template>
 
@@ -293,7 +279,6 @@ async function doAccept() {
     if (!await CenteredMessage.confirm({
         title: $t('%BD'),
         confirmText: $t('%BE'),
-        description: $t('%BC'),
         destructive: false,
     })) {
         return;
@@ -417,6 +402,15 @@ const canSubmit = computed(() => notification.value.status === EventNotification
 const canReview = computed(() => isReviewer.value && notification.value.status === EventNotificationStatus.Pending && isComplete.value);
 
 const actions = computed<SecondaryViewAction[]>(() => [
+    {
+        name: notification.value.status === EventNotificationStatus.Draft ? $t('%at') : $t('%as'),
+        placement: 'main',
+        icon: notification.value.status === EventNotificationStatus.Draft ? 'success' : 'retry',
+        enabled: canSubmit.value,
+        disabled: !isComplete.value,
+        loading: isSaving.value,
+        action: doSubmit,
+    },
     { name: $t('%aBA'), placement: 'main', enabled: canReview.value, loading: isSaving.value, testId: 'review-notification', action: review },
     { name: $t('%CJ'), icon: 'trash', destructive: true, enabled: isReviewer.value, action: doDelete },
 ]);

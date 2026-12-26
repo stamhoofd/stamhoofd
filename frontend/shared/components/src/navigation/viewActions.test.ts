@@ -31,22 +31,15 @@ function renderBars(actions: SecondaryViewAction[], { phone }: { phone: boolean 
     return { top: has('#top'), bottom: has('#bottom') };
 }
 
-test('on a desktop only the main action is at the bottom', () => {
-    expect(renderBars([main, edit, remove], { phone: false })).toEqual({
-        top: { main: false, icon: true, menu: true },
-        bottom: { main: true, icon: false, menu: false },
-    });
-});
-
-test('on a phone all actions are at the bottom', () => {
-    expect(renderBars([main, edit, remove], { phone: true })).toEqual({
+test.each([{ phone: false }, { phone: true }])('all actions are together at the bottom (phone: $phone)', ({ phone }) => {
+    expect(renderBars([main, edit, remove], { phone })).toEqual({
         top: { main: false, icon: false, menu: false },
         bottom: { main: true, icon: true, menu: true },
     });
 });
 
-test('on a phone a menu on its own stays at the top', () => {
-    expect(renderBars([remove], { phone: true })).toEqual({
+test.each([{ phone: false }, { phone: true }])('a menu on its own stays at the top (phone: $phone)', ({ phone }) => {
+    expect(renderBars([remove], { phone })).toEqual({
         top: { main: false, icon: false, menu: true },
         bottom: { main: false, icon: false, menu: false },
     });

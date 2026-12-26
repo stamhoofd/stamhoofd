@@ -306,7 +306,9 @@ const outstanding = computed(() => {
     };
 });
 
-const canDelete = computed(() => !props.isNew && outstanding.value.pending === 0 && outstanding.value.paid === 0);
+/** Before the payments are loaded, the paid amounts can be outdated. */
+const hasLoadedPayments = computed(() => hasPaymentsRelation(patchedBalanceItem.value));
+const canDelete = computed(() => !props.isNew && hasLoadedPayments.value && outstanding.value.pending === 0 && outstanding.value.paid === 0);
 
 const balanceItemActions = computed<SecondaryViewAction[]>(() => [
     {
@@ -319,7 +321,7 @@ const balanceItemActions = computed<SecondaryViewAction[]>(() => [
         name: $t('%1Jp'),
         icon: 'canceled',
         destructive: true,
-        enabled: !canDelete.value && balanceItem.value.status !== BalanceItemStatus.Canceled,
+        enabled: hasLoadedPayments.value && !canDelete.value && balanceItem.value.status !== BalanceItemStatus.Canceled,
         action: doCancel,
     },
 ]);

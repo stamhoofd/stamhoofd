@@ -76,4 +76,12 @@ test.describe('Reviewing event notifications', () => {
         await expect(view.getByText('Goedgekeurd')).toBeVisible();
         expect((await EventNotification.getByID(notification.id))!.status).toBe(EventNotificationStatus.Accepted);
     });
+
+    test('a draft shows the menu next to the button to submit it', async ({ page }) => {
+        const { view } = await openNotification(page, EventNotificationStatus.Draft);
+        const toolbar = view.locator('.st-toolbar');
+        await expect(toolbar.getByRole('button', { name: 'Indienen' })).toBeVisible();
+        await expect(toolbar.getByTestId('view-actions-more')).toBeVisible();
+        await expect(view.getByTestId('view-actions-more')).toHaveCount(1);
+    });
 });

@@ -19,7 +19,7 @@ Take the first row that fits:
 | Question | Place | Example |
 | --- | --- | --- |
 | Does the user open the view to do this? | **Button at the bottom**, at most one | mark a transfer as paid, review a notification |
-| Does it change the status? | **Button next to the status**, at the top | publish a document, change a reviewed status |
+| Does it change the status that the view shows? | **Button next to the status**, at the top | publish a document, change a reviewed status |
 | Does it open another screen, and must users discover it? | **Row in the content**, near what it is about | log in as this administrator |
 | Is it used often, with an icon that is clear without text? | **Icon**, at most three | edit |
 | Everything else | **Menu (…)** | duplicate, export, delete |
@@ -52,14 +52,23 @@ For an important function that does not change anything here. It stays visible w
 
 ## Icons and menu
 
-On phones they go in the floating toolbar at the bottom, on a desktop in the navigation bar. Overviews below a tab keep them
-in the navigation bar, as a toolbar hides the tab bar.
+In the toolbar at the bottom, next to the button for what the user came for. On phones that toolbar floats. All actions of a
+view are in one bar, the same one on a phone and a desktop: never a part at the top and a part at the bottom. They are in the
+navigation bar at the top in:
+
+- a view with only a menu
+- a view with a save button
+- an overview below a tab, as a toolbar hides the tab bar
+
+For the menu:
 
 - Menu items have an icon and a name, without a description. Explain the consequences in the confirmation.
+- Changes of the status that are an exception go here too, such as archiving a webshop or undoing a payment.
 - What is hard to undo is red, in the last group.
 - In a view with a save button, deleting is the trash icon in the navigation bar.
 
 ## In code
 
 Describe the actions once as a list of `SecondaryViewAction` from `@stamhoofd/components/navigation/viewActions.ts`, and pass
-it to `ViewNavigationBar` and `ViewActionsToolbar`, or to the `actions` of `SaveView`. They choose the place on each platform.
+it to `ViewNavigationBar` and `ViewActionsToolbar`, or to the `actions` of `SaveView`. They show the actions in the style of
+each platform.
