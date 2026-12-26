@@ -16,3 +16,10 @@ test('shows the picture in a circle, and otherwise the icon', () => {
     expect(withoutPicture.querySelector('.icon.user')).not.toBeNull();
     expect(withoutPicture.textContent.trim()).toBe('Lotte Peeters');
 });
+
+test('plain shows the icon without a background', () => {
+    const background = (plain: boolean) => getComputedStyle(render(NameWithThumbnail, { props: { name: 'Lokaal', icon: 'bag', plain } }).container.querySelector('.st-thumbnail')!).backgroundColor;
+
+    expect(background(true)).toBe('rgba(0, 0, 0, 0)');
+    expect(background(false)).not.toBe('rgba(0, 0, 0, 0)');
+});
