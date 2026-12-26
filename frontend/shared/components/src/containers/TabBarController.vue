@@ -487,6 +487,11 @@ defineExpose({
                     text-align: center;
                     align-items: center;
                     justify-content: center;
+
+                    // Before the arrow of a group
+                    > .bubble {
+                        margin-left: 8px;
+                    }
                 }
             }
         }

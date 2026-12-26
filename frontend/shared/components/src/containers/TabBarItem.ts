@@ -51,7 +51,6 @@ export class TabBarItemGroup {
     id: string;
     name = '';
     icon = '';
-    badge: string | Ref<string> | null = '';
     items: TabBarItem[] = [];
 
     constructor(options: { id: string; name: string; icon: string; items: TabBarItem[] }) {
@@ -66,6 +65,11 @@ export class TabBarItemGroup {
 
     get isGroup() {
         return true;
+    }
+
+    /** The first badge of the items, so it is also visible while the menu of the group is closed. */
+    get badge(): string {
+        return this.items.map(item => unref(item.badge)).find(badge => !!badge) ?? '';
     }
 
     isSelected(selectedItem: TabBarItem | Ref<TabBarItem> | null) {
