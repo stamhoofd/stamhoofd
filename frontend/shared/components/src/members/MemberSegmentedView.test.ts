@@ -2,11 +2,12 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { defineComponent } from 'vue';
+import { defineComponent, h } from 'vue';
 import { memberViewLoadersKey } from '#members/memberViewLoaders.ts';
 import MemberSegmentedView from './MemberSegmentedView.vue';
 
-vi.mock('./classes/MemberActionBuilder', () => ({ useMemberActions: () => vi.fn() }));
+const getActions = vi.hoisted(() => vi.fn());
+vi.mock('./classes/MemberActionBuilder', () => ({ useMemberActions: () => () => ({ getActions }) }));
 vi.mock('./composables/useEditMember', () => ({ useEditMember: () => vi.fn() }));
 vi.mock('../fetchers/useMembersObjectFetcher', () => ({ useMembersObjectFetcher: () => ({}) }));
 
@@ -26,12 +27,15 @@ function createMember(firstName: string) {
 
 function mountView(member: PlatformMember) {
     const pop = vi.fn().mockResolvedValue(undefined);
+    const present = vi.fn().mockResolvedValue(undefined);
     const empty = defineComponent(() => () => null);
 
-    mount(MemberSegmentedView, {
+    const wrapper = mount(MemberSegmentedView, {
         props: { member },
         global: {
             stubs: { SegmentedView: true },
+            // Registered globally in the apps
+            components: { STNavigationBar: defineComponent((_, { slots }) => () => h('div', slots.right?.())) },
             directives: { tooltip: {}, longPress: {} },
             provide: {
                 $context: {
@@ -45,7 +49,7 @@ function mountView(member: PlatformMember) {
                     messages: async () => ({ default: empty }),
                 },
                 reactive_navigation_pop: pop,
-                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: present,
                 reactive_navigation_show: vi.fn().mockResolvedValue(undefined),
             },
             config: {
@@ -57,12 +61,12 @@ function mountView(member: PlatformMember) {
         },
     });
 
-    return pop;
+    return { wrapper, pop, present };
 }
 
 test('closes when the member it shows is deleted', async () => {
     const member = createMember('Lotte');
-    const pop = mountView(member);
+    const { pop } = mountView(member);
 
     await GlobalEventBus.sendEvent('members-deleted', [createMember('Emma'), member]);
 
@@ -70,9 +74,19 @@ test('closes when the member it shows is deleted', async () => {
 });
 
 test('stays open when another member is deleted', async () => {
-    const pop = mountView(createMember('Lotte'));
+    const { pop } = mountView(createMember('Lotte'));
 
     await GlobalEventBus.sendEvent('members-deleted', [createMember('Emma')]);
 
     expect(pop).not.toHaveBeenCalled();
+});
+
+test('opens the menu when its actions still have to load', async () => {
+    // The browser clears the target of the click by then
+    getActions.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve([]), 20)));
+    const { wrapper, present } = mountView(createMember('Lotte'));
+
+    await wrapper.find('.button.icon.more').trigger('click');
+
+    await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
 });

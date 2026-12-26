@@ -21,7 +21,7 @@ export type SecondaryViewAction = BaseViewAction & ({
     disabled?: boolean;
     testId?: string;
 } | {
-    /** Often used, with an icon that is clear without text, such as editing. In the navigation bar, at most three per view. */
+    /** Editing the whole view, or often used with an icon that is clear without text. In the navigation bar, at most three per view. */
     placement: 'icon';
     icon: string;
     testId?: string;
