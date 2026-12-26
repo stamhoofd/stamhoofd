@@ -692,7 +692,9 @@ export class Group extends AutoEncoder {
         if (remainingStock !== 0 && !allWaitingList) {
             if (
                 (!this.closed ||
-                    (this.status !== GroupStatus.Closed && options.app === 'dashboard')) &&
+                    (this.status === GroupStatus.Open &&
+                        this.notYetOpen &&
+                        options.app === 'dashboard')) &&
                 this.settings.registrationEndDate &&
                 (options.app === 'dashboard' ||
                     this.settings.registrationEndDate <
