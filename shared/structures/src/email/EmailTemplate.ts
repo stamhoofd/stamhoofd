@@ -13,6 +13,7 @@ import type { Replacement } from '../endpoints/EmailRequest.js';
 import { EmailContent, getEmailContentForLanguage } from './EmailContent.js';
 import { EmailRecipientFilterType } from './EmailRecipientFilterType.js';
 import { ExampleReplacements } from './exampleReplacements.js';
+import { judicialRecordFeatureFlag } from '../helpers/judicialRecordFeature.js';
 import type { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
 
 export enum EmailTemplateType {
@@ -161,6 +162,15 @@ export enum EmailTemplateType {
     EventNotificationAccepted = 'EventNotificationAccepted',
     EventNotificationRejected = 'EventNotificationRejected',
     EventNotificationPartiallyAccepted = 'EventNotificationPartiallyAccepted',
+
+    /**
+     * Judicial records
+     */
+
+    /**
+     * E-mail sent to a member (and the parents with access) when an extract from the judicial record became required.
+     */
+    JudicialRecordRequired = 'JudicialRecordRequired',
 
     /**
      * Invoices
@@ -465,6 +475,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationPartiallyAccepted:
                 return $t('%Cl');
 
+            case EmailTemplateType.JudicialRecordRequired:
+                return $t('Uittreksel uit het strafregister vereist');
+
             case EmailTemplateType.InvoiceGenerationErrors:
                 return $t('%1Sm');
             case EmailTemplateType.InvoicePaid:
@@ -578,6 +591,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationPartiallyAccepted:
                 return $t('%CV');
 
+            case EmailTemplateType.JudicialRecordRequired:
+                return $t('%aEG');
+
             case EmailTemplateType.InvoiceGenerationErrors:
             case EmailTemplateType.InvoicePaid:
             case EmailTemplateType.CreditNotePaid:
@@ -616,6 +632,12 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationSubmittedCopy:
             case EmailTemplateType.EventNotificationSubmittedReviewer:
                 return platform.config.featureFlags.includes('event-notifications');
+            case EmailTemplateType.JudicialRecordRequired:
+                // In organization mode the organizations start from the platform template
+                return (
+                    STAMHOOFD.userMode === 'organization' ||
+                    platform.config.featureFlags.includes(judicialRecordFeatureFlag)
+                );
         }
 
         return true;
@@ -676,6 +698,9 @@ export class EmailTemplate extends AutoEncoder {
                 return true;
             case EmailTemplateType.OrganizationBalanceReminder:
                 return true;
+
+            case EmailTemplateType.JudicialRecordRequired:
+                return true;
         }
 
         return false;
@@ -684,7 +709,7 @@ export class EmailTemplate extends AutoEncoder {
     static allowOrganizationLevel(
         type: EmailTemplateType,
         organization: { id: string; privateMeta: OrganizationPrivateMetaData | null | undefined },
-        platform: { membershipOrganizationId: string | null },
+        platform: { membershipOrganizationId: string | null; config: { featureFlags: string[] } },
     ): boolean {
         if (!organization) {
             return false;
@@ -706,6 +731,15 @@ export class EmailTemplate extends AutoEncoder {
                 return (
                     STAMHOOFD.userMode === 'organization' &&
                     organization.id === platform.membershipOrganizationId
+                );
+            case EmailTemplateType.JudicialRecordRequired:
+                // In platform mode the platform sends these emails
+                return (
+                    STAMHOOFD.userMode === 'organization' &&
+                    [
+                        ...platform.config.featureFlags,
+                        ...(organization.privateMeta?.featureFlags ?? []),
+                    ].includes(judicialRecordFeatureFlag)
                 );
         }
 
@@ -849,6 +883,11 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.OrganizationBalanceReminder:
                 return $t('%1aM');
 
+            case EmailTemplateType.JudicialRecordRequired:
+                return $t(
+                    'Naar leden (en ouders met toegang) die een uittreksel uit het strafregister moeten uploaden. We versturen deze e-mail om 10 uur, nadat het uittreksel vereist werd.',
+                );
+
             case EmailTemplateType.ChargebackPayingOrganization:
                 return $t('%1VU');
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
@@ -894,6 +933,15 @@ export class EmailTemplate extends AutoEncoder {
                 ...ExampleReplacements.default,
                 ExampleReplacements.all.invoiceNumber,
                 ExampleReplacements.all.totalPrice,
+            ];
+        }
+
+        if ([EmailTemplateType.JudicialRecordRequired].includes(type)) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.firstNameMember,
+                ExampleReplacements.all.lastNameMember,
+                ExampleReplacements.all.judicialRecordUrl,
             ];
         }
 

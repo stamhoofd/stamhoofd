@@ -150,6 +150,10 @@ function getReplacements() {
             token: 'platformName',
             value: $t('%1cV'),
         }),
+        judicialRecordUrl: Replacement.create({
+            token: 'judicialRecordUrl',
+            value: 'https://www.example.com/strafregister',
+        }),
         feedbackText: Replacement.create({
             token: 'feedbackText',
             html: '<p class="pre-wrap"><em>' + Formatter.escapeHtml($t('%B5')) + '</em></p>',

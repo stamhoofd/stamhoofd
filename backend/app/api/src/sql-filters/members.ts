@@ -25,6 +25,7 @@ import { baseRegistrationFilterCompilers } from './base-registration-filter-comp
 import { organizationFilterCompilers } from './organizations.js';
 import { userFilterCompilers } from './users.js';
 import { memberCachedBalanceJoinForOrganization } from '../helpers/outstandingBalanceJoin.js';
+import { judicialRecordEmailedAtExpression } from '../helpers/judicialRecordEmails.js';
 import { judicialRecordStatusExpression } from '../helpers/judicialRecordStatus.js';
 
 const membersTable = SQL.table(Member.table);
@@ -915,6 +916,16 @@ export const memberFilterCompilers = (
                 judicialRecordMinimumAges ?? new Map<string, number>(),
             ),
             type: SQLValueType.String,
+            checkPermission: throwIfNoJudicialRecordStatusAccess,
+        }),
+    );
+
+    filters.set(
+        'judicialRecordEmailedAt',
+        createColumnFilter({
+            expression: judicialRecordEmailedAtExpression(),
+            type: SQLValueType.Datetime,
+            nullable: true,
             checkPermission: throwIfNoJudicialRecordStatusAccess,
         }),
     );
