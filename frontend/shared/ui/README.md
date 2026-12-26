@@ -85,9 +85,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STSkeleton.vue`                    | `style-placeholder-skeleton`: placeholder for text that is loading                                                                           |
 | `typography/STPrice.vue`                     | `style-price-base`, `style-price`, `style-discount-old-price` + `style-discount-price`: a formatted amount                                   |
 | `typography/STCopyable.vue`                  | `v-copyable` with `style-copyable`; `Copyable` in `@stamhoofd/components` adds the tooltip                                                   |
-| `typography/STDefinition.vue`                | `h3.style-definition-label` + `p.style-definition-text`: a value with its name above it, in an `STListItem`                                  |
-| `typography/STDefinitionList.vue`            | `dl.details-grid`: names on the left, values on the right; `size="small"` below the title of a list row                                      |
-| `typography/STDefinitionListItem.vue`        | `dt` + `dd` in a `details-grid`: one row of an `STDefinitionList`                                                                            |
+| `typography/STDefinitionList.vue`            | `dl.details-grid`, `style-definition-label` + `style-definition-text`, icon rows without a label: the properties of one resource             |
+| `typography/STDefinitionListItem.vue`        | One row of an `STDefinitionList`: label, value and what belongs to it, such as a description, icon, copy button or action                    |
+| `typography/STDefinitionListColumns.vue`     | `split-info`: short values that belong together next to each other in an `STDefinitionList`, such as a row and seat                          |
 | `typography/STThumbnail.vue`                 | New: image, initials or icon of a value; `large` replaces `IconContainer`; `thumbnails/` in `@stamhoofd/components` uses it                  |
 | `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
@@ -265,13 +265,16 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `spellcheck`, `autocorrect`, `autocomplete` and `autocapitalize` itself: pass the ones the field needs. Its
   `placeholder` never showed, and now does. Keep `PrefixInput` for `focusPrefix` or `:fade-prefix="false"`, and
   `SuffixInput` for `autofocus`.
-- [Typography/STDefinition](http://localhost:6006/?path=/docs/typography-stdefinition--docs) and
-  [Typography/STDefinitionList](http://localhost:6006/?path=/docs/typography-stdefinitionlist--docs) show a value with
-  its name. Use `STDefinition` in an `STListItem` for the rows of a detail view (order, payment), and
-  `STDefinitionList` with `STDefinitionListItem` for a compact list (member, invoice). Pass plain text as `value`, which
-  keeps its line breaks, and other content in the default slot: `STCopyable` for a value that is copied with a click,
-  `STPrice` for a formatted amount and `STSkeleton` while it loads. In the apps, use `Copyable` from
-  `@stamhoofd/components/typography/Copyable.vue` instead of `STCopyable`: it also shows the tooltip of `v-copyable`.
+- [Typography/STDefinitionList](http://localhost:6006/?path=/docs/typography-stdefinitionlist--docs) shows the
+  properties of one resource, such as a member, payment or order. The label is next to the value. In a list
+  narrower than 400 px it is above the value when a word of one of the labels or values does not fit, and icons are hidden. The Docs tab describes how to build a detail view with it: the first list directly below
+  the title of the view (without its own title, optionally with icons for all its rows), then a level 2 title per topic and no smaller titles.
+  Related resources, such as the payments of an invoice, stay rows in an `STList`, and totals stay a price breakdown.
+  Pass text as `value`, which keeps its line breaks, and other content in the default slot, such as an `STPrice`, or an
+  `STSkeleton` while it loads. A row without a value is not shown, so it needs no `v-if`, unless it has a `placeholder`.
+  Use `copyable` for what people paste elsewhere. In the apps, `EmailAddresses` of `@stamhoofd/components` shows email
+  addresses with a warning when emails do not arrive, and `Copyable` also shows the tooltip of `v-copyable`.
+  `size="large"` is for what people read at a glance, such as a ticket: colored labels, large values and no icons.
   Size an `STSkeleton` with `--st-skeleton-width` and `--st-skeleton-height` on the component itself, for example
   through a class: nested skeletons inherit them from a container.
 - `layout/STSeparator.vue`, `layout/STSplitInputs.vue` and `layout/STButtonBar.vue` render the legacy markup (`hr.style-hr`,

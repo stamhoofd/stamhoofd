@@ -83,6 +83,20 @@ function headingClass() {
     margin-inline-start: 5px;
 }
 
+/* A title with an icon is a flex container: a tag that does not fit moves below the title, instead of making it narrower */
+h1:has(.icon):has(> .title-suffix) {
+    flex-wrap: wrap;
+    /* The styles of a view set a smaller gap with a more specific selector */
+    column-gap: 10px !important;
+}
+
+/* The gap is the space next to the title, so a tag below the title starts at the left edge */
+h1:has(.icon) > .title-suffix {
+    flex-shrink: 0;
+    max-width: 100%;
+    margin-inline-start: 0;
+}
+
 /* The actions sit centered on the first line of the title, instead of the raised position of .style-with-button */
 .style-with-button > .title-actions:not(:first-child) {
     align-self: flex-start;

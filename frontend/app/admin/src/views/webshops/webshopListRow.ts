@@ -5,7 +5,8 @@ import { Formatter } from '@stamhoofd/utility';
 
 const defaults = ['organization', 'type', 'status', 'orderCount'];
 
-const statusIcons: Record<Exclude<WebshopStatus, WebshopStatus.Open>, Omit<ListRowPill, 'label'>> = {
+export const webshopStatusVisuals: Record<WebshopStatus, Omit<ListRowPill, 'label'>> = {
+    [WebshopStatus.Open]: { icon: 'success', variant: 'success' },
     [WebshopStatus.Closed]: { icon: 'canceled', variant: 'error' },
     [WebshopStatus.Archived]: { icon: 'history' },
 };
@@ -18,7 +19,7 @@ export const webshopListRow: ListRow<WebshopWithOrganization> = {
         return {
             facts: [fields.text('organization'), fields.text('type')],
             note: fields.has('orderCount') && orderCount !== null ? getOrderCount(orderCount) : '',
-            pills: [fields.has('status') && status !== WebshopStatus.Open ? { label: getWebshopStatusName(status), ...statusIcons[status] } : undefined],
+            pills: [fields.has('status') && status !== WebshopStatus.Open ? { label: getWebshopStatusName(status), ...webshopStatusVisuals[status] } : undefined],
         };
     },
 };
