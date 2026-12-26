@@ -224,6 +224,8 @@ describe('ViesService cache', () => {
             companyNumber: '0411905847',
             address: Address.createDefault(Country.Belgium),
         });
+        // The billing details of an organization
+        const settings = { allowUnverified: true, savedCompany: company };
         const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
 
         test('asks VIES again for a company number in the patch when the cached result is invalid', async () => {
@@ -231,7 +233,7 @@ describe('ViesService cache', () => {
             mockVies({ valid: true });
 
             const patch = numberPatch();
-            await ViesService.checkCompany(company.patch(patch), patch);
+            await ViesService.checkCompany(company.patch(patch), patch, settings);
             expect(patch.VATNumber).toBe(VAT_NUMBER);
         });
 
@@ -244,27 +246,36 @@ describe('ViesService cache', () => {
                 mockVies({ message: 'Internal Server Error' }, 500);
 
                 const patch = numberPatch();
-                await ViesService.checkCompany(company.patch(patch), patch);
+                await ViesService.checkCompany(company.patch(patch), patch, settings);
                 expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: null });
             },
         );
 
-        test('keeps an unchanged VAT number when VIES is unavailable', async () => {
+        test.each([
+            { name: 'Other name' },
+            { companyNumber: '0411905847', VATNumber: null },
+            { VATNumber: 'BE 0411.905.847' },
+        ])('keeps a saved VAT number when VIES is unavailable with patch %o', async (data) => {
+            // Also when VIES said once that it was not valid
+            await cache(false, OVER_THREE_MONTHS_AGO);
             mockVies({ message: 'Internal Server Error' }, 500);
 
-            const patch = Company.patch({ name: 'Other name' });
-            await ViesService.checkCompany(
-                company.patch({ VATNumber: VAT_NUMBER }).patch(patch),
-                patch,
-            );
-            expect(patch.VATNumber).toBe(VAT_NUMBER);
+            const savedCompany = company.patch({ VATNumber: VAT_NUMBER });
+            const patch = Company.patch(data);
+            await ViesService.checkCompany(savedCompany.patch(patch), patch, {
+                allowUnverified: true,
+                savedCompany,
+            });
+            expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: VAT_NUMBER });
         });
 
         test('throws that VIES is unavailable for a new VAT number', async () => {
             mockVies({ message: 'Internal Server Error' }, 500);
 
             const patch = Company.patch({ VATNumber: VAT_NUMBER });
-            await expect(ViesService.checkCompany(company.patch(patch), patch)).rejects.toThrow(
+            await expect(
+                ViesService.checkCompany(company.patch(patch), patch, settings),
+            ).rejects.toThrow(
                 STExpect.simpleError({ code: 'service_unavailable', field: 'VATNumber' }),
             );
         });
