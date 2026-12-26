@@ -185,6 +185,8 @@ describe('Upload security', () => {
             'content-type': `multipart/form-data; boundary=${boundary}`,
             'content-length': options.contentLength ?? body.length.toString(),
         };
+        // Anonymous uploads are rate limited by IP
+        stream.socket = { remoteAddress: '127.0.0.1' } as IncomingMessage['socket'];
 
         const r = Request.buildJson('POST', url, organization.getApiHost());
         if (options.token !== null) {
