@@ -4,7 +4,7 @@ import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/commo
 import type { CronJobResult } from '@stamhoofd/crons';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import type { Invoice } from '@stamhoofd/models';
-import { Organization, Payment } from '@stamhoofd/models';
+import { BalanceItemPayment, Organization, Payment } from '@stamhoofd/models';
 import type { SQLSelect } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
@@ -71,7 +71,8 @@ const MAX_PAYMENTS_PER_PAYER = 5_000;
 
 /**
  * Payments of at least this amount (or refunds of it) are invoiced the day after they were paid,
- * unless they were paid with AccountDeductions. Other payments wait for the monthly invoice.
+ * unless they were paid with AccountDeductions. Other payments wait for the monthly invoice, except
+ * refunds of a payment that is invoiced earlier, and the other payments of those refunds.
  */
 const DAILY_INVOICE_MINIMUM = 5_0000;
 
@@ -116,6 +117,82 @@ function getInvoiceCutoffs(now: Date) {
     };
 }
 
+/** Payments with the same id are combined on one invoice. */
+function getInvoiceGroupId(payment: Payment) {
+    return JSON.stringify({
+        // Grouping by payingOrganizationId avoid privacy issues and data leaks
+        payingOrganizationId: payment.payingOrganizationId ?? null,
+        vatNumber: Formatter.slugVATNumber(
+            payment.customer?.company?.VATNumber ?? payment.customer?.company?.companyNumber ?? '',
+        ),
+        // Keep deductions apart from real payments
+        isAccountDeduction: payment.method === PaymentMethod.AccountDeductions,
+        // Name and adress is ignored, because subject to changes
+    });
+}
+
+/** Payments of which a failed invoice was already emailed. Like the last run, unknown after a restart. */
+const emailedPaymentIds = new Set<string>();
+
+/**
+ * Add the uninvoiced refunds of the payments, and the other payments of those refunds. A payment is
+ * refused on an invoice without its refund, so these don't wait until they are due.
+ */
+async function addRefunds(payments: Payment[], uninvoiced: () => SQLSelect<Payment>) {
+    const ids = new Set(payments.map((payment) => payment.id));
+    const groupId = getInvoiceGroupId(payments[0]);
+
+    let added = payments;
+    while (added.length) {
+        const refunds = added.filter((payment) => payment.price < 0);
+        const others = added.filter((payment) => payment.price > 0);
+        const related = [
+            ...(await getPaymentsWithSameBalanceItems(others, ids, () =>
+                uninvoiced().where('price', '<', 0),
+            )),
+            ...(await getPaymentsWithSameBalanceItems(refunds, ids, uninvoiced)),
+        ];
+
+        added = [];
+        for (const payment of related) {
+            if (!ids.has(payment.id) && getInvoiceGroupId(payment) === groupId) {
+                ids.add(payment.id);
+                added.push(payment);
+            }
+        }
+        payments.push(...added);
+    }
+}
+
+async function getPaymentsWithSameBalanceItems(
+    payments: Payment[],
+    excludeIds: Set<string>,
+    uninvoiced: () => SQLSelect<Payment>,
+): Promise<Payment[]> {
+    if (!payments.length) {
+        return [];
+    }
+
+    const paymentIds = payments.map((payment) => payment.id);
+    const items = await BalanceItemPayment.select().where('paymentId', paymentIds).fetch();
+    if (!items.length) {
+        return [];
+    }
+
+    const balanceItemIds = Formatter.uniqueArray(items.map((item) => item.balanceItemId));
+    const relatedItems = await BalanceItemPayment.select()
+        .where('balanceItemId', balanceItemIds)
+        .fetch();
+    const relatedIds = Formatter.uniqueArray(relatedItems.map((item) => item.paymentId)).filter(
+        (id) => !excludeIds.has(id),
+    );
+    if (!relatedIds.length) {
+        return [];
+    }
+
+    return await uninvoiced().where('id', relatedIds).fetch();
+}
+
 export async function createInvoicesFor(
     organization: Organization,
     {
@@ -142,26 +219,28 @@ export async function createInvoicesFor(
         query
             .where('organizationId', organization.id)
             .where('status', PaymentStatus.Succeeded)
-            .where(
-                SQL.where('paidAt', '<', cutoffs.monthly).or(
-                    SQL.where('paidAt', '<', cutoffs.daily)
-                        .and('method', '!=', PaymentMethod.AccountDeductions)
-                        .and(
-                            SQL.where('price', '>=', DAILY_INVOICE_MINIMUM).or(
-                                'price',
-                                '<=',
-                                -DAILY_INVOICE_MINIMUM,
-                            ),
-                        ),
-                ),
-            )
             .where('invoiceId', null)
             .where('customer', '!=', null)
             .where('payingOrganizationId', '!=', null)
             .where('price', '!=', 0);
 
+    const due = <T extends object>(query: SQLSelect<T>) =>
+        uninvoiced(query).where(
+            SQL.where('paidAt', '<', cutoffs.monthly).or(
+                SQL.where('paidAt', '<', cutoffs.daily)
+                    .and('method', '!=', PaymentMethod.AccountDeductions)
+                    .and(
+                        SQL.where('price', '>=', DAILY_INVOICE_MINIMUM).or(
+                            'price',
+                            '<=',
+                            -DAILY_INVOICE_MINIMUM,
+                        ),
+                    ),
+            ),
+        );
+
     // One capped query for all payers starves the payers that sort last, every month
-    const payerRows = await uninvoiced(
+    const payerRows = await due(
         SQL.select(SQL.column(Payment.table, 'payingOrganizationId')).from(Payment.table),
     )
         .groupBy(SQL.column(Payment.table, 'payingOrganizationId'))
@@ -177,31 +256,20 @@ export async function createInvoicesFor(
     });
 
     const errors: string[] = [];
+    const failedPaymentIds: string[] = [];
     let errorsCount = 0;
     const invoices: Invoice[] = [];
 
     for (const payingOrganizationId of payingOrganizationIds) {
         const groups = new Map<string, Payment[]>();
-        const payments = await uninvoiced(Payment.select())
+        const payments = await due(Payment.select())
             .where('payingOrganizationId', payingOrganizationId)
             .orderBy('paidAt')
             .limit(maxPaymentsPerPayer)
             .fetch();
 
-        // Group by VATNumber or company number, and keep deductions apart from real payments
         for (const payment of payments) {
-            const blob = {
-                // Grouping by payingOrganizationId avoid privacy issues and data leaks
-                payingOrganizationId: payment.payingOrganizationId ?? null,
-                vatNumber: Formatter.slugVATNumber(
-                    payment.customer?.company?.VATNumber ??
-                        payment.customer?.company?.companyNumber ??
-                        '',
-                ),
-                isAccountDeduction: payment.method === PaymentMethod.AccountDeductions,
-                // Name and adress is ignored, because subject to changes
-            };
-            const id = JSON.stringify(blob);
+            const id = getInvoiceGroupId(payment);
             const existing = groups.get(id);
             if (existing) {
                 existing.push(payment);
@@ -211,6 +279,10 @@ export async function createInvoicesFor(
         }
 
         for (const payments of groups.values()) {
+            await addRefunds(payments, () =>
+                uninvoiced(Payment.select()).where('payingOrganizationId', payingOrganizationId),
+            );
+
             const total = payments.reduce((sum, payment) => sum + payment.price, 0);
             if (
                 total !== 0 &&
@@ -265,10 +337,11 @@ export async function createInvoicesFor(
 
                 if (
                     !remindErrors &&
-                    !payments.some((payment) => payment.paidAt! >= previousRunDay)
+                    payments.every((payment) => emailedPaymentIds.has(payment.id))
                 ) {
                     continue;
                 }
+                failedPaymentIds.push(...payments.map((payment) => payment.id));
 
                 const prefix =
                     customer +
@@ -322,5 +395,8 @@ export async function createInvoicesFor(
                 }),
             ],
         });
+        for (const id of failedPaymentIds) {
+            emailedPaymentIds.add(id);
+        }
     }
 }
