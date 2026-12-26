@@ -1,5 +1,5 @@
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { getOrganizationSearchFilter, getReceivableBalanceTypeName, GroupType, OrderStatus, ReceivableBalanceType } from '@stamhoofd/structures';
+import { getOrganizationSearchFilter, getReceivableBalanceTypeName, GroupType, isEqualFilter, OrderStatus, ReceivableBalanceType } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { Formatter } from '@stamhoofd/utility';
 import type { UIFilterBuilder } from '../filters/UIFilter';
@@ -332,6 +332,10 @@ function createReceivableBalanceTypeConditions(): Pick<RecipientTypeConditions, 
     };
 }
 
+export function createSearchPill(search: string): UIFilterPillData {
+    return { icon: 'search', name: `“${search}”`, visuals: [], interactive: [] };
+}
+
 /**
  * The search in the organizations table, when it is stored as a filter on the organizations.
  */
@@ -340,7 +344,7 @@ function readOrganizationSearch(filter: unknown): string | null {
         return null;
     }
     const search = filter[0].name.$contains;
-    if (typeof search !== 'string' || JSON.stringify(getOrganizationSearchFilter(search)) !== JSON.stringify({ $or: filter })) {
+    if (typeof search !== 'string' || !isEqualFilter(getOrganizationSearchFilter(search), { $or: filter })) {
         return null;
     }
     return search;
@@ -349,7 +353,7 @@ function readOrganizationSearch(filter: unknown): string | null {
 const readOrganizationCondition: ConditionReader = (key, value, context) => {
     if (key === '$or') {
         const search = readOrganizationSearch(value);
-        return search !== null ? [createPill({ icon: 'search', name: `“${search.trim()}”` })] : null;
+        return search !== null ? [createSearchPill(search.trim())] : null;
     }
     if (key === 'tags') {
         const ids = readIds(value);

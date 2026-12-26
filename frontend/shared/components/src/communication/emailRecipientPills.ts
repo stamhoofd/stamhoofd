@@ -8,7 +8,7 @@ import { getUIFilterPill, readPillFilters } from '../filters/UIFilterPillData';
 import { UnknownUIFilter } from '../filters/UnknownUIFilter';
 import { getEmailRecipientAudience } from './emailRecipientAudience';
 import type { RecipientConditionContext, RecipientConditionPill } from './emailRecipientConditions';
-import { readImplicitRecipientConditions } from './emailRecipientConditions';
+import { createSearchPill, readImplicitRecipientConditions } from './emailRecipientConditions';
 import type { EmailRecipientSummary } from './emailRecipientSource';
 import { getAutomaticEmail, getEmailRecipientSummary, splitRecipientConditions } from './emailRecipientSource';
 import type { RecipientObject } from './recipientObjects';
@@ -71,10 +71,6 @@ export function getStoredFilterPills(filter: EmailRecipientSubfilter['filter'], 
         console.error('Could not read the recipient filter of an email', error);
         return [createOtherConditionsPill()];
     }
-}
-
-function createSearchPill(search: string): UIFilterPillData {
-    return { icon: 'search', name: `“${search}”`, visuals: [], interactive: [] };
 }
 
 /**

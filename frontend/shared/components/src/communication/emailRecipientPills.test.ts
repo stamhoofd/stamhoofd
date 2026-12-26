@@ -312,6 +312,17 @@ describe('members (MembersTableView + MemberActionBuilder.openMail)', () => {
             expect(readSelection({ type, filter, search }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”', 'Naam bevat gent'] });
         });
 
+        test('shows a search for an email address', () => {
+            const { filter, search } = createResponsibleMembersSubfilter({ responsibilityIds: [groepsleiding.id], filter: null, search: 'info@scouts.be' });
+            expect(readSelection({ type, filter, search }, { inOrganization: false }).pills).toEqual(['“info@scouts.be”']);
+        });
+
+        test('does not show another filter with the same name as a search', () => {
+            const organization: StamhoofdFilter = { $or: [{ name: { $contains: 'gent' } }, { uri: 'antwerpen' }] };
+            const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization } } };
+            expect(readSelection({ type, filter }, { inOrganization: false }).pills).not.toContain('“gent”');
+        });
+
         test('shows an email that was stored with the search on the members', () => {
             const filter: StamhoofdFilter = { responsibilities: { $elemMatch: { responsibilityId: { $in: [groepsleiding.id] }, endDate: null, organization: { tags: { $eq: gouwGent.id } } } } };
             expect(readSelection({ type, filter, search: 'scouts' }, { inOrganization: false })).toEqual({ title: 'Gouw Gent', description: 'Groepsleiding van verenigingen', pills: ['“scouts”'] });
