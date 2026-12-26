@@ -45,7 +45,7 @@ function renderComponent(props: Record<string, unknown> = {}, context?: unknown)
             ...props,
         },
         global: {
-            config: { globalProperties: { $t: (key: string) => key } as any },
+            config: { globalProperties: { $t: (key: string) => $t(key) } as any },
             provide: context === undefined ? {} : { $context: context },
         },
     });

@@ -1,11 +1,27 @@
+import { readFileSync } from 'node:fs';
 import { vi } from 'vitest';
 
 import { AutoEncoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
-import { PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
+import { PaymentMethod } from './PaymentMethod.js';
 import { Requirements, StripeAccount, StripeMetaData } from '#StripeAccount.ts';
 import { StripeCapabilityProblem } from './StripeCapabilityProblem.js';
 import { StripeRequirementError } from './StripeRequirementError.js';
 import { Version } from './Version.js';
+
+const dutchMessages = JSON.parse(
+    readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8'),
+) as Record<string, string>;
+
+// A new text is its own key until the release replaces it with an id
+const getDutchMessage = (key: string) => dutchMessages[key] ?? key;
+
+beforeEach(() => {
+    vi.stubGlobal('$t', getDutchMessage);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 const createAccount = (options: {
     current_deadline?: number;
@@ -220,7 +236,7 @@ describe('Stripe account problems', () => {
         // Refused data is not listed as missing too
         expect(account.issues).toEqual([
             {
-                title: '%nL',
+                title: 'Identiteitsbewijs van een persoon',
                 description: expect.stringContaining('Het document is vervallen.'),
                 type: 'refused',
                 icon: 'user',
@@ -257,7 +273,7 @@ describe('Stripe account problems', () => {
             errors: [createError('verification_document_expired')],
         });
         expect(account.issues.map(({ title, type, icon }) => [title, type, icon])).toEqual([
-            ['%nL', 'refused', 'user'],
+            ['Identiteitsbewijs van een persoon', 'refused', 'user'],
             ['Bankrekening', 'missing', 'bank'],
             ['Ondernemingsnummer of KVK-nummer', 'later', 'company'],
         ]);
@@ -352,7 +368,7 @@ describe('Stripe account problems', () => {
             const account = createIdentityAccount();
             expect(account.issues).toEqual([
                 {
-                    title: '%nL',
+                    title: 'Identiteitsbewijs van een persoon',
                     description: expect.stringContaining('Upload een identiteitsbewijs'),
                     type: 'missing',
                     icon: 'user',
@@ -409,7 +425,10 @@ describe('Stripe account problems', () => {
 
         test('still lists other missing data', () => {
             const account = createIdentityAccount(['external_account']);
-            expect(account.issues.map((i) => i.title)).toEqual(['%nL', 'Bankrekening']);
+            expect(account.issues.map((i) => i.title)).toEqual([
+                'Identiteitsbewijs van een persoon',
+                'Bankrekening',
+            ]);
             expect(account.needsOnlyIdentityCheck).toBe(false);
             expect(account.warning?.text).toContain('ontbreken nog gegevens');
         });
@@ -432,7 +451,7 @@ describe('Stripe account problems', () => {
             currently_due: [key],
             errors: [createError('invalid_dob_age_under_18', key)],
         });
-        expect(account.issues.map((i) => i.title)).toEqual(['%nV']);
+        expect(account.issues.map((i) => i.title)).toEqual(['Geboortedatum van een persoon']);
     });
 
     test('shows the same refusal for multiple persons once', () => {
@@ -547,7 +566,7 @@ describe('Stripe account problems', () => {
             expect(account.warning?.text).not.toContain('Je hoeft niets te doen');
             expect(account.issues).toMatchObject([{ title: 'Bankrekening' }]);
             // Waiting doesn't help, so not only a review
-            expect(account.status).toEqual({ text: '%Nj', type: 'error' });
+            expect(account.status).toEqual({ text: 'Betalingen geblokkeerd', type: 'error' });
         },
     );
 
@@ -673,7 +692,8 @@ describe('Stripe account problems', () => {
                         expect(warning?.type === 'error', state).toBe(status?.type === 'error');
                         expect(warning?.type === 'warning', state).toBe(
                             status?.type === 'warning' ||
-                                (status?.type === 'pending' && status.text === '%Nh'),
+                                (status?.type === 'pending' &&
+                                    status.text === 'Uitbetalingen gepauzeerd'),
                         );
 
                         const texts = [warning?.text];
@@ -759,10 +779,12 @@ describe('Stripe account problems', () => {
         expect(status({ pending_verification: [document] }, true, false)).toBe(
             'Wordt nagekeken door Stripe',
         );
-        expect(status({}, true, false)).toBe('%Nh');
-        expect(status({}, false, false, false)).toBe('%Ni');
-        expect(status({}, true, true, false)).toBe('%Ni');
-        expect(status({ past_due: ['external_account'] }, false, true)).toBe('%Nj');
+        expect(status({}, true, false)).toBe('Uitbetalingen gepauzeerd');
+        expect(status({}, false, false, false)).toBe('Onvolledig');
+        expect(status({}, true, true, false)).toBe('Onvolledig');
+        expect(status({ past_due: ['external_account'] }, false, true)).toBe(
+            'Betalingen geblokkeerd',
+        );
     });
 
     test('explains that everything keeps working when data is only needed later', () => {
@@ -863,14 +885,18 @@ describe('Stripe account problems', () => {
         expect(account.status?.type).toBe('pending');
 
         account.meta.capabilities.set('ideal_payments', 'inactive');
-        // Translations don't contain their replacements in these tests
-        const translate = vi.fn((key: string) => key);
-        vi.stubGlobal('$t', translate);
-        expect(account.warning?.type).toBe('warning');
-        vi.unstubAllGlobals();
-        expect(translate).toHaveBeenCalledWith('Stripe heeft {methods} niet geactiveerd.', {
-            methods: PaymentMethodHelper.getName(PaymentMethod.iDEAL),
+        // The other tests don't fill in the replacements
+        vi.stubGlobal('$t', (key: string, replace: Record<string, string> = {}) =>
+            getDutchMessage(key).replace(
+                /\{(\w+)\}/g,
+                (match, name: string) => replace[name] ?? match,
+            ),
+        );
+        expect(account.warning).toMatchObject({
+            type: 'warning',
+            text: 'Stripe heeft iDEAL niet geactiveerd.',
         });
+        vi.stubGlobal('$t', getDutchMessage);
         expect(account.getUnavailableMessage(PaymentMethod.Bancontact).type).toBe('info');
 
         // Activating can wait for data that is missing
@@ -945,7 +971,7 @@ describe('Stripe account problems', () => {
             expect(account.warning?.text).toContain(text);
             expect(account.warning?.summary).toContain(text);
             for (const { text } of [account.warning!, account.status!]) {
-                expect(text).not.toMatch(/stopgezet|gepauzeerd|geblokkeerd|%Nh|%Nj/);
+                expect(text).not.toMatch(/stopgezet|gepauzeerd|geblokkeerd/);
             }
         },
     );
