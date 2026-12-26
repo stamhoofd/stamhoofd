@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save" v-on="!isNew ? { delete: doDelete } : {}">
+    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" :deleting="deleting" @save="save" v-on="!isNew ? { delete: doDelete } : {}">
         <h1>
             {{ title }}
         </h1>
