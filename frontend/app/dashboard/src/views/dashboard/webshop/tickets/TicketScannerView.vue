@@ -177,7 +177,7 @@ async function deleteDatabaseAndReload() {
 const lastUpdatedText = computed(() => {
     const min = Math.min(props.webshopManager.tickets.lastUpdated?.getTime() ?? 0, props.webshopManager.orders.lastUpdated?.getTime() ?? 0);
     if (min === 0) {
-        return 'nooit';
+        return $t('nooit');
     }
     const now = currentDate.value.getTime();
     let diff = now - min;
