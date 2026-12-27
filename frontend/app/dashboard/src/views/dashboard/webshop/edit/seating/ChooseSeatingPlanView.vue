@@ -64,8 +64,7 @@
 
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
-import { ObjectData, VersionBoxDecoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -79,9 +78,14 @@ import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { PrivateWebshop, Product, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType, WebshopMetaData } from '@stamhoofd/structures';
+import type { SeatingPlan } from '@stamhoofd/structures';
+import { PrivateWebshop, Product, WebshopMetaData } from '@stamhoofd/structures';
 import { sleep, Sorter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
+
+import { createSeatingPlan, withNewId } from './createSeatingPlan';
+import { getOtherSeatingPlans } from './otherSeatingPlans';
+import { readSeatingPlanFile } from './readSeatingPlanFile';
 
 const props = defineProps<{
     product: Product;
@@ -137,7 +141,7 @@ function addSeatingPlanIfNotInWebshop(id: string | null) {
         }
 
         // Give the seating plan a new unique id
-        seatingPlan = seatingPlan.patch({ id: SeatingPlan.create({}).id });
+        seatingPlan = withNewId(seatingPlan);
 
         const webshopMetaPatch = WebshopMetaData.patch({});
         webshopMetaPatch.seatingPlans.addPut(seatingPlan);
@@ -198,45 +202,23 @@ const selectedPlan = computed({
 
 const seatingPlans = computed(() => patchedWebshop.value.meta.seatingPlans);
 
-const otherWebshopSeatingPlans = computed(() => {
-    const seatingPlans = organization.value!.webshops.filter(w => w.id !== props.webshop.id).flatMap(w => w.meta.seatingPlans);
-
-    // If seating plans have the same name, only show the last changed one
-    const map = new Map<string, SeatingPlan>();
-    for (const seatingPlan of seatingPlans) {
-        map.set(seatingPlan.name, seatingPlan);
-    }
-
-    return Array.from(map.values());
-});
+const otherWebshopSeatingPlans = computed(() => getOtherSeatingPlans(organization.value!, props.webshop.id).map(o => o.seatingPlan));
 
 const allSeatingPlans = computed(() => {
-    // Unique by name
-    const map = new Map<string, SeatingPlan>();
-    const usedIds = new Set<string>();
-    const reservedIds = new Set<string>();
+    const own = seatingPlans.value;
+    const usedIds = new Set(own.map(p => p.id));
+    const usedNames = new Set(own.map(p => p.name));
 
-    for (const seatingPlan of seatingPlans.value) {
-        reservedIds.add(seatingPlan.id);
-    }
-
-    for (const seatingPlan of otherWebshopSeatingPlans.value) {
-        if (usedIds.has(seatingPlan.id) || reservedIds.has(seatingPlan.id)) {
-            continue;
+    // Plans of other webshops with the same name are often a copy of a plan this webshop already has
+    const others = otherWebshopSeatingPlans.value.filter((p) => {
+        if (usedIds.has(p.id) || usedNames.has(p.name)) {
+            return false;
         }
-        map.set(seatingPlan.name, seatingPlan);
-        usedIds.add(seatingPlan.id);
-    }
+        usedIds.add(p.id);
+        return true;
+    });
 
-    for (const seatingPlan of seatingPlans.value) {
-        if (usedIds.has(seatingPlan.id)) {
-            continue;
-        }
-        map.set(seatingPlan.name, seatingPlan);
-        usedIds.add(seatingPlan.id);
-    }
-
-    return Array.from(map.values()).sort((a, b) => Sorter.byStringProperty(a, b, 'name'));
+    return [...own, ...others].sort((a, b) => Sorter.byStringProperty(a, b, 'name'));
 });
 
 async function shouldNavigateAway() {
@@ -250,55 +232,7 @@ async function shouldNavigateAway() {
 }
 
 function addSeatingPlan() {
-    const seatingPlan = SeatingPlan.create({
-        name: '',
-        categories: [
-            SeatingPlanCategory.create({
-                id: '0',
-                name: $t('%v6'),
-                price: 0,
-            }),
-        ],
-        sections: [
-            SeatingPlanSection.create({
-                name: '',
-                rows: [
-                    SeatingPlanRow.create({
-                        label: 'B',
-                        seats: [
-                            SeatingPlanSeat.create({
-                                label: '1',
-                                category: '0',
-                            }),
-                        ],
-                    }),
-                    SeatingPlanRow.create({
-                        label: 'A',
-                        seats: [
-                            SeatingPlanSeat.create({
-                                label: '1',
-                                category: '0',
-                            }),
-                        ],
-                    }),
-                    // Empty row
-                    SeatingPlanRow.create({
-                        seats: [],
-                    }),
-                    // Podium
-                    SeatingPlanRow.create({
-                        seats: [
-                            SeatingPlanSeat.create({
-                                label: $t('%a4K'),
-                                grow: 1,
-                                type: SeatType.Space,
-                            }),
-                        ],
-                    }),
-                ],
-            }),
-        ],
-    });
+    const seatingPlan = createSeatingPlan();
 
     const webshopMetaPatch = WebshopMetaData.patch({});
     webshopMetaPatch.seatingPlans.addPut(seatingPlan);
@@ -359,29 +293,7 @@ async function importSeatingPlan(event: InputEvent & any) {
     importingSeatingPlan.value = true;
 
     try {
-        const JSZip = (await import(/* webpackChunkName: "jszip" */ 'jszip')).default;
-        const data = await JSZip.loadAsync(file);
-        const jsonFile = data.file('plan.json');
-
-        if (!jsonFile) {
-            importingSeatingPlan.value = false;
-            new CenteredMessage($t('%5b')).addCloseButton().show();
-            return;
-        }
-
-        const blob = await jsonFile.async('blob');
-        const text = await blob.text();
-
-        const json = JSON.parse(text);
-
-        // Decode
-        const decoded = new VersionBoxDecoder(SeatingPlan as Decoder<SeatingPlan>).decode(new ObjectData(json, { version: 0 }));
-
-        const seatingPlan = decoded.data;
-
-        // Asign a unique id to the seating plan
-        const r = SeatingPlan.create({});
-        seatingPlan.id = r.id;
+        const seatingPlan = await readSeatingPlanFile(file);
 
         const webshopMetaPatch = WebshopMetaData.patch({});
         webshopMetaPatch.seatingPlans.addPut(seatingPlan);
@@ -402,9 +314,7 @@ async function importSeatingPlan(event: InputEvent & any) {
             modalDisplayStyle: 'popup',
         }).catch(reportCaughtException('browser.navigation.present'));
     } catch (e) {
-        console.error(e);
-        const message = $t('%4A');
-        new Toast(message, 'error red');
+        Toast.fromError(e).show();
     } finally {
         importingSeatingPlan.value = false;
     }
