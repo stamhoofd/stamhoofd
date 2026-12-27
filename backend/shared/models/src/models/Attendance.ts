@@ -38,9 +38,12 @@ export class Attendance extends QueryableModel {
     @column({ type: 'string', nullable: true })
     answeredBy: string | null = null;
 
-    /** Only for administrators and the member */
+    /** Only for administrators, and for the member when someone of their account wrote it */
     @column({ type: 'string', nullable: true })
     reason: string | null = null;
+
+    @column({ type: 'string', nullable: true })
+    reasonBy: string | null = null;
 
     @column({ type: 'string', nullable: true })
     result: AttendanceResult | null = null;

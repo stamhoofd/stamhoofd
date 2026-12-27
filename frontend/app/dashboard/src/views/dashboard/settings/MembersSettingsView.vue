@@ -142,14 +142,10 @@
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/flag.svg">
                         </template>
-                        <h2 class="style-title-list">
-                            {{ $t('Types van activiteiten') }}
-                        </h2>
-                        <p class="style-description-small">
-                            {{ $t('Kies per type wat we al invullen en welke beheerders ermee kunnen werken.') }}
-                        </p>
+                        <STListItemTitle :title="$t('Types van activiteiten')" />
+                        <STSecondaryText :label="$t('Kies per type wat we al invullen en welke beheerders ermee kunnen werken.')" />
                         <template #right>
-                            <span class="icon arrow-right-small gray" />
+                            <STListItemArrow />
                         </template>
                     </STListItem>
 
@@ -157,14 +153,10 @@
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/list.svg">
                         </template>
-                        <h2 class="style-title-list">
-                            {{ $t('Aanwezigheden') }}
-                        </h2>
-                        <p class="style-description-small">
-                            {{ $t('Bepaal wat leden van elkaar zien en welke antwoorden ze kunnen geven.') }}
-                        </p>
+                        <STListItemTitle :title="$t('Aanwezigheden')" />
+                        <STSecondaryText :label="$t('Bepaal wat leden van elkaar zien en welke antwoorden ze kunnen geven.')" />
                         <template #right>
-                            <span class="icon arrow-right-small gray" />
+                            <STListItemArrow />
                         </template>
                     </STListItem>
                 </template>
@@ -244,6 +236,9 @@ import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';

@@ -2,6 +2,7 @@ import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
 import {
     BalanceItem,
     BalanceItemPayment,
+    Member,
     Organization,
     Payment,
     RegistrationPeriod,
@@ -24,7 +25,7 @@ type Members = MemberWithUsersRegistrationsAndGroups[];
  * Everyone can register online, so a new member has to be trusted before they see the names and pictures of other
  * (often minor) members. A member who is registered now is trusted by an organization when:
  * - it stored that: an administrator registered or confirmed them, or they were a member before this existed
- * - or they are registered for at least a month
+ * - or they are registered for at least a month, counted again after an administrator unsubscribed them
  * - or they paid more than 5 euro online for a registration
  *
  * When an administrator declined a member, only an administrator can trust them again. Always per organization:
@@ -90,7 +91,7 @@ export class MemberTrustService {
 
         for (const member of members) {
             const row = rows.find((r) => r.memberId === member.id);
-            if (row) {
+            if (row && row.status !== MemberTrustStatus.Unsubscribed) {
                 if (row.status === MemberTrustStatus.Trusted) {
                     trusted.add(member.id);
                 }
@@ -98,7 +99,9 @@ export class MemberTrustService {
             }
 
             const registrations = this.getActiveRegistrations(member, organizationId);
-            if (registrations.some((r) => r.registeredAt! <= monthAgo)) {
+            // Someone who registers again soon keeps the date of the first registration
+            const isRecent = row !== undefined && row.changedAt > monthAgo;
+            if (!isRecent && registrations.some((r) => r.registeredAt! <= monthAgo)) {
                 trusted.add(member.id);
                 continue;
             }
@@ -189,10 +192,11 @@ export class MemberTrustService {
 
         return MemberTrustDetails.create({
             status:
-                row?.status ??
-                ((await this.getTrusted([member], organizationId)).has(member.id)
-                    ? MemberTrustStatus.Trusted
-                    : null),
+                row && row.status !== MemberTrustStatus.Unsubscribed
+                    ? row.status
+                    : (await this.getTrusted([member], organizationId)).has(member.id)
+                      ? MemberTrustStatus.Trusted
+                      : null,
             registeredAt: registeredAt ?? null,
             email: member.users.find((u) => u.hasAccount())?.email ?? null,
         });
@@ -209,6 +213,30 @@ export class MemberTrustService {
             reason: MemberTrustReason.RegisteredByAdmin,
             overwrite: false,
         });
+    }
+
+    /**
+     * An administrator unsubscribed these members. Keeps an earlier decision, and does nothing for who is still registered
+     * in another group.
+     */
+    static async onUnsubscribedByAdmin(
+        memberIds: string[],
+        organizationId: string,
+        userId: string,
+    ) {
+        const members = await Member.getBlobByIds(...Formatter.uniqueArray(memberIds));
+        await this.store(
+            members
+                .filter((m) => this.getActiveRegistrations(m, organizationId).length === 0)
+                .map((m) => m.id),
+            {
+                organizationId,
+                userId,
+                status: MemberTrustStatus.Unsubscribed,
+                reason: MemberTrustReason.Admin,
+                overwrite: false,
+            },
+        );
     }
 
     static async decide(
@@ -247,6 +275,15 @@ export class MemberTrustService {
         if (memberIds.length === 0) {
             return;
         }
+        if (!overwrite) {
+            // Being unsubscribed is no decision
+            await SQL.delete()
+                .from(SQL.table(MemberTrust.table))
+                .where(SQL.column('organizationId'), organizationId)
+                .where(SQL.column('memberId'), memberIds)
+                .where(SQL.column('status'), MemberTrustStatus.Unsubscribed);
+        }
+
         const now = new Date();
         now.setMilliseconds(0);
         // MySQL needs at least one assignment, also when nothing should change
@@ -301,8 +338,8 @@ export class MemberTrustService {
                 continue;
             }
             if (
-                row.status === MemberTrustStatus.Declined &&
-                existing.status !== MemberTrustStatus.Declined
+                existing.status === MemberTrustStatus.Unsubscribed ||
+                row.status === MemberTrustStatus.Declined
             ) {
                 existing.status = row.status;
                 existing.reason = row.reason;

@@ -38,8 +38,7 @@ export class GetMemberAttendancesEndpoint extends Endpoint<Params, Query, Body, 
         const [member] = await Member.getBlobByIds(request.params.id);
         if (
             !member ||
-            !(await Context.auth.hasSomeAccess(organization.id)) ||
-            !(await Context.auth.canAccessMember(member))
+            !(await Context.auth.canAccessMemberOfOrganization(member, organization.id))
         ) {
             throw Context.auth.memberNotFoundOrNoAccess();
         }

@@ -139,8 +139,7 @@ test.describe('Attendance', () => {
         await page.locator('button.icon.check-list:visible').click();
         await page.getByRole('checkbox', { name: /Lotte/ }).click();
         await page.goBack();
-        await expect(page.getByRole('heading', { name: 'Opgenomen' }).first()).toBeVisible();
-        await expect(page.getByText('Verontschuldigd').first()).toBeVisible();
+        await expect(page.getByText('Verontschuldigd', { exact: true }).first()).toBeVisible();
         expect((await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
     });
 });

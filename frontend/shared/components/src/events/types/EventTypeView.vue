@@ -32,6 +32,7 @@
                 </STListItem>
             </STList>
         </template>
+        <STSecondaryText v-else :label="$t('Welke beheerders ermee kunnen werken, stel je in na het opslaan.')" />
 
         <STSeparator />
         <STTitle :level="2">

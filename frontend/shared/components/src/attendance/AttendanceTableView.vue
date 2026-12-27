@@ -1,7 +1,7 @@
 <template>
     <ModernTableView
         :table-object-fetcher="fetcher"
-        :title="isTaken ? $t('Opgenomen') : $t('Verwacht')"
+        :title="$t('Aanwezigheden')"
         :column-configuration-id="isTaken ? 'attendance-results' : 'attendance-answers'"
         :all-columns="columns"
         :list-fields="columns"

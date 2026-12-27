@@ -215,6 +215,39 @@ describe('Event types of an organization', () => {
         expect(await auth.canAccessGroup(old)).toBe(false);
     });
 
+    test('Access to a type can not be used to get access to an event of an earlier period', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Write);
+        const addEvent = async (daysAgo: number) =>
+            await new EventFactory({
+                organization,
+                typeId: eventTypes[0].id,
+                startDate: new Date(Date.now() - daysAgo * day),
+                endDate: new Date(Date.now() - daysAgo * day + 1000),
+            }).create();
+        const auth = new AdminPermissionChecker(
+            user,
+            await Platform.getSharedPrivateStruct(),
+            organization,
+        );
+        const canGrant = async (event: { id: string }) =>
+            await auth.hasFullAccessForOrganizationResources(
+                organization.id,
+                new Map([
+                    [
+                        PermissionsResourceType.Events,
+                        new Map([
+                            [event.id, ResourcePermissions.create({ level: PermissionLevel.Full })],
+                        ]),
+                    ],
+                ]),
+            );
+        expect(await canGrant(await addEvent(1))).toBe(true);
+        const old = await addEvent(400);
+        expect(await canGrant(old)).toBe(false);
+        expect(await auth.canAccessEvent(old)).toBe(true);
+    });
+
     test('Read access to a type shows its hidden events and nothing else', async () => {
         const { organization, eventTypes } = await init();
         const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Read);
@@ -297,6 +330,12 @@ describe('Event types of an organization', () => {
         await expect(addType(OrganizationEventType.create({ name: 'repetitie' }))).rejects.toThrow(
             'Duplicate name',
         );
+        // Without letters of our alphabet
+        await addType(OrganizationEventType.create({ name: '🎵' }));
+        await addType(OrganizationEventType.create({ name: '🎄' }));
+        await expect(addType(OrganizationEventType.create({ name: '🎄 ' }))).rejects.toThrow(
+            'Duplicate name',
+        );
         await expect(
             addType(OrganizationEventType.create({ name: 'A', color: 'red;background:url(x)' })),
         ).rejects.toThrow('Invalid icon or color');
@@ -306,7 +345,7 @@ describe('Event types of an organization', () => {
         for (const type of saved.eventTypes) {
             removeAll.eventTypes.addDelete(type.id);
         }
-        expect(saved.eventTypes).toHaveLength(eventTypes.length + 1);
+        expect(saved.eventTypes).toHaveLength(eventTypes.length + 3);
         await expect(patchMeta(removeAll, organization)).rejects.toThrow('At least one');
     });
 

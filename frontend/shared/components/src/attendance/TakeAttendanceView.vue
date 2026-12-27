@@ -7,7 +7,7 @@
                 {{ $t('Er zijn geen leden voor wie deze activiteit bedoeld is.') }}
             </STMessageBox>
             <template v-else>
-                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Wie je niet aanduidt, telt als afwezig of verontschuldigd.', { count: count.toString(), total: people.length.toString() })" />
+                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Alles wordt meteen bewaard. Wie je niet aanduidt, telt als afwezig of verontschuldigd.', { count: count.toString(), total: people.length.toString() })" />
                 <STSearchBar v-model="query" class="search" />
                 <STMessageBox v-if="!groups.length">
                     {{ $t('Geen leden gevonden') }}

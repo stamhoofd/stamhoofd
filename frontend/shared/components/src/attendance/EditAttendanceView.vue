@@ -55,7 +55,8 @@ const bottomSheet = useBottomSheet();
 const isTaken = props.attendances.isTaken;
 const answer = ref(props.attendance.answer);
 const result = ref<AttendanceResult | null>(getAttendanceResult(props.attendance));
-const reason = ref(props.attendance.reason ?? '');
+const originalReason = props.attendance.reason ?? '';
+const reason = ref(originalReason);
 const saving = ref(false);
 const getValues = () => JSON.stringify([answer.value, result.value, reason.value]);
 const original = getValues();
@@ -73,7 +74,8 @@ async function save() {
         await props.attendances.change([AttendanceChange.create({
             memberId: props.attendance.id,
             ...(isTaken ? { result: result.value } : { answer: answer.value }),
-            ...(hasReason.value ? { reason: reason.value } : {}),
+            // Not sent when it is the same: members only see a reason that they wrote themselves
+            ...(hasReason.value && reason.value !== originalReason ? { reason: reason.value } : {}),
         })], { owner });
         props.onSaved?.();
         await pop({ force: true });

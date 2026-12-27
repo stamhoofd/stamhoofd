@@ -1043,9 +1043,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
      */
     private validateEventTypes(organization: Organization, platform: PlatformStruct) {
         const { eventTypes, platformEventTypes } = organization.meta;
+        // A name without letters of our alphabet has no slug
+        const getKey = (name: string) => Formatter.slug(name) || name.trim().toLowerCase();
         const names = new Set(
             STAMHOOFD.userMode === 'platform'
-                ? platform.config.eventTypes.map((t) => Formatter.slug(t.name))
+                ? platform.config.eventTypes.map((t) => getKey(t.name))
                 : [],
         );
 
@@ -1056,12 +1058,14 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     code: 'invalid_field',
                     field: 'name',
                     message: 'Invalid name for event type',
-                    human: $t('Vul een naam in voor dit type'),
+                    human: type.name
+                        ? $t('Deze naam is te lang')
+                        : $t('Vul een naam in voor dit type'),
                     statusCode: 400,
                 });
             }
-            const slug = Formatter.slug(type.name);
-            if (names.has(slug)) {
+            const key = getKey(type.name);
+            if (names.has(key)) {
                 throw new SimpleError({
                     code: 'invalid_field',
                     field: 'name',
@@ -1070,7 +1074,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     statusCode: 400,
                 });
             }
-            names.add(slug);
+            names.add(key);
         }
 
         if (STAMHOOFD.userMode === 'organization' && eventTypes.length === 0) {

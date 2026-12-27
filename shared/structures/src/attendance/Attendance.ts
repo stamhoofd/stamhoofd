@@ -78,10 +78,12 @@ export class EventAttendanceList extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(EventAttendance) })
     attendances: EventAttendance[] = [];
 
-    /** At least one member is recorded as present */
-    get isTaken() {
-        return this.attendances.some((a) => a.result === AttendanceResult.Present);
-    }
+    /**
+     * At least one member is recorded as present. That can be a member of a group the administrator has no access to, who
+     * is not in the list.
+     */
+    @field({ decoder: BooleanDecoder })
+    isTaken = false;
 }
 
 /** Changes the attendance of one member. Undefined fields keep their value. */

@@ -383,6 +383,22 @@ export class ContextPermissions {
         return false;
     }
 
+    /**
+     * Access as an administrator of the groups of this organization. Unlike canAccessPlatformMember, this does not count
+     * access to an event the member registered for, or to another organization of the member.
+     */
+    canAccessMemberOfOrganization(member: PlatformMember, permissionLevel: PermissionLevel = PermissionLevel.Read) {
+        const organization = this.organization;
+        if (!organization) {
+            return false;
+        }
+        if (this.hasFullAccess() || this.getPlatformAccessibleOrganizationTags(permissionLevel) === 'all') {
+            return true;
+        }
+        return member.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.id })
+            .some(r => this.canAccessRegistration(r, organization, permissionLevel));
+    }
+
     canAccessPayment(payment: PaymentGeneral | null | undefined, level: PermissionLevel) {
         if (!payment) {
             return false;

@@ -93,6 +93,7 @@ export class EventAttendances {
         if (this.list) {
             const changed = new Map(response.data.attendances.map(a => [a.id, a]));
             const sent = new Set(changes.map(c => c.memberId));
+            this.list.isTaken = response.data.isTaken;
             // Who is not in the response is no longer in the list
             this.list.attendances = this.list.attendances.filter(a => !sent.has(a.id) || changed.has(a.id)).map(a => changed.get(a.id) ?? a);
         }

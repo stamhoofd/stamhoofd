@@ -860,6 +860,11 @@ async function save() {
         // Make sure original event is patched
         deepSetArray([props.event], response.data);
 
+        if (props.isNew && !context.value.auth.canWriteEventForCurrentOrganization(props.event)) {
+            // The server gave the author access to the new event
+            await context.value.fetchUser().catch(reportCaughtException('browser.components.edit_event_view'));
+        }
+
         props.callback?.();
 
         await pop({ force: true });

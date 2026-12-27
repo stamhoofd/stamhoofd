@@ -621,16 +621,18 @@ export class AdminPermissionChecker {
     /**
      * Will throw error if not allowed to edit/add/delete this event
      * @param event
+     * @param options.throughType whether access to the type of the event is enough
      * @param options.create also needs the right to create events when the access comes from the type of the event
      * @returns Organization if event for specific organization, else null
      * @throws error if not allowed to write this event
      */
     async checkEventAccess(
         event: Event,
-        { create = false }: { create?: boolean } = {},
+        { create = false, throughType = true }: { create?: boolean; throughType?: boolean } = {},
     ): Promise<Organization | null> {
         return await EventPermissionChecker.checkEventAccessAsync(event, {
             create,
+            throughType,
             userPermissions: this.user.permissions,
             userEmail: this.user.email,
             platform: this.platform,
@@ -639,9 +641,9 @@ export class AdminPermissionChecker {
         });
     }
 
-    async canAccessEvent(event: Event): Promise<boolean> {
+    async canAccessEvent(event: Event, options: { throughType?: boolean } = {}): Promise<boolean> {
         try {
-            await this.checkEventAccess(event);
+            await this.checkEventAccess(event, options);
             return true;
         } catch (e) {
             if (isSimpleError(e) || isSimpleErrors(e)) {
@@ -786,6 +788,42 @@ export class AdminPermissionChecker {
             }
         }
 
+        return false;
+    }
+
+    /**
+     * Access to a member as an administrator of the groups of this organization. Unlike canAccessMember, this does not
+     * count access to an event the member registered for, or to another organization of the member.
+     */
+    async canAccessMemberOfOrganization(
+        member: MemberWithUsersAndRegistrations,
+        organizationId: string,
+        permissionLevel: PermissionLevel = PermissionLevel.Read,
+    ) {
+        if (
+            !(await this.hasSomeAccess(organizationId)) ||
+            !(await this.canAccessMember(member, permissionLevel))
+        ) {
+            return false;
+        }
+        if (
+            this.canAccessAllPlatformMembers(permissionLevel) ||
+            (await this.hasFullAccess(organizationId))
+        ) {
+            return true;
+        }
+        for (const registration of member.registrations) {
+            if (registration.organizationId !== organizationId) {
+                continue;
+            }
+            const group = await this.getGroup(registration.groupId);
+            if (
+                group?.type === GroupType.Membership &&
+                (await this.canAccessRegistration(registration, permissionLevel, false))
+            ) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -960,7 +998,9 @@ export class AdminPermissionChecker {
         if (!event || event.organizationId !== organizationId) {
             return false;
         }
-        return await this.canAccessEvent(event);
+        // A type has events in every period, but only gives access to who registered in the current one
+        const isPeriodInUse = await this.isEventPeriodInUse(event);
+        return await this.canAccessEvent(event, { throughType: isPeriodInUse });
     }
 
     async canAccessWebshop(

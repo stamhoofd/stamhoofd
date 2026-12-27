@@ -1457,6 +1457,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             checkout,
             members,
             payRegistrations,
+            deactivatedRegistrations,
             balanceItemsModels,
             payingOrganization,
         }: ReservedCheckout,
@@ -1843,7 +1844,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             if (checkout.isAdminFromSameOrganization) {
                 await MemberTrustService.onRegisteredByAdmin(
                     payRegistrations
-                        .filter(({ item }) => item.group.type === GroupType.Membership)
+                        .filter(
+                            ({ item }) =>
+                                item.group.type === GroupType.Membership &&
+                                // Moving or editing says nothing about knowing the member
+                                !item.replaceRegistrations.some(
+                                    (r) => r.group.type === GroupType.Membership,
+                                ),
+                        )
                         .map(({ registration }) => registration.memberId),
                     organization.id,
                     user.id,
@@ -1853,6 +1861,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             // Mark as paid/valid without creating a payment
             for (const balanceItem of markValidList) {
                 await BalanceItemService.markPaid(balanceItem, null, organization);
+            }
+
+            if (checkout.isAdminFromSameOrganization) {
+                await MemberTrustService.onUnsubscribedByAdmin(
+                    deactivatedRegistrations.map((r) => r.memberId),
+                    organization.id,
+                    user.id,
+                );
             }
         }
 

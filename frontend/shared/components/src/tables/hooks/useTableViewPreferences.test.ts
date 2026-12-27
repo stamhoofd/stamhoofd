@@ -567,4 +567,7 @@ test('a table that always has the list can start grouped, without the feature fl
     view.setGrouping(null);
     expect(view.grouping.value).toBeNull();
     expect(view.isDefaultGrouping.value).toBe(false);
+    // The columns are never grouped
+    view.setMode('columns');
+    expect(view.isDefaultGrouping.value).toBe(true);
 });

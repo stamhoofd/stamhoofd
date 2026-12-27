@@ -24,6 +24,9 @@ import {
     BalanceItemType,
     EventMeta,
     GroupType,
+    IDRegisterCart,
+    IDRegisterCheckout,
+    IDRegisterItem,
     LimitedFilteredRequest,
     NamedObject,
     OrganizationEventType,
@@ -46,6 +49,7 @@ import {
     MemberTrustRequest,
     MemberTrustStatus,
 } from '@stamhoofd/structures/attendance/MemberTrust.js';
+import { IDDeleteRegisterItem } from '@stamhoofd/structures/members/checkout/DeleteRegisterItem.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../tests/helpers/TestServer.js';
@@ -58,6 +62,7 @@ import { GetMemberAttendancesEndpoint } from '../endpoints/global/members/GetMem
 import { GetMembersEndpoint } from '../endpoints/global/members/GetMembersEndpoint.js';
 import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTrustEndpoint.js';
 import { PostMemberTrustEndpoint } from '../endpoints/global/members/PostMemberTrustEndpoint.js';
+import { RegisterMembersEndpoint } from '../endpoints/global/registration/RegisterMembersEndpoint.js';
 import { mergeTwoMembers } from '../helpers/MemberMerger.js';
 import { AttendanceService } from './AttendanceService.js';
 import { MemberTrustService } from './MemberTrustService.js';
@@ -228,6 +233,52 @@ describe('AttendanceService', () => {
         });
     }
 
+    /** Registers or unsubscribes a member through the checkout, as the member or as an administrator */
+    async function checkout(
+        user: User,
+        organization: Organization,
+        {
+            memberId,
+            group,
+            replace = [],
+            unsubscribe = [],
+            asAdmin = true,
+        }: {
+            memberId: string;
+            group?: Group;
+            replace?: string[];
+            unsubscribe?: string[];
+            asAdmin?: boolean;
+        },
+    ) {
+        const request = Request.post({
+            path: '/members/register',
+            host: organization.getApiHost(),
+            headers: await headers(user),
+            body: IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    items: group
+                        ? [
+                              IDRegisterItem.create({
+                                  groupPrice: group.settings.prices[0],
+                                  organizationId: organization.id,
+                                  groupId: group.id,
+                                  memberId,
+                                  replaceRegistrationIds: replace,
+                              }),
+                          ]
+                        : [],
+                    deleteRegistrations: unsubscribe.map((registrationId) =>
+                        IDDeleteRegisterItem.create({ registrationId }),
+                    ),
+                }),
+                totalPrice: 0,
+                asOrganizationId: asAdmin ? organization.id : null,
+            }),
+        });
+        return (await testServer.test(new RegisterMembersEndpoint(), request)).body.registrations;
+    }
+
     async function getMemberAttendances(memberId: string, user: User, organization: Organization) {
         const request = Request.get({
             path: `/organization/members/${memberId}/attendances`,
@@ -278,6 +329,38 @@ describe('AttendanceService', () => {
             const encoded = JSON.stringify(response.encode({ version: Version }));
             expect(encoded).not.toContain('Ziek thuis');
             expect(encoded).not.toContain(bram.member.id);
+        });
+
+        test('A member sees the own reason, but not what an administrator wrote', async () => {
+            const { organization, group, admin } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            const { own } = await answer(
+                event.id,
+                user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: 'Ziek',
+                }),
+            );
+            expect(own[0].reason).toBe('Ziek');
+
+            // Without a new reason, the reason stays the one of the member
+            const excuse = { memberId: member.id, result: AttendanceResult.Excused };
+            await change(event.id, admin, organization, [AttendanceChange.create(excuse)]);
+            expect((await getForMember(event.id, user, organization)).own[0].reason).toBe('Ziek');
+
+            await change(event.id, admin, organization, [
+                AttendanceChange.create({ ...excuse, reason: 'Derde keer niet verwittigd' }),
+            ]);
+            const response = await getForMember(event.id, user, organization);
+            expect(response.own[0].reason).toBeNull();
+            expect(JSON.stringify(response.encode({ version: Version }))).not.toContain('Derde');
+            expect((await getList(event.id, admin, organization)).attendances[0].reason).toBe(
+                'Derde keer niet verwittigd',
+            );
         });
 
         test('A family always gets its members in the same order', async () => {
@@ -511,6 +594,20 @@ describe('AttendanceService', () => {
             }).create();
             await expect(decideTrust(member.id, eventAdmin, organization, true)).rejects.toThrow();
             expect(await MemberTrust.select().where('memberId', member.id).fetch()).toEqual([]);
+
+            // The history has the reasons of other events
+            const typeAdmin = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.EventTypes,
+                    event.typeId,
+                    PermissionLevel.Full,
+                ),
+            }).create();
+            for (const user of [eventAdmin, typeAdmin]) {
+                await expect(getTrust(member.id, user, organization)).rejects.toThrow();
+                await expect(getMemberAttendances(member.id, user, organization)).rejects.toThrow();
+            }
         });
 
         test('Someone who left is a stranger again, also after being confirmed', async () => {
@@ -563,6 +660,79 @@ describe('AttendanceService', () => {
             // Always per organization
             expect((await getTrust(other.member.id, other.admin, other.organization)).status).toBe(
                 null,
+            );
+        });
+
+        test('Registering a member trusts them, but not when they do it themselves or move', async () => {
+            const { organization, admin } = await init();
+            const group = await createGroup(organization, 'Gratis');
+            const other = await createGroup(organization, 'Andere');
+            for (const g of [group, other]) {
+                g.settings.prices[0].price.price = 0;
+                await g.save();
+            }
+            const [byAdmin, bySelf] = [
+                await createMember(organization, null, 'Amira'),
+                await createMember(organization, null, 'Bram'),
+            ];
+            const getStatus = async (memberId: string) =>
+                (await getTrust(memberId, admin, organization)).status;
+
+            await checkout(admin, organization, { memberId: byAdmin.member.id, group });
+            expect(await getStatus(byAdmin.member.id)).toBe(MemberTrustStatus.Trusted);
+
+            const memberId = bySelf.member.id;
+            const [registration] = await checkout(bySelf.user, organization, {
+                memberId,
+                group,
+                asAdmin: false,
+            });
+            expect(await getStatus(memberId)).toBeNull();
+            await checkout(admin, organization, {
+                memberId,
+                group: other,
+                replace: [registration.id],
+            });
+            expect(await getStatus(memberId)).toBeNull();
+        });
+
+        test('Someone an administrator unsubscribed starts as a new member again', async () => {
+            const { organization, group, admin, event } = await initNewMember();
+            group.settings.prices[0].price.price = 0;
+            await group.save();
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Groups,
+                    group.id,
+                    PermissionLevel.Full,
+                ),
+            }).create();
+            const { user, member, registration } = await createMember(organization, group, 'Old', {
+                registeredDaysAgo: 40,
+            });
+            const memberId = member.id;
+            await checkout(limited, organization, { memberId, unsubscribe: [registration!.id] });
+
+            // Keeps the date of the first registration
+            const [again] = await checkout(user, organization, { memberId, group, asAdmin: false });
+            expect(again.id).toBe(registration!.id);
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                AttendeesVisibility.NotTrusted,
+            );
+            // Asks the administrator again
+            expect((await getTrust(memberId, limited, organization)).status).toBeNull();
+
+            const row = (await MemberTrust.select().where('memberId', memberId).fetch())[0];
+            row.changedAt = new Date(Date.now() - 35 * day);
+            await row.save();
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                AttendeesVisibility.Visible,
+            );
+
+            await MemberTrustService.onRegisteredByAdmin([memberId], organization.id, admin.id);
+            expect((await getTrust(memberId, admin, organization)).status).toBe(
+                MemberTrustStatus.Trusted,
             );
         });
 
@@ -725,7 +895,7 @@ describe('AttendanceService', () => {
         });
 
         test('An administrator only sees and changes members of their own group', async () => {
-            const { organization, group } = await init();
+            const { organization, group, admin } = await init();
             const other = await createGroup(organization, 'Alten');
             const amira = await createMember(organization, group, 'Amira');
             const bram = await createMember(organization, other, 'Bram');
@@ -742,6 +912,13 @@ describe('AttendanceService', () => {
             expect(
                 (await getList(event.id, limited, organization)).attendances.map((a) => a.id),
             ).toEqual([amira.member.id]);
+            // Everyone without a result is absent as soon as another administrator recorded the other group
+            const present = { memberId: bram.member.id, result: AttendanceResult.Present };
+            await change(event.id, admin, organization, [AttendanceChange.create(present)]);
+            expect(await getList(event.id, limited, organization)).toMatchObject({
+                isTaken: true,
+                attendances: [{ id: amira.member.id, result: null }],
+            });
             await expect(
                 change(event.id, limited, organization, [
                     AttendanceChange.create({
@@ -1023,6 +1200,31 @@ describe('AttendanceService', () => {
                     organization,
                     permissions: Permissions.create({ level: PermissionLevel.Full }),
                 }).create();
+
+            // An administrator who signs in as the parent sees no more of the other organization
+            for (const [organization, visibility] of [
+                [local.organization, AttendeesVisibility.Visible],
+                [other.organization, AttendeesVisibility.Hidden],
+            ] as const) {
+                const session = await SessionService.createImpersonationSession(
+                    await createAdmin(organization),
+                    user,
+                );
+                const request = Request.get({
+                    path: `/events/${event.id}/attendance`,
+                    host: local.organization.getApiHost(),
+                    headers: { authorization: 'Bearer ' + session.accessToken },
+                });
+                const { body } = await testServer.test(
+                    new GetMemberEventAttendanceEndpoint(),
+                    request,
+                );
+                expect(body.visibility).toBe(visibility);
+                expect(body.attendees).toHaveLength(
+                    visibility === AttendeesVisibility.Visible ? 1 : 0,
+                );
+            }
+
             const list = await getList(
                 event.id,
                 await createAdmin(local.organization),

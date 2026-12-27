@@ -35,6 +35,7 @@ export class EventPermissionChecker {
             platform,
             isPeriodInUse,
             create = false,
+            throughType = true,
         }: {
             getOrganization: (id: string) => Promise<O>;
             userPermissions: UserPermissions | null;
@@ -43,6 +44,8 @@ export class EventPermissionChecker {
             isPeriodInUse: boolean;
             /** Checks whether the event can be added, instead of edited */
             create?: boolean;
+            /** Whether access to the type of the event is enough */
+            throughType?: boolean;
         },
     ): Promise<O | null> {
         if (!userPermissions) {
@@ -74,6 +77,7 @@ export class EventPermissionChecker {
                 userEmail,
                 isPeriodInUse,
                 create,
+                throughType,
             );
             return organization;
         }
@@ -178,6 +182,7 @@ export class EventPermissionChecker {
         userEmail: string | null,
         isPeriodInUse: boolean,
         create: boolean,
+        throughType = true,
     ): void {
         const accessRight: AccessRight = AccessRight.EventWrite;
 
@@ -209,7 +214,10 @@ export class EventPermissionChecker {
             return;
         }
 
-        if (this.hasAccessToEventType(organizationPermissions, event.typeId, create)) {
+        if (
+            throughType &&
+            this.hasAccessToEventType(organizationPermissions, event.typeId, create)
+        ) {
             return;
         }
 

@@ -13,7 +13,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { JSONContent } from '@tiptap/core';
 
 /** The members to email, with their parents if they are minors, like other emails to members. */
-export function getAttendanceRecipientOptions(attendances: EventAttendance[], extraFilter: StamhoofdFilter | null = null): RecipientChooseOneOption[] {
+export function getAttendanceRecipientOptions(attendances: EventAttendance[], extraFilter: StamhoofdFilter | null = null, name = $t('%L8')): RecipientChooseOneOption[] {
     // The administrator only has members in the list that they can access
     const filter = mergeFilters([getSelectionIdFilter(attendances.map(a => a.id)), extraFilter]);
     const option = (id: string, name: string, type: EmailRecipientFilterType, filter: StamhoofdFilter | null) => ({
@@ -26,7 +26,7 @@ export function getAttendanceRecipientOptions(attendances: EventAttendance[], ex
         {
             type: 'ChooseOne',
             options: [
-                option('all', $t('%L8'), EmailRecipientFilterType.Members, filter),
+                option('all', name, EmailRecipientFilterType.Members, filter),
                 option('adults', $t('%em'), EmailRecipientFilterType.Members, mergeFilters([filter, { age: { $gt: 17 } }])),
                 { id: 'none', name: $t('%el'), value: [] },
             ],
@@ -93,14 +93,14 @@ export function useAttendanceEmails() {
 
     async function invite(button: HTMLElement, { event, link, senderName, attendances }: { event: Event; link: string; senderName: string; attendances: EventAttendance[] }) {
         const unanswered = attendances.filter(a => !a.answer);
-        const item = (name: string, recipients: EventAttendance[], filter: StamhoofdFilter | null) => new ContextMenuItem({
+        const item = (name: string, recipients: EventAttendance[], filter: StamhoofdFilter | null, recipientsName?: string) => new ContextMenuItem({
             name,
             icon: 'email',
             rightText: Formatter.integer(recipients.length),
             disabled: !recipients.length,
             action: async () => {
                 await open({
-                    recipientFilterOptions: getAttendanceRecipientOptions(recipients, filter),
+                    recipientFilterOptions: getAttendanceRecipientOptions(recipients, filter, recipientsName),
                     defaultSubject: $t('Kom je? {activity}', { activity: event.name }),
                     defaultContent: createInvitationContent(event, link, senderName),
                 });
@@ -110,7 +110,7 @@ export function useAttendanceEmails() {
 
         await new ContextMenu([[
             item($t('Iedereen'), attendances, null),
-            item($t('Wie nog niet antwoordde'), unanswered, getUnansweredFilter(event)),
+            item($t('Wie nog niet antwoordde'), unanswered, getUnansweredFilter(event), $t('Leden die nog niet antwoordden')),
         ]]).show({ button, xPlacement: 'left', yPlacement: 'bottom' });
     }
 

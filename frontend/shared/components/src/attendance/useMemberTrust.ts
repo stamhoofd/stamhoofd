@@ -48,18 +48,16 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
         }
     }, { immediate: true });
 
-    async function decide(trusted: boolean, { silent = false }: { silent?: boolean } = {}) {
+    async function decide(trusted: boolean) {
         if (saving.value) {
             return;
         }
         saving.value = true;
         try {
             await request('POST', member.value.id, MemberTrustRequest.create({ trusted }));
-            if (!silent) {
-                Toast.success(trusted
-                    ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
-                    : $t('{name} ziet niet wie er naar activiteiten komt. Je kan dit later aanpassen via de knop met de drie puntjes.', { name: member.value.patchedMember.details.firstName })).show();
-            }
+            Toast.success(trusted
+                ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
+                : $t('{name} ziet niet wie er naar activiteiten komt. Je kan dit later aanpassen via de knop met de drie puntjes.', { name: member.value.patchedMember.details.firstName })).show();
         } catch (error) {
             Toast.fromError(error).show();
         }

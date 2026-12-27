@@ -4,7 +4,6 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Member } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { MemberTrustDetails } from '@stamhoofd/structures/attendance/MemberTrust.js';
-import { GroupType } from '@stamhoofd/structures';
 import { MemberTrustRequest } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { Context } from '../../../helpers/Context.js';
 import { AttendanceService } from '../../../services/AttendanceService.js';
@@ -45,27 +44,19 @@ export class PostMemberTrustEndpoint extends Endpoint<Params, Query, Body, Respo
         const [member] = await Member.getBlobByIds(request.params.id);
         if (
             !member ||
-            !(await Context.auth.hasSomeAccess(organization.id)) ||
-            !(await Context.auth.canAccessMember(member))
+            !(await Context.auth.canAccessMemberOfOrganization(member, organization.id))
         ) {
             throw Context.auth.memberNotFoundOrNoAccess();
         }
 
         Context.assertNotImpersonating();
-        // Everyone can access the members of their own account, but that doesn't make them an administrator of the member
-        let isAdministrator = await Context.auth.hasFullAccess(organization.id);
-        for (const registration of member.registrations) {
-            isAdministrator ||=
-                registration.organizationId === organization.id &&
-                // Access to one event says nothing about knowing its participants
-                registration.group.type === GroupType.Membership &&
-                (await Context.auth.canAccessRegistration(
-                    registration,
-                    PermissionLevel.Write,
-                    false,
-                ));
-        }
-        if (!isAdministrator) {
+        if (
+            !(await Context.auth.canAccessMemberOfOrganization(
+                member,
+                organization.id,
+                PermissionLevel.Write,
+            ))
+        ) {
             throw Context.auth.error();
         }
 

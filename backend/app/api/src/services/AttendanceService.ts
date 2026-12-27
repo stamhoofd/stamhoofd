@@ -32,6 +32,7 @@ import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFe
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { getMemberScopeFilter } from '../endpoints/global/members/helpers/getMemberScopeFilter.js';
+import { AdminPermissionChecker } from '../helpers/AdminPermissionChecker.js';
 import { Context } from '../helpers/Context.js';
 import { internalAudienceFilterCompilers } from '../sql-filters/internal-event-audience.js';
 import { eventFilterCompilers } from '../sql-filters/events.js';
@@ -258,6 +259,7 @@ export class AttendanceService {
         const groups = await this.getGroupNamesByMember(event, members);
 
         return EventAttendanceList.create({
+            isTaken: await this.isTaken(event),
             attendances: members.map((member) => {
                 const row = rows.get(member.id);
                 return EventAttendance.create({
@@ -272,6 +274,14 @@ export class AttendanceService {
                 });
             }),
         });
+    }
+
+    private static async isTaken(event: OrganizationEvent): Promise<boolean> {
+        const present = await Attendance.select()
+            .where('eventId', event.id)
+            .where('result', AttendanceResult.Present)
+            .first(false);
+        return present !== null;
     }
 
     private static async getGroupNamesByMember(
@@ -371,9 +381,10 @@ export class AttendanceService {
             });
         }
 
-        // One query for all members with the same columns
+        // One query for all members with the same columns. Always in the same order, so two administrators who record the
+        // same members never wait for each other.
         const batches = new Map<string, (Values & { memberId: string })[]>();
-        for (const [memberId, values] of members) {
+        for (const [memberId, values] of [...members].sort(([a], [b]) => a.localeCompare(b))) {
             const key = Object.keys(values).sort().join(',');
             batches.set(key, [...(batches.get(key) ?? []), { ...values, memberId }]);
         }
@@ -413,6 +424,7 @@ export class AttendanceService {
         }
         if (change.answer === AttendanceAnswer.Present) {
             values.reason = null;
+            values.reasonBy = null;
         } else if (change.reason !== undefined) {
             const reason = change.reason?.trim() ?? '';
             if (reason.length > maximumReasonLength) {
@@ -425,6 +437,7 @@ export class AttendanceService {
                 });
             }
             values.reason = reason || null;
+            values.reasonBy = reason ? user.id : null;
         }
         return values;
     }
@@ -480,7 +493,10 @@ export class AttendanceService {
             ),
         );
 
-        if (!organization.meta.showAttendances) {
+        if (
+            !organization.meta.showAttendances ||
+            !(await this.canShowAttendees(event.organizationId))
+        ) {
             return response;
         }
         if ((await MemberTrustService.getTrusted(own, event.organizationId)).size === 0) {
@@ -523,6 +539,25 @@ export class AttendanceService {
         return response;
     }
 
+    /**
+     * An administrator can sign in as a member who is also registered at another organization, and then sees no more of
+     * that organization than they already could.
+     */
+    private static async canShowAttendees(organizationId: string): Promise<boolean> {
+        if (!Context.isImpersonating) {
+            return true;
+        }
+        if (!Context.user) {
+            return false;
+        }
+        const administrator = new AdminPermissionChecker(
+            Context.user,
+            Context.auth.platform,
+            Context.organization,
+        );
+        return await administrator.hasFullAccess(organizationId);
+    }
+
     private static getOwnStructure(
         event: OrganizationEvent,
         member: LoadedMember,
@@ -538,7 +573,8 @@ export class AttendanceService {
             lastName: member.details.lastName,
             picture: this.getPicture(member, organization),
             answer: row?.answer ?? null,
-            reason: row?.reason ?? null,
+            // What an administrator wrote is not meant for the member
+            reason: member.users.some((u) => u.id === row?.reasonBy) ? row!.reason : null,
             isSelf: family.length === 1 && (member.details.age ?? 0) >= 18,
             needsRegistration:
                 event.groupId !== null &&
@@ -721,13 +757,17 @@ export class AttendanceService {
                 existing.result = row.result;
                 existing.resultAt = row.resultAt;
                 existing.resultBy = row.resultBy;
-                existing.reason = row.reason ?? existing.reason;
+                if (row.reason) {
+                    existing.reason = row.reason;
+                    existing.reasonBy = row.reasonBy;
+                }
             }
             if (row.answer && (!existing.answeredAt || row.answeredAt! > existing.answeredAt)) {
                 existing.answer = row.answer;
                 existing.answeredAt = row.answeredAt;
                 existing.answeredBy = row.answeredBy;
                 existing.reason = row.reason;
+                existing.reasonBy = row.reasonBy;
             }
             await existing.save();
             await row.delete();
@@ -741,6 +781,7 @@ export class AttendanceService {
         const before = Formatter.luxon(now).minus({ years: 1 }).toJSDate();
         const result = await Attendance.update()
             .set('reason', null)
+            .set('reasonBy', null)
             .where('reason', '!=', null)
             .where(
                 new SQLWhereExists(

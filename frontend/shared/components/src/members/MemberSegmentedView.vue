@@ -19,7 +19,7 @@
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
             </h1>
 
-            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="unsubscribe" />
+            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="getBuilder().deleteRegistration([member])" />
 
             <!-- Every tab gets the member through the attributes of SegmentedView -->
             <SegmentedView :initial-tab="initialTab" :tabs="tabs" v-bind="{ member }" @change="currentItem = $event" />
@@ -47,7 +47,7 @@ import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profile
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Gender, GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
 import { useMemberActions } from './classes/MemberActionBuilder';
 import { useEditMember } from './composables/useEditMember';
@@ -107,7 +107,7 @@ const tabs = computed(() => {
         });
     }
 
-    if (organization.value && showAttendance.value) {
+    if (showAttendance.value && auth.canAccessMemberOfOrganization(member.value)) {
         base.push({
             name: $t('Aanwezigheden'),
             component: AsyncComponent(() => import('../attendance/MemberAttendanceTab.vue'), {}),
@@ -138,7 +138,11 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
-const trust = useMemberTrust(member, computed(() => !!organization.value?.meta.showAttendances && showAttendance.value && hasWrite.value));
+const canTrust = computed(() => !!organization.value?.meta.showAttendances
+    && showAttendance.value
+    && auth.canAccessMemberOfOrganization(member.value, PermissionLevel.Write)
+    && member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value.id }).length > 0);
+const trust = useMemberTrust(member, canTrust);
 const buildActions = useMemberActions();
 
 function getBuilder() {
@@ -148,22 +152,6 @@ function getBuilder() {
         forceWriteAccess: hasWrite.value,
     });
 }
-
-let declinesOnceUnsubscribed = false;
-
-async function unsubscribe() {
-    declinesOnceUnsubscribed = true;
-    await getBuilder().deleteRegistration([member.value]);
-}
-
-// Not before: the administrator can still cancel. Someone who registers again can keep the date of the first
-// registration, so without this they could be trusted automatically.
-watch(() => member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value?.id }).length, async (count) => {
-    if (declinesOnceUnsubscribed && count === 0) {
-        declinesOnceUnsubscribed = false;
-        await trust.decide(false, { silent: true });
-    }
-});
 
 const objectFetcher = useMembersObjectFetcher();
 

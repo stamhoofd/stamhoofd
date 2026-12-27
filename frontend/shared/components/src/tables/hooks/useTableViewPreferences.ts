@@ -116,7 +116,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         return ids.length && !selected.length ? defaults.value : selected;
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
-    const isDefaultGrouping = computed(() => (grouping.value?.column.id ?? null) === (defaultGroupColumn?.id ?? null));
+    const isDefaultGrouping = computed(() => mode.value !== 'list' || (grouping.value?.column.id ?? null) === (defaultGroupColumn?.id ?? null));
 
     const collapsedKeys = computed(() => grouping.value ? collapsed.value.get(grouping.value.column.id) ?? [] : []);
 
