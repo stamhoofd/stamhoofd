@@ -1,5 +1,5 @@
 <template>
-    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="isReplacingRows || rows.some(row => !row.header && !row.value)">
+    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="fetcher.isToggling || rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
             <div v-if="row.header" :key="collapsedKeys ? row.itemId : row.id" :style="{ paddingBottom: row.header.gap + 'px' }" :data-scroll-index="row.scrollIndex">
                 <STTableGroupHeader
@@ -15,7 +15,7 @@
                 v-blur-on-reuse="row.value.id"
                 v-long-press="onLongPress"
                 data-testid="table-row"
-                :data-index="row.currentIndex ?? undefined"
+                :data-index="row.currentIndex"
                 :label="(selectsOnClick ? (row.cachedSelectionValue ? $t('%12A') : $t('%jc')) : $t('%1Nw')) + ' ' + name(row.value)"
                 :selection-label="showSelection ? $t('%jc') + ' ' + name(row.value) : undefined"
                 :selected="row.cachedSelectionValue" :contextual="isRowFocused(row)"
@@ -68,8 +68,6 @@ function toggleGroup(id: string, key: unknown, expanded: boolean | null) {
     emit('collapse', key, !expanded);
 }
 
-const isReplacingRows = computed(() => !!props.fetcher.pendingGroup && !props.fetcher.errorState);
-
 const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
     if (item.header) {
         const count = groupCounts.get(item.header.groupKey);
@@ -80,9 +78,8 @@ const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
     }
     const row: VisibleRow<Value> = {
         id: key,
-        // A previous row gets another index when the new page loads, so it can't start or end a Shift range.
-        currentIndex: item.previous ? null : item.objectIndex,
-        value: props.fetcher.objects[item.objectIndex] ?? item.previous ?? null,
+        currentIndex: item.objectIndex,
+        value: item.isLoading ? null : props.fetcher.objects[item.objectIndex] ?? null,
         cachedSelectionValue: false,
         y: 0,
         skeletonPercentage: 1,
@@ -105,7 +102,7 @@ const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
 // The directive retains its mount callback when Vue reuses a row.
 function onLongPress(event: MouseEvent) {
     const element = event.currentTarget as HTMLElement;
-    const row = rows.value.find(r => r.scrollIndex === Number(element.dataset.scrollIndex));
+    const row = rows.value.find(r => r.currentIndex === Number(element.dataset.index));
     if (row && !row.header && row.value) {
         return onRightClickRow(row, event);
     }

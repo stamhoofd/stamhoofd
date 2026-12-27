@@ -2,7 +2,7 @@ import { reportBrowserException } from '#errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
+import { CountFilteredRequest, LimitedFilteredRequest, SortItemDirection, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
 import type { TableGrouping } from '#tables/hooks/useTableViewPreferences';
 import type { ObjectFetcher } from './ObjectFetcher';
@@ -34,15 +34,20 @@ export function getTableSort<T>(rowSort: SortList, grouping: TableGrouping<T> | 
     return [{ key: grouping.column.group.sortKey ?? grouping.column.id, order: grouping.direction }, ...rowSort];
 }
 
-type GroupStart = { key: unknown; start: number };
+/** Longer than a normal page takes, so fast toggles never show loading rows. */
+const slowToggleDelay = 500;
 
-type PendingGroup<O> = GroupStart & {
-    /** All groups toggled since the last loaded page. */
-    keys: unknown[];
-    /** The rows after start from before the toggle, so the list can keep showing them. */
-    previous: O[];
-    /** Whether no more rows followed the previous ones. */
-    isComplete: boolean;
+type RowGroups<O> = {
+    getKey: (row: O) => unknown;
+    getFilter: (key: unknown) => StamhoofdFilter;
+    /** In the direction of the list. */
+    compare: (a: unknown, b: unknown) => number;
+};
+
+type OpeningGroup = {
+    readonly key: unknown;
+    readonly filter: StamhoofdFilter;
+    readonly request: LimitedFilteredRequest;
 };
 
 export class TableObjectFetcher<O extends { id: string }> {
@@ -56,7 +61,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     private groupedIds: Set<string> | null = null;
     private recoveringGroupedPages = false;
     private recoveringHeading?: { filter: StamhoofdFilter; wasVisible: boolean };
-    private groupFilterForRow?: (row: O) => StamhoofdFilter;
+    private groups?: RowGroups<O>;
     baseFilter: StamhoofdFilter | null = null;
     searchQuery = '';
 
@@ -66,7 +71,22 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     totalCount: number | null = null;
     totalFilteredCount: number | null = null;
-    private collapsed: { filter: StamhoofdFilter; count: number | null; fetchingCount: boolean } | null = null;
+    private collapsedFilter: StamhoofdFilter | null = null;
+    /** The number of rows without the groups that have no rows in the list. */
+    private collapsed: { count: number | null; needsCount: boolean; fetchingCount: boolean } | null = null;
+    /** Opened groups. The list does not change until their first rows are loaded. */
+    opening: readonly OpeningGroup[] = [];
+    /** Collapsed groups with rows that stay in the list until the rows that take their place are loaded. */
+    private closing: readonly unknown[] = [];
+    /** Opened groups that show loading rows, because their rows take a while. */
+    slowGroups: readonly OpeningGroup[] = [];
+    /** Opened groups with all their rows in the list, that nextRequest did not reach yet. */
+    private loadedAhead: readonly OpeningGroup[] = [];
+    private slowToggleTimer: ReturnType<typeof setTimeout> | null = null;
+    /** The group of the last row before nextRequest, also when that row is hidden again. */
+    lastLoadedGroup: { readonly key: unknown } | null = null;
+    /** How many rows fit in the viewport of the list. */
+    viewportRows = 0;
 
     fetchingCount = false;
     fetchingFilteredCount = false;
@@ -105,12 +125,10 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     nextRequest: LimitedFilteredRequest | null = null;
-    // IndexedDB associates its cursor with the exact next request it returned.
-    private readonly pageCursors = new Map<number, LimitedFilteredRequest>();
+    private hasLoadedFirstPage = false;
     private isFirstPageCurrent?: () => Promise<boolean>;
-    private skipPrefix: StamhoofdFilter | null = null;
-    /** Set after a toggle, until the page that replaces the rows after the group is loaded. */
-    pendingGroup: PendingGroup<O> | null = null;
+    /** A toggle keeps the loaded rows, so check first whether they are still current. */
+    private needsVersionCheck = false;
 
     constructor({ objectFetcher, maxLimit }: { objectFetcher: ObjectFetcher<O>; maxLimit?: number }) {
         this.objectFetcher = objectFetcher;
@@ -154,11 +172,24 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private get uncollapsedQuery() {
-        return this.collapsed ? new CountFilteredRequest({ filter: this.filter, search: this.searchQuery }) : undefined;
+        return this.hiddenFilter ? new CountFilteredRequest({ filter: this.filter, search: this.searchQuery }) : undefined;
+    }
+
+    /** Excludes the groups without rows in the list: the collapsed groups and the opened groups that still load. */
+    private get hiddenFilter() {
+        if (!this.opening.length) {
+            return this.collapsedFilter;
+        }
+        return mergeFilters([this.collapsedFilter, ...this.opening.map(({ filter }) => ({ $not: filter }))]);
     }
 
     private get rowFilter() {
-        return this.collapsed ? mergeFilters([this.filter, this.collapsed.filter]) : this.filter;
+        return this.hiddenFilter ? mergeFilters([this.filter, this.hiddenFilter]) : this.filter;
+    }
+
+    /** Whether rows of a toggled group are still loading. */
+    get isToggling() {
+        return this.opening.length > 0 || this.closing.length > 0;
     }
 
     get visibleCount(): number | null {
@@ -174,10 +205,9 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.objectFetcher.destroy();
         }
         this._objectReferenceCache.clear();
-        this.pageCursors.clear();
+        this.stopToggling();
         this.isFirstPageCurrent = undefined;
         this.objects = []; // Fast memory cleanup
-        this.pendingGroup = null;
     }
 
     resetRetryCount() {
@@ -203,10 +233,6 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
 
         this.retryCount += 1;
-        if (this.pendingGroup) {
-            // This can take a while: show that the rows are loading
-            this.pendingGroup = { ...this.pendingGroup, previous: [], isComplete: false };
-        }
 
         const waitTime = Math.min(this.retryCount * 5 * 1000, 20000);
         const shorterWaitTime = Math.min(this.retryCount * 200, 20000);
@@ -233,51 +259,34 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     // With hidden rows a short page cannot correct a stale total after a refresh.
-    reset(total = this.collapsed !== null, filteredCount = this.collapsed !== null, error: Error | null = null) {
+    reset(total = this.collapsedFilter !== null, filteredCount = this.collapsedFilter !== null, error: Error | null = null) {
         this.recoveringHeading = undefined;
         this.groupCountGeneration++;
-        this.restart(total, filteredCount, null, error);
+        this.restart(total, filteredCount, error);
     }
 
-    private restart(total: boolean, filteredCount: boolean, group: PendingGroup<O> | null, error: Error | null = null) {
+    private restart(total: boolean, filteredCount: boolean, error: Error | null = null) {
         console.info('Reset');
         this.recoveringGroupedPages = false;
 
         this.abortRunningFetches();
 
-        const keep = group?.start ?? 0;
-        if (!keep) {
-            this.groupedIds?.clear();
-        }
-        this.pendingGroup = group;
-        let cursor = 0;
-        for (const index of this.pageCursors.keys()) {
-            if (index > keep) {
-                this.pageCursors.delete(index);
-            } else {
-                cursor = index;
-            }
-        }
-        // A group can start mid-page. Exclude the already loaded part of that
-        // page only on the first request after resuming from the preceding cursor.
-        this.skipPrefix = cursor < keep ? { $not: { id: { $in: this.objects.slice(cursor, keep).map(o => o.id) } } } : null;
+        this.groupedIds?.clear();
+        this.stopToggling();
+        this.collapsed = this.collapsedFilter ? { count: null, needsCount: true, fetchingCount: false } : null;
+        this.hasLoadedFirstPage = false;
+        this.needsVersionCheck = false;
+        this.lastLoadedGroup = null;
+        this.loadedAhead = [];
 
         if (error) {
             this.selectionReset++;
             this._objectReferenceCache.clear();
         } else {
-            for (let i = keep; i < this.objects.length; i++) {
-                const o = this.objects[i];
-                if (keep) {
-                    this.groupedIds?.delete(o.id);
-                }
-                if (o instanceof AutoEncoder && !this._objectReferenceCache.has(o.id)) {
-                    this._objectReferenceCache.set(o.id, o);
-                }
-            }
+            this.cacheReferences(this.objects);
         }
 
-        this.objects = this.objects.slice(0, keep);
+        this.objects = [];
 
         this.resetCounts(total, filteredCount);
         this.fetchingData = false;
@@ -285,14 +294,40 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.resetRetryCount();
         this.cancelRetry();
 
-        this.nextRequest = this.pageCursors.get(cursor) ?? new LimitedFilteredRequest({
-            filter: this.rowFilter,
+        this.nextRequest = this.createFirstRequest(this.rowFilter);
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
+    }
+
+    private createFirstRequest(filter: StamhoofdFilter) {
+        return new LimitedFilteredRequest({
+            filter,
             pageFilter: null,
             sort: this.sort,
             limit: this.minimumLimit,
             search: this.searchQuery,
         });
-        this.fetchIfNeeded().catch(reportPageFetchFailure);
+    }
+
+    private cacheReferences(objects: O[]) {
+        for (const o of objects) {
+            if (o instanceof AutoEncoder && !this._objectReferenceCache.has(o.id)) {
+                this._objectReferenceCache.set(o.id, o);
+            }
+        }
+    }
+
+    private reuseReferences(objects: O[]) {
+        return objects.map((o) => {
+            const cachedReference = this._objectReferenceCache.get(o.id);
+            if (cachedReference && isUpdatableObject(cachedReference) && Object.getPrototypeOf(cachedReference) === Object.getPrototypeOf(o)) {
+                cachedReference.updateFrom(o as typeof cachedReference);
+                return cachedReference;
+            } else if (cachedReference && cachedReference instanceof AutoEncoder && o instanceof AutoEncoder) {
+                cachedReference.deepSet(o);
+                return cachedReference;
+            }
+            return o;
+        });
     }
 
     private resetCounts(total: boolean, filteredCount: boolean) {
@@ -309,6 +344,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
         if (this.collapsed) {
             this.collapsed.count = null;
+            this.collapsed.needsCount = true;
             this.collapsed.fetchingCount = false;
         }
 
@@ -351,36 +387,196 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.reset(false, true);
     }
 
-    /** Pass the complete exclusion, including $not. A single toggle leaves all rows before the group unchanged. */
-    setCollapsedFilter(filter: StamhoofdFilter | null, group: GroupStart | null = null) {
+    /**
+     * Pass the complete exclusion, including $not. Also pass the group if this toggles a single group:
+     * then only the rows of that group change and all other loaded rows stay in the list.
+     */
+    setCollapsedFilter(filter: StamhoofdFilter | null, toggle: { key: unknown; closed: boolean } | null = null) {
         if (isEmptyFilter(filter)) {
             filter = null;
         }
-        if (isEqualFilter(filter, this.collapsed?.filter ?? null)) {
+        if (isEqualFilter(filter, this.collapsedFilter)) {
             return;
         }
 
-        const pending = group && {
-            ...group,
-            keys: [...new Set([...(this.pendingGroup?.keys ?? []), group.key])],
-            previous: [...this.objects.slice(group.start), ...(this.pendingGroup?.previous ?? [])],
-            isComplete: this.pendingGroup?.isComplete ?? (this.visibleCount !== null && this.objects.length >= this.visibleCount),
-        };
-        this.collapsed = filter === null ? null : { filter, count: null, fetchingCount: false };
-        // The visible count can reach zero while the first page is still loading.
-        // Without its version we cannot reuse counts or exclusions across a toggle.
+        this.collapsedFilter = filter;
+        // The counts can already be known while the first page is still loading.
+        // Without its version we cannot reuse them across a toggle.
         // Restarting also cancels a pending sync refresh that would clear waiting headings.
-        if ((this.fetchingData && !this.isFirstPageCurrent) || this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
+        if ((this.fetchingData && !this.hasLoadedFirstPage) || this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
             this.reset(true, true);
             return;
         }
-        this.restart(false, false, pending);
+        if (!toggle || !this.toggleGroup(toggle.key, toggle.closed)) {
+            this.restart(false, false);
+        }
+    }
+
+    /** Returns false if the loaded rows can't be reused. */
+    private toggleGroup(key: unknown, closed: boolean) {
+        const { groups } = this;
+        if (!groups || !this.hasLoadedFirstPage || this.errorState) {
+            return false;
+        }
+
+        this.abortRunningFetches();
+        this.fetchingData = false;
+        this.fetchingCount = false;
+        this.fetchingFilteredCount = false;
+        if (this.collapsed) {
+            this.collapsed.fetchingCount = false;
+        }
+        this.recoveringGroupedPages = false;
+        this.resetRetryCount();
+        this.cancelRetry();
+        this.needsVersionCheck = true;
+
+        // With all rows loaded, the next page only checks whether that is still the case
+        const isInLoadedPart = !this.nextRequest || !this.lastLoadedGroup || this.objects.length === this.visibleCount
+            || groups.compare(key, this.lastLoadedGroup.key) <= 0;
+        const isSameGroup = (other: unknown) => groups.compare(other, key) === 0;
+        if (closed) {
+            this.opening = this.opening.filter(group => !isSameGroup(group.key));
+            if (this.objects.some(row => isSameGroup(groups.getKey(row)))) {
+                this.closing = [...this.closing, key];
+            } else if (!isInLoadedPart) {
+                this.setVisibleCount(null);
+            }
+            this.removeClosingRowsIfPossible();
+        } else if (this.closing.some(isSameGroup)) {
+            // Its rows are still in the list
+            this.closing = this.closing.filter(other => !isSameGroup(other));
+        } else if (isInLoadedPart) {
+            const filter = groups.getFilter(key);
+            this.opening = [...this.opening, Object.freeze({
+                key,
+                filter,
+                request: this.createFirstRequest(mergeFilters([this.filter, filter])),
+            })];
+        } else {
+            // The next pages include the group
+            this.setVisibleCount(null);
+        }
+
+        this.cancelSlowToggle();
+        if (this.isToggling) {
+            this.slowToggleTimer = setTimeout(() => {
+                this.slowToggleTimer = null;
+                this.removeClosingRows();
+                this.slowGroups = this.opening;
+            }, slowToggleDelay);
+        }
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
+        return true;
+    }
+
+    private cancelSlowToggle() {
+        if (this.slowToggleTimer) {
+            clearTimeout(this.slowToggleTimer);
+            this.slowToggleTimer = null;
+        }
+    }
+
+    private finishToggle() {
+        if (!this.isToggling) {
+            this.stopToggling();
+        }
+    }
+
+    private stopToggling() {
+        this.opening = [];
+        this.closing = [];
+        this.slowGroups = [];
+        this.cancelSlowToggle();
+    }
+
+    private getRowsAfterClosing() {
+        const { groups, closing, objects } = this;
+        return groups && closing.length
+            ? objects.filter(row => !closing.some(key => groups.compare(groups.getKey(row), key) === 0))
+            : objects;
+    }
+
+    /** Wait for the next page if there are not enough other rows to take the place of the collapsed rows. */
+    private removeClosingRowsIfPossible() {
+        if (!this.nextRequest || this.getRowsAfterClosing().length >= this.currentEndIndex + 1) {
+            this.removeClosingRows();
+        }
+    }
+
+    private removeClosingRows() {
+        if (!this.closing.length) {
+            return;
+        }
+        const rows = this.getRowsAfterClosing();
+        const count = this.closing.every(key => this.hasAllRows(key)) && this.visibleCount !== null
+            ? this.visibleCount - (this.objects.length - rows.length)
+            : null;
+        this.closing = [];
+        this.setRows(rows);
+        this.setVisibleCount(count);
+    }
+
+    /** Whether nextRequest has no more rows of a loaded group. */
+    private hasAllRows(key: unknown) {
+        const { groups, lastLoadedGroup } = this;
+        return !this.nextRequest || !groups || !lastLoadedGroup || groups.compare(key, lastLoadedGroup.key) < 0
+            || this.loadedAhead.some(group => groups.compare(key, group.key) === 0);
+    }
+
+    /** Keep the references of the rows that leave the list, for when they come back. */
+    private setRows(rows: O[]) {
+        const kept = new Set(rows.map(row => row.id));
+        const removed = this.objects.filter(row => !kept.has(row.id));
+        this.cacheReferences(removed);
+        for (const { id } of removed) {
+            this.groupedIds?.delete(id);
+        }
+        this.objects = rows;
+    }
+
+    /** Derived from the loaded rows, or null if unknown. Count again in the background, as other changes are not included. */
+    private setVisibleCount(count: number | null) {
+        this.collapsed = this.hiddenFilter ? { count, needsCount: true, fetchingCount: false } : null;
+    }
+
+    /** Add the first page of an opened group between the loaded rows. */
+    private insertGroup(group: OpeningGroup, rows: O[], next: LimitedFilteredRequest | null) {
+        const groups = this.groups!;
+        const count = this.visibleCount;
+        const index = this.objects.findIndex(row => groups.compare(groups.getKey(row), group.key) >= 0);
+        const start = index < 0 ? this.objects.length : index;
+        this.opening = this.opening.filter(other => other !== group);
+        if (next) {
+            // More rows of this group follow. Continue there, and load the rows after the group again later.
+            this.setRows([...this.objects.slice(0, start), ...rows]);
+            this.nextRequest = next;
+            this.lastLoadedGroup = Object.freeze({ key: group.key });
+            this.loadedAhead = [];
+            this.opening = this.opening.filter(other => groups.compare(other.key, group.key) < 0);
+        } else {
+            if (!this.hasAllRows(group.key)) {
+                this.loadedAhead = [...this.loadedAhead, group];
+            }
+            this.setRows([...this.objects.slice(0, start), ...rows, ...this.objects.slice(start)]);
+        }
+        this.setVisibleCount(next || count === null ? null : count + rows.length);
+        this.removeClosingRowsIfPossible();
+        this.reconcileGroupedCounts();
     }
 
     setSort(rowSort: SortList, grouping: TableGrouping<O> | null = null) {
         const sort = getTableSort(rowSort, grouping);
         const group = grouping?.column.group;
-        this.groupFilterForRow = group && sort !== rowSort ? row => group.getFilter(group.getKey(row)) : undefined;
+        const compare = grouping?.column.compare;
+        const direction = grouping?.direction === SortItemDirection.DESC ? -1 : 1;
+        this.groups = group && compare && sort !== rowSort
+            ? {
+                    getKey: row => group.getKey(row),
+                    getFilter: key => group.getFilter(key),
+                    compare: (a, b) => direction * compare(a, b),
+                }
+            : undefined;
         if (JSON.stringify(this.sort) == JSON.stringify(sort)) {
             return;
         }
@@ -437,8 +633,8 @@ export class TableObjectFetcher<O extends { id: string }> {
             }));
             return;
         }
-        const filter = this.groupFilterForRow;
-        const wasVisible = !!heading && !!filter && this.objects.some(row => isEqualFilter(filter(row), heading));
+        const { groups } = this;
+        const wasVisible = !!heading && !!groups && this.objects.some(row => isEqualFilter(groups.getFilter(groups.getKey(row)), heading));
         this.reset(true, true);
         this.recoveringGroupedPages = true;
         this.recoveringHeading = heading ? { filter: heading, wasVisible } : undefined;
@@ -456,10 +652,10 @@ export class TableObjectFetcher<O extends { id: string }> {
         if (!this.nextRequest || (!needsProbe && this.objects.length >= end)) {
             this.recoveringGroupedPages = false;
             const heading = this.recoveringHeading;
-            const filter = this.groupFilterForRow;
+            const { groups } = this;
             // Only a previously expanded group can be ruled out by a complete set of visible rows.
-            if (heading && filter && this.objects.length === count && (heading.wasVisible || count === this.totalFilteredCount)
-                && !this.objects.some(row => isEqualFilter(filter(row), heading.filter))) {
+            if (heading && groups && this.objects.length === count && (heading.wasVisible || count === this.totalFilteredCount)
+                && !this.objects.some(row => isEqualFilter(groups.getFilter(groups.getKey(row)), heading.filter))) {
                 this.recoveringHeading = undefined;
             }
         }
@@ -512,7 +708,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             }
         }
 
-        if (!this.nextRequest) {
+        if (!this.nextRequest && !this.opening.length && !this.needsVersionCheck && !this.collapsed?.needsCount) {
             console.warn('No next request');
             return;
         }
@@ -580,7 +776,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         try {
             const isCurrent = this.isFirstPageCurrent;
-            if (isCurrent && (this.pendingGroup || !this.objects.length)) {
+            if (isCurrent && (this.needsVersionCheck || !this.objects.length)) {
                 const current = await isCurrent();
                 if (signal.aborted) {
                     return;
@@ -590,6 +786,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     return;
                 }
             }
+            this.needsVersionCheck = false;
 
             if ((!this.fetchingCount && this.totalCount === null) || (!hasFilter && !this.fetchingFilteredCount && this.totalFilteredCount === null)) {
                 this.fetchingCount = true;
@@ -637,13 +834,15 @@ export class TableObjectFetcher<O extends { id: string }> {
             }
 
             const collapsed = this.collapsed;
-            if (collapsed && !collapsed.fetchingCount && collapsed.count === null) {
+            // The rows of a toggled group change this count
+            if (collapsed && !this.isToggling && !collapsed.fetchingCount && collapsed.needsCount) {
                 collapsed.fetchingCount = true;
                 fetchCount(new CountFilteredRequest({ filter: this.rowFilter, search: this.searchQuery })).then((c) => {
                     if (signal.aborted || c === null) {
                         return;
                     }
                     collapsed.fetchingCount = false;
+                    collapsed.needsCount = false;
                     if (!this.groupedIds) {
                         collapsed.count ??= c;
                         return;
@@ -660,31 +859,38 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }).catch(e => onCountError(e, 'visible'));
             }
 
-            const fetchUntil = Math.min(this.visibleCount ?? Infinity, this.currentEndIndex + 1 + this.fetchMargin);
+            const opening = this.opening.at(0);
+            const isClosing = this.closing.length > 0;
+            const loaded = this.getRowsAfterClosing().length;
+            const fetchUntil = Math.min((isClosing ? null : this.visibleCount) ?? Infinity, this.currentEndIndex + 1 + this.fetchMargin);
             // A full page can end at a stale count while its cursor still has another matching order.
-            const verifyEnd = !!this.groupedIds && this.objects.length > 0 && this.objects.length === this.visibleCount;
-            if (fetchUntil > this.objects.length || verifyEnd) {
-                console.log('has ', this.objects.length, 'objects', 'fetch until', fetchUntil);
+            const verifyEnd = !isClosing && !!this.groupedIds && loaded > 0 && loaded === this.visibleCount;
+            const request = opening?.request ?? (isClosing || fetchUntil > loaded || verifyEnd ? this.nextRequest : null);
+            if (request) {
+                console.log('has ', loaded, 'objects', 'fetch until', fetchUntil);
 
                 // Fetch next page
-                const limit = verifyEnd ? 1 : Math.max(this.minimumLimit, Math.min(this.limit, fetchUntil - this.objects.length));
+                const missing = opening ? this.viewportRows : fetchUntil - loaded;
+                const limit = verifyEnd && !opening ? 1 : Math.max(this.minimumLimit, Math.min(this.limit, missing));
 
                 // Override limit
-                this.nextRequest.limit = limit;
+                request.limit = limit;
 
                 // Override filter
                 // Because the filter could have been changed by the object fetcher, and we don't want to reapply any custom filters
                 // on the already custom filter that we got from the server
-                this.nextRequest.filter = this.skipPrefix ? mergeFilters([this.rowFilter, this.skipPrefix]) : this.rowFilter;
-                if (collapsed) {
-                    this.nextRequest.search = this.searchQuery;
+                request.filter = opening
+                    ? mergeFilters([this.filter, opening.filter])
+                    : mergeFilters([this.rowFilter, ...this.loadedAhead.map(({ filter }) => ({ $not: filter }))]);
+                if (this.hiddenFilter) {
+                    request.search = this.searchQuery;
                 }
 
                 // Same for sorting
-                this.nextRequest.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
+                request.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
 
                 pagePending = true;
-                const data = await this.objectFetcher.fetch(this.nextRequest, {
+                const data = await this.objectFetcher.fetch(request, {
                     signal,
                     isFirstPageCurrent: this.isFirstPageCurrent,
                     allowCachedRead,
@@ -712,19 +918,22 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }
 
                 this.resetRetryCount();
-                if (!this.objects.length) {
+                if (opening) {
+                    this.isFirstPageCurrent ??= data.isCurrent;
+                } else if (!this.objects.length) {
                     this.isFirstPageCurrent = data.isCurrent;
                 }
+                this.hasLoadedFirstPage = true;
 
                 const groupedIds = this.groupedIds;
                 if (groupedIds) {
                     // A sync can move an order across the cursor in either direction, leaving a duplicate or a gap.
                     const ids = new Set(data.results.map(o => o.id));
                     const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
-                    const expected = this.visibleCount;
-                    const loaded = this.objects.length + data.results.length;
-                    const endsEarly = !data.next && expected !== null && loaded < expected;
-                    if (overlaps || endsEarly || (expected !== null && loaded > expected)) {
+                    const expected = opening || this.closing.length ? null : this.visibleCount;
+                    const total = this.objects.length + data.results.length;
+                    const endsEarly = !data.next && expected !== null && total < expected;
+                    if (overlaps || endsEarly || (expected !== null && total > expected)) {
                         this.recoverGroupedPages();
                         return;
                     }
@@ -733,22 +942,24 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                 }
 
-                const objects = data.results.map((o) => {
-                    const cachedReference = this._objectReferenceCache.get(o.id);
-                    if (cachedReference && isUpdatableObject(cachedReference) && Object.getPrototypeOf(cachedReference) === Object.getPrototypeOf(o)) {
-                        cachedReference.updateFrom(o as typeof cachedReference);
-                        return cachedReference;
-                    } else if (cachedReference && cachedReference instanceof AutoEncoder && o instanceof AutoEncoder) {
-                        cachedReference.deepSet(o);
-                        return cachedReference;
+                const objects = this.reuseReferences(data.results);
+                if (opening) {
+                    this.insertGroup(opening, objects, data.next ?? null);
+                    this.finishToggle();
+                    if (signal.aborted) {
+                        return;
                     }
-                    return o;
-                });
+                    this.fetchingData = false;
+                    this.fetchIfNeeded().catch(reportPageFetchFailure);
+                    return;
+                }
+
+                this.removeClosingRows();
                 this.nextRequest = verifyEnd ? null : data.next ?? null;
-                this.skipPrefix = null;
-                this.pendingGroup = null;
-                if (this.nextRequest && objects.length > 0 && this.sort.length > 1) {
-                    this.pageCursors.set(this.objects.length + objects.length, this.nextRequest);
+                const last = objects.at(-1);
+                if (last && this.groups) {
+                    this.lastLoadedGroup = Object.freeze({ key: this.groups.getKey(last) });
+                    this.loadedAhead = [];
                 }
 
                 if (!this.groupedIds && STAMHOOFD.environment === 'development') {
@@ -762,11 +973,13 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                 }
                 this.objects.push(...objects);
+                this.finishToggle();
                 this.finishGroupedRecovery();
 
-                if (collapsed) {
+                if (this.collapsed) {
                     if (!this.nextRequest || objects.length === 0) {
-                        collapsed.count = this.objects.length;
+                        this.collapsed.count = this.objects.length;
+                        this.collapsed.needsCount = false;
                     }
                 } else if (objects.length < limit && (this.totalFilteredCount === null || this.objects.length < this.totalFilteredCount)) {
                     console.warn('Unexpected end of data');
@@ -786,9 +999,6 @@ export class TableObjectFetcher<O extends { id: string }> {
             } else {
                 console.info('Stopped fetching');
                 this.fetchingData = false;
-                if (this.visibleCount !== null && this.objects.length >= this.visibleCount) {
-                    this.pendingGroup = null;
-                }
                 console.log('No fetch required.', this.objects.length, '/', this.visibleCount);
             }
         } catch (e) {
