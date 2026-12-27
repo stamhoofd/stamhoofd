@@ -47,6 +47,9 @@ export class ViesServiceStatic {
      * unavailable. Disable this when somebody edits the company, because the answer can have changed.
      * @param allowCompanyNumberWhenViesUnavailable Don't throw for a company number when VIES is unavailable and we don't
      * have a recent answer, but keep it without VAT number
+     * @param convertVATNumberToCompanyNumberWhenNotLiable When the company is not liable for VAT, save the VAT number as a
+     * company number without VAT number, instead of throwing. Only for Belgium, where both are the same number. Don't use
+     * this when the VAT is reverse charged, because that needs a VAT number.
      */
     async checkCompany(
         company: Company,
@@ -55,10 +58,12 @@ export class ViesServiceStatic {
             alwaysValidatePeppolId = false,
             returnCacheWithoutChecking = true,
             allowCompanyNumberWhenViesUnavailable = false,
+            convertVATNumberToCompanyNumberWhenNotLiable = false,
         }: {
             alwaysValidatePeppolId?: boolean;
             returnCacheWithoutChecking?: boolean;
             allowCompanyNumberWhenViesUnavailable?: boolean;
+            convertVATNumberToCompanyNumberWhenNotLiable?: boolean;
         } = {},
     ) {
         // Validate the custom PEPPOL endpoint id, but only when it actually changed.
@@ -127,6 +132,21 @@ export class ViesServiceStatic {
             });
         }
 
+        if (
+            convertVATNumberToCompanyNumberWhenNotLiable &&
+            company.VATNumber !== null &&
+            company.address.country === Country.Belgium
+        ) {
+            // This still throws when VIES is unavailable and we don't have a recent answer
+            const result = await this.checkCompanyNumber(
+                Country.Belgium,
+                this.formatVATNumber(Country.Belgium, company.VATNumber),
+                { returnCacheWithoutChecking },
+            );
+            this.setCompanyNumbers(company, patch, result);
+            return;
+        }
+
         if (company.VATNumber !== null) {
             // Changed VAT number
             const VATNumber = await this.checkVATNumber(
@@ -158,18 +178,26 @@ export class ViesServiceStatic {
                     company.companyNumber,
                     { returnCacheWithoutChecking, allowCompanyNumberWhenViesUnavailable },
                 );
-                if (patch) {
-                    patch.companyNumber = result.companyNumber;
-                }
-                company.companyNumber = result.companyNumber;
-
-                if (result.VATNumber !== undefined) {
-                    if (patch) {
-                        patch.VATNumber = result.VATNumber;
-                    }
-                    company.VATNumber = result.VATNumber;
-                }
+                this.setCompanyNumbers(company, patch, result);
             }
+        }
+    }
+
+    private setCompanyNumbers(
+        company: Company,
+        patch: AutoEncoderPatchType<Company> | null,
+        { companyNumber, VATNumber }: { companyNumber: string | null; VATNumber?: string | null },
+    ) {
+        if (patch) {
+            patch.companyNumber = companyNumber;
+        }
+        company.companyNumber = companyNumber;
+
+        if (VATNumber !== undefined) {
+            if (patch) {
+                patch.VATNumber = VATNumber;
+            }
+            company.VATNumber = VATNumber;
         }
     }
 
@@ -244,11 +272,10 @@ export class ViesServiceStatic {
         };
     }
 
-    async checkVATNumber(
-        country: Country,
-        vatNumber: string,
-        { returnCacheWithoutChecking = true }: { returnCacheWithoutChecking?: boolean } = {},
-    ): Promise<string> {
+    /**
+     * Throws when the number has a typo. Doesn't check whether the number exists.
+     */
+    private formatVATNumber(country: Country, vatNumber: string): string {
         const result = jsvat.checkVAT(
             vatNumber,
             country === Country.Belgium ? [jsvat.belgium] : [jsvat.netherlands],
@@ -262,7 +289,15 @@ export class ViesServiceStatic {
             });
         }
 
-        const formatted = result.value ?? vatNumber;
+        return result.value ?? vatNumber;
+    }
+
+    async checkVATNumber(
+        country: Country,
+        vatNumber: string,
+        { returnCacheWithoutChecking = true }: { returnCacheWithoutChecking?: boolean } = {},
+    ): Promise<string> {
+        const formatted = this.formatVATNumber(country, vatNumber);
 
         if (STAMHOOFD.environment === 'development' && formatted === 'NL301828519B01') {
             return formatted;

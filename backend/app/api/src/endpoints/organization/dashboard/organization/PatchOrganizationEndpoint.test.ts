@@ -2185,6 +2185,70 @@ describe('Endpoint.PatchOrganization', () => {
                 vies.stop();
             }
         });
+
+        describe('a Belgian company that is not liable for VAT is saved without VAT number', () => {
+            const saved = Company.create({
+                name: 'Demo Company',
+                companyNumber: '0411905847',
+                VATNumber: 'BE0411905847',
+                address,
+            });
+
+            async function saveCompanies(
+                before: Company[],
+                companies: PatchableArrayAutoEncoder<Company> | Company[],
+            ) {
+                const organization = await new OrganizationFactory({}).create();
+                organization.meta.companies = before;
+                await organization.save();
+                const user = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                const vies = new ViesMocker();
+                vies.start();
+
+                try {
+                    const response = await patchOrganization({
+                        patch: OrganizationStruct.patch({
+                            id: organization.id,
+                            meta: OrganizationMetaData.patch({ companies: companies as any }),
+                        }),
+                        organization,
+                        token: await SessionService.createSession(user),
+                    });
+                    return response.body.meta.companies;
+                } finally {
+                    vies.stop();
+                }
+            }
+
+            test('when something else changes', async () => {
+                const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+                companies.addPatch(Company.patch({ id: saved.id, name: 'Other name' }));
+                expect((await saveCompanies([saved.clone()], companies))[0]).toMatchObject({
+                    name: 'Other name',
+                    companyNumber: '0411905847',
+                    VATNumber: null,
+                });
+            });
+
+            test('when it is new', async () => {
+                const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+                companies.addPut(saved.clone());
+                expect((await saveCompanies([], companies))[0]).toMatchObject({
+                    companyNumber: '0411905847',
+                    VATNumber: null,
+                });
+            });
+
+            test('when all companies are replaced', async () => {
+                expect((await saveCompanies([], [saved.clone()]))[0]).toMatchObject({
+                    companyNumber: '0411905847',
+                    VATNumber: null,
+                });
+            });
+        });
     });
 
     describe('changing companies while VIES is unavailable', () => {

@@ -12,8 +12,10 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
+import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    Address,
     Company,
     InvoicedBalanceItem as InvoicedBalanceItemStruct,
     InvoiceStruct,
@@ -24,10 +26,12 @@ import {
     PaymentMethodHelper,
     PaymentStatus,
     Permissions,
+    VATExcemptReason,
 } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { ViesMocker } from '../../../../../tests/helpers/ViesMocker.js';
 import { PatchInvoicesEndpoint } from './PatchInvoicesEndpoint.js';
 import { InvoicePdfService } from '../../../../services/InvoicePdfService.js';
 import { InvoiceService } from '../../../../services/InvoiceService.js';
@@ -384,6 +388,67 @@ describe('Endpoint.PatchInvoicesEndpoint', () => {
             await expect(InvoiceService.createFrom(organization, struct)).rejects.toThrow(
                 STExpect.errorWithCode('missing_payments'),
             );
+        });
+    });
+
+    describe('Invoicing a Belgian VAT number that is not liable for VAT', () => {
+        const vies = new ViesMocker();
+
+        beforeEach(() => {
+            InvoiceCounter.clearAll();
+            vies.start();
+        });
+
+        afterEach(() => {
+            vies.stop();
+        });
+
+        const setup = async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const struct = await buildNewInvoice({
+                organization,
+                customer: PaymentCustomer.create({
+                    company: Company.create({
+                        name: 'Demo Company',
+                        companyNumber: '0411905847',
+                        VATNumber: 'BE0411905847',
+                        address: Address.createDefault(Country.Belgium),
+                    }),
+                }),
+            });
+            const body = new PatchableArray() as PatchableArrayAutoEncoder<InvoiceStruct>;
+            body.addPut(struct);
+            return { organization, user, struct, body };
+        };
+
+        test('the invoice only has the company number', async () => {
+            const { organization, user, body } = await setup();
+            const [invoice] = (await patchInvoices({ body, organization, user })).body;
+
+            expect(invoice.number).toBe('000001');
+            expect(invoice.customer.company).toMatchObject({
+                companyNumber: '0411905847',
+                VATNumber: null,
+            });
+        });
+
+        test('an invoice with reverse charged VAT is refused', async () => {
+            const { organization, user, struct, body } = await setup();
+            struct.seller = Company.create({
+                name: 'Dutch seller',
+                VATNumber: 'NL301828519B01',
+                address: Address.createDefault(Country.Netherlands),
+            });
+            struct.items[0].VATExcempt = VATExcemptReason.IntraCommunityServices;
+
+            await expect(patchInvoices({ body, organization, user })).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+            );
+            expect((await Payment.getByID(struct.payments[0].id))!.invoiceId).toBeNull();
         });
     });
 
