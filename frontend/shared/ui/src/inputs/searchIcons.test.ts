@@ -44,4 +44,6 @@ test('every icon of the picker exists in the icon set and is listed once', () =>
     const names = getPickerIcons(text => text).map(icon => icon.name);
     expect(names.filter(name => !files.includes(name))).toEqual([]);
     expect(new Set(names).size).toBe(names.length);
+    // Outlines are hard to see on a colored square
+    expect(names.filter(name => files.includes(`${name}-filled`))).toEqual([]);
 });

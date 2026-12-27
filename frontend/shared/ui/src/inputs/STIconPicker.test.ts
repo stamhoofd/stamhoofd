@@ -102,7 +102,7 @@ test('works with the keyboard', async () => {
     await userEvent.keyboard('{Home}{ArrowUp}');
     await expect.element(getSearch()).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}{Home}{Enter}');
-    expect(icon.value).toEqual({ icon: 'calendar' });
+    expect(icon.value).toEqual({ icon: 'calendar-filled' });
 });
 
 test('finds icons by a synonym, and Enter chooses the first one', async () => {
