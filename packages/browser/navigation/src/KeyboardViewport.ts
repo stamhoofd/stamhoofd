@@ -31,21 +31,19 @@ export function getOverlaidKeyboardHeight(): number {
 }
 
 /**
- * The height of the keyboard that a native app reports (the Keyboard plugin of Capacitor). The keyboard lies over the
- * web view, which does not resize. Null in a browser, where nothing reports it. Bottom sheets listen to `change` on
- * `events`.
+ * The height of the keyboard that a native app reports. The keyboard lies over the web view, which does not resize.
+ * `listenToNativeKeyboard` in @stamhoofd/components finds it. Bottom sheets listen to `change` on `events`.
  */
 export class NativeKeyboard {
-    private static current: number | null = null;
+    private static current = 0;
     static readonly events = new EventTarget();
 
     static get height() {
         return this.current;
     }
 
-    /** 0 means that the keyboard is closed: a native app sets it when it starts. */
-    static setHeight(height: number | null) {
-        const next = height === null ? null : clamp(height, 0, Infinity);
+    static setHeight(height: number) {
+        const next = Number.isFinite(height) && height > 0 ? height : 0;
         if (next === this.current) {
             return;
         }
@@ -63,13 +61,11 @@ export class NativeKeyboard {
  *   page without resizing anything: only `keyboardHeight` tells how high it is. Chrome still shrinks the visual
  *   viewport by its autofill bar (passwords, cards, addresses), which lies above the keyboard, so both add up;
  * - a native app reports the keyboard itself (`nativeKeyboardHeight`). The web view may also shrink its visual
- *   viewport by the keyboard (Android since WebView 139), and can keep it that small after the keyboard closed. So 0
- *   always means closed. While the keyboard is open the larger of both counts: Android can report only the toolbar of
- *   the keyboard (48px) when it opens again after a switch between apps.
+ *   viewport by the keyboard, so the larger of both counts.
  *
  * Only pass `keyboardHeight` while the keyboard overlays the page: `getOverlaidKeyboardHeight()`.
  */
-export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisualViewport | null, keyboardHeight = 0, nativeKeyboardHeight: number | null = null): KeyboardViewport {
+export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisualViewport | null, keyboardHeight = 0, nativeKeyboardHeight = 0): KeyboardViewport {
     if (!(layoutHeight > 0) || !Number.isFinite(layoutHeight)) {
         return { height: 0, top: 0, bottom: 0 };
     }
@@ -78,16 +74,14 @@ export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisual
     const hiddenBelow = layoutHeight - visibleHeight;
     const keyboard = clamp(keyboardHeight, 0, layoutHeight);
     let bottom: number;
-    if (nativeKeyboardHeight === 0) {
-        bottom = 0;
-    } else if (hiddenBelow < keyboard / 2) {
+    if (hiddenBelow < keyboard / 2) {
         // A bar above the keyboard, such as the autofill bar of Chrome on Android
         bottom = Math.min(hiddenBelow + keyboard, layoutHeight);
     } else {
         // The browser shrank the visual viewport by the keyboard too, like an Android WebView can
         bottom = Math.max(hiddenBelow, keyboard);
     }
-    bottom = Math.max(bottom, clamp(nativeKeyboardHeight ?? 0, 0, layoutHeight));
+    bottom = Math.max(bottom, clamp(nativeKeyboardHeight, 0, layoutHeight));
     return { height: Math.round(layoutHeight), top: Math.round(top), bottom: Math.round(bottom) };
 }
 

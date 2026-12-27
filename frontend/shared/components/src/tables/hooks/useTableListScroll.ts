@@ -1,4 +1,3 @@
-import { NativeKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, nextTick, onBeforeUnmount, onMounted, type Ref, shallowRef, watch } from 'vue';
@@ -235,8 +234,7 @@ export function useTableListScroll<Value extends TableListable>(
             top: Math.max(visual?.offsetTop ?? 0, ...headers.map(header => header.getBoundingClientRect().bottom)),
             bottom: Math.min(
                 window.innerHeight - nativeHeight,
-                // An Android web view can keep its visual viewport small after the keyboard of the native app closed
-                visual && NativeKeyboard.height !== 0 ? visual.offsetTop + visual.height : Infinity,
+                visual ? visual.offsetTop + visual.height : Infinity,
                 tab?.height ? tab.top : Infinity,
             ),
             overlay,
