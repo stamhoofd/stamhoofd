@@ -1,4 +1,4 @@
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { Column } from '@stamhoofd/components/tables/classes/Column';
@@ -29,7 +29,7 @@ vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true }
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
 vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
 
-/** Clicks Weergave and renders the view that it presents, because these tests have no modal stack. */
+/** Clicks Weergave and renders the view that it presents, because the table in these tests has no modal stack. */
 async function openDisplaySettings() {
     vi.mocked(AsyncComponent).mockClear();
     await page.getByRole('button', { name: 'Weergave' }).click();
@@ -37,8 +37,10 @@ async function openDisplaySettings() {
         display: TableDisplay<PrivateOrderWithTickets>;
         sortHandler: (column: Column<PrivateOrderWithTickets, any>, direction: SortItemDirection) => void;
     };
-    const { unmount } = render(TableDisplaySheetView<PrivateOrderWithTickets>, {
-        props: { display, sortHandler },
+    // Its dropdowns present their menu in this modal stack
+    const { unmount } = render(ModalStackComponent, {
+        // eslint-disable-next-line stamhoofd/async-component-with-properties
+        props: { root: new ComponentWithProperties(TableDisplaySheetView, { display, sortHandler }) },
         global: { config: { globalProperties: { $t: (globalThis as any).$t } as any } },
     });
     return { close: unmount, display };

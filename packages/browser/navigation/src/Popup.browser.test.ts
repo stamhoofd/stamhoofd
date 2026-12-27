@@ -17,8 +17,10 @@ const View = defineComponent({
     setup: () => () => h('div', { 'data-testid': 'view', 'style': { width: `${popupSize}px`, height: `${popupSize}px` } }, 'Text to select'),
 });
 
-async function openPopup() {
-    HistoryManager.activate();
+async function openPopup({ history = true } = {}) {
+    if (history) {
+        HistoryManager.activate();
+    }
     host = document.createElement('div');
     document.body.append(host);
     app = createApp(ModalStackComponent, {
@@ -48,6 +50,14 @@ describe('Popup', () => {
     afterEach(() => {
         app?.unmount();
         host?.remove();
+    });
+
+    // First: the other tests activate the history
+    test('closes with Escape without an active history, such as in an iframe', async () => {
+        await openPopup({ history: false });
+        expect(HistoryManager.active).toBe(false);
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(getPopup).toBeNull();
     });
 
     test('closes on a click outside, but not when the press started inside', async () => {

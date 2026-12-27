@@ -1228,7 +1228,7 @@ test.describe('Payment accounts', () => {
         const dropdown = page.getByRole('button', { name: /^Betaalaccount: / });
         await expect(dropdown).not.toHaveText('Geen');
         await dropdown.click();
-        await page.getByRole('dialog', { name: 'Betaalaccount' }).getByRole('option', { name: 'Geen' }).click();
+        await page.getByRole('listbox', { name: 'Betaalaccount' }).getByRole('option', { name: 'Geen' }).click();
         await expect(dropdown).toHaveText('Geen');
 
         const refresh = page.waitForResponse('**/stripe/accounts');

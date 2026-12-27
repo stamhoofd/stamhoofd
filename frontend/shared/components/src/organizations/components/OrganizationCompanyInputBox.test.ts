@@ -9,6 +9,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 
+import { inNavigation } from '../../../tests/helpers/inNavigation';
 import { Validator } from '../../errors/Validator';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import OrganizationCompanyInputBox from './OrganizationCompanyInputBox.vue';
@@ -50,7 +51,7 @@ function renderInputBox(initial: Company, isNew: boolean) {
     const company = ref(initial);
     const validator = new Validator();
     const input = ref<InstanceType<typeof OrganizationCompanyInputBox> | null>(null);
-    render(() => h(OrganizationCompanyInputBox, {
+    render(inNavigation(() => h(OrganizationCompanyInputBox, {
         'ref': input,
         isNew,
         'company': company.value as Company,
@@ -58,7 +59,7 @@ function renderInputBox(initial: Company, isNew: boolean) {
         'onPatch:company': (patch: AutoEncoderPatchType<Company>) => {
             company.value = company.value.patch(patch);
         },
-    }), {
+    })), {
         global: {
             provide: {
                 $context: { authenticatedServer: { request } },
@@ -96,7 +97,7 @@ test('saves the legal form that is in the name', async () => {
 test('a chosen legal form wins from the name', async () => {
     const { company, validator } = renderCompany('Ruimtereis VZW');
     await page.getByTestId('legal-form').click();
-    await page.getByRole('dialog').getByText('Stichting').click();
+    await page.getByRole('option', { name: 'Stichting' }).click();
     expect(company.value.legalForm).toBe(CompanyLegalForm.Foundation);
 
     await validator.validate();
@@ -119,6 +120,8 @@ test('a kerkgenootschap can only be chosen in the Netherlands', async () => {
 async function selectCountry(name: string) {
     await page.getByTestId('country-select').click();
     await page.getByRole('option', { name }).click();
+    // The menu is still there while it closes
+    await expect.element(page.getByRole('option').first()).not.toBeInTheDocument();
 }
 
 test('the VAT number is only asked in the Netherlands', async () => {

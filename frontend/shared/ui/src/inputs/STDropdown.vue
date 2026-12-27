@@ -13,7 +13,7 @@
                 ref="trigger"
                 type="button"
                 class="input trigger"
-                aria-haspopup="dialog"
+                aria-haspopup="listbox"
                 :aria-expanded="open"
                 :aria-label="[label, selected?.label ?? placeholder].filter(Boolean).join(': ') || undefined"
                 :name="name"
@@ -32,28 +32,6 @@
             <select v-if="autocomplete" v-model="mappedValue" class="autofill" :autocomplete="autocomplete" :disabled="disabled" tabindex="-1" aria-hidden="true">
                 <option v-for="option of options" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
-            <!-- In the body, so a click in the menu does not reach a label or list row around the dropdown -->
-            <Teleport to="body">
-                <STSheet v-if="open" v-model:open="open" variant="menu" height="content" :align="iconOnly ? 'end' : 'start'" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop="onEscape">
-                    <STMenu disable-pop :label="label" @submit="open = false">
-                        <template v-if="searchable" #prefix>
-                            <STMenuSearch v-model="query" />
-                        </template>
-                        <template v-for="(option, index) of visibleOptions" :key="option.value">
-                            <hr v-if="phone && index > 0" class="divider" :data-left="hasImages ? 'image' : (option.icon ? 'icon' : undefined)" aria-hidden="true">
-                            <STMenuItem class="option" :data-phone="phone ? '' : undefined" :label="option.label" :description="option.description" check="checkmark" :checked="option.value === model" @click="choose(option)">
-                                <template v-if="option.icon || hasImages" #left>
-                                    <STThumbnail v-if="option.image" :src="option.image" :icon="option.icon" />
-                                    <span v-else class="option-icon" :data-image-width="hasImages ? '' : undefined">
-                                        <img v-if="option.flag" class="flag" :src="option.flag" alt="">
-                                        <STIcon v-else-if="option.icon" :name="option.icon" :variant="option.iconVariant" size="small" />
-                                    </span>
-                                </template>
-                            </STMenuItem>
-                        </template>
-                    </STMenu>
-                </STSheet>
-            </Teleport>
         </template>
         <select v-else :id="id" v-model="mappedValue" class="input" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
             <slot />
@@ -62,16 +40,13 @@
 </template>
 
 <script lang="ts" setup>
-import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
-import STMenu from '../overlays/STMenu.vue';
-import STMenuItem from '../overlays/STMenuItem.vue';
-import STMenuSearch from '../overlays/STMenuSearch.vue';
-import STSheet from '../overlays/STSheet.vue';
+import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
 import STIcon from '../typography/STIcon.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import type { DropdownOption } from './DropdownOption.ts';
+import STDropdownMenu from './STDropdownMenu.vue';
 
 const model = defineModel<any>();
 
@@ -133,53 +108,59 @@ const emit = defineEmits<{
 
 const mappedValue = model;
 
-const $t = useTranslate();
-const closeLabel = $t('%9b');
-const phone = useIsPhone();
+const { presentPositionableSheet } = usePositionableSheet();
 const trigger = useTemplateRef('trigger');
 const open = ref(false);
 const selected = computed(() => props.options?.find(option => option.value === model.value));
-const hasImages = computed(() => props.options?.some(option => option.image || option.flag) ?? false);
 
-const query = ref('');
-const visibleOptions = computed(() => {
-    const search = normalize(query.value.trim());
-    return props.options?.filter(option => normalize(option.label).includes(search)) ?? [];
-});
-watch(open, () => {
-    query.value = '';
-});
-
-/** Without accents and capitals, so “belgie” finds “België”. */
-function normalize(text: string) {
-    return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase();
-}
-
-function show() {
+async function show(event: MouseEvent) {
+    if (open.value) {
+        return;
+    }
     // Safari doesn't focus a button when it is clicked. The sheet gives the focus back when it closes.
     trigger.value?.focus();
-    open.value = true;
+    // Not loaded asynchronously: the menu is small and opens without waiting
+    // eslint-disable-next-line stamhoofd/async-component-with-properties
+    const menu = new ComponentWithProperties(STDropdownMenu, {
+        // Reactive, so the menu also shows options that change while it is open
+        dropdown: props,
+        getSelected: () => model.value,
+        chooseHandler: (option: DropdownOption) => {
+            model.value = option.value;
+        },
+        // Before the menu takes the focus, see onBlur
+        onVnodeBeforeMount: () => {
+            open.value = true;
+        },
+        onVnodeUnmounted: () => {
+            open.value = false;
+            emitMissedBlur().catch(console.error);
+        },
+    });
+    await presentPositionableSheet(event, { components: [menu] }, { width: 320, padding: 6, align: props.iconOnly ? 'end' : 'start' });
 }
+
+let missedBlur: Event | null = null;
 
 /** The menu takes the focus while it is open, but the user didn't leave the field yet. */
 function onBlur(event: Event) {
-    if (!open.value) {
-        emit('blur', event);
-    }
-}
-
-function onEscape(event: KeyboardEvent) {
-    // The first Escape cleared the query of the search field
-    if (event.defaultPrevented) {
+    if (open.value) {
+        missedBlur = event;
         return;
     }
-    event.preventDefault();
-    open.value = false;
+    emit('blur', event);
 }
 
-function choose(option: DropdownOption) {
-    model.value = option.value;
-    open.value = false;
+/** The field does not get the focus back when the user already moved to another field while the menu closed. */
+async function emitMissedBlur() {
+    const event = missedBlur;
+    missedBlur = null;
+    // The sheet returns the focus on the next tick
+    await nextTick();
+    await nextTick();
+    if (event && document.activeElement !== trigger.value) {
+        emit('blur', event);
+    }
 }
 
 const select = useTemplateRef<HTMLSelectElement>('select');
@@ -279,45 +260,11 @@ if (props.variant === 'pill') {
     }
 }
 
-// As roomy in the bottom sheet as on a touch screen, also in a narrow window with a mouse
-.option[data-phone] {
-    min-height: 44px;
-    padding-top: 9px;
-    padding-bottom: 9px;
-}
-
-.option-icon {
-    display: flex;
-    flex: none;
-    justify-content: center;
-
-    // The width of a medium STThumbnail, so the labels line up with those of the options with an image
-    &[data-image-width] {
-        width: 20px;
-    }
-}
-
 // 15 px wide without its transparent margin
 .flag {
     flex: none;
     width: 18px;
     height: 18px;
-}
-
-.divider {
-    height: $border-width-thin;
-    margin: 0 8px;
-    border: 0;
-    background: $color-border-lighter;
-
-    // Starts at the label of an STMenuItem, after its padding, the small icon or the image, and the gap on touch screens
-    &[data-left='icon'] {
-        margin-left: 36px;
-    }
-
-    &[data-left='image'] {
-        margin-left: 40px;
-    }
 }
 
 // The same surface as STFilterPill

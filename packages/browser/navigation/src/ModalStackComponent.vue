@@ -145,6 +145,10 @@ function showInStack(c: ComponentWithProperties, component: ComponentWithPropert
         invalid: options.invalidHistory ?? false,
     });
     c.assignHistoryIndex();
+    if (!c.hasHistoryIndex()) {
+        // Without an active history, such as in an iframe, the sheet still has to listen to Escape
+        c.forceCanHaveFocus.value = true;
+    }
     stackComponent.value?.show(c);
 }
 
