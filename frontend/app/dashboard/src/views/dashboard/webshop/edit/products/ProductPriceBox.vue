@@ -26,6 +26,14 @@
                 <p v-if="allowCustomPrice" class="style-description-small">
                     {{ $t("%Zkg") }}
                 </p>
+
+                <p v-if="customPriceIncludesExtraCosts" class="style-description-small">
+                    {{ $t('De meerprijs van opties en zetels valt weg: bezoekers betalen voor dit artikel enkel het bedrag dat ze kiezen.') }}
+                </p>
+
+                <template v-if="allowCustomPrice" #right>
+                    <STButton v-tooltip="$t('%GZ')" variant="icon" icon="more" class="gray" :label="$t('%GZ')" data-testid="custom-price-menu-button" @click.stop.prevent="showCustomPriceMenu" />
+                </template>
             </STListItem>
 
             <STListItem v-if="discountPossible" :selectable="true" element-name="label">
@@ -111,6 +119,7 @@
 <script lang="ts" setup>
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import type { Validator } from '@stamhoofd/components/errors/Validator';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
@@ -122,11 +131,13 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingInputBox from '@stamhoofd/components/navigation/LoadingInputBox.vue';
+import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/useGetOfficialUitpasSocialTariff.ts';
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
 import { Product, ProductPrice } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import useUitpasAvailable from '../../../../../composables/useUitpasAvailable.ts';
 
@@ -185,9 +196,34 @@ const allowCustomPrice = computed({
             // A quantity discount would silently override the chosen price
             useDiscount.value = false;
         }
-        addPricePatch(ProductPrice.patch({ allowCustomPrice }));
+        addPricePatch(ProductPrice.patch({ allowCustomPrice, customPriceIncludesExtraCosts: false }));
     },
 });
+
+const customPriceIncludesExtraCosts = computed({
+    get: () => patchedProductPrice.value.includesExtraCosts,
+    set: (customPriceIncludesExtraCosts: boolean) => {
+        addPricePatch(ProductPrice.patch({ customPriceIncludesExtraCosts }));
+    },
+});
+
+function showCustomPriceMenu(event: MouseEvent) {
+    new ContextMenu([
+        [
+            new ContextMenuItem({
+                name: $t('Extra kosten laten wegvallen'),
+                selected: customPriceIncludesExtraCosts.value,
+                action: () => {
+                    customPriceIncludesExtraCosts.value = !customPriceIncludesExtraCosts.value;
+                },
+            }),
+        ],
+    ]).show({
+        button: event.currentTarget as HTMLElement,
+        xPlacement: 'left',
+        yPlacement: 'bottom',
+    }).catch(reportCaughtException('browser.navigation.context_menu'));
+}
 
 const price = computed({
     get: () => patchedProductPrice.value.price,

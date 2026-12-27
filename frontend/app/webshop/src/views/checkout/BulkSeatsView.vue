@@ -23,7 +23,7 @@
                     {{ seatingPlanSection.name }}
                 </h2>
 
-                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="setSeats" />
+                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :hide-seat-price="hideSeatPrice" :set-seats="setSeats" />
             </div>
         </template>
     </SaveView>
@@ -41,6 +41,7 @@ import { useNavigationActions } from '@stamhoofd/components/types/NavigationActi
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
 import type { Product, ReservedSeat } from '@stamhoofd/structures';
 import { CartReservedSeat } from '@stamhoofd/structures';
+import { assignSeatsToItems } from '@stamhoofd/structures/webshops/assignSeatsToItems.js';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch } from 'vue';
 
@@ -67,6 +68,7 @@ const items = computed(() => checkoutManager.cart.items.filter(i => i.product.id
 const amount = computed(() => items.value.length);
 const seats = ref<CartReservedSeat[]>(items.value.flatMap(i => i.seats));
 const selectedAmount = computed(() => seats.value.length);
+const hideSeatPrice = computed(() => items.value.every(i => i.productPrice.includesExtraCosts));
 const seatingPlan = computed(() => webshop.value.meta.seatingPlans.find(p => p.id === product.value.seatingPlanId));
 
 const title = computed(() => getSeatSelectionTitle(amount.value, selectedAmount.value) + '.');
@@ -142,12 +144,10 @@ async function save() {
     loading.value = true;
     errorBox.value = null;
 
-    // Seat i belongs to item i
-    for (const [index, item] of items.value.entries()) {
-        const seat = seats.value[index];
+    for (const seat of seats.value) {
         seat.calculatePrice(seatingPlan.value);
-        item.seats = [seat];
     }
+    assignSeatsToItems(items.value, seats.value);
     checkoutManager.saveCart();
 
     try {

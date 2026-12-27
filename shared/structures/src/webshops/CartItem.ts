@@ -410,9 +410,14 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
             } else {
                 p = unitPrice;
             }
-            // Seat data on a cart item only affects pricing when the product has a seating plan.
-            if (this.product.seatingPlanId && i < this.seats.length) {
-                // Seats
+            if (this.productPrice.includesExtraCosts) {
+                prices.push(
+                    CartItemPrice.create({
+                        price: p,
+                    }),
+                );
+            } else if (this.product.seatingPlanId && i < this.seats.length) {
+                // Seat data on a cart item only affects pricing when the product has a seating plan.
                 const seatPrice = p + this.seats[i].price;
 
                 prices.push(
@@ -447,6 +452,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     calculateOptionsPrice(cart: Cart, priceBeforeOptions: number): number {
+        if (this.productPrice.includesExtraCosts) {
+            return priceBeforeOptions;
+        }
+
         let price = priceBeforeOptions;
         for (const option of this.options) {
             price += option.option.price;
