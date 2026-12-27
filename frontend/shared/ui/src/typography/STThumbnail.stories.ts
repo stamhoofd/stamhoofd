@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { materialIcons } from '../../tests/materialIcons.ts';
 import { leiding, paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STMenu from '../overlays/STMenu.vue';
 import STMenuItem from '../overlays/STMenuItem.vue';
@@ -168,6 +169,11 @@ export const FallbackOrder: Story = {
 export const FallbackIcon: Story = {
     name: 'Image that fails to load, with a fallback icon',
     args: { src: 'data:image/png;base64,invalid', icon: 'group' },
+};
+
+export const OwnSvg: Story = {
+    name: 'Own svg, in the given color',
+    args: { src: undefined, svg: materialIcons[0].svg, color: organizationColor, size: 'large' },
 };
 
 export const Empty: Story = {

@@ -152,7 +152,7 @@ test('ColorInput normalizes valid colors and clears optional empty values', asyn
         modelValue: null,
         required: false,
     });
-    const input = document.querySelector<HTMLInputElement>('.color-input-box .text-input')!;
+    const input = document.querySelector<HTMLInputElement>('.st-color-input .text')!;
 
     await replaceValue(input, 'aabbcc');
     await userEvent.click(document.body);
@@ -161,6 +161,29 @@ test('ColorInput normalizes valid colors and clears optional empty values', asyn
     await replaceValue(input, '');
     await userEvent.click(document.body);
     await vi.waitFor(() => expect(lastModelValue<string | null>(result)).toBeNull());
+});
+
+test('ColorInput shows an error for a wrong or disallowed color, until the next valid one', async () => {
+    const result = renderInput(ColorInput, { modelValue: '#AABBCC', required: false, disallowed: ['#FFFFFF'] });
+    const input = document.querySelector<HTMLInputElement>('.st-color-input .text')!;
+    const fill = async (value: string) => {
+        await replaceValue(input, value);
+        await userEvent.click(document.body);
+    };
+
+    for (const wrong of ['blauw', '#fff', ' #FFFFFF ']) {
+        await fill(wrong);
+        await vi.waitFor(() => expect(document.querySelector('.error-box')).not.toBeNull());
+        expect(lastModelValue<string | null>(result)).toBeNull();
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById(input.getAttribute('aria-describedby')!)!.querySelector('.error-box')).not.toBeNull();
+    }
+
+    await fill(' 0053ff ');
+    await vi.waitFor(() => expect(lastModelValue<string>(result)).toBe('#0053FF'));
+    await vi.waitFor(() => expect(document.querySelector('.error-box')).toBeNull());
+    await fill('#abc');
+    await vi.waitFor(() => expect(lastModelValue<string>(result)).toBe('#AABBCC'));
 });
 
 test('CompanyNumberInput trims values and uses the country-specific title', async () => {

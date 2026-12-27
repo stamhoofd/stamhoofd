@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
+import { drawnColor } from '../../tests/color.ts';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
 
@@ -676,4 +677,40 @@ test('a loading thumbnail always shows its spinner, also with a hover icon', asy
     await expect.poll(() => getComputedStyle(container.querySelector('.overlay')!).opacity).toBe('1');
     expect(container.querySelector('.overlay .spinner')).not.toBeNull();
     expect(container.querySelector('.overlay .icon')).toBeNull();
+});
+
+test('draws the svg of an own icon in the color of the thumbnail, at the size of an icon', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="red" d="M0 0h24v24z"/></svg>';
+    const { container } = render(STThumbnail, { props: { svg, color: '#0053ff', size: 'large' } });
+    const icon = container.querySelector('svg')!;
+    expect(icon.getBoundingClientRect().width).toBe(20);
+    expect(getComputedStyle(icon.querySelector('path')!).fill).toBe(getComputedStyle(container.querySelector('.st-thumbnail')!).color);
+});
+
+test('an icon has the chosen color itself, and letters a dark tone of it', () => {
+    const color = (props: Record<string, unknown>) => {
+        const { container } = render(STThumbnail, { props: { ...props, color: '#0053ff', size: 'large' } });
+        return drawnColor(getComputedStyle(container.querySelector('.st-thumbnail')!).color);
+    };
+    expect(color({ icon: 'group' })).toBe('rgb(0, 83, 255)');
+    expect(color({ initials: 'JG' })).not.toBe('rgb(0, 83, 255)');
+});
+
+test('a small or medium icon with a color shows that color, and stays gray without one', () => {
+    const color = (props: Record<string, unknown>) => {
+        const { container } = render(STThumbnail, { props: { icon: 'group', ...props } });
+        return drawnColor(getComputedStyle(container.querySelector('.fallback-icon')!).color);
+    };
+    for (const size of ['small', 'medium']) {
+        expect(color({ size, color: '#0053ff' })).toBe('rgb(0, 83, 255)');
+        expect(color({ size })).not.toBe('rgb(0, 83, 255)');
+    }
+});
+
+test('a variant other than primary and transparent keeps its own color', () => {
+    const color = (props: Record<string, unknown>) => {
+        const { container } = render(STThumbnail, { props: { icon: 'group', size: 'large', variant: 'error', ...props } });
+        return getComputedStyle(container.querySelector('.st-thumbnail')!).color;
+    };
+    expect(color({ color: '#0053ff' })).toBe(color({}));
 });
