@@ -1,6 +1,7 @@
 import {
     ReservedSeat,
     SeatingPlan,
+    SeatingPlanCategory,
     SeatingPlanRow,
     SeatingPlanSeat,
     SeatingPlanSection,
@@ -180,6 +181,56 @@ describe('SeatingPlan', () => {
             expectAdjustedSeats('-X-----X-', 'X-------X');
 
             expectAdjustedSeats('--RRRRR-XX---X-RRRRR-X-', '--RRRRRXX-----XRRRRRX--');
+        });
+    });
+
+    describe('getNewCategoryId', () => {
+        function createPlan({
+            categories,
+            seatCategories,
+        }: {
+            categories: string[];
+            seatCategories: (string | null)[];
+        }) {
+            return SeatingPlan.create({
+                categories: categories.map((id) => SeatingPlanCategory.create({ id })),
+                sections: [
+                    SeatingPlanSection.create({
+                        rows: [
+                            SeatingPlanRow.create({
+                                label: 'A',
+                                seats: seatCategories.map((category) =>
+                                    SeatingPlanSeat.create({ category }),
+                                ),
+                            }),
+                        ],
+                    }),
+                ],
+            });
+        }
+
+        test('uses the first free number after the number of categories', () => {
+            expect(createPlan({ categories: [], seatCategories: [null] }).getNewCategoryId()).toBe(
+                '1',
+            );
+            expect(
+                createPlan({
+                    categories: ['1', '3'],
+                    seatCategories: ['1', '3'],
+                }).getNewCategoryId(),
+            ).toBe('4');
+        });
+
+        test('does not reuse the id of a deleted category that seats still have', () => {
+            expect(
+                createPlan({ categories: ['1'], seatCategories: ['1', '2'] }).getNewCategoryId(),
+            ).toBe('3');
+        });
+
+        test('does not reuse the given ids', () => {
+            expect(
+                createPlan({ categories: ['1'], seatCategories: ['1'] }).getNewCategoryId(['2']),
+            ).toBe('3');
         });
     });
 });

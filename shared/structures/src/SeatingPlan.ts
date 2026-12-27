@@ -308,6 +308,28 @@ export class SeatingPlan extends AutoEncoder {
         return count;
     }
 
+    /**
+     * A short id for a new category. Skips the ids of deleted categories that seats still have: otherwise the new category
+     * would get those seats, with its price.
+     *
+     * @param deletedIds ids of deleted categories that seats don't have now, but can get back when a change is undone
+     */
+    getNewCategoryId(deletedIds: Iterable<string> = []): string {
+        const usedIds = new Set<string | null>([
+            ...this.categories.map((c) => c.id),
+            ...deletedIds,
+        ]);
+        for (const seat of this.sections.flatMap((s) => s.rows).flatMap((r) => r.seats)) {
+            usedIds.add(seat.category);
+        }
+
+        let id = this.categories.length + 1;
+        while (usedIds.has(id.toString())) {
+            id++;
+        }
+        return id.toString();
+    }
+
     get adminSeatCount() {
         let count = 0;
         for (const section of this.sections) {
