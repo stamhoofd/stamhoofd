@@ -10,6 +10,7 @@ import type { OrganizationForPermissionCalculation, UserPermissions } from '../U
 
 interface EventDataForPermission {
     id: string;
+    typeId: string;
     organizationId: string | null;
     meta: {
         defaultAgeGroupIds: string[] | null;
@@ -33,12 +34,15 @@ export class EventPermissionChecker {
             userEmail,
             platform,
             isPeriodInUse,
+            create = false,
         }: {
             getOrganization: (id: string) => Promise<O>;
             userPermissions: UserPermissions | null;
             userEmail: string | null;
             platform: Platform;
             isPeriodInUse: boolean;
+            /** Checks whether the event can be added, instead of edited */
+            create?: boolean;
         },
     ): Promise<O | null> {
         if (!userPermissions) {
@@ -69,6 +73,7 @@ export class EventPermissionChecker {
                 userPermissions,
                 userEmail,
                 isPeriodInUse,
+                create,
             );
             return organization;
         }
@@ -96,12 +101,15 @@ export class EventPermissionChecker {
             userEmail,
             platform,
             isPeriodInUse,
+            create = false,
         }: {
             organization: O | null;
             userPermissions: UserPermissions | null;
             userEmail: string | null;
             platform: Platform;
             isPeriodInUse: boolean;
+            /** Checks whether the event can be added, instead of edited */
+            create?: boolean;
         },
     ): void {
         if (!userPermissions) {
@@ -123,6 +131,7 @@ export class EventPermissionChecker {
                 userPermissions,
                 userEmail,
                 isPeriodInUse,
+                create,
             );
         } else {
             this.throwIfNoPermissionToWriteNationalOrRegionalEvent(
@@ -143,6 +152,8 @@ export class EventPermissionChecker {
             userEmail: string | null;
             platform: Platform;
             isPeriodInUse: boolean;
+            /** Checks whether the event can be added, instead of edited */
+            create?: boolean;
         },
     ): boolean {
         try {
@@ -166,6 +177,7 @@ export class EventPermissionChecker {
         userPermissions: UserPermissions,
         userEmail: string | null,
         isPeriodInUse: boolean,
+        create: boolean,
     ): void {
         const accessRight: AccessRight = AccessRight.EventWrite;
 
@@ -191,7 +203,13 @@ export class EventPermissionChecker {
             });
         }
 
-        if (this.hasWriteAccessToEventResource(organizationPermissions, event.id, isPeriodInUse)) {
+        // Access to this one event gives no right to add it, or to turn it into another type
+        const eventId = create ? '' : event.id;
+        if (this.hasWriteAccessToEventResource(organizationPermissions, eventId, isPeriodInUse)) {
+            return;
+        }
+
+        if (this.hasAccessToEventType(organizationPermissions, event.typeId, create)) {
             return;
         }
 
@@ -226,6 +244,28 @@ export class EventPermissionChecker {
                 }
             }
         }
+    }
+
+    /**
+     * Access through the type of the event, on top of the access through its groups. Editing needs write access, adding
+     * needs the right to create events.
+     */
+    private static hasAccessToEventType(
+        permissions: LoadedPermissions,
+        typeId: string,
+        create: boolean,
+    ): boolean {
+        return create
+            ? permissions.hasResourceAccessRight(
+                  PermissionsResourceType.EventTypes,
+                  typeId,
+                  AccessRight.EventWrite,
+              )
+            : permissions.hasResourceAccess(
+                  PermissionsResourceType.EventTypes,
+                  typeId,
+                  PermissionLevel.Write,
+              );
     }
 
     private static hasWriteAccessToEventResource(

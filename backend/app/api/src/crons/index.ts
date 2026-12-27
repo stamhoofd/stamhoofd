@@ -21,6 +21,7 @@ import './delete-expired-impersonation-tokens.js';
 import './delete-archived-data.js';
 import './delete-old-email-addresses.js';
 import './clear-old-audit-log-ips.js';
+import './clear-old-attendance-reasons.js';
 import './terminate-inactive-organizations.js';
 import './replay-deletion-log.js';
 import './delete-unused-uploaded-files.js';

@@ -37,6 +37,7 @@ import {
     BalanceItemRelationType,
     BalanceItemStatus,
     BalanceItemType,
+    GroupType,
     IDRegisterCheckout,
     Payment as PaymentStruct,
     PlatformFamily,
@@ -47,6 +48,7 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
+import { MemberTrustService } from '../../../services/MemberTrustService.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { recordRegistrationCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
@@ -1838,6 +1840,16 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 await BalanceItemService.updatePaidAndPending(createdBalanceItems);
             }
         } else {
+            if (checkout.isAdminFromSameOrganization) {
+                await MemberTrustService.onRegisteredByAdmin(
+                    payRegistrations
+                        .filter(({ item }) => item.group.type === GroupType.Membership)
+                        .map(({ registration }) => registration.memberId),
+                    organization.id,
+                    user.id,
+                );
+            }
+
             // Mark as paid/valid without creating a payment
             for (const balanceItem of markValidList) {
                 await BalanceItemService.markPaid(balanceItem, null, organization);

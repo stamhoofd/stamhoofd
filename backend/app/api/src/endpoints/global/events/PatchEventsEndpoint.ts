@@ -8,7 +8,9 @@ import { PatchableArrayDecoder, patchObject, StringDecoder } from '@stamhoofd/co
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Database } from '@stamhoofd/node-database';
+import type { User } from '@stamhoofd/models';
 import { Event, Group, Platform, RegistrationPeriod, Webshop } from '@stamhoofd/models';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     AuditLogSource,
@@ -18,9 +20,10 @@ import {
     NamedObject,
     OrganizationEventType,
     PlatformEventType,
+    ResourcePermissions,
 } from '@stamhoofd/structures';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
@@ -268,7 +271,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOptionalOrganizationScope();
-        await Context.authenticate();
+        const { user } = await Context.authenticate();
 
         if (organization) {
             if (!(await Context.auth.hasSomeAccess(organization.id))) {
@@ -322,12 +325,12 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             // The access check needs the start date to determine the period of the event.
             // The id is set after the check, so a grant for a deleted event with the same id can't match.
             event.startDate = put.startDate;
-            const eventOrganization = await Context.auth.checkEventAccess(event);
+            event.typeId = put.typeId;
+            const eventOrganization = await Context.auth.checkEventAccess(event, { create: true });
             sanitizeRichText(event.meta.description);
             event.id = put.id;
             event.name = put.name;
             event.endDate = put.endDate;
-            event.typeId = put.typeId;
 
             event.meta.organizationCache = eventOrganization
                 ? NamedObject.create({ id: eventOrganization.id, name: eventOrganization.name })
@@ -345,6 +348,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             } else {
                 await event.save();
             }
+            await this.grantAccessToAuthor(event, user);
 
             // Creating an event can only add a future event, so it can only flip
             // hasFutureEvents from false to true. Only recompute when it is still false.
@@ -407,7 +411,14 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
         PatchEventsEndpoint.validateOrCorrectEventMeta(event);
 
-        const eventOrganization = await Context.auth.checkEventAccess(event);
+        // The type decides which rules apply, so another type needs the same access as adding an event of that type
+        const changesType = !!patch.typeId && patch.typeId !== event.typeId;
+        if (patch.typeId) {
+            event.typeId = patch.typeId;
+        }
+        const eventOrganization = await Context.auth.checkEventAccess(event, {
+            create: changesType,
+        });
         if (eventOrganization) {
             event.meta.organizationCache = NamedObject.create({
                 id: eventOrganization.id,
@@ -420,10 +431,6 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         event.name = patch.name ?? event.name;
         event.startDate = patch.startDate ?? event.startDate;
         event.endDate = patch.endDate ?? event.endDate;
-
-        if (patch.typeId) {
-            event.typeId = patch.typeId;
-        }
 
         await PatchEventsEndpoint.checkEventLimits(event);
 
@@ -598,7 +605,34 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         }
     }
 
-    static async getEventType(typeId: string): Promise<OrganizationEventType | PlatformEventType> {
+    /**
+     * The right to create events of a type doesn't include editing them. Without this, the author could not edit the
+     * event they just added.
+     */
+    private async grantAccessToAuthor(event: Event, user: User) {
+        if (!event.organizationId || (await Context.auth.canAccessEvent(event))) {
+            return;
+        }
+        const permissions = user.permissions?.organizationPermissions.get(event.organizationId);
+        if (!permissions) {
+            // Access via the platform
+            return;
+        }
+        const patch = ResourcePermissions.create({
+            resourceName: event.name,
+            level: PermissionLevel.Full,
+        }).createInsertPatch(PermissionsResourceType.Events, event.id, permissions);
+        user.permissions!.organizationPermissions.set(
+            event.organizationId,
+            permissions.patch(patch),
+        );
+        await user.save();
+    }
+
+    static async getEventType(
+        typeId: string,
+        organizationId: string | null,
+    ): Promise<OrganizationEventType | PlatformEventType> {
         let type: OrganizationEventType | PlatformEventType | undefined = undefined;
 
         if (STAMHOOFD.userMode === 'platform') {
@@ -606,6 +640,11 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             type = platform.config.eventTypes.find((t) => t.id === typeId);
         } else if (typeId === OrganizationEventType.DEFAULT_ID) {
             type = OrganizationEventType.createDefault();
+        }
+
+        if (!type && organizationId) {
+            const organization = await Context.auth.getOrganization(organizationId);
+            type = organization.meta.eventTypes.find((t) => t.id === typeId);
         }
 
         if (!type) {
@@ -620,7 +659,17 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
     }
 
     static async checkEventLimits(event: Event) {
-        const type = await this.getEventType(event.typeId);
+        const keepsType =
+            event.existsInDatabase && !('typeId' in event.getChangedDatabaseProperties().fields);
+        // An event keeps its type when that type is deleted afterwards
+        const type = await this.getEventType(event.typeId, event.organizationId).catch(
+            (error: unknown) => {
+                if (keepsType && isSimpleError(error)) {
+                    return null;
+                }
+                throw error;
+            },
+        );
 
         if (event.name.length < 2) {
             throw new SimpleError({

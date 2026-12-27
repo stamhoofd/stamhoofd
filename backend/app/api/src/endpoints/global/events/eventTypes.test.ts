@@ -1,0 +1,285 @@
+import { PatchableArray } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Organization, User } from '@stamhoofd/models';
+import {
+    EventFactory,
+    OrganizationFactory,
+    PlatformEventTypeFactory,
+    RegistrationPeriod,
+    UserFactory,
+} from '@stamhoofd/models';
+import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import {
+    Event,
+    EventMeta,
+    LimitedFilteredRequest,
+    Organization as OrganizationStruct,
+    OrganizationEventType,
+    OrganizationMetaData,
+    Permissions,
+    ResourcePermissions,
+} from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { SessionService } from '../../../services/SessionService.js';
+import { PatchOrganizationEndpoint } from '../../organization/dashboard/organization/PatchOrganizationEndpoint.js';
+import { GetEventsEndpoint } from './GetEventsEndpoint.js';
+import { PatchEventsEndpoint } from './PatchEventsEndpoint.js';
+
+const day = 24 * 60 * 60 * 1000;
+
+describe('Event types of an organization', () => {
+    beforeEach(() => {
+        TestUtils.setEnvironment('userMode', 'organization');
+    });
+
+    async function init(types = ['Repetitie', 'Bestuursvergadering']) {
+        const organization = await new OrganizationFactory({}).create();
+        const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+        period.startDate = new Date(Date.now() - 300 * day);
+        period.endDate = new Date(Date.now() + 300 * day);
+        await period.save();
+        const eventTypes = types.map((name) => OrganizationEventType.create({ name }));
+        organization.meta.eventTypes = eventTypes;
+        await organization.save();
+        return { organization, eventTypes };
+    }
+
+    async function createAdmin(
+        organization: Organization,
+        type: OrganizationEventType,
+        level: PermissionLevel,
+        accessRights: AccessRight[] = [],
+    ) {
+        return await new UserFactory({
+            organization,
+            permissions: Permissions.create({
+                resources: new Map([
+                    [
+                        PermissionsResourceType.EventTypes,
+                        new Map([[type.id, ResourcePermissions.create({ level, accessRights })]]),
+                    ],
+                ]),
+            }),
+        }).create();
+    }
+
+    const fullAdmin = (organization: Organization) =>
+        new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+    async function patchEvents(
+        body: PatchableArrayAutoEncoder<Event>,
+        user: User,
+        organization: Organization,
+    ) {
+        const token = await SessionService.createSession(user);
+        const request = Request.patch({
+            path: '/events',
+            host: organization.getApiHost(),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+            body,
+        });
+        return (await testServer.test(new PatchEventsEndpoint(), request)).body;
+    }
+
+    async function add(typeId: string, user: User, organization: Organization) {
+        const body: PatchableArrayAutoEncoder<Event> = new PatchableArray();
+        body.addPut(
+            Event.create({
+                organizationId: organization.id,
+                name: 'Nieuwe activiteit',
+                typeId,
+                startDate: new Date(Date.now() + day),
+                endDate: new Date(Date.now() + 2 * day),
+            }),
+        );
+        return await patchEvents(body, user, organization);
+    }
+
+    async function edit(
+        patch: AutoEncoderPatchType<Event>,
+        user: User,
+        organization: Organization,
+    ) {
+        const body: PatchableArrayAutoEncoder<Event> = new PatchableArray();
+        body.addPatch(patch);
+        return await patchEvents(body, user, organization);
+    }
+
+    async function list(user: User, organization: Organization) {
+        const token = await SessionService.createSession(user);
+        const request = Request.get({
+            path: '/events',
+            host: organization.getApiHost(),
+            query: new LimitedFilteredRequest({
+                filter: { organizationId: organization.id },
+                limit: 100,
+            }),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        return (await testServer.test(new GetEventsEndpoint(), request)).body.results;
+    }
+
+    async function patchMeta(
+        meta: AutoEncoderPatchType<OrganizationMetaData>,
+        organization: Organization,
+    ) {
+        const token = await SessionService.createSession(await fullAdmin(organization));
+        const request = Request.patch({
+            path: '/organization',
+            host: organization.getApiHost(),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+            body: OrganizationStruct.patch({ id: organization.id, meta }),
+        });
+        return (await testServer.test(new PatchOrganizationEndpoint(), request)).body;
+    }
+
+    test('Can use an own type, but not the type of another organization', async () => {
+        const { organization, eventTypes } = await init();
+        const other = await init();
+        const user = await fullAdmin(organization);
+        const [event] = await add(eventTypes[0].id, user, organization);
+        expect(event.typeId).toBe(eventTypes[0].id);
+        await expect(add(other.eventTypes[0].id, user, organization)).rejects.toThrow(
+            'Invalid typeId',
+        );
+    });
+
+    test('An event keeps a deleted type, but no other event can get it', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await fullAdmin(organization);
+        const [event] = await add(eventTypes[0].id, user, organization);
+        const [other] = await add(eventTypes[1].id, user, organization);
+        organization.meta.eventTypes = [eventTypes[1]];
+        await organization.save();
+
+        const [edited] = await edit(
+            Event.patch({ id: event.id, name: 'Andere naam', typeId: eventTypes[0].id }),
+            user,
+            organization,
+        );
+        expect(edited).toMatchObject({ name: 'Andere naam', typeId: eventTypes[0].id });
+        await expect(
+            edit(Event.patch({ id: other.id, typeId: eventTypes[0].id }), user, organization),
+        ).rejects.toThrow('Invalid typeId');
+    });
+
+    test('Read access to a type shows its hidden events and nothing else', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Read);
+        const create = (typeId: string) =>
+            new EventFactory({
+                organization,
+                typeId,
+                meta: EventMeta.create({ visible: false }),
+            }).create();
+        const readable = await create(eventTypes[0].id);
+        await create(eventTypes[1].id);
+
+        expect((await list(user, organization)).map((e) => e.id)).toEqual([readable.id]);
+        await expect(
+            edit(Event.patch({ id: readable.id, name: 'Aangepast' }), user, organization),
+        ).rejects.toThrow();
+        await expect(add(eventTypes[0].id, user, organization)).rejects.toThrow();
+    });
+
+    test('Write access to a type can edit its events, but not add them', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Write);
+        const own = await new EventFactory({ organization, typeId: eventTypes[0].id }).create();
+        const other = await new EventFactory({ organization, typeId: eventTypes[1].id }).create();
+
+        const [edited] = await edit(
+            Event.patch({ id: own.id, name: 'Aangepast' }),
+            user,
+            organization,
+        );
+        expect(edited.name).toBe('Aangepast');
+        await expect(
+            edit(Event.patch({ id: other.id, name: 'Aangepast' }), user, organization),
+        ).rejects.toThrow();
+        // Not by taking over an event of another type either
+        await expect(
+            edit(Event.patch({ id: other.id, typeId: eventTypes[0].id }), user, organization),
+        ).rejects.toThrow();
+        await expect(add(eventTypes[0].id, user, organization)).rejects.toThrow();
+    });
+
+    test('The right to create gives access to the created event, but not to another type', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.None, [
+            AccessRight.EventWrite,
+        ]);
+        const other = await new EventFactory({ organization, typeId: eventTypes[0].id }).create();
+
+        const [event] = await add(eventTypes[0].id, user, organization);
+        const [edited] = await edit(
+            Event.patch({ id: event.id, name: 'Aangepast' }),
+            user,
+            organization,
+        );
+        expect(edited.name).toBe('Aangepast');
+
+        await expect(
+            edit(Event.patch({ id: other.id, name: 'Aangepast' }), user, organization),
+        ).rejects.toThrow();
+        await expect(add(eventTypes[1].id, user, organization)).rejects.toThrow();
+        // Creating a rehearsal and turning it into a board meeting is creating a board meeting
+        await expect(
+            edit(Event.patch({ id: event.id, typeId: eventTypes[1].id }), user, organization),
+        ).rejects.toThrow();
+    });
+
+    test('Validates the types in the settings', async () => {
+        const { organization, eventTypes } = await init();
+        const addType = (type: OrganizationEventType) => {
+            const patch = OrganizationMetaData.patch({});
+            patch.eventTypes.addPut(type);
+            return patchMeta(patch, organization);
+        };
+        await addType(
+            OrganizationEventType.create({ name: 'Concert', icon: 'music', color: '#112233' }),
+        );
+        await expect(addType(OrganizationEventType.create({ name: ' ' }))).rejects.toThrow(
+            'Invalid name',
+        );
+        await expect(addType(OrganizationEventType.create({ name: 'repetitie' }))).rejects.toThrow(
+            'Duplicate name',
+        );
+        await expect(
+            addType(OrganizationEventType.create({ name: 'A', color: 'red;background:url(x)' })),
+        ).rejects.toThrow('Invalid icon or color');
+
+        const removeAll = OrganizationMetaData.patch({});
+        const saved = (await patchMeta(OrganizationMetaData.patch({}), organization)).meta;
+        for (const type of saved.eventTypes) {
+            removeAll.eventTypes.addDelete(type.id);
+        }
+        expect(saved.eventTypes).toHaveLength(eventTypes.length + 1);
+        await expect(patchMeta(removeAll, organization)).rejects.toThrow('At least one');
+    });
+
+    test('In a platform, an own type can not have the name of a built-in type', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const builtIn = await new PlatformEventTypeFactory({}).create();
+        const organization = await new OrganizationFactory({}).create();
+        const user = await fullAdmin(organization);
+
+        const patch = OrganizationMetaData.patch({});
+        patch.eventTypes.addPut(OrganizationEventType.create({ name: builtIn.name.toUpperCase() }));
+        await expect(patchMeta(patch, organization)).rejects.toThrow('Duplicate name');
+
+        const own = OrganizationEventType.create({ name: 'Eigen type ' + organization.id });
+        const valid = OrganizationMetaData.patch({});
+        valid.eventTypes.addPut(own);
+        await patchMeta(valid, organization);
+        expect((await add(own.id, user, organization))[0].typeId).toBe(own.id);
+        expect((await add(builtIn.id, user, organization))[0].typeId).toBe(builtIn.id);
+    });
+});

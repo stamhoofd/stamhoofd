@@ -391,6 +391,14 @@ export class PlatformEventType extends AutoEncoder {
 
     @field({ decoder: BooleanDecoder, version: 334 })
     isLocationRequired: boolean = false;
+
+    /** Name of an icon in our icon set */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    icon: string | null = null;
+
+    /** Hex color of the icon */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    color: string | null = null;
 }
 
 export class PlatformPolicy extends AutoEncoder {

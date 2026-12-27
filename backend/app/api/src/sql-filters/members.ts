@@ -20,6 +20,7 @@ import {
     SQLYear,
 } from '@stamhoofd/node-sql';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { memberAttendancesFilterCompiler } from './attendances.js';
 import { Context } from '../helpers/Context.js';
 import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
 import { organizationFilterCompilers } from './organizations.js';
@@ -490,6 +491,7 @@ export const memberFilterCompilers = (
                 ]),
             ),
         ],
+        ['attendances', memberAttendancesFilterCompiler],
         [
             'responsibilities',
             createExistsFilter(

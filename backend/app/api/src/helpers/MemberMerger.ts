@@ -10,6 +10,8 @@ import {
     Registration,
     User,
 } from '@stamhoofd/models';
+import { AttendanceService } from '../services/AttendanceService.js';
+import { MemberTrustService } from '../services/MemberTrustService.js';
 import { DocumentService } from '../services/DocumentService.js';
 import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 import type {
@@ -96,6 +98,8 @@ export async function mergeTwoMembers(
         await mergeBalanceItems(base, other);
         await mergeDocuments(base, other);
         await mergeMemberPlatformMemberships(base, other);
+        await AttendanceService.merge(base.id, other.id);
+        await MemberTrustService.merge(base.id, other.id);
     }
 
     // Force review of all details

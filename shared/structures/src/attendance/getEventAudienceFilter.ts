@@ -1,0 +1,84 @@
+import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
+import { Formatter } from '@stamhoofd/utility';
+import type { Event } from '../Event.js';
+import { GroupType } from '../GroupType.js';
+import { AttendanceResult } from './Attendance.js';
+
+type EventForAudience = Pick<Event, 'id' | 'startDate'> & {
+    organizationId: string;
+    meta: Pick<Event['meta'], 'groups' | 'defaultAgeGroupIds' | 'minAge' | 'maxAge'>;
+};
+
+/**
+ * Matches the members an event is meant for: an active registration in one of its groups, or in any group in the
+ * period of the event when it has no groups.
+ *
+ * This is the only place that decides it. It is used for the attendance list, for the recipients of the invitation, and
+ * for what members can answer and see.
+ *
+ * @param periodId the period that contains the start date of the event
+ */
+export function getEventAudienceFilter(event: EventForAudience, periodId: string): StamhoofdFilter {
+    const filters: StamhoofdFilter[] = [
+        {
+            registrations: {
+                $elemMatch: {
+                    organizationId: event.organizationId,
+                    ...(event.meta.groups
+                        ? { groupId: { $in: event.meta.groups.map((g) => g.id) } }
+                        : { periodId }),
+                    group: {
+                        type: GroupType.Membership,
+                        ...(event.meta.defaultAgeGroupIds
+                            ? { defaultAgeGroupId: { $in: event.meta.defaultAgeGroupIds } }
+                            : {}),
+                    },
+                },
+            },
+        },
+    ];
+
+    // The same rule as for registrations: the age a member gets in the year of the event, and a member without a birth
+    // date is allowed
+    const year = Formatter.year(event.startDate);
+    if (event.meta.minAge) {
+        filters.push({
+            $or: [{ birthYear: null }, { birthYear: { $lte: year - event.meta.minAge } }],
+        });
+    }
+    if (event.meta.maxAge) {
+        filters.push({
+            $or: [{ birthYear: null }, { birthYear: { $gte: year - event.meta.maxAge } }],
+        });
+    }
+
+    return filters.length === 1 ? filters[0] : { $and: filters };
+}
+
+/**
+ * Matches the members in the attendance list of an event: who it is meant for, and who was present and left the group
+ * afterwards. An event for non-members can't list everyone it is meant for, so there we add who answered or registered.
+ */
+export function getEventAttendanceListFilter(
+    event: EventForAudience & {
+        groupId: string | null;
+        meta: Pick<Event['meta'], 'allowNonMembers'>;
+    },
+    periodId: string,
+): StamhoofdFilter {
+    const filters: StamhoofdFilter[] = [
+        getEventAudienceFilter(event, periodId),
+        {
+            attendances: {
+                $elemMatch: {
+                    eventId: event.id,
+                    ...(event.meta.allowNonMembers ? {} : { result: AttendanceResult.Present }),
+                },
+            },
+        },
+    ];
+    if (event.meta.allowNonMembers && event.groupId) {
+        filters.push({ registrations: { $elemMatch: { groupId: event.groupId } } });
+    }
+    return { $or: filters };
+}

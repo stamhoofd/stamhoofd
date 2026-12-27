@@ -25,7 +25,11 @@ import {
     Webshop,
 } from '@stamhoofd/models';
 import type { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import type { Company, ResourcePermissions } from '@stamhoofd/structures';
+import type {
+    Company,
+    Platform as PlatformStruct,
+    ResourcePermissions,
+} from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     BuckarooSettings,
@@ -418,6 +422,10 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 const savedPackages = organization.meta.packages;
                 organization.meta.patchOrPut(request.body.meta);
                 organization.meta.packages = savedPackages;
+
+                if (request.body.meta.eventTypes || request.body.meta.platformEventTypes) {
+                    this.validateEventTypes(organization, await Platform.getSharedStruct());
+                }
 
                 // check payconiq + mollie
                 if (request.body.meta.registrationPaymentConfiguration) {
@@ -1021,6 +1029,68 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 human: $t('%Zcg'),
                 field: 'customPeppolEndpointId',
             });
+        }
+    }
+
+    /**
+     * The rules of the platform only apply to its own types. An own type with the same name would avoid those rules.
+     */
+    private validateEventTypes(organization: Organization, platform: PlatformStruct) {
+        const { eventTypes, platformEventTypes } = organization.meta;
+        const names = new Set(
+            STAMHOOFD.userMode === 'platform'
+                ? platform.config.eventTypes.map((t) => Formatter.slug(t.name))
+                : [],
+        );
+
+        for (const type of eventTypes) {
+            type.name = type.name.trim();
+            if (type.name.length === 0 || type.name.length > 100) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: 'name',
+                    message: 'Invalid name for event type',
+                    human: $t('Vul een naam in voor dit type'),
+                    statusCode: 400,
+                });
+            }
+            const slug = Formatter.slug(type.name);
+            if (names.has(slug)) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: 'name',
+                    message: 'Duplicate name for event type',
+                    human: $t('Er bestaat al een type met deze naam. Kies een andere naam.'),
+                    statusCode: 400,
+                });
+            }
+            names.add(slug);
+        }
+
+        if (STAMHOOFD.userMode === 'organization' && eventTypes.length === 0) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'eventTypes',
+                message: 'At least one event type is required',
+                human: $t('Je hebt minstens één type nodig'),
+                statusCode: 400,
+            });
+        }
+
+        for (const { icon, color } of [...eventTypes, ...platformEventTypes]) {
+            // Both end up in class names and styles of other users
+            if (
+                (icon !== null && !/^[a-z0-9-]{1,50}$/.test(icon)) ||
+                (color !== null && !/^#[0-9a-f]{6}$/i.test(color))
+            ) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: 'icon',
+                    message: 'Invalid icon or color for event type',
+                    human: $t('Kies een ander icoon of een andere kleur'),
+                    statusCode: 400,
+                });
+            }
         }
     }
 

@@ -1,0 +1,791 @@
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Group, Organization, User } from '@stamhoofd/models';
+import {
+    BalanceItem,
+    BalanceItemPayment,
+    EventFactory,
+    GroupFactory,
+    Member,
+    MemberFactory,
+    OrganizationFactory,
+    Payment,
+    RegistrationFactory,
+    RegistrationPeriod,
+    UserFactory,
+} from '@stamhoofd/models';
+import { Attendance } from '@stamhoofd/models/models/Attendance.js';
+import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
+import type { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import {
+    BalanceItemType,
+    EventMeta,
+    GroupType,
+    NamedObject,
+    OrganizationEventType,
+    PaymentMethod,
+    PaymentStatus,
+    Permissions,
+    ResourcePermissions,
+    TranslatedString,
+    Version,
+} from '@stamhoofd/structures';
+import {
+    AttendanceAnswer,
+    AttendanceAnswerRequest,
+    AttendanceChange,
+    AttendanceResult,
+    AttendeesVisibility,
+} from '@stamhoofd/structures/attendance/Attendance.js';
+import {
+    MemberTrustReason,
+    MemberTrustRequest,
+    MemberTrustStatus,
+} from '@stamhoofd/structures/attendance/MemberTrust.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { testServer } from '../../tests/helpers/TestServer.js';
+import { AnswerEventAttendanceEndpoint } from '../endpoints/global/events/AnswerEventAttendanceEndpoint.js';
+import { GetEventAttendancesEndpoint } from '../endpoints/global/events/GetEventAttendancesEndpoint.js';
+import { GetMemberEventAttendanceEndpoint } from '../endpoints/global/events/GetMemberEventAttendanceEndpoint.js';
+import { GetUserAttendancesEndpoint } from '../endpoints/global/events/GetUserAttendancesEndpoint.js';
+import { PatchEventAttendancesEndpoint } from '../endpoints/global/events/PatchEventAttendancesEndpoint.js';
+import { GetMemberAttendancesEndpoint } from '../endpoints/global/members/GetMemberAttendancesEndpoint.js';
+import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTrustEndpoint.js';
+import { PostMemberTrustEndpoint } from '../endpoints/global/members/PostMemberTrustEndpoint.js';
+import { mergeTwoMembers } from '../helpers/MemberMerger.js';
+import { AttendanceService } from './AttendanceService.js';
+import { SessionService } from './SessionService.js';
+
+const day = 24 * 60 * 60 * 1000;
+
+describe('AttendanceService', () => {
+    beforeEach(() => {
+        TestUtils.setEnvironment('userMode', 'organization');
+    });
+
+    async function init({ flag = true }: { flag?: boolean } = {}) {
+        const organization = await new OrganizationFactory({}).create();
+        const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+        period.startDate = new Date(Date.now() - 300 * day);
+        period.endDate = new Date(Date.now() + 300 * day);
+        await period.save();
+        if (flag) {
+            organization.privateMeta.featureFlags = [attendanceFeatureFlag];
+            await organization.save();
+        }
+        const group = await createGroup(organization, 'Sopranen');
+        const admin = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        return { organization, group, admin };
+    }
+
+    async function createGroup(organization: Organization, name: string) {
+        return await new GroupFactory({ organization, name: new TranslatedString(name) }).create();
+    }
+
+    async function createMember(
+        organization: Organization,
+        group: Group | null,
+        firstName: string,
+        { registeredDaysAgo = 60, birthYear = 1990 } = {},
+    ) {
+        const user = await new UserFactory({ organization }).create();
+        const member = await new MemberFactory({
+            organization,
+            user,
+            firstName,
+            lastName: 'Test',
+            birthDay: { year: birthYear, month: 1, day: 1 },
+        }).create();
+        const registration = group
+            ? await new RegistrationFactory({ member, group }).create()
+            : null;
+        if (registration) {
+            registration.registeredAt = new Date(Date.now() - registeredDaysAgo * day);
+            await registration.save();
+        }
+        return { user, member, registration };
+    }
+
+    async function createEvent(
+        organization: Organization,
+        groups: Group[] | null,
+        meta: Partial<EventMeta> = {},
+        options: { startDate?: Date; endDate?: Date; group?: Group } = {},
+    ) {
+        return await new EventFactory({
+            organization,
+            typeId: OrganizationEventType.DEFAULT_ID,
+            meta: EventMeta.create({
+                attendanceEnabled: true,
+                groups:
+                    groups?.map((g) =>
+                        NamedObject.create({ id: g.id, name: g.settings.name.toString() }),
+                    ) ?? null,
+                ...meta,
+            }),
+            ...options,
+        }).create();
+    }
+
+    async function headers(user: User) {
+        return {
+            authorization: 'Bearer ' + (await SessionService.createSession(user)).accessToken,
+        };
+    }
+
+    async function getForMember(eventId: string, user: User, organization: Organization) {
+        const request = Request.get({
+            path: `/events/${eventId}/attendance`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+        });
+        return (await testServer.test(new GetMemberEventAttendanceEndpoint(), request)).body;
+    }
+
+    async function answer(
+        eventId: string,
+        user: User,
+        organization: Organization,
+        body: AttendanceAnswerRequest,
+    ) {
+        const request = Request.post({
+            path: `/events/${eventId}/attendance`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+            body,
+        });
+        return (await testServer.test(new AnswerEventAttendanceEndpoint(), request)).body;
+    }
+
+    async function getList(eventId: string, user: User, organization: Organization) {
+        const request = Request.get({
+            path: `/organization/events/${eventId}/attendances`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+        });
+        return (await testServer.test(new GetEventAttendancesEndpoint(), request)).body;
+    }
+
+    async function change(
+        eventId: string,
+        user: User,
+        organization: Organization,
+        changes: AttendanceChange[],
+    ) {
+        const request = Request.patch({
+            path: `/organization/events/${eventId}/attendances`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+            body: changes,
+        });
+        return (await testServer.test(new PatchEventAttendancesEndpoint(), request)).body;
+    }
+
+    async function getTrust(memberId: string, user: User, organization: Organization) {
+        const request = Request.get({
+            path: `/organization/members/${memberId}/trust`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+        });
+        return (await testServer.test(new GetMemberTrustEndpoint(), request)).body;
+    }
+
+    async function decideTrust(
+        memberId: string,
+        user: User,
+        organization: Organization,
+        trusted: boolean,
+    ) {
+        const request = Request.post({
+            path: `/organization/members/${memberId}/trust`,
+            host: organization.getApiHost(),
+            headers: await headers(user),
+            body: MemberTrustRequest.create({ trusted }),
+        });
+        return (await testServer.test(new PostMemberTrustEndpoint(), request)).body;
+    }
+
+    function permissions(
+        type: PermissionsResourceType,
+        id: string,
+        level: PermissionLevel,
+        accessRights: AccessRight[] = [],
+    ) {
+        return Permissions.create({
+            resources: new Map([
+                [type, new Map([[id, ResourcePermissions.create({ level, accessRights })]])],
+            ]),
+        });
+    }
+
+    describe('Answers of members', () => {
+        test('A member answers and sees the others, without their reasons or ids', async () => {
+            const { organization, group } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+
+            await answer(
+                event.id,
+                bram.user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: bram.member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: 'Ziek thuis',
+                }),
+            );
+            const response = await answer(
+                event.id,
+                amira.user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: amira.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            );
+
+            expect(response.visibility).toBe(AttendeesVisibility.Visible);
+            expect(response.own).toEqual([
+                expect.objectContaining({
+                    memberId: amira.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            ]);
+            expect(response.attendees.map((a) => [a.name, a.answer, a.groups])).toEqual([
+                ['Amira Test', AttendanceAnswer.Present, ['Sopranen']],
+                ['Bram Test', AttendanceAnswer.Absent, ['Sopranen']],
+            ]);
+            const encoded = JSON.stringify(response.encode({ version: Version }));
+            expect(encoded).not.toContain('Ziek thuis');
+            expect(encoded).not.toContain(bram.member.id);
+        });
+
+        test('A member of another group gets nothing and can not answer', async () => {
+            const { organization, group } = await init();
+            const other = await createGroup(organization, 'Alten');
+            const amira = await createMember(organization, group, 'Amira');
+            const outsider = await createMember(organization, other, 'Outsider');
+            const event = await createEvent(organization, [group]);
+            const request = AttendanceAnswerRequest.create({
+                memberId: amira.member.id,
+                answer: AttendanceAnswer.Present,
+            });
+            await answer(event.id, amira.user, organization, request);
+
+            const response = await getForMember(event.id, outsider.user, organization);
+            expect(response.own).toEqual([]);
+            expect(response.attendees).toEqual([]);
+            expect(response.canAnswer).toBe(false);
+
+            // Not for an own member the event is not meant for, and not for the member of someone else
+            for (const memberId of [outsider.member.id, amira.member.id]) {
+                await expect(
+                    answer(
+                        event.id,
+                        outsider.user,
+                        organization,
+                        AttendanceAnswerRequest.create({
+                            memberId,
+                            answer: AttendanceAnswer.Absent,
+                        }),
+                    ),
+                ).rejects.toThrow('This event is not meant for this member');
+            }
+        });
+
+        test('An event without groups is for everyone registered in the period, with the right age', async () => {
+            const { organization, group } = await init();
+            const adult = await createMember(organization, group, 'Adult');
+            const year = new Date().getFullYear();
+            const child = await createMember(organization, group, 'Child', { birthYear: year - 8 });
+            const notRegistered = await createMember(organization, null, 'Nobody');
+            const waiting = await createMember(
+                organization,
+                await new GroupFactory({ organization, type: GroupType.WaitingList }).create(),
+                'Waiting',
+            );
+            const event = await createEvent(organization, null, { minAge: 16 });
+
+            expect((await getForMember(event.id, adult.user, organization)).own).toHaveLength(1);
+            for (const { user } of [child, notRegistered, waiting]) {
+                expect((await getForMember(event.id, user, organization)).own).toHaveLength(0);
+            }
+        });
+
+        test('Can not answer once the event started, or maybe when that is disabled', async () => {
+            const { organization, group } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const started = await createEvent(
+                organization,
+                [group],
+                {},
+                { startDate: new Date(Date.now() - 1000), endDate: new Date(Date.now() + day) },
+            );
+            expect((await getForMember(started.id, user, organization)).canAnswer).toBe(false);
+            await expect(
+                answer(
+                    started.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Present,
+                    }),
+                ),
+            ).rejects.toThrow('The event already started');
+
+            organization.meta.attendanceMaybe = false;
+            await organization.save();
+            const event = await createEvent(organization, [group]);
+            await expect(
+                answer(
+                    event.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Maybe,
+                    }),
+                ),
+            ).rejects.toThrow('Maybe is disabled');
+        });
+
+        test.each([
+            ['the feature flag is off', { flag: false }, {}],
+            ['attendance is off', {}, { attendanceEnabled: false }],
+            ['members can not answer', {}, { attendanceByMembers: false }],
+            ['the event is hidden', {}, { visible: false }],
+        ])('Members find nothing when %s', async (_, options, meta) => {
+            const { organization, group } = await init(options);
+            const { user } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group], meta);
+            await expect(getForMember(event.id, user, organization)).rejects.toThrow();
+
+            const request = Request.get({
+                path: '/user/attendances',
+                host: organization.getApiHost(),
+                headers: await headers(user),
+            });
+            const response = await testServer.test(new GetUserAttendancesEndpoint(), request);
+            expect(response.body).toEqual([]);
+        });
+
+        test('Lists the own answers for upcoming events, and who still has to register', async () => {
+            const { organization, group } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+            }).create();
+            const event = await createEvent(organization, [group], {}, { group: eventGroup });
+
+            const request = Request.get({
+                path: '/user/attendances',
+                host: organization.getApiHost(),
+                headers: await headers(user),
+            });
+            const response = await testServer.test(new GetUserAttendancesEndpoint(), request);
+            expect(response.body).toEqual([
+                expect.objectContaining({
+                    eventId: event.id,
+                    memberId: member.id,
+                    answer: null,
+                    needsRegistration: true,
+                }),
+            ]);
+        });
+    });
+
+    describe('Trust', () => {
+        async function initNewMember() {
+            const context = await init();
+            const known = await createMember(context.organization, context.group, 'Known');
+            const event = await createEvent(context.organization, [context.group]);
+            await answer(
+                event.id,
+                known.user,
+                context.organization,
+                AttendanceAnswerRequest.create({
+                    memberId: known.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            );
+            const fresh = await createMember(context.organization, context.group, 'Fresh', {
+                registeredDaysAgo: 1,
+            });
+            return { ...context, event, ...fresh };
+        }
+
+        test('A new member can answer but only sees the others after an administrator confirmed them', async () => {
+            const { organization, admin, event, user, member } = await initNewMember();
+
+            const before = await getForMember(event.id, user, organization);
+            expect(before.canAnswer).toBe(true);
+            expect(before.visibility).toBe(AttendeesVisibility.NotTrusted);
+            expect(before.attendees).toEqual([]);
+            expect((await getTrust(member.id, admin, organization)).status).toBeNull();
+
+            const details = await decideTrust(member.id, admin, organization, true);
+            expect(details.status).toBe(MemberTrustStatus.Trusted);
+            expect((await getForMember(event.id, user, organization)).attendees).toHaveLength(1);
+        });
+
+        test('A member can not confirm themselves', async () => {
+            const { organization, user, member } = await initNewMember();
+            await expect(decideTrust(member.id, user, organization, true)).rejects.toThrow();
+            expect(await MemberTrust.select().where('memberId', member.id).fetch()).toEqual([]);
+        });
+
+        test('An administrator without access to the group can not confirm their own member', async () => {
+            const { organization, group, user, member } = await initNewMember();
+            const other = await createGroup(organization, 'Alten');
+            user.permissions = (
+                await new UserFactory({
+                    organization,
+                    permissions: permissions(
+                        PermissionsResourceType.Groups,
+                        other.id,
+                        PermissionLevel.Full,
+                    ),
+                }).create()
+            ).permissions;
+            await user.save();
+            await expect(decideTrust(member.id, user, organization, true)).rejects.toThrow();
+            expect(group.id).not.toBe(other.id);
+        });
+
+        test('Declining wins from being registered for a month', async () => {
+            const { organization, group, admin, event } = await initNewMember();
+            const { user, member } = await createMember(organization, group, 'Old');
+            expect((await getForMember(event.id, user, organization)).attendees).toHaveLength(1);
+
+            await decideTrust(member.id, admin, organization, false);
+            const response = await getForMember(event.id, user, organization);
+            expect(response.visibility).toBe(AttendeesVisibility.NotTrusted);
+            expect(response.attendees).toEqual([]);
+        });
+
+        test.each([
+            [
+                'more than 5 euro online',
+                PaymentMethod.Bancontact,
+                5_0100,
+                PaymentStatus.Succeeded,
+                true,
+            ],
+            [
+                'exactly 5 euro online',
+                PaymentMethod.Bancontact,
+                5_0000,
+                PaymentStatus.Succeeded,
+                false,
+            ],
+            ['via a transfer', PaymentMethod.Transfer, 50_0000, PaymentStatus.Succeeded, false],
+            [
+                'online, but it failed',
+                PaymentMethod.Bancontact,
+                50_0000,
+                PaymentStatus.Failed,
+                false,
+            ],
+        ])('Paying %s', async (_, method, price, status, trusted) => {
+            const { organization, event, user, member, registration } = await initNewMember();
+            const balanceItem = new BalanceItem();
+            balanceItem.type = BalanceItemType.Registration;
+            balanceItem.organizationId = organization.id;
+            balanceItem.memberId = member.id;
+            balanceItem.registrationId = registration!.id;
+            balanceItem.unitPrice = price;
+            await balanceItem.save();
+            const payment = new Payment();
+            payment.organizationId = organization.id;
+            payment.method = method;
+            payment.status = status;
+            payment.price = price;
+            await payment.save();
+            const balanceItemPayment = new BalanceItemPayment();
+            balanceItemPayment.organizationId = organization.id;
+            balanceItemPayment.balanceItemId = balanceItem.id;
+            balanceItemPayment.paymentId = payment.id;
+            balanceItemPayment.price = price;
+            await balanceItemPayment.save();
+
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                trusted ? AttendeesVisibility.Visible : AttendeesVisibility.NotTrusted,
+            );
+        });
+
+        test('An organization can hide who is coming from its members', async () => {
+            const { organization, group, event } = await initNewMember();
+            const { user } = await createMember(organization, group, 'Old');
+            organization.meta.showAttendances = false;
+            await organization.save();
+            const response = await getForMember(event.id, user, organization);
+            expect(response.visibility).toBe(AttendeesVisibility.Hidden);
+            expect(response.attendees).toEqual([]);
+        });
+    });
+
+    describe('Recording attendance', () => {
+        test('Administrators see everyone the event is meant for, and record who is present', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+
+            const before = await getList(event.id, admin, organization);
+            expect(before.attendances.map((a) => a.firstName)).toEqual(['Amira', 'Bram']);
+            expect(before.isTaken).toBe(false);
+
+            await change(event.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: bram.member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: ' Ziek ',
+                }),
+            ]);
+            const changed = await change(event.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: amira.member.id,
+                    result: AttendanceResult.Present,
+                }),
+            ]);
+            expect(changed.attendances.map((a) => a.id)).toEqual([amira.member.id]);
+
+            const after = await getList(event.id, admin, organization);
+            expect(after.isTaken).toBe(true);
+            // Recording the result of one member keeps the answers
+            expect(after.attendances).toEqual([
+                expect.objectContaining({ answer: null, result: AttendanceResult.Present }),
+                expect.objectContaining({
+                    answer: AttendanceAnswer.Absent,
+                    result: null,
+                    reason: 'Ziek',
+                }),
+            ]);
+        });
+
+        test('Recording the same member at the same time keeps one row', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            await Promise.all([
+                change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: member.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]),
+                change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Maybe,
+                    }),
+                ]),
+            ]);
+            expect(await Attendance.select().where('eventId', event.id).fetch()).toEqual([
+                expect.objectContaining({
+                    answer: AttendanceAnswer.Maybe,
+                    result: AttendanceResult.Present,
+                }),
+            ]);
+        });
+
+        test('An administrator only sees and changes members of their own group', async () => {
+            const { organization, group } = await init();
+            const other = await createGroup(organization, 'Alten');
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, other, 'Bram');
+            const event = await createEvent(organization, [group, other]);
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Groups,
+                    group.id,
+                    PermissionLevel.Full,
+                ),
+            }).create();
+
+            expect(
+                (await getList(event.id, limited, organization)).attendances.map((a) => a.id),
+            ).toEqual([amira.member.id]);
+            await expect(
+                change(event.id, limited, organization, [
+                    AttendanceChange.create({
+                        memberId: bram.member.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]),
+            ).rejects.toThrow();
+        });
+
+        test('Members can not read or change the list of administrators', async () => {
+            const { organization, group } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            await expect(getList(event.id, user, organization)).rejects.toThrow();
+            await expect(
+                change(event.id, user, organization, [
+                    AttendanceChange.create({
+                        memberId: member.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]),
+            ).rejects.toThrow();
+        });
+
+        test('Someone who was present stays in the list after leaving the group', async () => {
+            const { organization, group, admin } = await init();
+            const present = await createMember(organization, group, 'Present');
+            const absent = await createMember(organization, group, 'Absent');
+            const event = await createEvent(organization, [group]);
+            await change(event.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: present.member.id,
+                    result: AttendanceResult.Present,
+                }),
+                AttendanceChange.create({
+                    memberId: absent.member.id,
+                    answer: AttendanceAnswer.Absent,
+                }),
+            ]);
+            for (const { registration } of [present, absent]) {
+                registration!.deactivatedAt = new Date();
+                await registration!.save();
+            }
+            expect(
+                (await getList(event.id, admin, organization)).attendances.map((a) => a.firstName),
+            ).toEqual(['Present']);
+        });
+
+        test('The member view only counts events with recorded attendance that were meant for the member', async () => {
+            const { organization, group, admin } = await init();
+            const other = await createGroup(organization, 'Alten');
+            const amira = await createMember(organization, group, 'Amira', {
+                registeredDaysAgo: 60,
+            });
+            const bram = await createMember(organization, group, 'Bram', {
+                registeredDaysAgo: 200,
+            });
+            const chris = await createMember(organization, other, 'Chris', {
+                registeredDaysAgo: 200,
+            });
+            const past = (days: number) => ({
+                startDate: new Date(Date.now() - days * day),
+                endDate: new Date(Date.now() - days * day + 1000),
+            });
+            const recorded = await createEvent(organization, [group], {}, past(10));
+            const beforeRegistration = await createEvent(organization, [group], {}, past(100));
+            const otherGroup = await createEvent(organization, [other], {}, past(10));
+            const notRecorded = await createEvent(organization, [group], {}, past(5));
+
+            for (const [event, member] of [
+                [recorded, bram.member],
+                [beforeRegistration, bram.member],
+                [otherGroup, chris.member],
+            ] as const) {
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: member.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]);
+            }
+            await change(recorded.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: amira.member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: 'Ziek',
+                }),
+            ]);
+
+            const request = Request.get({
+                path: `/organization/members/${amira.member.id}/attendances`,
+                host: organization.getApiHost(),
+                headers: await headers(admin),
+            });
+            const response = await testServer.test(new GetMemberAttendancesEndpoint(), request);
+            expect(response.body).toEqual([
+                expect.objectContaining({
+                    id: recorded.id,
+                    result: AttendanceResult.Excused,
+                    reason: 'Ziek',
+                }),
+            ]);
+            expect(notRecorded.id).toBeDefined();
+        });
+    });
+
+    describe('Maintenance', () => {
+        test('Merging members keeps the recorded result, the last answer and a declined trust', async () => {
+            const { organization, group, admin } = await init();
+            const base = await createMember(organization, group, 'Amira');
+            const other = await createMember(organization, group, 'Amira');
+            const [first, second] = [
+                await createEvent(organization, [group]),
+                await createEvent(organization, [group]),
+            ];
+            await change(first.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: base.member.id,
+                    answer: AttendanceAnswer.Maybe,
+                }),
+                AttendanceChange.create({
+                    memberId: other.member.id,
+                    result: AttendanceResult.Present,
+                }),
+            ]);
+            await change(second.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: other.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            ]);
+            await decideTrust(base.member.id, admin, organization, true);
+            await decideTrust(other.member.id, admin, organization, false);
+
+            await mergeTwoMembers(base.member, (await Member.getByID(other.member.id))!);
+
+            const rows = await Attendance.select().where('memberId', base.member.id).fetch();
+            expect(rows).toHaveLength(2);
+            expect(rows.find((r) => r.eventId === first.id)).toMatchObject({
+                answer: AttendanceAnswer.Maybe,
+                result: AttendanceResult.Present,
+            });
+            expect(rows.find((r) => r.eventId === second.id)).toMatchObject({
+                answer: AttendanceAnswer.Present,
+            });
+            expect(await MemberTrust.select().where('memberId', base.member.id).fetch()).toEqual([
+                expect.objectContaining({
+                    status: MemberTrustStatus.Declined,
+                    reason: MemberTrustReason.Admin,
+                }),
+            ]);
+        });
+
+        test('Clears a reason a year after the event', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            await change(event.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: 'Ziek',
+                }),
+            ]);
+            await AttendanceService.clearOldReasons(new Date(Date.now() + 300 * day));
+            const get = async () =>
+                (await Attendance.select().where('eventId', event.id).fetch())[0];
+            expect((await get()).reason).toBe('Ziek');
+            await AttendanceService.clearOldReasons(new Date(Date.now() + 400 * day));
+            expect(await get()).toMatchObject({ reason: null, answer: AttendanceAnswer.Absent });
+        });
+    });
+});

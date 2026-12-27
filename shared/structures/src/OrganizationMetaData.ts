@@ -12,6 +12,7 @@ import { Colors } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Address } from './addresses/Address.js';
+import { EventTypeDefaults, PlatformEventTypeSettings } from './attendance/EventTypeSettings.js';
 import { STPackageStatus, STPackageType } from './billing/STPackage.js';
 import { Company } from './Company.js';
 import { Replacement } from './endpoints/EmailRequest.js';
@@ -226,6 +227,17 @@ export class OrganizationEventType extends AutoEncoder {
 
     @field({ decoder: StringDecoder })
     description = '';
+
+    /** Name of an icon in our icon set */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    icon: string | null = null;
+
+    /** Hex color of the icon */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    color: string | null = null;
+
+    @field({ decoder: EventTypeDefaults, ...NextVersion })
+    defaults = EventTypeDefaults.create({});
 
     /**
      * Temporary default id for every organization default event type. The event types should later be replaced by types that are created by the organization.
@@ -591,6 +603,24 @@ export class OrganizationMetaData extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(OrganizationEventType), version: 399 })
     eventTypes: OrganizationEventType[] =
         STAMHOOFD.userMode === 'organization' ? [OrganizationEventType.createDefault()] : [];
+
+    /**
+     * What this organization changed for the event types of the platform
+     */
+    @field({ decoder: new ArrayDecoder(PlatformEventTypeSettings), ...NextVersion })
+    platformEventTypes: PlatformEventTypeSettings[] = [];
+
+    /**
+     * Members see which other members are coming to an event
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    showAttendances = true;
+
+    /**
+     * Members can answer 'maybe' for an event
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    attendanceMaybe = true;
 
     /**
      * @deprecated

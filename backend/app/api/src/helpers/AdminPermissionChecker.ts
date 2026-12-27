@@ -70,6 +70,7 @@ import { ReceivableBalanceService } from '../services/ReceivableBalanceService.j
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
 import { RecordAnswerHelper } from './RecordAnswerHelper.js';
 import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { SMSService } from '../services/SMSService.js';
@@ -537,6 +538,16 @@ export class AdminPermissionChecker {
                 return true;
             }
 
+            if (
+                organizationPermissions.hasResourceAccess(
+                    PermissionsResourceType.EventTypes,
+                    event.typeId,
+                    permissionLevel,
+                )
+            ) {
+                return true;
+            }
+
             // Skip canAccessEvent outside the current period: it evaluates $currentPeriod-scoped grants and would not succeed cross-period.
             if (isPeriodInUse && (await this.canAccessEvent(event))) {
                 return true;
@@ -608,11 +619,16 @@ export class AdminPermissionChecker {
     /**
      * Will throw error if not allowed to edit/add/delete this event
      * @param event
+     * @param options.create also needs the right to create events when the access comes from the type of the event
      * @returns Organization if event for specific organization, else null
      * @throws error if not allowed to write this event
      */
-    async checkEventAccess(event: Event): Promise<Organization | null> {
+    async checkEventAccess(
+        event: Event,
+        { create = false }: { create?: boolean } = {},
+    ): Promise<Organization | null> {
         return await EventPermissionChecker.checkEventAccessAsync(event, {
+            create,
             userPermissions: this.user.permissions,
             userEmail: this.user.email,
             platform: this.platform,
@@ -650,6 +666,19 @@ export class AdminPermissionChecker {
             return true;
         }
 
+        if (event.organizationId) {
+            const permissions = await this.getOrganizationPermissions(event.organizationId);
+            if (
+                permissions?.hasResourceAccess(
+                    PermissionsResourceType.EventTypes,
+                    event.typeId,
+                    PermissionLevel.Read,
+                )
+            ) {
+                return true;
+            }
+        }
+
         if (event.groupId) {
             const group = await Group.getByID(event.groupId);
 
@@ -659,6 +688,17 @@ export class AdminPermissionChecker {
         }
 
         return false;
+    }
+
+    /**
+     * Who can see the attendance list of an event. The list itself only contains members the user can access.
+     */
+    async canReadEventAttendance(event: Event): Promise<boolean> {
+        return (
+            event.organizationId !== null &&
+            (await this.hasSomeAccess(event.organizationId)) &&
+            (await this.canReadEvent(event))
+        );
     }
 
     /**
@@ -3335,7 +3375,12 @@ export class AdminPermissionChecker {
     }
 
     checkFeatureFlagChanges(previous: string[], next: string[]) {
-        for (const flag of ['table-list-view', profilePictureFeatureFlag, CREDITS_FEATURE_FLAG]) {
+        for (const flag of [
+            'table-list-view',
+            profilePictureFeatureFlag,
+            CREDITS_FEATURE_FLAG,
+            attendanceFeatureFlag,
+        ]) {
             if (previous.includes(flag) !== next.includes(flag) && !this.isStamhoofdStaff()) {
                 throw this.error({ message: 'Only Stamhoofd staff can change ' + flag });
             }
