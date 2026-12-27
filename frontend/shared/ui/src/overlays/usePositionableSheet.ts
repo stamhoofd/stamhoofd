@@ -9,6 +9,7 @@ export type PositionableSheetOptions = {
     padding?: number;
     position?: 'fixed' | 'absolute';
     yPlacement?: 'bottom' | 'top';
+    /** The height that always fits. By default a quarter of the window, at most 300. */
     minimumHeight?: number;
     /** Lines the edge of the sheet up with the left (start) or right (end) edge of the button. By default, the content of the sheet lines up with the left edge. */
     align?: 'start' | 'end';
@@ -104,6 +105,16 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
         top = padding;
         bottom = clientHeight - bounds.top + padding;
         yPlacement = 'top';
+    }
+
+    // Without enough room on both sides, the sheet covers a part of the button instead of its own buttons
+    if (options?.position !== 'absolute') {
+        const lastStart = Math.max(padding, clientHeight - padding - minimumHeight);
+        if (yPlacement === 'top') {
+            bottom = Math.min(bottom, lastStart);
+        } else {
+            top = Math.min(top, lastStart);
+        }
     }
 
     return {

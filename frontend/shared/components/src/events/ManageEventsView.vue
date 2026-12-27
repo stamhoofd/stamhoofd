@@ -57,8 +57,8 @@ import { useAppContext } from '#context/appContext.ts';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useEventTypes } from '#hooks/useEventTypes.ts';
 import { defineRoute, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Event, LimitedFilteredRequest } from '@stamhoofd/structures';
+import type { StamhoofdFilter, StamhoofdMagicRelationFilter } from '@stamhoofd/structures';
+import { Event, GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
@@ -376,7 +376,7 @@ function getRequiredFilter(): StamhoofdFilter | null {
 }
 
 function getDefaultStamhoofdFilter(): StamhoofdFilter {
-    let groupIds: (string | null)[] | undefined = undefined;
+    let groupIds: StamhoofdMagicRelationFilter[] | undefined = undefined;
     let organizationTagIds: (string | null)[] | undefined = undefined;
     const isOrganizationScope = organization.value !== null;
 
@@ -384,7 +384,15 @@ function getDefaultStamhoofdFilter(): StamhoofdFilter {
     if (isOrganizationScope) {
         const groupsToFilterEventsOn = eventPermissions.groupsToFilterEventsOn();
         if (groupsToFilterEventsOn) {
-            groupIds = [null, ...groupsToFilterEventsOn];
+            // With their names, because the filter can't show ids only
+            groupIds = [
+                { $: '$rel', type: GroupType.Membership, name: $t('%1FW'), value: null },
+                ...groupsToFilterEventsOn.map((id): StamhoofdMagicRelationFilter => ({
+                    $: '$rel',
+                    name: organization.value?.period.groups.find(g => g.id === id)?.settings.name.toString() ?? $t('%wS'),
+                    value: id,
+                })),
+            ];
         }
     } else {
         // only show events for organizations with tag where user can edit event for if platform scope

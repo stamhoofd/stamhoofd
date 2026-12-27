@@ -15,6 +15,7 @@ import {
 } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import type { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -22,6 +23,7 @@ import {
     BalanceItemType,
     EventMeta,
     GroupType,
+    LimitedFilteredRequest,
     NamedObject,
     OrganizationEventType,
     PaymentMethod,
@@ -44,7 +46,7 @@ import {
     MemberTrustStatus,
 } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../tests/helpers/TestServer.js';
 import { AnswerEventAttendanceEndpoint } from '../endpoints/global/events/AnswerEventAttendanceEndpoint.js';
 import { GetEventAttendancesEndpoint } from '../endpoints/global/events/GetEventAttendancesEndpoint.js';
@@ -52,6 +54,7 @@ import { GetMemberEventAttendanceEndpoint } from '../endpoints/global/events/Get
 import { GetUserAttendancesEndpoint } from '../endpoints/global/events/GetUserAttendancesEndpoint.js';
 import { PatchEventAttendancesEndpoint } from '../endpoints/global/events/PatchEventAttendancesEndpoint.js';
 import { GetMemberAttendancesEndpoint } from '../endpoints/global/members/GetMemberAttendancesEndpoint.js';
+import { GetMembersEndpoint } from '../endpoints/global/members/GetMembersEndpoint.js';
 import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTrustEndpoint.js';
 import { PostMemberTrustEndpoint } from '../endpoints/global/members/PostMemberTrustEndpoint.js';
 import { mergeTwoMembers } from '../helpers/MemberMerger.js';
@@ -623,6 +626,50 @@ describe('AttendanceService', () => {
                     }),
                 ]),
             ).rejects.toThrow();
+        });
+
+        test('Filters members on their answer, only for one event the administrator can access', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            await answer(
+                event.id,
+                amira.user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: amira.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            );
+
+            const find = async (user: User, org: Organization, match: StamhoofdFilter) => {
+                const request = Request.get({
+                    path: '/members',
+                    host: org.getApiHost(),
+                    query: new LimitedFilteredRequest({
+                        filter: { $not: { attendances: { $elemMatch: match } } },
+                        limit: 10,
+                    }),
+                    headers: await headers(user),
+                });
+                const { body } = await testServer.test(new GetMembersEndpoint(), request);
+                return body.results.members.map((m) => m.id);
+            };
+            const answered: StamhoofdFilter = { answer: { $neq: null } };
+
+            expect(await find(admin, organization, { eventId: event.id, ...answered })).toEqual([
+                bram.member.id,
+            ]);
+            await expect(find(admin, organization, answered)).rejects.toThrow(/one event id/);
+            await expect(
+                find(admin, organization, { eventId: { $neq: event.id }, ...answered }),
+            ).rejects.toThrow(/one event id/);
+
+            const other = await init();
+            await expect(
+                find(other.admin, other.organization, { eventId: event.id, ...answered }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
         });
 
         test('Members can not read or change the list of administrators', async () => {

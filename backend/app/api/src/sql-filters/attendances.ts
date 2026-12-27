@@ -1,6 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Event } from '@stamhoofd/models';
-import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
+import type { SQLFilterCompiler } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
     createColumnFilter,
@@ -8,57 +8,76 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
 
-export const createAttendancesFilter = ({ checkPermission }: { checkPermission: boolean }) =>
-    createExistsFilter(
-        SQL.select()
-            .from(SQL.table('attendances'))
-            .where(SQL.column('attendances', 'memberId'), SQL.column('members', 'id')),
-        new Map([
-            ...baseSQLFilterCompilers,
-            [
-                'eventId',
-                createColumnFilter({
-                    expression: SQL.column('attendances', 'eventId'),
-                    type: SQLValueType.String,
-                    nullable: false,
-                    checkPermission: checkPermission ? checkEventAttendanceAccess : undefined,
-                }),
-            ],
-            [
-                'answer',
-                createColumnFilter({
-                    expression: SQL.column('attendances', 'answer'),
-                    type: SQLValueType.String,
-                    nullable: true,
-                }),
-            ],
-            [
-                'result',
-                createColumnFilter({
-                    expression: SQL.column('attendances', 'result'),
-                    type: SQLValueType.String,
-                    nullable: true,
-                }),
-            ],
-        ]),
-    );
+/**
+ * Internal filter without permission checks. Use memberAttendancesFilterCompiler for filters of users.
+ */
+export const attendancesFilterCompiler = createExistsFilter(
+    SQL.select()
+        .from(SQL.table('attendances'))
+        .where(SQL.column('attendances', 'memberId'), SQL.column('members', 'id')),
+    new Map([
+        ...baseSQLFilterCompilers,
+        [
+            'eventId',
+            createColumnFilter({
+                expression: SQL.column('attendances', 'eventId'),
+                type: SQLValueType.String,
+                nullable: false,
+            }),
+        ],
+        [
+            'answer',
+            createColumnFilter({
+                expression: SQL.column('attendances', 'answer'),
+                type: SQLValueType.String,
+                nullable: true,
+            }),
+        ],
+        [
+            'result',
+            createColumnFilter({
+                expression: SQL.column('attendances', 'result'),
+                type: SQLValueType.String,
+                nullable: true,
+            }),
+        ],
+    ]),
+);
 
-async function checkEventAttendanceAccess(filter: unknown) {
-    if (typeof filter !== 'string') {
+/**
+ * The attendances of a member, for the filters of members. Always for one event that the user can access: without an
+ * event, a filter would tell something about the attendances of other events and organizations.
+ */
+export const memberAttendancesFilterCompiler: SQLFilterCompiler = (filter, ...args) => {
+    const runner = attendancesFilterCompiler(filter, ...args);
+    if (!runner) {
+        return;
+    }
+    return async (column) => {
+        await checkEventAttendanceAccess(getEventId(filter));
+        return await runner(column);
+    };
+};
+
+function getEventId(filter: StamhoofdFilter) {
+    const match =
+        filter && typeof filter === 'object' && '$elemMatch' in filter ? filter.$elemMatch : null;
+    const eventId = match && typeof match === 'object' && 'eventId' in match ? match.eventId : null;
+    if (typeof eventId !== 'string') {
         throw new SimpleError({
             code: 'invalid_filter',
             message: 'Filter attendances on exactly one event id',
         });
     }
-    const event = await Event.getByID(filter);
+    return eventId;
+}
+
+async function checkEventAttendanceAccess(eventId: string) {
+    const event = await Event.getByID(eventId);
     if (!event || !(await Context.auth.canReadEventAttendance(event))) {
         throw Context.auth.error();
     }
 }
-
-/**
- * The attendances of a member, for the filters of members.
- */
-export const memberAttendancesFilterCompiler = createAttendancesFilter({ checkPermission: true });

@@ -218,6 +218,7 @@ async function edit(attendance: EventAttendance) {
             allowMaybe: props.allowMaybe,
             onSaved: () => fetcher.reset(true, true),
         })],
-    }, { width: 440, padding: 4 });
+        // Leaves room for the reason, which only shows for some choices
+    }, { width: 440, padding: 4, minimumHeight: 400 });
 }
 </script>

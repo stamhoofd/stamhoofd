@@ -6,7 +6,7 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { createAttendancesFilter } from './attendances.js';
+import { attendancesFilterCompiler } from './attendances.js';
 import { trackedBirthYear } from './members.js';
 import { baseGroupRelationFilterCompilers } from './shared/GroupRelationFilterCompilers.js';
 
@@ -32,7 +32,7 @@ export const internalAudienceFilterCompilers: SQLFilterDefinitions = new Map([
             nullable: true,
         }),
     ],
-    ['attendances', createAttendancesFilter({ checkPermission: false })],
+    ['attendances', attendancesFilterCompiler],
     [
         'registrations',
         createExistsFilter(

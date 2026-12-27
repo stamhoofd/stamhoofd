@@ -62,3 +62,28 @@ test.each([
     await expect.poll(countSheets).toEqual({ bottom: 0, positionable: 0 });
     await expect.element(first).toHaveFocus();
 });
+
+// The surface has a border of 1px
+test.each([
+    { name: 'below the button, when it fits there', top: 100, expected: { top: 156, bottom: 456 } },
+    { name: 'above the button, when it only fits there', top: 500, expected: { top: 184, bottom: 484 } },
+    { name: 'over a part of the button, when it fits on neither side', top: 280, expected: { top: 286, bottom: 586 } },
+])('a sheet with a minimum height opens $name', async ({ top, expected }) => {
+    await page.viewport(1000, 600);
+    const Content = defineComponent({ render: () => h('div', { style: { height: '300px' } }, 'Inhoud') });
+    const Opener = defineComponent({
+        setup() {
+            const { presentPositionableSheet } = usePositionableSheet();
+            const open = (event: MouseEvent) => presentPositionableSheet(event, { components: [new ComponentWithProperties(Content)] }, { minimumHeight: 300 });
+            return () => h('button', { type: 'button', style: { position: 'fixed', top: `${top}px`, height: '40px' }, onClick: open }, 'Open');
+        },
+    });
+    render(TestAppWithModalStackComponent, { props: { root: new ComponentWithProperties(Opener) } });
+
+    await page.getByRole('button', { name: 'Open' }).click();
+    await expect.element(page.getByText('Inhoud')).toBeVisible();
+    await expect.poll(() => {
+        const { top, bottom } = page.getByText('Inhoud').element().getBoundingClientRect();
+        return { top: Math.round(top), bottom: Math.round(bottom) };
+    }).toEqual(expected);
+});

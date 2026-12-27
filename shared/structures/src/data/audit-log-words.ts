@@ -41,6 +41,8 @@ const auditLogWords: Record<string, () => string> = {
     eventTypes: () => $t('%a0u'),
     eventType: () => $t('%a0V'),
     platformEventTypes: () => $t('Ingebouwde types van activiteiten'),
+    icon: () => $t('Icoon'),
+    defaults: () => $t('Standaardwaarden'),
     attendanceEnabled: () => $t('Aanwezigheden bijhouden'),
     attendanceByMembers: () => $t('Leden kunnen vooraf laten weten of ze komen'),
     attendanceMaybe: () => $t("Leden kunnen 'misschien' antwoorden"),
