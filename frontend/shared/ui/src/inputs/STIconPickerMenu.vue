@@ -79,15 +79,15 @@ type Tile = { id: string; label: string; icon: PickedIcon; selected: boolean; ch
 
 /** More results of the other icon set help nobody: a longer query does. */
 const maximumMoreIcons = 72;
-const maximumSvgSize = 100_000;
 const svgType = 'image/svg+xml';
-const acceptedFiles = `${svgType}, image/png, image/jpeg, image/webp`;
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
+const acceptedFiles = [svgType, ...imageTypes].join(', ');
 
 const $t = useTranslate();
 const searchText = $t('Zoek een icoon');
 const uploadText = $t('Eigen icoon uploaden');
 const noResultsText = $t('%1XB');
-const invalidFileText = $t('We kunnen dit bestand niet als icoon gebruiken. Kies een eenvoudige SVG van maximaal 100 kB.');
+const invalidFileText = $t('We kunnen dit bestand niet als icoon gebruiken. Kies een eenvoudige SVG van maximaal 100 kB, of een PNG, JPEG of WebP.');
 const ownIconText = $t('Eigen icoon');
 const moreIconsText = $t('Meer iconen');
 
@@ -109,7 +109,7 @@ const loadingMore = ref(false);
 const query = ref('');
 const searching = computed(() => query.value.trim() !== '');
 
-watch(searching, async () => {
+watch(query, async () => {
     if (!searching.value || !props.loadMoreIcons || moreIcons.value || loadingMore.value) {
         return;
     }
@@ -184,13 +184,12 @@ async function onFile(event: Event) {
     if (!file) {
         return;
     }
-    if (file.type !== svgType) {
+    if (imageTypes.includes(file.type)) {
         props.uploadHandler(file);
         await dismiss({ force: true });
         return;
     }
-    // The markup is saved with the icon and drawn in every row that shows it
-    const svg = file.size <= maximumSvgSize ? await file.text() : null;
+    const svg = file.type === svgType ? await file.text() : null;
     invalidFile.value = svg === null || parseSvgIcon(svg) === null;
     if (svg !== null && !invalidFile.value) {
         await choose({ svg });
@@ -234,9 +233,15 @@ function onGridKeydown(event: KeyboardEvent) {
     }
     let next: HTMLElement | undefined;
     switch (event.key) {
-        case 'ArrowRight': next = buttons[index + 1]; break;
-        case 'ArrowLeft': next = buttons[index - 1]; break;
-        case 'ArrowDown': next = findInNextRow(buttons, buttons[index], 1); break;
+        case 'ArrowRight':
+            next = buttons[index + 1];
+            break;
+        case 'ArrowLeft':
+            next = buttons[index - 1];
+            break;
+        case 'ArrowDown':
+            next = findInNextRow(buttons, buttons[index], 1);
+            break;
         case 'ArrowUp': {
             next = findInNextRow(buttons, buttons[index], -1);
             if (!next) {
@@ -246,9 +251,14 @@ function onGridKeydown(event: KeyboardEvent) {
             }
             break;
         }
-        case 'Home': next = buttons[0]; break;
-        case 'End': next = buttons[buttons.length - 1]; break;
-        default: return;
+        case 'Home':
+            next = buttons[0];
+            break;
+        case 'End':
+            next = buttons[buttons.length - 1];
+            break;
+        default:
+            return;
     }
     event.preventDefault();
     next?.focus();

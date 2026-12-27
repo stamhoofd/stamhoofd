@@ -6,6 +6,7 @@ import { defineComponent, h, ref } from 'vue';
 import STBottomSheet from '../overlays/STBottomSheet.vue';
 import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
 import STIconPicker from './STIconPicker.vue';
+import STInputBox from './STInputBox.vue';
 
 const handball: SvgIconOption = { name: 'sports_handball', label: 'Handbal', keywords: 'bal, sport', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24z"/></svg>' };
 
@@ -31,7 +32,7 @@ function renderPicker(props: Record<string, unknown> = {}, initial: PickedIcon |
         props: { root: new ComponentWithProperties(View) },
         global: { provide: { navigation_bottomSheetSurface: STBottomSheet } },
     });
-    return { icon, color, onUpload, screen, trigger: screen.getByRole('button', { name: 'Icoon', exact: true }) };
+    return { icon, color, onUpload, screen, trigger: screen.getByRole('button', { name: /^Icoon/ }) };
 }
 
 const getIcons = () => page.getByRole('listbox', { name: 'Icoon' });
@@ -62,6 +63,7 @@ test('shows the chosen icon, and choosing another one closes the picker', async 
     await expect.element(getIcons()).not.toBeInTheDocument();
     expect(trigger.element().querySelector('.icon.music')).not.toBeNull();
     await expect.element(trigger).toHaveFocus();
+    await expect.element(trigger).toHaveAccessibleName('Icoon: Muziek');
 });
 
 test('choosing a color keeps the picker open', async () => {
@@ -172,6 +174,21 @@ test.each([
     chooseFile(new File([svg], 'icoon.svg', { type: 'image/svg+xml' }));
     await expect.element(page.getByRole('alert')).toBeVisible();
     expect(icon.value).toEqual({ icon: 'tent' });
+});
+
+test('refuses a file that is no image', async () => {
+    const { onUpload, trigger } = renderPicker();
+    await open(trigger);
+    chooseFile(new File(['pdf'], 'brief.pdf', { type: 'application/pdf' }));
+    await expect.element(page.getByRole('alert')).toBeVisible();
+    expect(onUpload).not.toHaveBeenCalled();
+});
+
+test('the label of an input box names the button', () => {
+    const screen = render(() => h(STInputBox, { label: 'Pictogram' }, {
+        default: ({ id }: { id: string }) => h(STIconPicker, { id, modelValue: { icon: 'tent' } }),
+    }));
+    expect(screen.getByRole('button', { name: 'Pictogram' }).element()).not.toBeNull();
 });
 
 test('gives another image to the parent to upload', async () => {

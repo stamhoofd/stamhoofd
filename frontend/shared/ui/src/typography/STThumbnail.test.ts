@@ -695,3 +695,22 @@ test('an icon has the chosen color itself, and letters a dark tone of it', () =>
     expect(color({ icon: 'group' })).toBe('rgb(0, 83, 255)');
     expect(color({ initials: 'JG' })).not.toBe('rgb(0, 83, 255)');
 });
+
+test('a small or medium icon with a color shows that color, and stays gray without one', () => {
+    const color = (props: Record<string, unknown>) => {
+        const { container } = render(STThumbnail, { props: { icon: 'group', ...props } });
+        return drawnColor(getComputedStyle(container.querySelector('.fallback-icon')!).color);
+    };
+    for (const size of ['small', 'medium']) {
+        expect(color({ size, color: '#0053ff' })).toBe('rgb(0, 83, 255)');
+        expect(color({ size })).not.toBe('rgb(0, 83, 255)');
+    }
+});
+
+test('a variant other than primary and transparent keeps its own color', () => {
+    const color = (props: Record<string, unknown>) => {
+        const { container } = render(STThumbnail, { props: { icon: 'group', size: 'large', variant: 'error', ...props } });
+        return getComputedStyle(container.querySelector('.st-thumbnail')!).color;
+    };
+    expect(color({ color: '#0053ff' })).toBe(color({}));
+});

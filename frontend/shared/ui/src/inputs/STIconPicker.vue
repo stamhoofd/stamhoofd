@@ -7,7 +7,7 @@
             class="input trigger"
             aria-haspopup="dialog"
             :aria-expanded="open"
-            :aria-label="visibleLabel"
+            :aria-label="accessibleName"
             :disabled="disabled"
             :data-testid="dataTestid"
             @click="show"
@@ -24,13 +24,14 @@ import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
 import STThumbnail from '../typography/STThumbnail.vue';
+import { getPickerIcons } from './getPickerIcons.ts';
 import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
 import STIconPickerMenu from './STIconPickerMenu.vue';
 
 const props = withDefaults(defineProps<{
     /** Accessible name, and the title of the bottom sheet on a phone. Defaults to “Icoon”. */
     label?: string;
-    /** Goes to the button, so the label of an `STInputBox` names it. */
+    /** Goes to the button, so the label of an `STInputBox` belongs to it. Also pass `label`, so screen readers read the chosen icon too. */
     id?: string;
     disabled?: boolean;
     /** Shows a spinner over the icon, such as while the image of the `upload` event is uploading. */
@@ -62,6 +63,15 @@ const emit = defineEmits<{
 
 const $t = useTranslate();
 const visibleLabel = computed(() => props.label ?? $t('Icoon'));
+/** The label with the chosen icon, like an STDropdown. Without a label, the one of a surrounding input box names the button. */
+const accessibleName = computed(() => {
+    if (props.id && !props.label) {
+        return undefined;
+    }
+    const icon = model.value;
+    const chosen = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Eigen icoon'));
+    return [visibleLabel.value, chosen].filter(Boolean).join(': ');
+});
 const { presentPositionableSheet } = usePositionableSheet();
 const trigger = useTemplateRef('trigger');
 const open = ref(false);

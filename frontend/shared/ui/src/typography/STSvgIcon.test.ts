@@ -73,6 +73,33 @@ test.each(attacks)('%s never reaches the page', async (_, content) => {
 });
 
 test.each([
+    'none', 'transparent', 'rgba(0, 0, 0, 0)', 'rgb(0 0 0 / 0%)', 'hsla(0, 0%, 0%, 0.0)', '#0000', '#ffffff00',
+])('a shape with the invisible color %s stays invisible', (fill) => {
+    expect(renderIcon(`<path d="M0 0h4" fill="${fill}"/>`)!.querySelector('path')!.getAttribute('fill')).toBe('none');
+});
+
+test.each(['#000', '#ff0000', 'rgb(0, 0, 0)', 'rgb(0 0 0)', 'rgba(0, 0, 0, 0.5)', 'hsl(0, 100%, 0%)', 'white'])('a shape with the color %s gets the color of the icon', (fill) => {
+    expect(renderIcon(`<path d="M0 0h4" fill="${fill}"/>`)!.querySelector('path')!.getAttribute('fill')).toBe('currentColor');
+});
+
+test('ignores selectors that are not plain, also when they are no valid selector for the shapes', () => {
+    const svg = renderIcon('<style>@namespace s url(http://www.w3.org/2000/svg); s|path{fill:none} path:has(g){fill:none} .a{stroke:red}</style><path class="a" d="M0 0h4"/>')!;
+    expect(svg.querySelector('path')!.getAttribute('fill')).toBeNull();
+    expect(svg.querySelector('path')!.getAttribute('stroke')).toBe('currentColor');
+});
+
+test.each([
+    ['nested too deep', '<g>'.repeat(5000) + '<path d="M0 0h4"/>' + '</g>'.repeat(5000)],
+    ['with too many shapes', '<path/>'.repeat(2000)],
+    ['with too many style rules', `<style>${'*{}'.repeat(2000)}</style><path d="M0 0h4"/>`],
+    ['that is too long', `<path d="${'M0 0h1'.repeat(20_000)}"/>`],
+])('shows nothing for an svg %s, without making the page slow', (_, content) => {
+    const start = performance.now();
+    expect(renderIcon(content)).toBeNull();
+    expect(performance.now() - start).toBeLessThan(500);
+});
+
+test.each([
     ['other text', 'geen svg'],
     ['html', '<html><body><svg><path d="M0 0h4"/></svg></body></html>'],
     ['broken xml', `<svg ${namespaces}><path d="M0 0h4">`],

@@ -62,7 +62,7 @@ export const InForm: Story = {
         setup: () => ({ args, icon: ref(args.modelValue), color: ref(args.color) }),
         template: `
             <STInputBox v-slot="{ id }" label="Icoon">
-                <STIconPicker v-bind="args" :id="id" v-model="icon" v-model:color="color" />
+                <STIconPicker v-bind="args" :id="id" label="Icoon" v-model="icon" v-model:color="color" />
             </STInputBox>`,
     }),
 };

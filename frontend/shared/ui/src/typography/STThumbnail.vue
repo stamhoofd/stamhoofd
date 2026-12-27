@@ -23,10 +23,10 @@
         </picture>
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
-        <!-- Small is the 16 px of a medium thumbnail, with the bold glyph of an icon that has one, like the other small icons in a list -->
         <span v-else-if="svg" class="fallback-icon own-icon">
             <STSvgIcon :svg="svg" />
         </span>
+        <!-- Small is the 16 px of a medium thumbnail, with the bold glyph of an icon that has one, like the other small icons in a list -->
         <STIcon v-else class="fallback-icon" :name="icon!" :size="resolvedSize === 'medium' ? 'small' : undefined" />
         <!-- Below the badge, which stays readable -->
         <span v-if="loading || hoverIcon" class="overlay">
@@ -86,7 +86,7 @@ const props = defineProps<{
     svg?: string;
     /** Size of the icon at large size: medium (20 px, the default, like the former IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
-    /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color without a square. */
+    /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color (or in color) without a square. */
     variant?: IconVariant | 'gray' | 'white' | 'transparent';
     /** A square in the color of the variant behind a small or medium icon, like at large size. For icons that do not stand before a name. In an STThumbnailStack it overlaps like an image. */
     filled?: boolean;
@@ -251,7 +251,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     // An icon gets the color itself, with the contrast correction of our own colors, so the color is easy to recognize
-    &[data-colored][data-kind='icon'] {
+    &[data-colored][data-kind='icon']:is(:not([data-variant]), [data-variant='primary'], [data-variant='transparent']) {
         @include color-on-background(var(--st-thumbnail-color), --st-thumbnail-foreground);
     }
 
@@ -434,6 +434,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     // A large icon has the color of the thumbnail, or its own color, such as the Stripe icon
     &:not([data-size='large']) > .fallback-icon {
         color: $color-gray-1;
+    }
+
+    &[data-colored]:not([data-size='large']) > .fallback-icon {
+        color: var(--st-thumbnail-foreground);
     }
 
     &[data-size='small'] > .fallback-icon {
