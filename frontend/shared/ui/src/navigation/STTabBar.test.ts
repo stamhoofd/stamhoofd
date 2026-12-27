@@ -29,6 +29,14 @@ test('shows the badge of an item', () => {
     expect(screen.getByRole('button', { name: 'Verkoop' }).element().textContent).toContain('3');
 });
 
+test('keeps a badge with two digits on one line', () => {
+    const screen = render(STTabBar, { props: { items: [{ id: 'verkoop', label: 'Verkoop', icon: 'basket', badge: '12' }] } });
+    // The apps set this on the body
+    (screen.container as HTMLElement).style.wordBreak = 'break-word';
+    // The height is fixed, so a second line only shows up in the scroll height
+    expect(screen.container.querySelector('.st-tab-bar-item-badge')!.scrollHeight).toBe(16);
+});
+
 test.each([
     ['iOS', 'ios'],
     ['android', 'android'],
