@@ -85,13 +85,94 @@ describe('the lens of the iOS tab bar', () => {
         const { send, selectedIds, lensPosition } = renderTabBar();
         await send('pointerdown', 0);
         await send('pointermove', 1);
-        expect(lensPosition()).toBeCloseTo(1, 1);
+        await expect.poll(lensPosition).toBeCloseTo(1, 1);
         await send('pointermove', 2);
-        expect(lensPosition()).toBeCloseTo(2, 1);
+        await expect.poll(lensPosition).toBeCloseTo(2, 1);
         expect(selectedIds()).toEqual([]);
 
         await send('pointerup', 2);
         expect(selectedIds()).toEqual(['meer']);
+    });
+
+    test('moves without a transition while it follows the finger', async () => {
+        const { send, lens, lensPosition } = renderTabBar();
+        await send('pointerdown', 0);
+        await send('pointermove', 1);
+        expect(lensPosition()).toBeLessThan(0.5);
+        await expect.poll(lensPosition).toBeGreaterThan(0.5);
+
+        // A transition that starts again for every move of the finger stutters in Safari
+        const moving = [lens()!, lens()!.querySelector('.st-tab-bar-lens-items')!];
+        expect(moving.flatMap(element => element.getAnimations())).toEqual([]);
+        await send('pointerup', 1);
+    });
+
+    test('does not jump to a finger that touches the side of a tab', async () => {
+        const { screen, send, lensPosition, selectedIds } = renderTabBar();
+        const { width } = screen.container.querySelector('button')!.getBoundingClientRect();
+        await send('pointerdown', 0, { x: width * 0.4 });
+        await send('pointermove', 0, { x: width * 0.4 + 8 });
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(lensPosition()).toBeGreaterThan(0);
+        expect(lensPosition()).toBeLessThan(0.2);
+
+        // Below the finger once it has moved half a tab
+        await send('pointermove', 1, { x: width * 0.3 });
+        await expect.poll(lensPosition).toBeCloseTo(1.3, 1);
+        await send('pointerup', 1, { x: width * 0.3 });
+        expect(selectedIds()).toEqual(['verkoop']);
+    });
+
+    test.each([
+        { index: 0, touch: 0.25, end: 0, name: 'first' },
+        { index: 2, touch: -0.25, end: 2, name: 'last' },
+    ])('stays inside the bar when a finger drags outwards on the $name tab', async ({ index, touch, end }) => {
+        const { screen, send, lens, lensPosition } = renderTabBar();
+        const { width } = screen.container.querySelector('button')!.getBoundingClientRect();
+        await send('pointerdown', index, { x: width * touch });
+        const element = lens();
+        await send('pointermove', index, { x: width * -touch });
+        // The lens of the first tab is already there: give it time to move past the tab
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await expect.poll(lensPosition).toBeCloseTo(end, 2);
+        expect(lens()).toBe(element);
+        await send('pointerup', index, { x: width * -touch });
+    });
+
+    test('keeps the lens when a drag starts while it moves past the first tab', async () => {
+        const { screen, send, select, lens, lensPosition } = renderTabBar();
+        await select('meer');
+        const element = lens()!;
+        await Promise.all(element.getAnimations().map(animation => animation.finished));
+        await send('pointerdown', 0);
+        // The moment at which the spring is the furthest past the tab
+        for (const animation of element.getAnimations()) {
+            animation.pause();
+            animation.currentTime = 280;
+        }
+        expect(element.getBoundingClientRect().left).toBeLessThan(screen.container.querySelector('button')!.getBoundingClientRect().left);
+        await send('pointermove', 0, { x: 8 });
+        expect(lensPosition()).toBeGreaterThanOrEqual(0);
+        expect(lens()).toBe(element);
+        await send('pointerup', 0, { x: 8 });
+    });
+
+    test('selects the tab below the finger when the lens is not there yet', async () => {
+        const { screen, send, selectedIds } = renderTabBar();
+        const { width } = screen.container.querySelector('button')!.getBoundingClientRect();
+        await send('pointerdown', 0, { x: width * 0.4 });
+        await send('pointermove', 1, { x: width * -0.4 });
+        await send('pointerup', 1, { x: width * -0.4 });
+        expect(selectedIds()).toEqual(['verkoop']);
+    });
+
+    test('moves with a curve that Safari does not run on the main thread', () => {
+        const { lens } = renderTabBar();
+        const elements = [lens()!, ...lens()!.querySelectorAll('.st-tab-bar-lens-items, .st-tab-bar-lens-glass, .st-tab-bar-lens-window')];
+        expect(elements).toHaveLength(4);
+        for (const element of elements) {
+            expect(getComputedStyle(element).transitionTimingFunction).not.toContain('linear(');
+        }
     });
 
     test('selects nothing when a drag ends on the selected tab', async () => {
