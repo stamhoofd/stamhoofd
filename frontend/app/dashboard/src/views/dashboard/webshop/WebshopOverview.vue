@@ -73,12 +73,12 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="hasSeating && hasReadPermissions" :selectable="true" class="left-center" @click="$navigate(Routes.Seating)">
+                <STListItem v-if="hasSeating && hasReadPermissions" :selectable="true" class="left-center" data-testid="open-seating-button" @click="$navigate(Routes.Seating)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/seating-plan.svg">
                     </template>
                     <h2 class="style-title-list">
-                        {{ $t('%uA') }}
+                        {{ $t('Bezetting') }}
                     </h2>
                     <p class="style-description">
                         {{ $t('%PY') }}
@@ -186,7 +186,7 @@
 
                     <STListItem v-if="canManageSeatingPlans" :selectable="true" class="left-center" data-testid="edit-seating-plans-button" @click="$navigate(Routes.EditSeatingPlans)">
                         <template #left>
-                            <img src="@stamhoofd/assets/images/illustrations/seating-plan.svg">
+                            <img src="@stamhoofd/assets/images/illustrations/stage.svg">
                         </template>
                         <STListItemTitle :title="$t('Zaalplannen')" :level="2" />
                         <p class="style-description">

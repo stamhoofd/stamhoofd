@@ -1,16 +1,20 @@
 <template>
     <LoadingViewTransition>
-        <div v-if="!loading && seatingPlan" class="st-view full-width webshop-seating-view">
-            <STNavigationBar :title="$t(`%uA`)">
-                <template v-if="hasFullPermissions" #right>
-                    <button class="icon edit button" type="button" @click="editSeatingPlan" />
+        <div v-if="!loading && webshop" class="st-view full-width webshop-seating-view">
+            <STNavigationBar :title="$t('Bezetting')">
+                <template v-if="hasFullPermissions && seatingPlan" #right>
+                    <button class="icon edit button" type="button" :aria-label="$t('%a2B')" data-testid="edit-seating-plan-button" @click="editSeatingPlan" />
                 </template>
             </STNavigationBar>
 
             <main>
                 <h1 class="larger">
-                    {{ $t('%uA') }}
+                    {{ $t('Bezetting') }}
                 </h1>
+
+                <STMessageBox v-if="!seatingPlan">
+                    {{ hasFullPermissions ? $t('Geen enkel ticket gebruikt een zaalplan. Koppel een zaalplan aan een ticket via de instellingen van de webshop.') : $t('Geen enkel ticket gebruikt een zaalplan.') }}
+                </STMessageBox>
 
                 <button v-if="selectedProduct && availableProducts.length > 1" class="button text inline" type="button" @click="chooseProduct">
                     <span>{{ selectedProduct.name }}</span>
@@ -44,6 +48,7 @@ import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewT
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import type { PrivateOrder, PrivateWebshop, Product, ReservedSeat } from '@stamhoofd/structures';
@@ -52,7 +57,7 @@ import { PrivateOrderWithTickets } from '@stamhoofd/structures';
 
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { Ref } from 'vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
@@ -75,12 +80,12 @@ const requestOwner = useRequestOwner();
 const isLoadingOrders = ref(true);
 const isRefreshingOrders = ref(false);
 
-const selectedProduct = computed({
-    get: (): Product | null => webshop.value?.products?.find(p => p.id === selectedProductId.value) ?? null,
-    set: (product: Product | null) => {
-        selectedProductId.value = product?.id ?? null;
-    },
+const availableProducts = computed(() => {
+    return webshop.value?.products.filter(p => p.seatingPlanId) ?? [];
 });
+
+/** Continues with another ticket when the chosen one no longer has a seating plan */
+const selectedProduct = computed((): Product | null => availableProducts.value.find(p => p.id === selectedProductId.value) ?? availableProducts.value[0] ?? null);
 
 const canShowOrders = ref(false);
 
@@ -177,10 +182,6 @@ onBeforeUnmount(() => {
     props.webshopManager.tickets.patchesEventBus.removeListener(requestOwner);
 });
 
-const availableProducts = computed(() => {
-    return webshop.value?.products.filter(p => p.seatingPlanId) ?? [];
-});
-
 const seatingPlan = computed(() => {
     return webshop.value?.meta.seatingPlans.find(p => p.id === selectedProduct.value?.seatingPlanId) ?? null;
 });
@@ -231,6 +232,9 @@ const scannedSeats = computed(() => {
 });
 
 const highlightedSeats = ref<ReservedSeat[]>([]);
+watch(() => selectedProduct.value?.id, () => {
+    highlightedSeats.value = [];
+});
 
 function editSeatingPlan() {
     present({
@@ -239,8 +243,8 @@ function editSeatingPlan() {
                 webshop: webshop.value,
                 seatingPlan: seatingPlan.value,
                 isNew: false,
+                linkProducts: true,
                 saveHandler: async (patch: AutoEncoderPatchType<PrivateWebshop>) => {
-                    // this.patchWebshop = this.patchWebshop.patch(patchedWebshop)
                     await props.webshopManager.patchWebshop(patch);
                 },
             }),
@@ -255,8 +259,7 @@ function chooseProduct(event: MouseEvent) {
             return new ContextMenuItem({
                 name: product.name,
                 action: () => {
-                    selectedProduct.value = product;
-                    highlightedSeats.value = [];
+                    selectedProductId.value = product.id;
                     return true;
                 },
             });
@@ -444,7 +447,6 @@ function reload() {
         Toast.fromError(e).show();
     }).finally(() => {
         loading.value = false;
-        selectedProduct.value = selectedProduct.value ?? availableProducts.value[0] ?? null;
     });
 }
 
