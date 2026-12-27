@@ -27,6 +27,7 @@
             <span
                 v-if="isIOS && position >= 0"
                 :key="items.length"
+                ref="lensElement"
                 class="st-tab-bar-lens"
                 :class="{ dragging }"
                 :style="{ '--lens-count': items.length, '--lens-position': position }"
@@ -101,10 +102,12 @@ const { rippleIds, onPointerdown: onRipplePointerdown } = useTabBarRipple();
 
 const containerElement = useTemplateRef<HTMLElement>('containerElement');
 const itemElements = useTemplateRef<HTMLElement[]>('itemElements');
+const lensElement = useTemplateRef<HTMLElement>('lensElement');
 
 const { position, dragging, lifted, onPointerdown, onTouchstart, onClickCapture } = useTabBarLens({
     enabled: isIOS,
     container: containerElement,
+    lens: lensElement,
     count: () => props.items.length,
     selectedIndex: () => props.items.findIndex(item => item.id === props.selected),
     // A click, so the event has the button as its currentTarget
@@ -116,8 +119,9 @@ const { position, dragging, lifted, onPointerdown, onTouchstart, onClickCapture 
 @use '@stamhoofd/scss/base/variables.scss' as *;
 @use '@stamhoofd/scss/base/glass.scss' as *;
 
-// The spring that moves the lens of iOS (response 0.35s, damping 0.8)
-$ios-spring: linear(0, 0.079, 0.248, 0.436, 0.608, 0.747, 0.851, 0.922, 0.968, 0.995, 1.009, 1.014, 1.015, 1.013, 1.01, 1.008, 1.005, 1.003, 1);
+// The spring that moves the lens of iOS (response 0.35s, damping 0.8). Not with linear(): Safari then moves the lens on the
+// main thread, where it stutters while the app shows the other tab.
+$ios-spring: 0.35s cubic-bezier(0.25, 0.19, 0.21, 1.18);
 // The fast spatial spring of Material 3 Expressive (stiffness 800, damping 0.6)
 $android-spring: linear(0, 0.126, 0.388, 0.659, 0.874, 1.011, 1.078, 1.095, 1.082, 1.056, 1.031, 1.011, 0.998, 0.992, 0.991, 0.992, 0.995, 0.997, 0.999, 1, 1);
 // The same spring to close the indicator: it stops at a width of 0 instead of moving past it
@@ -310,12 +314,6 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
 
 // iOS: a glass capsule that floats above the content
 .st-tab-bar.ios {
-    --tab-bar-spring: cubic-bezier(0.2, 0.9, 0.3, 1.02);
-
-    @supports (transition-timing-function: linear(0, 1)) {
-        --tab-bar-spring: #{$ios-spring};
-    }
-
     background: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -348,7 +346,7 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
         padding: 4px;
         border-radius: 31px;
         transform: translateX(-50%);
-        transition: transform 0.45s var(--tab-bar-spring);
+        transition: transform $ios-spring;
         // The lens follows the finger
         touch-action: none;
         pointer-events: auto;
@@ -419,7 +417,7 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
     z-index: 2;
     width: calc((100% - #{$padding * 2}) / var(--lens-count));
     transform: translateX(calc(var(--lens-position) * 100%));
-    transition: transform 0.45s var(--tab-bar-spring);
+    transition: transform $ios-spring;
     pointer-events: none;
 
     .st-tab-bar-lens-glass,
@@ -430,7 +428,7 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
         bottom: 0;
         left: 0;
         border-radius: 27px;
-        transition: transform 0.45s var(--tab-bar-spring);
+        transition: transform $ios-spring;
     }
 
     .st-tab-bar-lens-glass {
@@ -481,17 +479,17 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
         width: calc(100% * var(--lens-count));
         height: 100%;
         transform: translateX(calc(var(--lens-position) * -100% / var(--lens-count)));
-        transition: transform 0.45s var(--tab-bar-spring);
+        transition: transform $ios-spring;
     }
 
     .st-tab-bar.ios & .st-tab-bar-item {
         @include color-on-background($color-primary);
     }
 
-    // Right behind the finger. Both get the same transition, so they stay aligned.
+    // useTabBarLens moves the lens in every frame. A transition would start again for every move of the finger.
     &.dragging,
     &.dragging .st-tab-bar-lens-items {
-        transition: transform 0.1s ease-out;
+        transition: none;
     }
 
     .lifted > & {
@@ -512,8 +510,6 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
 
     @media (prefers-reduced-motion: reduce) {
         &,
-        &.dragging,
-        &.dragging .st-tab-bar-lens-items,
         .st-tab-bar-lens-items,
         .st-tab-bar-lens-glass,
         .st-tab-bar-lens-window {

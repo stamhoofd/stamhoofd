@@ -10,6 +10,9 @@ const cancelDistance = 70;
 /** How long the lens stays lifted after it starts to move to a tab: about the time it needs to get there. */
 const liftDuration = 300;
 
+/** How fast the lens catches up with the finger: after this time, about a third of the distance is left. */
+const followDuration = 40;
+
 /**
  * The lens of the iOS tab bar: it lifts off the selected tab while a finger is on the bar, moves to the touched tab,
  * follows the finger to other tabs, and settles on the tab where the finger lifts.
@@ -19,6 +22,7 @@ export function useTabBarLens(options: {
     enabled: boolean;
     /** The element with the tabs as its first children. All tabs have the same width. */
     container: Ref<HTMLElement | null>;
+    lens: Ref<HTMLElement | null>;
     count: () => number;
     /** The index of the selected tab, or -1. */
     selectedIndex: () => number;
@@ -36,7 +40,13 @@ export function useTabBarLens(options: {
     let pointerId: number | null = null;
     let startX = 0;
     let startIndex = 0;
+    /** Where the drag started, in tabs from the left. */
+    let startPosition = 0;
+    /** The largest distance between the finger and `startPosition`. */
+    let draggedDistance = 0;
     let leftStartTab = false;
+    let dragPosition = 0;
+    let animationFrame: number | null = null;
     let ignoreClick = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -60,10 +70,49 @@ export function useTabBarLens(options: {
         }
     });
 
-    function getPosition(event: PointerEvent) {
+    /** Keeps the lens inside the bar. A position below 0 means that there is no lens. */
+    function clamp(position: number) {
+        return Math.min(options.count() - 1, Math.max(0, position));
+    }
+
+    function getPosition(x: number) {
         const { left, width } = options.container.value!.firstElementChild!.getBoundingClientRect();
-        const value = (event.clientX - left) / width - 0.5;
-        return Math.min(options.count() - 1, Math.max(0, value));
+        return clamp((x - left) / width - 0.5);
+    }
+
+    /** Where the lens is on the screen, also while a transition still moves it. */
+    function getLensPosition() {
+        if (!options.lens.value) {
+            return startIndex;
+        }
+        const { transform, width } = getComputedStyle(options.lens.value);
+        return clamp(new DOMMatrixReadOnly(transform).m41 / parseFloat(width));
+    }
+
+    /** Moves the lens to `dragPosition`, a part of the distance in every frame. */
+    function follow() {
+        if (animationFrame !== null) {
+            return;
+        }
+        let previousTime = performance.now();
+        const step = (time: number) => {
+            const distance = dragPosition - heldPosition.value!;
+            const isClose = Math.abs(distance) < 0.001;
+            // The time of the first frame can be before the event that started it
+            const part = 1 - Math.exp(-Math.max(0, time - previousTime) / followDuration);
+            heldPosition.value = isClose ? dragPosition : heldPosition.value! + distance * part;
+            previousTime = time;
+            animationFrame = isClose ? null : requestAnimationFrame(step);
+        };
+        animationFrame = requestAnimationFrame(step);
+    }
+
+    /**
+     * A finger rarely touches the center of a tab. The lens starts where it is and gets below the finger during the first
+     * half tab of a drag, instead of jumping there.
+     */
+    function getDragPosition(fingerPosition: number) {
+        return clamp(fingerPosition + (startIndex - startPosition) * Math.max(0, 1 - draggedDistance * 2));
     }
 
     function isOutsideBar(event: PointerEvent) {
@@ -80,7 +129,7 @@ export function useTabBarLens(options: {
         pointerId = event.pointerId;
         ignoreClick = false;
         startX = event.clientX;
-        startIndex = Math.round(getPosition(event));
+        startIndex = Math.round(getPosition(event.clientX));
         leftStartTab = false;
         heldPosition.value = startIndex;
         lift();
@@ -93,12 +142,19 @@ export function useTabBarLens(options: {
         if (event.pointerId !== pointerId) {
             return;
         }
-        if (Math.abs(event.clientX - startX) > dragThreshold) {
+        const distance = event.clientX - startX;
+        if (!dragging.value && Math.abs(distance) > dragThreshold) {
+            startPosition = getPosition(startX + Math.sign(distance) * dragThreshold);
+            draggedDistance = 0;
+            heldPosition.value = getLensPosition();
             dragging.value = true;
         }
         if (dragging.value) {
-            heldPosition.value = getPosition(event);
-            leftStartTab ||= Math.round(heldPosition.value) !== startIndex;
+            const fingerPosition = getPosition(event.clientX);
+            draggedDistance = Math.max(draggedDistance, Math.abs(fingerPosition - startPosition));
+            dragPosition = getDragPosition(fingerPosition);
+            leftStartTab ||= Math.round(fingerPosition) !== startIndex;
+            follow();
         }
     }
 
@@ -110,7 +166,8 @@ export function useTabBarLens(options: {
         if (isOutsideBar(event)) {
             heldPosition.value = null;
         } else {
-            const index = Math.round(getPosition(event));
+            // The tab below the finger, also when the lens is not there yet
+            const index = Math.round(getPosition(event.clientX));
             heldPosition.value = index;
             // A finger that moves a little inside one tab still taps it
             if (leftStartTab ? index !== options.selectedIndex() : event.pointerType !== 'mouse') {
@@ -142,6 +199,10 @@ export function useTabBarLens(options: {
     function release() {
         pointerId = null;
         dragging.value = false;
+        if (animationFrame !== null) {
+            cancelAnimationFrame(animationFrame);
+            animationFrame = null;
+        }
         window.removeEventListener('pointermove', onPointermove);
         window.removeEventListener('pointerup', onPointerup);
         window.removeEventListener('pointercancel', onPointercancel);
