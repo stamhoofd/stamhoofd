@@ -39,8 +39,8 @@ beforeEach(() => {
     register.set(numberB, createRegisteredCompany(numberB, 'Maanreis'));
 });
 
-function createAddress(street: string, country = Country.Belgium) {
-    return Address.create({ street, number: '12', postalCode: '9000', city: 'Gent', country });
+function createAddress(street: string, country = Country.Belgium, number = '12') {
+    return Address.create({ street, number, postalCode: '9000', city: 'Gent', country });
 }
 
 function createRegisteredCompany(companyNumber: string, name: string, data: Partial<RegisteredCompany> = {}) {
@@ -316,6 +316,29 @@ describe('Looking up a company number', () => {
     test.each(['VZW Ruimtereis', 'Ruimtereis v.z.w.', 'Ruimtereis asbl'])('%s is another way to write the name in the register', async (name) => {
         const { input } = renderCompany(name);
         expect(await input.value!.confirmDifferences()).toBe(true);
+    });
+
+    test.each([
+        ['z/n', '-'],
+        ['zn', '-'],
+        ['s/n', '-'],
+        ['zonder nummer', '-'],
+        ['-', '-'],
+        ['z/n bus 3', '- bus 3'],
+    ])('%s is another way to write %s for an address without a number', async (number, registeredNumber) => {
+        register.set(numberA, createRegisteredCompany(numberA, 'Ruimtereis', { legalForm: CompanyLegalForm.Association, address: createAddress('Demostraat', Country.Belgium, registeredNumber) }));
+        const { input } = renderInputBox(Company.create({ name: 'Ruimtereis VZW', companyNumber: numberA, address: createAddress('Demostraat', Country.Belgium, number) }), false);
+        expect(await input.value!.confirmDifferences()).toBe(true);
+    });
+
+    test('an address without a number in the register can be filled in and saved', async () => {
+        register.set(numberA, createRegisteredCompany(numberA, 'Ruimtereis', { legalForm: CompanyLegalForm.Association, address: createAddress('Demostraat', Country.Belgium, '-') }));
+        const { company, validator } = renderNewCompany();
+        await numberField.fill(numberA);
+        await expect.element(page.getByRole('textbox', { name: 'Straat en nummer' })).toHaveValue('Demostraat -');
+
+        expect(await validator.validate()).toBe(true);
+        expect(company.value.address?.number).toBe('-');
     });
 
     test('the user sees what was filled in before it is saved', async () => {

@@ -27,6 +27,8 @@ describe('Address', () => {
             '5',
             'z/n',
             's/n',
+            'z/n bus 3',
+            'z/n bus A',
             '5 bus 10',
             '12 bte 3',
             '12 bte. 3',
@@ -77,5 +79,35 @@ describe('Address', () => {
                 check([street + '  ' + number, [street, number]]);
             }
         }
+    });
+
+    test.each([
+        ['Demostraat -', 'Demostraat', '-'],
+        ['Demostraat - bus 3', 'Demostraat', '- bus 3'],
+        ['Demostraat - bus A', 'Demostraat', '- bus A'],
+        ['Rue des 3 Arbres -', 'Rue des 3 Arbres', '-'],
+        ['Plein 1940-1945 -', 'Plein 1940-1945', '-'],
+        // The dash comes after a real number
+        ['Demostraat 12 -', 'Demostraat', '12 -'],
+        ['Demostraat 12A -', 'Demostraat', '12A -'],
+        // The dash is part of the street
+        ['Dorp - Busstraat 5', 'Dorp - Busstraat', '5'],
+    ])('A dash in "%s"', (line, street, number) => {
+        expect(Address.splitAddressLine(line)).toEqual({ street, number });
+    });
+
+    test.each([
+        ['-', ''],
+        ['z/n', ''],
+        ['ZN', ''],
+        ['s/n', ''],
+        ['z.n.', ''],
+        ['Zonder nummer', ''],
+        ['- bus 3', 'bus 3'],
+        ['z/n bus 3', 'bus 3'],
+        ['12 bus 3', '12 bus 3'],
+        ['12-14', '12-14'],
+    ])('removeNumberPlaceholder of "%s" is "%s"', (number, expected) => {
+        expect(Address.removeNumberPlaceholder(number)).toBe(expected);
     });
 });

@@ -249,11 +249,11 @@ export class KboApi {
         if (!address) {
             return null;
         }
+        // Our address fields always need a number
+        const number = address.HouseNumber || 'z/n';
         return Address.create({
             street: getText(address.Street),
-            number: [address.HouseNumber, address.Box ? `bus ${address.Box}` : null]
-                .filter(Boolean)
-                .join(' '),
+            number: address.Box ? `${number} bus ${address.Box}` : number,
             postalCode: address.Zipcode ?? '',
             city: getText(address.Municipality),
             country: Country.Belgium,
