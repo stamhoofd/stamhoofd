@@ -262,6 +262,7 @@ describe('ViesService cache', () => {
         const settings = {
             returnCacheWithoutChecking: false,
             allowCompanyNumberWhenViesUnavailable: true,
+            removeInvalidBelgianVATNumber: true,
         };
         const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
 
@@ -302,14 +303,73 @@ describe('ViesService cache', () => {
             expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: VAT_NUMBER });
         });
 
-        test('refuses a new VAT number with a cached invalid result when VIES is unavailable', async () => {
+        test.each([
+            // Changed something else, while the saved VAT number is no longer valid
+            { saved: VAT_NUMBER, data: { name: 'Other name' } },
+            { saved: null, data: { VATNumber: VAT_NUMBER } },
+            { saved: null, data: { VATNumber: ' BE 0411.905.847' } },
+        ])(
+            'only keeps the company number when VIES refuses a Belgian VAT number: %o',
+            async ({ saved, data }) => {
+                await cache(true, THREE_MONTHS_AGO);
+                mockVies({ valid: false });
+
+                const patch = Company.patch(data);
+                const patched = company.patch({ VATNumber: saved }).patch(patch);
+                await ViesService.checkCompany(patched, patch, settings);
+                expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: null });
+                expect(patched).toMatchObject({ companyNumber: '0411905847', VATNumber: null });
+            },
+        );
+
+        test('refuses a Belgian VAT number with a typo', async () => {
+            const patch = Company.patch({ VATNumber: 'BE0411905848' });
+            await expect(
+                ViesService.checkCompany(company.patch(patch), patch, settings),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
+        });
+
+        test('refuses an invalid Belgian VAT number by default, like on an invoice', async () => {
+            mockVies({ valid: false });
+
+            await expect(
+                ViesService.checkCompany(company.patch({ VATNumber: VAT_NUMBER })),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
+        });
+
+        test('keeps refusing other changes when VIES is unavailable and the saved VAT number has no cached result', async () => {
+            mockVies({ message: 'Internal Server Error' }, 500);
+
+            const saved = company.patch({ VATNumber: VAT_NUMBER });
+            const patch = Company.patch({ name: 'Other name' });
+            await expect(
+                ViesService.checkCompany(saved.patch(patch), patch, settings),
+            ).rejects.toThrow(
+                STExpect.simpleError({ code: 'service_unavailable', field: 'VATNumber' }),
+            );
+        });
+
+        test('refuses other changes when a saved Dutch VAT number is no longer valid', async () => {
+            mockVies({ valid: false });
+
+            const saved = company.patch({
+                companyNumber: '30182851',
+                VATNumber: 'NL301828519B01',
+                address: Address.createDefault(Country.Netherlands),
+            });
+            const patch = Company.patch({ name: 'Other name' });
+            await expect(
+                ViesService.checkCompany(saved.patch(patch), patch, settings),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
+        });
+
+        test('only keeps the company number for a VAT number with a cached invalid result when VIES is unavailable', async () => {
             await cache(false, THREE_MONTHS_AGO);
             mockVies({ message: 'Internal Server Error' }, 500);
 
             const patch = Company.patch({ VATNumber: VAT_NUMBER });
-            await expect(
-                ViesService.checkCompany(company.patch(patch), patch, settings),
-            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
+            await ViesService.checkCompany(company.patch(patch), patch, settings);
+            expect(patch).toMatchObject({ companyNumber: '0411905847', VATNumber: null });
         });
 
         test('throws that VIES is unavailable for a new VAT number without cached result', async () => {
