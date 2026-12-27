@@ -7,7 +7,7 @@
                     <span class="circle" />
                 </label>
             </div>
-            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': model! } : undefined" :title="customLabel" :aria-label="isCustom ? `${customLabel}: ${selected}` : customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
+            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': selected! } : undefined" :title="customLabel" :aria-label="isCustom ? `${customLabel}: ${selected}` : customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
                 <span class="circle" />
             </button>
         </div>
@@ -18,6 +18,7 @@
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, ref, useId } from 'vue';
+import { parseHexColor } from './hexColor.ts';
 import STColorPicker from './STColorPicker.vue';
 
 const props = withDefaults(defineProps<{
@@ -47,9 +48,9 @@ const colors = [
     { color: '#e64398', label: $t('Roze') },
 ];
 
-/** Also selects a circle for a color saved in capitals. */
+/** Also selects a circle for a color saved in capitals. Null for text that is no color, which could be other CSS. */
 const selected = computed({
-    get: () => model.value?.toLowerCase() ?? null,
+    get: () => parseHexColor(model.value ?? ''),
     set: (color) => {
         model.value = color;
     },

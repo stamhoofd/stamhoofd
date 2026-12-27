@@ -27,9 +27,21 @@ function drag(element: Element, ...positions: [number, number][]) {
 }
 
 test('chooses nothing by itself', async () => {
-    const { color, hex } = renderPicker(null);
+    const { color, hex, screen, area } = renderPicker(null);
     await expect.element(hex).toHaveValue('');
     expect(color.value).toBeNull();
+    // A thumb would look like a choice
+    expect(screen.container.querySelectorAll('.thumb').length).toBe(0);
+    drag(area.element(), [1, 0]);
+    await expect.poll(() => screen.container.querySelectorAll('.thumb').length).toBe(2);
+});
+
+test('Enter writes the typed code in full', async () => {
+    const { color, hex } = renderPicker('#0053ff');
+    await hex.fill('f80');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(hex).toHaveValue('#FF8800');
+    expect(color.value).toBe('#ff8800');
 });
 
 test('chooses a color where the user drags in the area, also outside its edges', () => {

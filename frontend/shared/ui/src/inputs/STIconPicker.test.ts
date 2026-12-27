@@ -139,11 +139,13 @@ test('only loads another icon set once the user searches, and choosing from it g
     expect(loadMoreIcons).toHaveBeenCalledOnce();
     expect(icon.value).toEqual({ svg: handball.svg });
 
-    // Shown as the own icon from now on
+    // Shown before the other icons from now on, and also selected in the results
     await expect.element(getIcons()).not.toBeInTheDocument();
     expect(trigger.element().querySelector('svg path')).not.toBeNull();
     await open(trigger);
-    await expect.poll(() => getIconNames()[0]).toBe('Eigen icoon');
+    await expect.poll(() => getIconNames()[0]).toBe('Ander icoon');
+    await getSearch().fill('handbal');
+    await expect.element(getIcons().getByRole('option', { name: 'Handbal' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('still finds its own icons when the other set can not load', async () => {
@@ -153,6 +155,8 @@ test('still finds its own icons when the other set can not load', async () => {
     await getSearch().fill('bivak');
     await expect.poll(getIconNames).toEqual(['Tent', 'Kampvuur']);
     expect(error).toHaveBeenCalledOnce();
+    await getSearch().fill('onbestaand');
+    await expect.element(page.getByText('We konden niet alle iconen laden')).toBeVisible();
     error.mockRestore();
 });
 
@@ -180,8 +184,10 @@ test('refuses a file that is no image', async () => {
     const { onUpload, trigger } = renderPicker();
     await open(trigger);
     chooseFile(new File(['pdf'], 'brief.pdf', { type: 'application/pdf' }));
-    await expect.element(page.getByRole('alert')).toBeVisible();
+    await expect.element(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
     expect(onUpload).not.toHaveBeenCalled();
+    await getSearch().fill('tent');
+    await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 });
 
 test('the label of an input box names the button', () => {
@@ -206,6 +212,13 @@ test('opens in a bottom sheet with a title on a phone', async () => {
     await open(trigger);
     expect(getIcons().element().closest('.st-bottom-sheet')).not.toBeNull();
     await expect.element(page.getByRole('heading', { name: 'Icoon' })).toBeVisible();
+});
+
+test('never puts other fields of a saved icon on the page', async () => {
+    const { trigger } = renderPicker({}, { svg: handball.svg, innerHTML: '<b data-testid="attack"></b>' } as PickedIcon);
+    await open(trigger);
+    expect(document.querySelector('[data-testid="attack"]')).toBeNull();
+    expect(trigger.element().querySelector('svg path')).not.toBeNull();
 });
 
 test('a disabled picker does not open', () => {

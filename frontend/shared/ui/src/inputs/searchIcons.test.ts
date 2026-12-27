@@ -25,9 +25,19 @@ test.each([
     // Part of a compound word, but not for one or two letters
     ['etbal', ['football']],
     ['al', []],
-    // Every word has to match, in any order
+    // The middle of a word is something else
+    ['epetiti', []],
+    // A longer compound word than the icon has
+    ['voetballen', ['football']],
+    ['zomerkamp', ['tent']],
+    // The icons with every word, in any order
     ['tocht kamp', ['tent']],
-    ['kamp concert', []],
+    ['muziek concert', ['music']],
+    // Without those, the icons with some of the words. Short words don't count.
+    ['kamp 2026', ['tent']],
+    ['voetbal al', ['football']],
+    ['kamp concert', ['music', 'tent']],
+    ['muziek kamp voorstelling', ['theater', 'music', 'tent']],
     ['onbestaand', []],
 ])('“%s” finds %o', (query, names) => {
     expect(search(query)).toEqual(names);
@@ -36,6 +46,18 @@ test.each([
 test('an icon with the name comes before an icon with the same keyword', () => {
     expect(search('muziek')).toEqual(['music', 'theater']);
     expect(searchIcons([...icons].reverse(), 'muziek').map(icon => icon.name)).toEqual(['music', 'theater']);
+});
+
+test.each([
+    ['voetbaltornooi', 'football'],
+    ['ledenvergadering', 'team'],
+    ['mosselfeest', 'cutlery'],
+    ['kerstdiner', 'christmas-tree'],
+    ['opruimactie', 'broom'],
+    ['volleybal club', 'volleyball'],
+    ['zomerkamp inschrijven', 'tent'],
+])('the picker shows a fitting icon for “%s” at the front: %s', (query, name) => {
+    expect(searchIcons(getPickerIcons(text => text), query).slice(0, 5).map(icon => icon.name)).toContain(name);
 });
 
 test('every icon of the picker exists in the icon set and is listed once', () => {

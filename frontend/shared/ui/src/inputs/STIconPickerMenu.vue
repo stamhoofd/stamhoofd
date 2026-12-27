@@ -27,13 +27,13 @@
                         @click="tile.choose()"
                         @focus="focusedId = tile.id"
                     >
-                        <STThumbnail v-bind="tile.icon" :color="color" :variant="tile.selected ? undefined : 'transparent'" size="large" />
+                        <STThumbnail v-bind="getPickedIconProps(tile.icon)" :color="color" :variant="tile.selected ? undefined : 'transparent'" size="large" />
                     </button>
                 </div>
             </div>
-            <div class="more" :data-bottom-sheet="bottomSheet ? '' : undefined">
+            <div ref="footer" class="more" :data-bottom-sheet="bottomSheet ? '' : undefined">
                 <div v-if="isEmpty" role="status">
-                    <STSecondaryText :label="noResultsText" />
+                    <STSecondaryText :label="loadingFailed ? loadingFailedText : noResultsText" />
                 </div>
                 <STMessageBox v-if="invalidFile" variant="error" size="small">
                     {{ invalidFileText }}
@@ -50,7 +50,7 @@
 <script setup lang="ts">
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
 import STMessageBox from '../feedback/STMessageBox.vue';
 import STMenu from '../overlays/STMenu.vue';
@@ -61,6 +61,7 @@ import STSecondaryText from '../typography/STSecondaryText.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import { getPickerIcons } from './getPickerIcons.ts';
 import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
+import { getPickedIconProps } from './PickedIcon.ts';
 import { searchIcons } from './searchIcons.ts';
 import STColorSwatches from './STColorSwatches.vue';
 
@@ -88,7 +89,9 @@ const searchText = $t('Zoek een icoon');
 const uploadText = $t('Eigen icoon uploaden');
 const noResultsText = $t('%1XB');
 const invalidFileText = $t('We kunnen dit bestand niet als icoon gebruiken. Kies een eenvoudige SVG van maximaal 100 kB, of een PNG, JPEG of WebP.');
-const ownIconText = $t('Eigen icoon');
+// Also for an icon of the other set: only its svg is known
+const ownIconText = $t('Ander icoon');
+const loadingFailedText = $t('We konden niet alle iconen laden. Controleer je internetverbinding en zoek opnieuw.');
 const moreIconsText = $t('Meer iconen');
 
 const dismiss = useDismiss();
@@ -96,6 +99,7 @@ const bottomSheet = useBottomSheet();
 const searchBar = useTemplateRef('searchBar');
 const fileInput = useTemplateRef('fileInput');
 const grid = useTemplateRef('grid');
+const footer = useTemplateRef('footer');
 
 const color = computed({
     get: () => props.getColor(),
@@ -105,8 +109,10 @@ const color = computed({
 const icons = getPickerIcons($t);
 const moreIcons = shallowRef<SvgIconOption[] | null>(null);
 const loadingMore = ref(false);
+const loadingFailed = ref(false);
 
 const query = ref('');
+const invalidFile = ref(false);
 const searching = computed(() => query.value.trim() !== '');
 
 watch(query, async () => {
@@ -114,11 +120,13 @@ watch(query, async () => {
         return;
     }
     loadingMore.value = true;
+    loadingFailed.value = false;
     try {
         moreIcons.value = await props.loadMoreIcons();
     } catch (error) {
         // The own icons still work, and the next search tries again
         console.error(error);
+        loadingFailed.value = true;
     }
     loadingMore.value = false;
 });
@@ -151,7 +159,7 @@ const visibleGroups = computed(() => {
                 id: 'more-' + option.name,
                 label: option.label,
                 icon: { svg: option.svg },
-                selected: false,
+                selected: !!selected && 'svg' in selected && selected.svg === option.svg,
                 choose: () => choose({ svg: option.svg }),
             })),
         });
@@ -167,14 +175,13 @@ const focusedId = ref<string | null>(null);
 const tabStop = computed(() => (visibleTiles.value.find(tile => tile.id === focusedId.value) ?? visibleTiles.value.find(tile => tile.selected) ?? visibleTiles.value[0])?.id);
 watch(query, () => {
     focusedId.value = null;
+    invalidFile.value = false;
 });
 
 async function choose(icon: PickedIcon) {
     props.chooseHandler(icon);
     await dismiss({ force: true });
 }
-
-const invalidFile = ref(false);
 
 async function onFile(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -193,7 +200,11 @@ async function onFile(event: Event) {
     invalidFile.value = svg === null || parseSvgIcon(svg) === null;
     if (svg !== null && !invalidFile.value) {
         await choose({ svg });
+        return;
     }
+    // The message makes the end of the menu higher
+    await nextTick();
+    footer.value?.scrollIntoView({ block: 'nearest' });
 }
 
 function getButtons() {

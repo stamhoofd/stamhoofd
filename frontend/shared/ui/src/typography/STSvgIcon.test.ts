@@ -30,8 +30,19 @@ test('keeps an outline that is set on the svg, in a style or in a class', () => 
     expect(path.getAttribute('stroke-width')).toBe('3px');
 });
 
+test('a class goes before a tag, whatever comes last in the style', () => {
+    const path = renderIcon('<style>#b{stroke-width:3} .a, .c{fill:none;stroke-width:2} path{fill:red;stroke-width:1}</style><path id="b" class="a" d="M0 0h4"/>')!.querySelector('path')!;
+    expect(path.getAttribute('fill')).toBe('none');
+    expect(path.getAttribute('stroke-width')).toBe('3');
+});
+
+test('keeps the shapes in a link or a switch', () => {
+    expect(renderIcon('<switch><foreignObject/><g><path d="M0 0h4"/></g></switch><a href="/svg"><circle r="4"/></a>')!.querySelectorAll('path, circle').length).toBe(2);
+});
+
 test('uses the size of an svg without a viewBox', () => {
     expect(renderIcon('<path d="M0 0h4"/>', 'width="48px" height="32"')!.getAttribute('viewBox')).toBe('0 0 48 32');
+    expect(renderIcon('<path d="M0 0h4"/>', 'viewBox="" width="48px" height="32"')!.getAttribute('viewBox')).toBe('0 0 48 32');
 });
 
 const attacks = [
@@ -92,11 +103,18 @@ test.each([
     ['nested too deep', '<g>'.repeat(5000) + '<path d="M0 0h4"/>' + '</g>'.repeat(5000)],
     ['with too many shapes', '<path/>'.repeat(2000)],
     ['with too many style rules', `<style>${'*{}'.repeat(2000)}</style><path d="M0 0h4"/>`],
+    ['with one style rule for too many classes', `<style>${'.a,'.repeat(2000)}.a{}</style><path d="M0 0h4"/>`],
     ['that is too long', `<path d="${'M0 0h1'.repeat(20_000)}"/>`],
 ])('shows nothing for an svg %s, without making the page slow', (_, content) => {
     const start = performance.now();
     expect(renderIcon(content)).toBeNull();
     expect(performance.now() - start).toBeLessThan(500);
+});
+
+test('leaves out dashes and nested selectors, which could freeze the page', () => {
+    const path = renderIcon('<style>g path{fill:none}</style><g><path d="M0 0h4" stroke="red" stroke-dasharray=".00008"/></g>')!.querySelector('path')!;
+    expect(path.hasAttribute('stroke-dasharray')).toBe(false);
+    expect(path.hasAttribute('fill')).toBe(false);
 });
 
 test.each([

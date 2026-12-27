@@ -14,7 +14,8 @@
             v-on="areaListeners"
             @keydown="onAreaKeydown"
         >
-            <span class="thumb" :style="{ left: color.saturation * 100 + '%', top: (1 - color.brightness) * 100 + '%' }" />
+            <!-- Only once a color is chosen: a thumb on the start color looks like a choice -->
+            <span v-if="model !== null" class="thumb" :style="{ left: color.saturation * 100 + '%', top: (1 - color.brightness) * 100 + '%' }" />
         </div>
         <!-- No native range: on a touch screen it stops following a finger that also moves up or down -->
         <div
@@ -30,12 +31,12 @@
             @keydown="onHueKeydown"
         >
             <span class="track">
-                <span class="thumb" :style="{ left: Math.min(1, color.hue / maximumHue) * 100 + '%' }" />
+                <span v-if="model !== null" class="thumb" :style="{ left: Math.min(1, color.hue / maximumHue) * 100 + '%' }" />
             </span>
         </div>
         <div class="hex">
             <span class="preview" :data-empty="model === null ? '' : undefined" />
-            <div class="field">
+            <div class="field" @keydown.enter="resetText">
                 <STInput v-model="text" :label="hexLabel" placeholder="#0053FF" autocomplete="off" autocapitalize="off" :spellcheck="false" @update:model-value="onText" @blur="resetText" />
             </div>
         </div>

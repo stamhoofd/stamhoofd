@@ -12,7 +12,7 @@
             :data-testid="dataTestid"
             @click="show"
         >
-            <STThumbnail v-if="model" v-bind="model" :color="color" size="large" :loading="loading" />
+            <STThumbnail v-if="model" v-bind="getPickedIconProps(model)" :color="color" size="large" :loading="loading" />
             <STThumbnail v-else icon="image" variant="gray" size="large" :loading="loading" />
         </button>
     </span>
@@ -26,6 +26,7 @@ import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
 import STThumbnail from '../typography/STThumbnail.vue';
 import { getPickerIcons } from './getPickerIcons.ts';
 import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
+import { getPickedIconProps } from './PickedIcon.ts';
 import STIconPickerMenu from './STIconPickerMenu.vue';
 
 const props = withDefaults(defineProps<{
@@ -51,7 +52,7 @@ const props = withDefaults(defineProps<{
     dataTestid: undefined,
 });
 
-/** The chosen icon, or null to start without one. Can be passed on to an STThumbnail. */
+/** The chosen icon, or null to start without one. Draw it elsewhere with `getPickedIconProps()`. */
 const model = defineModel<PickedIcon | null>({ default: null });
 /** Hex color (#rrggbb) of the icon. An image keeps its own colors. */
 const color = defineModel<string | null>('color', { default: null });
@@ -69,7 +70,7 @@ const accessibleName = computed(() => {
         return undefined;
     }
     const icon = model.value;
-    const chosen = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Eigen icoon'));
+    const chosen = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Ander icoon'));
     return [visibleLabel.value, chosen].filter(Boolean).join(': ');
 });
 const { presentPositionableSheet } = usePositionableSheet();

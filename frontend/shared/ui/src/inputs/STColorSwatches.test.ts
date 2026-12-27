@@ -42,3 +42,10 @@ test('the last circle opens a picker for any other color, and shows that color',
     expect(custom.element().hasAttribute('data-selected')).toBe(true);
     expect(screen.container.querySelector('input:checked')).toBeNull();
 });
+
+test('ignores a saved value that is no color', () => {
+    const { screen } = renderSwatches('url(/attack.png)');
+    const custom = screen.getByRole('button', { name: 'Andere kleur' }).element();
+    expect(custom.hasAttribute('data-selected')).toBe(false);
+    expect(custom.getAttribute('style')).toBeNull();
+});

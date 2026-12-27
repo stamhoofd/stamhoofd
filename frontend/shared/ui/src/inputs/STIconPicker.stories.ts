@@ -22,7 +22,7 @@ const meta = {
                     '- **Meer iconen**: geef `loadMoreIcons` mee om ook in een andere set te zoeken. Die laadt pas wanneer iemand zoekt.',
                     '- **Eigen icoon**: een SVG krijgt de gekozen kleur en komt meteen in `v-model`. Een andere afbeelding houdt haar eigen kleuren en komt binnen via `upload`: laad ze op en zet `v-model` op `{ src }`.',
                     '',
-                    'Toon de keuze met `<STThumbnail v-bind="icon" :color="color" />`.',
+                    'Toon de keuze met `<STThumbnail v-bind="getPickedIconProps(icon)" :color="color" />`.',
                 ].join('\n'),
             },
         },
