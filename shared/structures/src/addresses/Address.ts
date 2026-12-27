@@ -12,6 +12,14 @@ function trimAndJoin(parts: string[], separator: string = ', '): string {
         .trim();
 }
 
+/**
+ * The ways to write that an address has no number, with an optional box ('z/n bus 3').
+ * The Belgian company register (KBO) uses a dash.
+ */
+const numberPlaceholder = String.raw`(z\/?n|s\/?n|z\.n\.|zonder nummer|-)(\s(?:bus|bte\.?|bt\.?|box|boite|boîte)(?:\s\S+|\d\S*))?`;
+const numberPlaceholderRegex = new RegExp(`^${numberPlaceholder}$`, 'i');
+const streetWithNumberPlaceholderRegex = new RegExp(String.raw`^(.*?)\s${numberPlaceholder}$`, 'i');
+
 export class Address extends AutoEncoder {
     get id() {
         return (
@@ -201,6 +209,16 @@ export class Address extends AutoEncoder {
         return address;
     }
 
+    /** Removes 'z/n', '-'... from the number of an address without a number. A box is kept. */
+    static removeNumberPlaceholder(number: string): string {
+        return number.trim().replace(numberPlaceholderRegex, '$2').trim();
+    }
+
+    /** Whether a street and number says that there is no number, such as 'Demostraat z/n'. */
+    static hasNumberPlaceholder(addressLine1: string): boolean {
+        return streetWithNumberPlaceholderRegex.test(addressLine1.trim());
+    }
+
     static splitAddressLine(addressLine1: string) {
         if (addressLine1.length == 0) {
             throw new SimpleError({
@@ -230,14 +248,18 @@ export class Address extends AutoEncoder {
             Formatter.normalizeWhitespace(addressLine1),
         ).trim();
 
-        // STAP 1: De "Zonder Nummer" edge case aan het einde
-        const znMatch = cleanAddress.match(/^(.*?)\s(z\/?n|s\/?n|z\.n\.|zonder nummer)$/i);
-        if (znMatch) {
-            return { street: znMatch[1].trim(), number: znMatch[2].trim().toLowerCase() };
-        }
-
         const tailRegex =
             /\d{1,5}\.?\d{0,4}\s?[a-z]{0,2}\s?(?:bis|ter|quater)?\s?(?:(?:bus|bte\.?|b\.|box|boite|boîte|bt|[/\-&\s])\s?\d{0,8}\s?[a-z]{0,2}\s?[./]?\s?\d{0,4}[a-z]{0,2})?$/i;
+
+        // STAP 1: De "Zonder Nummer" edge case aan het einde
+        const placeholderMatch = cleanAddress.match(streetWithNumberPlaceholderRegex);
+        if (placeholderMatch) {
+            const [, street, placeholder, box = ''] = placeholderMatch;
+            // A dash can also follow a real number: 'Demostraat 12 -'
+            if (placeholder !== '-' || !tailRegex.test(street)) {
+                return { street: street.trim(), number: placeholder.toLowerCase() + box };
+            }
+        }
 
         const match = cleanAddress.match(tailRegex);
 

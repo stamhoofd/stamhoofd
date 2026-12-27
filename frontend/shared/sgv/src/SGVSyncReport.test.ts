@@ -11,7 +11,7 @@ import {
     RegistrationPeriod,
     TranslatedString,
 } from '@stamhoofd/structures';
-import { isMemberManaged } from './SGVSyncReport';
+import { isMemberManaged, splitStreetNumber } from './SGVSyncReport';
 
 describe('SGVSyncReport.isMemberManaged', () => {
     function createOrganization() {
@@ -69,5 +69,18 @@ describe('SGVSyncReport.isMemberManaged', () => {
         organization.period.period.previousPeriodId = 'previous-period';
 
         expect(isMemberManaged(createMember({ group: createGroup(GroupType.Membership, 'previous-period') }), organization)).toBe(false);
+    });
+});
+
+describe('SGVSyncReport.splitStreetNumber', () => {
+    test.each([
+        ['z/n', 'ZN', ''],
+        ['-', 'ZN', ''],
+        ['z/n bus 3', 'ZN', '3'],
+        ['- bus 3', 'ZN', '3'],
+        ['14 bus 11', '14', '11'],
+        ['12-14', '12', '14'],
+    ])('%s', (houseNumber, number, bus) => {
+        expect(splitStreetNumber(houseNumber)).toEqual({ number, bus });
     });
 });

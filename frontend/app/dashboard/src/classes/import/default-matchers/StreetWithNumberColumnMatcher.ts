@@ -39,7 +39,7 @@ export class StreetWithNumberColumnMatcher extends SharedMemberDetailsMatcher im
             return false;
         }
         for (const example of examples) {
-            if (!example.match(/\D\d/g)) {
+            if (!example.match(/\D\d/g) && !Address.hasNumberPlaceholder(example)) {
                 return false;
             }
         }

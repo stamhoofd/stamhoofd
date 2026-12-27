@@ -99,6 +99,29 @@ describe('Endpoint.GetRegisteredCompany', () => {
         });
     });
 
+    test.each([
+        ['<ns2:HouseNumber>-</ns2:HouseNumber>', 'Demostraat -, 9000 Gent, België'],
+        ['', 'Demostraat z/n, 9000 Gent, België'],
+        [
+            '<ns2:HouseNumber>-</ns2:HouseNumber><ns2:Box>3</ns2:Box>',
+            'Demostraat - bus 3, 9000 Gent, België',
+        ],
+        ['<ns2:Box>3</ns2:Box>', 'Demostraat z/n bus 3, 9000 Gent, België'],
+    ])('An address without a house number has a valid number', async (houseNumber, expected) => {
+        kbo.companies.set(number, {
+            legalFormCode: '017',
+            names: { nl: 'Ruimtereis' },
+            address: KboMocker.address.replace(
+                '<ns2:HouseNumber>12</ns2:HouseNumber><ns2:Box>3</ns2:Box>',
+                houseNumber,
+            ),
+        });
+        const getCompany = await createAdmin();
+
+        const { address } = await getCompany(number);
+        expect(address?.toString()).toBe(expected);
+    });
+
     test('A municipality is a public body', async () => {
         kbo.companies.set(number, { legalFormCode: '411', names: { nl: 'Demogemeente' } });
         const getCompany = await createAdmin();

@@ -674,9 +674,10 @@ export function getFunctie(details: MemberDetails, memberGroups: Group[], groepF
 // 14 bus 11 => 14 11
 // 14B => 14B
 // 1B 3 45 => 1B 3 45
+// - => ZN
 export function splitStreetNumber(huisnummer: string): { number: string; bus: string } {
-    // Stap 1: verwijder alle speciale tekens
-    const cleaned = huisnummer.toUpperCase().replace(/[^0-9A-Z]+/g, ' ');
+    // Stap 1: verwijder alle speciale tekens ('-' is ook een schrijfwijze van 'z/n')
+    const cleaned = huisnummer.trim().replace(/^-(?=$|\sbus)/i, 'zn').toUpperCase().replace(/[^0-9A-Z]+/g, ' ');
     const parts = cleaned.split(' ');
     let str = '';
 
