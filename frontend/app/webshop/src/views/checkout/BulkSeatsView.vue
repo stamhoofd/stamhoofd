@@ -17,13 +17,15 @@
 
             <STErrorsDefault :error-box="errorBox" />
 
+            <SeatCategoryLegend :seating-plan="seatingPlan" :hide-price="hideSeatPrice" />
+
             <div v-for="(seatingPlanSection, index) of seatingPlan.sections" :key="seatingPlanSection.id" class="container">
                 <hr v-if="index > 0">
                 <h2 v-if="seatingPlan.sections.length > 1 && seatingPlanSection.name">
                     {{ seatingPlanSection.name }}
                 </h2>
 
-                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :hide-seat-price="hideSeatPrice" :set-seats="setSeats" />
+                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="setSeats" />
             </div>
         </template>
     </SaveView>
@@ -38,6 +40,7 @@ import { getSeatSelectionDescription, getSeatSelectionTitle } from '@stamhoofd/c
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
+import SeatCategoryLegend from '@stamhoofd/components/views/SeatCategoryLegend.vue';
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
 import type { Product, ReservedSeat } from '@stamhoofd/structures';
 import { CartReservedSeat } from '@stamhoofd/structures';

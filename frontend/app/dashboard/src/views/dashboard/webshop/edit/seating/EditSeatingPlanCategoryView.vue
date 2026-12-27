@@ -14,6 +14,11 @@
 
         <PriceInputBox v-model="price" error-fields="price" :error-box="errors.errorBox" :title="$t(`%TQ`)" :min="null" :placeholder="$t(`%2f`)" :validator="errors.validator" />
 
+        <ColorInput v-model="color" :validator="errors.validator" :required="false" :disallowed="['#FFFFFF']" :title="$t('Kleur op het zaalplan')" :placeholder="$t('%RW')" />
+        <p class="style-description-small">
+            {{ $t('Laat leeg om automatisch een kleur te gebruiken.') }}
+        </p>
+
         <STList>
             <STListItem :selectable="true" element-name="label">
                 <template #left>
@@ -39,6 +44,7 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
+import ColorInput from '@stamhoofd/components/inputs/ColorInput.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -81,6 +87,13 @@ const price = computed({
     get: () => patchedCategory.value.price,
     set: (price: number) => {
         addCategoryPatch(SeatingPlanCategory.patch({ price }));
+    },
+});
+
+const color = computed({
+    get: () => patchedCategory.value.color,
+    set: (color: string | null) => {
+        addCategoryPatch(SeatingPlanCategory.patch({ color }));
     },
 });
 

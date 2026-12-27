@@ -1,6 +1,7 @@
 import {
     ReservedSeat,
     SeatingPlan,
+    SeatingPlanCategory,
     SeatingPlanRow,
     SeatingPlanSeat,
     SeatingPlanSection,
@@ -9,6 +10,52 @@ import {
 } from './SeatingPlan.js';
 
 describe('SeatingPlan', () => {
+    describe('getCategoryColor', () => {
+        function getColors(prices: number[]) {
+            const plan = SeatingPlan.create({
+                categories: prices.map((price, i) =>
+                    SeatingPlanCategory.create({ id: i.toString(), price }),
+                ),
+            });
+            return plan.categories.map((c) => plan.getCategoryColor(c.id));
+        }
+
+        test('Eight categories all look different', () => {
+            const colors = getColors([0, 1, 2, 3, 4, 5, 6, 7]);
+            expect(colors[0]).toBe('');
+            expect(new Set(colors).size).toBe(8);
+            expect(new Set(getColors([1, 1, 2, 3, 4, 5, 6, 7])).size).toBe(8);
+        });
+
+        test('Every category after the first one has a color', () => {
+            expect(getColors(new Array(20).fill(0)).slice(1)).not.toContain('');
+        });
+
+        test('A chosen color replaces the automatic one, without changing the other categories', () => {
+            const plan = SeatingPlan.create({
+                categories: [0, 1, 2].map((i) =>
+                    SeatingPlanCategory.create({
+                        id: i.toString(),
+                        color: i === 2 ? null : '#123456',
+                    }),
+                ),
+            });
+            expect(plan.categories.map((c) => plan.getCategoryColor(c.id))).toEqual([
+                '#123456',
+                '#123456',
+                getColors([0, 0, 0])[2],
+            ]);
+        });
+
+        test('Seats of a deleted category look different from a first category with an extra price', () => {
+            const plan = SeatingPlan.create({
+                categories: [SeatingPlanCategory.create({ id: 'vip', price: 5_0000 })],
+            });
+            expect(plan.getCategoryColor('deleted')).toBe('');
+            expect(plan.getCategoryColor('vip')).not.toBe('');
+        });
+    });
+
     describe('adjustSeatsForBetterFit', () => {
         function expectAdjustedSeats(input: string, output: string) {
             const reserved: ReservedSeat[] = [];

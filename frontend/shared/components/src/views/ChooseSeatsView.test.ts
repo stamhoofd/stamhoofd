@@ -1,0 +1,142 @@
+import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductsSelector, ProductType, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { reactive } from 'vue';
+import ChooseSeatsView from './ChooseSeatsView.vue';
+
+const section = SeatingPlanSection.create({
+    rows: [SeatingPlanRow.create({
+        label: 'A',
+        seats: [
+            SeatingPlanSeat.create({ label: '1', category: 'standard' }),
+            SeatingPlanSeat.create({ label: '2', category: 'comfort' }),
+            SeatingPlanSeat.create({ label: '3', category: 'crew' }),
+        ],
+    })],
+});
+const standard = SeatingPlanCategory.create({ id: 'standard', name: 'Standaard' });
+const comfort = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00 });
+const crew = SeatingPlanCategory.create({ id: 'crew', name: 'Medewerkers', price: 1_00_00, adminOnly: true });
+const unused = SeatingPlanCategory.create({ id: 'unused', name: 'Balkon', price: 3_00_00 });
+
+function seat(label: string) {
+    return CartReservedSeat.create({ section: section.id, row: 'A', seat: label });
+}
+
+function renderView({ seats = [], admin = false, price = ProductPrice.create({ price: 14_00_00 }), categories = [standard, comfort, crew, unused], meta = {}, discount = 0 }: {
+    seats?: CartReservedSeat[];
+    admin?: boolean;
+    price?: ProductPrice;
+    categories?: SeatingPlanCategory[];
+    meta?: { orderMode?: WebshopOrderMode; paymentConfiguration?: PaymentConfiguration };
+    discount?: number;
+} = {}) {
+    const seatingPlan = SeatingPlan.create({ sections: [section], categories });
+    const product = Product.create({ name: 'Zaterdag', type: ProductType.Ticket, prices: [price], seatingPlanId: seatingPlan.id });
+    const defaultDiscounts = discount
+        ? [Discount.create({
+                productDiscounts: [ProductDiscountSettings.create({
+                    product: ProductsSelector.create({ products: [ProductSelector.create({ productId: product.id })] }),
+                    discounts: [ProductDiscount.create({ discountPerPiece: discount })],
+                })],
+            })]
+        : [];
+    const webshop = Webshop.create({
+        products: [product],
+        meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Cart, ...meta, seatingPlans: [seatingPlan], defaultDiscounts }),
+    });
+    const cartItem = reactive(CartItem.create({ product, productPrice: price, amount: 2, seats })) as CartItem;
+
+    const screen = render(ChooseSeatsView, {
+        props: { cartItem, webshop, admin, checkout: Checkout.create({}), saveHandler: vi.fn() },
+        global: {
+            provide: {
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
+            },
+            config: {
+                globalProperties: {
+                    $t: (globalThis as any).$t ?? ((value: string) => value),
+                    $isMobile: false,
+                    $context: null,
+                    formatPrice: Formatter.price.bind(Formatter),
+                    formatPriceChange: Formatter.priceChange.bind(Formatter),
+                } as any,
+            },
+            directives: {
+                tooltip: {},
+                copyable: {},
+            },
+        },
+    });
+
+    return {
+        cartItem,
+        container: screen.container,
+        legend: () => [...screen.container.querySelectorAll('[data-testid="seat-category-legend"] li')].map(e => normalize(e.textContent)),
+        price: () => normalize(screen.container.querySelector('[data-testid="confirm-seats-button"] .button-total')?.textContent),
+    };
+}
+
+function normalize(text: string | null | undefined) {
+    return text?.replace(/\s+/g, ' ').trim() ?? null;
+}
+
+test('the legend lists the categories a visitor can choose with their extra price', () => {
+    expect(renderView().legend()).toEqual(['Standaard', 'Comfort+ € 8']);
+});
+
+test('the legend also lists the categories for admins to an admin', () => {
+    expect(renderView({ admin: true }).legend()).toEqual(['Standaard', 'Comfort+ € 8', 'Medewerkers+ € 1']);
+});
+
+test('the legend does not mention extra prices that are not charged', () => {
+    const price = ProductPrice.create({ price: 14_00_00, allowCustomPrice: true, customPriceIncludesExtraCosts: true });
+    expect(renderView({ price }).legend()).toEqual(['Standaard', 'Comfort']);
+});
+
+test('the legend mentions seats of which the category was deleted, because they have no extra price', () => {
+    expect(renderView({ categories: [comfort] }).legend()).toEqual(['Andere plaatsen', 'Comfort+ € 8']);
+});
+
+test('a category without a name still gets a label', () => {
+    const unnamed = SeatingPlanCategory.create({ id: 'comfort', price: 8_00_00 });
+    expect(renderView({ categories: [standard, unnamed] }).legend()).toEqual(['Standaard', 'Naamloos+ € 8']);
+});
+
+test('there is no legend when there is only one category without an extra price', () => {
+    expect(renderView({ categories: [standard] }).legend()).toEqual([]);
+});
+
+test('the button shows the price with the extra prices once all seats are chosen', async () => {
+    const view = renderView({ seats: [seat('1')] });
+    expect(view.price()).toBeNull();
+
+    view.cartItem.seats = [seat('1'), seat('2')];
+    await vi.waitFor(() => expect(view.price()).toBe('€ 36'));
+});
+
+test('the price in the button includes the discounts of the webshop', () => {
+    expect(renderView({ seats: [seat('1'), seat('2')], discount: 2_00_00 }).price()).toBe('€ 34');
+});
+
+test('without a cart, the button only shows the price when there are no other costs', () => {
+    const seats = [seat('1'), seat('2')];
+    expect(renderView({ seats, meta: { orderMode: WebshopOrderMode.Single } }).price()).toBe('€ 36');
+
+    const paymentConfiguration = PaymentConfiguration.create({ administrationFee: AdministrationFeeSettings.create({ fixed: 1_00_00 }) });
+    expect(renderView({ seats, meta: { orderMode: WebshopOrderMode.Single, paymentConfiguration } }).price()).toBeNull();
+});
+
+test('the plan and the legend use the chosen color, with a readable number on a selected seat', () => {
+    const chosen = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00, color: '#FFE600' });
+    const { container } = renderView({ seats: [seat('1'), seat('2')], categories: [standard, chosen] });
+
+    const dots = container.querySelectorAll<HTMLElement>('[data-testid="seat-category-legend"] .color');
+    expect(dots[1].style.getPropertyValue('--color')).toBe('#FFE600');
+
+    const selected = container.querySelectorAll('[data-testid="seat-button"]')[1];
+    expect(getComputedStyle(selected, '::after').backgroundColor).toBe('rgb(255, 230, 0)');
+    expect(getComputedStyle(selected).color).toBe('rgb(0, 0, 0)');
+});
