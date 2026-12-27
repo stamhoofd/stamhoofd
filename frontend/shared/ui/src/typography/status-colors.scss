@@ -1,0 +1,46 @@
+@use '@stamhoofd/scss/base/variables' as *;
+
+// The colors of a status, shared by STStatusIcon, STStatusPicker, STProportionBar, the filled STTag and STTableGroupHeader,
+// so the same status looks the same everywhere.
+
+// More yellow than $color-warning, which is too close to the red next to it
+$color-status-warning: #ffbf00;
+
+// A field in the color of its data-variant, as custom properties. Mixed with the background, so it also works in dark mode.
+@mixin status-field {
+    --status-background: #{$color-background-shade-darker};
+    --status-border: #{$color-gray-1};
+    --status-text: #{$color-dark};
+    --status-icon: #{$color-gray-1};
+
+    @each $name, $accent, $text,
+        $amount
+            in (
+                (primary, $color-primary, $color-primary-dark, 11%),
+                (secondary, $color-secundary, $color-secundary-dark, 11%),
+                (tertiary, $color-tertiary, $color-tertiary-dark, 11%),
+                (success, $color-success, $color-success-dark, 17%),
+                (warning, $color-status-warning, $color-warning-dark, 24%),
+                (error, $color-error, $color-error-dark, 13%)
+            )
+    {
+        &[data-variant='#{$name}'] {
+            --status-background: color-mix(in srgb, #{$accent} #{$amount}, #{$color-background});
+            --status-border: #{$accent};
+            --status-text: #{$text};
+            --status-icon: #{$accent};
+        }
+    }
+}
+
+// The sign in a round icon, such as the question mark of help, is a hole that shows the background. In a yellow icon a
+// light sign is unreadable, so this puts a dark circle behind it. Only for round icons: it would stick out of other shapes.
+@mixin dark-sign {
+    &:is(.help, .error, .success, .canceled, .declined, .clock, .info-filled) {
+        background: radial-gradient(
+            circle closest-side,
+            #{$color-warning-dark-original} 68%,
+            transparent 70%
+        );
+    }
+}

@@ -58,6 +58,27 @@ test.each([
     expect(getComputedStyle(label).color).toBe(text);
 });
 
+test('filled: colors the background, text and icon in the variant', async () => {
+    const props: InstanceType<typeof STTag>['$props'] = { icon: 'success', label: 'Je komt', variant: 'success' };
+    const screen = render(STTag, { props });
+    const accent = 'rgb(67, 45, 205)';
+    const text = 'rgb(20, 40, 60)';
+    screen.container.style.setProperty('--color-success', accent);
+    screen.container.style.setProperty('--color-success-dark', text);
+    const tag = screen.container.querySelector('.st-tag')!;
+    const { width, height } = tag.getBoundingClientRect();
+    expect(getComputedStyle(tag).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+    await screen.rerender({ ...props, filled: true });
+
+    expect(getComputedStyle(tag).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(tag).color).toBe(text);
+    expect(getComputedStyle(tag.querySelector('.icon')!).color).toBe(accent);
+    expect(tag.getBoundingClientRect().height).toBe(height);
+    // Only the text is bolder
+    expect(Math.abs(tag.getBoundingClientRect().width - width)).toBeLessThan(6);
+});
+
 test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the icon at %i px', async (width, cap) => {
     const { innerWidth, innerHeight } = window;
     try {

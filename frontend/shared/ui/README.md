@@ -81,7 +81,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                                                                             |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                                                                       |
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
-| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                                                                 |
+| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses; `filled` for a status with a colored background                                |
+| `typography/STStatusIcon.vue`                | New: the icon of a status or result, in the same green, yellow, red or gray everywhere                                                       |
 | `feedback/STSkeleton.vue`                    | `style-placeholder-skeleton`: placeholder for text that is loading                                                                           |
 | `typography/STPrice.vue`                     | `style-price-base`, `style-price`, `style-discount-old-price` + `style-discount-price`: a formatted amount                                   |
 | `typography/STCopyable.vue`                  | `v-copyable` with `style-copyable`; `Copyable` in `@stamhoofd/components` adds the tooltip                                                   |
@@ -100,6 +101,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
 | `inputs/STRadio.vue`                         | `Radio`, which remains a deprecated wrapper with an untyped model in `@stamhoofd/components`: now reachable with the keyboard                |
 | `inputs/STRadioGroup.vue`                    | `RadioGroup`, moved from `@stamhoofd/components`: radios with a label next to each other, as one `radiogroup` with a shared name             |
+| `inputs/STStatusPicker.vue`                  | New: two or three bordered fields with a colored icon next to each other, to choose one status, such as an answer                            |
+| `inputs/STCheckTile.vue`                     | New: a round photo with a name to check in a grid, such as who is present                                                                    |
 | `inputs/STRadioListItem.vue`                 | `RadioListItem` and an `STListItem` label with a `Radio`: an `STRadio`, title, description, content when selected and a footer               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
 | `inputs/STInput.vue` with `prefix`, `suffix` | Fixed text in a field that is not part of the value: `PrefixInput`, `SuffixInput`                                                            |
@@ -129,6 +132,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
 | `feedback/STProgressPercentage.vue`          | New: a small ring with its percentage, such as how much is sold; `checkmark` shows a checkmark when it is full                               |
+| `feedback/STProportionBar.vue`               | New: a card with a number and a bar that shows how a total is divided, with a legend                                                         |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |

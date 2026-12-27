@@ -4,11 +4,12 @@
             <STMenuSearch v-model="query" />
         </template>
         <template v-for="(option, index) of visibleOptions" :key="option.value">
-            <hr v-if="bottomSheet && index > 0" class="divider" :data-left="hasImages ? 'image' : (option.icon ? 'icon' : undefined)" aria-hidden="true">
+            <hr v-if="bottomSheet && index > 0" class="divider" :data-left="hasThumbnails ? 'image' : (option.icon ? 'icon' : undefined)" aria-hidden="true">
             <STMenuItem class="option" :data-bottom-sheet="bottomSheet ? '' : undefined" :label="option.label" :description="option.description" check="checkmark" :checked="option.value === getSelected()" @click="choose(option)">
-                <template v-if="option.icon || hasImages" #left>
+                <template v-if="option.icon || hasThumbnails" #left>
                     <STThumbnail v-if="option.image" :src="option.image" :icon="option.icon" />
-                    <span v-else class="option-icon" :data-image-width="hasImages ? '' : undefined">
+                    <STThumbnail v-else-if="option.color && option.icon" filled :icon="option.icon" :color="option.color" />
+                    <span v-else class="option-icon" :data-image-width="hasThumbnails ? '' : undefined">
                         <img v-if="option.flag" class="flag" :src="option.flag" alt="">
                         <STIcon v-else-if="option.icon" :name="option.icon" :variant="option.iconVariant" size="small" />
                     </span>
@@ -44,7 +45,7 @@ const props = defineProps<{
 
 const dismiss = useDismiss();
 const bottomSheet = useBottomSheet();
-const hasImages = computed(() => props.dropdown.options?.some(option => option.image || option.flag) ?? false);
+const hasThumbnails = computed(() => props.dropdown.options?.some(option => option.image || option.flag || option.color) ?? false);
 
 const query = ref('');
 const visibleOptions = computed(() => {

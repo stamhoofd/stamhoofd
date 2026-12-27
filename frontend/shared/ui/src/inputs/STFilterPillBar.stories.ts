@@ -25,7 +25,7 @@ const meta = {
                 component: [
                     'Gebruik STFilterPillBar onder een [STSearchBar](/docs/inputs-stsearchbar--docs) voor de actieve filters: één [STFilterPill](/docs/inputs-stfilterpill--docs) per filter. Toon de balk enkel als er filters zijn.',
                     '',
-                    'De pills lopen door op de volgende regel. De knop + volgt de laatste pill en geeft `add`: open het filtervenster onder `event.currentTarget`. **Wissen** staat rechts op de laatste regel, verticaal gecentreerd, en geeft `clear`.',
+                    'De pills lopen door op de volgende regel. De knop + volgt de laatste pill en geeft `add`: open het filtervenster onder `event.currentTarget`. **Wissen** staat rechts op de laatste regel, verticaal gecentreerd, en geeft `clear`. Met `:clearable="false"` valt die knop weg.',
                     '',
                     '```vue',
                     '<STFilterPillBar @add="addFilter" @clear="clearFilters">',
@@ -148,6 +148,18 @@ export const BelowSearchBar: Story = {
                     <STFilterPill icon="history" name="Leeftijd" operator="≥" value="7" />
                 </STFilterPillBar>
             </div>`,
+    }),
+};
+
+/** Without “Wissen”, for a short list where every filter has its own ×. */
+export const NotClearable: Story = {
+    name: 'Without “Wissen”',
+    render: () => ({
+        components: { STFilterPillBar, STFilterPill },
+        template: `
+            <STFilterPillBar :clearable="false">
+                <STFilterPill icon="calendar" name="Werkjaar" operator="is" value="2026 - 2027" />
+            </STFilterPillBar>`,
     }),
 };
 

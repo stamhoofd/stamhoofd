@@ -28,7 +28,7 @@ defineProps<{
     /** Decorative icon from the Stamhoofd set. */
     icon?: string;
     /** Omit for a neutral background. */
-    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error';
+    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'warning' | 'error';
     /** Pass a formatted value, null while loading, or omit to hide. */
     count?: string | number | null;
 }>();
@@ -45,6 +45,7 @@ function toggle() {
 
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
+@use '../typography/status-colors.scss' as *;
 
 .st-table-group-header {
     display: flex;
@@ -89,6 +90,7 @@ function toggle() {
         (secondary, $color-secundary, $color-secundary-background, 34%),
         (tertiary, $color-tertiary, $color-tertiary-background, 34%),
         (success, $color-success, $color-success-background, 42%),
+        (warning, $color-status-warning, $color-status-warning, 14%),
         (error, $color-error, $color-error-background, 34%)
     ) {
         &[data-variant='#{$name}'] {
@@ -98,6 +100,10 @@ function toggle() {
                 color: $accent;
             }
         }
+    }
+
+    &[data-variant='warning'] .symbol {
+        @include dark-sign;
     }
 
     .caption {

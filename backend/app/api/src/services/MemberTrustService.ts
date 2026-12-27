@@ -218,10 +218,10 @@ export class MemberTrustService {
         }
         const now = new Date();
         now.setMilliseconds(0);
-        const updated = overwrite
-            ? (['status', 'reason', 'changedAt', 'changedBy', 'updatedAt'] as const)
-            : // No change: MySQL needs at least one assignment
-              (['memberId'] as const);
+        // MySQL needs at least one assignment, also when nothing should change
+        const updated: string[] = overwrite
+            ? ['status', 'reason', 'changedAt', 'changedBy', 'updatedAt']
+            : ['memberId'];
 
         await SQL.insert(MemberTrust.table)
             .columns(

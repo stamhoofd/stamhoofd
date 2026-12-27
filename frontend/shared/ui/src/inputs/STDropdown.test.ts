@@ -318,6 +318,22 @@ test('shows the image of an option in the menu and in the closed dropdown, and t
     expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withImage.querySelector('.label')!.getBoundingClientRect().left);
 });
 
+test('shows the icon of an option with a color on a square, in the menu and in the closed dropdown', async () => {
+    const { trigger } = renderOptions({ options: [{ ...options[0], color: '#ff17b2' }, options[1]] });
+    const closed = trigger.element().querySelector<HTMLElement>('.st-thumbnail')!;
+    expect(closed.querySelector('.icon.success')).not.toBeNull();
+    expect(closed.style.getPropertyValue('--st-thumbnail-hue')).toBe('320deg');
+
+    await trigger.click();
+    const items = getMenu().getByRole('option');
+    await expect.element(items.first()).toBeVisible();
+    const [withColor, withIcon] = items.elements();
+    expect(withColor.querySelector('.st-thumbnail .icon.success')).not.toBeNull();
+    expect(withIcon.querySelector('.st-thumbnail')).toBeNull();
+    expect(withIcon.querySelector('.icon.clock')).not.toBeNull();
+    expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withColor.querySelector('.label')!.getBoundingClientRect().left);
+});
+
 test('an icon-only dropdown shows its text in the menu and keeps it as its accessible name', async () => {
     const { screen, trigger } = renderOptions({ iconOnly: true, options: [{ ...options[0], icon: 'success' }, options[1]] });
     await expect.element(trigger).toHaveTextContent('');

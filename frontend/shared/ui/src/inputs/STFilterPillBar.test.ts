@@ -109,6 +109,13 @@ test('wraps the add button and “Wissen” together, so “Wissen” is never a
     }
 });
 
+test('shows the add button without “Wissen” when it is not clearable', () => {
+    const screen = render(() => h(STFilterPillBar, { clearable: false }, () => h(STFilterPill, { name: 'Werkjaar', operator: 'is', value: '2026 - 2027' })));
+
+    expect(screen.getByRole('button', { name: 'Filter toevoegen' }).query()).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Wissen' }).query()).toBeNull();
+});
+
 test('read-only: shows only the pills, without + and Wissen', () => {
     const screen = render(() => h(STFilterPillBar, { readonly: true }, () => [
         h(STFilterPillBarSection, () => [
