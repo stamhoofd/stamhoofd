@@ -11,6 +11,7 @@ import {
     Payment,
     RegistrationFactory,
     RegistrationPeriod,
+    RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
@@ -534,6 +535,14 @@ describe('AttendanceService', () => {
             const period = (await RegistrationPeriod.getByID(organization.periodId))!;
             period.endDate = new Date(Date.now() - day);
             await period.save();
+            // The organization did not start a new period yet
+            expect((await getForMember(event.id, old.user, organization)).attendees).toHaveLength(
+                1,
+            );
+            organization.periodId = (
+                await new RegistrationPeriodFactory({ organization }).create()
+            ).id;
+            await organization.save();
             expect((await getForMember(event.id, old.user, organization)).attendees).toEqual([]);
         });
 
@@ -967,9 +976,6 @@ describe('AttendanceService', () => {
                 const organization = await new OrganizationFactory({}).create();
                 organization.privateMeta.featureFlags = [attendanceFeatureFlag];
                 await organization.save();
-                const period = (await RegistrationPeriod.getByID(organization.periodId))!;
-                period.endDate = new Date(Date.now() + 300 * day);
-                await period.save();
                 const group = await createGroup(organization, 'Jins');
                 return { organization, group };
             };

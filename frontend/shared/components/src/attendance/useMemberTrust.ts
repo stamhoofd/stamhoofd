@@ -57,8 +57,8 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
             await request('POST', member.value.id, MemberTrustRequest.create({ trusted }));
             if (!silent) {
                 Toast.success(trusted
-                ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
-                : $t('{name} ziet niet wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })).show();
+                    ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
+                    : $t('{name} ziet niet wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })).show();
             }
         } catch (error) {
             Toast.fromError(error).show();

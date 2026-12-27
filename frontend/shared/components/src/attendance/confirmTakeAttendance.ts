@@ -13,5 +13,6 @@ export async function confirmTakeAttendance(event: Event): Promise<boolean> {
         title: $t('Nu al aanwezigheden opnemen?'),
         description: $t('Deze activiteit begint pas op {date}. Zodra je iemand aanduidt, tellen alle anderen als afwezig of verontschuldigd.', { date: Formatter.dateWithDay(event.startDate) }),
         confirmText: $t('Toch opnemen'),
+        destructive: false,
     });
 }
