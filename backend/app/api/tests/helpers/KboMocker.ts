@@ -11,10 +11,24 @@ type KboCompany = {
     status?: 'AC' | 'ST';
     isNaturalPerson?: boolean;
     hasVATNumber?: boolean;
+    functions?: KboFunction[];
+};
+
+type KboFunction = {
+    code: string;
+    /** First name and last name. Without a person, the function belongs to another company. */
+    person?: [string, string];
+    end?: string;
+    strikingOff?: string;
+    activeFlag?: boolean;
 };
 
 function describe(value: string, language = 'nl') {
     return `<ns2:Description><ns2:Value>${value}</ns2:Value><ns2:Language>${language}</ns2:Language></ns2:Description>`;
+}
+
+function createFunction({ code, person, end, strikingOff, activeFlag }: KboFunction) {
+    return `<ns2:Function><ns2:Code>${code}</ns2:Code>${describe('Functie')}<ns2:Period><ns2:Begin>2020-01-01</ns2:Begin>${end ? `<ns2:End>${end}</ns2:End>` : ''}</ns2:Period>${person ? `<ns2:Person><ns2:Surname>${person[1]}</ns2:Surname><ns2:GivenName>${person[0]}</ns2:GivenName></ns2:Person>` : '<ns2:EnterpriseNumber>447757344</ns2:EnterpriseNumber>'}${strikingOff ? `<ns2:StrikingOff>${strikingOff}</ns2:StrikingOff>` : ''}${activeFlag === undefined ? '' : `<ns2:ActiveFlag>${activeFlag}</ns2:ActiveFlag>`}</ns2:Function>`;
 }
 
 /**
@@ -74,7 +88,7 @@ export class KboMocker {
                 )
                 .join(
                     '',
-                )}${company.address ?? KboMocker.address}${company.hasVATNumber ? `<ns2:Qualification><ns2:Code>00084</ns2:Code>${describe('Onderworpen aan btw')}<ns2:Period><ns2:Begin>1993-06-01</ns2:Begin></ns2:Period></ns2:Qualification>` : ''}</ns2:Enterprise>`;
+                )}${company.address ?? KboMocker.address}${company.hasVATNumber ? `<ns2:Qualification><ns2:Code>00084</ns2:Code>${describe('Onderworpen aan btw')}<ns2:Period><ns2:Begin>1993-06-01</ns2:Begin></ns2:Period></ns2:Qualification>` : ''}${(company.functions ?? []).map(createFunction).join('')}</ns2:Enterprise>`;
         return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><ReplyContext xmlns:ns2="http://economie.fgov.be/kbopub/webservices/v1/datamodel" xmlns="http://economie.fgov.be/kbopub/webservices/v1/messages"><ReplyStatus><Code>${company ? '00001' : '00010'}</Code></ReplyStatus><AccountBalance>2999</AccountBalance><SnapshotDate>2026-12-22</SnapshotDate></ReplyContext></soap:Header><soap:Body>${enterprise ? `<ReadEnterpriseReply xmlns:ns2="http://economie.fgov.be/kbopub/webservices/v1/datamodel" xmlns="http://economie.fgov.be/kbopub/webservices/v1/messages">${enterprise}</ReadEnterpriseReply>` : ''}</soap:Body></soap:Envelope>`;
     }
 }

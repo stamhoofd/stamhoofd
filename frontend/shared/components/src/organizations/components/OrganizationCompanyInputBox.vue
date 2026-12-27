@@ -328,7 +328,7 @@ async function confirmDifferences(): Promise<boolean> {
     return choice !== 'cancel';
 }
 
-defineExpose({ confirmDifferences, isBlocked });
+defineExpose({ confirmDifferences, isBlocked, registeredCompany });
 </script>
 
 <style scoped lang="scss">

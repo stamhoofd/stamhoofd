@@ -499,6 +499,87 @@ test.describe('Payment accounts', () => {
             expect(await page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
         });
 
+        test('The directors of the company register are filled in when there are none yet', async ({ page }) => {
+            kbo.companies.set('0411905847', {
+                legalFormCode: '017',
+                names: { nl: 'Ruimtereis' },
+                functions: [{ code: '10010', person: ['Alex', 'Demo'] }, { code: '10002', person: ['Kim', 'Demo'] }],
+            });
+            kbo.start();
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+
+            const persons = page.getByTestId('stripe-person');
+            await expect(page.getByTestId('registered-directors')).toBeVisible();
+            await expect(persons).toHaveCount(2);
+            // Also an administrator, so we know the email address
+            await expect(persons.first()).toContainText('Alex Demo');
+            await expect(persons.first()).toContainText('Voorzitter');
+            await expect(persons.first()).toContainText('@');
+            await expect(page.getByTestId('stripe-person-suggestion')).toHaveCount(0);
+
+            await test.step('a removed director does not come back', async () => {
+                await persons.filter({ hasText: 'Kim Demo' }).getByRole('button', { name: 'Persoon bewerken' }).click();
+                await page.getByTestId('save-view').filter({ has: page.getByTestId('first-name') }).locator('button.trash').click();
+                await page.getByTestId('centered-message').getByRole('button', { name: 'Ja, verwijderen' }).click();
+                await expect(persons).toHaveCount(1);
+                await goBack(page, 'Activiteit');
+                await goNext(page, 'Wie zit er in het bestuur?');
+                await expect(persons).toHaveCount(1);
+                await expect(page.getByTestId('registered-directors')).toHaveCount(0);
+                // One lookup is enough, because every lookup is paid
+                expect(kbo.requests).toHaveLength(1);
+            });
+
+            await page.getByTestId('complete-person').click();
+            await completePerson(page);
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await goNext(page, 'Wie is de vertegenwoordiger?');
+            await expect(page.getByTestId('stripe-representative')).toHaveCount(1);
+        });
+
+        test('The directors are replaced after correcting the company number', async ({ page }) => {
+            kbo.companies.set('0411905847', { legalFormCode: '017', names: { nl: 'Ruimtereis' }, functions: [{ code: '10002', person: ['Kim', 'Demo'] }] });
+            kbo.companies.set('0447757344', { legalFormCode: '017', names: { nl: 'Ruimtereis' }, functions: [{ code: '10002', person: ['Sam', 'Demo'] }] });
+            kbo.start();
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await expect(page.getByTestId('stripe-person')).toContainText('Kim Demo');
+
+            await goBack(page, 'Gegevens');
+            await page.getByTestId('stripe-company').getByRole('button').click();
+            await page.getByRole('textbox', { name: 'Ondernemingsnummer' }).fill('0447.757.344');
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'KBO-gegevens overnemen' }).click();
+            await expect(page.getByTestId('stripe-company')).toContainText('0447757344');
+            await goNext(page, 'Wat is je website?');
+            await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+            await goNext(page, 'Wat organiseer of verkoop je?');
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await expect(page.getByTestId('stripe-person')).toHaveCount(1);
+            await expect(page.getByTestId('stripe-person')).toContainText('Sam Demo');
+            await expect(page.getByTestId('registered-directors')).toBeVisible();
+        });
+
+        test('The directors are also filled in for new billing details', async ({ page }) => {
+            kbo.companies.set('0411905847', { legalFormCode: '017', names: { nl: 'Ruimtereis' }, functions: [{ code: '10002', person: ['Kim', 'Demo'] }] });
+            kbo.start();
+            organization.website = 'https://www.ruimtereis.be';
+            await organization.save();
+            await addStripeAccount(page);
+            await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
+            await page.getByRole('option', { name: 'Vereniging zonder winstoogmerk' }).click();
+            await page.getByRole('textbox', { name: 'Ondernemingsnummer' }).fill('0411.905.847');
+            await expect(page.getByPlaceholder('bv. Ruimtereis')).toHaveValue('Ruimtereis');
+            await goNext(page, 'Wat is je website?');
+            await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+            await goNext(page, 'Wat organiseer of verkoop je?');
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await expect(page.getByTestId('stripe-person')).toContainText('Kim Demo');
+            // One lookup is enough, because every lookup is paid
+            expect(kbo.requests).toHaveLength(1);
+        });
+
         test('An administrator who is not in the board can represent the association', async ({ page }) => {
             await startWithCompany(page, CompanyLegalForm.Association);
             await goNext(page, 'Wie zit er in het bestuur?');

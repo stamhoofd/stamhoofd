@@ -5,6 +5,10 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
+        <STMessageBox v-if="isFilledIn && persons.length" data-testid="registered-directors">
+            {{ $t('We hebben de bestuurders uit de KBO ingevuld. Kijk na of ze nog kloppen.') }}
+        </STMessageBox>
+
         <STList v-if="persons.length">
             <STListItem v-for="person of persons" :key="person.id" data-testid="stripe-person">
                 <STListItemTitle :title="person.name || $t('%CL')" :level="2" />
@@ -77,7 +81,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
-import { hasStripePersonDetails, isStripeStakeholder } from './getStripePersonSuggestions';
+import { hasStripePersonDetails, isSameName, isStripeStakeholder } from './getStripePersonSuggestions';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
@@ -85,6 +89,8 @@ const props = defineProps<{
     company: Company;
     stakeholders: CompanyStakeholders;
     suggestions: StripePerson[];
+    /** We just added the directors of the company register (KBO). */
+    isFilledIn: boolean;
     nextHandler: () => Promise<void>;
 }>();
 
@@ -96,7 +102,8 @@ const organizationAddresses = [organization.value.address, props.company.address
 /** The draft also has a representative who isn't a director, and the owners from before a change of the legal form. */
 const persons = computed(() => props.draft.persons.filter(p => isStripeStakeholder(p, props.stakeholders)));
 const visibleSuggestions = computed(() => props.suggestions
-    .filter(s => !persons.value.some(p => p.id === s.id))
+    // A director can have another account with the same name
+    .filter(s => !persons.value.some(p => p.id === s.id || isSameName(p, s)))
     // Keep what was already filled in for a representative
     .map(s => props.draft.persons.find(p => p.id === s.id)?.patch({ title: s.title }) ?? s));
 

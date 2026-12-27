@@ -1,4 +1,5 @@
 import {
+    ArrayDecoder,
     AutoEncoder,
     BooleanDecoder,
     DateDecoder,
@@ -8,6 +9,18 @@ import {
 } from '@stamhoofd/common-encoding';
 import { Address } from '../addresses/Address.js';
 import { CompanyLegalForm, CompanyLegalFormHelper } from '../CompanyLegalForm.js';
+
+/** The register only publishes the name of a person. */
+export class RegisteredDirector extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    firstName: string;
+
+    @field({ decoder: StringDecoder })
+    lastName: string;
+
+    @field({ decoder: BooleanDecoder })
+    isChairperson = false;
+}
 
 /**
  * The data of a company in the Belgian company register (KBO).
@@ -35,6 +48,10 @@ export class RegisteredCompany extends AutoEncoder {
     /** Doesn't tell whether the company has to charge VAT: a company that is exempt can also have a VAT number. */
     @field({ decoder: BooleanDecoder })
     hasVATNumber: boolean;
+
+    /** Everybody who is a director now. Without the companies that are a director. */
+    @field({ decoder: new ArrayDecoder(RegisteredDirector), ...NextVersion })
+    directors: RegisteredDirector[] = [];
 
     /**
      * The last day that is included in the data, to show when it differs from what the user filled in.

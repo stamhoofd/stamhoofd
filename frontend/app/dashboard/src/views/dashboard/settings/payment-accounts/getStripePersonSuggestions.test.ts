@@ -1,10 +1,11 @@
-import { Address, MemberDetails, Organization, Parent, Permissions, User, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Address, Company, MemberDetails, Organization, Parent, Permissions, User, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { RegisteredCompany, RegisteredDirector } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
-import { getStripePersonSuggestions, getStripeRepresentativeWithoutTitle, guessStripeRepresentative } from './getStripePersonSuggestions';
+import { createStripeDirectors, getRegisteredDirectors, getStripePersonSuggestions, getStripeRepresentativeWithoutTitle, guessStripeRepresentative } from './getStripePersonSuggestions';
 
 const address = Address.create({ street: 'Demostraat', number: '12', postalCode: '9000', city: 'Gent', country: Country.Belgium });
 const organization = Organization.create({ name: 'Ruimtereis', uri: 'ruimtereis', address });
@@ -56,6 +57,57 @@ test('uses the data of a parent', () => {
         parents: [Parent.create({ firstName: 'Alex', lastName: 'Demo', phone: '+32 470 12 34 56', address })],
     });
     expect(suggest([createAdmin('Alex')], [child])[0]).toMatchObject({ phone: '+32 470 12 34 56', birthDay: null });
+});
+
+test('adds what we know about an administrator to the directors of the company register', () => {
+    const directors = [
+        RegisteredDirector.create({ firstName: 'ALEX', lastName: 'DEMO', isChairperson: true }),
+        RegisteredDirector.create({ firstName: 'Sam', lastName: 'Demo' }),
+        RegisteredDirector.create({ firstName: 'Kim', lastName: 'Demo' }),
+    ];
+    const persons = createStripeDirectors({
+        directors,
+        organization,
+        user: UserWithMembers.create({ ...createAdmin('Alex') }),
+        // Somebody without full access can also be a director
+        admins: [createAdmin('Alex'), createAdmin('Sam', { memberId: 'sam', level: PermissionLevel.Read })],
+        members: [createMember('sam', 'Sam', { address })],
+    });
+
+    expect(persons).toMatchObject([
+        { id: 'alex', firstName: 'Alex', email: 'alex@example.com', title: 'Voorzitter' },
+        { id: 'sam', firstName: 'Sam', email: 'sam@example.com', address: { street: 'Demostraat' }, title: 'Bestuurder' },
+        { firstName: 'Kim', lastName: 'Demo', email: null, title: 'Bestuurder' },
+    ]);
+});
+
+test('finds an administrator of whom the register writes the name without accents', () => {
+    const [person] = createStripeDirectors({
+        directors: [RegisteredDirector.create({ firstName: 'Andre', lastName: 'Demo' })],
+        organization,
+        user: null,
+        admins: [createAdmin('André')],
+        members: [],
+    });
+    expect(person).toMatchObject({ firstName: 'André', email: 'andré@example.com' });
+});
+
+test('only uses the directors of an active company with the same number', () => {
+    const company = Company.create({ name: 'Ruimtereis', companyNumber: '0411.905.847' });
+    const registered = RegisteredCompany.create({
+        companyNumber: '0411905847',
+        name: 'Ruimtereis',
+        legalForm: null,
+        address: null,
+        isActive: true,
+        hasVATNumber: false,
+        updatedAt: null,
+        directors: [RegisteredDirector.create({ firstName: 'Kim', lastName: 'Demo' })],
+    });
+    expect(getRegisteredDirectors(company, [null, registered])).toHaveLength(1);
+    expect(getRegisteredDirectors(company, [registered.patch({ isActive: false })])).toEqual([]);
+    expect(getRegisteredDirectors(company.patch({ companyNumber: '0447.757.344' }), [registered])).toEqual([]);
+    expect(getRegisteredDirectors(company.patch({ companyNumber: null }), [null, registered])).toEqual([]);
 });
 
 test('the current choice stays the representative', () => {
