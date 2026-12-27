@@ -118,6 +118,11 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
 | `actions/STViewActionButton.vue`             | the save button of `SaveView` and `EditorView`: the view passes what the button does, and it chooses the text, icon and color                |
 | `inputs/STImageCropper.vue`                  | New: chooses the part of a photo to keep, with a fixed or free format; the view around it zooms with buttons and saves                       |
+| `inputs/STIconPicker.vue`                    | New: chooses an icon and its color, or an own svg or image; `loadMoreIcons` adds another icon set to the search                              |
+| `inputs/STColorSwatches.vue`                 | New: a row of colored circles, with an `STColorPicker` below them for any other color                                                        |
+| `inputs/STColorPicker.vue`                   | New: an area for saturation and brightness, a slider for the hue and a hex field                                                             |
+| `inputs/STColorInput.vue`                    | The field of `ColorInput`, with an `STColorPicker` instead of the browser's; `ColorInput` stays the wrapper that validates                   |
+| `typography/STSvgIcon.vue`                   | New: draws the svg of a user in the color of the text. Safe for any svg: it only draws shapes, so never use `v-html` for an svg              |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |

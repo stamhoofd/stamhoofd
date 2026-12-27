@@ -24,6 +24,9 @@
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <!-- Small is the 16 px of a medium thumbnail, with the bold glyph of an icon that has one, like the other small icons in a list -->
+        <span v-else-if="svg" class="fallback-icon own-icon">
+            <STSvgIcon :svg="svg" />
+        </span>
         <STIcon v-else class="fallback-icon" :name="icon!" :size="resolvedSize === 'medium' ? 'small' : undefined" />
         <!-- Below the badge, which stays readable -->
         <span v-if="loading || hoverIcon" class="overlay">
@@ -59,6 +62,7 @@ import STSpinner from '../feedback/STSpinner.vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
+import STSvgIcon from './STSvgIcon.vue';
 import type { ThumbnailBadge } from './ThumbnailBadge.ts';
 import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { useThumbnailStack } from './useThumbnailStack.ts';
@@ -74,10 +78,12 @@ const props = defineProps<{
     initials?: string;
     /** Size of the initials at large size: medium (at most 14 px for one or two letters, the default) or small (two letters are as small as three, like the initials of an organization). */
     initialsSize?: 'small' | 'medium';
-    /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. Omit to use the primary color. */
+    /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. An icon gets the color itself, with the contrast correction of the theme. Omit to use the primary color. */
     color?: string | null;
     /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Without background at small and medium, light gray or dark with the gray variant; on a colored square at large. */
     icon?: string;
+    /** Markup of an own svg icon. Replaces icon and looks the same: its shapes get the color of the thumbnail. */
+    svg?: string;
     /** Size of the icon at large size: medium (20 px, the default, like the former IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
     /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color without a square. */
@@ -142,7 +148,7 @@ const kind = computed(() => {
     if (props.initials) {
         return 'initials';
     }
-    if (props.icon) {
+    if (props.svg || props.icon) {
         return 'icon';
     }
     return null;
@@ -153,6 +159,7 @@ const visibleInitials = computed(() => [...props.initials ?? ''].slice(0, resolv
 const hueAndSaturation = computed(() => props.color ? hexToHueAndSaturation(props.color) : null);
 const colorStyle = computed(() => hueAndSaturation.value
     ? {
+            '--st-thumbnail-color': props.color!.trim(),
             '--st-thumbnail-hue': hueAndSaturation.value.hue + 'deg',
             '--st-thumbnail-saturation-factor': String(hueAndSaturation.value.saturation),
         }
@@ -241,6 +248,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     &[data-colored] {
         --st-thumbnail-background: #{tone($color-primary-light-original, var(--dark-raised-lightness, 0%))};
         --st-thumbnail-foreground: #{tone($color-primary-dark-original)};
+    }
+
+    // An icon gets the color itself, with the contrast correction of our own colors, so the color is easy to recognize
+    &[data-colored][data-kind='icon'] {
+        @include color-on-background(var(--st-thumbnail-color), --st-thumbnail-foreground);
     }
 
     &[data-variant='secondary'] {
@@ -462,6 +474,14 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         @media (max-width: 350px) {
             --st-icon-size: 14px;
         }
+    }
+
+    // The size of an STIcon, but without the visual correction of the icon font
+    > .own-icon {
+        display: flex;
+        width: var(--st-icon-size, 16px);
+        height: var(--st-icon-size, 16px);
+        margin-right: 0;
     }
 
     // The same in both themes, like the photo below it

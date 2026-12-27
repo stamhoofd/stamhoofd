@@ -9,9 +9,9 @@
             inputmode="search"
             :label="label"
             :placeholder="label"
-            role="combobox"
-            aria-expanded="true"
-            aria-autocomplete="list"
+            :role="menu ? 'combobox' : undefined"
+            :aria-expanded="menu ? 'true' : undefined"
+            :aria-autocomplete="menu ? 'list' : undefined"
             :aria-controls="menu?.listId"
             :aria-activedescendant="menu?.activeId.value ?? undefined"
             enterkeyhint="go"
@@ -35,6 +35,8 @@ import { useMenu } from './useMenu.ts';
 const props = defineProps<{
     /** Placeholder and accessible name. Defaults to "Zoeken". */
     placeholder?: string;
+    /** For a menu that shows something else than STMenuItems, such as a grid of icons. The parent handles the arrow keys and Enter. */
+    standalone?: boolean;
 }>();
 
 const $t = useTranslate();
@@ -42,7 +44,8 @@ const label = computed(() => props.placeholder ?? $t('%KC'));
 
 const model = defineModel<string>({ default: '' });
 const input = useTemplateRef('input');
-const menu = useMenu();
+const surroundingMenu = useMenu();
+const menu = props.standalone ? null : surroundingMenu;
 
 // The items change with the query, so select the first result again
 watch(model, () => {
@@ -93,6 +96,11 @@ defineExpose({
     padding: 0 15px;
     border-bottom: $border-width-thin solid $color-border-lighter;
     color: $color-gray-1;
+
+    // Higher than the header of the menu (48 px), so it is easy to tap
+    @media (pointer: coarse) {
+        height: 54px;
+    }
 
     > .search-input {
         flex: 1 1 auto;
