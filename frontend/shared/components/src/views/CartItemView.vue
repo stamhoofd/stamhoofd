@@ -184,6 +184,7 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
+import { getCartItemButtonPrice, priceCartItem } from '../helpers/priceCartItem';
 import { getOrderButtonText } from '../helpers/webshopWording';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useErrors } from '../errors/useErrors';
@@ -309,20 +310,9 @@ function liveSave() {
 
 function onChangeItem() {
     // Update the cart price on changes
-    const clonedCheckout = props.checkout.clone();
-    if (props.oldItem) {
-        clonedCheckout.cart.removeItem(props.oldItem);
-    }
-    if (!cartEnabled.value) {
-        clonedCheckout.cart.clear();
-    }
-    const pricedItemClone = props.cartItem.clone();
-    clonedCheckout.cart.addItem(pricedItemClone, false); // No merging (otherwise prices are not updated)
-
-    // Calculate prices
-    clonedCheckout.update(props.webshop);
-    pricedCheckout.value = clonedCheckout;
-    pricedItem.value = pricedItemClone;
+    const priced = priceCartItem(props);
+    pricedCheckout.value = priced.checkout;
+    pricedItem.value = priced.item;
 }
 
 const formattedPriceWithDiscount = computed(() => pricedItem.value.getFormattedPriceWithDiscount());
@@ -413,7 +403,7 @@ function chooseSeats() {
         oldItem: props.oldItem,
         webshop: props.webshop,
         admin: props.admin,
-        cart: cart.value,
+        checkout: props.checkout,
         saveHandler: props.saveHandler,
     });
 
@@ -456,14 +446,7 @@ const buttonPrice = computed(() => {
     if (props.admin || willNeedSeats.value) {
         return null;
     }
-    if (cartEnabled.value) {
-        return pricedItem.value.getPriceWithDiscounts();
-    }
-    // The total is only shown separately when other costs (e.g. administration fees or delivery) need to be listed
-    if (pricedCheckout.value.priceBreakown.length > 1) {
-        return null;
-    }
-    return pricedCheckout.value.totalPrice;
+    return getCartItemButtonPrice({ item: pricedItem.value, checkout: pricedCheckout.value, webshop: props.webshop });
 });
 const withSeats = computed(() => props.cartItem.product.seatingPlanId !== null);
 const suffixSingular = computed(() => {

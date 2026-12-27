@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, RichText, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -96,6 +96,12 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
                 }),
             ],
         });
+        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
+        seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 3_00_00 })];
+        for (const seat of seatingPlan.sections.flatMap(section => section.rows).flatMap(row => row.seats)) {
+            seat.category = 'vip';
+        }
+        await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { orderMode: WebshopOrderMode.Bulk });
         await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -106,6 +112,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await flow.startBulkOrder();
 
         // Seats are chosen once for both tickets of the seated product
+        await expect(page.getByTestId('bulk-seats-view').getByTestId('seat-category-legend')).toHaveText(/VIP\s*\+\s*€\s*3/);
         await flow.chooseBulkSeats('Voorstelling', 2);
 
         // Only the workshop needs details
@@ -129,7 +136,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         const workshop = items.find(i => i.product.name === 'Workshop')!;
         expect(workshop.options[0].option.name).toBe('Vlees');
         expect(workshop.fieldAnswers[0].answer).toBe('Alice');
-        expect(orders[0].data.totalPrice).toBe(2 * 10_00_00 + 5_00_00 + 2_00_00);
+        expect(orders[0].data.totalPrice).toBe(2 * (10_00_00 + 3_00_00) + 5_00_00 + 2_00_00);
     });
 
     test('Skips the seat and details steps when nothing needs them, preselects a single product', async ({ page }) => {

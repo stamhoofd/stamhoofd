@@ -1578,7 +1578,6 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         height: var(--h);
         box-sizing: border-box;
         @extend %style-input-box;
-        background: white;
         border-radius: 5px;
         contain: strict;
         will-change: transform, width, height;
@@ -1637,7 +1636,8 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         box-sizing: border-box;
         contain: layout size;
         z-index: 1;
-        color: var(--color);
+        // Seats without a color keep the color of the text
+        @include color-on-background(var(--color));
 
         &.disabledPerson:not(:focus) {
             font-size: 10px;

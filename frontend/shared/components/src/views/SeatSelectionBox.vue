@@ -36,6 +36,7 @@
                                 :class="{
                                     space: seat.isSpace,
                                     disabledPerson: isDisabledPersonSeat(seat),
+                                    colored: !!getSeatColor(seat),
                                     selected: isSelected(row, seat),
                                     highlighted: isHighlighted(row, seat) && !isSelected(row, seat),
                                     hasHighlights: validHighlightSeats.length > 0 && !setSeats,
@@ -47,6 +48,7 @@
                                     '--x': seat.x + 'px',
                                     '--y': seat.y + 'px',
                                     '--color': getSeatColor(seat),
+                                    '--color-contrast': isSelected(row, seat) ? getContrastColor(seat) : undefined,
                                 }"
                                 data-testid="seat-button"
                                 @click="onClick(row, seat)"
@@ -66,8 +68,8 @@
 <script lang="ts" setup>
 import { useIsMobile } from '#hooks/useIsMobile.ts';
 import type { SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
-import { CartReservedSeat, ReservedSeat, SeatingSizeConfiguration, SeatMarkings } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
+import { ReservedSeat, SeatingSizeConfiguration, SeatMarkings } from '@stamhoofd/structures';
+import { Colors } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watchEffect } from 'vue';
 
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -84,10 +86,6 @@ const props = withDefaults(defineProps<{
      */
     reservedSeats?: ReservedSeat[];
     highlightSeats?: (ReservedSeat | null)[];
-    /**
-     * Don't mention the extra price of a selected seat, because it is not charged
-     */
-    hideSeatPrice?: boolean;
     setSeats?: (seats: ReservedSeat[]) => void;
     onClickSeat?: (seat: ReservedSeat) => void;
     onHoverSeat?: (seat: ReservedSeat) => void;
@@ -98,7 +96,6 @@ const props = withDefaults(defineProps<{
     seats: () => [],
     reservedSeats: () => [],
     highlightSeats: () => [],
-    hideSeatPrice: false,
     setSeats: undefined,
     onClickSeat: undefined,
     onHoverSeat: undefined,
@@ -106,7 +103,6 @@ const props = withDefaults(defineProps<{
 
 const isMobile = useIsMobile();
 const selectedSeats = ref<HTMLButtonElement[]>([]);
-let lastPriceToast: Toast | null = null;
 const validHighlightSeats = computed(() => props.highlightSeats.filter((seat): seat is ReservedSeat => seat !== null));
 
 const defaultSizeConfig = computed(() => {
@@ -210,6 +206,14 @@ function getSeatColor(seat: SeatingPlanSeat) {
     return props.seatingPlan.getSeatColor(seat);
 }
 
+/**
+ * The color of the number of a selected seat, which is filled with the color of its category
+ */
+function getContrastColor(seat: SeatingPlanSeat) {
+    const color = getSeatColor(seat);
+    return color ? Colors.getContrastColor(color) : undefined;
+}
+
 function onHover(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     if (props.onHoverSeat) {
         props.onHoverSeat(toReservedSeat(row, seat));
@@ -224,9 +228,6 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     if (!props.setSeats || seat.isSpace) {
         return;
     }
-
-    lastPriceToast?.hide();
-    lastPriceToast = null;
 
     if (isSelected(row, seat)) {
         props.setSeats(props.seats.filter(s => s.section !== props.seatingPlanSection.id || s.row !== row.label || s.seat !== seat.label));
@@ -264,17 +265,6 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     }
 
     props.setSeats(seats);
-
-    if (props.hideSeatPrice) {
-        return;
-    }
-
-    const cartReservedSeat = CartReservedSeat.create(addedSeat);
-    cartReservedSeat.calculatePrice(props.seatingPlan);
-    if (cartReservedSeat.price > 0) {
-        lastPriceToast = new Toast($t('%12s') + ' ' + Formatter.price(cartReservedSeat.price), 'info');
-        lastPriceToast.show();
-    }
 }
 </script>
 
@@ -347,7 +337,6 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
         @extend %style-interactive-small;
         line-height: var(--h);
         color: $color-dark;
-        color: var(--color, $color-dark);
         text-align: center;
 
         &.disabledPerson > .nr {
@@ -384,6 +373,15 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
         .nr {
             opacity: 0.5;
         }
+
+        &.colored {
+            @include color-on-background(var(--color));
+
+            .nr {
+                opacity: 1;
+            }
+        }
+
         &.space {
             font-size: 16px;
             color: $color-gray-text;
@@ -425,7 +423,7 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
         }
 
         &.selected {
-            color: $color-primary-contrast;
+            color: var(--color-contrast, $color-primary-contrast);
             font-weight: bold;
 
             &::after {

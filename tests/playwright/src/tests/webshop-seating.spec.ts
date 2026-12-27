@@ -276,6 +276,38 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             expect(copy.seatCount).toBe(otherWebshop.meta.seatingPlans[0].seatCount);
         });
 
+        test('The color of a seat category can be chosen and reset', async ({ page }) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanColor');
+            const getColors = async () => (await Webshop.getByID(webshop.id))!.meta.seatingPlans[0].categories.map(c => c.color);
+            const categoryView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: /^(Zetelcategorie toevoegen|Categorie bewerken)$/ }) });
+            const colorInput = categoryView.getByPlaceholder('Automatisch');
+            const chooseColor = async (color: string) => {
+                await colorInput.fill(color);
+                // The color is only used after leaving the field
+                await colorInput.blur();
+                await categoryView.getByTestId('save-button').click();
+            };
+            const savePlan = async () => {
+                await expect(categoryView).toHaveCount(0);
+                await editor(page).getByTestId('save-button').click();
+                await expect(editor(page)).toHaveCount(0);
+            };
+
+            await page.getByTestId('seating-plan-row').click();
+            await editor(page).getByRole('heading', { name: 'Nieuwe categorie' }).click();
+            await categoryView.locator('input[type="text"]').first().fill('Comfort');
+            await chooseColor('#12abcd');
+            await savePlan();
+            expect(await getColors()).toEqual(['#12ABCD']);
+
+            await page.getByTestId('seating-plan-row').click();
+            await editor(page).getByRole('heading', { name: 'Comfort' }).click();
+            await expect(colorInput).toHaveValue('#12ABCD');
+            await chooseColor('');
+            await savePlan();
+            expect(await getColors()).toEqual([null]);
+        });
+
         test('A new seating plan with an extra zone is linked to a ticket in the same save', async ({ page }) => {
             const { webshop } = await openSeatingPlans(page, 'SeatPlanNew');
 

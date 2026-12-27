@@ -81,7 +81,8 @@ async function orderTicket(page: Page, webshop: Webshop, productName: string, { 
     const seatsView = page.getByTestId('choose-seats-view');
     await seatsView.getByTestId('seat-button').first().click();
     await expect(seatsView).toContainText('1 / 1');
-    await expect(page.getByText('Deze plaats heeft een meerprijs van')).toHaveCount(extraCosts ? 1 : 0);
+    await expect(seatsView.getByTestId('seat-category-legend').getByText(/\+\s€\s5/)).toHaveCount(extraCosts ? 1 : 0);
+    await expect(seatsView.getByTestId('confirm-seats-button')).toContainText(extraCosts ? /€\s28/ : /€\s20/);
     await seatsView.getByTestId('confirm-seats-button').click();
     await expect(page.getByTestId('cart-added-toast').first()).toBeVisible();
 

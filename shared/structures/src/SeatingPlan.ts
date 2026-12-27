@@ -279,6 +279,12 @@ export class SeatingPlanCategory extends AutoEncoder {
      */
     @field({ decoder: BooleanDecoder, version: 218 })
     adminOnly = false;
+
+    /**
+     * Chosen color as a hex code. Read SeatingPlan.getCategoryColor instead: it picks a color when this is null.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    color: string | null = null;
 }
 
 export class SeatingPlan extends AutoEncoder {
@@ -369,17 +375,37 @@ export class SeatingPlan extends AutoEncoder {
         return null;
     }
 
-    getCategoryColor(categoryId) {
-        const colorIndexes = [
-            '',
-            'var(--color-secundary)',
-            'var(--color-tertiary)',
-            'var(--color-warning)',
-        ];
-        const category = this.categories.findIndex((c) => c.id === categoryId);
-        if (category) {
-            return colorIndexes[category] ?? '';
+    /**
+     * The chosen color of the category, or an automatic one, as a hex code.
+     *
+     * Empty for the first category when it has no extra price, and for deleted categories. Every other category has a
+     * color. The automatic colors repeat from the ninth category.
+     */
+    getCategoryColor(categoryId: string): string {
+        const index = this.categories.findIndex((c) => c.id === categoryId);
+        if (index === -1) {
+            return '';
         }
+        const chosenColor = this.categories[index].color;
+        if (chosenColor) {
+            return chosenColor;
+        }
+        if (index === 0) {
+            return this.categories[0].price === 0 ? '' : '#15c16b';
+        }
+
+        // No blue: that is the default color of a selected seat. Most are the colors of the design system, as hex codes to
+        // calculate the contrast with the text on them.
+        const colors = [
+            '#8b17ff',
+            '#ff17b2',
+            '#ffaa00',
+            '#00a8c6',
+            '#f0153d',
+            '#b36b36',
+            '#7f9300',
+        ];
+        return colors[(index - 1) % colors.length];
     }
 
     getSeatColor(seat: SeatingPlanSeat) {

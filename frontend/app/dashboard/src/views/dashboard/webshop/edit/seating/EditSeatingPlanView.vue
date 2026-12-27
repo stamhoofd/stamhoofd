@@ -362,7 +362,13 @@ defineExpose({
 </script>
 
 <style lang="scss">
+@use '@stamhoofd/scss/base/variables.scss' as *;
+
 .edit-seating-plan-view {
     --st-popup-width: 1200px;
+
+    .icon.dot.custom-color {
+        @include color-on-background(var(--color));
+    }
 }
 </style>
