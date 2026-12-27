@@ -2,6 +2,7 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Organization, OrganizationEventType, OrganizationMetaData, Platform } from '@stamhoofd/structures';
 import { EventTypeDefaults, PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -42,6 +43,7 @@ function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?
     return {
         request,
         pop,
+        present,
         saved: async () => {
             await vi.waitFor(() => expect(pop).toHaveBeenCalled());
             return organization.patch(request.mock.calls[0][0].body).meta;
@@ -56,7 +58,7 @@ test('a new type is saved with everything that was filled in', async () => {
     // Roles can only refer to a type that exists
     await expect.element(page.getByTestId('event-type-access')).not.toBeInTheDocument();
 
-    await userEvent.fill(page.getByTestId('event-type-name'), 'Kamp');
+    await userEvent.fill(page.getByTestId('name-input'), 'Kamp');
     await userEvent.fill(page.getByTestId('event-type-description'), 'Een week weg');
     await expect.element(page.getByTestId('attendance-by-members')).not.toBeInTheDocument();
     await page.getByText($t('Aanwezigheden bijhouden')).click();
@@ -76,7 +78,7 @@ test('a new type is saved with everything that was filled in', async () => {
 
 test('a type needs a name', async () => {
     const { save, request } = setup({ type: rehearsal });
-    await userEvent.fill(page.getByTestId('event-type-name'), ' ');
+    await userEvent.fill(page.getByTestId('name-input'), ' ');
     await save();
 
     await expect.element(page.getByText($t('Vul een naam in voor dit type'))).toBeVisible();
@@ -98,7 +100,7 @@ test.each([
 ])('only the defaults of a built-in type change, %s', async (_, platformEventTypes) => {
     const { save, saved } = setup({ type: OrganizationEventType.create({ id: 'camp', name: 'Kamp', description: 'Minstens drie nachten' }), isBuiltIn: true }, { platformEventTypes });
     await expect.element(page.getByText('Minstens drie nachten')).toBeVisible();
-    await expect.element(page.getByTestId('event-type-name')).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('name-input')).not.toBeInTheDocument();
     await expect.element(page.getByTestId('event-type-access')).toBeVisible();
     expect(document.querySelector('.button.icon.trash')).toBeNull();
 
@@ -133,4 +135,22 @@ test('inside a platform an organization can delete its last own type', () => {
     TestUtils.setEnvironment('userMode', 'platform');
     setup({ type: rehearsal }, { eventTypes: [rehearsal] });
     expect(document.querySelector('.button.icon.trash')).not.toBeNull();
+});
+
+test.each([false, true])('the chosen icon and color are saved, built-in: %s', async (isBuiltIn) => {
+    const type = isBuiltIn ? OrganizationEventType.create({ id: 'camp', name: 'Kamp' }) : rehearsal;
+    const { save, saved, present } = setup({ type, isBuiltIn });
+    await page.getByTestId('icon-picker').click();
+    await vi.waitFor(() => expect(present).toHaveBeenCalled());
+    const { getIcon, getColor, chooseHandler, colorHandler } = present.mock.calls[0][0].components[0].properties;
+    // What the list shows for a type without an icon
+    expect(getIcon()).toEqual({ icon: 'calendar' });
+    expect(getColor()).toBe('#6b6b6b');
+    chooseHandler({ svg: '<svg></svg>' });
+    chooseHandler({ icon: 'music' });
+    colorHandler('#7c4dff');
+    await save();
+
+    const meta = await saved();
+    expect(isBuiltIn ? meta.platformEventTypes[0] : meta.eventTypes[0]).toMatchObject({ id: type.id, icon: { name: 'music', svg: null, image: null }, color: '#7c4dff' });
 });

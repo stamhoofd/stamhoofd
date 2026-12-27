@@ -17,6 +17,7 @@ import { Colors, Formatter } from '@stamhoofd/utility';
 import { DefaultAgeGroup } from './DefaultAgeGroup.js';
 import { Replacement } from './endpoints/EmailRequest.js';
 import { EventNotificationType } from './EventNotificationType.js';
+import { CustomIcon } from './files/CustomIcon.js';
 import { Image } from './files/Image.js';
 import { LoginMethod, LoginMethodConfig } from './LoginMethod.js';
 import { MailchimpSettings } from './mailchimp/MailchimpSettings.js';
@@ -392,9 +393,8 @@ export class PlatformEventType extends AutoEncoder {
     @field({ decoder: BooleanDecoder, version: 334 })
     isLocationRequired: boolean = false;
 
-    /** Name of an icon in our icon set */
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
-    icon: string | null = null;
+    @field({ decoder: CustomIcon, nullable: true, ...NextVersion })
+    icon: CustomIcon | null = null;
 
     /** Hex color of the icon */
     @field({ decoder: StringDecoder, nullable: true, ...NextVersion })

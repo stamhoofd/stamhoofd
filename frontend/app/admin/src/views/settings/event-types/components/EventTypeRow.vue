@@ -1,5 +1,8 @@
 <template>
     <STListItem :selectable="true" class="right-stack">
+        <template v-if="hasIcons" #left>
+            <EventTypeThumbnail :type="type" />
+        </template>
         <h2 class="style-title-list">
             {{ type.name }}
         </h2>
@@ -19,10 +22,14 @@
 </template>
 
 <script lang="ts" setup>
+import EventTypeThumbnail from '@stamhoofd/components/events/types/EventTypeThumbnail.vue';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import type { PlatformEventType } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 
 defineProps<{
     type: PlatformEventType;
 }>();
 
+const hasIcons = useFeatureFlag()(attendanceFeatureFlag);
 </script>

@@ -55,6 +55,7 @@ import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../../helpers/TagHelper.js';
+import { validateIcons } from '../../../../helpers/validateIcons.js';
 import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { ViesService } from '@stamhoofd/vies';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
@@ -1087,21 +1088,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }
 
-        for (const { icon, color } of [...eventTypes, ...platformEventTypes]) {
-            // Both end up in class names and styles of other users
-            if (
-                (icon !== null && !/^[a-z0-9-]{1,50}$/.test(icon)) ||
-                (color !== null && !/^#[0-9a-f]{6}$/i.test(color))
-            ) {
-                throw new SimpleError({
-                    code: 'invalid_field',
-                    field: 'icon',
-                    message: 'Invalid icon or color for event type',
-                    human: $t('Kies een ander icoon of een andere kleur'),
-                    statusCode: 400,
-                });
-            }
-        }
+        validateIcons([...eventTypes, ...platformEventTypes]);
     }
 
     async validateCompanies(

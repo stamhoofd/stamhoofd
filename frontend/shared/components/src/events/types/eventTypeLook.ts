@@ -1,7 +1,13 @@
-/** The icon and color of an event type, with a neutral look as long as nobody chose them. */
-export function getEventTypeLook({ icon, color }: { icon: string | null; color: string | null }) {
+import type { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
+import type { PickedIcon } from '@stamhoofd/ui/inputs/PickedIcon.ts';
+import { getPickedIcon } from '../../icons/getPickedIcon';
+
+/** Neutral, as long as nobody chose an icon and color */
+export const defaultEventTypeLook: { icon: PickedIcon; color: string } = { icon: { icon: 'calendar' }, color: '#6b6b6b' };
+
+export function getEventTypeLook({ icon, color }: { icon: CustomIcon | null; color: string | null }) {
     return {
-        icon: icon ?? 'calendar',
-        color: color ?? '#5e6b7a',
+        icon: getPickedIcon(icon) ?? defaultEventTypeLook.icon,
+        color: color ?? defaultEventTypeLook.color,
     };
 }

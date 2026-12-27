@@ -25,7 +25,7 @@
             >
                 <img v-if="selected?.flag" class="flag" :src="selected.flag" alt="">
                 <STThumbnail v-else-if="selected?.image" :src="selected.image" :icon="selected.icon" :size="size === 'small' ? 'small' : 'medium'" />
-                <STThumbnail v-else-if="selected?.color && selected.icon" filled :icon="selected.icon" :color="selected.color" :size="size === 'small' ? 'small' : 'medium'" />
+                <STThumbnail v-else-if="selected?.color && (selected.icon || selected.svg)" filled :icon="selected.icon" :svg="selected.svg" :color="selected.color" :size="size === 'small' ? 'small' : 'medium'" />
                 <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
                 <span v-if="!iconOnly || !selected?.icon" class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
             </button>

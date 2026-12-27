@@ -1,5 +1,6 @@
 import { AutoEncoder, BooleanDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { EventLocation } from '../EventLocation.js';
+import { CustomIcon } from '../files/CustomIcon.js';
 
 /** What we fill in for a new event of a type. */
 export class EventTypeDefaults extends AutoEncoder {
@@ -22,9 +23,9 @@ export class PlatformEventTypeSettings extends AutoEncoder {
     @field({ decoder: StringDecoder })
     id: string;
 
-    /** Name of an icon in our icon set. Null follows the platform. */
-    @field({ decoder: StringDecoder, nullable: true })
-    icon: string | null = null;
+    /** Null follows the platform */
+    @field({ decoder: CustomIcon, nullable: true })
+    icon: CustomIcon | null = null;
 
     /** Hex color. Null follows the platform. */
     @field({ decoder: StringDecoder, nullable: true })

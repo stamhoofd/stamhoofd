@@ -23,6 +23,8 @@ import {
     Permissions,
     ResourcePermissions,
 } from '@stamhoofd/structures';
+import { PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -322,7 +324,11 @@ describe('Event types of an organization', () => {
             return patchMeta(patch, organization);
         };
         await addType(
-            OrganizationEventType.create({ name: 'Concert', icon: 'music', color: '#112233' }),
+            OrganizationEventType.create({
+                name: 'Concert',
+                icon: CustomIcon.create({ name: 'music' }),
+                color: '#112233',
+            }),
         );
         await expect(addType(OrganizationEventType.create({ name: ' ' }))).rejects.toThrow(
             'Invalid name',
@@ -339,6 +345,20 @@ describe('Event types of an organization', () => {
         await expect(
             addType(OrganizationEventType.create({ name: 'A', color: 'red;background:url(x)' })),
         ).rejects.toThrow('Invalid icon or color');
+        for (const icon of [
+            CustomIcon.create({ name: 'music" onclick="alert(1)' }),
+            CustomIcon.create({ svg: '<svg>' + ' '.repeat(100_000) + '</svg>' }),
+        ]) {
+            await expect(
+                addType(OrganizationEventType.create({ name: 'A', icon })),
+            ).rejects.toThrow('Invalid icon or color');
+        }
+
+        const builtIn = OrganizationMetaData.patch({});
+        builtIn.platformEventTypes.addPut(
+            PlatformEventTypeSettings.create({ id: 'camp', color: 'red' }),
+        );
+        await expect(patchMeta(builtIn, organization)).rejects.toThrow('Invalid icon or color');
 
         const removeAll = OrganizationMetaData.patch({});
         const saved = (await patchMeta(OrganizationMetaData.patch({}), organization)).meta;

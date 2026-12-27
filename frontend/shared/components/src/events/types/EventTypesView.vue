@@ -76,7 +76,7 @@ const groups = computed(() => {
             ? [{
                     id: 'built-in',
                     title: $t('Ingebouwde types'),
-                    description: $t('Deze types zijn voor alle #groepen hetzelfde. Je kan wel kiezen wat we bij jouw #groep al invullen.'),
+                    description: $t('Deze types zijn voor alle #groepen hetzelfde. Je kan wel het icoon kiezen, en wat we bij jouw #groep al invullen.'),
                     types: builtInTypes,
                 }]
             : []),

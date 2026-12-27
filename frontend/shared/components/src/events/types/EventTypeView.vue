@@ -7,10 +7,9 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <template v-if="!isBuiltIn">
-            <STInputBox v-slot="{ id, describedBy }" :title="$t('%1Os')" error-fields="name" :error-box="errors.errorBox">
-                <STInput :id="id" v-model="name" :aria-describedby="describedBy" autocomplete="off" :placeholder="$t('Bv. repetitie')" data-testid="event-type-name" />
-            </STInputBox>
+        <IconInput v-if="isBuiltIn" v-model="icon" v-model:color="color" :default-look="defaultEventTypeLook" :validator="errors.validator" />
+        <template v-else>
+            <IconNameInput v-model:name="name" v-model:icon="icon" v-model:color="color" :default-look="defaultEventTypeLook" :placeholder="$t('Bv. repetitie')" :error-box="errors.errorBox" :validator="errors.validator" />
             <STInputBox v-slot="{ id, describedBy }" class="max" :title="$t('%6o')" error-fields="description" :error-box="errors.errorBox">
                 <STTextarea :id="id" v-model="description" :aria-describedby="describedBy" :placeholder="$t('Optioneel. Leg uit wanneer je dit type gebruikt.')" data-testid="event-type-description" />
             </STInputBox>
@@ -85,6 +84,8 @@ import { useValidation } from '#errors/useValidation.ts';
 import { useRequiredOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import AddressInput from '#inputs/AddressInput.vue';
+import IconInput from '#inputs/IconInput.vue';
+import IconNameInput from '#inputs/IconNameInput.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { usePatchOrganization } from '#organizations/usePatchOrganization.ts';
@@ -110,12 +111,13 @@ import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
+import { defaultEventTypeLook } from './eventTypeLook';
 
 const props = defineProps<{
     /** A built-in type is also passed as a type of the organization, with the defaults the organization chose for it. */
     type: OrganizationEventType;
     isNew: boolean;
-    /** The organization only chooses the defaults and the access of a built-in type */
+    /** The organization only chooses the icon, the defaults and the access of a built-in type */
     isBuiltIn: boolean;
 }>();
 
@@ -141,6 +143,16 @@ const name = computed({
 const description = computed({
     get: () => patched.value.description,
     set: description => addPatch({ description }),
+});
+
+const icon = computed({
+    get: () => patched.value.icon,
+    set: icon => addPatch({ icon }),
+});
+
+const color = computed({
+    get: () => patched.value.color,
+    set: color => addPatch({ color }),
 });
 
 const attendanceEnabled = computed({
@@ -213,7 +225,7 @@ function createMetaPatch() {
     const meta = OrganizationMetaData.patch({});
 
     if (props.isBuiltIn) {
-        const settings = PlatformEventTypeSettings.patch({ id: props.type.id, defaults: patch.value.defaults });
+        const settings = PlatformEventTypeSettings.patch({ id: props.type.id, icon: patch.value.icon, color: patch.value.color, defaults: patch.value.defaults });
         if (organization.value.meta.platformEventTypes.some(t => t.id === props.type.id)) {
             meta.platformEventTypes.addPatch(settings);
         } else {

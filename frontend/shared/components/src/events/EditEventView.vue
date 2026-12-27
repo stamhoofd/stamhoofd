@@ -421,7 +421,10 @@ const eventTypes = computed(() => {
     return types;
 });
 
-const typeOptions = computed(() => eventTypes.value.map(t => ({ value: t.id, label: t.name, ...getEventTypeLook(t) })));
+const typeOptions = computed(() => eventTypes.value.map((t) => {
+    const { icon, color } = getEventTypeLook(t);
+    return { value: t.id, label: t.name, color, ...('src' in icon ? { image: icon.src } : icon) };
+}));
 
 const type = computed(() => eventTypes.value.find(e => e.id === patched.value.typeId) ?? null);
 

@@ -334,6 +334,15 @@ test('shows the icon of an option with a color on a square, in the menu and in t
     expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withColor.querySelector('.label')!.getBoundingClientRect().left);
 });
 
+test('shows an own svg icon of an option in the menu and in the closed dropdown', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>';
+    const { trigger } = renderOptions({ options: [{ ...options[0], icon: undefined, svg, color: '#ff17b2' }, options[1]] });
+    expect(trigger.element().querySelector('.st-thumbnail circle')).not.toBeNull();
+    await trigger.click();
+    await expect.element(getMenu().getByRole('option').first()).toBeVisible();
+    expect(getMenu().getByRole('option').first().element().querySelector('.st-thumbnail circle')).not.toBeNull();
+});
+
 test('an icon-only dropdown shows its text in the menu and keeps it as its accessible name', async () => {
     const { screen, trigger } = renderOptions({ iconOnly: true, options: [{ ...options[0], icon: 'success' }, options[1]] });
     await expect.element(trigger).toHaveTextContent('');

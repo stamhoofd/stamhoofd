@@ -17,6 +17,7 @@ import { STPackageStatus, STPackageType } from './billing/STPackage.js';
 import { Company } from './Company.js';
 import { Replacement } from './endpoints/EmailRequest.js';
 import { File } from './files/File.js';
+import { CustomIcon } from './files/CustomIcon.js';
 import { Image } from './files/Image.js';
 import { GroupCategory } from './GroupCategory.js';
 import { LoginMethod, LoginMethodConfig } from './LoginMethod.js';
@@ -228,9 +229,8 @@ export class OrganizationEventType extends AutoEncoder {
     @field({ decoder: StringDecoder })
     description = '';
 
-    /** Name of an icon in our icon set */
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
-    icon: string | null = null;
+    @field({ decoder: CustomIcon, nullable: true, ...NextVersion })
+    icon: CustomIcon | null = null;
 
     /** Hex color of the icon */
     @field({ decoder: StringDecoder, nullable: true, ...NextVersion })

@@ -8,7 +8,7 @@
             <STMenuItem class="option" :data-bottom-sheet="bottomSheet ? '' : undefined" :label="option.label" :description="option.description" check="checkmark" :checked="option.value === getSelected()" @click="choose(option)">
                 <template v-if="option.icon || hasThumbnails" #left>
                     <STThumbnail v-if="option.image" :src="option.image" :icon="option.icon" />
-                    <STThumbnail v-else-if="option.color && option.icon" filled :icon="option.icon" :color="option.color" />
+                    <STThumbnail v-else-if="option.color && (option.icon || option.svg)" filled :icon="option.icon" :svg="option.svg" :color="option.color" />
                     <span v-else class="option-icon" :data-image-width="hasThumbnails ? '' : undefined">
                         <img v-if="option.flag" class="flag" :src="option.flag" alt="">
                         <STIcon v-else-if="option.icon" :name="option.icon" :variant="option.iconVariant" size="small" />

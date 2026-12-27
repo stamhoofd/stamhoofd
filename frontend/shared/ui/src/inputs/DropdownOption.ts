@@ -12,6 +12,8 @@ export interface DropdownOption<T = any> {
     flag?: string;
     /** Icon before the label, in the menu and in the closed dropdown. With an image, only shown when the image can't be loaded. */
     icon?: string;
+    /** Markup of an own svg icon, instead of `icon`. Needs a `color`. */
+    svg?: string;
     /** Hex color (#rrggbb) of the resource. The icon then shows on a small square in the hue of this color, instead of in `iconVariant`. */
     color?: string;
     /** Color of the icon, e.g. for a status. */
