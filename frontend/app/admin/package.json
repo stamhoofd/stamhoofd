@@ -4,6 +4,10 @@
     "private": true,
     "type": "module",
     "main": "./src/exports.ts",
+    "exports": {
+        ".": "./src/exports.ts",
+        "./providers/provideOrganizationViews.ts": "./src/providers/provideOrganizationViews.ts"
+    },
     "files": [
         "dist"
     ],

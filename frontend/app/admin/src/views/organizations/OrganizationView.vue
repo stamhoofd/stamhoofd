@@ -99,7 +99,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="'/' + appToUri('dashboard') + '/' + organization.uri + '/instellingen'" :target="$isMobile ? undefined : '_blank'">
+                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="getOrganizationDashboardUrl(organization) + '/instellingen'" :target="$isMobile ? undefined : '_blank'">
                     <template #left>
                         <img src="~@stamhoofd/assets/images/illustrations/edit-data.svg">
                     </template>
@@ -114,7 +114,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="'/' + appToUri('dashboard') + '/' + organization.uri + '/leden'" :target="$isMobile ? undefined : '_blank'">
+                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="getOrganizationDashboardUrl(organization) + '/leden'" :target="$isMobile ? undefined : '_blank'">
                     <template #left>
                         <img src="~@stamhoofd/assets/images/illustrations/group.svg">
                     </template>
@@ -129,7 +129,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="'/' + appToUri('dashboard') + '/' + organization.uri" :target="$isMobile ? undefined : '_blank'">
+                <STListItem :selectable="true" class="left-center right-stack" element-name="a" :href="getOrganizationDashboardUrl(organization)" :target="$isMobile ? undefined : '_blank'">
                     <template #left>
                         <img src="~@stamhoofd/assets/images/illustrations/laptop-key.svg">
                     </template>
@@ -173,8 +173,9 @@ import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { getOrganizationDashboardUrl } from '@stamhoofd/components/organizations/getOrganizationDashboardUrl.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { appToUri, Organization } from '@stamhoofd/structures';
+import { Organization } from '@stamhoofd/structures';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';

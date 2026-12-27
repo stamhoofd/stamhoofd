@@ -1,14 +1,14 @@
 <template>
     <LoadingViewTransition>
         <div v-if="!loadingPayingOrganization" class="st-view">
-            <STNavigationBar :title="title">
+            <ViewNavigationBar :title="title" :actions="actions">
                 <template #right>
                     <a v-tooltip="$t('%Zpw')" :href="LocalizedDomains.getDocs('boekhoudingsmodule')" class="icon button help" target="_blank" />
 
                     <button v-if="showBackForward" v-tooltip="$t('%hg')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
                     <button v-if="showBackForward" v-tooltip="$t('%hh')" type="button" class="button icon arrow-down" :disabled="!hasNext" @click="goForward" />
                 </template>
-            </STNavigationBar>
+            </ViewNavigationBar>
 
             <main>
                 <p :class="'style-title-prefix'">
@@ -16,7 +16,7 @@
                 </p>
 
                 <h1 class="style-navigation-title" @click="onClick">
-                    {{ item.object.name }} <span v-if="canClick" class="icon arrow-right-small gray" />
+                    {{ payingOrganization?.name ?? item.object.name }} <span v-if="canClick" class="icon arrow-right-small gray" />
                 </h1>
 
                 <p v-if="item.objectType === ReceivableBalanceType.userWithoutMembers" class="info-box">
@@ -29,7 +29,7 @@
                         <EmailAddresses :emails="emails" />
                     </STDefinitionListItem>
                     <STDefinitionListItem icon="location" :label="$t('%Cn')" :value="payingOrganization?.address?.toString()" copyable />
-                    <STDefinitionListItem icon="earth" :label="$t('%5')" :value="item.object.uri" copyable />
+                    <STDefinitionListItem icon="earth" :label="$t('%5')" :value="payingOrganization?.uri ?? item.object.uri" copyable />
                 </STDefinitionList>
                 <STSeparator v-if="showReminder || emails.length || payingOrganization?.address || item.object.uri" />
 
@@ -45,10 +45,15 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import PromiseView from '#containers/PromiseView.vue';
+import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
+import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import EmailAddresses from '#email/EmailAddresses.vue';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
+import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
+import { getOrganizationDashboardUrl } from '#organizations/getOrganizationDashboardUrl.ts';
+import { useShowOrganizationAsPlatformAdmin } from '#organizations/useShowOrganizationAsPlatformAdmin.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember, ReceivableBalance } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, ReceivableBalanceType } from '@stamhoofd/structures';
@@ -80,6 +85,8 @@ const payingOrganizationId = computed(() => {
 });
 const { externalOrganization: payingOrganization, loading: loadingPayingOrganization } = useExternalOrganization(payingOrganizationId);
 const organization = useOrganization();
+const auth = useAuth();
+const { canShowOrganization, showOrganization } = useShowOrganizationAsPlatformAdmin();
 
 const title = computed(() => {
     return $t('%76');
@@ -110,13 +117,30 @@ const reminder = computed(() => {
     return { sentAt: Formatter.dateTime(lastReminderEmail, true), description: lines.join('\n') };
 });
 
+const canOpenPayingOrganization = computed(() => !!payingOrganization.value && canShowOrganization(payingOrganization.value));
+
 const canClick = computed(() => {
-    return props.item.objectType === ReceivableBalanceType.member;
+    return props.item.objectType === ReceivableBalanceType.member || canOpenPayingOrganization.value;
 });
+
+const actions = computed<SecondaryViewAction[]>(() => [
+    {
+        name: $t('%zv'),
+        icon: 'external',
+        enabled: !!payingOrganization.value && auth.getPermissionsForOrganization(payingOrganization.value)?.isEmpty === false,
+        action: openPayingOrganizationDashboard,
+    },
+]);
+
+function openPayingOrganizationDashboard() {
+    window.open(getOrganizationDashboardUrl(payingOrganization.value!), '_blank');
+}
 
 async function onClick() {
     if (props.item.objectType === ReceivableBalanceType.member) {
         await showMember(props.item.object.id);
+    } else if (payingOrganization.value && canOpenPayingOrganization.value) {
+        await showOrganization(payingOrganization.value);
     }
 }
 

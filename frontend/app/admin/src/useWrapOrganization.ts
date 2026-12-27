@@ -1,13 +1,8 @@
-import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
-import ContextProvider from '@stamhoofd/components/containers/ContextProvider.vue';
-import { useAppContext } from '@stamhoofd/components/context/appContext';
-import { MemberManager } from '@stamhoofd/frontend-application/MemberManager';
-import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { createSecondarySessionProvide } from '@stamhoofd/components/context/createSecondarySessionProvide.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { SessionManager } from '@stamhoofd/frontend-application/SessionManager';
 import type { Organization, Platform } from '@stamhoofd/structures';
-import { markRaw } from 'vue';
 
 /**
  * Build an authenticated session scoped to a specific organization, reusing the
@@ -18,19 +13,18 @@ async function sessionForOrganization(organization: Organization, platform: Plat
     await session.loadFromStorage();
     session.updateOrganization(organization);
     session._lastFetchedOrganization = new Date();
-    await SessionManager.prepareSessionForUsage(session, false);
     return session;
 }
 
 /**
- * Returns a helper that wraps a component in a context scoped to a specific organization.
+ * Returns a helper that gives a component a context scoped to a specific organization.
  *
  * Views like AdminsView rely on an organization scope being present in the injected
  * context (`$context`, `$organizationManager`, `$memberManager`).
  * In the admin dashboard the active context is the global/platform one, so we cannot
- * render those views directly. This helper provides a fresh, organization-scoped set of
- * managers around the given component, while leaving the rest of the injected context
- * (e.g. `stamhoofd_app`) untouched.
+ * render those views directly. This helper sets a fresh, organization-scoped set of
+ * managers on the given component and returns it. The component behaves as part of the
+ * dashboard (`stamhoofd_app`), the rest of the injected context stays untouched.
  *
  * Usage:
  * ```ts
@@ -48,21 +42,10 @@ export function useWrapOrganization() {
     const platform = usePlatform();
 
     return async (organization: Organization, component: ComponentWithProperties): Promise<ComponentWithProperties> => {
-        const context = await sessionForOrganization(organization, platform.value);
-        const memberManager = new MemberManager(context, platform.value);
+        const session = await sessionForOrganization(organization, platform.value);
 
-        return new ComponentWithProperties(ContextProvider, {
-            context: markRaw({
-                $context: context,
-                $memberManager: memberManager,
-                $organizationManager: new OrganizationManager(context),
-                stamhoofd_app: 'dashboard',
-            }),
-            // Wrap in a ModalStackComponent so that toasts, context menus and popups
-            // presented from within are scoped to this organization's context.
-            root: new ComponentWithProperties(ModalStackComponent, {
-                root: component,
-            }),
-        });
+        // Don't wrap the component in a ModalStackComponent: that hides the close and back button of the container it is shown in.
+        Object.assign(component.provide, await createSecondarySessionProvide(session, 'dashboard'));
+        return component;
     };
 }
