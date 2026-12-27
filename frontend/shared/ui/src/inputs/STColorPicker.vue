@@ -1,6 +1,7 @@
 <template>
     <div class="st-color-picker" :style="{ '--picker-hue': color.hue, '--picker-color': hsvToHex(color) }">
         <div
+            ref="area"
             class="area"
             role="slider"
             tabindex="0"
@@ -23,19 +24,19 @@
             :aria-label="hueLabel"
             aria-valuemin="0"
             :aria-valuemax="maximumHue"
-            :aria-valuenow="Math.round(color.hue)"
+            :aria-valuenow="Math.min(maximumHue, Math.round(color.hue))"
             data-testid="hue-slider"
             v-on="hueListeners"
             @keydown="onHueKeydown"
         >
             <span class="track">
-                <span class="thumb" :style="{ left: color.hue / maximumHue * 100 + '%' }" />
+                <span class="thumb" :style="{ left: Math.min(1, color.hue / maximumHue) * 100 + '%' }" />
             </span>
         </div>
         <div class="hex">
             <span class="preview" :data-empty="model === null ? '' : undefined" />
             <div class="field">
-                <STInput v-model="text" :label="hexLabel" placeholder="#0053FF" maxlength="7" autocomplete="off" autocapitalize="off" :spellcheck="false" @update:model-value="onText" @blur="resetText" />
+                <STInput v-model="text" :label="hexLabel" placeholder="#0053FF" autocomplete="off" autocapitalize="off" :spellcheck="false" @update:model-value="onText" @blur="resetText" />
             </div>
         </div>
     </div>
@@ -43,7 +44,7 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { ref, watch } from 'vue';
+import { ref, useTemplateRef, watch } from 'vue';
 import { useDragPosition } from '../hooks/useDragPosition.ts';
 import type { HsvColor } from './hexColor.ts';
 import { hexToHsv, hsvToHex, parseHexColor } from './hexColor.ts';
@@ -53,12 +54,13 @@ import STInput from './STInput.vue';
 const model = defineModel<string | null>({ default: null });
 
 const $t = useTranslate();
-const areaLabel = $t('Kleurtint');
+const areaLabel = $t('Verzadiging en helderheid');
 const saturationLabel = $t('Verzadiging');
 const brightnessLabel = $t('Helderheid');
-const hueLabel = $t('Kleur');
+const hueLabel = $t('Tint');
 const hexLabel = $t('Hexcode');
 
+const area = useTemplateRef('area');
 // 360 is red again, so the slider ends just before it
 const maximumHue = 359;
 /** Where the picker starts when nothing is chosen yet. */
@@ -102,11 +104,20 @@ function onAreaKeydown(event: KeyboardEvent) {
     const step = event.shiftKey ? 0.1 : 0.01;
     const { saturation, brightness } = color.value;
     switch (event.key) {
-        case 'ArrowRight': choose({ saturation: clamp(saturation + step) }); break;
-        case 'ArrowLeft': choose({ saturation: clamp(saturation - step) }); break;
-        case 'ArrowUp': choose({ brightness: clamp(brightness + step) }); break;
-        case 'ArrowDown': choose({ brightness: clamp(brightness - step) }); break;
-        default: return;
+        case 'ArrowRight':
+            choose({ saturation: clamp(saturation + step) });
+            break;
+        case 'ArrowLeft':
+            choose({ saturation: clamp(saturation - step) });
+            break;
+        case 'ArrowUp':
+            choose({ brightness: clamp(brightness + step) });
+            break;
+        case 'ArrowDown':
+            choose({ brightness: clamp(brightness - step) });
+            break;
+        default:
+            return;
     }
     event.preventDefault();
 }
@@ -115,13 +126,28 @@ function onHueKeydown(event: KeyboardEvent) {
     const step = event.shiftKey ? 10 : 1;
     switch (event.key) {
         case 'ArrowRight':
-        case 'ArrowUp': choose({ hue: clamp(color.value.hue + step, maximumHue) }); break;
+        case 'ArrowUp':
+            choose({ hue: clamp(color.value.hue + step, maximumHue) });
+            break;
         case 'ArrowLeft':
-        case 'ArrowDown': choose({ hue: clamp(color.value.hue - step, maximumHue) }); break;
-        default: return;
+        case 'ArrowDown':
+            choose({ hue: clamp(color.value.hue - step, maximumHue) });
+            break;
+        case 'Home':
+            choose({ hue: 0 });
+            break;
+        case 'End':
+            choose({ hue: maximumHue });
+            break;
+        default:
+            return;
     }
     event.preventDefault();
 }
+
+defineExpose({
+    focus: () => area.value?.focus({ preventScroll: true }),
+});
 
 function onText() {
     const hex = parseHexColor(text.value);

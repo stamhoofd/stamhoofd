@@ -12,7 +12,7 @@ function renderPicker(initial: string | null) {
             color.value = value;
         },
     })));
-    return { color, screen, area: screen.getByRole('slider', { name: 'Kleurtint' }), hue: screen.getByRole('slider', { name: 'Kleur', exact: true }), hex: screen.getByRole('textbox', { name: 'Hexcode' }) };
+    return { color, screen, area: screen.getByRole('slider', { name: 'Verzadiging en helderheid' }), hue: screen.getByRole('slider', { name: 'Tint' }), hex: screen.getByRole('textbox', { name: 'Hexcode' }) };
 }
 
 /** Drags with a made-up pointer to positions in the element: 0 is left or top, 1 is right or bottom. Returns how to go on. */
@@ -72,6 +72,8 @@ test('changes the hue with the arrow keys, and stops at the ends', async () => {
     await expect.element(hue).toHaveAttribute('aria-valuenow', '0');
     await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}{ArrowRight}');
     await expect.element(hue).toHaveAttribute('aria-valuenow', '11');
+    await userEvent.keyboard('{End}{ArrowRight}');
+    await expect.element(hue).toHaveAttribute('aria-valuenow', '359');
 });
 
 test('keeps the chosen hue for black, white and gray', async () => {

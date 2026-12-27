@@ -5,17 +5,17 @@
             v-model="model"
             class="text"
             type="text"
-            maxlength="7"
             autocapitalize="off"
             :spellcheck="false"
             :autocomplete="autocomplete"
             :placeholder="placeholder"
             :aria-label="label"
             :aria-invalid="invalid || undefined"
+            :aria-describedby="describedBy"
             :disabled="disabled"
             @change="emit('change')"
         >
-        <button type="button" class="open" :disabled="disabled" aria-haspopup="dialog" :aria-label="pickerLabel" @click="show">
+        <button type="button" class="open" :disabled="disabled" aria-haspopup="dialog" :aria-expanded="open" :aria-label="pickerLabel" @click="show">
             <span class="color" :data-empty="color ? undefined : ''" :style="{ backgroundColor: color ?? undefined }" />
         </button>
     </div>
@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
 import { parseHexColor } from './hexColor.ts';
 import STColorPickerMenu from './STColorPickerMenu.vue';
@@ -39,6 +39,8 @@ withDefaults(defineProps<{
     disabled?: boolean;
     /** Shows the error border. The parent shows the error message. */
     invalid?: boolean;
+    /** Id of the element with the error, from the slot of an `STInputBox`. */
+    describedBy?: string;
 }>(), {
     id: undefined,
     label: undefined,
@@ -46,6 +48,7 @@ withDefaults(defineProps<{
     autocomplete: 'off',
     disabled: false,
     invalid: false,
+    describedBy: undefined,
 });
 
 /** The text in the field: a hex color, or whatever the user typed so far. The color picker sets it to #RRGGBB. */
@@ -60,8 +63,12 @@ const $t = useTranslate();
 const pickerLabel = $t('Kies een kleur');
 const color = computed(() => parseHexColor(model.value));
 const { presentPositionableSheet } = usePositionableSheet();
+const open = ref(false);
 
 async function show(event: MouseEvent) {
+    if (open.value) {
+        return;
+    }
     // Safari doesn't focus a button when it is clicked. The sheet gives the focus back when it closes.
     (event.currentTarget as HTMLElement).focus();
     // Not loaded asynchronously: the picker is small and opens without waiting
@@ -72,6 +79,12 @@ async function show(event: MouseEvent) {
         colorHandler: (value: string | null) => {
             model.value = value?.toUpperCase() ?? '';
             emit('change');
+        },
+        onVnodeBeforeMount: () => {
+            open.value = true;
+        },
+        onVnodeUnmounted: () => {
+            open.value = false;
         },
     });
     await presentPositionableSheet(event, { components: [menu] }, { width: 280, padding: 10, align: 'end', minimumHeight: 270 });

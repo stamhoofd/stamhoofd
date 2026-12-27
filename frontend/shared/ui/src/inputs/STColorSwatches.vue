@@ -7,7 +7,7 @@
                     <span class="circle" />
                 </label>
             </div>
-            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': model! } : undefined" :title="customLabel" :aria-label="customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
+            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': model! } : undefined" :title="customLabel" :aria-label="isCustom ? `${customLabel}: ${selected}` : customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
                 <span class="circle" />
             </button>
         </div>

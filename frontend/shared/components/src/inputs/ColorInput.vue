@@ -1,11 +1,12 @@
 <template>
-    <STInputBox v-slot="{ id }" :title="title" error-fields="*" :error-box="errorBox">
-        <STColorInput :id="id" v-model="colorRaw" :placeholder="placeholder" :autocomplete="autocomplete" @change="validate(false, false)" />
+    <STInputBox v-slot="{ id, describedBy }" :title="title" error-fields="*" :error-box="errorBox">
+        <STColorInput :id="id" v-model="colorRaw" :placeholder="placeholder" :autocomplete="autocomplete" :invalid="!!errorBox" :described-by="describedBy" @change="validate" />
     </STInputBox>
 </template>
 
 <script lang="ts" setup>
 import { SimpleError } from '@stamhoofd/common-errors';
+import { parseHexColor } from '@stamhoofd/ui/inputs/hexColor.ts';
 import STColorInput from '@stamhoofd/ui/inputs/STColorInput.vue';
 import { ref, watch } from 'vue';
 
@@ -43,65 +44,40 @@ watch(model, (val) => {
 });
 
 if (props.validator) {
-    useValidation(props.validator, () => validate(true, false));
+    useValidation(props.validator, validate);
 }
 
-function validate(final = true, silent = false) {
+function fail(message: string) {
+    errorBox.value = new ErrorBox(new SimpleError({
+        code: 'invalid_field',
+        message,
+        field: 'color',
+    }));
+    model.value = null;
+    return false;
+}
+
+function validate() {
     colorRaw.value = colorRaw.value.trim().toUpperCase();
 
     if (!props.required && colorRaw.value.length === 0) {
-        if (!silent) {
-            errorBox.value = null;
-        }
-
-        if (model.value !== null) {
-            model.value = null;
-        }
+        errorBox.value = null;
+        model.value = null;
         return true;
     }
 
-    if (colorRaw.value.length === 6 && !colorRaw.value.startsWith('#')) {
-        colorRaw.value = '#' + colorRaw.value;
+    const color = parseHexColor(colorRaw.value)?.toUpperCase();
+    if (!color) {
+        return fail($t('%yr'));
+    }
+    colorRaw.value = color;
+
+    if (props.disallowed.includes(color)) {
+        return fail($t('%ys'));
     }
 
-    const regex = /^#[0-9A-F]{6}$/;
-
-    if (!regex.test(colorRaw.value)) {
-        if (!silent) {
-            errorBox.value = new ErrorBox(new SimpleError({
-                code: 'invalid_field',
-                message: $t('%yr'),
-                field: 'color',
-            }));
-        }
-        if (model.value !== null) {
-            model.value = null;
-        }
-        return false;
-    }
-
-    if (props.disallowed.includes(colorRaw.value)) {
-        if (!silent) {
-            errorBox.value = new ErrorBox(new SimpleError({
-                code: 'invalid_field',
-                message: $t('%ys'),
-                field: 'color',
-            }));
-        }
-
-        if (model.value !== null) {
-            model.value = null;
-        }
-
-        return false;
-    }
-
-    if (colorRaw.value !== model.value) {
-        model.value = colorRaw.value;
-    }
-    if (!silent) {
-        errorBox.value = null;
-    }
+    errorBox.value = null;
+    model.value = color;
     return true;
 }
 </script>
