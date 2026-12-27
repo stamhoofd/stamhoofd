@@ -11,7 +11,13 @@ import {
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import type { Invoice as InvoiceStruct } from '@stamhoofd/structures';
-import { EmailTemplateType, PaymentStatus, Recipient, Replacement } from '@stamhoofd/structures';
+import {
+    EmailTemplateType,
+    PaymentStatus,
+    Recipient,
+    Replacement,
+    VATExcemptReason,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { ViesService } from '@stamhoofd/vies';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
@@ -81,8 +87,15 @@ export class InvoiceService {
         }
 
         if (model.customer.company) {
+            const isReverseCharged = struct.items.some(
+                (i) =>
+                    i.VATExcempt === VATExcemptReason.IntraCommunityServices ||
+                    i.VATExcempt === VATExcemptReason.IntraCommunityGoods,
+            );
             await ViesService.checkCompany(model.customer.company, null, {
                 alwaysValidatePeppolId: true,
+                // Reverse charged VAT needs a VAT number
+                convertVATNumberToCompanyNumberWhenNotLiable: !isReverseCharged,
             });
         }
 

@@ -1061,7 +1061,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 await ViesService.checkCompany(prepatched, patch, {
                     returnCacheWithoutChecking: false,
                     allowCompanyNumberWhenViesUnavailable: true,
-                    removeInvalidBelgianVATNumber: true,
+                    convertVATNumberToCompanyNumberWhenNotLiable: true,
                 });
             }
 
@@ -1086,7 +1086,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     alwaysValidatePeppolId: true,
                     returnCacheWithoutChecking: false,
                     allowCompanyNumberWhenViesUnavailable: true,
-                    removeInvalidBelgianVATNumber: true,
+                    convertVATNumberToCompanyNumberWhenNotLiable: true,
                 });
             }
         } else {
@@ -1108,7 +1108,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     alwaysValidatePeppolId: true,
                     returnCacheWithoutChecking: false,
                     allowCompanyNumberWhenViesUnavailable: true,
-                    removeInvalidBelgianVATNumber: true,
+                    convertVATNumberToCompanyNumberWhenNotLiable: true,
                 });
             }
         }

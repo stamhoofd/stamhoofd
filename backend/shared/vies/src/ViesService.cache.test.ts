@@ -262,7 +262,7 @@ describe('ViesService cache', () => {
         const settings = {
             returnCacheWithoutChecking: false,
             allowCompanyNumberWhenViesUnavailable: true,
-            removeInvalidBelgianVATNumber: true,
+            convertVATNumberToCompanyNumberWhenNotLiable: true,
         };
         const numberPatch = () => Company.patch({ companyNumber: '0411905847', VATNumber: null });
 
@@ -329,7 +329,7 @@ describe('ViesService cache', () => {
             ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
         });
 
-        test('refuses an invalid Belgian VAT number by default, like on an invoice', async () => {
+        test('refuses a Belgian VAT number that is not liable for VAT by default, like in a checkout', async () => {
             mockVies({ valid: false });
 
             await expect(

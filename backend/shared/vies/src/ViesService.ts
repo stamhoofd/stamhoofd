@@ -47,8 +47,9 @@ export class ViesServiceStatic {
      * unavailable. Disable this when somebody edits the company, because the answer can have changed.
      * @param allowCompanyNumberWhenViesUnavailable Don't throw for a company number when VIES is unavailable and we don't
      * have a recent answer, but keep it without VAT number
-     * @param removeInvalidBelgianVATNumber Don't throw for a Belgian VAT number of a company that is not liable for VAT,
-     * but only keep its company number. Don't use this when prices are already calculated with the VAT number.
+     * @param convertVATNumberToCompanyNumberWhenNotLiable When the company is not liable for VAT, save the VAT number as a
+     * company number without VAT number, instead of throwing. Only for Belgium, where both are the same number. Don't use
+     * this when the VAT is reverse charged, because that needs a VAT number.
      */
     async checkCompany(
         company: Company,
@@ -57,12 +58,12 @@ export class ViesServiceStatic {
             alwaysValidatePeppolId = false,
             returnCacheWithoutChecking = true,
             allowCompanyNumberWhenViesUnavailable = false,
-            removeInvalidBelgianVATNumber = false,
+            convertVATNumberToCompanyNumberWhenNotLiable = false,
         }: {
             alwaysValidatePeppolId?: boolean;
             returnCacheWithoutChecking?: boolean;
             allowCompanyNumberWhenViesUnavailable?: boolean;
-            removeInvalidBelgianVATNumber?: boolean;
+            convertVATNumberToCompanyNumberWhenNotLiable?: boolean;
         } = {},
     ) {
         // Validate the custom PEPPOL endpoint id, but only when it actually changed.
@@ -132,11 +133,11 @@ export class ViesServiceStatic {
         }
 
         if (
-            removeInvalidBelgianVATNumber &&
+            convertVATNumberToCompanyNumberWhenNotLiable &&
             company.VATNumber !== null &&
             company.address.country === Country.Belgium
         ) {
-            // This still throws when VIES is unavailable, so we don't remove a VAT number that can be valid
+            // This still throws when VIES is unavailable and we don't have a recent answer
             const result = await this.checkCompanyNumber(
                 Country.Belgium,
                 this.formatVATNumber(Country.Belgium, company.VATNumber),
