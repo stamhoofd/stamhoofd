@@ -423,7 +423,13 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 organization.meta.patchOrPut(request.body.meta);
                 organization.meta.packages = savedPackages;
 
-                if (request.body.meta.eventTypes || request.body.meta.platformEventTypes) {
+                const { eventTypes, platformEventTypes } = request.body.meta;
+                // Not for other changes: the platform can have added a type with the same name since
+                if (
+                    [eventTypes, platformEventTypes].some((types) =>
+                        isPatchableArray(types) ? types.changes.length > 0 : !!types,
+                    )
+                ) {
                     this.validateEventTypes(organization, await Platform.getSharedStruct());
                 }
 

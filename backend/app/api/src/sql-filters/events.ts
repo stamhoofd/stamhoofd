@@ -122,6 +122,15 @@ export const eventFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'meta.attendanceEnabled',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceEnabled'),
+            type: SQLValueType.JSONBoolean,
+            // Events of before this setting existed
+            nullable: true,
+        }),
+    ],
+    [
         'group',
         createExistsFilter(
             SQL.select()

@@ -23,6 +23,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceChange, AttendanceResult, getAttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -56,6 +57,8 @@ const answer = ref(props.attendance.answer);
 const result = ref<AttendanceResult | null>(getAttendanceResult(props.attendance));
 const reason = ref(props.attendance.reason ?? '');
 const saving = ref(false);
+const getValues = () => JSON.stringify([answer.value, result.value, reason.value]);
+const original = getValues();
 
 const hasChoice = computed(() => isTaken || !!answer.value);
 const hasReason = computed(() => isTaken ? result.value !== AttendanceResult.Present : !!answer.value && answer.value !== AttendanceAnswer.Present);
@@ -79,6 +82,13 @@ async function save() {
     }
     saving.value = false;
 }
+
+defineExpose({
+    shouldNavigateAway: async () => getValues() === original || await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    }),
+});
 </script>
 
 <style scoped lang="scss">

@@ -1,5 +1,5 @@
 import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
-import { BalanceItem, BalanceItemPayment, Payment } from '@stamhoofd/models';
+import { BalanceItem, BalanceItemPayment, Payment, RegistrationPeriod } from '@stamhoofd/models';
 import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
 import { SQL } from '@stamhoofd/node-sql';
 import { GroupType, OFFLINE_PAYMENT_METHODS, PaymentStatus } from '@stamhoofd/structures';
@@ -16,7 +16,7 @@ type Members = MemberWithUsersRegistrationsAndGroups[];
 
 /**
  * Everyone can register online, so a new member has to be trusted before they see the names and pictures of other
- * (often minor) members. A member is trusted by an organization when:
+ * (often minor) members. A member with a registration in a period that didn't end is trusted by an organization when:
  * - it stored that: an administrator registered or confirmed them, or they were a member before this existed
  * - or they are registered for at least a month
  * - or they paid more than 5 euro online for a registration
@@ -36,15 +36,35 @@ export class MemberTrustService {
         );
     }
 
+    /** Who left, or did not register again after the last period, is a stranger again */
+    private static async getCurrentMembers(members: Members, organizationId: string, now: Date) {
+        const periodIds = members.flatMap((m) =>
+            this.getActiveRegistrations(m, organizationId).map((r) => r.periodId),
+        );
+        if (periodIds.length === 0) {
+            return [];
+        }
+        const periods = await RegistrationPeriod.select()
+            .where('id', Formatter.uniqueArray(periodIds))
+            .where('endDate', '>=', now)
+            .fetch();
+        return members.filter((m) =>
+            this.getActiveRegistrations(m, organizationId).some((r) =>
+                periods.some((p) => p.id === r.periodId),
+            ),
+        );
+    }
+
     /**
      * The ids of the members the organization trusts
      */
     static async getTrusted(
-        members: Members,
+        allMembers: Members,
         organizationId: string,
         now = new Date(),
     ): Promise<Set<string>> {
         const trusted = new Set<string>();
+        const members = await this.getCurrentMembers(allMembers, organizationId, now);
         if (members.length === 0) {
             return trusted;
         }
@@ -152,7 +172,9 @@ export class MemberTrustService {
             .where('organizationId', organizationId)
             .where('memberId', member.id)
             .first(false);
-        const registeredAt = this.getActiveRegistrations(member, organizationId)
+        const current = await this.getCurrentMembers([member], organizationId, new Date());
+        const registeredAt = current
+            .flatMap((m) => this.getActiveRegistrations(m, organizationId))
             .map((r) => r.registeredAt!)
             .sort((a, b) => a.getTime() - b.getTime())[0];
 

@@ -87,8 +87,13 @@ const present = usePresent();
 const eventsFetcher = useEventsObjectFetcher();
 const attendances = ref(null) as Ref<MemberAttendance[] | null>;
 
-watch(() => props.member.id, async (id) => {
+watch(() => props.member.id, async () => {
     attendances.value = null;
+    await load();
+}, { immediate: true });
+
+async function load() {
+    const id = props.member.id;
     errors.errorBox = null;
     try {
         const response = await context.value.authenticatedServer.request({
@@ -106,7 +111,7 @@ watch(() => props.member.id, async (id) => {
             errors.errorBox = new ErrorBox(error);
         }
     }
-}, { immediate: true });
+}
 
 const eventTypes = getEventTypes({ platform: platform.value, organization: organization.value });
 const periodBuilder = new RelationFilterBuilder<string>({ name: $t('%7Z'), icon: 'date-range', key: 'periodId', relationFetcher: useRegistrationPeriodsRelationFetcher(), viewProperties: { searchEnabled: false } });
@@ -181,6 +186,8 @@ async function open(attendance: MemberAttendance) {
         await present({
             components: [new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(() => import('#events/EventOverview.vue'), { event: results[0] }),
+                // The attendance can be corrected there
+                onVnodeUnmounted: () => void load(),
             })],
             modalDisplayStyle: 'popup',
         });

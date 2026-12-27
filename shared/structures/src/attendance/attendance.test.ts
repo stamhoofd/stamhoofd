@@ -34,6 +34,7 @@ describe('Attendance', () => {
             id: 'event',
             organizationId: 'org',
             startDate: new Date('2027-01-12T18:30:00Z'),
+            endDate: new Date('2027-01-12T21:00:00Z'),
             meta: { groups: null, defaultAgeGroupIds: null, minAge: null, maxAge: null },
         };
         const member = (
@@ -46,6 +47,8 @@ describe('Attendance', () => {
                     organizationId: 'org',
                     periodId: 'period',
                     groupId: 'group',
+                    registeredAt: new Date('2026-09-01T10:00:00Z'),
+                    deactivatedAt: null,
                     group: { type: GroupType.Membership, defaultAgeGroupId: null },
                     ...registration,
                 },
@@ -56,6 +59,16 @@ describe('Attendance', () => {
                 getEventAudienceFilter({ ...event, meta: { ...event.meta, ...meta } }, 'period'),
                 audienceInMemoryFilterCompilers,
             )(m);
+
+        test('Needs a registration during the event, not before or after it', () => {
+            const during = new Date('2027-01-12T20:00:00Z');
+            const later = new Date('2027-01-13T10:00:00Z');
+            const earlier = new Date('2027-01-11T10:00:00Z');
+            expect(matches({}, member({ registeredAt: during }))).toBe(true);
+            expect(matches({}, member({ registeredAt: later }))).toBe(false);
+            expect(matches({}, member({ deactivatedAt: later }))).toBe(true);
+            expect(matches({}, member({ deactivatedAt: earlier }))).toBe(false);
+        });
 
         test('Needs a membership in the period without groups', () => {
             expect(matches({}, member())).toBe(true);

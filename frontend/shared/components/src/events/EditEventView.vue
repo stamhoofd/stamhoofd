@@ -105,7 +105,8 @@
             </STTitle>
             <STList>
                 <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
-                <STCheckboxListItem v-if="attendanceEnabled" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" data-testid="attendance-by-members" />
+                <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" data-testid="attendance-by-members" />
+                <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
             </STList>
         </template>
 

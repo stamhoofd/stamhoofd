@@ -638,7 +638,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         if (STAMHOOFD.userMode === 'platform') {
             const platform = await Platform.getSharedStruct();
             type = platform.config.eventTypes.find((t) => t.id === typeId);
-        } else if (typeId === OrganizationEventType.DEFAULT_ID) {
+        } else if (!organizationId && typeId === OrganizationEventType.DEFAULT_ID) {
             type = OrganizationEventType.createDefault();
         }
 
@@ -659,8 +659,13 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
     }
 
     static async checkEventLimits(event: Event) {
+        const changedFields = event.existsInDatabase
+            ? event.getChangedDatabaseProperties().fields
+            : null;
         const keepsType =
-            event.existsInDatabase && !('typeId' in event.getChangedDatabaseProperties().fields);
+            changedFields !== null &&
+            !('typeId' in changedFields) &&
+            !('organizationId' in changedFields);
         // An event keeps its type when that type is deleted afterwards
         const type = await this.getEventType(event.typeId, event.organizationId).catch(
             (error: unknown) => {

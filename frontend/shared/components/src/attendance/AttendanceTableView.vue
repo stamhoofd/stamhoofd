@@ -42,6 +42,7 @@ import { AttendanceAnswer, AttendanceChange, AttendanceResult, getAttendanceResu
 import { Formatter } from '@stamhoofd/utility';
 import { createAttendancesObjectFetcher, resultKeys, answerKeys } from './attendancesObjectFetcher.ts';
 import { getAnswerOptions, getAnswerStatus, getResultOptions, getResultStatus } from './attendanceStatus.ts';
+import { confirmTakeAttendance } from './confirmTakeAttendance.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
 
@@ -128,7 +129,9 @@ const listRow: ListRow<EventAttendance> = {
         } else if (fields.has('answer')) {
             pills.push({ ...getPill(getAnswerStatus(a.answer)), filled: true });
         }
-        return { facts: [fields.text('groups'), fields.text('reason')], pills };
+        // Someone who was there anyway had no reason to be absent
+        const showsReason = !isTaken || getAttendanceResult(a) !== AttendanceResult.Present;
+        return { facts: [fields.text('groups'), showsReason ? fields.text('reason') : ''], pills };
     },
 };
 
@@ -167,6 +170,9 @@ const actions: TableAction<EventAttendance>[] = [
         needsSelection: false,
         enabled: () => props.canWrite,
         handler: async () => {
+            if (!await confirmTakeAttendance(props.attendances.event)) {
+                return;
+            }
             await show({ components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), { attendances: props.attendances })] });
         },
     }),

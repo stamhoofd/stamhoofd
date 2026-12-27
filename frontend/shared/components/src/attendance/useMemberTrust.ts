@@ -48,16 +48,18 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
         }
     }, { immediate: true });
 
-    async function decide(trusted: boolean) {
+    async function decide(trusted: boolean, { silent = false }: { silent?: boolean } = {}) {
         if (saving.value) {
             return;
         }
         saving.value = true;
         try {
             await request('POST', member.value.id, MemberTrustRequest.create({ trusted }));
-            Toast.success(trusted
+            if (!silent) {
+                Toast.success(trusted
                 ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
                 : $t('{name} ziet niet wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })).show();
+            }
         } catch (error) {
             Toast.fromError(error).show();
         }

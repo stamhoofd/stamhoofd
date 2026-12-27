@@ -81,7 +81,7 @@
                             </STList>
                         </div>
 
-                        <AttendanceOverviewBox v-if="hasAttendance" :attendances="attendances" :can-invite="canInvite" :can-take="canWriteEvent" @invite="invite($event.currentTarget as HTMLElement)" @take="$navigate(Routes.TakeAttendance)" @open="$navigate(Routes.Attendances)" />
+                        <AttendanceOverviewBox v-if="hasAttendance" :attendances="attendances" :can-invite="canInvite" :can-take="canWriteEvent" @invite="invite($event.currentTarget as HTMLElement)" @take="takeAttendance" @open="$navigate(Routes.Attendances)" />
 
                         <div v-if="canWriteEvent" class="container">
                             <hr>
@@ -273,6 +273,7 @@ import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import AttendanceOverviewBox from '../attendance/AttendanceOverviewBox.vue';
+import { confirmTakeAttendance } from '../attendance/confirmTakeAttendance.ts';
 import { useAttendanceEmails } from '../attendance/useAttendanceEmails.ts';
 import { useEventAttendances } from '../attendance/useEventAttendances.ts';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
@@ -460,6 +461,12 @@ const attendances = useEventAttendances(props.event);
 const { invite: inviteForAttendance, email: emailAttendances } = useAttendanceEmails();
 // National events don't have attendance: a member would see thousands of strangers
 const hasAttendance = computed(() => props.event.organizationId !== null && props.event.meta.attendanceEnabled && featureFlag(attendanceFeatureFlag));
+async function takeAttendance() {
+    if (await confirmTakeAttendance(props.event)) {
+        await $navigate(Routes.TakeAttendance);
+    }
+}
+
 const canInvite = computed(() => hasAttendance.value
     && props.event.meta.attendanceByMembers
     && props.event.meta.visible
@@ -485,9 +492,8 @@ async function invite(button: HTMLElement) {
 
 defineRoute({
     url: Routes.Attendances,
-    component: async () => (await import('../attendance/AttendanceTableView.vue')).default,
+    component: async () => (await import('../attendance/AttendancesView.vue')).default,
     defaultProperties: async () => {
-        // The table has other columns once attendance is recorded
         await attendances.load({ maxAge: 10_000, owner });
         return {
             attendances,
@@ -884,7 +890,7 @@ async function createGroup() {
 }
 
 const eventActions = computed<SecondaryViewAction[]>(() => [
-    { name: $t('Aanwezigheden opnemen'), icon: 'check-list', enabled: hasAttendance.value && canWriteEvent.value, action: () => $navigate(Routes.TakeAttendance) },
+    { name: $t('Aanwezigheden opnemen'), icon: 'check-list', enabled: hasAttendance.value && canWriteEvent.value && !attendances.isForbidden, action: takeAttendance },
     { name: $t('Uitnodigen via e-mail'), icon: 'email', enabled: canInvite.value, action: invite },
     { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
     { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },

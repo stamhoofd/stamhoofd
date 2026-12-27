@@ -5,7 +5,7 @@ import {
 } from '../filters/InMemoryFilter.js';
 
 /**
- * What getEventAudienceFilter needs to know about a member. Only pass active registrations.
+ * What getEventAudienceFilter needs to know about a member. Only pass registrations that are not pending.
  */
 export type AudienceMember = {
     birthYear: number | null;
@@ -13,6 +13,8 @@ export type AudienceMember = {
         organizationId: string;
         periodId: string;
         groupId: string;
+        registeredAt: Date;
+        deactivatedAt: Date | null;
         group: { type: string; defaultAgeGroupId: string | null };
     }[];
 };
@@ -30,6 +32,8 @@ export const audienceInMemoryFilterCompilers: InMemoryFilterDefinitions = new Ma
                 ['organizationId', createInMemoryFilterCompiler('organizationId')],
                 ['periodId', createInMemoryFilterCompiler('periodId')],
                 ['groupId', createInMemoryFilterCompiler('groupId')],
+                ['registeredAt', createInMemoryFilterCompiler('registeredAt')],
+                ['deactivatedAt', createInMemoryFilterCompiler('deactivatedAt')],
                 [
                     'group',
                     createInMemoryFilterCompiler(

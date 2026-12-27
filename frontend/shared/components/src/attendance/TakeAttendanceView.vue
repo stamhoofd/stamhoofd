@@ -7,7 +7,7 @@
                 {{ $t('Er zijn geen leden voor wie deze activiteit bedoeld is.') }}
             </STMessageBox>
             <template v-else>
-                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Wie je niet aanduidt, telt als afwezig.', { count: count.toString(), total: people.length.toString() })" />
+                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Wie je niet aanduidt, telt als afwezig of verontschuldigd.', { count: count.toString(), total: people.length.toString() })" />
                 <STMessageBox v-if="unsavedCount" variant="warning" class="unsaved" data-testid="attendance-unsaved">
                     {{ unsavedCount === 1 ? $t('1 persoon is nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.') : $t('{count} personen zijn nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.', { count: unsavedCount.toString() }) }}
                 </STMessageBox>
@@ -21,12 +21,12 @@
                         <template #suffix>
                             {{ group.people.length }}
                         </template>
-                        <template v-if="group.key === AttendanceAnswer.Present && !query && (markedTogether.length || !group.people.some(p => recorder.isPresent(p.id)))" #actions>
+                        <template v-if="group.key === AttendanceAnswer.Present && !query && (markedTogether.length || (!hasMarkedAll && getUnmarked(group.people).length))" #actions>
                             <STButton v-if="markedTogether.length" variant="text" icon="undo" data-testid="undo-mark-all" @click="undoMarkAll">
                                 {{ $t('Ongedaan maken') }}
                             </STButton>
-                            <STButton v-else class="mark-all" variant="text" icon="success" icon-variant="success" data-testid="mark-all" @click="markAll(group.people)">
-                                {{ group.people.length === 1 ? $t('Aanduiden') : $t('Alle {count} aanduiden', { count: group.people.length.toString() }) }}
+                            <STButton v-else class="mark-all" variant="text" icon="success" icon-variant="success" data-testid="mark-all" @click="markAll(getUnmarked(group.people))">
+                                {{ getMarkAllText(group.people) }}
                             </STButton>
                         </template>
                     </STTitle>
@@ -85,6 +85,9 @@ const query = ref('');
 /** Marked with one tap, until the first tap on a person: undoing later would also undo the exceptions. */
 const markedTogether = ref<string[]>([]);
 
+/** The button does not come back afterwards: who is not marked then was unmarked on purpose. */
+const hasMarkedAll = ref(false);
+
 const people = computed(() => props.attendances.attendances);
 const count = computed(() => people.value.filter(p => recorder.isPresent(p.id)).length);
 const unsavedCount = computed(() => people.value.filter(p => recorder.hasFailed(p.id)).length);
@@ -104,7 +107,22 @@ function toggle(person: EventAttendance, isPresent: boolean) {
     recorder.set([person.id], isPresent);
 }
 
+function getUnmarked(group: EventAttendance[]) {
+    return group.filter(p => !recorder.isPresent(p.id));
+}
+
+function getMarkAllText(group: EventAttendance[]) {
+    if (group.length === 1) {
+        return $t('Aanduiden');
+    }
+    const count = getUnmarked(group).length;
+    return count === group.length
+        ? $t('Alle {count} aanduiden', { count: count.toString() })
+        : $t('Overige {count} aanduiden', { count: count.toString() });
+}
+
 function markAll(group: EventAttendance[]) {
+    hasMarkedAll.value = true;
     markedTogether.value = group.map(p => p.id);
     recorder.set(markedTogether.value, true);
 }
@@ -112,6 +130,7 @@ function markAll(group: EventAttendance[]) {
 function undoMarkAll() {
     recorder.set(markedTogether.value, false);
     markedTogether.value = [];
+    hasMarkedAll.value = false;
 }
 
 async function load() {

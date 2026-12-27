@@ -3,15 +3,19 @@ import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, User } from '@stamhoofd/models';
 import {
     EventFactory,
+    GroupFactory,
     OrganizationFactory,
+    Platform,
     PlatformEventTypeFactory,
     RegistrationPeriod,
+    RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import {
     Event,
     EventMeta,
+    GroupType,
     LimitedFilteredRequest,
     Organization as OrganizationStruct,
     OrganizationEventType,
@@ -24,6 +28,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { AdminPermissionChecker } from '../../../helpers/AdminPermissionChecker.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { PatchOrganizationEndpoint } from '../../organization/dashboard/organization/PatchOrganizationEndpoint.js';
 import { GetEventsEndpoint } from './GetEventsEndpoint.js';
@@ -170,6 +175,46 @@ describe('Event types of an organization', () => {
         ).rejects.toThrow('Invalid typeId');
     });
 
+    test('A new event can not get the default type once it is deleted', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await fullAdmin(organization);
+        organization.meta.eventTypes = [...eventTypes, OrganizationEventType.createDefault()];
+        await organization.save();
+        await add(OrganizationEventType.DEFAULT_ID, user, organization);
+
+        organization.meta.eventTypes = eventTypes;
+        await organization.save();
+        await expect(add(OrganizationEventType.DEFAULT_ID, user, organization)).rejects.toThrow(
+            'Invalid typeId',
+        );
+    });
+
+    test('Access to a type only gives access to who registered in the current period', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Full);
+        const addGroup = async (periodId: string) => {
+            const group = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+            }).create();
+            group.periodId = periodId;
+            await group.save();
+            await new EventFactory({ organization, typeId: eventTypes[0].id, group }).create();
+            return group;
+        };
+        const previous = await new RegistrationPeriodFactory({ organization }).create();
+        const old = await addGroup(previous.id);
+        const current = await addGroup(organization.periodId);
+
+        const auth = new AdminPermissionChecker(
+            user,
+            await Platform.getSharedPrivateStruct(),
+            organization,
+        );
+        expect(await auth.canAccessGroup(current)).toBe(true);
+        expect(await auth.canAccessGroup(old)).toBe(false);
+    });
+
     test('Read access to a type shows its hidden events and nothing else', async () => {
         const { organization, eventTypes } = await init();
         const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Read);
@@ -274,6 +319,14 @@ describe('Event types of an organization', () => {
         const patch = OrganizationMetaData.patch({});
         patch.eventTypes.addPut(OrganizationEventType.create({ name: builtIn.name.toUpperCase() }));
         await expect(patchMeta(patch, organization)).rejects.toThrow('Duplicate name');
+
+        // The platform can add a type with a name that is already in use. That blocks no other settings.
+        organization.meta.eventTypes = [OrganizationEventType.create({ name: builtIn.name })];
+        await organization.save();
+        const other = OrganizationMetaData.patch({ attendanceMaybe: false });
+        expect((await patchMeta(other, organization)).meta.attendanceMaybe).toBe(false);
+        organization.meta.eventTypes = [];
+        await organization.save();
 
         const own = OrganizationEventType.create({ name: 'Eigen type ' + organization.id });
         const valid = OrganizationMetaData.patch({});

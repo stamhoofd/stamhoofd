@@ -1,7 +1,7 @@
 <template>
     <div v-if="own.length" class="container" data-testid="attendance-answer-box">
         <STSeparator />
-        <template v-if="own.length === 1">
+        <template v-if="own.length === 1 && own[0].isSelf">
             <STStatusPicker
                 :model-value="own[0].answer"
                 :options="getOwnAnswerOptions({ allowMaybe })"
@@ -32,6 +32,7 @@
                 </template>
             </STListItem>
         </STList>
+        <STSecondaryText v-if="!canAnswer" class="below" :label="$t('De activiteit is al begonnen. Je kan je antwoord niet meer aanpassen.')" />
         <STMessageBox v-if="notRegisteredText" class="below" data-testid="attendance-not-registered">
             {{ notRegisteredText }}
         </STMessageBox>
@@ -71,7 +72,7 @@ const notRegisteredText = computed(() => {
     if (!members.length || !props.canRegister) {
         return null;
     }
-    if (own.value.length === 1) {
+    if (members[0].isSelf) {
         return $t('Je bent nog niet ingeschreven. Dat doe je apart, met de knop Inschrijven.');
     }
     const names = Formatter.joinLast(members.map(m => m.firstName), ', ', ' ' + $t('en') + ' ');
@@ -91,14 +92,7 @@ function askReason(member: OwnAttendance, answer: AttendanceAnswer) {
         return;
     }
     askAttendanceReason({ ...member, answer } as OwnAttendance, {
-        hasFamily: own.value.length > 1,
-        save: async (reason) => {
-            // Saving the answer replaced the list in the meantime
-            const current = own.value.find(a => a.memberId === member.memberId);
-            if (current) {
-                await props.attendance.setReason(current, reason);
-            }
-        },
+        save: async reason => await props.attendance.setReason(member.memberId, answer, reason),
     });
 }
 </script>

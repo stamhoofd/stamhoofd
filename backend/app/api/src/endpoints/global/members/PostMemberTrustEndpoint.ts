@@ -4,8 +4,10 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Member } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { MemberTrustDetails } from '@stamhoofd/structures/attendance/MemberTrust.js';
+import { GroupType } from '@stamhoofd/structures';
 import { MemberTrustRequest } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { Context } from '../../../helpers/Context.js';
+import { AttendanceService } from '../../../services/AttendanceService.js';
 import { MemberTrustService } from '../../../services/MemberTrustService.js';
 
 type Params = { id: string };
@@ -38,6 +40,8 @@ export class PostMemberTrustEndpoint extends Endpoint<Params, Query, Body, Respo
         const organization = await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
 
+        AttendanceService.assertFeature(organization);
+
         const [member] = await Member.getBlobByIds(request.params.id);
         if (
             !member ||
@@ -53,6 +57,8 @@ export class PostMemberTrustEndpoint extends Endpoint<Params, Query, Body, Respo
         for (const registration of member.registrations) {
             isAdministrator ||=
                 registration.organizationId === organization.id &&
+                // Access to one event says nothing about knowing its participants
+                registration.group.type === GroupType.Membership &&
                 (await Context.auth.canAccessRegistration(
                     registration,
                     PermissionLevel.Write,

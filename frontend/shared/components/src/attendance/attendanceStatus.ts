@@ -61,3 +61,8 @@ export function getAttendeeCountText(count: number) {
     }
     return count === 1 ? $t('1 aanwezige') : $t('{count} aanwezigen', { count: count.toString() });
 }
+
+/** Once the event started, members still only see who said they would come. */
+export function getExpectedCountText(count: number) {
+    return count === 1 ? $t('1 persoon zou komen') : $t('{count} personen zouden komen', { count: count.toString() });
+}

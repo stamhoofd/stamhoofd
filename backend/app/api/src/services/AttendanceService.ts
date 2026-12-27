@@ -34,12 +34,21 @@ import { v4 as uuidv4 } from 'uuid';
 import { getMemberScopeFilter } from '../endpoints/global/members/helpers/getMemberScopeFilter.js';
 import { Context } from '../helpers/Context.js';
 import { internalAudienceFilterCompilers } from '../sql-filters/internal-event-audience.js';
+import { eventFilterCompilers } from '../sql-filters/events.js';
 import { memberFilterCompilers } from '../sql-filters/members.js';
 import { MemberTrustService } from './MemberTrustService.js';
 import { ProfilePictureService } from './ProfilePictureService.js';
 
 type LoadedMember = MemberWithUsersRegistrationsAndGroups;
 type OrganizationEvent = Event & { organizationId: string };
+
+type Change = {
+    memberId: string;
+    answer?: AttendanceAnswer | null;
+    result?: AttendanceResult | null;
+    reason?: string | null;
+};
+type Values = Record<string, string | Date | null>;
 
 const maximumReasonLength = 1000;
 const answerOrder = [AttendanceAnswer.Present, AttendanceAnswer.Maybe, AttendanceAnswer.Absent];
@@ -57,6 +66,16 @@ export class AttendanceService {
             event.meta.attendanceEnabled &&
             hasAttendanceFeature({ platform: Context.auth.platform, organization })
         );
+    }
+
+    static assertFeature(organization: Organization) {
+        if (!hasAttendanceFeature({ platform: Context.auth.platform, organization })) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'This organization does not use attendance',
+                statusCode: 404,
+            });
+        }
     }
 
     /**
@@ -95,6 +114,20 @@ export class AttendanceService {
         );
     }
 
+    /** The same as getPeriodId, for many events */
+    private static async getPeriodIdFinder(organizationIds: string[]) {
+        const periods = await RegistrationPeriod.select()
+            .where('organizationId', STAMHOOFD.userMode === 'organization' ? organizationIds : null)
+            .fetch();
+        return (event: OrganizationEvent) =>
+            periods.find(
+                (p) =>
+                    (p.organizationId === null || p.organizationId === event.organizationId) &&
+                    p.startDate <= event.startDate &&
+                    p.endDate >= event.startDate,
+            )?.id ?? null;
+    }
+
     private static getActiveRegistrations(member: LoadedMember) {
         return member.registrations.filter(
             (r) =>
@@ -103,21 +136,21 @@ export class AttendanceService {
     }
 
     /**
-     * The active registrations that make the event meant for this member. Empty when it isn't.
+     * The registrations that make the event meant for this member. Empty when it isn't.
      */
     private static getAudienceRegistrations(
         event: OrganizationEvent,
         periodId: string,
         member: LoadedMember,
-        registeredBefore?: Date,
     ) {
         const matches = compileToInMemoryFilter(
             getEventAudienceFilter(event, periodId),
             audienceInMemoryFilterCompilers,
         );
-        return this.getActiveRegistrations(member).filter(
+        return member.registrations.filter(
             (r) =>
-                (!registeredBefore || r.registeredAt! <= registeredBefore) &&
+                r.registeredAt !== null &&
+                r.group.deletedAt === null &&
                 matches({
                     birthYear: member.details.trackedBirthYear,
                     registrations: [
@@ -125,6 +158,8 @@ export class AttendanceService {
                             organizationId: r.organizationId,
                             periodId: r.periodId,
                             groupId: r.groupId,
+                            registeredAt: r.registeredAt,
+                            deactivatedAt: r.deactivatedAt,
                             group: {
                                 type: r.group.type,
                                 defaultAgeGroupId: r.group.defaultAgeGroupId,
@@ -300,12 +335,12 @@ export class AttendanceService {
             throw Context.auth.memberNotFoundOrNoAccess();
         }
 
-        for (const { memberId, answer, result, reason } of changes) {
+        for (const { answer } of changes) {
             if (answer) {
                 this.validateAnswer(answer, organization);
             }
-            await this.save(event, memberId, user, { answer, result, reason });
         }
+        await this.save(event, user, changes);
         return await this.getList(event, organization, memberIds);
     }
 
@@ -322,21 +357,49 @@ export class AttendanceService {
     }
 
     /**
-     * Only writes the columns that change, in one query, so two people can save at the same time.
+     * Only writes the columns that change, so two people can save at the same time.
      */
-    private static async save(
-        event: OrganizationEvent,
-        memberId: string,
-        user: User,
-        change: {
-            answer?: AttendanceAnswer | null;
-            result?: AttendanceResult | null;
-            reason?: string | null;
-        },
-    ) {
+    private static async save(event: OrganizationEvent, user: User, changes: Change[]) {
         const now = new Date();
         now.setMilliseconds(0);
-        const values: Record<string, string | Date | null> = { updatedAt: now };
+
+        const members = new Map<string, Values>();
+        for (const change of changes) {
+            members.set(change.memberId, {
+                ...members.get(change.memberId),
+                ...this.getValues(change, user, now),
+            });
+        }
+
+        // One query for all members with the same columns
+        const batches = new Map<string, (Values & { memberId: string })[]>();
+        for (const [memberId, values] of members) {
+            const key = Object.keys(values).sort().join(',');
+            batches.set(key, [...(batches.get(key) ?? []), { ...values, memberId }]);
+        }
+
+        for (const batch of batches.values()) {
+            const columns = Object.keys(batch[0]);
+            await SQL.insert(Attendance.table)
+                .columns('id', 'eventId', 'createdAt', ...columns)
+                .values(
+                    ...batch.map((values) => [
+                        uuidv4(),
+                        event.id,
+                        now,
+                        ...columns.map((column) => values[column]),
+                    ]),
+                )
+                .as('v')
+                .onDuplicateKeyUpdate(
+                    ...columns.map((column) => SQL.assignment(column, SQL.column('v', column))),
+                )
+                .insert();
+        }
+    }
+
+    private static getValues(change: Change, user: User, now: Date): Values {
+        const values: Values = { updatedAt: now };
 
         if (change.answer !== undefined) {
             values.answer = change.answer;
@@ -363,22 +426,17 @@ export class AttendanceService {
             }
             values.reason = reason || null;
         }
-
-        const insert = { id: uuidv4(), eventId: event.id, memberId, createdAt: now, ...values };
-        await SQL.insert(Attendance.table)
-            .columns(...Object.keys(insert))
-            .values(Object.values(insert))
-            .as('v')
-            .onDuplicateKeyUpdate(
-                ...Object.keys(values).map((key) => SQL.assignment(key, SQL.column('v', key))),
-            )
-            .insert();
+        return values;
     }
 
     // ---- Members
 
     private static async getOwnMembers(): Promise<LoadedMember[]> {
-        return await Member.getMembersWithRegistrationForUser(Context.impersonatedUserOrUser);
+        const members = await Member.getMembersWithRegistrationForUser(
+            Context.impersonatedUserOrUser,
+        );
+        // Without an order, the children of a family change places
+        return members.sort((a, b) => a.details.name.localeCompare(b.details.name));
     }
 
     private static async getEventForMembersOrThrow(id: string) {
@@ -397,9 +455,8 @@ export class AttendanceService {
     static async getForUser(eventId: string): Promise<MemberEventAttendance> {
         const { event, organization } = await this.getEventForMembersOrThrow(eventId);
         const periodId = await this.getPeriodId(event);
-        const own = (await this.getOwnMembers()).filter((m) =>
-            this.canMemberAnswer(event, periodId, m),
-        );
+        const members = await this.getOwnMembers();
+        const own = members.filter((m) => this.canMemberAnswer(event, periodId, m));
 
         const response = MemberEventAttendance.create({
             canAnswer: event.startDate > new Date(),
@@ -419,6 +476,7 @@ export class AttendanceService {
                 m,
                 organization,
                 rows.find((r) => r.memberId === m.id),
+                members,
             ),
         );
 
@@ -426,7 +484,17 @@ export class AttendanceService {
             return response;
         }
         if ((await MemberTrustService.getTrusted(own, event.organizationId)).size === 0) {
-            response.visibility = AttendeesVisibility.NotTrusted;
+            // An event can also be open for people who are no member. There is nothing to confirm for them.
+            const isMember = own.some((m) =>
+                this.getActiveRegistrations(m).some(
+                    (r) =>
+                        r.organizationId === event.organizationId &&
+                        r.group.type === GroupType.Membership,
+                ),
+            );
+            if (isMember) {
+                response.visibility = AttendeesVisibility.NotTrusted;
+            }
             return response;
         }
 
@@ -460,6 +528,8 @@ export class AttendanceService {
         member: LoadedMember,
         organization: Organization,
         row: Attendance | undefined,
+        /** All members of the account */
+        family: LoadedMember[],
     ): OwnAttendance {
         return OwnAttendance.create({
             eventId: event.id,
@@ -469,6 +539,7 @@ export class AttendanceService {
             picture: this.getPicture(member, organization),
             answer: row?.answer ?? null,
             reason: row?.reason ?? null,
+            isSelf: family.length === 1 && (member.details.age ?? 0) >= 18,
             needsRegistration:
                 event.groupId !== null &&
                 !this.getActiveRegistrations(member).some((r) => r.groupId === event.groupId),
@@ -501,7 +572,7 @@ export class AttendanceService {
             });
         }
         this.validateAnswer(answer, organization);
-        await this.save(event, member.id, user, { answer, reason });
+        await this.save(event, user, [{ memberId: member.id, answer, reason }]);
         return await this.getForUser(event.id);
     }
 
@@ -524,6 +595,12 @@ export class AttendanceService {
         const events = await Event.select()
             .where('organizationId', organizationIds)
             .where('startDate', '>', new Date())
+            .where(
+                await compileToSQLFilter(
+                    { 'meta.visible': true, 'meta.attendanceEnabled': true },
+                    eventFilterCompilers,
+                ),
+            )
             .orderBy('startDate')
             .limit(200)
             .fetch();
@@ -542,6 +619,7 @@ export class AttendanceService {
                       )
                       .fetch();
 
+        const getPeriodId = await this.getPeriodIdFinder(organizationIds);
         for (const event of events) {
             const organization = await Context.auth.getOrganization(event.organizationId!);
             if (
@@ -551,7 +629,7 @@ export class AttendanceService {
             ) {
                 continue;
             }
-            const periodId = await this.getPeriodId(event);
+            const periodId = getPeriodId(event) ?? '';
             for (const member of members) {
                 if (this.canMemberAnswer(event, periodId, member)) {
                     result.push(
@@ -560,6 +638,7 @@ export class AttendanceService {
                             member,
                             organization,
                             rows.find((r) => r.eventId === event.id && r.memberId === member.id),
+                            members,
                         ),
                     );
                 }
@@ -579,6 +658,7 @@ export class AttendanceService {
     ): Promise<MemberAttendance[]> {
         const events = await Event.select()
             .where('organizationId', organization.id)
+            .where('startDate', '<=', new Date())
             .where(
                 new SQLWhereExists(
                     SQL.select()
@@ -590,9 +670,7 @@ export class AttendanceService {
             .orderBy('startDate', 'DESC')
             .fetch();
         const rows = await Attendance.select().where('memberId', member.id).fetch();
-        const periods = await RegistrationPeriod.select()
-            .where('organizationId', STAMHOOFD.userMode === 'organization' ? organization.id : null)
-            .fetch();
+        const getPeriodId = await this.getPeriodIdFinder([organization.id]);
         const result: MemberAttendance[] = [];
 
         for (const event of events) {
@@ -600,13 +678,10 @@ export class AttendanceService {
                 continue;
             }
             const row = rows.find((r) => r.eventId === event.id);
-            const periodId =
-                periods.find((p) => p.startDate <= event.startDate && p.endDate >= event.startDate)
-                    ?.id ?? null;
+            const periodId = getPeriodId(event);
             if (
                 !row?.result &&
-                this.getAudienceRegistrations(event, periodId ?? '', member, event.endDate)
-                    .length === 0
+                this.getAudienceRegistrations(event, periodId ?? '', member).length === 0
             ) {
                 continue;
             }
@@ -646,12 +721,13 @@ export class AttendanceService {
                 existing.result = row.result;
                 existing.resultAt = row.resultAt;
                 existing.resultBy = row.resultBy;
+                existing.reason = row.reason ?? existing.reason;
             }
             if (row.answer && (!existing.answeredAt || row.answeredAt! > existing.answeredAt)) {
                 existing.answer = row.answer;
                 existing.answeredAt = row.answeredAt;
                 existing.answeredBy = row.answeredBy;
-                existing.reason = row.reason ?? existing.reason;
+                existing.reason = row.reason;
             }
             await existing.save();
             await row.delete();

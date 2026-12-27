@@ -7,13 +7,20 @@ type Tag = { icon: string; label: string; variant: 'success' | 'warning' | 'erro
 /** What a list of events shows about the answers of one user, for the members of that user an event is meant for. */
 export function getOwnAnswerTags(attendances: OwnAttendance[]): Tag[] {
     if (attendances.some(a => !a.answer)) {
-        return [{ icon: 'help', variant: 'primary', label: attendances.length === 1 ? $t('Kom je?') : $t('Wie komt er?') }];
+        return [{ icon: 'help', variant: 'primary', label: getQuestion(attendances) }];
     }
     return attendances.map((attendance) => {
         const { icon, variant } = getAnswerStatus(attendance.answer);
-        const label = attendances.length === 1 ? getLabel(attendance.answer!) : getLabelWithName(attendance.answer!, attendance.firstName);
+        const label = attendance.isSelf ? getLabel(attendance.answer!) : getLabelWithName(attendance.answer!, attendance.firstName);
         return { icon, variant: variant as Tag['variant'], label };
     });
+}
+
+function getQuestion(attendances: OwnAttendance[]) {
+    if (attendances.length > 1) {
+        return $t('Wie komt er?');
+    }
+    return attendances[0].isSelf ? $t('Kom je?') : $t('Komt {name}?', { name: attendances[0].firstName });
 }
 
 function getLabel(answer: AttendanceAnswer) {

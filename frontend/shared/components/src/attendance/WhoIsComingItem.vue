@@ -1,7 +1,7 @@
 <template>
     <STDefinitionListItem v-if="isNotTrusted" icon="check-list" :label="$t('Aanwezigheden')" :value="$t('Nog niet zichtbaar')" :description="$t('Je ziet dit zodra je vereniging je als nieuw lid bevestigt. Je inschrijving is wel in orde.')" />
     <STDefinitionListItem v-else-if="isVisible" icon="check-list" :label="$t('Aanwezigheden')" :selectable="attendance.attendees.length > 0" data-testid="who-is-coming" @click="open">
-        <span class="count"><AttendeePictures :people="coming" :max="4" /><span>{{ getAttendeeCountText(coming.length) }}</span></span>
+        <span class="count"><AttendeePictures :people="coming" :max="4" /><span>{{ attendance.canAnswer ? getAttendeeCountText(coming.length) : getExpectedCountText(coming.length) }}</span></span>
     </STDefinitionListItem>
 </template>
 
@@ -12,7 +12,7 @@ import type { MemberEventAttendance } from '@stamhoofd/structures/attendance/Att
 import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { computed } from 'vue';
-import { getAttendeeCountText } from './attendanceStatus.ts';
+import { getAttendeeCountText, getExpectedCountText } from './attendanceStatus.ts';
 import AttendeePictures from './AttendeePictures.vue';
 
 const props = defineProps<{

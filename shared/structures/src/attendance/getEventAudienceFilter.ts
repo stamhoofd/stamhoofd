@@ -2,16 +2,15 @@ import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter'
 import { Formatter } from '@stamhoofd/utility';
 import type { Event } from '../Event.js';
 import { GroupType } from '../GroupType.js';
-import { AttendanceResult } from './Attendance.js';
 
-type EventForAudience = Pick<Event, 'id' | 'startDate'> & {
+type EventForAudience = Pick<Event, 'id' | 'startDate' | 'endDate'> & {
     organizationId: string;
     meta: Pick<Event['meta'], 'groups' | 'defaultAgeGroupIds' | 'minAge' | 'maxAge'>;
 };
 
 /**
- * Matches the members an event is meant for: an active registration in one of its groups, or in any group in the
- * period of the event when it has no groups.
+ * Matches the members an event is meant for: registered during the event in one of its groups, or in any group in the
+ * period of the event when it has no groups. Someone who registers or leaves afterwards doesn't change a past event.
  *
  * This is the only place that decides it. It is used for the attendance list, for the recipients of the invitation, and
  * for what members can answer and see.
@@ -24,6 +23,8 @@ export function getEventAudienceFilter(event: EventForAudience, periodId: string
             registrations: {
                 $elemMatch: {
                     organizationId: event.organizationId,
+                    registeredAt: { $lte: event.endDate },
+                    $or: [{ deactivatedAt: null }, { deactivatedAt: { $gt: event.startDate } }],
                     ...(event.meta.groups
                         ? { groupId: { $in: event.meta.groups.map((g) => g.id) } }
                         : { periodId }),
@@ -56,8 +57,8 @@ export function getEventAudienceFilter(event: EventForAudience, periodId: string
 }
 
 /**
- * Matches the members in the attendance list of an event: who it is meant for, and who was present and left the group
- * afterwards. An event for non-members can't list everyone it is meant for, so there we add who answered or registered.
+ * Matches the members in the attendance list of an event: who it is meant for, who registered for the event itself, and
+ * who has a recorded result. An event for non-members can't list everyone it is meant for, so there we add who answered.
  */
 export function getEventAttendanceListFilter(
     event: EventForAudience & {
@@ -72,12 +73,12 @@ export function getEventAttendanceListFilter(
             attendances: {
                 $elemMatch: {
                     eventId: event.id,
-                    ...(event.meta.allowNonMembers ? {} : { result: AttendanceResult.Present }),
+                    ...(event.meta.allowNonMembers ? {} : { result: { $neq: null } }),
                 },
             },
         },
     ];
-    if (event.meta.allowNonMembers && event.groupId) {
+    if (event.groupId) {
         filters.push({ registrations: { $elemMatch: { groupId: event.groupId } } });
     }
     return { $or: filters };

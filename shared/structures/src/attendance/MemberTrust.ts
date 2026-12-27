@@ -32,7 +32,7 @@ export class MemberTrustDetails extends AutoEncoder {
     @field({ decoder: new EnumDecoder(MemberTrustStatus), nullable: true })
     status: MemberTrustStatus | null = null;
 
-    /** When the member first registered at this organization. Null when the member is not registered. */
+    /** When the member first registered at this organization. Null when the member is not registered now. */
     @field({ decoder: DateDecoder, nullable: true })
     registeredAt: Date | null = null;
 

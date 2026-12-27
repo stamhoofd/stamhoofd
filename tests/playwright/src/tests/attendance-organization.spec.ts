@@ -17,7 +17,8 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
 
-const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
 
 test.describe('Attendance', () => {
     let organization: Organization;
@@ -54,8 +55,8 @@ test.describe('Attendance', () => {
             organization,
             name: 'Repetitie',
             typeId: OrganizationEventType.DEFAULT_ID,
-            startDate: new Date(Date.now() + day),
-            endDate: new Date(Date.now() + day + 60 * 60 * 1000),
+            startDate: new Date(Date.now() + hour),
+            endDate: new Date(Date.now() + 2 * hour),
             meta: EventMeta.create({ visible: true, attendanceEnabled: true, groups: [NamedObject.create({ id: group.id, name: 'Jeugdkoor' })] }),
         }).create();
         eventId = event.id;
@@ -120,7 +121,7 @@ test.describe('Attendance', () => {
         await expect(page.getByTestId('attendance-overview')).toContainText('Opgenomen');
     });
 
-    test('an administrator changes an answer in the list', async ({ page }) => {
+    test('an administrator changes an answer in the list, and records attendance from there', async ({ page }) => {
         await openInDashboard(page);
         await page.getByTestId('attendance-overview').getByRole('button', { name: /Verwacht/ }).click();
         await page.getByRole('button', { name: /Mats Peeters/ }).click();
@@ -134,5 +135,12 @@ test.describe('Attendance', () => {
 
         await expect(page.getByText('Op kamp')).toBeVisible();
         expect(await getSaved(mats)).toEqual({ answer: AttendanceAnswer.Absent, reason: 'Op kamp', result: null });
+
+        await page.locator('button.icon.check-list:visible').click();
+        await page.getByRole('checkbox', { name: /Lotte/ }).click();
+        await page.goBack();
+        await expect(page.getByRole('heading', { name: 'Opgenomen' }).first()).toBeVisible();
+        await expect(page.getByText('Verontschuldigd').first()).toBeVisible();
+        expect((await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
     });
 });

@@ -149,6 +149,10 @@ export class OwnAttendance extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true })
     reason: string | null = null;
 
+    /** The only member of the account, and an adult: then we can say “you” instead of their name */
+    @field({ decoder: BooleanDecoder })
+    isSelf = false;
+
     /** The event has registrations, and this member is not registered yet */
     @field({ decoder: BooleanDecoder })
     needsRegistration = false;

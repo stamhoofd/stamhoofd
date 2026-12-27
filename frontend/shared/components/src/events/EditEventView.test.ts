@@ -94,9 +94,12 @@ const newActivity = { isNew: true, fillTypeDefaults: true };
 test('a new activity gets the defaults of its type, and of the type that is chosen instead', async () => {
     const { saved } = setup({ props: newActivity });
     await expect.element(typeDropdown()).toHaveTextContent('Repetitie');
-    await expect.element(page.getByTestId('attendance-by-members')).toBeVisible();
+    // Members can't answer for an activity that is hidden by the defaults of this type
+    await expect.element(page.getByText($t('Leden kunnen vooraf laten weten of ze komen'))).toBeVisible();
+    await expect.element(page.getByTestId('attendance-by-members')).not.toBeInTheDocument();
 
     await chooseType('Concert');
+    await expect.element(page.getByTestId('attendance-by-members')).toBeVisible();
     expect(valuesOf(await saved())).toEqual({ typeId: concert.id, attendanceEnabled: true, attendanceByMembers: false, visible: true, location: null });
 });
 

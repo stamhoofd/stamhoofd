@@ -1,5 +1,6 @@
 import { useContext } from '#hooks/useContext.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Event } from '@stamhoofd/structures';
 import type { AttendanceChange, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -16,6 +17,10 @@ export class EventAttendances {
     list: EventAttendanceList | null = null;
     private loadedAt = 0;
     private loading: Promise<EventAttendanceList> | null = null;
+    /** Changed since the last request for the whole list started, which can have read them just before. */
+    private readonly recentChanges = new Map<string, EventAttendance>();
+    /** The administrator can open the event, but none of its members. */
+    isForbidden = false;
 
     constructor(private readonly context: SessionContext, readonly event: Event) {}
 
@@ -43,13 +48,21 @@ export class EventAttendances {
         }
         this.loading = this.request(owner);
         try {
-            return await this.loading;
+            const list = await this.loading;
+            this.isForbidden = false;
+            return list;
+        } catch (error) {
+            if ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('permission_denied')) {
+                this.isForbidden = true;
+            }
+            throw error;
         } finally {
             this.loading = null;
         }
     }
 
     private async request(owner?: object) {
+        this.recentChanges.clear();
         const response = await getEventServer(this.context, this.event).request({
             method: 'GET',
             path: `/organization/events/${this.event.id}/attendances`,
@@ -57,9 +70,11 @@ export class EventAttendances {
             shouldRetry: false,
             owner,
         });
-        this.list = response.data;
+        const list = response.data;
+        list.attendances = list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
+        this.list = list;
         this.loadedAt = Date.now();
-        return response.data;
+        return list;
     }
 
     /** Only sends the changes, so administrators who record at the same time don't overwrite each other. */
@@ -72,9 +87,14 @@ export class EventAttendances {
             shouldRetry: false,
             owner,
         });
-        const changed = new Map(response.data.attendances.map(a => [a.id, a]));
+        for (const attendance of response.data.attendances) {
+            this.recentChanges.set(attendance.id, attendance);
+        }
         if (this.list) {
-            this.list.attendances = this.list.attendances.map(a => changed.get(a.id) ?? a);
+            const changed = new Map(response.data.attendances.map(a => [a.id, a]));
+            const sent = new Set(changes.map(c => c.memberId));
+            // Who is not in the response is no longer in the list
+            this.list.attendances = this.list.attendances.filter(a => !sent.has(a.id) || changed.has(a.id)).map(a => changed.get(a.id) ?? a);
         }
     }
 }

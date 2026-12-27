@@ -4,12 +4,12 @@ import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js
 import { reactive } from 'vue';
 
 /** The answer itself is already saved, so closing the message only skips the reason. */
-export function askAttendanceReason(attendance: OwnAttendance, { hasFamily, save }: { hasFamily: boolean; save: (reason: string) => Promise<void> }) {
+export function askAttendanceReason(attendance: OwnAttendance, { save }: { save: (reason: string) => Promise<void> }) {
     const isMaybe = attendance.answer === AttendanceAnswer.Maybe;
     const name = attendance.firstName;
-    const title = hasFamily
-        ? (isMaybe ? $t('Waarom komt {name} misschien?', { name }) : $t('Waarom komt {name} niet?', { name }))
-        : (isMaybe ? $t('Waarom misschien?') : $t('Waarom kom je niet?'));
+    const title = attendance.isSelf
+        ? (isMaybe ? $t('Waarom misschien?') : $t('Waarom kom je niet?'))
+        : (isMaybe ? $t('Waarom komt {name} misschien?', { name }) : $t('Waarom komt {name} niet?', { name }));
 
     const input = reactive({ label: $t('Reden'), placeholder: $t('Reden'), multiline: true, value: attendance.reason ?? '' });
     const message = new CenteredMessage(title, $t('Enkel beheerders zien de reden.'));

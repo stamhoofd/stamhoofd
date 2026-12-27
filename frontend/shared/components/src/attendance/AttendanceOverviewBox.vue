@@ -1,9 +1,9 @@
 <template>
-    <div v-if="!isHidden" class="container" data-testid="attendance-overview">
+    <div class="container" data-testid="attendance-overview">
         <STSeparator />
         <STTitle :level="2">
             {{ $t('Aanwezigheden') }}
-            <template v-if="canInvite || canTake" #actions>
+            <template v-if="!attendances.isForbidden && (canInvite || canTake)" #actions>
                 <STButton v-if="canInvite && isPhone" variant="icon" icon="email" :label="$t('Uitnodigen')" data-testid="attendance-invite" @click="emit('invite', $event)" />
                 <STButton v-else-if="canInvite" variant="text" icon="email" data-testid="attendance-invite" @click="emit('invite', $event)">
                     {{ $t('Uitnodigen') }}
@@ -13,8 +13,11 @@
                 </STButton>
             </template>
         </STTitle>
+        <STMessageBox v-if="attendances.isForbidden" data-testid="attendance-forbidden">
+            {{ $t('Je hebt geen toegang tot de leden van deze activiteit. Vraag die toegang aan een hoofdbeheerder om aanwezigheden te bekijken en op te nemen.') }}
+        </STMessageBox>
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STDefinitionList v-if="!errors.errorBox" :aria-label="$t('Aanwezigheden')">
+        <STDefinitionList v-if="!errors.errorBox && !attendances.isForbidden" :aria-label="$t('Aanwezigheden')">
             <STDefinitionListItem
                 :icon="attendances.isTaken ? 'success' : 'group'"
                 :label="attendances.isTaken ? $t('Opgenomen') : $t('Verwacht')"
@@ -37,15 +40,15 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { onMounted, ref } from 'vue';
+import { onMounted } from 'vue';
 import { getAttendeeCountText } from './attendanceStatus.ts';
 import AttendeePictures from './AttendeePictures.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
@@ -65,19 +68,13 @@ const emit = defineEmits<{
 const errors = useErrors();
 const owner = useRequestOwner();
 const isPhone = useIsPhone();
-const isHidden = ref(false);
 
 async function load() {
     try {
         await props.attendances.load({ owner });
         errors.errorBox = null;
     } catch (error) {
-        if (Request.isAbortError(error)) {
-            return;
-        }
-        // Someone who can open the event, but none of its members
-        if ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('permission_denied')) {
-            isHidden.value = true;
+        if (Request.isAbortError(error) || props.attendances.isForbidden) {
             return;
         }
         if (!props.attendances.list) {

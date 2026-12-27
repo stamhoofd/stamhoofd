@@ -18,6 +18,8 @@ import { ownAttendancesChanged } from './useOwnAttendances.ts';
 export class MemberEventAttendanceManager {
     /** Null while loading, and when this event keeps no attendance for members. */
     data: MemberEventAttendance | null = null;
+    /** What the server confirmed last, for when saving an answer fails. */
+    private saved = new Map<string, Pick<OwnAttendance, 'answer' | 'reason'>>();
     /** Answers are sent one by one, so the last answer always wins. */
     private queue: Promise<void> = Promise.resolve();
     private waiting = 0;
@@ -37,6 +39,7 @@ export class MemberEventAttendanceManager {
                 shouldRetry: true,
                 owner: this.owner,
             });
+            this.setSaved(response.data);
             this.setData(response.data);
         } catch (error) {
             // Not found: the organization does not use attendance. Members can't read its feature flags.
@@ -47,9 +50,8 @@ export class MemberEventAttendanceManager {
         }
     }
 
-    /** Shows the answer immediately, and puts the previous one back when saving fails. Throws the error only for a reason, which has its own dialog. */
+    /** Shows the answer immediately, and puts the saved one back when saving fails. Throws the error only for a reason, which has its own dialog. */
     async answer(attendance: OwnAttendance, answer: AttendanceAnswer) {
-        const previous = { answer: attendance.answer, reason: attendance.reason };
         // Changing from “maybe” to “not coming” keeps the reason
         const reason = answer === AttendanceAnswer.Present ? null : attendance.reason;
         attendance.answer = answer;
@@ -58,16 +60,15 @@ export class MemberEventAttendanceManager {
             await this.save(attendance.memberId, answer, reason);
         } catch (error) {
             if (attendance.answer === answer) {
-                Object.assign(attendance, previous);
+                Object.assign(attendance, this.saved.get(attendance.memberId));
             }
             Toast.fromError(error).show();
         }
     }
 
-    async setReason(attendance: OwnAttendance, reason: string) {
-        if (attendance.answer) {
-            await this.save(attendance.memberId, attendance.answer, reason.trim() || null);
-        }
+    /** Sends the answer again, because saving it can have failed while the member typed the reason. */
+    async setReason(memberId: string, answer: AttendanceAnswer, reason: string) {
+        await this.save(memberId, answer, reason.trim() || null);
     }
 
     private async save(memberId: string, answer: AttendanceAnswer, reason: string | null) {
@@ -81,6 +82,7 @@ export class MemberEventAttendanceManager {
                     decoder: MemberEventAttendance as Decoder<MemberEventAttendance>,
                     shouldRetry: false,
                 });
+                this.setSaved(response.data);
                 // A later answer is still on its way: this response does not have it yet
                 if (this.waiting === 1) {
                     this.setData(response.data);
@@ -91,6 +93,10 @@ export class MemberEventAttendanceManager {
         });
         this.queue = request.catch(() => {});
         await request;
+    }
+
+    private setSaved(data: MemberEventAttendance) {
+        this.saved = new Map(data.own.map(({ memberId, answer, reason }) => [memberId, { answer, reason }]));
     }
 
     private setData(data: MemberEventAttendance) {

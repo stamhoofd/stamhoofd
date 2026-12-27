@@ -111,3 +111,54 @@ test('stops trying once the view is closed', async () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(requests).toHaveLength(1);
 });
+
+test('saving waits for the request that is running, so leaving the view gives no false warning', async () => {
+    const { recorder, requests } = init();
+    recorder.set(['amira'], true);
+    const leaving = vi.fn();
+    void recorder.save().then(leaving);
+    await settle();
+    expect(leaving).not.toHaveBeenCalled();
+
+    requests[0].resolve();
+    await settle();
+    expect(leaving).toHaveBeenCalled();
+    expect(recorder.hasUnsavedChanges).toBe(false);
+});
+
+test('tries again when the server is restarting', async () => {
+    const { recorder, requests, onError } = init();
+    recorder.set(['amira'], true);
+    requests[0].reject(new SimpleError({ code: 'http_status_error', message: 'Bad gateway', statusCode: 502 }));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(onError).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(2);
+});
+
+test('one person who can not be saved does not lose the others', async () => {
+    const { recorder, requests, onError, sent } = init();
+    recorder.set(['amira', 'bram'], true);
+    const error = new SimpleError({ code: 'not_found', message: 'Member not found', statusCode: 404 });
+    requests[0].reject(error);
+    await settle();
+    requests[1].reject(error);
+    await settle();
+    requests[2].resolve();
+    await settle();
+
+    expect(sent().slice(1)).toEqual([[['amira', AttendanceResult.Present]], [['bram', AttendanceResult.Present]]]);
+    expect(recorder.isPresent('amira')).toBe(false);
+    expect(recorder.isPresent('bram')).toBe(true);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(recorder.hasUnsavedChanges).toBe(false);
+});
+
+test('undoing gives back what was recorded before', async () => {
+    const { attendances, recorder, requests, sent } = init();
+    attendances[0].result = AttendanceResult.Excused;
+    recorder.set(['amira', 'bram'], true);
+    requests[0].resolve();
+    await settle();
+    recorder.set(['amira', 'bram'], false);
+    expect(sent()[1]).toEqual([['amira', AttendanceResult.Excused], ['bram', null]]);
+});

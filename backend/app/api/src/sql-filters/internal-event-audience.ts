@@ -46,7 +46,6 @@ export const internalAudienceFilterCompilers: SQLFilterDefinitions = new Map([
                 )
                 .where(SQL.column('registrations', 'memberId'), SQL.column('members', 'id'))
                 .whereNot(SQL.column('registrations', 'registeredAt'), null)
-                .where(SQL.column('registrations', 'deactivatedAt'), null)
                 .where(SQL.column('groups', 'deletedAt'), null),
             new Map([
                 ...baseSQLFilterCompilers,
@@ -61,6 +60,22 @@ export const internalAudienceFilterCompilers: SQLFilterDefinitions = new Map([
                             }),
                         ] as const,
                 ),
+                [
+                    'registeredAt',
+                    createColumnFilter({
+                        expression: SQL.column('registrations', 'registeredAt'),
+                        type: SQLValueType.Datetime,
+                        nullable: true,
+                    }),
+                ],
+                [
+                    'deactivatedAt',
+                    createColumnFilter({
+                        expression: SQL.column('registrations', 'deactivatedAt'),
+                        type: SQLValueType.Datetime,
+                        nullable: true,
+                    }),
+                ],
                 ['group', baseGroupRelationFilterCompilers],
             ]),
         ),

@@ -7,14 +7,10 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <EventTypeIconBox v-if="isBuiltIn" :type="patched" />
-        <template v-else>
-            <div class="with-icon">
-                <EventTypeIconBox class="icon-box" :type="patched" />
-                <STInputBox v-slot="{ id, describedBy }" class="name" :title="$t('%1Os')" error-fields="name" :error-box="errors.errorBox">
-                    <STInput :id="id" v-model="name" :aria-describedby="describedBy" autocomplete="off" :placeholder="$t('Bv. repetitie')" data-testid="event-type-name" />
-                </STInputBox>
-            </div>
+        <template v-if="!isBuiltIn">
+            <STInputBox v-slot="{ id, describedBy }" :title="$t('%1Os')" error-fields="name" :error-box="errors.errorBox">
+                <STInput :id="id" v-model="name" :aria-describedby="describedBy" autocomplete="off" :placeholder="$t('Bv. repetitie')" data-testid="event-type-name" />
+            </STInputBox>
             <STInputBox v-slot="{ id, describedBy }" class="max" :title="$t('%6o')" error-fields="description" :error-box="errors.errorBox">
                 <STTextarea :id="id" v-model="description" :aria-describedby="describedBy" :placeholder="$t('Optioneel. Leg uit wanneer je dit type gebruikt.')" data-testid="event-type-description" />
             </STInputBox>
@@ -44,7 +40,8 @@
         <p>{{ $t('Dit vullen we al in bij een nieuwe activiteit van dit type. Je kan het daar nog aanpassen.') }}</p>
         <STList>
             <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
-            <STCheckboxListItem v-if="attendanceEnabled" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" data-testid="attendance-by-members" />
+            <STCheckboxListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" data-testid="attendance-by-members" />
+            <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
             <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
         </STList>
 
@@ -112,7 +109,6 @@ import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
-import EventTypeIconBox from './EventTypeIconBox.vue';
 
 const props = defineProps<{
     /** A built-in type is also passed as a type of the organization, with the defaults the organization chose for it. */
@@ -186,7 +182,8 @@ useValidation(errors.validator, () => {
     if (!props.isBuiltIn && name.value.trim().length === 0) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
-            message: $t('Vul een naam in voor dit type'),
+            message: 'Missing name for event type',
+            human: $t('Vul een naam in voor dit type'),
             field: 'name',
         }));
         return false;
@@ -198,7 +195,7 @@ function openAccess() {
     present({
         components: [
             AsyncComponent(() => import('#admins/EditResourceRolesView.vue'), {
-                description: $t('Kies hier welke beheerdersrollen activiteiten van het type ‘{type}’ kunnen aanmaken, zien en bewerken.', { type: props.type.name }),
+                description: $t('Kies hier welke beheerdersrollen activiteiten van het type ‘{type}’ kunnen aanmaken, zien en bewerken. Om aanwezigheden op te nemen, heeft een beheerdersrol ook toegang tot de leden nodig.', { type: props.type.name }),
                 resource: {
                     id: props.type.id,
                     name: props.type.name,
@@ -260,7 +257,7 @@ async function deleteMe() {
     if (!await CenteredMessage.confirm({
         title: $t('%Zmp', { name: props.type.name }),
         icon: 'trash',
-        description: $t('Bestaande activiteiten behouden dit type. Je kan het niet meer kiezen voor nieuwe activiteiten.'),
+        description: $t('Bestaande activiteiten blijven bestaan, maar tonen dan ‘Verwijderd type’. Je kan het niet meer kiezen voor nieuwe activiteiten.'),
         confirmText: $t('%CJ'),
         destructive: true,
     })) {
@@ -294,25 +291,3 @@ const shouldNavigateAway = async () => {
 
 defineExpose({ shouldNavigateAway });
 </script>
-
-<style lang="scss" scoped>
-// The same as PersonNameInput with a profile picture
-.with-icon {
-    display: flex;
-    gap: 15px;
-    max-width: 315px;
-
-    @media (max-width: 500px) {
-        max-width: none;
-    }
-
-    > .icon-box {
-        flex: none;
-    }
-
-    > .name {
-        flex: 1;
-        min-width: 0;
-    }
-}
-</style>

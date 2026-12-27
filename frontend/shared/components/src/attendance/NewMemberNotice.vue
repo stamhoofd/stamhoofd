@@ -38,8 +38,8 @@ const introduction = computed(() => {
     const { registeredAt, email } = props.trust.details!;
     const date = Formatter.date(registeredAt!);
     return email
-        ? $t('{name} schreef zichzelf in op {date} met {email}.', { name: name.value, date, email })
-        : $t('{name} schreef zichzelf in op {date}.', { name: name.value, date });
+        ? $t('{name} werd online ingeschreven op {date} met {email}.', { name: name.value, date, email })
+        : $t('{name} werd online ingeschreven op {date}.', { name: name.value, date });
 });
 
 async function decline(event: MouseEvent) {

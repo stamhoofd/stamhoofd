@@ -138,7 +138,7 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
-const trust = useMemberTrust(member, computed(() => !!organization.value && showAttendance.value && hasWrite.value));
+const trust = useMemberTrust(member, computed(() => !!organization.value?.meta.showAttendances && showAttendance.value && hasWrite.value));
 const buildActions = useMemberActions();
 
 function getBuilder() {
@@ -150,6 +150,8 @@ function getBuilder() {
 }
 
 async function unsubscribe() {
+    // Also when they register again: that can keep the date of the first registration
+    await trust.decide(false, { silent: true });
     await getBuilder().deleteRegistration([member.value]);
 }
 const objectFetcher = useMembersObjectFetcher();

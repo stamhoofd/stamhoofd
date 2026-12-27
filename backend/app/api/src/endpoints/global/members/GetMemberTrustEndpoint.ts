@@ -3,6 +3,7 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Member } from '@stamhoofd/models';
 import type { MemberTrustDetails } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { Context } from '../../../helpers/Context.js';
+import { AttendanceService } from '../../../services/AttendanceService.js';
 import { MemberTrustService } from '../../../services/MemberTrustService.js';
 
 type Params = { id: string };
@@ -32,6 +33,8 @@ export class GetMemberTrustEndpoint extends Endpoint<Params, Query, Body, Respon
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();
+
+        AttendanceService.assertFeature(organization);
 
         const [member] = await Member.getBlobByIds(request.params.id);
         if (

@@ -1,17 +1,27 @@
 import { Request } from '@stamhoofd/common-networking';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import type { EventAttendances } from './useEventAttendances.ts';
+
+type Results = Map<string, AttendanceResult | null>;
+
+/** Goes away by trying again: no connection, or a server that is restarting. */
+function isTemporaryError(error: unknown) {
+    return Request.isNetworkError(error) || ((isSimpleError(error) || isSimpleErrors(error)) && (error.statusCode ?? 0) >= 500);
+}
 
 /**
  * Saves who is present while an administrator taps on people. One request runs at a time and a tap waits for the next
  * one, so the last tap on a person always wins. Without a connection the taps stay visible and are sent again.
  */
 export class AttendanceRecorder {
-    /** Taps that are not saved yet, by member id. */
-    private readonly pending = new Map<string, boolean>();
+    /** Results that are not saved yet, by member id. */
+    private readonly pending: Results = new Map();
+    /** What was recorded before someone was marked as present, such as excused, for when that is undone. */
+    private readonly previous: Results = new Map();
     /** Members for whom saving failed at least once. */
     private readonly failed = new Set<string>();
-    private isSaving = false;
+    private saving: Promise<void> | null = null;
     private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
@@ -21,8 +31,13 @@ export class AttendanceRecorder {
         private readonly retryDelay = 3000,
     ) {}
 
+    private getResult(memberId: string) {
+        const pending = this.pending.get(memberId);
+        return pending !== undefined ? pending : this.attendances.attendances.find(a => a.id === memberId)?.result ?? null;
+    }
+
     isPresent(memberId: string) {
-        return this.pending.get(memberId) ?? this.attendances.attendances.some(a => a.id === memberId && a.result === AttendanceResult.Present);
+        return this.getResult(memberId) === AttendanceResult.Present;
     }
 
     hasFailed(memberId: string) {
@@ -35,54 +50,85 @@ export class AttendanceRecorder {
 
     set(memberIds: string[], isPresent: boolean) {
         for (const id of memberIds) {
-            this.pending.set(id, isPresent);
+            if (isPresent) {
+                if (!this.isPresent(id)) {
+                    this.previous.set(id, this.getResult(id));
+                }
+                this.pending.set(id, AttendanceResult.Present);
+            } else {
+                // Without a result, the answer of before the event tells whether someone is excused
+                this.pending.set(id, this.previous.get(id) ?? null);
+            }
         }
         void this.save();
     }
 
     /** Resolves once everything is saved, or when it can't be saved now. */
     async save(): Promise<void> {
-        if (this.isSaving || !this.pending.size) {
-            return;
-        }
-        this.clearRetry();
-        this.isSaving = true;
-        const sent = new Map(this.pending);
-        let retry = false;
+        this.saving ??= this.savePending().finally(() => {
+            this.saving = null;
+        });
+        await this.saving;
+    }
 
-        try {
-            await this.attendances.change([...sent].map(([memberId, isPresent]) => AttendanceChange.create({
-                memberId,
-                // Without a result, the answer of before the event tells whether someone is excused
-                result: isPresent ? AttendanceResult.Present : null,
-            })));
-            this.forget(sent);
-        } catch (error) {
-            if (Request.isNetworkError(error)) {
-                retry = true;
-                for (const id of sent.keys()) {
-                    this.failed.add(id);
+    private async savePending() {
+        this.clearRetry();
+        while (this.pending.size) {
+            const sent: Results = new Map(this.pending);
+            try {
+                await this.send(sent);
+            } catch (error) {
+                if (isTemporaryError(error)) {
+                    for (const id of sent.keys()) {
+                        if (this.pending.has(id)) {
+                            this.failed.add(id);
+                        }
+                    }
+                    this.retryTimer = setTimeout(() => void this.save(), this.retryDelay);
+                    return;
                 }
-            } else {
-                this.forget(sent);
                 this.onError(error);
             }
-        } finally {
-            this.isSaving = false;
         }
+    }
 
-        if (retry) {
-            this.retryTimer = setTimeout(() => void this.save(), this.retryDelay);
-            return;
+    /** Throws after everything that can be saved is saved. */
+    private async send(results: Results) {
+        try {
+            await this.attendances.change([...results].map(([memberId, result]) => AttendanceChange.create({ memberId, result })));
+            this.forget(results);
+        } catch (error) {
+            if (isTemporaryError(error)) {
+                throw error;
+            }
+            if (results.size === 1) {
+                this.forget(results);
+                throw error;
+            }
+
+            // The server refuses all of them because of one person, who left the group for example
+            let firstError: unknown = null;
+            for (const result of results) {
+                try {
+                    await this.send(new Map([result]));
+                } catch (error) {
+                    if (isTemporaryError(error)) {
+                        throw error;
+                    }
+                    firstError ??= error;
+                }
+            }
+            if (firstError) {
+                throw firstError;
+            }
         }
-        await this.save();
     }
 
     /** Keeps a person who was tapped again in the meantime. */
-    private forget(sent: Map<string, boolean>) {
-        for (const [id, isPresent] of sent) {
+    private forget(sent: Results) {
+        for (const [id, result] of sent) {
             this.failed.delete(id);
-            if (this.pending.get(id) === isPresent) {
+            if (this.pending.get(id) === result) {
                 this.pending.delete(id);
             }
         }

@@ -538,7 +538,9 @@ export class AdminPermissionChecker {
                 return true;
             }
 
+            // A type has events in every period, but this gives access to the members who registered
             if (
+                isPeriodInUse &&
                 organizationPermissions.hasResourceAccess(
                     PermissionsResourceType.EventTypes,
                     event.typeId,
