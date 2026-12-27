@@ -1,17 +1,21 @@
-import type { MemberDetails, Organization, User, UserWithMembers } from '@stamhoofd/structures';
+import type { Company, MemberDetails, Organization, User, UserWithMembers } from '@stamhoofd/structures';
 import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import type { RegisteredDirector } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
+import { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Sorter } from '@stamhoofd/utility';
 
 /** An organization can have a lot of administrators. */
 const maximumSuggestions = 5;
 
+type Administrators = { organization: Organization; user: UserWithMembers | null; admins: User[]; members: { id: string; details: MemberDetails }[] };
+
 /**
  * The administrators who are most likely behind the organization, starting with the current user. Every person has the
  * id of the user, so we can tell who is already added.
  */
-export function getStripePersonSuggestions({ organization, user, admins, members }: { organization: Organization; user: UserWithMembers | null; admins: User[]; members: { id: string; details: MemberDetails }[] }): StripePerson[] {
+export function getStripePersonSuggestions({ organization, user, admins, members }: Administrators): StripePerson[] {
     const currentPerson = createCurrentStripePerson(user, organization);
     const suggestions = currentPerson ? [currentPerson] : [];
 
@@ -30,6 +34,31 @@ export function getStripePersonSuggestions({ organization, user, admins, members
         }
     }
     return suggestions.slice(0, maximumSuggestions);
+}
+
+/**
+ * The directors in the company register (KBO), which only knows their name. We know more about a director who is also an
+ * administrator.
+ */
+export function createStripeDirectors({ directors, organization, user, admins, members }: Administrators & { directors: RegisteredDirector[] }): StripePerson[] {
+    const currentPerson = createCurrentStripePerson(user, organization);
+    return directors.map((director) => {
+        const admin = admins.find(a => a.id !== user?.id && isSameName(a, director));
+        const known = currentPerson && isSameName(currentPerson, director) ? currentPerson : admin && createStripePerson(admin, members);
+        return (known ?? StripePerson.create({ firstName: director.firstName, lastName: director.lastName }))
+            .patch({ title: director.isChairperson ? $t('%aQT') : $t('%aOh') });
+    });
+}
+
+/** The number of a company can be changed after it was looked up, so the lookup can be about another company. */
+export function getRegisteredDirectors(company: Company, lookups: (RegisteredCompany | null | undefined)[]): RegisteredDirector[] {
+    const number = getRegisteredNumber(company);
+    const registered = lookups.find(r => r?.companyNumber === number);
+    return registered?.isActive ? registered.directors : [];
+}
+
+export function getRegisteredNumber(company: Company) {
+    return RegisteredCompany.parseNumber(company.VATNumber ?? company.companyNumber ?? '');
 }
 
 /** Null for employees of the platform, who can also open these settings. */
@@ -112,7 +141,8 @@ function getPermissions(user: User, organization: Organization) {
     return user.permissions?.organizationPermissions.get(organization.id) ?? null;
 }
 
-function isSameName(a: { firstName: string | null; lastName: string | null }, b: { firstName: string | null; lastName: string | null }) {
-    const normalize = (n: typeof a) => `${n.firstName ?? ''} ${n.lastName ?? ''}`.trim().toLowerCase();
+/** The register can write a name without accents. */
+export function isSameName(a: { firstName: string | null; lastName: string | null }, b: { firstName: string | null; lastName: string | null }) {
+    const normalize = (n: typeof a) => `${n.firstName ?? ''} ${n.lastName ?? ''}`.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
     return !!normalize(a) && normalize(a) === normalize(b);
 }

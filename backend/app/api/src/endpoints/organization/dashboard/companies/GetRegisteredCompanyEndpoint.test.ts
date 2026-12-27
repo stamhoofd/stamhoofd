@@ -120,6 +120,32 @@ describe('Endpoint.GetRegisteredCompany', () => {
         expect((await getCompany(number)).name).toBeNull();
     });
 
+    test('The current directors are returned once', async () => {
+        kbo.companies.set(number, {
+            legalFormCode: '017',
+            names: { nl: 'Ruimtereis' },
+            functions: [
+                { code: '10002', person: ['Alex', 'Demo'] },
+                { code: '10010', person: ['Alex', 'Demo'] },
+                { code: '10007', person: ['Sam', 'Demo &amp; Co'] },
+                { code: '10002', person: ['Kim', 'Ended'], end: '2024-01-01' },
+                { code: '10002', person: ['Kim', 'Removed'], strikingOff: '2025-08-01' },
+                { code: '10002', person: ['Kim', 'Inactive'], activeFlag: false },
+                // Daily management
+                { code: '10004', person: ['Robin', 'Demo'] },
+                // Another company
+                { code: '10002' },
+            ],
+        });
+        const getCompany = await createAdmin();
+
+        const { directors } = await getCompany(number);
+        expect(directors).toMatchObject([
+            { firstName: 'Alex', lastName: 'Demo', isChairperson: true },
+            { firstName: 'Sam', lastName: 'Demo & Co', isChairperson: false },
+        ]);
+    });
+
     test('A number that does not exist is not found', async () => {
         const getCompany = await createAdmin();
 

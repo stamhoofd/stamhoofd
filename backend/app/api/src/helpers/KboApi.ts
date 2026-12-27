@@ -1,7 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Address } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
-import { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
+import {
+    RegisteredCompany,
+    RegisteredDirector,
+} from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { Country } from '@stamhoofd/types/Country';
 import { XMLParser } from 'fast-xml-parser';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -86,6 +89,10 @@ const LegalFormCodes: [CompanyLegalForm, string[]][] = [
     ],
 ];
 
+const ChairpersonCode = '10010';
+/** Director, manager of a company, managing director, chairperson, member of the management board. */
+const DirectorCodes = new Set(['10002', '10006', '10007', ChairpersonCode, '10017']);
+
 /** We save these as a normal association, so their abbreviation has to be in the name. */
 const InternationalAssociationCodes = new Set(['125', '325']);
 
@@ -107,6 +114,13 @@ type Enterprise = {
         StrikingOff?: string;
     }[];
     Qualification?: { Code?: string; Period?: { End?: string } }[];
+    Function?: {
+        Code?: string;
+        Period?: { End?: string };
+        Person?: { Surname?: string; GivenName?: string };
+        StrikingOff?: string;
+        ActiveFlag?: string;
+    }[];
 };
 type Reply = {
     Envelope?: {
@@ -127,6 +141,7 @@ const Lists = new Set([
     'Address',
     'JuridicalSituation',
     'Qualification',
+    'Function',
 ]);
 const parser = new XMLParser({
     removeNSPrefix: true,
@@ -203,6 +218,7 @@ export class KboApi {
             hasVATNumber: !!enterprise.Qualification?.some(
                 (q) => q.Code === VATNumberCode && !q.Period?.End,
             ),
+            directors: this.getDirectors(enterprise),
             updatedAt: context?.SnapshotDate ? new Date(context.SnapshotDate) : null,
         });
     }
@@ -242,6 +258,28 @@ export class KboApi {
             city: getText(address.Municipality),
             country: Country.Belgium,
         });
+    }
+
+    /**
+     * Somebody can have more than one function, for example director and chairperson. We only know their name, so two
+     * directors with the same name become one.
+     */
+    private static getDirectors(enterprise: Enterprise): RegisteredDirector[] {
+        const directors = new Map<string, RegisteredDirector>();
+        for (const { Code, Period, Person, StrikingOff, ActiveFlag } of enterprise.Function ?? []) {
+            const isActive = !Period?.End && !StrikingOff && ActiveFlag !== 'false';
+            if (!Code || !DirectorCodes.has(Code) || !Person || !isActive) {
+                continue;
+            }
+            const firstName = Person.GivenName ?? '';
+            const lastName = Person.Surname ?? '';
+            const key = `${firstName} ${lastName}`.toLowerCase();
+            const director =
+                directors.get(key) ?? RegisteredDirector.create({ firstName, lastName });
+            director.isChairperson ||= Code === ChairpersonCode;
+            directors.set(key, director);
+        }
+        return [...directors.values()];
     }
 
     private static createRequest(companyNumber: string, username: string, password: string) {

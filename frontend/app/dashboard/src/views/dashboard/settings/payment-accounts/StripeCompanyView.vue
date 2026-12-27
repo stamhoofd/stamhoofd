@@ -91,6 +91,7 @@ import { Company, LimitedFilteredRequest, Organization, OrganizationMetaData } f
 import { CompanyLegalForm, CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import type { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { StripePaymentMethodHelper } from '@stamhoofd/structures/StripePaymentMethod.js';
 import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -103,7 +104,7 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createStripeBody, getInitialPersons, getPersonsForStripe } from './createStripeBody';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
-import { getStripePersonSuggestions } from './getStripePersonSuggestions';
+import { createStripeDirectors, getRegisteredDirectors, getRegisteredNumber, getStripePersonSuggestions, hasStripePersonDetails } from './getStripePersonSuggestions';
 import { loadStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
 import type { StripeOnboardingStep } from './useStripeOnboarding';
 import { useStripeOnboarding, useStripeOnboardingStep } from './useStripeOnboarding';
@@ -229,12 +230,16 @@ const { patched: newCompany, addPatch: patchNewCompany, hasChanges: hasNewCompan
 
 /** The form already looked up the number of this company. */
 const checkedCompanyId = ref<string | null>(null);
+let checkedRegisteredCompany: RegisteredCompany | null = null;
 
 // A number that doesn't exist has to be corrected before we send it to Stripe
 const { registeredCompany, waitUntilLoaded } = useRegisteredCompany(computed(() => {
     const company = selected.value;
     return company?.id !== checkedCompanyId.value && company?.address?.country === Country.Belgium ? company.VATNumber ?? company.companyNumber ?? '' : '';
 }));
+
+/** To replace them when the number of the company is corrected. */
+let filledInDirectors: { companyNumber: string | null; ids: string[] } | null = null;
 
 /** Only what the user chose, because the suggestion follows the details of the company. */
 const chosenLegalForm = ref<CompanyLegalForm | null>(null);
@@ -299,6 +304,7 @@ async function saveNewCompany(): Promise<boolean> {
     }
     const company = newCompany.value;
     checkedCompanyId.value = company.id;
+    checkedRegisteredCompany = companyInput.value?.registeredCompany ?? null;
     await patchCompanies(meta => meta.companies.addPut(company));
     selectedId.value = company.id;
     return true;
@@ -436,6 +442,7 @@ async function showWebsite(companyId: string) {
     }
     const currentDraft = draft.value;
     const currentBody = currentDraft.body;
+    const registeredDirectors = getRegisteredDirectors(company, [registeredCompany.value, checkedRegisteredCompany]);
     const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
     const create = (body: ConnectStripeBody) => createAccount(ConnectStripeBody.create({ ...body, persons: getPersonsForStripe(body.persons, stakeholders) }));
 
@@ -466,6 +473,18 @@ async function showWebsite(companyId: string) {
     });
     const showPersons = async () => {
         await loadingPersons;
+        const administrators = { organization: organization.value, user: user.value, admins: admins.value, members: adminMembers.value.map(m => m.member) };
+        const companyNumber = getRegisteredNumber(company);
+        if (filledInDirectors && filledInDirectors.companyNumber !== companyNumber) {
+            const { ids } = filledInDirectors;
+            currentBody.persons = currentBody.persons.filter(p => !ids.includes(p.id) || hasStripePersonDetails(p));
+            filledInDirectors = null;
+        }
+        const isFilledIn = stakeholders !== 'one-person' && currentBody.persons.length === 0 && registeredDirectors.length > 0;
+        if (isFilledIn) {
+            currentBody.persons = createStripeDirectors({ ...administrators, directors: registeredDirectors });
+            filledInDirectors = { companyNumber, ids: currentBody.persons.map(p => p.id) };
+        }
         await show({
             components: [
                 AsyncComponent(() => import('./StripePersonsView.vue'), {
@@ -474,7 +493,8 @@ async function showWebsite(companyId: string) {
                     stakeholders,
                     suggestions: stakeholders === 'one-person'
                         ? []
-                        : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value, members: adminMembers.value.map(m => m.member) }),
+                        : getStripePersonSuggestions(administrators),
+                    isFilledIn,
                     nextHandler: stakeholders === 'one-person' ? showBankAccount : showRepresentative,
                 }),
             ],
