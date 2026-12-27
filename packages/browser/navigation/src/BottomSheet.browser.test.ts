@@ -159,7 +159,7 @@ afterEach(async () => {
     restoreVisualViewport = null;
     restoreVirtualKeyboard?.();
     restoreVirtualKeyboard = null;
-    NativeKeyboard.setHeight(0);
+    NativeKeyboard.setHeight(null);
     confirmations = [];
     showLoadedContent = null;
     app?.unmount();
@@ -1173,6 +1173,35 @@ describe('BottomSheet', () => {
             await frames(45);
 
             expectMovesUpSmoothly(stop(), restTop, restTop - 194);
+        });
+
+        test('a sheet that opens after the keyboard of the native app closed is not higher when the web view still leaves it out', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            NativeKeyboard.setHeight(0);
+            viewport.resize(phone.height - 150);
+
+            await presentSheet(stack);
+            await frames(2);
+
+            expect(query('content')!.style.paddingBottom).toBe('0px');
+            expect(query('surface')!.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
+        });
+
+        test('the sheet goes back down when the keyboard of the native app closes, also when the web view still leaves it out', async () => {
+            const viewport = fakeVisualViewport();
+            NativeKeyboard.setHeight(0);
+            const stack = await mount();
+            await presentSheet(stack);
+            NativeKeyboard.setHeight(150);
+            viewport.resize(phone.height - 150);
+            await frames(45);
+            expect(query('surface')!.getBoundingClientRect().top).toBeCloseTo(restTop - 150, 0);
+
+            NativeKeyboard.setHeight(0);
+            await frames(45);
+
+            expect(query('surface')!.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
         });
 
         test('a push and a pop that interrupts it, while the sheet follows the keyboard', async () => {

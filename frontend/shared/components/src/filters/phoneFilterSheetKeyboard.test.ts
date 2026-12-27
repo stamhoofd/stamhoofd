@@ -76,7 +76,7 @@ async function frames(count: number) {
 test('the filter sheet only moves up when the keyboard of the native app opens and the web view scrolls to the search field', async () => {
     const viewport = fakeVisualViewport();
     onTestFinished(() => {
-        NativeKeyboard.setHeight(0);
+        NativeKeyboard.setHeight(null);
         document.documentElement.style.removeProperty('--keyboard-height');
     });
     await openInBottomSheet(() => createPhoneFilterSheet(reactive<object>(root.create()) as GroupUIFilter));

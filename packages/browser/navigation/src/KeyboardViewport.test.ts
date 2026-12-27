@@ -30,6 +30,15 @@ describe('getKeyboardViewport', () => {
         expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: 508 }, 0, 336)).toEqual({ height: 844, top: 120, bottom: 336 });
     });
 
+    test('ignores a visual viewport or virtual keyboard that did not reset after the native app reported the keyboard closed', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: 508 }, 0, 0)).toEqual({ height: 844, top: 0, bottom: 0 });
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: layoutHeight }, 336, 0)).toEqual({ height: 844, top: 0, bottom: 0 });
+    });
+
+    test('stays above the keyboard when the native app only reports its toolbar', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: 508 }, 0, 48)).toEqual({ height: 844, top: 0, bottom: 336 });
+    });
+
     test('stays above a keyboard that overlays the page without resizing it (VirtualKeyboard API)', () => {
         expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: layoutHeight }, 300)).toEqual({ height: 844, top: 0, bottom: 300 });
     });
@@ -58,18 +67,21 @@ describe('getKeyboardViewport', () => {
 
 describe('NativeKeyboard', () => {
     test('tells listeners when the height changes, and ignores values that are not a height', () => {
-        const changes: number[] = [];
+        const changes: (number | null)[] = [];
         const listener = () => changes.push(NativeKeyboard.height);
         NativeKeyboard.events.addEventListener('change', listener);
         try {
+            expect(NativeKeyboard.height).toBeNull();
+            NativeKeyboard.setHeight(0);
             NativeKeyboard.setHeight(336);
             NativeKeyboard.setHeight(336);
             NativeKeyboard.setHeight(Number.NaN);
             NativeKeyboard.setHeight(-10);
         } finally {
             NativeKeyboard.events.removeEventListener('change', listener);
-            NativeKeyboard.setHeight(0);
+            NativeKeyboard.setHeight(null);
         }
-        expect(changes).toEqual([336, 0]);
+        expect(changes).toEqual([0, 336, 0]);
+        expect(NativeKeyboard.height).toBeNull();
     });
 });

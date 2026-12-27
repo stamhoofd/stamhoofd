@@ -1,4 +1,5 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { NativeKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, type CountFilteredRequest, createInMemoryFilterCompiler, isEqualFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import STNavigationBar from '@stamhoofd/ui/navigation/STNavigationBar.vue';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -529,6 +530,19 @@ test('uses the native keyboard height even when the browser viewport stays the s
     await afterScroll();
     expect(count).toHaveBeenCalledOnce();
     style.setProperty('--keyboard-height', '0px');
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('ignores a visual viewport that stays small after the keyboard of the native app closed', async () => {
+    onTestFinished(() => NativeKeyboard.setHeight(null));
+    NativeKeyboard.setHeight(0);
+    const { viewport, fetcher, grouping } = await mountList(10, true, { native: true });
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    mockVisualViewport(window.innerWidth, 260);
+    viewport.style.position = 'fixed';
+    viewport.style.top = '0';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     await afterScroll();
     expect(count).toHaveBeenCalledTimes(2);
 });
