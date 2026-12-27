@@ -152,7 +152,7 @@ test('ColorInput normalizes valid colors and clears optional empty values', asyn
         modelValue: null,
         required: false,
     });
-    const input = document.querySelector<HTMLInputElement>('.color-input-box .text-input')!;
+    const input = document.querySelector<HTMLInputElement>('.st-color-input .text')!;
 
     await replaceValue(input, 'aabbcc');
     await userEvent.click(document.body);
