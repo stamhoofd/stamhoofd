@@ -83,7 +83,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
         await dashboard.openOrganizationDashboard({ organizationUri: refreshed.uri });
         await dashboard.openTab(DashboardTab.Webshops);
         await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
-        await adminPage.getByRole('heading', { name: 'Zaaloverzicht' }).click();
+        await adminPage.getByTestId('open-seating-button').click();
 
         const seats = adminPage.getByTestId('seat-button');
         await expect(seats.first()).toBeVisible();
@@ -208,6 +208,44 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
         const invalidFile = { name: 'invalid.plan', mimeType: 'application/octet-stream', buffer: Buffer.from('Not a seating plan') };
         const importError = 'Er is iets misgelopen bij het importeren van het zaalplan';
 
+        test('The occupancy of a seating plan opens the same editor', async ({ page, browser }) => {
+            const { webshop } = await openWebshop(page, 'SeatPlansOccupancy');
+            const customer = await browser.newContext();
+            const flow = new WebshopOrderFlow(await customer.newPage(), { cartEnabled: true });
+            await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+            await flow.addProduct('Friday', { seats: 2 });
+            await flow.goToCheckout();
+            await flow.fillCustomer();
+            await flow.confirmPayment();
+            await flow.expectTicketsDownloadable();
+            await customer.close();
+
+            const ticket = (name: string) => page.getByTestId('seating-plan-ticket').filter({ hasText: name }).locator('label.text');
+            const save = () => editor(page).getByTestId('save-button').filter({ visible: true }).click();
+            await page.getByTestId('open-seating-button').click();
+            const selectedSeats = page.locator('.webshop-seating-view .seat.selected');
+            await page.locator('.webshop-seating-view .seat.occupied').first().hover();
+            await expect(selectedSeats).toHaveCount(2);
+
+            // Unlinking the ticket that is shown continues with the other ticket, without the highlighted seats
+            await page.getByTestId('edit-seating-plan-button').click();
+            await ticket('Friday').click();
+            await ticket('Saturday').click();
+            await save();
+            await expect(editor(page)).toHaveCount(0);
+            await expect(page.getByTestId('seat-button').first()).toBeVisible();
+            await expect(selectedSeats).toHaveCount(0);
+            const plans = await getSavedPlans(webshop);
+            expect(plans.Friday).toBeNull();
+            expect(plans.Saturday).not.toBeNull();
+
+            await page.getByTestId('edit-seating-plan-button').click();
+            await ticket('Saturday').click();
+            await save();
+            await expect(page.getByText('Geen enkel ticket gebruikt een zaalplan')).toBeVisible();
+            await expect(page.getByTestId('edit-seating-plan-button')).toHaveCount(0);
+        });
+
         test('Renaming a seating plan and linking a ticket is saved at once', async ({ page }) => {
             const { webshop } = await openSeatingPlans(page, 'SeatPlanLink');
 
@@ -288,6 +326,8 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             await expect(page.getByText(importError)).toBeVisible();
 
             await page.getByTestId('seating-plan-row').click();
+            // The page below the editor has a menu too
+            await expect(nameInput(page)).toBeVisible();
             const downloading = page.waitForEvent('download');
             await chooseViewAction(page, 'Exporteer zaalplan');
             const file = testInfo.outputPath('hall.plan');
@@ -317,6 +357,10 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
 
             await page.locator('input[type="file"][accept=".plan"]').setInputFiles(invalidFile);
             await expect(page.getByText(importError)).toBeVisible();
+
+            // The toast covers the save button
+            await page.getByText(importError).click();
+            await expect(page.getByText(importError)).toHaveCount(0);
 
             await page.getByRole('heading', { name: 'Other hall' }).click();
             await save();
