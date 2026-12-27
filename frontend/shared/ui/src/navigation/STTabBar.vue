@@ -305,6 +305,7 @@ $android-effects: 0.2s cubic-bezier(0.34, 0.8, 0.34, 1);
     font-weight: $font-weight-bold;
     line-height: 16px;
     text-align: center;
+    white-space: nowrap;
     transform: translate(4px, -30%);
 }
 
