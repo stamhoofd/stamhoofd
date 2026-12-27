@@ -3,11 +3,12 @@ import '@stamhoofd/scss/components/inputs.scss';
 import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { page, userEvent } from 'vitest/browser';
-import { defineComponent, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { RenderResult } from 'vitest-browser-vue';
 
+import { inNavigation } from '../../tests/helpers/inNavigation';
 import AddressInput from './AddressInput.vue';
 
 function renderAddressInput(props: Record<string, unknown>) {
@@ -93,7 +94,7 @@ test('updates a real parent model while the user completes each address field', 
             <output data-testid="parent-address">{{ address?.toString() ?? 'empty' }}</output>
         `,
     });
-    render(Parent, {
+    render(inNavigation(() => h(Parent)), {
         global: {
             config: {
                 globalProperties: {

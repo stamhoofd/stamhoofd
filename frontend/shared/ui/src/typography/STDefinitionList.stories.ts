@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { withNavigation } from '../../tests/withNavigation.ts';
 import STButton from '../actions/STButton.vue';
 import STSkeleton from '../feedback/STSkeleton.vue';
 import STDropdown from '../inputs/STDropdown.vue';
@@ -316,6 +317,7 @@ export const Laden: Story = {
 
 /** Voor enkele korte waarden onder de titel van een rij in een STList. Een keuzelijst staat gecentreerd naast haar naam. */
 export const Klein: Story = {
+    decorators: [withNavigation],
     render: () => ({
         components: { ...components, STDropdown, STListItemTitle, STSecondaryText },
         setup: () => ({

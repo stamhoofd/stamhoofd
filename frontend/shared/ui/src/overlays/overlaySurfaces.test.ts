@@ -4,20 +4,13 @@ import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
-import { setTestDevice } from '../../tests/environment.ts';
 import { getThemeColor, themes, usePixelRatio, useTheme } from '../../tests/theme.ts';
 import STBottomSheet from './STBottomSheet.vue';
 import STContextMenu from './STContextMenu.vue';
-import STSheet from './STSheet.vue';
 
 function openBottomSheet() {
     const { container } = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: () => 'Inhoud' } });
     return container.querySelector<HTMLElement>('[role=dialog]')!;
-}
-
-function openSheet() {
-    render(STSheet, { props: { open: true, variant: 'menu', title: 'Sorteren', closeLabel: 'Sluiten' }, slots: { default: () => 'Inhoud' } });
-    return document.querySelector<HTMLElement>('.st-sheet')!;
 }
 
 async function openContextMenu() {
@@ -39,7 +32,6 @@ function openPositionableSheet() {
 
 const menus = [
     { name: 'positionable sheet', open: openPositionableSheet },
-    { name: 'dropdown', open: openSheet },
     { name: 'context menu', open: openContextMenu },
 ];
 const surfaces = [{ name: 'bottom sheet', open: openBottomSheet }, ...menus];
@@ -83,9 +75,6 @@ describe.each(themes)('$name', (theme) => {
 
         openBottomSheet();
         expect(getComputedStyle(document.querySelector('[data-testid=bottom-sheet-backdrop]')!).backgroundColor).toBe(backdrop);
-
-        setTestDevice({ platform: 'iOS', phone: true, width: 390, height: 844 });
-        expect(getComputedStyle(openSheet(), '::backdrop').backgroundColor).toBe(backdrop);
     });
 
     test('a bottom sheet has no line around it', async () => {

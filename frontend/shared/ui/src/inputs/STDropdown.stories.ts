@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
 import { belgium, france, netherlands, paymentLogo } from '../../tests/sampleImages.ts';
+import { withNavigation } from '../../tests/withNavigation.ts';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STDropdown from './STDropdown.vue';
@@ -10,6 +11,7 @@ const meta = {
     title: 'Inputs/STDropdown',
     component: STDropdown,
     tags: ['autodocs'],
+    decorators: [withNavigation],
     parameters: {
         layout: 'padded',
         docs: {

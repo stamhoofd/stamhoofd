@@ -1,8 +1,10 @@
-import { expect, test, vi } from 'vitest';
+import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { defineComponent, h, reactive, ref } from 'vue';
 import STListItem from '../layout/STListItem.vue';
+import STBottomSheet from '../overlays/STBottomSheet.vue';
 import STDropdown from './STDropdown.vue';
 import STInputBox from './STInputBox.vue';
 
@@ -79,17 +81,27 @@ const options = [
     { value: 'webshop', label: 'Webshop', description: 'webshop.demovereniging.be', icon: 'clock' },
 ];
 
+/** The dropdown presents its `options` in the navigation around it. */
+function renderInNavigation(props: Record<string, unknown>, getValue: () => string) {
+    const View = defineComponent({ setup: () => () => h(STDropdown, { ...props, modelValue: getValue() }) });
+    return render(ModalStackComponent, {
+        props: { root: new ComponentWithProperties(View) },
+        global: { provide: { navigation_bottomSheetSurface: STBottomSheet } },
+    });
+}
+
+const getMenu = () => page.getByRole('listbox', { name: 'Profiel' });
+
 function renderOptions(props: Record<string, unknown> = {}) {
     const value = ref('main');
-    const screen = render(() => h(STDropdown, {
+    const screen = renderInNavigation({
         'label': 'Profiel',
         options,
         ...props,
-        'modelValue': value.value,
         'onUpdate:modelValue': (newValue: string) => {
             value.value = newValue;
         },
-    }));
+    }, () => value.value);
     return { screen, value, trigger: screen.getByRole('button', { name: 'Profiel: Demovereniging' }) };
 }
 
@@ -98,7 +110,7 @@ test('options open in a menu with their description, and choosing one closes it'
     expect(trigger.element().getAttribute('aria-expanded')).toBe('false');
     await trigger.click();
 
-    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const menu = getMenu();
     await expect.element(menu.getByText('www.demovereniging.be')).toBeVisible();
     await menu.getByText('Webshop').first().click();
 
@@ -107,11 +119,56 @@ test('options open in a menu with their description, and choosing one closes it'
     await expect.element(screen.getByRole('button', { name: 'Profiel: Webshop' })).toHaveFocus();
 });
 
+test('options open in a bottom sheet on a phone, without the safe area of the screen above them', async () => {
+    document.documentElement.style.setProperty('--st-safe-area-top', '62px');
+    onTestFinished(() => {
+        document.documentElement.style.removeProperty('--st-safe-area-top');
+    });
+    const { trigger } = renderOptions();
+    await trigger.click();
+    await expect.element(getMenu()).toBeVisible();
+
+    const sheet = page.getByRole('dialog').element();
+    expect(sheet.closest('.st-bottom-sheet')).not.toBeNull();
+    const handle = page.getByTestId('sheet-handle').element().parentElement!.getBoundingClientRect();
+    const title = page.getByRole('heading', { name: 'Profiel' }).element().parentElement!.getBoundingClientRect();
+    expect(title.top).toBe(handle.bottom);
+});
+
+test('options open in a positionable sheet below the dropdown on a wide screen', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1000, 700);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { value, trigger } = renderOptions();
+    await trigger.click();
+    await expect.element(getMenu()).toBeVisible();
+    expect(document.querySelector('.st-bottom-sheet')).toBeNull();
+    const sheet = getMenu().element().closest<HTMLElement>('.positionable-sheet')!;
+    const button = trigger.element().getBoundingClientRect();
+    expect(parseFloat(sheet.style.getPropertyValue('--sheet-position-left'))).toBeCloseTo(button.left, 0);
+    expect(parseFloat(sheet.style.getPropertyValue('--sheet-position-top'))).toBeCloseTo(button.bottom + 6, 0);
+
+    await getMenu().getByText('Webshop').first().click();
+    expect(value.value).toBe('webshop');
+    await expect.element(getMenu()).not.toBeInTheDocument();
+});
+
+test('the menu of an icon-only dropdown ends below the right edge of the dropdown', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1000, 700);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { trigger } = renderOptions({ iconOnly: true, style: 'position: fixed; left: 600px; width: 60px' });
+    await trigger.click();
+    await expect.element(getMenu()).toBeVisible();
+    const sheet = getMenu().element().closest<HTMLElement>('.positionable-sheet')!;
+    expect(parseFloat(sheet.style.getPropertyValue('--sheet-position-left'))).toBeCloseTo(trigger.element().getBoundingClientRect().right - 320, 0);
+});
+
 test('options can be chosen with the keyboard, and Escape keeps the value', async () => {
     const { value, trigger } = renderOptions();
     (trigger.element() as HTMLElement).focus();
     await userEvent.keyboard('{Enter}');
-    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const menu = getMenu();
     await expect.element(menu).toBeVisible();
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
@@ -128,7 +185,7 @@ test('the field only loses the focus when the user leaves it, not when the menu 
     const onBlur = vi.fn();
     const { trigger } = renderOptions({ onFocus, onBlur });
     await trigger.click();
-    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const menu = getMenu();
     await expect.element(menu).toBeVisible();
     await menu.getByText('www.demovereniging.be').click();
     await expect.element(menu).not.toBeInTheDocument();
@@ -137,6 +194,35 @@ test('the field only loses the focus when the user leaves it, not when the menu 
 
     (trigger.element() as HTMLElement).blur();
     expect(onBlur).toHaveBeenCalledOnce();
+});
+
+test('the field loses the focus once when the user moves to another field while the menu is open', async () => {
+    const onBlur = vi.fn();
+    const { trigger } = renderOptions({ onBlur });
+    const other = document.createElement('input');
+    document.body.append(other);
+    onTestFinished(() => other.remove());
+    await trigger.click();
+    await expect.element(getMenu()).toBeVisible();
+
+    other.focus();
+    expect(onBlur).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(getMenu()).not.toBeInTheDocument();
+    await expect.poll(() => onBlur.mock.calls.length).toBe(1);
+    expect(document.activeElement).toBe(other);
+});
+
+test('shows options and a value that change while the menu is open', async () => {
+    const live = reactive([...options]);
+    const { value, trigger } = renderOptions({ options: live });
+    await trigger.click();
+    await expect.element(getMenu().getByRole('option')).toHaveLength(2);
+
+    live.push({ value: 'old', label: 'Oude website', description: 'oud.demovereniging.be', icon: 'clock' });
+    value.value = 'old';
+    await expect.element(getMenu().getByRole('option', { name: 'Oude website' })).toHaveAttribute('aria-checked', 'true');
+    await expect.element(getMenu().getByRole('option').first()).toHaveAttribute('aria-checked', 'false');
 });
 
 test.each([
@@ -154,7 +240,7 @@ test.each([
 test('a disabled dropdown with options does not open', () => {
     const { trigger } = renderOptions({ disabled: true });
     (trigger.element() as HTMLButtonElement).click();
-    expect(document.querySelector('dialog')).toBeNull();
+    expect(getMenu().query()).toBeNull();
 });
 
 test('shows the placeholder until one of the options is chosen', async () => {
@@ -223,7 +309,7 @@ test('shows the image of an option in the menu and in the closed dropdown, and t
     expect(trigger.element().querySelector('.icon')).toBeNull();
 
     await trigger.click();
-    const items = page.getByRole('dialog', { name: 'Profiel' }).getByRole('option');
+    const items = getMenu().getByRole('option');
     await expect.element(items.first()).toBeVisible();
     const [withImage, withIcon] = items.elements();
     expect(withImage.querySelector('img')?.src).toBe(image);
@@ -243,7 +329,7 @@ test('an icon-only dropdown shows its text in the menu and keeps it as its acces
 test('a searchable dropdown filters its options, and Escape first clears the search', async () => {
     const { screen } = renderOptions({ searchable: true, options: [{ value: 'main', label: 'België' }, { value: 'webshop', label: 'Nederland' }] });
     await screen.getByRole('button', { name: 'Profiel: België' }).click();
-    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const menu = getMenu();
     const search = page.getByTestId('menu-search');
     await expect.element(menu.getByRole('option')).toHaveLength(2);
 

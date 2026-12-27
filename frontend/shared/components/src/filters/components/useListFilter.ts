@@ -1,9 +1,10 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
-import { bottomSheetMaxWidth, usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, isEqualFilter } from '@stamhoofd/structures';
+import { bottomSheetMaxWidth } from '@stamhoofd/ui/overlays/usePositionableSheet.ts';
 import type { ComponentPublicInstance, MaybeRefOrGetter, Ref } from 'vue';
 import { computed, nextTick, toValue, useTemplateRef } from 'vue';
 import { containsUnknownFilter, GroupUIFilter } from '../GroupUIFilter';
