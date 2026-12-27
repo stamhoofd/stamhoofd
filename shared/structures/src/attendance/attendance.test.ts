@@ -3,6 +3,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { compileToInMemoryFilter } from '../filters/InMemoryFilter.js';
+import { CustomIcon } from '../files/CustomIcon.js';
 import { GroupType } from '../GroupType.js';
 import { getEventTypeDefaults, getEventTypes } from '../helpers/getEventTypes.js';
 import { Organization } from '../Organization.js';
@@ -124,7 +125,8 @@ describe('Attendance', () => {
     });
 
     describe('getEventTypes', () => {
-        const camp = PlatformEventType.create({ name: 'Kamp', icon: 'flag', color: '#111111' });
+        const icon = CustomIcon.create({ name: 'flag' });
+        const camp = PlatformEventType.create({ name: 'Kamp', icon, color: '#111111' });
         const platform = Platform.create({ config: PlatformConfig.create({ eventTypes: [camp] }) });
         const own = OrganizationEventType.create({
             name: 'Repetitie',
@@ -149,9 +151,9 @@ describe('Attendance', () => {
         test('An organization adds types and overrides the look of the ones of the platform', () => {
             TestUtils.setEnvironment('userMode', 'platform');
             const types = getEventTypes({ platform, organization: organization() });
-            expect(types.map((t) => [t.name, t.icon, t.color])).toEqual([
+            expect(types.map((t) => [t.name, t.icon?.name, t.color])).toEqual([
                 ['Kamp', 'flag', '#222222'],
-                ['Repetitie', null, null],
+                ['Repetitie', undefined, null],
             ]);
             expect(getEventTypes({ platform, organization: null })).toEqual([camp]);
             expect(platform.config.eventTypes).toHaveLength(1);
