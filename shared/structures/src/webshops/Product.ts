@@ -59,6 +59,13 @@ export class ProductPrice extends AutoEncoder {
     allowCustomPrice = false;
 
     /**
+     * Drop the extra costs of options and seats, so the item costs exactly the price the customer chose.
+     * Only used if `allowCustomPrice` is enabled: read `includesExtraCosts` instead.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    customPriceIncludesExtraCosts = false;
+
+    /**
      * Total stock, excluding already sold items into account
      */
     @field({ decoder: IntegerDecoder, nullable: true, version: 221 })
@@ -74,6 +81,13 @@ export class ProductPrice extends AutoEncoder {
      */
     @field({ decoder: StringDecoder, nullable: true, version: 376 })
     uitpasBaseProductPriceId: string | null = null;
+
+    /**
+     * Whether options and seats don't change the price
+     */
+    get includesExtraCosts(): boolean {
+        return this.allowCustomPrice && this.customPriceIncludesExtraCosts;
+    }
 
     get isSoldOut(): boolean {
         if (this.stock === null) {

@@ -84,6 +84,10 @@ const props = withDefaults(defineProps<{
      */
     reservedSeats?: ReservedSeat[];
     highlightSeats?: (ReservedSeat | null)[];
+    /**
+     * Don't mention the extra price of a selected seat, because it is not charged
+     */
+    hideSeatPrice?: boolean;
     setSeats?: (seats: ReservedSeat[]) => void;
     onClickSeat?: (seat: ReservedSeat) => void;
     onHoverSeat?: (seat: ReservedSeat) => void;
@@ -94,6 +98,7 @@ const props = withDefaults(defineProps<{
     seats: () => [],
     reservedSeats: () => [],
     highlightSeats: () => [],
+    hideSeatPrice: false,
     setSeats: undefined,
     onClickSeat: undefined,
     onHoverSeat: undefined,
@@ -259,6 +264,10 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     }
 
     props.setSeats(seats);
+
+    if (props.hideSeatPrice) {
+        return;
+    }
 
     const cartReservedSeat = CartReservedSeat.create(addedSeat);
     cartReservedSeat.calculatePrice(props.seatingPlan);

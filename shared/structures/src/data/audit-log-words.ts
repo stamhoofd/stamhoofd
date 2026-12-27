@@ -23,6 +23,7 @@ const auditLogWords: Record<string, () => string> = {
     dataPermissions: () => $t('%a2u'),
     notes: () => $t('%a7F'),
     name: () => $t('%14R'),
+    customPriceIncludesExtraCosts: () => $t('Extra kosten laten wegvallen'),
     description: () => $t('%a3Y'),
     legalForm: () => $t('%aOC'),
     isLocationRequired: () => $t('%a4v'),

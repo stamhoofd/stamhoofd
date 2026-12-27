@@ -20,7 +20,7 @@
                     {{ seatingPlanSection.name }}
                 </h2>
 
-                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="cartItem.seats" :amount="cartItem.amount" :reserved-seats="reservedSeats" :highlight-seats="highlighedSeats" :set-seats="setSeats" :admin="admin" />
+                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="cartItem.seats" :amount="cartItem.amount" :reserved-seats="reservedSeats" :highlight-seats="highlighedSeats" :hide-seat-price="cartItem.productPrice.includesExtraCosts" :set-seats="setSeats" :admin="admin" />
             </div>
         </main>
 

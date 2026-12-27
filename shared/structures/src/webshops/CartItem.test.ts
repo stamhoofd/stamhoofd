@@ -137,6 +137,70 @@ describe('Structure.CartItem', () => {
         expect(() => cartItem.validate(webshop, Cart.create({}))).toThrow();
     });
 
+    describe('extra costs of options and seats', () => {
+        it.each([
+            { allowCustomPrice: true, customPriceIncludesExtraCosts: true, expected: 20_00_00 },
+            { allowCustomPrice: true, customPriceIncludesExtraCosts: false, expected: 28_00_00 },
+            // The setting only applies to a price the customer chooses
+            { allowCustomPrice: false, customPriceIncludesExtraCosts: true, expected: 28_00_00 },
+        ])(
+            'charges $expected (allowCustomPrice: $allowCustomPrice, customPriceIncludesExtraCosts: $customPriceIncludesExtraCosts)',
+            ({ allowCustomPrice, customPriceIncludesExtraCosts, expected }) => {
+                const option = Option.create({ name: 'Drink', price: 3_00_00 });
+                const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+                const product = Product.create({
+                    name: 'Ticket',
+                    seatingPlanId: 'seating-plan',
+                    optionMenus: [optionMenu],
+                    prices: [
+                        ProductPrice.create({
+                            price: 20_00_00,
+                            allowCustomPrice,
+                            customPriceIncludesExtraCosts,
+                        }),
+                    ],
+                });
+                const item = CartItem.create({
+                    product,
+                    productPrice: product.prices[0],
+                    options: [CartItemOption.create({ optionMenu, option })],
+                    seats: [CartReservedSeat.create({ price: 5_00_00 })],
+                });
+
+                item.calculatePrices(Cart.create({ items: [item] }));
+
+                expect(item.getPriceWithoutDiscounts()).toBe(expected);
+            },
+        );
+
+        it('also drops negative extra costs', () => {
+            const option = Option.create({ name: 'No drink', price: -3_00_00 });
+            const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+            const product = Product.create({
+                name: 'Ticket',
+                seatingPlanId: 'seating-plan',
+                optionMenus: [optionMenu],
+                prices: [
+                    ProductPrice.create({
+                        price: 20_00_00,
+                        allowCustomPrice: true,
+                        customPriceIncludesExtraCosts: true,
+                    }),
+                ],
+            });
+            const item = CartItem.create({
+                product,
+                productPrice: product.prices[0],
+                options: [CartItemOption.create({ optionMenu, option })],
+                seats: [CartReservedSeat.create({ price: -5_00_00 })],
+            });
+
+            item.calculatePrices(Cart.create({ items: [item] }));
+
+            expect(item.getPriceWithoutDiscounts()).toBe(20_00_00);
+        });
+    });
+
     describe('refresh with allowCustomPrice', () => {
         const suggestedPrice = 5_00_00;
 
@@ -222,6 +286,16 @@ describe('Structure.CartItem', () => {
             cartItem.refresh(webshop);
 
             expect(cartItem.productPrice.price).toBe(suggestedPrice);
+        });
+
+        it('ignores a tampered customPriceIncludesExtraCosts', () => {
+            const { webshop, product } = buildWebshop({ allowCustomPrice: true });
+            const cartItem = buildCartItem(product, 10_00_00);
+            cartItem.productPrice.customPriceIncludesExtraCosts = true;
+
+            cartItem.refresh(webshop);
+
+            expect(cartItem.productPrice.customPriceIncludesExtraCosts).toBe(false);
         });
 
         it('createDefault clones the product price so edits do not mutate the webshop structure', () => {
