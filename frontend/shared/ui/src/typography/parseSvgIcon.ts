@@ -33,18 +33,18 @@ function getStyleRules(root: Element) {
     return rules;
 }
 
-const zero = String.raw`\s*0*(\.0+)?%?\s*`;
-const invisibleColors = [
-    /^(none|transparent)$/i,
-    // #rgba and #rrggbbaa
-    /^#([0-9a-f]{3}0|[0-9a-f]{6}00)$/i,
-    // rgba(0, 0, 0, 0) and rgb(0 0 0 / 0)
-    new RegExp(String.raw`^\w+\(([^,]+,){3}${zero}\)$`, 'i'),
-    new RegExp(String.raw`^\w+\([^/]+/${zero}\)$`, 'i'),
-];
-
 function isInvisible(color: string) {
-    return invisibleColors.some(pattern => pattern.test(color));
+    if (color.startsWith('#')) {
+        // #rgba and #rrggbbaa
+        return (color.length === 5 && color.endsWith('0')) || (color.length === 9 && color.endsWith('00'));
+    }
+    if (!color.endsWith(')')) {
+        return ['none', 'transparent'].includes(color.toLowerCase());
+    }
+    // The transparency comes after a slash, or fourth between commas
+    const values = color.slice(color.indexOf('(') + 1, -1);
+    const alpha = values.includes('/') ? values.split('/')[1] : values.split(',')[3];
+    return alpha !== undefined && parseFloat(alpha) === 0;
 }
 
 function readPaint(element: Element, rules: CSSStyleRule[]) {
