@@ -3,7 +3,7 @@
         v-if="preferences.mode.value"
         :label="$t('%1Zb')"
         icon="sliders"
-        :active="!!preferences.grouping.value"
+        :active="!preferences.isDefaultGrouping.value"
         :active-description="$t('%aOp')"
         @click="show"
     />

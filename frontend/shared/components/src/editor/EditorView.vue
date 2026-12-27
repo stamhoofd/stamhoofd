@@ -116,6 +116,8 @@ import { SmartButtonInlineNode, SmartButtonNode } from './EditorSmartButton';
 import { SmartVariableNode, SmartVariableNodeBlock } from './EditorSmartVariable';
 import TextStyleButtonsView from './TextStyleButtonsView.vue';
 import { EmailBlock } from './EditorEmailBlock';
+import { InfoTable } from './EditorInfoTable';
+import { LinkButton } from './EditorLinkButton';
 import type { EditorViewAction } from './EditorViewAction';
 import { keepCaretVisible } from './keepCaretVisible';
 
@@ -223,6 +225,8 @@ function buildEditor(content: Content = '') {
             DescriptiveText,
             CustomImage,
             EmailBlock,
+            InfoTable,
+            LinkButton,
         ],
         editorProps: {
             handleScrollToSelection: keepCaretVisible,

@@ -590,6 +590,9 @@ export class AttendanceService {
             .orderBy('startDate', 'DESC')
             .fetch();
         const rows = await Attendance.select().where('memberId', member.id).fetch();
+        const periods = await RegistrationPeriod.select()
+            .where('organizationId', STAMHOOFD.userMode === 'organization' ? organization.id : null)
+            .fetch();
         const result: MemberAttendance[] = [];
 
         for (const event of events) {
@@ -597,14 +600,13 @@ export class AttendanceService {
                 continue;
             }
             const row = rows.find((r) => r.eventId === event.id);
+            const periodId =
+                periods.find((p) => p.startDate <= event.startDate && p.endDate >= event.startDate)
+                    ?.id ?? null;
             if (
                 !row?.result &&
-                this.getAudienceRegistrations(
-                    event,
-                    await this.getPeriodId(event),
-                    member,
-                    event.endDate,
-                ).length === 0
+                this.getAudienceRegistrations(event, periodId ?? '', member, event.endDate)
+                    .length === 0
             ) {
                 continue;
             }
@@ -614,6 +616,7 @@ export class AttendanceService {
                     id: event.id,
                     name: event.name,
                     typeId: event.typeId,
+                    periodId,
                     startDate: event.startDate,
                     endDate: event.endDate,
                     answer,

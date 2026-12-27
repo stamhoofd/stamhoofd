@@ -19,7 +19,11 @@
                     {{ $t('%XD') }}
                 </p>
 
-                <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus" />
+                <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus">
+                    <WhoIsComingItem v-if="attendance.data" :attendance="attendance.data" />
+                </EventInfoTable>
+
+                <AttendanceAnswerBox :attendance="attendance" :can-register="canRegister" />
 
                 <template v-if="!$isMobile && canRegister">
                     <hr>
@@ -82,6 +86,9 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseFamilyMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
 import ImageComponent from '#views/ImageComponent.vue';
+import AttendanceAnswerBox from '../attendance/AttendanceAnswerBox.vue';
+import { useMemberEventAttendance } from '../attendance/useMemberEventAttendance.ts';
+import WhoIsComingItem from '../attendance/WhoIsComingItem.vue';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -97,6 +104,7 @@ const props = defineProps<{
 
 const platform = usePlatform();
 const title = computed(() => props.event.name);
+const attendance = useMemberEventAttendance(props.event);
 const memberManager = useMemberManager();
 const groupOrganization = ref<Organization | null>(null) as Ref<Organization | null>;
 const differentOrganization = computed(() => props.event.group && !memberManager.family.checkout.cart.isEmpty && memberManager.family.checkout.singleOrganization?.id !== props.event.group.organizationId);

@@ -17,7 +17,7 @@
                 <h2>{{ Formatter.capitalizeFirstLetter(group.title) }}</h2>
 
                 <STList>
-                    <EventRow v-for="event of group.events" :key="event.id" :event="event" @click="$navigate(Routes.Event, {properties: {event}})" />
+                    <EventRow v-for="event of group.events" :key="event.id" :event="event" :attendances="ownAttendances" @click="$navigate(Routes.Event, {properties: {event}})" />
                 </STList>
             </div>
 
@@ -33,6 +33,7 @@ import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import { useAppContext } from '@stamhoofd/components/context/appContext.ts';
+import { useOwnAttendances } from '@stamhoofd/components/attendance/useOwnAttendances.ts';
 import EventRow from '@stamhoofd/components/events/components/EventRow.vue';
 
 import { useEventsObjectFetcher } from '@stamhoofd/components/fetchers/useEventsObjectFetcher.ts';
@@ -60,6 +61,7 @@ const organization = useOrganization();
 const platform = usePlatform();
 const $navigate = useNavigate();
 const memberManager = useMemberManager();
+const ownAttendances = useOwnAttendances();
 
 const organizations = computed(() => organization.value ? [organization.value] : (memberManager.family.organizations ?? []));
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organizations.value, app: useAppContext() });

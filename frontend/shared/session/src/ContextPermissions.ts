@@ -597,6 +597,10 @@ export class ContextPermissions {
             return true;
         }
 
+        if (permissions.hasResourceAccess(PermissionsResourceType.EventTypes, event.typeId, permissionLevel)) {
+            return true;
+        }
+
         return isPeriodInUse && this.canWriteEventForOrganization(event, organization);
     }
 

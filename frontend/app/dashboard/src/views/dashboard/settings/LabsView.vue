@@ -192,6 +192,15 @@
                     @update:model-value="setFeatureFlag(seatingMasterplanFeatureFlag, $event)"
                 />
 
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes(attendanceFeatureFlag)"
+                    data-testid="attendance-checkbox"
+                    :title="$t('Aanwezigheden en types van activiteiten')"
+                    :description="$t('Leden laten weten of ze komen, beheerders nemen op wie er was. Per type activiteit stel je standaarden en toegang in.')"
+                    :model-value="getFeatureFlag(attendanceFeatureFlag)"
+                    @update:model-value="setFeatureFlag(attendanceFeatureFlag, $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />
@@ -324,6 +333,7 @@ import { isSimpleError, SimpleError, SimpleErrors } from '@stamhoofd/common-erro
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';

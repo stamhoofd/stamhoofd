@@ -23,7 +23,8 @@
                 </div>
 
                 <div v-if="input" class="input-container" data-disable-enter-focus>
-                    <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
+                    <STTextarea v-if="input.multiline" ref="inputElement" v-model="input.value" size="small" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" />
+                    <STInput v-else ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
                 </div>
 
                 <STErrorsDefault :error-box="errors.errorBox" />
@@ -59,6 +60,7 @@ import { usePop } from '@stamhoofd/browser-navigation';
 import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
+import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import STDiff from '@stamhoofd/ui/typography/STDiff.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
@@ -157,7 +159,7 @@ onMounted(() => {
 // The keyboard makes the dialog smaller after the input got the focus
 useResizeObserver(dialog, () => {
     const focused = document.activeElement;
-    if ((isIOS || isAndroid) && focused instanceof HTMLInputElement && dialog.value?.contains(focused)) {
+    if ((isIOS || isAndroid) && (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) && dialog.value?.contains(focused)) {
         ViewportHelper.scrollIntoView(focused, 'center').catch(console.error);
     }
 });
@@ -315,6 +317,10 @@ function onKey(event: KeyboardEvent) {
     }
 
     if (key === 'Enter' || key === 13) {
+        if (document.activeElement instanceof HTMLTextAreaElement) {
+            // A new line
+            return;
+        }
         const focused = [docsLink.value, ...getButtons()].find(b => b && b === document.activeElement);
         if (focused) {
             // Browser default

@@ -1,3 +1,25 @@
+/** Inline styles, because email clients ignore most style sheets. The same look as .info-table in email.mixin.scss. */
+function styleInfoTable(table: Element) {
+    const border = '1px solid #dcdcdc';
+    const gray = 'color: #5e5e5e; font-size: 14px;';
+    table.setAttribute('style', `margin: 14px 0; padding: 4px 16px; border: ${border}; border-radius: 9px; border-collapse: separate; box-sizing: border-box; line-height: 1.4;`);
+
+    const rows = [...table.querySelectorAll('tr')];
+    for (const row of rows) {
+        const line = row === rows[rows.length - 1] ? '' : ` border-bottom: ${border};`;
+        for (const cell of row.querySelectorAll('td')) {
+            const isLabel = cell.classList.contains('info-label');
+            cell.setAttribute('style', (isLabel ? `width: 76px; padding: 11px 14px 11px 0; ${gray}` : 'padding: 11px 0;') + ' vertical-align: top;' + line);
+        }
+    }
+    for (const value of table.querySelectorAll('.info-value')) {
+        value.setAttribute('style', 'white-space: pre-line;');
+    }
+    for (const description of table.querySelectorAll('.info-description')) {
+        description.setAttribute('style', gray);
+    }
+}
+
 export class EmailStyler {
     /** Formats TipTap-generated editor HTML, not arbitrary input HTML. */
     static async format(html: string, subject: string): Promise<{ text: string; html: string }> {
@@ -83,14 +105,15 @@ export class EmailStyler {
         // Replace all buttons with tables
         const buttons = element.querySelectorAll('.button.primary');
         for (const el of buttons) {
-            (el as any).setAttribute('style', buttonCSS); // style.cssText doesn't work reliably (skips some properties)
+            const isFullWidth = el.classList.contains('full-width');
+            (el as any).setAttribute('style', isFullWidth ? buttonCSS + ' display: block;' : buttonCSS); // style.cssText doesn't work reliably (skips some properties)
 
             // Old e-mail client fix for buttons
             // eslint-disable-next-line no-unsanitized/method -- Wraps existing schema-generated button markup in a fixed email-layout table.
             el.insertAdjacentHTML('beforebegin', `<table width="100%" cellspacing="0" cellpadding="0" style="margin: 5px 0;">
 <tr>
     <td>
-        <table cellspacing="0" cellpadding="0">
+        <table${isFullWidth ? ' width="100%"' : ''} cellspacing="0" cellpadding="0">
             <tr>
                 <td style="border-radius: 7px;" bgcolor="${primaryColor}">
                 ${el.outerHTML}
@@ -101,6 +124,10 @@ export class EmailStyler {
 </tr>
 </table>`);
             el.parentElement!.removeChild(el);
+        }
+
+        for (const el of element.querySelectorAll('.info-table')) {
+            styleInfoTable(el);
         }
 
         // Force button
@@ -143,8 +170,12 @@ ${element.innerHTML}
             }
         }
 
+        for (const el of element.querySelectorAll('.info-table .info-label')) {
+            el.insertAdjacentText('beforeend', ': ');
+        }
+
         // Add newlines to block elements
-        const blockElements = element.querySelectorAll('p, h1, h2, h3, h4, hr, table');
+        const blockElements = element.querySelectorAll('p, h1, h2, h3, h4, hr, table, .info-value, .info-description');
         for (const el of blockElements) {
             el.insertAdjacentText('afterend', '\n');
         }

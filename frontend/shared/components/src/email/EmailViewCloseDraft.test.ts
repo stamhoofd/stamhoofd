@@ -1,4 +1,4 @@
-import { Email, EmailPreview, EmailRecipientFilter, EmailStatus, Organization, Platform } from '@stamhoofd/structures';
+import { Email, EmailPreview, EmailRecipientFilter, EmailStatus, Event as EventStruct, Organization, Platform } from '@stamhoofd/structures';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -11,6 +11,7 @@ import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
+import { createInvitationContent } from '../attendance/useAttendanceEmails.ts';
 import EmailView from './EmailView.vue';
 
 const EMPTY_DOCUMENT = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -113,9 +114,17 @@ function typeSubject(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input'));
 }
 
+// The editor may not normalize it, because the draft would then look changed
+const INVITATION_DOCUMENT = createInvitationContent(
+    EventStruct.create({ name: 'Repetitie', typeId: '', startDate: new Date('2027-01-12T18:30:00Z'), endDate: new Date('2027-01-12T21:00:00Z') }),
+    'https://example.com/activiteit',
+    'Demokoor',
+);
+
 test.each([
     ['filled from a default template', TEMPLATE_DOCUMENT],
     ['without a default template', {}],
+    ['filled with an invitation for an event', INVITATION_DOCUMENT],
 ])('closing a new message that was never changed deletes its draft (%s)', async (_, json) => {
     const { view, deleteRequests } = renderView({ json });
     await subjectInput();

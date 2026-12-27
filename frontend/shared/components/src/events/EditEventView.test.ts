@@ -1,0 +1,175 @@
+import Checkbox from '#inputs/Checkbox.vue';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import STInputBox from '#inputs/STInputBox.vue';
+import STList from '#layout/STList.vue';
+import STListItem from '#layout/STListItem.vue';
+import LoadingButton from '#navigation/LoadingButton.vue';
+import SaveView from '#navigation/SaveView.vue';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { Event, EventLocation, EventMeta, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformEventType, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { h } from 'vue';
+import { inNavigation } from '../../tests/helpers/inNavigation.ts';
+import EditEventView from './EditEventView.vue';
+
+const rehearsal = OrganizationEventType.create({ name: 'Repetitie', color: '#0053ff', defaults: EventTypeDefaults.create({ attendanceEnabled: true, visible: false, location: EventLocation.create({ name: 'Zaal De Kring' }) }) });
+const concert = OrganizationEventType.create({ name: 'Concert', defaults: EventTypeDefaults.create({ attendanceEnabled: true, attendanceByMembers: false }) });
+const camp = PlatformEventType.create({ name: 'Kamp' });
+
+beforeEach(() => {
+    TestUtils.setEnvironment('userMode', 'organization');
+});
+
+function setup({ event: eventData = {}, props, flag = true, permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null }: {
+    event?: Partial<Event>;
+    props: { isNew: boolean; fillTypeDefaults?: boolean };
+    flag?: boolean;
+    permissions?: Permissions;
+    globalPermissions?: Permissions | null;
+}) {
+    const organization = Organization.create({
+        name: 'Demokoor',
+        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert] }),
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flag ? [attendanceFeatureFlag] : [] }),
+    });
+    const event = Event.create({ name: 'Voorjaarsconcert', organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
+    const context = new SessionContext(organization, Platform.create({ config: PlatformConfig.create({ eventTypes: [camp] }) }));
+    context.user = UserWithMembers.create({
+        email: 'dirigent@example.com',
+        permissions: UserPermissions.create({ globalPermissions, organizationPermissions: new Map([[organization.id, permissions]]) }),
+    });
+    const request = vi.fn().mockReturnValue(new Promise(() => {}));
+    const server = { request } as unknown as SessionContext['authenticatedServer'];
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
+    vi.spyOn(context, 'getAuthenticatedServerForOrganization').mockReturnValue(server);
+
+    render(inNavigation(() => h(EditEventView, { event, ...props })), {
+        global: {
+            components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STInputBox, STList, STListItem },
+            provide: {
+                $context: context,
+                $organizationManager: { loadPeriods: () => new Promise(() => {}) },
+                stamhoofd_app: 'dashboard',
+            },
+            stubs: { WYSIWYGTextInput: true, DateSelection: true, TimeInput: true },
+            config: { globalProperties: { $t: (globalThis as any).$t, STAMHOOFD: (globalThis as any).STAMHOOFD, $isMobile: false } as any },
+            directives: { tooltip: {} },
+        },
+    });
+
+    return {
+        async saved(): Promise<Event> {
+            await page.getByTestId('save-button').click();
+            const { body } = await vi.waitFor(() => request.mock.calls.find(([{ method }]) => method === 'PATCH')![0]);
+            return props.isNew ? body.getPuts()[0].put : event.patch(body.getPatches()[0]);
+        },
+    };
+}
+
+const typeDropdown = () => page.getByTestId('event-type');
+
+async function chooseType(name: string) {
+    await typeDropdown().click();
+    // Without the styles of the app, the view covers the menu
+    const option = page.getByRole('option', { name });
+    await expect.element(option).toBeInTheDocument();
+    (option.element() as HTMLElement).click();
+    await expect.element(typeDropdown()).toHaveTextContent(name);
+}
+
+function valuesOf({ typeId, meta: { attendanceEnabled, attendanceByMembers, visible, location } }: Event) {
+    return { typeId, attendanceEnabled, attendanceByMembers, visible, location: location?.name ?? null };
+}
+
+const newActivity = { isNew: true, fillTypeDefaults: true };
+
+test('a new activity gets the defaults of its type, and of the type that is chosen instead', async () => {
+    const { saved } = setup({ props: newActivity });
+    await expect.element(typeDropdown()).toHaveTextContent('Repetitie');
+    await expect.element(page.getByTestId('attendance-by-members')).toBeVisible();
+
+    await chooseType('Concert');
+    expect(valuesOf(await saved())).toEqual({ typeId: concert.id, attendanceEnabled: true, attendanceByMembers: false, visible: true, location: null });
+});
+
+test('what was already changed stays when another type is chosen', async () => {
+    const { saved } = setup({ props: newActivity });
+    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    await expect.element(page.getByTestId('attendance-by-members')).not.toBeInTheDocument();
+
+    await chooseType('Concert');
+    expect(valuesOf(await saved())).toEqual({ typeId: concert.id, attendanceEnabled: false, attendanceByMembers: false, visible: true, location: null });
+});
+
+test('a duplicate keeps the values of the original', async () => {
+    const { saved } = setup({ props: { isNew: true }, event: { typeId: rehearsal.id, meta: EventMeta.create({ attendanceEnabled: false, visible: true, minAge: 6 }) } });
+    await chooseType('Concert');
+    expect(valuesOf(await saved())).toEqual({ typeId: concert.id, attendanceEnabled: false, attendanceByMembers: true, visible: true, location: null });
+});
+
+test('an existing activity keeps its deleted type and its values', async () => {
+    const { saved } = setup({ props: { isNew: false }, event: { typeId: 'deleted' } });
+    await expect.element(typeDropdown()).toHaveTextContent($t('Verwijderd type'));
+
+    await page.getByText($t('%7U')).click();
+    expect(valuesOf(await saved())).toEqual({ typeId: 'deleted', attendanceEnabled: false, attendanceByMembers: true, visible: false, location: null });
+});
+
+test('without the feature flag nothing is filled in', async () => {
+    setup({ props: newActivity, flag: false });
+    await expect.element(page.getByRole('combobox')).toHaveValue(rehearsal.id);
+    expect(page.getByTestId('event-type').elements()).toHaveLength(0);
+    expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
+    expect(page.getByText($t('%8a'), { exact: true }).elements()).toHaveLength(0);
+});
+
+test('a national activity only has the types of the platform, and no attendance', async () => {
+    TestUtils.setEnvironment('userMode', 'platform');
+    const { saved } = setup({ props: newActivity, event: { organizationId: null, typeId: rehearsal.id }, globalPermissions: Permissions.create({ level: PermissionLevel.Full }) });
+    expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
+    // The only type is not a choice
+    expect(typeDropdown().elements()).toHaveLength(0);
+
+    expect(valuesOf(await saved())).toEqual({ typeId: camp.id, attendanceEnabled: false, attendanceByMembers: true, visible: true, location: null });
+});
+
+test('someone who can only create one type gets that type, for the whole organization', async () => {
+    const { saved } = setup({
+        props: newActivity,
+        permissions: Permissions.create({
+            resources: new Map([[PermissionsResourceType.EventTypes, new Map([
+                [concert.id, ResourcePermissions.create({ accessRights: [AccessRight.EventWrite] })],
+                [rehearsal.id, ResourcePermissions.create({ level: PermissionLevel.Write })],
+            ])]]),
+        }),
+    });
+    expect(typeDropdown().elements()).toHaveLength(0);
+
+    const event = await saved();
+    expect(event.typeId).toBe(concert.id);
+    expect(event.meta.groups).toBeNull();
+});
+
+test('someone who organizes activities for a group has to choose a group, except for a type they can create', async () => {
+    setup({
+        props: newActivity,
+        permissions: Permissions.create({
+            resources: new Map([
+                [PermissionsResourceType.Groups, new Map([['group', ResourcePermissions.create({ accessRights: [AccessRight.EventWrite] })]])],
+                [PermissionsResourceType.EventTypes, new Map([[concert.id, ResourcePermissions.create({ accessRights: [AccessRight.EventWrite] })]])],
+            ]),
+        }),
+    });
+    await expect.element(page.getByText($t('%P4'), { exact: true })).toBeVisible();
+
+    await chooseType('Concert');
+    await expect.element(page.getByText($t('%P4'), { exact: true })).not.toBeInTheDocument();
+});

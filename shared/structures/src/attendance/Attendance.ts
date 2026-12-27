@@ -194,6 +194,10 @@ export class MemberAttendance extends AutoEncoder {
     @field({ decoder: StringDecoder })
     typeId = '';
 
+    /** The period that contains the start date */
+    @field({ decoder: StringDecoder, nullable: true })
+    periodId: string | null = null;
+
     @field({ decoder: DateDecoder })
     startDate: Date;
 

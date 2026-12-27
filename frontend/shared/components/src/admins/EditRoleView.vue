@@ -143,6 +143,10 @@
                 <STList>
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.CurrentPeriod, name: $t('%Zsg'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.All)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.All, name: $t('%ZsM'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
+                    <template v-if="hasEventTypes">
+                        <ResourcePermissionRow v-for="eventType in eventTypes" :key="eventType.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: eventType.id, name: eventType.name, description: $t('Alle activiteiten van dit type'), type: PermissionsResourceType.EventTypes }" type="resource" @patch:role="addPatch" />
+                        <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.EventTypes, patched, eventTypes)" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{...resource, description: $t('Alle activiteiten van dit type')}" type="resource" :unlisted="true" @patch:role="addPatch" />
+                    </template>
                     <ResourcePermissionRow v-for="resource in eventResources" :key="resource.id" :in-current-period="false" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" type="resource" @patch:role="addPatch" />
                 </STList>
             </CategorizedBox>
@@ -256,6 +260,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
+import { useEventTypes } from '#hooks/useEventTypes.ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
@@ -270,6 +275,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { getGroupTypeName, getPermissionLevelName, getPermissionLevelNumber, getUnlistedResources, GroupType, hasJudicialRecordFeature, maximumPermissionlevel, PermissionRoleForResponsibility, PermissionsResourceKey, ResourcePermissions } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
@@ -432,6 +438,10 @@ function canAddAccess(type: PermissionsResourceType, key: PermissionsResourceKey
 const groupResources = computed(() => grantedResources(PermissionsResourceType.Groups));
 
 const categoryResources = computed(() => grantedResources(PermissionsResourceType.GroupCategories));
+
+const eventTypes = useEventTypes();
+// National events are not managed through their type
+const hasEventTypes = computed(() => isOrganizationRole.value && $feature(attendanceFeatureFlag));
 
 const eventResources = computed(() => grantedResources(PermissionsResourceType.Events));
 

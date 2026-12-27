@@ -1,0 +1,108 @@
+import { reportBrowserException } from '#errors/reportCaughtException.ts';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
+import { useContext } from '#hooks/useContext.ts';
+import type { Decoder } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { Request } from '@stamhoofd/common-networking';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import type { Event } from '@stamhoofd/structures';
+import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceAnswerRequest, MemberEventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { onMounted, reactive } from 'vue';
+import { getEventServer } from './useEventAttendances.ts';
+import { ownAttendancesChanged } from './useOwnAttendances.ts';
+
+/** What a member can answer and see for one event in the member portal. */
+export class MemberEventAttendanceManager {
+    /** Null while loading, and when this event keeps no attendance for members. */
+    data: MemberEventAttendance | null = null;
+    /** Answers are sent one by one, so the last answer always wins. */
+    private queue: Promise<void> = Promise.resolve();
+    private waiting = 0;
+
+    constructor(private readonly context: SessionContext, private readonly event: Event, private readonly owner: object) {}
+
+    async load() {
+        const { attendanceEnabled, attendanceByMembers } = this.event.meta;
+        if (!this.event.organizationId || !attendanceEnabled || !attendanceByMembers) {
+            return;
+        }
+        try {
+            const response = await getEventServer(this.context, this.event).request({
+                method: 'GET',
+                path: `/events/${this.event.id}/attendance`,
+                decoder: MemberEventAttendance as Decoder<MemberEventAttendance>,
+                shouldRetry: true,
+                owner: this.owner,
+            });
+            this.setData(response.data);
+        } catch (error) {
+            // Not found: the organization does not use attendance. Members can't read its feature flags.
+            const isExpected = Request.isNetworkError(error) || ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('not_found'));
+            if (!isExpected) {
+                reportBrowserException('browser.attendance.event', error);
+            }
+        }
+    }
+
+    /** Shows the answer immediately, and puts the previous one back when saving fails. Throws the error only for a reason, which has its own dialog. */
+    async answer(attendance: OwnAttendance, answer: AttendanceAnswer) {
+        const previous = { answer: attendance.answer, reason: attendance.reason };
+        // Changing from “maybe” to “not coming” keeps the reason
+        const reason = answer === AttendanceAnswer.Present ? null : attendance.reason;
+        attendance.answer = answer;
+        attendance.reason = reason;
+        try {
+            await this.save(attendance.memberId, answer, reason);
+        } catch (error) {
+            if (attendance.answer === answer) {
+                Object.assign(attendance, previous);
+            }
+            Toast.fromError(error).show();
+        }
+    }
+
+    async setReason(attendance: OwnAttendance, reason: string) {
+        if (attendance.answer) {
+            await this.save(attendance.memberId, attendance.answer, reason.trim() || null);
+        }
+    }
+
+    private async save(memberId: string, answer: AttendanceAnswer, reason: string | null) {
+        this.waiting++;
+        const request = this.queue.then(async () => {
+            try {
+                const response = await getEventServer(this.context, this.event).request({
+                    method: 'POST',
+                    path: `/events/${this.event.id}/attendance`,
+                    body: AttendanceAnswerRequest.create({ memberId, answer, reason }),
+                    decoder: MemberEventAttendance as Decoder<MemberEventAttendance>,
+                    shouldRetry: false,
+                });
+                // A later answer is still on its way: this response does not have it yet
+                if (this.waiting === 1) {
+                    this.setData(response.data);
+                }
+            } finally {
+                this.waiting--;
+            }
+        });
+        this.queue = request.catch(() => {});
+        await request;
+    }
+
+    private setData(data: MemberEventAttendance) {
+        this.data = data;
+        GlobalEventBus.sendEvent(ownAttendancesChanged, data.own).catch(console.error);
+    }
+}
+
+export function useMemberEventAttendance(event: Event): MemberEventAttendanceManager {
+    const context = useContext();
+    const owner = useRequestOwner();
+    const manager = reactive(new MemberEventAttendanceManager(context.value, event, owner)) as MemberEventAttendanceManager;
+    onMounted(() => manager.load());
+    return manager;
+}

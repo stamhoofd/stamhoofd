@@ -2,7 +2,7 @@
     <div id="settings-view" class="st-view background">
         <STNavigationBar :title="$t(`%uB`)">
             <template #right>
-                <template v-if="canWriteSomeEvent">
+                <template v-if="canCreateSomeEvent">
                     <button v-if="$isMobile" type="button" class="button icon add" @click="addEvent()" />
                     <button v-else type="button" class="button navigation selected" @click="addEvent()">
                         <span class="icon add" />
@@ -112,7 +112,7 @@ const yearLabels = computed(() => {
     });
 });
 
-const canWriteSomeEvent = computed(() => eventPermissions.canWriteSome());
+const canCreateSomeEvent = computed(() => eventPermissions.canCreateSome());
 
 enum Routes {
     Event = 'activiteit',
@@ -272,6 +272,7 @@ async function addEvent(template?: Event) {
             AsyncComponent(() => import('./EditEventView.vue'), {
                 event,
                 isNew: true,
+                fillTypeDefaults: true,
                 callback: () => {
                     fetcher.reset();
                     onClickEvent(event).catch(reportCaughtException('browser.components.manage_events_view'));

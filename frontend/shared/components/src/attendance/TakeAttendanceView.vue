@@ -1,0 +1,176 @@
+<template>
+    <STView :title="$t('Aanwezigheden opnemen')" data-testid="take-attendance-view">
+        <STErrorsDefault :error-box="errors.errorBox" />
+        <LoadingBox v-if="!attendances.list && !errors.errorBox" />
+        <template v-if="attendances.list">
+            <STMessageBox v-if="!people.length">
+                {{ $t('Er zijn geen leden voor wie deze activiteit bedoeld is.') }}
+            </STMessageBox>
+            <template v-else>
+                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Wie je niet aanduidt, telt als afwezig.', { count: count.toString(), total: people.length.toString() })" />
+                <STMessageBox v-if="unsavedCount" variant="warning" class="unsaved" data-testid="attendance-unsaved">
+                    {{ unsavedCount === 1 ? $t('1 persoon is nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.') : $t('{count} personen zijn nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.', { count: unsavedCount.toString() }) }}
+                </STMessageBox>
+                <STSearchBar v-model="query" class="search" />
+                <STMessageBox v-if="!groups.length">
+                    {{ $t('Geen leden gevonden') }}
+                </STMessageBox>
+                <template v-for="group of groups" :key="group.key ?? 'unanswered'">
+                    <STTitle :level="2" class="group-title">
+                        {{ group.name }}
+                        <template #suffix>
+                            {{ group.people.length }}
+                        </template>
+                        <template v-if="group.key === AttendanceAnswer.Present && !query && (markedTogether.length || !group.people.some(p => recorder.isPresent(p.id)))" #actions>
+                            <STButton v-if="markedTogether.length" variant="text" icon="undo" data-testid="undo-mark-all" @click="undoMarkAll">
+                                {{ $t('Ongedaan maken') }}
+                            </STButton>
+                            <STButton v-else class="mark-all" variant="text" icon="success" icon-variant="success" data-testid="mark-all" @click="markAll(group.people)">
+                                {{ group.people.length === 1 ? $t('Aanduiden') : $t('Alle {count} aanduiden', { count: group.people.length.toString() }) }}
+                            </STButton>
+                        </template>
+                    </STTitle>
+                    <div class="grid">
+                        <STCheckTile
+                            v-for="person of group.people"
+                            :key="person.id"
+                            :model-value="recorder.isPresent(person.id)"
+                            :title="person.firstName || person.lastName"
+                            :description="person.firstName ? person.lastName : undefined"
+                            :error="recorder.hasFailed(person.id) ? $t('Nog niet bewaard') : null"
+                            data-testid="attendance-tile"
+                            @update:model-value="toggle(person, $event)"
+                        >
+                            <AttendanceThumbnail :person="person" variant="success" :pixels="64" />
+                        </STCheckTile>
+                    </div>
+                </template>
+            </template>
+        </template>
+    </STView>
+</template>
+
+<script setup lang="ts">
+import LoadingBox from '#containers/LoadingBox.vue';
+import { ErrorBox } from '#errors/ErrorBox.ts';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import { useErrors } from '#errors/useErrors.ts';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
+import { Request } from '@stamhoofd/common-networking';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STCheckTile from '@stamhoofd/ui/inputs/STCheckTile.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
+import STView from '@stamhoofd/ui/layout/STView.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { StringCompare } from '@stamhoofd/utility';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { AttendanceRecorder } from './AttendanceRecorder.ts';
+import AttendanceThumbnail from './AttendanceThumbnail.vue';
+import type { EventAttendances } from './useEventAttendances.ts';
+
+const props = defineProps<{
+    attendances: EventAttendances;
+}>();
+
+const errors = useErrors();
+const owner = useRequestOwner();
+const recorder = reactive(new AttendanceRecorder(props.attendances, error => Toast.fromError(error).show())) as AttendanceRecorder;
+const query = ref('');
+/** Marked with one tap, until the first tap on a person: undoing later would also undo the exceptions. */
+const markedTogether = ref<string[]>([]);
+
+const people = computed(() => props.attendances.attendances);
+const count = computed(() => people.value.filter(p => recorder.isPresent(p.id)).length);
+const unsavedCount = computed(() => people.value.filter(p => recorder.hasFailed(p.id)).length);
+
+const groups = computed(() => [
+    { key: AttendanceAnswer.Present, name: $t('Zou komen') },
+    { key: AttendanceAnswer.Maybe, name: $t('Misschien') },
+    { key: null, name: $t('Nog geen antwoord') },
+    { key: AttendanceAnswer.Absent, name: $t('Komt niet') },
+].map(group => ({
+    ...group,
+    people: people.value.filter(p => p.answer === group.key && (!query.value || StringCompare.contains(p.name, query.value))),
+})).filter(group => group.people.length));
+
+function toggle(person: EventAttendance, isPresent: boolean) {
+    markedTogether.value = [];
+    recorder.set([person.id], isPresent);
+}
+
+function markAll(group: EventAttendance[]) {
+    markedTogether.value = group.map(p => p.id);
+    recorder.set(markedTogether.value, true);
+}
+
+function undoMarkAll() {
+    recorder.set(markedTogether.value, false);
+    markedTogether.value = [];
+}
+
+async function load() {
+    try {
+        await props.attendances.load({ owner });
+    } catch (error) {
+        if (!Request.isAbortError(error) && !props.attendances.list) {
+            errors.errorBox = new ErrorBox(error);
+        }
+    }
+}
+
+onMounted(load);
+onBeforeUnmount(() => recorder.destroy());
+
+async function shouldNavigateAway() {
+    await recorder.save();
+    if (!recorder.hasUnsavedChanges) {
+        return true;
+    }
+    return await CenteredMessage.confirm({
+        title: $t('Nog niet alles is bewaard'),
+        description: $t('Je hebt geen verbinding. Sluit je dit scherm nu, dan verlies je wie nog niet bewaard is.'),
+        confirmText: $t('Toch sluiten'),
+        destructive: true,
+    });
+}
+
+defineExpose({ shouldNavigateAway });
+</script>
+
+<style scoped lang="scss">
+@use '@stamhoofd/scss/base/variables' as *;
+
+.intro {
+    margin: 0 0 16px;
+}
+
+.unsaved {
+    margin-bottom: 16px;
+}
+
+.search {
+    margin-bottom: 20px;
+}
+
+// The actions of a group can disappear while people are marked
+.group-title {
+    min-height: 30px;
+}
+
+.mark-all.button {
+    color: $color-success-dark;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 10px 4px;
+    margin: 0 -6px 26px;
+}
+</style>

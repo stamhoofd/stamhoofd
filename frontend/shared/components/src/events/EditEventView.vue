@@ -15,7 +15,8 @@
             </STInputBox>
 
             <STInputBox v-if="eventTypes.length > 1" error-fields="type" :error-box="errors.errorBox" :title="$t(`%1B`)">
-                <Dropdown v-model="typeId">
+                <STDropdown v-if="hasAttendance" v-model="typeId" width="full" :options="typeOptions" :label="$t(`%1B`)" data-testid="event-type" />
+                <Dropdown v-else v-model="typeId">
                     <option v-for="t of eventTypes" :key="t.id" :value="t.id">
                         {{ t.name }}
                     </option>
@@ -97,6 +98,17 @@
             </STListItem>
         </STList>
 
+        <template v-if="hasAttendance && !isNationalActivity">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('Aanwezigheden') }}
+            </STTitle>
+            <STList>
+                <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
+                <STCheckboxListItem v-if="attendanceEnabled" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" data-testid="attendance-by-members" />
+            </STList>
+        </template>
+
         <template v-if="canSetNationalActivity && externalOrganization">
             <hr>
             <h2>{{ $t('%16T') }}</h2>
@@ -163,7 +175,8 @@
             <GroupsInput v-else v-model="groups" :date="startDate" :is-group-enabled-operator="isGroupEnabledOperator" />
         </JumpToContainer>
 
-        <JumpToContainer :visible="!!location">
+        <!-- A new key renders the location again, so the view doesn't jump to a location we filled in -->
+        <JumpToContainer :key="locationFillCount" :visible="!!location">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%8a') }}</div>
@@ -291,7 +304,6 @@ import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
-import { useEventTypes } from '#hooks/useEventTypes.ts';
 import AddressInput from '#inputs/AddressInput.vue';
 import AgeInput from '#inputs/AgeInput.vue';
 import DateSelection from '#inputs/DateSelection.vue';
@@ -311,31 +323,43 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { Organization } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Event, EventLocation, EventMeta, ResolutionRequest } from '@stamhoofd/structures';
+import { Event, EventLocation, EventMeta, getEventTypes, PlatformEventType, ResolutionRequest } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
+import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch, watchEffect } from 'vue';
 import JumpToContainer from '../containers/JumpToContainer.vue';
 import { useErrors } from '../errors/useErrors';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import DefaultAgeGroupIdsInput from '../inputs/DefaultAgeGroupIdsInput.vue';
 import GroupsInput from '../inputs/GroupsInput.vue';
 
 import { useEventPermissions } from './composables/useEventPermissions';
 import { useEventPeriodProblem } from './composables/useEventPeriodProblem';
+import { getEventTypeLook } from './types/eventTypeLook';
+import { useFillEventTypeDefaults } from './types/useFillEventTypeDefaults';
 
 const props = withDefaults(
     defineProps<{
         isNew: boolean;
         event: Event;
+        /** Fills in the defaults of the type. Not for a duplicate, which keeps the values of the original. */
+        fillTypeDefaults?: boolean;
         callback?: (() => void) | null;
     }>(),
     {
+        fillTypeDefaults: false,
         callback: null,
     },
 );
@@ -353,8 +377,9 @@ const context = useContext();
 const pop = usePop();
 const organization = useOrganization();
 const present = usePresent();
+const platform = usePlatform();
 const eventPermissions = useEventPermissions();
-const eventTypes = useEventTypes();
+const hasAttendance = useFeatureFlag()(attendanceFeatureFlag);
 
 const { externalOrganization, choose: chooseOrganizer } = useExternalOrganization(
     computed({
@@ -375,6 +400,27 @@ async function viewAudit() {
         modalDisplayStyle: 'popup',
     });
 }
+
+const isLoadingOrganization = computed(() => patched.value.organizationId !== null && !externalOrganization.value);
+
+/** The types the user can choose. National activities only have the types of the platform. */
+const eventTypes = computed(() => {
+    if (isLoadingOrganization.value) {
+        return [];
+    }
+
+    // An existing activity keeps its type, also when it was deleted or when the user can't add activities of that type
+    const currentTypeId = !props.isNew && patched.value.organizationId === props.event.organizationId ? props.event.typeId : '';
+    const allTypes = getEventTypes({ platform: platform.value, organization: externalOrganization.value });
+    const types = allTypes.filter(t => t.id === currentTypeId || eventPermissions.canUseType(patched.value, t.id));
+
+    if (currentTypeId && !allTypes.some(t => t.id === currentTypeId)) {
+        types.push(PlatformEventType.create({ id: currentTypeId, name: $t('Verwijderd type') }));
+    }
+    return types;
+});
+
+const typeOptions = computed(() => eventTypes.value.map(t => ({ value: t.id, label: t.name, ...getEventTypeLook(t) })));
 
 const type = computed(() => eventTypes.value.find(e => e.id === patched.value.typeId) ?? null);
 
@@ -430,6 +476,10 @@ watchEffect(() => {
         multipleDays.value = false;
     }
 });
+
+const { locationFillCount, isUntouched } = props.fillTypeDefaults && hasAttendance
+    ? useFillEventTypeDefaults({ event: patched, organization: externalOrganization, addPatch })
+    : { locationFillCount: 0, isUntouched: () => false };
 
 const name = computed({
     get: () => patched.value.name,
@@ -629,7 +679,26 @@ const allowNonMembers = computed({
     }),
 });
 
-const hasGroupRestrictions = computed(() => !isNationalActivity.value && organization.value && !eventPermissions.canWriteAllGroupEvents() && !eventPermissions.canWriteEventResource(patched.value));
+const attendanceEnabled = computed({
+    get: () => patched.value.meta.attendanceEnabled,
+    set: attendanceEnabled => addPatch({
+        meta: EventMeta.patch({
+            attendanceEnabled,
+        }),
+    }),
+});
+
+const attendanceByMembers = computed({
+    get: () => patched.value.meta.attendanceByMembers,
+    set: attendanceByMembers => addPatch({
+        meta: EventMeta.patch({
+            attendanceByMembers,
+        }),
+    }),
+});
+
+const needsCreateAccess = computed(() => props.isNew || patched.value.typeId !== props.event.typeId);
+const hasGroupRestrictions = computed(() => !isNationalActivity.value && organization.value && !eventPermissions.canWriteAllGroupEvents() && !eventPermissions.canWriteEventResource(patched.value, { create: needsCreateAccess.value }));
 const hasTagRestrictions = computed(() => isNationalActivity.value && !eventPermissions.canWriteAllTagEvents() && !eventPermissions.canWriteEventResource(patched.value));
 
 watch(hasGroupRestrictions, (hasGroupRestrictions) => {
@@ -849,7 +918,7 @@ async function deleteMe() {
 }
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasChanges.value || isUntouched(props.event)) {
         return true;
     }
     return await CenteredMessage.confirm({

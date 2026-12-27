@@ -19,6 +19,8 @@
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
             </h1>
 
+            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="unsubscribe" />
+
             <!-- Every tab gets the member through the attributes of SegmentedView -->
             <SegmentedView :initial-tab="initialTab" :tabs="tabs" v-bind="{ member }" @change="currentItem = $event" />
         </main>
@@ -37,6 +39,9 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
+import { useMemberTrust } from '../attendance/useMemberTrust.ts';
+import NewMemberNotice from '../attendance/NewMemberNotice.vue';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -83,6 +88,7 @@ const auth = useAuth();
 // Pop: the view is shown from a table on a small window, and presented in a popup otherwise
 const pop = usePop();
 const present = usePresent();
+const showAttendance = useFeatureFlagComputed(attendanceFeatureFlag);
 const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 const editMember = useEditMember();
 const organization = useOrganization();
@@ -98,6 +104,13 @@ const tabs = computed(() => {
         base.push({
             name: $t('%1Ny'),
             component: AsyncComponent(() => import('./tabs/MemberPlatformMembershipTab.vue'), {}),
+        });
+    }
+
+    if (organization.value && showAttendance.value) {
+        base.push({
+            name: $t('Aanwezigheden'),
+            component: AsyncComponent(() => import('../attendance/MemberAttendanceTab.vue'), {}),
         });
     }
 
@@ -125,7 +138,20 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
+const trust = useMemberTrust(member, computed(() => !!organization.value && showAttendance.value && hasWrite.value));
 const buildActions = useMemberActions();
+
+function getBuilder() {
+    return buildActions({
+        organizations: member.value.organizations,
+        groups: member.value.filterGroups({ currentPeriod: true, includePending: false }),
+        forceWriteAccess: hasWrite.value,
+    });
+}
+
+async function unsubscribe() {
+    await getBuilder().deleteRegistration([member.value]);
+}
 const objectFetcher = useMembersObjectFetcher();
 
 async function showContextMenu(event: MouseEvent) {
@@ -133,13 +159,8 @@ async function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget! as HTMLElement;
     const bounds = el.getBoundingClientRect();
 
-    const builder = buildActions({
-        organizations: member.value.organizations,
-        groups: member.value.filterGroups({ currentPeriod: true, includePending: false }),
-        forceWriteAccess: hasWrite.value,
-    });
-
-    const actions = await builder.getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
+    const actions = await getBuilder().getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
+    actions.push(...trust.getActions());
 
     const selection: TableActionSelection<PlatformMember> = {
         filter: new LimitedFilteredRequest({

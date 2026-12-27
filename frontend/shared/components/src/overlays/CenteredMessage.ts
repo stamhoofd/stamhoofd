@@ -11,6 +11,8 @@ type CenteredMessageInput = {
     /** Accessible name of the text field. */
     label: string;
     placeholder?: string;
+    /** A field with several lines, where Enter starts a new line. */
+    multiline?: boolean;
     value: string;
 };
 

@@ -1,0 +1,40 @@
+<template>
+    <STDefinitionListItem v-if="isNotTrusted" icon="check-list" :label="$t('Aanwezigheden')" :value="$t('Nog niet zichtbaar')" :description="$t('Je ziet dit zodra je vereniging je als nieuw lid bevestigt. Je inschrijving is wel in orde.')" />
+    <STDefinitionListItem v-else-if="isVisible" icon="check-list" :label="$t('Aanwezigheden')" :selectable="attendance.attendees.length > 0" data-testid="who-is-coming" @click="open">
+        <span class="count"><AttendeePictures :people="coming" :max="4" /><span>{{ getAttendeeCountText(coming.length) }}</span></span>
+    </STDefinitionListItem>
+</template>
+
+<script setup lang="ts">
+import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { useShow } from '@stamhoofd/browser-navigation';
+import type { MemberEventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import { computed } from 'vue';
+import { getAttendeeCountText } from './attendanceStatus.ts';
+import AttendeePictures from './AttendeePictures.vue';
+
+const props = defineProps<{
+    attendance: MemberEventAttendance;
+}>();
+
+const show = useShow();
+const isVisible = computed(() => props.attendance.own.length > 0 && props.attendance.visibility === AttendeesVisibility.Visible);
+const isNotTrusted = computed(() => props.attendance.own.length > 0 && props.attendance.visibility === AttendeesVisibility.NotTrusted);
+// The view behind it also has who may come and who does not
+const coming = computed(() => props.attendance.attendees.filter(a => a.answer === AttendanceAnswer.Present));
+
+async function open() {
+    await show({ components: [AsyncComponent(() => import('./WhoIsComingView.vue'), { attendees: props.attendance.attendees })] });
+}
+</script>
+
+<style scoped lang="scss">
+.count {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+</style>

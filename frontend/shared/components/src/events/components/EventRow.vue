@@ -35,6 +35,10 @@
             {{ $t('%1As') }}
         </p>
 
+        <div v-if="ownAnswers.length" class="own-answers" data-testid="own-attendance">
+            <STTag v-for="(tag, index) of ownAnswers" :key="index" filled v-bind="tag" />
+        </div>
+
         <template #right>
             <span v-if="!event.meta.visible" v-tooltip="$t('%UC')" class="icon gray tiny eye-off" />
             <span v-if="event.id" class="icon arrow-right-small gray" />
@@ -50,15 +54,24 @@ import { computed } from 'vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import { getOwnAnswerTags } from '../../attendance/getOwnAnswerTags.ts';
 import EventImageBox from './EventImageBox.vue';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     event: Event;
-}>();
+    /** Whether the members of the current user are coming, for all events. */
+    attendances?: OwnAttendance[];
+}>(), {
+    attendances: () => [],
+});
 
 const platform = usePlatform();
 const organization = useOrganization();
 const app = useAppContext();
+
+const ownAnswers = computed(() => getOwnAnswerTags(props.attendances.filter(a => a.eventId === props.event.id)));
 
 const levelPrefix = computed(() => {
     const prefixes: string[] = [];
@@ -105,3 +118,12 @@ const prefix = computed(() => {
 });
 
 </script>
+
+<style scoped lang="scss">
+.own-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 6px;
+}
+</style>

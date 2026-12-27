@@ -81,6 +81,8 @@
                             </STList>
                         </div>
 
+                        <AttendanceOverviewBox v-if="hasAttendance" :attendances="attendances" :can-invite="canInvite" :can-take="canWriteEvent" @invite="invite($event.currentTarget as HTMLElement)" @take="$navigate(Routes.TakeAttendance)" @open="$navigate(Routes.Attendances)" />
+
                         <div v-if="canWriteEvent" class="container">
                             <hr>
                             <h2>
@@ -269,6 +271,10 @@ import type { EventPeriodProblem } from './composables/useEventPeriodProblem';
 import { useGetEventPeriodProblem } from './composables/useEventPeriodProblem';
 import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import AttendanceOverviewBox from '../attendance/AttendanceOverviewBox.vue';
+import { useAttendanceEmails } from '../attendance/useAttendanceEmails.ts';
+import { useEventAttendances } from '../attendance/useEventAttendances.ts';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 
@@ -446,7 +452,57 @@ enum Routes {
     EditPermissions = 'toegangsbeheer',
     Webshop = 'webshop',
     Invitations = 'Invitations',
+    Attendances = 'aanwezigheden',
+    TakeAttendance = 'aanwezigheden-opnemen',
 }
+
+const attendances = useEventAttendances(props.event);
+const { invite: inviteForAttendance, email: emailAttendances } = useAttendanceEmails();
+// National events don't have attendance: a member would see thousands of strangers
+const hasAttendance = computed(() => props.event.organizationId !== null && props.event.meta.attendanceEnabled && featureFlag(attendanceFeatureFlag));
+const canInvite = computed(() => hasAttendance.value
+    && props.event.meta.attendanceByMembers
+    && props.event.meta.visible
+    && props.event.startDate > new Date()
+    && !attendances.isTaken
+    && canEmailMembers.value);
+// In another organization than the one of the event, there are no senders for these members
+const canEmailMembers = computed(() => auth.canSendEmails() && props.event.organizationId === organization.value?.id);
+
+async function invite(button: HTMLElement) {
+    try {
+        const list = await attendances.load({ maxAge: 60_000, owner });
+        await inviteForAttendance(button, {
+            event: props.event,
+            link: link.value,
+            senderName: eventOrganization.value?.name ?? '',
+            attendances: list.attendances,
+        });
+    } catch (e) {
+        Toast.fromError(e).show();
+    }
+}
+
+defineRoute({
+    url: Routes.Attendances,
+    component: async () => (await import('../attendance/AttendanceTableView.vue')).default,
+    defaultProperties: async () => {
+        // The table has other columns once attendance is recorded
+        await attendances.load({ maxAge: 10_000, owner });
+        return {
+            attendances,
+            allowMaybe: eventOrganization.value?.meta.attendanceMaybe ?? true,
+            canWrite: canWriteEvent.value,
+            onEmail: canEmailMembers.value ? emailAttendances : undefined,
+        };
+    },
+});
+
+defineRoute({
+    url: Routes.TakeAttendance,
+    component: async () => (await import('../attendance/TakeAttendanceView.vue')).default,
+    defaultProperties: () => ({ attendances }),
+});
 
 const { getRequiredRegistrationsFilter } = useRequiredRegistrationsFilter();
 
@@ -828,6 +884,8 @@ async function createGroup() {
 }
 
 const eventActions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('Aanwezigheden opnemen'), icon: 'check-list', enabled: hasAttendance.value && canWriteEvent.value, action: () => $navigate(Routes.TakeAttendance) },
+    { name: $t('Uitnodigen via e-mail'), icon: 'email', enabled: canInvite.value, action: invite },
     { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
     { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },
     { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate, action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },

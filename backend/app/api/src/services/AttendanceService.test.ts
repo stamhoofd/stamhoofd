@@ -714,6 +714,7 @@ describe('AttendanceService', () => {
             expect(response.body).toEqual([
                 expect.objectContaining({
                     id: recorded.id,
+                    periodId: organization.periodId,
                     result: AttendanceResult.Excused,
                     reason: 'Ziek',
                 }),

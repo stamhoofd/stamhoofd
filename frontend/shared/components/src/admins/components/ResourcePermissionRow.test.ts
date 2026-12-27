@@ -132,3 +132,10 @@ test.each([
     expect(granted).toBeInstanceOf(ResourcePermissions);
     expect((granted as ResourcePermissions).level).toBe(PermissionLevel.Full);
 });
+
+test('the right to create events of a type is named after what it adds to the level', () => {
+    const role = createRole({ [PermissionsResourceType.EventTypes]: { rehearsal: { level: PermissionLevel.Write, accessRights: [AccessRight.EventWrite] } } });
+    const row = renderRow({ resource: { id: 'rehearsal', type: PermissionsResourceType.EventTypes }, role, configurableAccessRights: [AccessRight.EventWrite] });
+
+    expect(row.levelText()).toBe(getPermissionLevelName(PermissionLevel.Write, PermissionsResourceType.EventTypes) + ' + ' + $t('aanmaken'));
+});

@@ -13,18 +13,20 @@ export function useEventPermissions() {
     const organization = useOrganization();
     const permissions = auth.permissions;
 
-    function canWriteSome() {
+    /** Whether the user can add events. Access to one existing event gives no right to add another one. */
+    function canCreateSome() {
         if (!permissions) {
             return false;
         }
 
         return permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.OrganizationTags, AccessRight.EventWrite)
             || permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.Groups, AccessRight.EventWrite)
-            || permissions.hasAccessForSomeResourceOfType(PermissionsResourceType.Events, PermissionLevel.Write);
+            || permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.EventTypes, AccessRight.EventWrite)
+            || permissions.hasResourceAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod, PermissionLevel.Write);
     }
 
     /**
-     * Events that are accessible because of a permission on the event itself, on top of the group and tag based access.
+     * Events that are accessible because of a permission on the event itself or on its type, on top of the group and tag based access.
      * Returns null when every event is writable this way.
      */
     function eventResourceFilters(): StamhoofdFilter[] | null {
@@ -60,6 +62,14 @@ export function useEventPermissions() {
             filters.push({ id: { $in: ids } });
         }
 
+        const typeIds = [...permissions.resources.get(PermissionsResourceType.EventTypes) ?? []]
+            .filter(([_, resource]) => resource.hasAccess(PermissionLevel.Read) || resource.hasAccessRight(AccessRight.EventWrite))
+            .map(([id]) => id);
+
+        if (typeIds.length > 0) {
+            filters.push({ typeId: { $in: typeIds } });
+        }
+
         return filters;
     }
 
@@ -71,18 +81,43 @@ export function useEventPermissions() {
     }
 
     /**
-     * Write access through the event itself, which doesn't depend on the groups or tags of the event.
+     * Write access through the event itself or its type, which doesn't depend on the groups or tags of the event.
+     * `create` checks whether the event can be added, or can get its type. That needs more than access to this one event.
      */
-    function canWriteEventResource(event: Event) {
+    function canWriteEventResource(event: Event, { create = false }: { create?: boolean } = {}) {
         // National events are checked against the platform permissions and period, also inside an organization
         const isNational = event.organizationId === null;
         const eventPermissions = isNational ? auth.platformPermissions : permissions;
         if (!eventPermissions) {
             return false;
         }
-        return eventPermissions
+        if (eventPermissions
             .forPeriod(auth.isEventPeriodInUse(event, isNational ? null : organization.value))
-            .hasResourceAccess(PermissionsResourceType.Events, event.id, PermissionLevel.Write);
+            .hasResourceAccess(PermissionsResourceType.Events, create && !isNational ? '' : event.id, PermissionLevel.Write)) {
+            return true;
+        }
+
+        if (isNational) {
+            return false;
+        }
+
+        return create
+            ? eventPermissions.hasResourceAccessRight(PermissionsResourceType.EventTypes, event.typeId, AccessRight.EventWrite)
+            : eventPermissions.hasResourceAccess(PermissionsResourceType.EventTypes, event.typeId, PermissionLevel.Write);
+    }
+
+    /**
+     * Whether the event can get this type, when it is added or edited. Someone who organizes events for a group can use
+     * every type, but only for that group.
+     */
+    function canUseType(event: Event, typeId: string) {
+        if (!organization.value || event.organizationId !== organization.value.id) {
+            // National events, and events of other organizations in the admin panel
+            return true;
+        }
+
+        return (permissions?.hasAccessRightForSomeResourceOfType(PermissionsResourceType.Groups, AccessRight.EventWrite) ?? false)
+            || canWriteEventResource(event.patch({ typeId }), { create: true });
     }
 
     function canWriteAllTagEvents() {
@@ -145,9 +180,10 @@ export function useEventPermissions() {
     }
 
     return {
-        canWriteSome,
+        canCreateSome,
         canWriteAllGroupEvents,
         canWriteEventResource,
+        canUseType,
         canWriteAllTagEvents,
         isGroupEnabledOperatorFactory,
         isTagEnabledPredicateFactory,

@@ -4,6 +4,7 @@
         <STDefinitionListItem v-if="event.meta.location" icon="location" :label="$t('%aHB')" :value="event.meta.location.name || event.meta.location.address?.toString()" :description="event.meta.location.name ? event.meta.location.address?.toString() : null" :href="googleMapsUrl ?? undefined" arrow="external" />
         <STDefinitionListItem icon="group" :label="$t('%aRp')" :value="ageGroups || ageDescription" :description="ageGroups ? ageDescription : null" />
         <STDefinitionListItem v-if="event.group && !hideGroupStatus" icon="edit" :label="$t('%XE')" :value="registrationDescription" :description="onlyMembersCanRegister ? $t('%5c') : null" :selectable="!differentOrganization && !event.group.closed" @click="openGroup" />
+        <slot />
     </STDefinitionList>
 </template>
 
@@ -29,6 +30,11 @@ const props = withDefaults(
         hideGroupStatus: false,
     },
 );
+
+defineSlots<{
+    /** More rows for a specific view. */
+    default?(): any;
+}>();
 
 const platform = usePlatform();
 const app = useAppContext();

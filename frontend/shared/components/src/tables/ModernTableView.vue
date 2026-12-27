@@ -208,6 +208,10 @@ const props = withDefaults(
         listRow?: ListRow<Value>;
         /** The view on a wide screen until the user chooses another one. A phone always shows the list. */
         defaultView?: TableViewMode;
+        /** Offers the list view without the feature flag, for a new table that depends on it. */
+        listAlwaysAvailable?: boolean;
+        /** Groups the list by this field until the user chooses another one. */
+        defaultGroupColumn?: Column<Value, any> | null;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;
@@ -227,6 +231,8 @@ const props = withDefaults(
         estimatedRows: null,
         filterBuilders: null,
         defaultView: 'list',
+        listAlwaysAvailable: false,
+        defaultGroupColumn: null,
         prefixColumn: null,
         defaultSortColumn: null,
         defaultSortDirection: null,
@@ -314,7 +320,7 @@ useHideTabBar({ whileVisible: () => isMobile.value && canPop.value, whileCovered
 defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
 const hasListRow = !!props.listRow;
-const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField, props.defaultView) : null;
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, hasListRow, props.listConfigurationId, props.listRow?.isDefaultField, props.defaultView, { defaultGroupColumn: props.defaultGroupColumn, isListAlwaysAvailable: props.listAlwaysAvailable }) : null;
 const displayPreferences = computed(() => hasListRow && preferences?.mode.value ? preferences : null);
 const list = computed(() => hasListRow && preferences?.mode.value === 'list');
 const rowColumns = computed(() => {
