@@ -20,7 +20,7 @@ export function getPickerIcons($t: (text: string) => string): IconOption[] {
         { name: 'feedback', label: $t('Tekstballon'), keywords: $t('praten, overleg, vergadering, gesprek, infoavond, babbel, chat, oudercontact, lezing') },
 
         // Music, stage and party
-        { name: 'music', label: $t('Muziek'), keywords: $t('repetitie, concert, noot, lied, koor, zingen, orkest, harmonie, fanfare, optreden, dirigent, partituur, muziekles') },
+        { name: 'music', label: $t('Muziek'), keywords: $t('repetitie, concert, noot, lied, koor, zingen, orkest, harmonie, fanfare, optreden, dirigent, partituur, muziekles, accordeon, trekzak, volksmuziek') },
         { name: 'microphone', label: $t('Microfoon'), keywords: $t('zang, zingen, optreden, karaoke, koor, concert, podcast, spreker') },
         { name: 'guitar', label: $t('Gitaar'), keywords: $t('muziek, band, optreden, concert, instrument, snaren') },
         { name: 'drum', label: $t('Trommel'), keywords: $t('muziek, slagwerk, drumband, percussie, instrument, repetitie, xylofoon, triangel, trommelkorps') },
@@ -29,7 +29,6 @@ export function getPickerIcons($t: (text: string) => string): IconOption[] {
         { name: 'flute', label: $t('Fluit'), keywords: $t('blokfluit, dwarsfluit, muziek, blazers, instrument, muziekles, klarinet, hobo') },
         { name: 'violin', label: $t('Viool'), keywords: $t('muziek, strijkers, orkest, cello, altviool, instrument, harp, contrabas') },
         { name: 'piano', label: $t('Piano'), keywords: $t('muziek, toetsen, klavier, keyboard, vleugel, begeleiding, instrument, orgel') },
-        { name: 'accordion', label: $t('Accordeon'), keywords: $t('muziek, volksmuziek, trekzak, volksdans, instrument') },
         { name: 'theater', label: $t('Theater'), keywords: $t('toneel, voorstelling, masker, drama, musical, acteren, carnaval, repetitie, poppenkast') },
         { name: 'curtain', label: $t('Doek'), keywords: $t('podium, toneel, première, voorstelling, generale repetitie, theater, revue, decor') },
         { name: 'film', label: $t('Film'), keywords: $t('cinema, bioscoop, video, filmavond, opname') },
@@ -45,8 +44,7 @@ export function getPickerIcons($t: (text: string) => string): IconOption[] {
         { name: 'pumpkin', label: $t('Pompoen'), keywords: $t('halloween, spooktocht, griezelen, herfst, heksen') },
 
         // Food
-        { name: 'cutlery', label: $t('Bestek'), keywords: $t('eten, restaurant, eetfestijn, spaghettiavond, maaltijd, diner, lunch, barbecue, soep, soepverkoop') },
-        { name: 'pasta', label: $t('Spaghetti'), keywords: $t('pasta, spaghettiavond, eetfestijn, eten, avondeten, mosselen') },
+        { name: 'cutlery', label: $t('Bestek'), keywords: $t('eten, restaurant, eetfestijn, spaghettiavond, pasta, mosselen, maaltijd, diner, lunch, barbecue, soep, soepverkoop') },
         { name: 'cake', label: $t('Taart'), keywords: $t('verjaardag, gebak, dessert, koekenverkoop, wafels, bakken') },
         { name: 'waffle', label: $t('Wafel'), keywords: $t('wafelverkoop, wafelenbak, koeken, wafelactie, dessert, pannenkoeken') },
         { name: 'pizza', label: $t('Pizza'), keywords: $t('eten, pizzaverkoop, snack, avondeten') },
@@ -58,11 +56,10 @@ export function getPickerIcons($t: (text: string) => string): IconOption[] {
         { name: 'coffee', label: $t('Koffie'), keywords: $t('thee, ontbijt, pauze, drank, brunch, koffiekletsen, onthaal') },
 
         // Camp and nature
-        { name: 'tent', label: $t('Tent'), keywords: $t('kamp, kamperen, bivak, weekend, overnachting, zomerkamp, camping') },
+        { name: 'tent', label: $t('Tent'), keywords: $t('kamp, kamperen, bivak, weekend, overnachting, zomerkamp, camping, sjorren, pionieren, touw, knopen') },
         { name: 'campfire', label: $t('Kampvuur'), keywords: $t('kamp, vuur, weekend, bivak, avond, scouts, chiro, brandweer') },
         { name: 'backpack', label: $t('Rugzak'), keywords: $t('trektocht, uitstap, kamp, reis, wandelen, school, dropping, pretpark, zoo') },
         { name: 'scarf', label: $t('Sjaaltje'), keywords: $t('das, scouts, chiro, jeugdbeweging, uniform, belofte, overgang') },
-        { name: 'knot', label: $t('Knoop'), keywords: $t('touw, sjorren, pionieren, scouts, techniek, knopen') },
         { name: 'compass', label: $t('Kompas'), keywords: $t('tocht, oriëntatie, zoektocht, dropping, scouts, avontuur, ontdekken') },
         { name: 'binoculars', label: $t('Verrekijker'), keywords: $t('uitkijken, zoektocht, vogels, natuur, ontdekken, spionage, sluipspel') },
         { name: 'map', label: $t('Kaart'), keywords: $t('tocht, route, zoektocht, wandeling, uitstap, plan') },
@@ -85,7 +82,7 @@ export function getPickerIcons($t: (text: string) => string): IconOption[] {
         { name: 'shuttlecock', label: $t('Pluimpje'), keywords: $t('badminton, shuttle, sport, training, tornooi') },
         { name: 'swimming', label: $t('Zwemmen'), keywords: $t('zwembad, water, zwemles, sport, zee, duiken, waterpolo') },
         { name: 'sneaker', label: $t('Sportschoen'), keywords: $t('lopen, joggen, atletiek, wandelen, turnen, sport, training') },
-        { name: 'ballet-shoe', label: $t('Balletschoen'), keywords: $t('dans, dansen, ballet, dansles, dansvoorstelling, jazz, volksdans') },
+        { name: 'tutu', label: $t('Tutu'), keywords: $t('dans, dansen, ballet, dansles, dansvoorstelling, jazz, volksdans') },
         { name: 'martial-arts', label: $t('Vechtsport'), keywords: $t('judo, karate, taekwondo, aikido, jiujitsu, zelfverdediging, gordel, training') },
         { name: 'horseshoe', label: $t('Hoefijzer'), keywords: $t('paard, paardrijden, ruitersport, manege, pony, geluk, ponykamp') },
         { name: 'ice-skate', label: $t('Schaats'), keywords: $t('schaatsen, ijs, ijshockey, winter, kunstschaatsen, ijspiste') },
