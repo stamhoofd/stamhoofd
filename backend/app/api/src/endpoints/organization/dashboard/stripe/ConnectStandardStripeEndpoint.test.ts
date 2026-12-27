@@ -46,23 +46,27 @@ describe('Endpoint.ConnectStandardStripe', () => {
         return (await testServer.test(endpoint, request)).body;
     }
 
-    test('A standard account is created without data of the organization', async () => {
-        const organization = await new OrganizationFactory({}).create();
+    test.each(['express', 'standard'] as const)(
+        'A standard account is created without data of the organization on a platform with %s accounts',
+        async (method) => {
+            TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', method);
+            const organization = await new OrganizationFactory({}).create();
 
-        await connect(organization);
+            await connect(organization);
 
-        expect(stripeMocker.createdAccounts).toHaveLength(1);
-        const [data] = stripeMocker.createdAccounts;
-        expect(Object.keys(data).sort()).toEqual(['capabilities', 'type']);
-        expect(data.type).toBe('standard');
-        expect(Object.keys(data.capabilities).sort()).toEqual([
-            'bancontact_payments',
-            'card_payments',
-            'transfers',
-        ]);
-        // The organization manages the name itself
-        expect(stripeMocker.sentDisplayNames).toEqual([]);
-    });
+            expect(stripeMocker.createdAccounts).toHaveLength(1);
+            const [data] = stripeMocker.createdAccounts;
+            expect(Object.keys(data).sort()).toEqual(['capabilities', 'type']);
+            expect(data.type).toBe('standard');
+            expect(Object.keys(data.capabilities).sort()).toEqual([
+                'bancontact_payments',
+                'card_payments',
+                'transfers',
+            ]);
+            // The organization manages the name itself
+            expect(stripeMocker.sentDisplayNames).toEqual([]);
+        },
+    );
 
     test('Another account has to be completed first', async () => {
         const organization = await new OrganizationFactory({}).create();

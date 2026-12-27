@@ -17,10 +17,14 @@ import type { StripeOnboardingStep } from './useStripeOnboarding';
 import { useProvideStripeOnboarding } from './useStripeOnboarding';
 
 /** Shows the progress above the steps to create a Stripe account. */
-const props = defineProps<{
-    /** A NavigationController with the first step */
+const props = withDefaults(defineProps<{
+    /** A NavigationController with the first step, or with a view before it */
     root: ComponentWithProperties;
-}>();
+    /** How many views come before the first step. */
+    viewsBeforeSteps?: number;
+}>(), {
+    viewsBeforeSteps: 0,
+});
 
 const titles: Record<StripeOnboardingStep, string> = {
     'company': $t('%zM'),
@@ -46,9 +50,9 @@ function selectStep(index: number) {
 }
 
 async function goBackTo(index: number, options: { force?: boolean } = {}) {
-    // Every step before the last one is a single view, so its index is also its position in the navigation controller
+    // Every step before the last one is a single view, so its index gives its position in the navigation controller
     const navigationController = props.root.componentInstance() as InstanceType<typeof NavigationController> | null;
-    await navigationController?.pop({ ...options, count: navigationController.components.length - 1 - index });
+    await navigationController?.pop({ ...options, count: navigationController.components.length - 1 - props.viewsBeforeSteps - index });
 }
 
 defineExpose({

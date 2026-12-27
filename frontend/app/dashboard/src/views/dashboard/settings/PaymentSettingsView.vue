@@ -687,18 +687,24 @@ function confirmDuplicateStripeAccount(account: StripeAccount) {
 }
 
 async function addStripeAccount() {
+    const properties = {
+        createHandler: createStripeAccount,
+        createStandardHandler: createStandardStripeAccount,
+        patchOrganizationHandler: saveOrganization,
+        mollieAccount: mollieAccount.value,
+    };
+    // With a standard account, organizations log in at Stripe with the login that they may already have
+    const asksExistingAccount = STAMHOOFD.STRIPE_CONNECT_METHOD !== 'express';
+
     await present({
         components: [
             AsyncComponent(() => import('./payment-accounts/StripeOnboardingView.vue'), {
                 root: new ComponentWithProperties(NavigationController, {
-                    root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
-                        createHandler: createStripeAccount,
-                        patchOrganizationHandler: saveOrganization,
-                        // Otherwise every account is already a standard account
-                        createStandardHandler: STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? createStandardStripeAccount : null,
-                        mollieAccount: mollieAccount.value,
-                    }),
+                    root: asksExistingAccount
+                        ? AsyncComponent(() => import('./payment-accounts/StripeExistingAccountView.vue'), properties)
+                        : AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), properties),
                 }),
+                viewsBeforeSteps: asksExistingAccount ? 1 : 0,
             }),
         ],
         modalDisplayStyle: 'popup',

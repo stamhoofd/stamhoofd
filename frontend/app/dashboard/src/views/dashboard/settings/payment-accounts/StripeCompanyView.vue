@@ -352,6 +352,7 @@ async function showStandardAccount(createHandler: (paymentMethods: PaymentMethod
     await show({
         components: [
             AsyncComponent(() => import('./StripeStandardAccountView.vue'), {
+                hasExistingAccount: false,
                 createHandler: async (paymentMethods: PaymentMethod[]) => {
                     await createHandler(paymentMethods);
                     await removeDraft();

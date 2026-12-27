@@ -173,12 +173,21 @@ test.describe('Payment accounts', () => {
         await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toBeVisible();
     });
 
-    async function addStripeAccount(page: Page) {
+    async function openStripeSteps(page: Page) {
         await page.context().route('https://connect.stripe.com/**', route => route.fulfill({ body: 'Stripe' }));
         await openPaymentAccounts(page);
         await page.getByTestId('add-payment-account').click();
         await page.getByTestId('context-menu-item').filter({ hasText: 'Stripe' }).click();
-        await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+    }
+
+    async function chooseNewAccount(page: Page) {
+        await page.getByTestId('stripe-new-account').getByRole('radio').click();
+        await goNext(page, 'Gegevens van je vereniging');
+    }
+
+    async function addStripeAccount(page: Page) {
+        await openStripeSteps(page);
+        await chooseNewAccount(page);
     }
 
     async function goNext(page: Page, title: string) {
@@ -242,6 +251,37 @@ test.describe('Payment accounts', () => {
         expect(stripeMocker.createdPersons).toEqual([]);
     });
 
+    test('Nothing is filled in at Stripe for an organization that already has a Stripe account', async ({ page }) => {
+        organization.meta.companies = [Company.create({ name: 'Ruimtereis', companyNumber: '0411905847', legalForm: CompanyLegalForm.Association, address: organization.address })];
+        await organization.save();
+        await openStripeSteps(page);
+        await expect(page.getByRole('button', { name: /^Doorgaan/ })).toBeDisabled();
+
+        await test.step('the answer can still be changed after the first steps', async () => {
+            await chooseNewAccount(page);
+            await goNext(page, 'Wat is je website?');
+            await expect.poll(() => page.evaluate(() => window.localStorage.getItem('stripe-draft'))).not.toBeNull();
+            for (const title of ['Gegevens van je vereniging', 'Heeft je vereniging al een Stripe-account?']) {
+                await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
+                await expect(page.getByRole('heading', { name: title }).last()).toBeVisible();
+            }
+        });
+        await page.getByTestId('stripe-existing-account').getByRole('radio').click();
+        await goNext(page, 'Je bestaande Stripe-account');
+        await page.getByRole('checkbox', { name: 'Bancontact' }).click();
+
+        const data = await continueToStripe(page);
+        expect(data.type).toBe('standard');
+        expect(Object.keys(data.capabilities as object).sort()).toEqual(['card_payments', 'transfers']);
+        // Stripe only offers to reuse data that matches what we fill in
+        expect(data.country).toBeUndefined();
+        expect(data.business_type).toBeUndefined();
+        expect(data.company).toBeUndefined();
+        expect(data.business_profile?.name).toBeUndefined();
+        expect(data.business_profile?.url).toBeUndefined();
+        await expect.poll(() => page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
+    });
+
     test('A Stripe account can be added for a new association with its own website', async ({ page }) => {
         organization.website = 'www.ruimtereis.be/';
         await organization.save();
@@ -250,12 +290,12 @@ test.describe('Payment accounts', () => {
         await expect(page.getByTestId('add-company')).toHaveCount(0);
         await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
         await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
-        await test.step('closing the form asks for a confirmation', async () => {
-            await page.locator('[data-testid="close-button"]:visible').last().click();
+        await test.step('leaving the form asks for a confirmation', async () => {
+            await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
             const dialog = page.getByTestId('centered-message');
             await dialog.getByRole('button', { name: 'Annuleren' }).click();
             await expect(dialog).toHaveCount(0);
-            await expect(page.getByTestId('stripe-steps')).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
         });
         await goNext(page, 'Wat is je website?');
 
@@ -353,7 +393,7 @@ test.describe('Payment accounts', () => {
         await addStripeAccount(page);
         await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
 
-        // Nothing else can be opened or closed while the first step is saving
+        // Nothing else can be opened and going back is not possible while the first step is saving
         let save!: () => void;
         const isAllowed = new Promise<void>(resolve => save = resolve);
         await page.route('**/organization', async (route) => {
@@ -362,9 +402,9 @@ test.describe('Payment accounts', () => {
         });
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
         await expect(page.getByTestId('add-company')).toBeDisabled();
-        await page.locator('[data-testid="close-button"]:visible').last().click();
+        await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
         await page.waitForTimeout(500);
-        await expect(page.getByTestId('stripe-steps')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
         save();
 
         await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
@@ -466,12 +506,16 @@ test.describe('Payment accounts', () => {
             });
 
             await test.step('nothing is lost after closing the steps', async () => {
-                // Only the first step can be closed
+                // Only the question before the first step can be closed
                 await goBack(page, 'Gegevens');
+                await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+                await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
+                await expect(page.getByRole('heading', { name: 'Heeft je vereniging al een Stripe-account?' }).last()).toBeVisible();
                 await page.locator('[data-testid="close-button"]:visible').last().click();
                 await expect(page.getByTestId('stripe-steps')).toHaveCount(0);
                 await page.getByTestId('add-payment-account').click();
                 await page.getByTestId('context-menu-item').filter({ hasText: 'Stripe' }).click();
+                await chooseNewAccount(page);
                 await goNext(page, 'Wat is je website?');
                 await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
                 await goNext(page, 'Wat organiseer of verkoop je?');
@@ -888,7 +932,9 @@ test.describe('Payment accounts', () => {
         });
 
         test('An organization can choose for an account that it manages itself', async ({ page }) => {
-            await addStripeAccount(page);
+            await openStripeSteps(page);
+            // Without the question whether the organization already has an account
+            await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
             await page.getByTestId('standard-stripe-account').click();
             await expect(page.getByTestId('separate-account-warning')).toBeVisible();
 

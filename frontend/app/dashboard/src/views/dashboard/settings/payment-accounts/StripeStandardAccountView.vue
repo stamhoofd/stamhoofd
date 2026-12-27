@@ -1,11 +1,11 @@
 <template>
     <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: $t('%aLz') }" @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('%aJL') }}</p>
+        <p>{{ hasExistingAccount ? $t('Log bij Stripe in met je bestaande login. Meestal stelt Stripe dan voor om de gegevens van je vereniging over te nemen. Je krijgt wel een nieuw, apart account.') : $t('%aJL') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STMessageBox variant="warning">
+        <STMessageBox v-if="!hasExistingAccount" variant="warning">
             {{ $t('%aIi') }}
             <template #button>
                 <STButton variant="outline" size="small" icon="external" href="https://stripe.com/pricing" target="_blank">
@@ -45,9 +45,14 @@ import { useStripeOnboardingStep } from './useStripeOnboarding';
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
     createHandler: (paymentMethods: PaymentMethod[]) => Promise<void>;
+    /**
+     * The organization already has a login at Stripe, on a platform where every account is a standard account. Otherwise
+     * it chose a standard account instead of an account through us, which has other prices.
+     */
+    hasExistingAccount: boolean;
 }>();
 
-const title = $t('%aNp');
+const title = props.hasExistingAccount ? $t('Je bestaande Stripe-account') : $t('%aNp');
 useStripeOnboardingStep(null);
 const organization = useRequiredOrganization();
 const errors = useErrors();
