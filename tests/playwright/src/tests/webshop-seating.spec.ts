@@ -8,12 +8,13 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
-import { Organization, OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
+import { Organization, OrganizationFactory, Token, UserFactory, Webshop } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { PaymentMethod, Permissions, STPackageBundle, Token as TokenStruct, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -142,5 +143,210 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             await expect(ticket).toContainText('Zetel');
             await expect(ticket).not.toContainText('Plaatsen');
         }
+    });
+
+    test.describe('Seating plans in the webshop settings', () => {
+        /** A webshop with a ticket that uses the seating plan and a ticket without one, and another webshop to copy from */
+        async function openWebshop(page: Page, name: string) {
+            const organization = await new OrganizationFactory({
+                name: `${name}${WorkerData.id}`,
+                packages: [STPackageBundle.Webshops],
+            }).create();
+            await STPackageService.updateOrganizationPackages(organization.id);
+            const refreshed = (await Organization.getByID(organization.id))!;
+
+            const { webshop } = await TestWebshops.create({
+                organization: refreshed,
+                name: `Seat plans ${WorkerData.id}`,
+                ticketType: WebshopTicketType.Tickets,
+                withSeatingPlan: true,
+                buildProducts: ({ seatingPlanId }) => [
+                    Product.create({ name: 'Friday', type: ProductType.Ticket, seatingPlanId, prices: [ProductPrice.create({ price: 0 })] }),
+                    Product.create({ name: 'Saturday', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] }),
+                ],
+            });
+
+            const { webshop: otherWebshop } = await TestWebshops.create({
+                organization: refreshed,
+                name: `Other shop ${WorkerData.id}`,
+                ticketType: WebshopTicketType.Tickets,
+                withSeatingPlan: true,
+            });
+            otherWebshop.meta.seatingPlans[0].name = 'Other hall';
+            await otherWebshop.save();
+
+            const admin = await new UserFactory({
+                email: `admin-${WorkerData.id}-${Date.now()}@test.be`,
+                organization: refreshed,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            await loginAs({ page, user: admin });
+
+            const dashboard = new DashboardPage(page);
+            await dashboard.openOrganizationDashboard({ organizationUri: refreshed.uri });
+            await dashboard.openTab(DashboardTab.Webshops);
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+
+            return { webshop, otherWebshop };
+        }
+
+        async function openSeatingPlans(page: Page, name: string) {
+            const webshops = await openWebshop(page, name);
+            await page.getByTestId('edit-seating-plans-button').click();
+            await expect(page.getByTestId('seating-plan-row')).toHaveCount(1);
+            return webshops;
+        }
+
+        /** The name of the seating plan of every ticket, as saved in the database */
+        async function getSavedPlans(webshop: Webshop) {
+            const { meta, products } = (await Webshop.getByID(webshop.id))!;
+            return Object.fromEntries(products.map(p => [p.name, meta.seatingPlans.find(plan => plan.id === p.seatingPlanId)?.name ?? null]));
+        }
+
+        const editor = (page: Page) => page.locator('.edit-seating-plan-view');
+        const nameInput = (page: Page) => editor(page).locator('input[type="text"]').first();
+        const invalidFile = { name: 'invalid.plan', mimeType: 'application/octet-stream', buffer: Buffer.from('Not a seating plan') };
+        const importError = 'Er is iets misgelopen bij het importeren van het zaalplan';
+
+        test('Renaming a seating plan and linking a ticket is saved at once', async ({ page }) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanLink');
+
+            await page.getByTestId('seating-plan-row').click();
+            await nameInput(page).fill('Main hall');
+            await page.getByRole('checkbox', { name: 'Saturday' }).click();
+            await page.getByTestId('save-button').click();
+
+            await expect(page.getByTestId('seating-plan-row')).toContainText('Main hall');
+            await expect(page.getByTestId('seating-plan-row')).toContainText('Friday, Saturday');
+            expect(await getSavedPlans(webshop)).toEqual({ Friday: 'Main hall', Saturday: 'Main hall' });
+        });
+
+        test('A seating plan copied from another webshop is linked to a ticket in the same save', async ({ page }) => {
+            const { webshop, otherWebshop } = await openSeatingPlans(page, 'SeatPlanCopy');
+
+            await chooseViewAction(page, 'Kopieer van andere webshop');
+            await page.getByTestId('context-menu-item-title').filter({ hasText: 'Other hall' }).click();
+            await page.getByRole('checkbox', { name: 'Saturday' }).click();
+            await page.getByTestId('save-button').click();
+
+            await expect(page.getByTestId('seating-plan-row')).toHaveCount(2);
+            expect(await getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'Other hall' });
+
+            // It is a copy: changing it does not change the other webshop
+            const copy = (await Webshop.getByID(webshop.id))!.meta.seatingPlans.find(plan => plan.name === 'Other hall')!;
+            expect(copy.id).not.toBe(otherWebshop.meta.seatingPlans[0].id);
+            expect(copy.seatCount).toBe(otherWebshop.meta.seatingPlans[0].seatCount);
+        });
+
+        test('A new seating plan with an extra zone is linked to a ticket in the same save', async ({ page }) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanNew');
+
+            await page.getByTestId('add-seating-plan-button').click();
+            await nameInput(page).fill('New hall');
+            await page.getByRole('checkbox', { name: 'Saturday' }).click();
+            await editor(page).getByRole('button', { name: 'Zone toevoegen' }).click();
+            const zoneNames = editor(page).getByPlaceholder('bv. Middenplein');
+            await zoneNames.nth(0).fill('Stalls');
+            await zoneNames.nth(1).fill('Balcony');
+            await page.getByTestId('save-button').click();
+
+            await expect(page.getByTestId('seating-plan-row')).toHaveCount(2);
+            expect(await getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'New hall' });
+            const created = (await Webshop.getByID(webshop.id))!.meta.seatingPlans.find(plan => plan.name === 'New hall')!;
+            expect(created.sections.map(section => section.name)).toEqual(['Stalls', 'Balcony']);
+        });
+
+        test('A zone that is removed after saving failed is not saved', async ({ page }) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanRetry');
+
+            await page.getByTestId('seating-plan-row').click();
+            await editor(page).getByRole('button', { name: 'Zone toevoegen' }).click();
+            const zoneNames = editor(page).getByPlaceholder('bv. Middenplein');
+            await zoneNames.nth(0).fill('Stalls');
+            await zoneNames.nth(1).fill('Balcony');
+
+            const isPatch = (request: { method(): string }) => request.method() === 'PATCH';
+            await page.route(`**/webshop/${webshop.id}`, route => isPatch(route.request()) ? route.fulfill({ status: 500, body: '' }) : route.fallback());
+            await page.getByTestId('save-button').click();
+            await expect(editor(page).locator('.error-box')).toBeVisible();
+            await page.unrouteAll();
+
+            await editor(page).locator('h2 button.trash').nth(1).click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Verwijderen' }).click();
+            await expect(zoneNames).toHaveCount(0);
+            await page.getByTestId('save-button').click();
+
+            await expect(editor(page)).toHaveCount(0);
+            expect((await Webshop.getByID(webshop.id))!.meta.seatingPlans[0].sections).toHaveLength(1);
+        });
+
+        test('An exported seating plan can be imported', async ({ page }, testInfo) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanImport');
+            const input = page.getByTestId('seating-plan-file-input');
+
+            await input.setInputFiles(invalidFile);
+            await expect(page.getByText(importError)).toBeVisible();
+
+            await page.getByTestId('seating-plan-row').click();
+            const downloading = page.waitForEvent('download');
+            await chooseViewAction(page, 'Exporteer zaalplan');
+            const file = testInfo.outputPath('hall.plan');
+            await (await downloading).saveAs(file);
+            await editor(page).getByTestId('close-button').click();
+            await expect(editor(page)).toHaveCount(0);
+
+            await input.setInputFiles(file);
+            await nameInput(page).fill('Imported hall');
+            await page.getByRole('checkbox', { name: 'Saturday' }).click();
+            await page.getByTestId('save-button').click();
+
+            await expect(page.getByTestId('seating-plan-row')).toHaveCount(2);
+            expect(await getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'Imported hall' });
+            const plans = (await Webshop.getByID(webshop.id))!.meta.seatingPlans;
+            expect(plans[1].seatCount).toBe(plans[0].seatCount);
+        });
+
+        test('A ticket can use a seating plan of another webshop, and shows when an import fails', async ({ page }) => {
+            const { webshop } = await openWebshop(page, 'SeatPlanTicket');
+            const save = () => page.getByTestId('save-button').filter({ visible: true }).last().click();
+
+            await page.getByRole('heading', { name: 'Aanbod tickets en vouchers' }).click();
+            await page.getByRole('heading', { name: 'Saturday' }).click();
+            await page.getByRole('heading', { name: 'Zetelselectie instellen' }).click();
+            await expect(page.getByRole('heading', { name: 'Kies een zaalplan' })).toBeVisible();
+
+            await page.locator('input[type="file"][accept=".plan"]').setInputFiles(invalidFile);
+            await expect(page.getByText(importError)).toBeVisible();
+
+            await page.getByRole('heading', { name: 'Other hall' }).click();
+            await save();
+            await expect(page.getByRole('heading', { name: 'Kies een zaalplan' })).toHaveCount(0);
+            await save();
+            await expect(page.getByTestId('save-view')).toHaveCount(1);
+            await save();
+
+            await expect.poll(() => getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'Other hall' });
+        });
+
+        test('A seating plan can only be deleted when no ticket uses it', async ({ page }) => {
+            const { webshop } = await openSeatingPlans(page, 'SeatPlanDelete');
+            const deleteButton = editor(page).locator('.st-navigation-bar button.trash');
+
+            await page.getByTestId('seating-plan-row').click();
+            await deleteButton.click();
+            await expect(page.getByText('Dit zaalplan wordt nog gebruikt')).toBeVisible();
+            expect((await Webshop.getByID(webshop.id))!.meta.seatingPlans).toHaveLength(1);
+
+            await page.getByRole('checkbox', { name: 'Friday' }).click();
+            await page.getByTestId('save-button').click();
+            await expect(editor(page)).toHaveCount(0);
+            expect(await getSavedPlans(webshop)).toEqual({ Friday: null, Saturday: null });
+
+            await page.getByTestId('seating-plan-row').click();
+            await deleteButton.click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Verwijderen' }).click();
+            await expect(page.getByTestId('seating-plan-row')).toHaveCount(0);
+            expect((await Webshop.getByID(webshop.id))!.meta.seatingPlans).toHaveLength(0);
+        });
     });
 });

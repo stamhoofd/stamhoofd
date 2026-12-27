@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :actions="actions" :disabled="!hasChanges && !isNew" class="edit-seating-plan-view" :loading="saving" @save="save">
+    <SaveView :title="title" :actions="actions" :disabled="!hasChanges && !isNew" class="edit-seating-plan-view" :loading="saving" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? { delete: deleteMe } : {}">
         <h1>
             {{ title }}
         </h1>
@@ -27,6 +27,8 @@
                 </p>
             </STListItem>
         </STList>
+
+        <SeatingPlanProductsBox v-if="linkProducts" :seating-plan-id="seatingPlan.id" :webshop="patchedWebshop" :original-webshop="webshop" @patch:webshop="addWebshopPatch($event)" />
 
         <hr>
         <h2>{{ $t('%Ua') }}</h2>
@@ -95,14 +97,14 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
-import type { PrivateWebshop } from '@stamhoofd/structures';
-import { SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSection, Version, WebshopMetaData } from '@stamhoofd/structures';
+import { PrivateWebshop, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSection, Version, WebshopMetaData } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { computed, ref } from 'vue';
 
 import EditSeatingPlanSectionBox from './EditSeatingPlanSectionBox.vue';
+import SeatingPlanProductsBox from './SeatingPlanProductsBox.vue';
 
 const props = defineProps<{
     isNew: boolean;
@@ -110,6 +112,10 @@ const props = defineProps<{
     webshop: PrivateWebshop;
     // If we can immediately save this product, then you can create a save handler and pass along the changes.
     saveHandler: (patch: AutoEncoderPatchType<PrivateWebshop>) => void | Promise<void>;
+    // Only pass this when the seating plan can be deleted immediately
+    deleteHandler?: () => Promise<void>;
+    // Choose which products use this seating plan. Not while editing a product, which has its own unsaved changes.
+    linkProducts?: boolean;
 }>();
 
 const errors = useErrors();
@@ -117,8 +123,9 @@ const present = usePresent();
 const pop = usePop();
 
 const saving = ref(false);
+const deleting = ref(false);
 
-const { patch: patchWebshop, addPatch: addWebshopPatch, hasChanges: hasWebshopChanges } = usePatch(props.webshop);
+const { patch: patchWebshop, patched: patchedWebshop, addPatch: addWebshopPatch, hasChanges: hasWebshopChanges } = usePatch(props.webshop);
 const { patch: patchSeatingPlan, patched: patchedSeatingPlan, addPatch, hasChanges: hasSeatingPlanChanges } = usePatch(props.seatingPlan);
 const hasChanges = computed(() => hasWebshopChanges.value || hasSeatingPlanChanges.value);
 
@@ -141,6 +148,10 @@ function setSectionName(section: SeatingPlanSection, value: string) {
 }
 
 async function save() {
+    if (saving.value || deleting.value) {
+        return;
+    }
+
     const isValid = await errors.validator.validate();
     if (!isValid) {
         return;
@@ -186,16 +197,45 @@ async function save() {
     saving.value = true;
     const meta = WebshopMetaData.patch({});
     meta.seatingPlans.addPatch(patchSeatingPlan.value);
-    addWebshopPatch({ meta });
 
     try {
-        await props.saveHandler(patchWebshop.value);
+        // Not added to the state of this view: the seating plan can still change when saving fails
+        await props.saveHandler(patchWebshop.value.patch(PrivateWebshop.patch({ meta })));
         pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
 
     saving.value = false;
+}
+
+async function deleteMe() {
+    if (saving.value || deleting.value || !props.deleteHandler) {
+        return;
+    }
+
+    if (props.webshop.products.some(p => p.seatingPlanId === props.seatingPlan.id)) {
+        new Toast($t('Dit zaalplan wordt nog gebruikt door een ticket. Ontkoppel eerst alle tickets en sla op.'), 'error red').show();
+        return;
+    }
+
+    if (!await CenteredMessage.confirm({
+        title: props.seatingPlan.name ? $t('%Zn2', { name: props.seatingPlan.name }) : $t('Dit zaalplan verwijderen?'),
+        confirmText: $t('%55'),
+        description: $t('Het zaalplan wordt meteen verwijderd. Je kan dit niet ongedaan maken.'),
+        availabilityDelay: 2_000,
+    })) {
+        return;
+    }
+
+    deleting.value = true;
+    try {
+        await props.deleteHandler();
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    } catch (e) {
+        errors.errorBox = new ErrorBox(e);
+    }
+    deleting.value = false;
 }
 
 function addSection() {
@@ -266,7 +306,7 @@ async function downloadSettings() {
     } catch (e) {
         reportBrowserException('browser.dashboard.edit_seating_plan_view', e);
         console.error(e);
-        new Toast($t('%a0b'), 'error red');
+        new Toast($t('%a0b'), 'error red').show();
     } finally {
         downloadingSettings.value = false;
     }

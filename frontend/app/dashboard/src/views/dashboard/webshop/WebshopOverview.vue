@@ -184,6 +184,19 @@
                         </template>
                     </STListItem>
 
+                    <STListItem v-if="canManageSeatingPlans" :selectable="true" class="left-center" data-testid="edit-seating-plans-button" @click="$navigate(Routes.EditSeatingPlans)">
+                        <template #left>
+                            <img src="@stamhoofd/assets/images/illustrations/seating-plan.svg">
+                        </template>
+                        <STListItemTitle :title="$t('Zaalplannen')" :level="2" />
+                        <p class="style-description">
+                            {{ $t('Zones, rijen en plaatsen aanpassen') }}
+                        </p>
+                        <template #right>
+                            <STListItemArrow />
+                        </template>
+                    </STListItem>
+
                     <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.EditPaymentMethods)">
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/creditcards.svg">
@@ -374,6 +387,8 @@ import { Country } from '@stamhoofd/types/Country';
 import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import PaymentAccountWarningBox from '@stamhoofd/components/payments/PaymentAccountWarningBox.vue';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
@@ -406,6 +421,7 @@ enum Routes {
     EditPage = 'vormgeving',
     EditLink = 'link',
     EditProducts = 'artikels',
+    EditSeatingPlans = 'zaalplannen',
     EditDiscounts = 'kortingen',
     EditPaymentMethods = 'betaalmethodes',
     EditInputFields = 'vragen',
@@ -474,6 +490,12 @@ defineRoute({
 defineRoute({
     url: Routes.EditProducts,
     component: async () => (await import('./edit/EditWebshopProductsView.vue')).default,
+    defaultProperties: loadWebshopProperties,
+});
+
+defineRoute({
+    url: Routes.EditSeatingPlans,
+    component: async () => (await import('./edit/EditWebshopSeatingPlansView.vue')).default,
     defaultProperties: loadWebshopProperties,
 });
 
@@ -665,6 +687,8 @@ const hasScanPermissions = computed(() => auth.canAccessWebshopTickets(props.pre
 const isTicketsOnly = computed(() => webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets);
 const hasTickets = computed(() => webshopManager.value.preview.meta.ticketType !== WebshopTicketType.None);
 const hasSeating = computed(() => webshopManager.value.preview.meta.seatingPlans.length > 0 && (!webshop.value || !!webshop.value?.products?.find(p => p.seatingPlanId !== null)));
+// Not for every webshop with tickets: only the ones that use a seating plan, or are likely to need one
+const canManageSeatingPlans = computed(() => webshopManager.value.preview.meta.seatingPlans.length > 0 || webshopManager.value.preview.meta.type === WebshopType.Performance);
 
 function openPackages() {
     if (!auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)) {
