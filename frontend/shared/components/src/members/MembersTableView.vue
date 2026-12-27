@@ -261,7 +261,7 @@ const objectFetcher = useMembersObjectFetcher({
 });
 
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
-const { sgvSyncOpen, sgvSyncWarning } = useSGVSync(computed(() => tableObjectFetcher.objects.map(member => member.member)));
+const { sgvSyncOpen, sgvSyncWarning } = useSGVSync(computed(() => tableObjectFetcher.shown.objects.map(member => member.member)));
 
 const allColumns = getMemberColumns({
     platform: platform.value,
@@ -300,7 +300,7 @@ const isLimitedGroup = computed(() => {
         return false;
     }
 
-    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.totalCount) {
+    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.shown.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.shown.totalCount) {
         return false;
     }
 

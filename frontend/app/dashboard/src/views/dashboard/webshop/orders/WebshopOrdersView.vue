@@ -563,7 +563,7 @@ watch(configuredColumns, (columns) => {
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {
-        const objects = tableObjectFetcher.objects;
+        const objects = tableObjectFetcher.shown.objects;
         return objects.findIndex(o => o.id === order.id);
     };
 
@@ -574,11 +574,11 @@ function openOrder(order: PrivateOrder) {
             openTicketHandler: createTicketPresenter(props.webshopManager),
             getNext: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return currentIndex < 0 ? undefined : tableObjectFetcher.objects[currentIndex + 1];
+                return currentIndex < 0 ? undefined : tableObjectFetcher.shown.objects[currentIndex + 1];
             },
             getPrevious: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return tableObjectFetcher.objects[currentIndex - 1];
+                return tableObjectFetcher.shown.objects[currentIndex - 1];
             },
         }),
     });

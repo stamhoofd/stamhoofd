@@ -34,7 +34,7 @@
             <div ref="headerElement" class="container">
                 <h1 class="style-navigation-title with-icons">
                     <span>{{ title }}</span>
-                    <button v-if="props.tableObjectFetcher.totalCount !== null && props.tableObjectFetcher.objectFetcher.isOffline" v-tooltip="$t('%17b')" type="button" class="button icon earth-off red" data-testid="offline-icon" @click="refreshOnline" />
+                    <button v-if="props.tableObjectFetcher.shown.totalCount !== null && props.tableObjectFetcher.objectFetcher.isOffline" v-tooltip="$t('%17b')" type="button" class="button icon earth-off red" data-testid="offline-icon" @click="refreshOnline" />
                     <span v-if="titleSuffix" class="title-suffix">
                         {{ titleSuffix }}
                     </span>
@@ -334,14 +334,15 @@ const wrapColumns = isMobile;
 const isIOS = useIsIOS();
 const titleSuffix = computed(() => {
     // After an error before the number of results was known, the total alone would read as the result
-    if (props.tableObjectFetcher.totalCount === null || (props.tableObjectFetcher.errorState && props.tableObjectFetcher.totalFilteredCount === null)) {
+    const { totalCount, totalFilteredCount } = props.tableObjectFetcher.shown;
+    if (totalCount === null || (props.tableObjectFetcher.errorState && totalFilteredCount === null)) {
         return '';
     }
 
-    const count = Formatter.integer(props.tableObjectFetcher.totalCount);
+    const count = Formatter.integer(totalCount);
 
-    if (props.tableObjectFetcher.totalFilteredCount !== null && props.tableObjectFetcher.totalFilteredCount !== props.tableObjectFetcher.totalCount) {
-        const filtered = Formatter.integer(props.tableObjectFetcher.totalFilteredCount);
+    if (totalFilteredCount !== null && totalFilteredCount !== totalCount) {
+        const filtered = Formatter.integer(totalFilteredCount);
         return `${filtered} van ${count}`;
     }
 
@@ -361,7 +362,7 @@ const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition
 const sortBy = ref(props.defaultSortColumn ?? enabledColumns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
 const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) as Ref<SortItemDirection>;
 
-const values = computed(() => props.tableObjectFetcher.objects);
+const values = computed(() => props.tableObjectFetcher.shown.objects);
 // Reloading rows invalidates positional ranges, but not the selected IDs.
 const groupSortKey = computed(() => {
     const column = preferences?.grouping.value?.column;
@@ -561,8 +562,9 @@ function refreshOnline() {
 const lastFilteredCount = ref(null) as Ref<number | null>;
 
 watchEffect(() => {
-    if (props.tableObjectFetcher.totalFilteredCount !== null) {
-        lastFilteredCount.value = props.tableObjectFetcher.totalFilteredCount;
+    const { totalFilteredCount } = props.tableObjectFetcher.shown;
+    if (totalFilteredCount !== null) {
+        lastFilteredCount.value = totalFilteredCount;
     }
 });
 
@@ -570,9 +572,9 @@ const totalFilteredCount = computed(() => {
     if (errorMessage.value) {
         return 0;
     }
-    return props.tableObjectFetcher.totalFilteredCount ?? lastFilteredCount.value ?? Math.max(1, props.estimatedRows ?? 30);
+    return props.tableObjectFetcher.shown.totalFilteredCount ?? lastFilteredCount.value ?? Math.max(1, props.estimatedRows ?? 30);
 });
-const totalItemsCount = computed(() => props.tableObjectFetcher.totalCount);
+const totalItemsCount = computed(() => props.tableObjectFetcher.shown.totalCount);
 
 /**
  * The number of filters the user chose, as in the pills: a search is not a filter. Not `activeFilterCount` of

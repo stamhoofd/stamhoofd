@@ -12,26 +12,52 @@ export function useTableGroupCounts<Value extends { id: string }>(
     const groupCounts = shallowReactive(new Map<unknown, number | null | undefined>());
     // Only zero counts change the layout of collapsed headings.
     const emptyGroups = shallowReactive(new Set<unknown>());
+    // The other counts are from before the last reload. They stay visible until the new ones are known.
+    const requested = new Set<unknown>();
     const report = reportCaughtException('browser.table.group_count');
     let controller = new AbortController();
 
     function clearGroupCounts() {
-        controller.abort();
-        controller = new AbortController();
+        expireGroupCounts();
         groupCounts.clear();
         emptyGroups.clear();
     }
 
-    watch([fetcher, grouping, () => fetcher().groupCountGeneration], clearGroupCounts, { flush: 'sync' });
+    function expireGroupCounts() {
+        controller.abort();
+        controller = new AbortController();
+        requested.clear();
+        for (const [key, count] of groupCounts) {
+            if (typeof count !== 'number') {
+                groupCounts.delete(key);
+            }
+        }
+    }
+
+    watch([fetcher, grouping], clearGroupCounts, { flush: 'sync' });
+    watch(() => fetcher().groupCountGeneration, () => {
+        if (fetcher().isReloading) {
+            expireGroupCounts();
+        } else {
+            clearGroupCounts();
+        }
+    }, { flush: 'sync' });
     onBeforeUnmount(() => controller.abort());
+
+    function needsGroupCount(key: unknown) {
+        return !requested.has(key);
+    }
 
     async function requestGroupCount(key: unknown) {
         const group = grouping()?.column.group;
-        if (!group || groupCounts.has(key)) {
+        if (!group || requested.has(key)) {
             return;
         }
         const { signal } = controller;
-        groupCounts.set(key, null);
+        requested.add(key);
+        if (!groupCounts.has(key)) {
+            groupCounts.set(key, null);
+        }
         try {
             const table = fetcher();
             if (table.objectFetcher.isGroupRefreshPending?.(table.loadSignal)) {
@@ -43,16 +69,19 @@ export function useTableGroupCounts<Value extends { id: string }>(
             if (!signal.aborted && !table.objectFetcher.isGroupRefreshPending?.(table.loadSignal)) {
                 if (count === 0) {
                     emptyGroups.add(key);
+                } else {
+                    emptyGroups.delete(key);
                 }
                 groupCounts.set(key, count);
             }
         } catch (error) {
             if (!signal.aborted) {
                 groupCounts.set(key, undefined);
+                emptyGroups.delete(key);
                 report(error);
             }
         }
     }
 
-    return { groupCounts, emptyGroups, requestGroupCount, clearGroupCounts };
+    return { groupCounts, emptyGroups, needsGroupCount, requestGroupCount, clearGroupCounts };
 }

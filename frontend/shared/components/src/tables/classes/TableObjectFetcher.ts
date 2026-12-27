@@ -50,6 +50,16 @@ type OpeningGroup = {
     readonly request: LimitedFilteredRequest;
 };
 
+type ShownRows<O> = {
+    readonly objects: O[];
+    readonly totalCount: number | null;
+    readonly totalFilteredCount: number | null;
+    readonly visibleCount: number | null;
+    readonly opening: readonly { readonly key: unknown }[];
+    readonly slowGroups: readonly { readonly key: unknown }[];
+    readonly lastLoadedGroup: { readonly key: unknown } | null;
+};
+
 export class TableObjectFetcher<O extends { id: string }> {
     objectFetcher: ObjectFetcher<O>;
 
@@ -85,6 +95,11 @@ export class TableObjectFetcher<O extends { id: string }> {
     private slowToggleTimer: ReturnType<typeof setTimeout> | null = null;
     /** The group of the last row before nextRequest, also when that row is hidden again. */
     lastLoadedGroup: { readonly key: unknown } | null = null;
+    /** The rows and counts from before a reload of the same list, until the new ones can take their place. */
+    private retained: ShownRows<O> & { readonly closing: readonly unknown[] } | null = null;
+    private loadedRequiredFilter: StamhoofdFilter | null = null;
+    /** Rows without a count can also take the place of the previous ones. */
+    private hasFailedCount = false;
     /** How many rows fit in the viewport of the list. */
     viewportRows = 0;
 
@@ -196,6 +211,19 @@ export class TableObjectFetcher<O extends { id: string }> {
         return this.collapsed ? this.collapsed.count : this.totalFilteredCount;
     }
 
+    /**
+     * What the user sees. During a reload of the same list these are still the previous rows and counts, while the
+     * other properties of this class already describe the new ones that are loading.
+     */
+    get shown(): ShownRows<O> {
+        return this.retained ?? this;
+    }
+
+    /** Whether the previous rows are shown while the same list loads again. */
+    get isReloading() {
+        return this.retained !== null;
+    }
+
     destroy() {
         this.cancelRetry();
         this.groupCountGeneration++;
@@ -207,6 +235,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this._objectReferenceCache.clear();
         this.stopToggling();
         this.isFirstPageCurrent = undefined;
+        this.retained = null;
         this.objects = []; // Fast memory cleanup
     }
 
@@ -227,7 +256,9 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
 
         if (!Request.isNetworkError(error)) {
-            // Do not retry but display the message and ask a manual retry
+            // Do not retry but display the message and ask a manual retry.
+            // The previous rows can be outdated or no longer allowed, so nobody should act on them.
+            this.replaceRetainedRows();
             this.errorState = error;
             return;
         }
@@ -258,15 +289,34 @@ export class TableObjectFetcher<O extends { id: string }> {
         this._abortController = new AbortController();
     }
 
-    // With hidden rows a short page cannot correct a stale total after a refresh.
+    /**
+     * Load the same list again. The current rows stay visible until the new ones are loaded, also while the network
+     * is unavailable. Any other error hides them.
+     * With hidden rows a short page cannot correct a stale total after a refresh.
+     */
     reset(total = this.collapsedFilter !== null, filteredCount = this.collapsedFilter !== null, error: Error | null = null) {
         this.recoveringHeading = undefined;
+        this.restart(total, filteredCount, { error, keepRows: true });
         this.groupCountGeneration++;
-        this.restart(total, filteredCount, error);
     }
 
-    private restart(total: boolean, filteredCount: boolean, error: Error | null = null) {
+    /** Load a list with a different filter, search or sort. The current rows don't match it, so they disappear. */
+    private resetQuery(total: boolean, filteredCount: boolean) {
+        this.recoveringHeading = undefined;
+        this.restart(total, filteredCount);
+        this.groupCountGeneration++;
+    }
+
+    private restart(total: boolean, filteredCount: boolean, { error = null, keepRows = false }: { error?: Error | null; keepRows?: boolean } = {}) {
         console.info('Reset');
+        const requiredFilter = this.objectFetcher.requiredFilter ?? null;
+        if (error || this.errorState || !keepRows || !isEqualFilter(requiredFilter, this.loadedRequiredFilter)) {
+            this.retained = null;
+        } else {
+            this.retainRows();
+        }
+        this.loadedRequiredFilter = requiredFilter;
+        const isWaitingForToggle = this.slowToggleTimer !== null && this.retained !== null;
         this.recoveringGroupedPages = false;
 
         this.abortRunningFetches();
@@ -295,7 +345,46 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.cancelRetry();
 
         this.nextRequest = this.createFirstRequest(this.rowFilter);
+        if (isWaitingForToggle) {
+            this.startSlowToggle();
+        }
         this.fetchIfNeeded().catch(reportPageFetchFailure);
+    }
+
+    private retainRows() {
+        if (this.retained || (!this.hasLoadedFirstPage && this.visibleCount !== 0)) {
+            return;
+        }
+        const { objects, totalCount, totalFilteredCount, visibleCount, opening, closing, slowGroups, lastLoadedGroup } = this;
+        this.retained = { objects, totalCount, totalFilteredCount, visibleCount, opening, closing, slowGroups, lastLoadedGroup };
+    }
+
+    private replaceRetainedRows() {
+        if (this.retained) {
+            this.objects = this.reuseReferences(this.objects);
+            this.retained = null;
+        }
+    }
+
+    /** Replace the previous rows at once, when the new rows cover everything that is visible. */
+    private showReloadedRows() {
+        if (!this.retained || this.isToggling) {
+            return;
+        }
+        const { visibleCount } = this;
+        if (visibleCount === null || this.totalCount === null || this.totalFilteredCount === null) {
+            const isCounting = this.fetchingCount || this.fetchingFilteredCount || !!this.collapsed?.fetchingCount;
+            const willCount = !!this.nextRequest || !!this.collapsed?.needsCount;
+            if (isCounting || (willCount && !this.hasFailedCount)) {
+                return;
+            }
+        }
+        const needed = Math.min(visibleCount ?? Infinity, this.currentEndIndex + 1 + this.fetchMargin);
+        if (this.nextRequest && this.objects.length < needed) {
+            return;
+        }
+        this.replaceRetainedRows();
+        this.finishToggle();
     }
 
     private createFirstRequest(filter: StamhoofdFilter) {
@@ -354,6 +443,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         this.fetchingCount = false;
         this.fetchingFilteredCount = false;
+        this.hasFailedCount = false;
     }
 
     setSearchQuery(query: string) {
@@ -372,7 +462,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
 
         this.searchQuery = query;
-        this.reset(false, true);
+        this.resetQuery(false, true);
     }
 
     setFilter(filter: StamhoofdFilter | null) {
@@ -384,7 +474,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.delayFetchUntil = new Date(new Date().getTime() + 200);
 
         this.baseFilter = filter;
-        this.reset(false, true);
+        this.resetQuery(false, true);
     }
 
     /**
@@ -404,12 +494,64 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Without its version we cannot reuse them across a toggle.
         // Restarting also cancels a pending sync refresh that would clear waiting headings.
         if ((this.fetchingData && !this.hasLoadedFirstPage) || this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
-            this.reset(true, true);
+            this.reloadAfterToggle(toggle, true);
             return;
         }
         if (!toggle || !this.toggleGroup(toggle.key, toggle.closed)) {
-            this.restart(false, false);
+            this.reloadAfterToggle(toggle, false);
         }
+    }
+
+    private reloadAfterToggle(toggle: { key: unknown; closed: boolean } | null, recount: boolean) {
+        if (!toggle) {
+            this.retained = null;
+        }
+        if (recount) {
+            this.recoveringHeading = undefined;
+        }
+        this.restart(recount, recount, { keepRows: !!toggle });
+        if (recount) {
+            this.groupCountGeneration++;
+        }
+        if (toggle) {
+            this.toggleRetainedGroup(toggle.key, toggle.closed);
+        }
+        if (this.retained) {
+            this.startSlowToggle();
+        }
+    }
+
+    /** The retained rows don't change yet, like those of any other toggle. */
+    private toggleRetainedGroup(key: unknown, closed: boolean) {
+        const { retained, groups } = this;
+        if (!retained || !groups) {
+            return;
+        }
+        const opening = retained.opening.filter(group => groups.compare(group.key, key) !== 0);
+        const closing = retained.closing.filter(other => groups.compare(other, key) !== 0);
+        this.retained = {
+            ...retained,
+            opening: closed ? opening : [...opening, Object.freeze({ key })],
+            closing: closed ? [...closing, key] : closing,
+        };
+    }
+
+    /** The reload takes a while: hide the rows of collapsed groups, and show loading rows in the opened ones. */
+    private showSlowToggleInRetainedRows() {
+        const { retained, groups } = this;
+        if (!retained || !groups) {
+            return;
+        }
+        const { objects, opening, closing, visibleCount } = retained;
+        const rows = objects.filter(row => !closing.some(key => groups.compare(groups.getKey(row), key) === 0));
+        const hasRows = (key: unknown) => objects.some(row => groups.compare(groups.getKey(row), key) === 0);
+        this.retained = {
+            ...retained,
+            objects: rows,
+            visibleCount: visibleCount === null ? null : visibleCount - (objects.length - rows.length),
+            closing: [],
+            slowGroups: opening.filter(({ key }) => !hasRows(key)),
+        };
     }
 
     /** Returns false if the loaded rows can't be reused. */
@@ -458,16 +600,24 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.setVisibleCount(null);
         }
 
-        this.cancelSlowToggle();
-        if (this.isToggling) {
-            this.slowToggleTimer = setTimeout(() => {
-                this.slowToggleTimer = null;
-                this.removeClosingRows();
-                this.slowGroups = this.opening;
-            }, slowToggleDelay);
+        this.toggleRetainedGroup(key, closed);
+        if (this.isToggling || this.retained) {
+            this.startSlowToggle();
+        } else {
+            this.cancelSlowToggle();
         }
         this.fetchIfNeeded().catch(reportPageFetchFailure);
         return true;
+    }
+
+    private startSlowToggle() {
+        this.cancelSlowToggle();
+        this.slowToggleTimer = setTimeout(() => {
+            this.slowToggleTimer = null;
+            this.removeClosingRows();
+            this.slowGroups = this.opening;
+            this.showSlowToggleInRetainedRows();
+        }, slowToggleDelay);
     }
 
     private cancelSlowToggle() {
@@ -478,7 +628,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private finishToggle() {
-        if (!this.isToggling) {
+        if (!this.isToggling && !this.retained) {
             this.stopToggling();
         }
     }
@@ -591,7 +741,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             || ((this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null));
         this.groupedIds = grouped ? new Set() : null;
         this.sort = sort;
-        this.reset(recount, recount);
+        this.resetQuery(recount, recount);
     }
 
     setVisible(startIndex: number, endIndex: number) {
@@ -770,7 +920,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
+                this.hasFailedCount = true;
                 recoverCount();
+                this.showReloadedRows();
             }
         };
 
@@ -810,6 +962,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.fetchingFilteredCount = false;
                     }
                     this.reconcileGroupedCounts();
+                    this.showReloadedRows();
                     if (!this.retryTimer) {
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
@@ -827,6 +980,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     this.totalFilteredCount = c;
                     this.fetchingFilteredCount = false;
                     this.reconcileGroupedCounts();
+                    this.showReloadedRows();
                     if (this.groupedIds && !this.retryTimer) {
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
@@ -845,6 +999,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     collapsed.needsCount = false;
                     if (!this.groupedIds) {
                         collapsed.count ??= c;
+                        this.showReloadedRows();
                         return;
                     }
                     collapsed.count = c;
@@ -852,6 +1007,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.recoverGroupedPages();
                     } else {
                         this.finishGroupedRecovery();
+                        this.showReloadedRows();
                         if (!this.retryTimer) {
                             this.fetchIfNeeded().catch(reportPageFetchFailure);
                         }
@@ -942,10 +1098,12 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                 }
 
-                const objects = this.reuseReferences(data.results);
+                // The retained rows can share these references, so only update them together
+                const objects = this.retained ? data.results : this.reuseReferences(data.results);
                 if (opening) {
                     this.insertGroup(opening, objects, data.next ?? null);
                     this.finishToggle();
+                    this.showReloadedRows();
                     if (signal.aborted) {
                         return;
                     }
@@ -990,8 +1148,10 @@ export class TableObjectFetcher<O extends { id: string }> {
                     if (!hasFilter) {
                         this.totalCount = this.objects.length;
                     }
+                    this.showReloadedRows();
                     return;
                 }
+                this.showReloadedRows();
 
                 console.info('Stopped fetching');
                 this.fetchingData = false;
@@ -1000,6 +1160,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 console.info('Stopped fetching');
                 this.fetchingData = false;
                 console.log('No fetch required.', this.objects.length, '/', this.visibleCount);
+                this.showReloadedRows();
             }
         } catch (e) {
             // A late count can outlive the timeout and the successful page retry.

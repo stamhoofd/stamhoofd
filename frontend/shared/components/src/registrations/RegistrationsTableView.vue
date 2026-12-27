@@ -334,7 +334,7 @@ const objectFetcher = useRegistrationsObjectFetcher({
 
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const { sgvSyncOpen, sgvSyncWarning } = useSGVSync(
-    computed(() => tableObjectFetcher.objects.map(registration => registration.member.member)),
+    computed(() => tableObjectFetcher.shown.objects.map(registration => registration.member.member)),
     computed(() => props.organization ?? organizationScope.value),
 );
 
@@ -387,7 +387,7 @@ const isLimitedGroup = computed(() => {
         return false;
     }
 
-    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.totalCount) {
+    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.shown.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.shown.totalCount) {
         return false;
     }
 

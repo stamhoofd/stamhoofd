@@ -111,7 +111,7 @@ const objectFetcher = useRegistrationInvitationsObjectFetcher({
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 
 if (props.updateTotal) {
-    watch(() => tableObjectFetcher.totalCount, (value) => {
+    watch(() => tableObjectFetcher.shown.totalCount, (value) => {
         props.updateTotal?.(value);
     });
 }
