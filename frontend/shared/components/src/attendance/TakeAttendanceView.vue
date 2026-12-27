@@ -8,9 +8,6 @@
             </STMessageBox>
             <template v-else>
                 <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Wie je niet aanduidt, telt als afwezig of verontschuldigd.', { count: count.toString(), total: people.length.toString() })" />
-                <STMessageBox v-if="unsavedCount" variant="warning" class="unsaved" data-testid="attendance-unsaved">
-                    {{ unsavedCount === 1 ? $t('1 persoon is nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.') : $t('{count} personen zijn nog niet bewaard. We proberen het opnieuw zodra je terug verbinding hebt.', { count: unsavedCount.toString() }) }}
-                </STMessageBox>
                 <STSearchBar v-model="query" class="search" />
                 <STMessageBox v-if="!groups.length">
                     {{ $t('Geen leden gevonden') }}
@@ -21,7 +18,7 @@
                         <template #suffix>
                             {{ group.people.length }}
                         </template>
-                        <template v-if="group.key === AttendanceAnswer.Present && !query && (markedTogether.length || (!hasMarkedAll && getUnmarked(group.people).length))" #actions>
+                        <template v-if="group.canMarkAll && !query && (markedTogether.length || (!hasMarkedAll && getUnmarked(group.people).length))" #actions>
                             <STButton v-if="markedTogether.length" variant="text" icon="undo" data-testid="undo-mark-all" @click="undoMarkAll">
                                 {{ $t('Ongedaan maken') }}
                             </STButton>
@@ -69,10 +66,11 @@ import STView from '@stamhoofd/ui/layout/STView.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { StringCompare } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { AttendanceRecorder } from './AttendanceRecorder.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
+import { wasAsked } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -90,14 +88,21 @@ const hasMarkedAll = ref(false);
 
 const people = computed(() => props.attendances.attendances);
 const count = computed(() => people.value.filter(p => recorder.isPresent(p.id)).length);
-const unsavedCount = computed(() => people.value.filter(p => recorder.hasFailed(p.id)).length);
+const hasFailed = computed(() => people.value.some(p => recorder.hasFailed(p.id)));
 
-const groups = computed(() => [
-    { key: AttendanceAnswer.Present, name: $t('Zou komen') },
-    { key: AttendanceAnswer.Maybe, name: $t('Misschien') },
-    { key: null, name: $t('Nog geen antwoord') },
-    { key: AttendanceAnswer.Absent, name: $t('Komt niet') },
-].map(group => ({
+// Not above the people: they would move while someone taps on them
+const unsavedToast = Toast.warning($t('Nog niet alles is bewaard. We proberen het opnieuw zodra je terug verbinding hebt.')).setHide(null).setTestId('attendance-unsaved');
+watch(hasFailed, failed => failed ? unsavedToast.show() : unsavedToast.hide());
+
+const groups = computed(() => (wasAsked(props.attendances)
+    ? [
+            { key: AttendanceAnswer.Present, name: $t('Zou komen'), canMarkAll: true },
+            { key: AttendanceAnswer.Maybe, name: $t('Misschien'), canMarkAll: false },
+            { key: null, name: $t('Nog geen antwoord'), canMarkAll: false },
+            { key: AttendanceAnswer.Absent, name: $t('Komt niet'), canMarkAll: false },
+        ]
+    : [{ key: null, name: $t('Leden'), canMarkAll: true }]
+).map(group => ({
     ...group,
     people: people.value.filter(p => p.answer === group.key && (!query.value || StringCompare.contains(p.name, query.value))),
 })).filter(group => group.people.length));
@@ -144,7 +149,10 @@ async function load() {
 }
 
 onMounted(load);
-onBeforeUnmount(() => recorder.destroy());
+onBeforeUnmount(() => {
+    recorder.destroy();
+    unsavedToast.hide();
+});
 
 async function shouldNavigateAway() {
     await recorder.save();
@@ -169,17 +177,13 @@ defineExpose({ shouldNavigateAway });
     margin: 0 0 16px;
 }
 
-.unsaved {
-    margin-bottom: 16px;
-}
-
 .search {
     margin-bottom: 20px;
 }
 
-// The actions of a group can disappear while people are marked
-.group-title {
-    min-height: 30px;
+// The actions of a group can disappear while people are marked: a title without them has less space below it
+:deep(.group-title:not(.style-with-button)) {
+    padding-bottom: 12px;
 }
 
 .mark-all.button {

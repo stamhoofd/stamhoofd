@@ -58,7 +58,7 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
             if (!silent) {
                 Toast.success(trusted
                     ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
-                    : $t('{name} ziet niet wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })).show();
+                    : $t('{name} ziet niet wie er naar activiteiten komt. Je kan dit later aanpassen via de knop met de drie puntjes.', { name: member.value.patchedMember.details.firstName })).show();
             }
         } catch (error) {
             Toast.fromError(error).show();

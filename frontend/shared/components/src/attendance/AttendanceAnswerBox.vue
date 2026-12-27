@@ -32,7 +32,7 @@
                 </template>
             </STListItem>
         </STList>
-        <STSecondaryText v-if="!canAnswer" class="below" :label="$t('De activiteit is al begonnen. Je kan je antwoord niet meer aanpassen.')" />
+        <STSecondaryText v-if="!canAnswer" class="below" :label="$t('Je kan niet meer antwoorden.')" />
         <STMessageBox v-if="notRegisteredText" class="below" data-testid="attendance-not-registered">
             {{ notRegisteredText }}
         </STMessageBox>
@@ -93,6 +93,13 @@ function askReason(member: OwnAttendance, answer: AttendanceAnswer) {
     }
     askAttendanceReason({ ...member, answer } as OwnAttendance, {
         save: async reason => await props.attendance.setReason(member.memberId, answer, reason),
+        skip: async () => {
+            // Saving the answer failed while the message was open, so it shows the previous answer again
+            const current = own.value.find(a => a.memberId === member.memberId);
+            if (current && current.answer !== answer) {
+                await props.attendance.answer(current, answer);
+            }
+        },
     });
 }
 </script>

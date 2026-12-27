@@ -18,17 +18,22 @@ import { ownAttendancesChanged } from './useOwnAttendances.ts';
 export class MemberEventAttendanceManager {
     /** Null while loading, and when this event keeps no attendance for members. */
     data: MemberEventAttendance | null = null;
+    isLoading: boolean;
     /** What the server confirmed last, for when saving an answer fails. */
     private saved = new Map<string, Pick<OwnAttendance, 'answer' | 'reason'>>();
     /** Answers are sent one by one, so the last answer always wins. */
     private queue: Promise<void> = Promise.resolve();
     private waiting = 0;
+    /** Goes away once an answer is saved after all. */
+    private errorToast: Toast | null = null;
 
-    constructor(private readonly context: SessionContext, private readonly event: Event, private readonly owner: object) {}
+    constructor(private readonly context: SessionContext, private readonly event: Event, private readonly owner: object) {
+        const { attendanceEnabled, attendanceByMembers } = event.meta;
+        this.isLoading = !!event.organizationId && attendanceEnabled && attendanceByMembers;
+    }
 
     async load() {
-        const { attendanceEnabled, attendanceByMembers } = this.event.meta;
-        if (!this.event.organizationId || !attendanceEnabled || !attendanceByMembers) {
+        if (!this.isLoading) {
             return;
         }
         try {
@@ -48,6 +53,7 @@ export class MemberEventAttendanceManager {
                 reportBrowserException('browser.attendance.event', error);
             }
         }
+        this.isLoading = false;
     }
 
     /** Shows the answer immediately, and puts the saved one back when saving fails. Throws the error only for a reason, which has its own dialog. */
@@ -62,7 +68,8 @@ export class MemberEventAttendanceManager {
             if (attendance.answer === answer) {
                 Object.assign(attendance, this.saved.get(attendance.memberId));
             }
-            Toast.fromError(error).show();
+            this.errorToast?.hide();
+            this.errorToast = Toast.fromError(error).show();
         }
     }
 
@@ -83,6 +90,7 @@ export class MemberEventAttendanceManager {
                     shouldRetry: false,
                 });
                 this.setSaved(response.data);
+                this.errorToast?.hide();
                 // A later answer is still on its way: this response does not have it yet
                 if (this.waiting === 1) {
                     this.setData(response.data);

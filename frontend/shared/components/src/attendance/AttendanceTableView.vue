@@ -10,7 +10,7 @@
         :default-group-column="statusColumn"
         :actions="actions"
         :filter-builders="filterBuilders"
-        @click="edit"
+        v-on="canWrite ? { click: edit } : {}"
     >
         <template #list-row-left="{ row }">
             <AttendanceThumbnail :person="row" :badge="isTaken ? getResult(row).icon : undefined" :badge-variant="isTaken ? getResult(row).variant : undefined" :data-attendance-id="row.id" />
@@ -130,8 +130,10 @@ const listRow: ListRow<EventAttendance> = {
             pills.push({ ...getPill(getAnswerStatus(a.answer)), filled: true });
         }
         // Someone who was there anyway had no reason to be absent
-        const showsReason = !isTaken || getAttendanceResult(a) !== AttendanceResult.Present;
-        return { facts: [fields.text('groups'), showsReason ? fields.text('reason') : ''], pills };
+        const wasPresent = isTaken && getAttendanceResult(a) === AttendanceResult.Present;
+        // Always read, because the row adds the fields that are not read
+        const reason = fields.text('reason');
+        return { facts: [fields.text('groups'), wasPresent ? '' : reason], pills };
     },
 };
 
@@ -212,9 +214,6 @@ async function changeAll(attendances: EventAttendance[], value: AttendanceAnswer
 }
 
 async function edit(attendance: EventAttendance) {
-    if (!props.canWrite) {
-        return;
-    }
     // In the column view there is no thumbnail
     const anchor = document.querySelector<HTMLElement>(`[data-attendance-id="${attendance.id}"]`) ?? document.activeElement as HTMLElement;
     await presentPositionableSheet({ currentTarget: anchor } as unknown as MouseEvent, {

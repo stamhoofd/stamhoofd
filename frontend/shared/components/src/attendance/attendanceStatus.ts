@@ -66,3 +66,7 @@ export function getAttendeeCountText(count: number) {
 export function getExpectedCountText(count: number) {
     return count === 1 ? $t('1 persoon zou komen') : $t('{count} personen zouden komen', { count: count.toString() });
 }
+
+export function getMemberCountText(count: number) {
+    return count === 1 ? $t('1 lid') : $t('{count} leden', { count: count.toString() });
+}

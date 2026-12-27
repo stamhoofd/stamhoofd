@@ -8,6 +8,7 @@ import { h, KeepAlive } from 'vue';
 import { askAttendanceReason } from './askAttendanceReason.ts';
 
 function ask(reason: string | null, save = vi.fn().mockResolvedValue(undefined)) {
+    const skip = vi.fn().mockResolvedValue(undefined);
     let result!: ReturnType<typeof render>;
     const listener = {};
     const pop = vi.fn().mockResolvedValue(undefined);
@@ -17,8 +18,8 @@ function ask(reason: string | null, save = vi.fn().mockResolvedValue(undefined))
         });
     });
     onTestFinished(() => CenteredMessage.removeListener(listener));
-    askAttendanceReason(OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', answer: AttendanceAnswer.Absent, reason, isSelf: true }), { save });
-    return { save, pop, field: result.getByRole('textbox', { name: 'Reden' }), confirm: result.getByRole('button', { name: 'Opslaan' }) };
+    askAttendanceReason(OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', answer: AttendanceAnswer.Absent, reason, isSelf: true }), { save, skip });
+    return { save, skip, pop, noReason: result.getByRole('button', { name: 'Geen reden' }), field: result.getByRole('textbox', { name: 'Reden' }), confirm: result.getByRole('button', { name: 'Opslaan' }) };
 }
 
 test('Enter starts a new line in the reason instead of saving it', async () => {
@@ -40,4 +41,12 @@ test('a saved reason can be removed', async () => {
     await field.fill('');
     await confirm.click();
     expect(save).toHaveBeenCalledExactlyOnceWith('');
+});
+
+test('without a reason, the answer can still be sent again', async () => {
+    const { save, skip, pop, noReason } = ask(null);
+    await noReason.click();
+    expect(skip).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    await expect.poll(() => pop.mock.calls.length).toBe(1);
 });

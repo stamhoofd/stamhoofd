@@ -21,6 +21,8 @@
 
                 <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus">
                     <WhoIsComingItem v-if="attendance.data" :attendance="attendance.data" />
+                    <!-- The longest label: without it, all the values move when it is loaded -->
+                    <STDefinitionListItem v-else-if="attendance.isLoading" icon="check-list" :label="$t('Aanwezigheden')" :placeholder="$t('Laden...')" />
                 </EventInfoTable>
 
                 <AttendanceAnswerBox :attendance="attendance" :can-register="canRegister" />
@@ -76,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';

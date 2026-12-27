@@ -3,8 +3,8 @@ import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.
 import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js';
 import { reactive } from 'vue';
 
-/** The answer itself is already saved, so closing the message only skips the reason. */
-export function askAttendanceReason(attendance: OwnAttendance, { save }: { save: (reason: string) => Promise<void> }) {
+/** The answer itself is already sent, so the close button only skips the reason. */
+export function askAttendanceReason(attendance: OwnAttendance, { save, skip }: { save: (reason: string) => Promise<void>; skip: () => Promise<void> }) {
     const isMaybe = attendance.answer === AttendanceAnswer.Maybe;
     const name = attendance.firstName;
     const title = attendance.isSelf
@@ -20,6 +20,6 @@ export function askAttendanceReason(attendance: OwnAttendance, { save }: { save:
             requireInput: !attendance.reason,
             action: async () => await save(input.value),
         }))
-        .addCloseButton(attendance.reason ? $t('Annuleren') : $t('Geen reden'))
+        .addCloseButton(attendance.reason ? $t('Annuleren') : $t('Geen reden'), skip)
         .show();
 }

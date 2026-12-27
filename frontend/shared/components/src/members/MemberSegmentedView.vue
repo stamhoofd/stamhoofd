@@ -46,8 +46,8 @@ import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Gender, LimitedFilteredRequest } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { Gender, GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { computed, watch } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
 import { useMemberActions } from './classes/MemberActionBuilder';
 import { useEditMember } from './composables/useEditMember';
@@ -149,11 +149,22 @@ function getBuilder() {
     });
 }
 
+let declinesOnceUnsubscribed = false;
+
 async function unsubscribe() {
-    // Also when they register again: that can keep the date of the first registration
-    await trust.decide(false, { silent: true });
+    declinesOnceUnsubscribed = true;
     await getBuilder().deleteRegistration([member.value]);
 }
+
+// Not before: the administrator can still cancel. Someone who registers again can keep the date of the first
+// registration, so without this they could be trusted automatically.
+watch(() => member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value?.id }).length, async (count) => {
+    if (declinesOnceUnsubscribed && count === 0) {
+        declinesOnceUnsubscribed = false;
+        await trust.decide(false, { silent: true });
+    }
+});
+
 const objectFetcher = useMembersObjectFetcher();
 
 async function showContextMenu(event: MouseEvent) {

@@ -103,3 +103,8 @@ export function useEventAttendances(event: Event): EventAttendances {
     const context = useContext();
     return reactive(new EventAttendances(context.value, event)) as EventAttendances;
 }
+
+/** Whether members could say if they come, or an administrator did that for them. */
+export function wasAsked({ event, attendances }: EventAttendances) {
+    return event.meta.attendanceByMembers || attendances.some(a => a.answer);
+}

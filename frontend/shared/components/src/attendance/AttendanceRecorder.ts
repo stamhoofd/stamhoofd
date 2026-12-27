@@ -107,7 +107,7 @@ export class AttendanceRecorder {
             }
 
             // The server refuses all of them because of one person, who left the group for example
-            let firstError: unknown = null;
+            let firstError: Error | null = null;
             for (const result of results) {
                 try {
                     await this.send(new Map([result]));
@@ -115,7 +115,7 @@ export class AttendanceRecorder {
                     if (isTemporaryError(error)) {
                         throw error;
                     }
-                    firstError ??= error;
+                    firstError ??= error as Error;
                 }
             }
             if (firstError) {

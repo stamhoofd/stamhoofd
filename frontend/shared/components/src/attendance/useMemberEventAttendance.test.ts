@@ -107,6 +107,7 @@ test('a reason sends the answer again when saving that answer failed', async () 
     requests[0].fail();
     await answering;
     expect(own().answer).toBe(Maybe);
+    const hide = vi.spyOn(Toast.prototype, 'hide');
 
     const saving = manager.setReason('amira', Absent, 'Ziek');
     await waitForRequest(2);
@@ -114,4 +115,6 @@ test('a reason sends the answer again when saving that answer failed', async () 
     requests[1].succeed();
     await saving;
     expect(own()).toEqual({ answer: Absent, reason: 'Ziek' });
+    // The error about the first request is not true anymore
+    expect(hide).toHaveBeenCalledOnce();
 });

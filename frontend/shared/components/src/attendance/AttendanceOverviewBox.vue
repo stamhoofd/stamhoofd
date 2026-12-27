@@ -19,9 +19,9 @@
         <STErrorsDefault :error-box="errors.errorBox" />
         <STDefinitionList v-if="!errors.errorBox && !attendances.isForbidden" :aria-label="$t('Aanwezigheden')">
             <STDefinitionListItem
-                :icon="attendances.isTaken ? 'success' : 'group'"
-                :label="attendances.isTaken ? $t('Opgenomen') : $t('Verwacht')"
-                :value="attendances.list ? getAttendeeCountText(attendances.attendees.length) : null"
+                :icon="isTaken ? 'success' : 'group'"
+                :label="isTaken ? $t('Opgenomen') : $t('Verwacht')"
+                :value="attendances.list ? countText : null"
                 :placeholder="$t('Laden...')"
                 :selectable="!!attendances.list"
                 @click="emit('open')"
@@ -48,10 +48,11 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { onMounted } from 'vue';
-import { getAttendeeCountText } from './attendanceStatus.ts';
+import { computed, onMounted } from 'vue';
+import { getAttendeeCountText, getMemberCountText } from './attendanceStatus.ts';
 import AttendeePictures from './AttendeePictures.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
+import { wasAsked } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -68,6 +69,13 @@ const emit = defineEmits<{
 const errors = useErrors();
 const owner = useRequestOwner();
 const isPhone = useIsPhone();
+// Most past events have recorded attendance, so the label stays the same while loading
+const isTaken = computed(() => props.attendances.list ? props.attendances.isTaken : props.attendances.event.endDate < new Date());
+const countText = computed(() => {
+    const { isTaken, attendees, attendances } = props.attendances;
+    // Without answers everyone is expected
+    return isTaken || wasAsked(props.attendances) ? getAttendeeCountText(attendees.length) : getMemberCountText(attendances.length);
+});
 
 async function load() {
     try {

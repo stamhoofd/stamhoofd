@@ -39,10 +39,10 @@
         </STTitle>
         <p>{{ $t('Dit vullen we al in bij een nieuwe activiteit van dit type. Je kan het daar nog aanpassen.') }}</p>
         <STList>
+            <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
             <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
             <STCheckboxListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" data-testid="attendance-by-members" />
             <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
-            <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
         </STList>
 
         <JumpToContainer :visible="!!location">
