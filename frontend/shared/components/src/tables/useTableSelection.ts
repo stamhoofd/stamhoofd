@@ -453,9 +453,9 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         // Shift has lower priority over ctrl/meta
-        if (event.shiftKey && row.currentIndex !== null) {
+        if (event.shiftKey) {
             // Select all between current selection and end selection
-            if (lastRowIndex === null) {
+            if (lastRowIndex === null || row.currentIndex === null) {
                 toggleRow(row);
                 return;
             }

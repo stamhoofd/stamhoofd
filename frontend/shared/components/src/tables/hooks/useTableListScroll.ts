@@ -11,6 +11,8 @@ const headingHeight = 34;
 // Rows have their own space around them, but the headings of collapsed groups would touch each other.
 const collapsedGroupGap = 6;
 const overscan = 3;
+/** Rows are never lower than a heading, so this many always fill the viewport. */
+const rowsToFill = (viewportHeight: number) => Math.ceil(viewportHeight / headingHeight);
 const maxRecoveryPages = 5;
 
 type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly };
@@ -26,8 +28,10 @@ function headerVariant(color?: string) {
     }
 }
 
-type ListItem = TableScrollItem & {
+type ListItem<Value> = TableScrollItem & {
     objectIndex: number;
+    /** A row from before the last toggle, while the page that replaces it loads. */
+    previous?: Value;
     header?: {
         groupKey: unknown;
         /** Space below the heading. Part of the height of the item, so the scroll positions include it. */
@@ -49,17 +53,31 @@ export function useTableListScroll<Value extends TableListable>(
     const { groupCounts, emptyGroups, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
     const heights = new Map<string, number>();
     const layout = shallowRef({
-        indices: [] as { index: number; key: string; item: ListItem }[],
+        indices: [] as { index: number; key: string; item: ListItem<Value> }[],
         style: { height: '0px', paddingTop: '0px' },
     });
     let nextKey = 0;
     const items = computed(() => {
         const { objects, visibleCount, errorState, pendingGroup } = fetcher();
-        const loaded = objects.length;
-        const count = errorState ? loaded : visibleCount ?? loaded + 20;
         const column = grouping()?.column;
         const group = column?.group;
-        const result: ListItem[] = [];
+        const pending = errorState ? null : pendingGroup;
+        const isCollapsed = (key: unknown) => !!collapsedKeys()?.includes(key);
+        let previous = pending?.previous ?? [];
+        if (pending && group) {
+            const remaining = previous.filter(row => !isCollapsed(group.getKey(row)));
+            // Without enough rows to fill the viewport, keep the collapsed rows a little longer instead of showing skeletons.
+            if (pending.isComplete || remaining.length >= rowsToFill(viewportHeight)) {
+                previous = remaining;
+            }
+        }
+        const rows = previous.length ? [...objects, ...previous] : objects;
+        const loaded = rows.length;
+        let count = loaded;
+        if (!errorState && !pending?.isComplete) {
+            count = Math.max(loaded, visibleCount ?? loaded + 20);
+        }
+        const result: ListItem<Value>[] = [];
         // Pages can overlap. Keep the first occurrence stable as later pages arrive.
         const occurrences = new Map<string, number>();
         function uniqueId(id: string) {
@@ -68,10 +86,14 @@ export function useTableListScroll<Value extends TableListable>(
             return occurrence + ':' + id;
         }
 
-        const closed = (collapsedKeys() ?? []).filter(key => !emptyGroups.has(key));
+        // Collapsed groups have no rows, and opened groups have none until they are loaded.
+        const withoutRows = (collapsedKeys() ?? []).filter(key => !emptyGroups.has(key));
+        if (pending) {
+            withoutRows.push(...pending.keys.filter(key => !isCollapsed(key)));
+        }
         const direction = grouping()?.direction === SortItemDirection.DESC ? -1 : 1;
         const compare = (a: unknown, b: unknown) => direction * (column?.compare?.(a, b) ?? 0);
-        closed.sort(compare);
+        withoutRows.sort(compare);
         let cursor = 0;
 
         function addHeading(key: unknown, objectIndex: number) {
@@ -79,7 +101,7 @@ export function useTableListScroll<Value extends TableListable>(
                 return;
             }
             const style = group.getStyle?.(key);
-            const gap = collapsedKeys()?.includes(key) ? collapsedGroupGap : 0;
+            const gap = isCollapsed(key) ? collapsedGroupGap : 0;
             result.push({
                 id: uniqueId('header:' + JSON.stringify([column.id, key])),
                 objectIndex,
@@ -93,8 +115,11 @@ export function useTableListScroll<Value extends TableListable>(
         }
 
         function addGroup(key: unknown, objectIndex: number) {
-            while (cursor < closed.length && compare(closed[cursor], key) < 0) {
-                addHeading(closed[cursor++], objectIndex);
+            while (cursor < withoutRows.length && compare(withoutRows[cursor], key) < 0) {
+                addHeading(withoutRows[cursor++], objectIndex);
+            }
+            if (cursor < withoutRows.length && withoutRows[cursor] === key) {
+                cursor++;
             }
             addHeading(key, objectIndex);
         }
@@ -102,23 +127,28 @@ export function useTableListScroll<Value extends TableListable>(
         for (let objectIndex = 0; objectIndex < count; objectIndex++) {
             if (objectIndex >= loaded) {
                 // The clicked group still starts here while its replacement page loads.
-                if (objectIndex === pendingGroup?.start) {
-                    addGroup(pendingGroup.key, objectIndex);
+                if (pending && objectIndex === loaded && withoutRows.indexOf(pending.key) >= cursor) {
+                    addGroup(pending.key, objectIndex);
                 }
                 result.push({ id: 'loading:' + objectIndex, objectIndex, estimatedHeight: estimate });
                 continue;
             }
 
-            const object = objects[objectIndex];
-            if (column && group && (objectIndex === 0 || column.doCompare(objects[objectIndex - 1], object) !== 0)) {
+            const object = rows[objectIndex];
+            if (column && group && (objectIndex === 0 || column.doCompare(rows[objectIndex - 1], object) !== 0)) {
                 addGroup(group.getKey(object), objectIndex);
             }
-            result.push({ id: uniqueId('row:' + object.id), objectIndex, estimatedHeight: estimate });
+            result.push({
+                id: uniqueId('row:' + object.id),
+                objectIndex,
+                estimatedHeight: estimate,
+                previous: objectIndex >= objects.length ? object : undefined,
+            });
         }
         // Only the final page can establish which collapsed groups follow all rows.
         if (loaded >= count && !errorState) {
-            while (cursor < closed.length) {
-                addHeading(closed[cursor++], Math.max(0, loaded - 1));
+            while (cursor < withoutRows.length) {
+                addHeading(withoutRows[cursor++], Math.max(0, loaded - 1));
             }
         }
         return result;
@@ -181,8 +211,12 @@ export function useTableListScroll<Value extends TableListable>(
         }
         layout.value = { indices, style: { height: height + 'px', paddingTop: Math.max(0, padding) + 'px' } };
         if (end > start && !fetcher().errorState) {
-            const { objects, visibleCount, limit } = fetcher();
+            const { objects, visibleCount, limit, pendingGroup } = fetcher();
             let lastIndex = items.value[end - 1].objectIndex;
+            if (pendingGroup) {
+                // The rows of an opened group aren't in the list yet. Load enough of them to fill the viewport at once.
+                lastIndex = Math.max(lastIndex, pendingGroup.start + rowsToFill(viewportHeight));
+            }
             if (pendingAnchor && visibleCount !== null) {
                 // Allow for inserts and one page of churn, but never scan an entire
                 // large result for a deleted row. Request only one more page at a time.

@@ -36,6 +36,15 @@ export function getTableSort<T>(rowSort: SortList, grouping: TableGrouping<T> | 
 
 type GroupStart = { key: unknown; start: number };
 
+type PendingGroup<O> = GroupStart & {
+    /** All groups toggled since the last loaded page. */
+    keys: unknown[];
+    /** The rows after start from before the toggle, so the list can keep showing them. */
+    previous: O[];
+    /** Whether no more rows followed the previous ones. */
+    isComplete: boolean;
+};
+
 export class TableObjectFetcher<O extends { id: string }> {
     objectFetcher: ObjectFetcher<O>;
 
@@ -100,7 +109,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     private readonly pageCursors = new Map<number, LimitedFilteredRequest>();
     private isFirstPageCurrent?: () => Promise<boolean>;
     private skipPrefix: StamhoofdFilter | null = null;
-    pendingGroup: GroupStart | null = null;
+    /** Set after a toggle, until the page that replaces the rows after the group is loaded. */
+    pendingGroup: PendingGroup<O> | null = null;
 
     constructor({ objectFetcher, maxLimit }: { objectFetcher: ObjectFetcher<O>; maxLimit?: number }) {
         this.objectFetcher = objectFetcher;
@@ -167,6 +177,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.pageCursors.clear();
         this.isFirstPageCurrent = undefined;
         this.objects = []; // Fast memory cleanup
+        this.pendingGroup = null;
     }
 
     resetRetryCount() {
@@ -192,6 +203,10 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
 
         this.retryCount += 1;
+        if (this.pendingGroup) {
+            // This can take a while: show that the rows are loading
+            this.pendingGroup = { ...this.pendingGroup, previous: [], isComplete: false };
+        }
 
         const waitTime = Math.min(this.retryCount * 5 * 1000, 20000);
         const shorterWaitTime = Math.min(this.retryCount * 200, 20000);
@@ -224,7 +239,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.restart(total, filteredCount, null, error);
     }
 
-    private restart(total: boolean, filteredCount: boolean, group: GroupStart | null, error: Error | null = null) {
+    private restart(total: boolean, filteredCount: boolean, group: PendingGroup<O> | null, error: Error | null = null) {
         console.info('Reset');
         this.recoveringGroupedPages = false;
 
@@ -345,6 +360,12 @@ export class TableObjectFetcher<O extends { id: string }> {
             return;
         }
 
+        const pending = group && {
+            ...group,
+            keys: [...new Set([...(this.pendingGroup?.keys ?? []), group.key])],
+            previous: [...this.objects.slice(group.start), ...(this.pendingGroup?.previous ?? [])],
+            isComplete: this.pendingGroup?.isComplete ?? (this.visibleCount !== null && this.objects.length >= this.visibleCount),
+        };
         this.collapsed = filter === null ? null : { filter, count: null, fetchingCount: false };
         // The visible count can reach zero while the first page is still loading.
         // Without its version we cannot reuse counts or exclusions across a toggle.
@@ -353,7 +374,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.reset(true, true);
             return;
         }
-        this.restart(false, false, group);
+        this.restart(false, false, pending);
     }
 
     setSort(rowSort: SortList, grouping: TableGrouping<O> | null = null) {
@@ -765,6 +786,9 @@ export class TableObjectFetcher<O extends { id: string }> {
             } else {
                 console.info('Stopped fetching');
                 this.fetchingData = false;
+                if (this.visibleCount !== null && this.objects.length >= this.visibleCount) {
+                    this.pendingGroup = null;
+                }
                 console.log('No fetch required.', this.objects.length, '/', this.visibleCount);
             }
         } catch (e) {
