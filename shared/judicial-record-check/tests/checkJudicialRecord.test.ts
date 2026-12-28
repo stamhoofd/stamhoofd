@@ -276,4 +276,44 @@ describe('checkJudicialRecord', () => {
             expect(report.get(check)!.status, check).toBe(JudicialRecordCheckStatus.Pending);
         }
     });
+
+    describe('only asks the member to upload the original file, not a reviewer', () => {
+        const review = { deliveredAt: NOW, maxAgeInDays: 90 };
+        const instruction = /laad het originele|scan de QR-code/i;
+
+        test.each([
+            ['not a pdf', 'Dit is geen pdf.', 'geen pdf'],
+            ['no signature', '%PDF-1.4', 'niet digitaal ondertekend'],
+            ['two signatures', '%PDF-1.4 /ByteRange /ByteRange', 'meer dan één'],
+            ['an unreadable signature', '%PDF-1.4 /ByteRange', 'onleesbaar'],
+            ['a change after signing', '%PDF-1.4 /ByteRange [0 1 2 3]', 'gewijzigd'],
+        ])('%s', async (_, content, reason) => {
+            const data = new TextEncoder().encode(content);
+
+            const forMember = (await checkJudicialRecord({ ...MEMBER, data })).report.get(JudicialRecordCheck.Authentic)!.reason;
+            expect(forMember).toContain(reason);
+            expect(forMember).toMatch(instruction);
+
+            const forReviewer = (await checkJudicialRecord({ ...MEMBER, data, review })).report.get(JudicialRecordCheck.Authentic)!.reason;
+            expect(forReviewer).toContain(reason);
+            expect(forReviewer).not.toMatch(instruction);
+        });
+
+        test.each([{ hasUnexpectedPageCount: true }, { hasUnexpectedPositions: true }])('an unexpected layout %o', (layout) => {
+            expect(check({}, {}, layout).get(JudicialRecordCheck.Model)!.reason).toMatch(instruction);
+
+            const result = check({}, { review }, layout).get(JudicialRecordCheck.Model)!;
+            expect(result.isFailed).toBe(true);
+            expect(result.reason).not.toBe('');
+            expect(result.reason).not.toMatch(instruction);
+        });
+
+        test('a document that is not recognised', () => {
+            const reason = (request: Partial<JudicialRecordCheckRequest>) => checkJudicialRecordContent(readJudicialRecordExtract(['Factuur']), { ...MEMBER, ...request }, SIGNED_AT, NOW, LAID_OUT_AS_AN_EXTRACT)[0].reason;
+
+            expect(reason({})).toMatch(instruction);
+            expect(reason({ review })).toContain('herkennen dit document niet');
+            expect(reason({ review })).not.toMatch(instruction);
+        });
+    });
 });

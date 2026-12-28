@@ -62,3 +62,12 @@ test('gives no verdict while the checks still run', async () => {
     await expect.element(screen.getByText('Blanco strafregister', { exact: true })).toBeVisible();
     expect(screen.getByRole('img', { name: /orde|gecontroleerd/ }).elements()).toHaveLength(0);
 });
+
+test('says once why checks could not run when nothing else is wrong', async () => {
+    const screen = renderList({ report: refuse() });
+
+    const reason = screen.getByTestId('judicial-record-check-not-run');
+    await expect.element(reason).toHaveTextContent('We lazen dit document niet.');
+    expect(reason.elements()).toHaveLength(1);
+    expect(screen.getByRole('alert').elements()).toHaveLength(0);
+});
