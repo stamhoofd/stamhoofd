@@ -28,8 +28,11 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * After the correction that is no longer the case, so running this again changes nothing and logs
  * the corrected balance items as skipped.
  *
- * Balance items with a payment that is pending or not invoiced yet are not changed: the invoice of
- * that payment would be refused, because its amount is higher than the corrected price.
+ * A payment that is not invoiced yet can't be invoiced as long as it is higher than the corrected
+ * price. That is intended: the invoice is created after the difference is refunded or settled.
+ *
+ * Balance items with a pending payment are not changed. The balance would end below zero when that
+ * payment succeeds, while an earlier failed payment is only cleared at a balance of exactly zero.
  *
  * Payments that are not charged yet get the fee excluding VAT, so the transfer-fees cron charges the
  * correct amount. Payments that are already charged are not changed.
@@ -85,7 +88,7 @@ async function fixBalanceItems() {
     let fixed = 0;
     let correct = 0;
     let skipped = 0;
-    let notInvoiced = 0;
+    let pending = 0;
     let difference = 0;
 
     await SeedTools.loopBatched({
@@ -124,13 +127,13 @@ async function fixBalanceItems() {
                         return;
                     }
 
-                    if (item.pricePending !== 0 || item.pricePaid !== item.priceInvoiced) {
+                    if (item.pricePending !== 0) {
                         logger.emit({
                             severityNumber: SeverityNumber.WARN,
-                            body: 'Skipped transfer fee balance item: it has a payment that is not invoiced yet',
+                            body: 'Skipped transfer fee balance item: it has a pending payment',
                             attributes: { balanceItemId: item.id },
                         });
-                        notInvoiced++;
+                        pending++;
                         return;
                     }
 
@@ -146,7 +149,7 @@ async function fixBalanceItems() {
 
     logger.emit({
         severityNumber: SeverityNumber.INFO,
-        body: `Finished fixing double VAT on transfer fees: ${fixed} fixed (${Formatter.price(difference)} excl. VAT), ${correct} already correct, ${notInvoiced} skipped because a payment is not invoiced yet, ${skipped} skipped because the price does not match.`,
+        body: `Finished fixing double VAT on transfer fees: ${fixed} fixed (${Formatter.price(difference)} excl. VAT), ${correct} already correct, ${pending} skipped because of a pending payment, ${skipped} skipped because the price does not match.`,
     });
 }
 
