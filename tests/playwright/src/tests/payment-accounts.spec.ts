@@ -1333,6 +1333,8 @@ test.describe('Payment accounts', () => {
             // A forced click does not wait until the view has stopped sliding in.
             const title = method.getByRole('heading');
             await waitForAnimationEnd(title);
+            // The spinner lies over the rows until it has faded away
+            await expect(page.locator('.fade-leave-active')).toHaveCount(0);
             await title.click({ force: true });
             await expect(page.getByText('iDEAL is niet beschikbaar voor je Stripe account.')).toBeVisible();
             await expect(page.getByText('Open instellingen')).toHaveCount(links);

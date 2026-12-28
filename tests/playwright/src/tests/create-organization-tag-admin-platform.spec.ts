@@ -119,6 +119,8 @@ test.describe('Creating organizations as a tag admin @create-organization-tag-ad
         // Deleting requires full platform access, and is the only action in the menu
         await expect(page.getByTestId('view-actions-more').filter({ visible: true })).toHaveCount(0);
         await page.locator('button.icon.edit:visible').click();
+        // Otherwise its tooltip can show again when the popup closes, and Escape first hides that
+        await page.mouse.move(0, 0);
         const editPopup = page.locator('div.popup.focused').last();
         await expect(editPopup.locator('#organization-name')).toHaveValue(name);
         for (const tag of [provinceTag, managedTag, otherManagedTag]) {
