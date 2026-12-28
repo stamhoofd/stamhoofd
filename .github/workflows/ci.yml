@@ -19,6 +19,7 @@ on:
         types: [opened, synchronize, reopened, labeled, stacked]
     # Weekly run of all Playwright tests, with the @extra tests and animations that every other run skips.
     # Start one by hand with: gh workflow run ci.yml --ref <branch>
+    # or add the label "ci: run weekly tests" to a pull request, to run it on top of the normal checks.
     schedule:
         - cron: '23 3 * * 1'
     workflow_dispatch:
@@ -35,7 +36,8 @@ jobs:
         if: >-
             (github.event_name != 'schedule' || github.repository == 'stamhoofd/stamhoofd') &&
             (github.event.action != 'labeled' ||
-            github.event.label.name == 'ci: force run' || github.event.label.name == 'ci: force run all')
+            github.event.label.name == 'ci: force run' || github.event.label.name == 'ci: force run all' ||
+            github.event.label.name == 'ci: run weekly tests')
         permissions:
             contents: read
             actions: read
@@ -47,7 +49,8 @@ jobs:
 
             # Stack positions are 1-based; the top PR contains all stacked changes.
             # "ci: force run" bypasses stack gating; "ci: force run all" also bypasses
-            # package filtering. Both persist on pushes; remove and re-add to rerun.
+            # package filtering. "ci: run weekly tests" bypasses stack gating and adds the tests of
+            # the weekly run. All persist on pushes; remove and re-add to rerun.
             # https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/optimizing-ci-for-stacked-pull-requests
             - name: Determine stack position
               id: stack
@@ -60,10 +63,13 @@ jobs:
                       ${{ contains(github.event.pull_request.labels.*.name, 'ci: force run') }}
                   FORCE_RUN_ALL: >-
                       ${{ contains(github.event.pull_request.labels.*.name, 'ci: force run all') }}
+                  RUN_WEEKLY: >-
+                      ${{ contains(github.event.pull_request.labels.*.name, 'ci: run weekly tests') }}
               run: |
                   if [ "$PLAYWRIGHT_ONLY" = "true" ]; then
-                    echo "Only running the Playwright tests, including @extra and with animations"
+                    echo "Only running the weekly tests: Playwright, including @extra and with animations, and the phones"
                     echo "playwright_only=true" >> "$GITHUB_OUTPUT"
+                    echo "weekly=true" >> "$GITHUB_OUTPUT"
                     echo "run=true" >> "$GITHUB_OUTPUT"
                     exit 0
                   fi
@@ -72,7 +78,11 @@ jobs:
                     echo "full=true" >> "$GITHUB_OUTPUT"
                   fi
 
-                  if [ "$FORCE_RUN" = "true" ] || [ "$FORCE_RUN_ALL" = "true" ]; then
+                  if [ "$RUN_WEEKLY" = "true" ]; then
+                    echo "weekly=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+                  if [ "$FORCE_RUN" = "true" ] || [ "$FORCE_RUN_ALL" = "true" ] || [ "$RUN_WEEKLY" = "true" ]; then
                     echo "CI requested by label"
                     echo "run=true" >> "$GITHUB_OUTPUT"
                     exit 0
@@ -262,9 +272,10 @@ jobs:
             changed_backend_shared: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.backend_shared == 'true' || steps.changed_stack.outputs.backend_shared == 'true' || steps.prev.outputs.backend_shared == 'true' }}
             changed_shared: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.shared == 'true' || steps.changed_stack.outputs.shared == 'true' || steps.prev.outputs.shared == 'true' }}
             changed_frontend: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.frontend == 'true' || steps.changed_stack.outputs.frontend == 'true' || steps.prev.outputs.frontend == 'true' }}
-            rerun_playwright: ${{ steps.stack.outputs.full == 'true' || steps.stack.outputs.playwright_only == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.playwright == 'true' || steps.changed_stack.outputs.playwright == 'true' || steps.prev.outputs.playwright == 'true' }}
+            rerun_playwright: ${{ steps.stack.outputs.full == 'true' || steps.stack.outputs.weekly == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.playwright == 'true' || steps.changed_stack.outputs.playwright == 'true' || steps.prev.outputs.playwright == 'true' }}
             in_stack_range: ${{ steps.stack.outputs.run }}
             playwright_only: ${{ steps.stack.outputs.playwright_only }}
+            weekly: ${{ steps.stack.outputs.weekly }}
 
     # Build all shared TypeScript packages exactly once and share the compiled output
     # (dist, dist-types, and .cache build metadata) with every downstream job via an
@@ -633,7 +644,7 @@ jobs:
                   wait "$frontends"
             # The weekly run divides by file size: the durations are measured without the @extra tests and animations.
             - name: Restore test durations
-              if: needs.job_setup.outputs.playwright_only != 'true'
+              if: needs.job_setup.outputs.weekly != 'true'
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .cache/playwright-timings.json
@@ -688,67 +699,7 @@ jobs:
             - name: Select the tests of this shard
               id: tests
               run: node shared/cli/bin/ci-playwright-shards.mjs shard tests/playwright/dist/shards.json ${{ matrix.shard }}/${{ strategy.job-total }}
-            - name: Restore CoreDNS cache
-              id: cache-coredns
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .coredns
-                  key: coredns-v1.13.1
-            - name: Install CoreDNS
-              if: steps.cache-coredns.outputs.cache-hit != 'true'
-              run: |
-                  mkdir -p .coredns
-                  curl -L -o .coredns/coredns.tgz \
-                  https://github.com/coredns/coredns/releases/download/v1.13.1/coredns_1.13.1_linux_amd64.tgz
-                  tar -xzf .coredns/coredns.tgz -C .coredns
-                  chmod +x .coredns/coredns
-            - name: Add CoreDNS to PATH
-              run: echo "${GITHUB_WORKSPACE}/.coredns" >> $GITHUB_PATH
-            - name: Check CoreDNS version
-              run: coredns -version
-            - name: Disable default DNS
-              run: |
-                  sudo cp -L /etc/resolv.conf "$RUNNER_TEMP/original-resolv.conf"
-                  sudo systemctl stop systemd-resolved
-                  sudo rm /etc/resolv.conf
-                  echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
-            # The Corefile reads SERVER_IP. Ubuntu 26.04 runners ship sudo-rs, which ignores `-E`
-            # ("preserving the entire environment is not supported"), so pass the variable explicitly.
-            - name: Run coredns
-              run: export SERVER_IP=127.0.0.1 && . .development/loadenv.sh && sudo --preserve-env=SERVER_IP ./.coredns/coredns -conf .development/Corefile &
-            - name: Use local DNS
-              run: sudo sed -i '1inameserver 127.0.0.1' /etc/resolv.conf
-            - name: Log coredns corefile path
-              run: ps aux | grep coredns
-            - name: Log corefile
-              run: cat .development/Corefile
-            - name: List DNS servers
-              run: sudo cat /etc/resolv.conf
-            - name: Log if DNS is running
-              run: ps aux | grep coredns
-            - name: Log if DNS is listening
-              run: sudo netstat -tulnp | grep ":53"
-            - name: Check DNS resolver
-              run: dig test.stamhoofd @127.0.0.1
-            - name: Check DNS resolution
-              run: |
-                  DOMAIN="test.stamhoofd"
-                  EXPECTED_IP="127.0.0.1"
-
-                  ACTUAL_IP=$(dig +short A "$DOMAIN" | head -n1)
-
-                  echo "Expected IP: $EXPECTED_IP"
-                  echo "Actual IP:   $ACTUAL_IP"
-
-                  if [[ "$ACTUAL_IP" != "$EXPECTED_IP" ]]; then
-                      echo "❌ DNS check failed! $DOMAIN resolved to $ACTUAL_IP"
-                      exit 1
-                  fi
-
-                    echo "✅ DNS check passed!"
-            # Now Caddy certificates are trusted by the system. Now we need to add it to Chromium as well.
-            - name: Install libnss3-tools
-              run: command -v certutil || (sudo apt-get update && sudo apt-get install -y libnss3-tools)
+            - uses: ./.github/actions/playwright-services
             - name: Determine Playwright version
               id: playwright-version
               run: |
@@ -778,52 +729,12 @@ jobs:
                   restore-keys: webkit-packages-v1-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-
             - name: Install Playwright Browsers
               run: pnpm --dir tests/playwright exec playwright install --no-shell ${{ steps.tests.outputs.webkit == 'true' && '--with-deps chromium webkit' || 'chromium' }}
-            - name: Cache Caddy
-              id: caddy-cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: /usr/local/bin/caddy
-                  key: caddy-${{ runner.os }}-v2.10.2-replace-response
-            - name: Install Caddy if missing
-              if: steps.caddy-cache.outputs.cache-hit != 'true'
-              # The Caddy config uses the replace_response handler (webshop strict-dynamic CSP nonce),
-              # which the stock Caddy release does not bundle, so `caddy run`/`validate` would reject it.
-              # Build a custom binary that compiles the plugin in via xcaddy, pinned to the same Caddy
-              # version. This mirrors the custom Caddy image built for local dev (see caddy-service.ts).
-              run: |
-                  go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
-                  "$(go env GOPATH)/bin/xcaddy" build v2.10.2 \
-                    --with github.com/caddyserver/replace-response \
-                    --output ./caddy
-                  sudo mv ./caddy /usr/local/bin/caddy
-                  sudo chmod +x /usr/local/bin/caddy
-            - name: Verify Caddy
-              run: caddy version
-            - name: Give Caddy permissions to bind to privileged ports
-              run: sudo setcap 'cap_net_bind_service=+ep' $(which caddy)
-            - name: Caddy trust
-              run: caddy start && sudo caddy trust && caddy stop
-            - name: Log ca certificates
-              run: sudo ls -la /usr/local/share/ca-certificates
-
-            # Add chrome certificates to nss
-            - name: Create initial NSS database for Chromium
-              run: |
-                  mkdir -p $HOME/.pki/nssdb
-                  certutil -N -d sql:$HOME/.pki/nssdb --empty-password
-            - name: Add trusted CA certificate to NSS
-              run: certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n Caddy_Local_Authority -i /usr/local/share/ca-certificates/Caddy_Local_Authority*
-            # The Playwright global setup starts a local SSO server (Keycloak) that the SSO login tests
-            # sign in on. Pull it up front so a cold registry pull cannot eat into the setup timeout.
-            # Keep the tag in sync with keycloakImage in shared/cli/src/config/shared-service-config.ts.
-            - name: Pull SSO server image
-              run: docker pull quay.io/keycloak/keycloak:26.0.7
             - name: Wait for MySQL
               run: node shared/cli/bin/ci-mysql.mjs wait
             - name: Run Playwright tests
               env:
-                  PLAYWRIGHT_INCLUDE_EXTRA: ${{ needs.job_setup.outputs.playwright_only == 'true' && '1' || '' }}
-                  PLAYWRIGHT_ANIMATIONS: ${{ needs.job_setup.outputs.playwright_only == 'true' && '1' || '' }}
+                  PLAYWRIGHT_INCLUDE_EXTRA: ${{ needs.job_setup.outputs.weekly == 'true' && '1' || '' }}
+                  PLAYWRIGHT_ANIMATIONS: ${{ needs.job_setup.outputs.weekly == 'true' && '1' || '' }}
                   # Without --shard, every shard would give its report the same name.
                   PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.shard }}.zip
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
@@ -863,6 +774,169 @@ jobs:
                       tests/playwright/playwright-report
                       tests/playwright/test-results
                   retention-days: 1
+
+    # Weekly: places an order with the real keyboard. Browsers on Android change how the keyboard covers a page every now
+    # and then, and the browsers of the other tests have no keyboard.
+    job_test_android:
+        name: 'Android Tests (${{ matrix.android }})'
+        timeout-minutes: 60
+        runs-on: ubuntu-latest
+        needs: [job_setup, job_build_shared, job_build_playwright]
+        if: needs.job_setup.outputs.weekly == 'true'
+        strategy:
+            fail-fast: false
+            matrix:
+                android: [newest, 36, older]
+        env:
+            CI_MYSQL_IMAGE: mysql:8.4@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
+            PLAYWRIGHT_WORKER_COUNT: '1'
+            STAMHOOFD_CONTAINER_RUNTIME: docker
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Start MySQL in background
+              run: node shared/cli/bin/ci-mysql.mjs start
+            - uses: ./.github/actions/setup
+            - name: Download shared build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: shared-dist
+            - name: Download Playwright build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: playwright-dist
+            - name: Start Android emulator
+              timeout-minutes: 15
+              run: tests/playwright/scripts/start-android-emulator.sh ${{ matrix.android }}
+            - uses: ./.github/actions/playwright-services
+              with:
+                  sso: 'false'
+            - name: Wait for MySQL
+              run: node shared/cli/bin/ci-mysql.mjs wait
+            - name: Run Android tests
+              env:
+                  STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
+              run: pnpm --dir tests/playwright run test:compiled
+            - name: Restore runner DNS
+              if: always()
+              run: |
+                  if [ -f "$RUNNER_TEMP/original-resolv.conf" ]; then
+                      sudo systemctl start systemd-resolved
+                      sudo cp "$RUNNER_TEMP/original-resolv.conf" /etc/resolv.conf
+                  fi
+            - name: Upload videos
+              if: failure() || cancelled()
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: android-${{ matrix.android }}
+                  path: |
+                      tests/playwright/test-results
+                      ${{ runner.temp }}/android-emulator.log
+                  retention-days: 14
+                  overwrite: true
+
+    # Weekly: the same on iPhones, in Safari.
+    job_test_ios:
+        name: 'iOS Tests (${{ matrix.ios }})'
+        timeout-minutes: 95
+        runs-on: ${{ matrix.runner }}
+        needs: [job_setup, job_build_shared, job_build_playwright]
+        if: needs.job_setup.outputs.weekly == 'true'
+        strategy:
+            fail-fast: false
+            matrix:
+                # A runner only has the versions of iOS of its version of Xcode. There is no name for the newest one: change
+                # it here when GitHub has a runner with a new version.
+                include:
+                    - { ios: newest, runner: xcode-27 }
+                    - { ios: '26', runner: macos-26 }
+                    - { ios: '18.5', runner: macos-15 }
+        env:
+            PLAYWRIGHT_WORKER_COUNT: '1'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            - name: Download shared build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: shared-dist
+            - name: Download Playwright build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: playwright-dist
+            - uses: ./.github/actions/playwright-services-macos
+            - name: Start iOS simulator
+              timeout-minutes: 30
+              run: tests/playwright/scripts/start-ios-simulator.sh ${{ matrix.ios }}
+            - name: Run iOS tests
+              env:
+                  STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
+              run: pnpm --dir tests/playwright run test:compiled
+            - name: Upload videos
+              if: failure() || cancelled()
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: ios-${{ matrix.ios }}
+                  path: tests/playwright/test-results
+                  retention-days: 14
+                  overwrite: true
+
+    # Puts the screenshots and videos of the failed phones on the pull request, in the summary and in Slack
+    job_report_phones:
+        name: 'Report Android and iOS Tests'
+        runs-on: ubuntu-latest
+        needs: [job_test_android, job_test_ios]
+        # A job that takes too long counts as cancelled
+        if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+        permissions:
+            actions: read
+            contents: read
+            pull-requests: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            # Not with actions/download-artifact: that one makes no folder for the artifact when there is only one, and also
+            # downloads the ones of an earlier attempt of this run
+            - name: Download results
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  mkdir phone-results
+                  run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+                  since=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)
+                  gh api --paginate "$run/artifacts" --jq ".artifacts[] | select(.created_at >= \"$since\") | .name" \
+                    | { grep -E '^(android|ios)-' || true; } \
+                    | while read -r name; do gh run download "$GITHUB_RUN_ID" -n "$name" -D "phone-results/$name"; done
+            - name: Report
+              env:
+                  AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_CI_KEY }}
+                  AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_CI_SECRET }}
+                  SPACES_CI_BUCKET: stamhoofd-ci-traces
+                  SPACES_CI_REGION: ams3
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: node .github/scripts/report-phone-tests.mjs phone-results
+            - name: Upload report
+              id: report
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  path: ${{ runner.temp }}/phone-tests-report.html
+                  # Opens in the browser instead of downloading a zip
+                  archive: false
+                  overwrite: true
+                  retention-days: 14
+            - name: Show report in the summary
+              env:
+                  REPORT_URL: ${{ steps.report.outputs.artifact-url }}
+              run: |
+                  cat "$RUNNER_TEMP/phone-tests-summary.md" >> "$GITHUB_STEP_SUMMARY"
+                  echo "**[Open the screens and videos]($REPORT_URL)**" >> "$GITHUB_STEP_SUMMARY"
+            - name: Comment on PR
+              if: github.event_name == 'pull_request'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: |
+                  .github/scripts/pr-comment.sh "$RUNNER_TEMP/phone-tests-comment.md" \
+                    || echo "Could not post PR comment (read-only token on fork PR?)"
 
     job_test_playwright:
         name: 'Playwright Tests'
@@ -926,7 +1000,7 @@ jobs:
                   fi
             # The next runs use these durations to divide the tests. They still work without them, only less evenly.
             - name: Restore test durations
-              if: needs.job_setup.outputs.playwright_only != 'true'
+              if: needs.job_setup.outputs.weekly != 'true'
               continue-on-error: true
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -935,7 +1009,7 @@ jobs:
                   restore-keys: playwright-timings-v1-
             - name: Measure test durations
               id: timings
-              if: needs.job_setup.outputs.playwright_only != 'true'
+              if: needs.job_setup.outputs.weekly != 'true'
               continue-on-error: true
               run: >-
                   node shared/cli/bin/ci-playwright-shards.mjs timings
@@ -962,8 +1036,7 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   PR_NUMBER: ${{ github.event.pull_request.number }}
               run: |
-                  gh pr comment "$PR_NUMBER" --body-file "${RUNNER_TEMP}/pr-comment.md" --edit-last \
-                    || gh pr comment "$PR_NUMBER" --body-file "${RUNNER_TEMP}/pr-comment.md" \
+                  .github/scripts/pr-comment.sh "${RUNNER_TEMP}/pr-comment.md" \
                     || echo "Could not post PR comment (read-only token on fork PR?)"
 
     # ---------------------------------------------------------------------------
@@ -1208,6 +1281,8 @@ jobs:
             - job_test_components_vitest
             - job_boot
             - job_test_playwright
+            - job_test_android
+            - job_test_ios
         if: |
             !cancelled() &&
             github.event_name == 'pull_request' &&
@@ -1286,7 +1361,15 @@ jobs:
     notify_weekly:
         name: 'Notify · Weekly Playwright tests'
         runs-on: ubuntu-latest
-        needs: [job_setup, job_build_shared, job_test_playwright]
+        needs:
+            [
+                job_setup,
+                job_build_shared,
+                job_test_playwright,
+                job_test_android,
+                job_test_ios,
+                job_report_phones,
+            ]
         if: >-
             !cancelled() && github.event_name == 'schedule' && needs.job_setup.result != 'skipped'
         permissions:
@@ -1296,10 +1379,13 @@ jobs:
             - uses: ./.github/actions/slack-notify
               with:
                   # Also report a run that timed out or never got to the tests
-                  mode: ${{ needs.job_test_playwright.result == 'success' && 'report-recovery' || 'report-failure' }}
-                  job-label: 'Weekly Playwright tests'
+                  mode: ${{ needs.job_test_playwright.result == 'success' && needs.job_test_android.result == 'success' && needs.job_test_ios.result == 'success' && 'report-recovery' || 'report-failure' }}
+                  job-label: >-
+                      Weekly tests${{ needs.job_test_playwright.result != 'success' && ' · Playwright' || ''
+                      }}${{ needs.job_test_android.result != 'success' && ' · Android' || ''
+                      }}${{ needs.job_test_ios.result != 'success' && ' · iOS' || '' }}
                   must-fix: 'true'
-                  trace-links-key: traces/${{ github.run_id }}/${{ github.run_attempt }}/slack-links.txt
+                  trace-links-key: traces/${{ github.run_id }}/${{ github.run_attempt }}/slack-links.txt traces/${{ github.run_id }}/${{ github.run_attempt }}/phone-links.txt
                   slack-token: ${{ secrets.SLACK_BOT_TOKEN }}
                   slack-channel: ${{ secrets.SLACK_CHANNEL_ID }}
                   spaces-key: ${{ secrets.SPACES_CI_KEY }}

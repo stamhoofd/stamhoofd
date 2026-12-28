@@ -72,7 +72,8 @@ describe('Playwright CI shards', () => {
 
     it('includes every file that Playwright sees as a test', async () => {
         const files = ['a.spec.ts', 'b.test.ts', 'nested/c.test.tsx'];
-        await writeTests([...files, 'helper.ts']);
+        // Android tests need an emulator, and have their own job
+        await writeTests([...files, 'helper.ts', 'nested/d.android.spec.ts', 'e.ios.spec.ts']);
 
         expect((await plan(1)).flatMap((shard) => shard.files).sort()).toEqual(files);
     });

@@ -280,17 +280,9 @@ export class CaddyHelper {
     }
 
     private async getRunningRuntime() {
-        const sharedCaddyRuntime = await this.createSharedCaddyRuntime();
-        if (await this.canReachAdmin(sharedCaddyRuntime)) {
-            return sharedCaddyRuntime;
-        }
-        if (process.env.CI === 'true') {
-            const hostCaddyRuntime = this.createHostCaddyRuntime();
-            if (await this.canReachAdmin(hostCaddyRuntime)) {
-                return hostCaddyRuntime;
-            }
-        }
-        return undefined;
+        // CI has no shared Caddy, and the macOS runners have no container runtime to ask for it
+        const runtime = process.env.CI === 'true' ? this.createHostCaddyRuntime() : await this.createSharedCaddyRuntime();
+        return await this.canReachAdmin(runtime) ? runtime : undefined;
     }
 
     private async createSharedCaddyRuntime(): Promise<CaddyRuntime> {
@@ -304,13 +296,17 @@ export class CaddyHelper {
         };
     }
 
-    /** CI DNS points to 127.0.0.1. A wildcard bind can collide with the runner proxy on 127.0.0.2:443. */
+    /**
+     * CI DNS points to 127.0.0.1. On Linux, a wildcard bind can collide with the runner proxy on 127.0.0.2:443. On macOS,
+     * only root can use a port below 1024 of one address, and everyone can use it on all addresses.
+     */
     private createHostCaddyRuntime(): CaddyRuntime {
+        const host = process.platform === 'darwin' ? '' : localIpv4Host;
         return {
             adminUrl: `http://${localIpv4Host}:${caddyAdminPort}`,
             adminListen: `${localIpv4Host}:${caddyAdminPort}`,
-            httpListen: `${localIpv4Host}:80`,
-            httpsListen: `${localIpv4Host}:443`,
+            httpListen: `${host}:80`,
+            httpsListen: `${host}:443`,
             proxyHost: localIpv4Host,
         };
     }

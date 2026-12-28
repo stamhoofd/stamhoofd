@@ -102,7 +102,10 @@ case "$mode" in
         # Playwright trace links are stored in Spaces by publish-traces.sh and fetched
         # here — GitHub job outputs don't reliably propagate from a failed job.
         if [ -z "${TRACE_LINKS:-}" ] && [ -n "${TRACE_LINKS_KEY:-}" ]; then
-            TRACE_LINKS="$(aws s3 cp "s3://${SPACES_CI_BUCKET}/${TRACE_LINKS_KEY}" - --endpoint-url "$ENDPOINT" 2>/dev/null || true)"
+            # One or more keys. Only the jobs that failed have one.
+            TRACE_LINKS="$(for key in $TRACE_LINKS_KEY; do
+                aws s3 cp "s3://${SPACES_CI_BUCKET}/${key}" - --endpoint-url "$ENDPOINT" 2>/dev/null && echo
+            done || true)"
         fi
         state="$(state_read)"
         if state_is_open "$state" && [ "${MUST_FIX:-}" != "true" ]; then

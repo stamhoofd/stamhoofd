@@ -12,6 +12,9 @@ const webkitSetupSeconds = 40;
 /** Phone tests also run in WebKit, see playwright.config.ts */
 const isPhoneTest = (file) => file.includes('.phone.spec.');
 
+/** Need an emulator or simulator, and run in their own jobs. */
+const isRealPhoneTest = (file) => /\.(?:android|ios)\.spec\./.test(file);
+
 async function readTimings(file) {
     try {
         const timings = JSON.parse(await readFile(file, 'utf8'));
@@ -28,7 +31,7 @@ async function findTests(directory) {
     const tests = [];
     for (const entry of await readdir(directory, { recursive: true })) {
         // The default `testMatch` of Playwright: any other file would never run in CI.
-        if (!/\.(?:spec|test)\.[cm]?[jt]sx?$/.test(entry)) {
+        if (!/\.(?:spec|test)\.[cm]?[jt]sx?$/.test(entry) || isRealPhoneTest(entry)) {
             continue;
         }
         const content = await readFile(path.join(directory, entry), 'utf8');

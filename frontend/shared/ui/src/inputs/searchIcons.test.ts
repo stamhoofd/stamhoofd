@@ -9,6 +9,12 @@ const icons = [
     { name: 'tent', label: 'Tent', keywords: 'kamp, bivak, lange tocht' },
 ];
 
+/** A release replaces the Dutch texts in the sources with translation keys. */
+const [dutch] = Object.values(import.meta.glob<Record<string, string>>('../../../../../shared/locales/src/nl.json', { eager: true, import: 'default' }));
+function translate(text: string) {
+    return dutch![text] ?? text;
+}
+
 function search(query: string) {
     return searchIcons(icons, query).map(icon => icon.name);
 }
@@ -57,13 +63,13 @@ test.each([
     ['volleybal club', 'volleyball'],
     ['zomerkamp inschrijven', 'tent'],
 ])('the picker shows a fitting icon for “%s” at the front: %s', (query, name) => {
-    expect(searchIcons(getPickerIcons(text => text), query).slice(0, 5).map(icon => icon.name)).toContain(name);
+    expect(searchIcons(getPickerIcons(translate), query).slice(0, 5).map(icon => icon.name)).toContain(name);
 });
 
 test('every icon of the picker exists in the icon set and is listed once', () => {
     const files = Object.keys(import.meta.glob('../../../assets/images/icons/*.svg')).map(file => file.split('/').pop()!.replace('.svg', ''));
     expect(files.length).toBeGreaterThan(0);
-    const names = getPickerIcons(text => text).map(icon => icon.name);
+    const names = getPickerIcons(translate).map(icon => icon.name);
     expect(names.filter(name => !files.includes(name))).toEqual([]);
     expect(new Set(names).size).toBe(names.length);
     // Outlines are hard to see on a colored square

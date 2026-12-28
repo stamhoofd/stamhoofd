@@ -14,7 +14,7 @@ inputs:
         required: false
         default: 'false'
     trace-links-key:
-        description: 'Optional Spaces object key with rendered Slack trace links (Playwright)'
+        description: 'Optional Spaces object keys, separated by a space, with rendered Slack links to the traces or screenshots'
         required: false
         default: ''
     slack-token:
