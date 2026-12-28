@@ -51,6 +51,11 @@
                     </p>
                 </template>
 
+                <template v-else-if="isLocked">
+                    <hr>
+                    <SecurityKeyUnlockPrompt />
+                </template>
+
                 <template v-else-if="!loadFailed">
                     <hr>
                     <h2>{{ $t('%aCC') }}</h2>
@@ -110,10 +115,12 @@ import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigati
 import { AsyncComponent } from '../containers/AsyncComponent';
 import { useBackForward } from '../hooks/useBackForward';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
-import type { JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
+import { useDecryptedItem } from '@stamhoofd/frontend-security-keys/useDecryptedItem.ts';
+import { useSecurityKeyUnlock } from '@stamhoofd/frontend-security-keys/useSecurityKeyUnlock.ts';
+import type { EncryptedItemKeys, JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
 import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useErrors } from '../errors/useErrors';
@@ -122,6 +129,7 @@ import PreviewPanel from '../layout/PreviewPanel.vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
+import SecurityKeyUnlockPrompt from '../security-keys/SecurityKeyUnlockPrompt.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenuItem } from '../overlays/ContextMenu';
 import JudicialRecordCheckList from '../members/components/judicial-record/JudicialRecordCheckList.vue';
@@ -163,6 +171,13 @@ const saving = ref(false);
 const previewWide = ref(false);
 
 const pdfData = ref<Uint8Array | null>(null);
+
+/** The document as it is stored. Null for one that was delivered before documents were encrypted. */
+const encryptedDocument = shallowRef<{ item: EncryptedItemKeys; ciphertext: Uint8Array<ArrayBuffer> } | null>(null);
+const { data: decryptedDocument, error: decryptError } = useDecryptedItem(encryptedDocument);
+const { privateKey, lock } = useSecurityKeyUnlock();
+const isLocked = computed(() => encryptedDocument.value !== null && privateKey.value === null);
+
 const report = ref<JudicialRecordCheckReport | null>(null);
 const deliveredAt = ref<Date | null>(null);
 const documentMissing = ref(false);
@@ -281,7 +296,7 @@ async function fetchAndCheck() {
         return;
     }
 
-    let data: Uint8Array;
+    let data: Uint8Array<ArrayBuffer>;
 
     try {
         data = await fetchDocument(props.member.id);
@@ -294,6 +309,40 @@ async function fetchAndCheck() {
         throw error;
     }
 
+    if (view.encryption) {
+        encryptedDocument.value = { item: view.encryption, ciphertext: data };
+        return;
+    }
+
+    await openDocument(data);
+}
+
+watch(decryptedDocument, (data) => {
+    if (!data) {
+        // The key was locked: what it opened may not stay on the screen
+        pdfData.value = null;
+        report.value = null;
+        return;
+    }
+    errors.errorBox = null;
+    openDocument(data).catch(reportCaughtException('browser.components.judicial_record_review_view'));
+});
+
+watch(decryptError, (error) => {
+    if (!error) {
+        return;
+    }
+    errors.errorBox = new ErrorBox(error);
+
+    if ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('security_key_cannot_open_item')) {
+        // Another key may open it, so ask for one again
+        lock();
+        return;
+    }
+    loadFailed.value = true;
+});
+
+async function openDocument(data: Uint8Array<ArrayBuffer>) {
     pdfData.value = data;
 
     try {
@@ -307,9 +356,13 @@ async function fetchAndCheck() {
 
             // An extract that waited a fortnight for a reviewer was not out of date when the member delivered it,
             // but the day of delivery is not all there is to go on: by today it may not be older than this.
-            review: { deliveredAt: view.deliveredAt, maxAgeInDays: JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS },
+            review: { deliveredAt: deliveredAt.value!, maxAgeInDays: JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS },
         });
 
+        if (pdfData.value !== data) {
+            // Locked in the meantime
+            return;
+        }
         report.value = outcome.report;
     } catch (error) {
         // Not a verdict on the document: the reviewer reads it themselves, which is what they are here for

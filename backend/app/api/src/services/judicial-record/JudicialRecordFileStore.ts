@@ -1,12 +1,14 @@
+import type { GetObjectCommandOutput } from '@aws-sdk/client-s3';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Image } from '@stamhoofd/models';
 import { v4 as uuidv4 } from 'uuid';
 
-const CONTENT_TYPE = 'application/pdf';
+/** Encrypted for the security keys, so there is nothing for a browser to open. */
+const CONTENT_TYPE = 'application/octet-stream';
 
 /**
- * The stored extract of a delivered judicial record.
+ * The stored extract of a delivered judicial record, encrypted by `JudicialRecordService`.
  *
  * Objects are written with a private ACL and are only ever read back by the backend, which hands the bytes to a
  * reviewer over the authenticated api. No signed url is handed out, unlike everywhere else we store a file: a
@@ -18,7 +20,7 @@ export class JudicialRecordFileStore {
     static async store(recordId: string, data: Uint8Array): Promise<string> {
         this.assertConfigured();
 
-        const key = this.prefix() + 'judicial-records/' + recordId + '/' + uuidv4() + '.pdf';
+        const key = this.prefix() + 'judicial-records/' + recordId + '/' + uuidv4();
 
         await Image.getS3Client().send(
             new PutObjectCommand({
@@ -34,15 +36,24 @@ export class JudicialRecordFileStore {
         return key;
     }
 
-    static async read(key: string): Promise<Uint8Array> {
+    /** Null when there is no object with this key. */
+    static async read(key: string): Promise<Uint8Array | null> {
         this.assertConfigured();
 
-        const response = await Image.getS3Client().send(
-            new GetObjectCommand({
-                Bucket: STAMHOOFD.SPACES_BUCKET,
-                Key: key,
-            }),
-        );
+        let response: GetObjectCommandOutput;
+        try {
+            response = await Image.getS3Client().send(
+                new GetObjectCommand({
+                    Bucket: STAMHOOFD.SPACES_BUCKET,
+                    Key: key,
+                }),
+            );
+        } catch (error) {
+            if (error instanceof Error && error.name === 'NoSuchKey') {
+                return null;
+            }
+            throw error;
+        }
 
         if (!response.Body) {
             throw new SimpleError({
@@ -58,7 +69,7 @@ export class JudicialRecordFileStore {
 
     /**
      * Removing the object is what actually gets rid of the document; the record only records that it happened.
-     * So this throws rather than reporting, and the caller marks the record as removed only once it returns.
+     * So this throws rather than reporting, and the caller only commits what it recorded once it returns.
      */
     static async remove(key: string): Promise<void> {
         this.assertConfigured();

@@ -1,3 +1,7 @@
+import type { TestSecurityKey } from '@stamhoofd/frontend-security-keys/tests/securityKeys.ts';
+import { answerAsSecurityKey, createTestSecurityKey, createTestSession, encryptTestItem } from '@stamhoofd/frontend-security-keys/tests/securityKeys.ts';
+import { lockSecurityKey } from '@stamhoofd/frontend-security-keys/unlockedSecurityKeys.ts';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, JudicialRecordReviewDetails, JudicialRecordReviewDecision, JudicialRecordReviewView as JudicialRecordReviewViewStruct, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, MembersBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
@@ -6,6 +10,10 @@ import { CenteredMessage } from '../overlays/CenteredMessage';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import JudicialRecordReviewView from './JudicialRecordReviewView.vue';
+
+const authenticate = vi.hoisted(() => vi.fn());
+vi.mock('@simplewebauthn/browser', () => ({ startRegistration: vi.fn(), startAuthentication: authenticate }));
+vi.mock('@stamhoofd/frontend-application/passkeyAvailability.ts', () => ({ getPasskeyDomain: () => 'example.org', getPasskeyUnavailableReason: () => null }));
 
 /**
  * The checks themselves are covered by @stamhoofd/judicial-record-check, which builds its own signed pdfs for
@@ -57,6 +65,7 @@ const notEmptyReport = () => createReport({
 
 beforeEach(() => {
     check.mockReset();
+    authenticate.mockReset();
     check.mockResolvedValue({ report: notEmptyReport(), certificatePath: null, extract: null } as never);
 });
 
@@ -129,10 +138,13 @@ function waiting(options: Partial<{ reviewDecision: JudicialRecordReviewDecision
     });
 }
 
-function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT, ...props }: {
+function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT, context, width = 600, ...props }: {
     member?: PlatformMember;
     reviewView?: JudicialRecordReviewViewStruct | Error;
     document?: Uint8Array | Error;
+    /** With its own requests, for the parts that need a real session. */
+    context?: SessionContext;
+    width?: number;
     getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
     getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
     savedHandler?: ((navigate: unknown) => Promise<void>) | null;
@@ -144,10 +156,10 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
 
     const view = render(JudicialRecordReviewView, {
         props: { member, ...props },
-        attrs: { style: 'width: 600px;' },
+        attrs: { style: `width: ${width}px;` },
         global: {
             provide: {
-                $context: { authenticatedServer: { request } },
+                $context: context ?? { authenticatedServer: { request } },
                 reactive_navigation_pop: pop,
                 reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_present: present,
@@ -422,4 +434,78 @@ test('still lets the reviewer decide when the automatic check crashed, which is 
     await expect.element(view.getByText('automatische controle niet uitvoeren', { exact: false })).toBeVisible();
 
     expect(outcomeButton(JudicialRecordReviewDecision.Ok)).not.toBeNull();
+});
+
+/** An extract encrypted for `keys`, in a session where the authenticator holds `touched`. */
+async function renderEncrypted({ encryptedFor, touched, width }: { encryptedFor?: TestSecurityKey; touched?: TestSecurityKey; width?: number } = {}) {
+    const session = createTestSession();
+    const organizationId = session.context.organization!.id;
+    const key = encryptedFor ?? await createTestSecurityKey({ organizationId });
+    const touchedKey = touched ?? key;
+    const { item, ciphertext } = await encryptTestItem({ organizationId, keys: [key], data: DOCUMENT });
+
+    const reviewView = waiting();
+    reviewView.encryption = item;
+    const reviewRequest = createRequest({ reviewView, document: ciphertext });
+    session.authenticatedServer.request.mockImplementation((options: { path: string; method: string }) => {
+        if (options.path === '/encryption-keys/unlock-data') {
+            return Promise.resolve({ data: [touchedKey.unlockData] });
+        }
+        return reviewRequest(options);
+    });
+    authenticate.mockImplementation(answerAsSecurityKey(touchedKey).answer);
+
+    return { ...renderView({ context: session.context, width }), context: session.context };
+}
+
+test('asks for a security key before it shows an encrypted extract, and offers nothing to decide until then', async () => {
+    const { view } = await renderEncrypted();
+
+    const unlock = view.getByTestId('security-key-unlock');
+    await expect.element(unlock).toBeVisible();
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+    expect(check).not.toHaveBeenCalled();
+
+    await unlock.click();
+    await waitForDecision();
+
+    await expect.poll(() => check).toHaveBeenCalledOnce();
+    expect(new Uint8Array(check.mock.calls[0][0].data as Uint8Array)).toEqual(DOCUMENT);
+    expect(byTestId('security-key-unlock')).toBeNull();
+});
+
+test('takes the extract off the screen when the key is locked', async () => {
+    // Wide enough for a column of its own, which is not part of what the prompt for the key replaces
+    const { view, context } = await renderEncrypted({ width: 2400 });
+    await view.getByTestId('security-key-unlock').click();
+    await waitForDecision();
+    await expect.poll(() => byTestId('pdf-viewer')).not.toBeNull();
+
+    lockSecurityKey(context);
+
+    await expect.element(view.getByTestId('security-key-unlock')).toBeVisible();
+    expect(byTestId('pdf-viewer')).toBeNull();
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+});
+
+test('opens the next extract without another touch', async () => {
+    const { view, context } = await renderEncrypted();
+    await view.getByTestId('security-key-unlock').click();
+    await waitForDecision();
+    await view.unmount();
+
+    renderView({ context });
+    await waitForDecision();
+
+    expect(authenticate).toHaveBeenCalledOnce();
+});
+
+test('asks for another key when the one that was touched does not open the extract', async () => {
+    const organizationId = crypto.randomUUID();
+    const { view } = await renderEncrypted({ touched: await createTestSecurityKey({ organizationId }) });
+    await view.getByTestId('security-key-unlock').click();
+
+    await expect.element(view.getByText('Probeer een andere beveiligingssleutel', { exact: false })).toBeVisible();
+    await expect.element(view.getByTestId('security-key-unlock')).toBeVisible();
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
 });

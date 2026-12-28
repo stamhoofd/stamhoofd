@@ -25,6 +25,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
+import { JudicialRecordService } from '../../../services/judicial-record/JudicialRecordService.js';
 import { SQL } from '@stamhoofd/node-sql';
 import { isAbortedError, isCanceledError } from '@stamhoofd/queues';
 
@@ -118,6 +119,8 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
                 });
             }
 
+            // The database deletes the records together with the members, but not their documents
+            await JudicialRecordService.removeForDeletedOrganization(organization.id);
             await organization.delete();
 
             if (organization.meta.tags.length > 0) {

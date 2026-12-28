@@ -30,6 +30,7 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { BalanceItemService } from '../services/BalanceItemService.js';
+import { JudicialRecordService } from '../services/judicial-record/JudicialRecordService.js';
 import { PlatformMembershipService } from '../services/PlatformMembershipService.js';
 import { RegistrationService } from '../services/RegistrationService.js';
 import { MemberUserSyncer } from './MemberUserSyncer.js';
@@ -67,7 +68,7 @@ export async function findEqualMembers({
 export async function mergeTwoMembers(
     base: Member,
     other: Member,
-    options?: { updateDocuments?: boolean },
+    options?: { updateDocuments?: boolean; removeJudicialRecord?: boolean },
 ): Promise<void> {
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Merging duplicate members' });
 
@@ -77,6 +78,11 @@ export async function mergeTwoMembers(
 
     if (!base.existsInDatabase) {
         throw new Error('Cannot merge to base member that does not exist in database');
+    }
+
+    if (other.existsInDatabase && options?.removeJudicialRecord !== false) {
+        // First, because it can fail on the file storage: nothing is merged yet then
+        await JudicialRecordService.removeForDeletedMember(other.id);
     }
 
     mergeMemberDetails(base, other);

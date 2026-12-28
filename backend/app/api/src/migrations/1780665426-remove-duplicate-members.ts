@@ -139,7 +139,11 @@ export default new Migration(async () => {
             continue;
         }
 
-        await mergeTwoMembers(memberA, memberB, { updateDocuments: false });
+        await mergeTwoMembers(memberA, memberB, {
+            updateDocuments: false,
+            // The table of the judicial records is created by a later migration
+            removeJudicialRecord: false,
+        });
     }
 });
 
