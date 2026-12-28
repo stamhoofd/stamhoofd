@@ -264,9 +264,11 @@ const email = computed({
     },
 });
 
-const passwordEnabled = useLoginMethodEnabled(email, LoginMethod.Password);
-const ssoEnabled = useLoginMethodEnabled(email, LoginMethod.SSO);
-const googleEnabled = useLoginMethodEnabled(email, LoginMethod.Google);
+// The address being typed can be incomplete, and would disable its own field
+const savedEmail = computed(() => $user.value?.email ?? '');
+const passwordEnabled = useLoginMethodEnabled(savedEmail, LoginMethod.Password);
+const ssoEnabled = useLoginMethodEnabled(savedEmail, LoginMethod.SSO);
+const googleEnabled = useLoginMethodEnabled(savedEmail, LoginMethod.Google);
 const { hasLanguages, switchLanguage } = useSwitchLanguage();
 
 const ssoConfig = useLoginMethod(LoginMethod.SSO);
