@@ -285,9 +285,13 @@ describe('Endpoint.DeliverMemberJudicialRecord', () => {
         ).rejects.toThrow(STExpect.simpleError({ code: 'certificate_revoked' }));
     });
 
-    test('It removes the delivered document, also when the delivery was refused', async () => {
+    test('It never writes the document to disk, also not while it is checked', async () => {
         const { organization, token, member } = await setup();
-        deliver.mockRejectedValue(new Error('Anything at all'));
+        let filesDuringDelivery: string[] | null = null;
+        deliver.mockImplementation(async () => {
+            filesDuringDelivery = await fs.readdir(uploadDirectory);
+            throw new Error('Anything at all');
+        });
 
         await expect(
             testServer.test(
@@ -300,6 +304,7 @@ describe('Endpoint.DeliverMemberJudicialRecord', () => {
             ),
         ).rejects.toThrow('Anything at all');
 
+        expect(filesDuringDelivery).toEqual([]);
         expect(await fs.readdir(uploadDirectory)).toEqual([]);
     });
 
