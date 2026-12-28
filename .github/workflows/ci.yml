@@ -775,13 +775,63 @@ jobs:
                       tests/playwright/test-results
                   retention-days: 1
 
+    # Weekly: our own app, for the phones below. A debug version, so no certificates are needed.
+    job_build_android_app:
+        name: 'Build Android app'
+        timeout-minutes: 30
+        runs-on: ubuntu-latest
+        needs: [job_setup, job_build_shared]
+        if: needs.job_setup.outputs.weekly == 'true'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            - name: Download shared build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: shared-dist
+            - name: Build the app
+              run: tests/playwright/scripts/build-app.sh android
+            - name: Upload the app
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: app-android
+                  path: frontend/app/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+                  if-no-files-found: error
+                  retention-days: 1
+
+    job_build_ios_app:
+        name: 'Build iOS app'
+        timeout-minutes: 45
+        runs-on: xcode-27
+        needs: [job_setup, job_build_shared]
+        if: needs.job_setup.outputs.weekly == 'true'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            - name: Download shared build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: shared-dist
+            - name: Build the app
+              run: tests/playwright/scripts/build-app.sh ios
+            # An artifact does not keep which files can be executed
+            - name: Pack the app
+              run: tar -czf "$RUNNER_TEMP/ios-app.tar.gz" -C frontend/app/mobile/ios/App/build/Build/Products/Debug-iphonesimulator App.app
+            - name: Upload the app
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: app-ios
+                  path: ${{ runner.temp }}/ios-app.tar.gz
+                  if-no-files-found: error
+                  retention-days: 1
+
     # Weekly: places an order with the real keyboard. Browsers on Android change how the keyboard covers a page every now
     # and then, and the browsers of the other tests have no keyboard.
     job_test_android:
         name: 'Android Tests (${{ matrix.android }})'
         timeout-minutes: 60
         runs-on: ubuntu-latest
-        needs: [job_setup, job_build_shared, job_build_playwright]
+        needs: [job_setup, job_build_shared, job_build_playwright, job_build_android_app]
         if: needs.job_setup.outputs.weekly == 'true'
         strategy:
             fail-fast: false
@@ -804,6 +854,11 @@ jobs:
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: playwright-dist
+            - name: Download the app
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: app-android
+                  path: ${{ runner.temp }}/app
             - name: Start Android emulator
               timeout-minutes: 15
               run: tests/playwright/scripts/start-android-emulator.sh ${{ matrix.android }}
@@ -815,6 +870,7 @@ jobs:
             - name: Run Android tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
+                  PLAYWRIGHT_ANDROID_APP: ${{ runner.temp }}/app/app-debug.apk
               run: pnpm --dir tests/playwright run test:compiled
             - name: Restore runner DNS
               if: always()
@@ -839,7 +895,7 @@ jobs:
         name: 'iOS Tests (${{ matrix.ios }})'
         timeout-minutes: 95
         runs-on: ${{ matrix.runner }}
-        needs: [job_setup, job_build_shared, job_build_playwright]
+        needs: [job_setup, job_build_shared, job_build_playwright, job_build_ios_app]
         if: needs.job_setup.outputs.weekly == 'true'
         strategy:
             fail-fast: false
@@ -867,9 +923,17 @@ jobs:
             - name: Start iOS simulator
               timeout-minutes: 30
               run: tests/playwright/scripts/start-ios-simulator.sh ${{ matrix.ios }}
+            - name: Download the app
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: app-ios
+                  path: ${{ runner.temp }}
+            - name: Unpack the app
+              run: tar -xzf "$RUNNER_TEMP/ios-app.tar.gz" -C "$RUNNER_TEMP"
             - name: Run iOS tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
+                  PLAYWRIGHT_IOS_APP: ${{ runner.temp }}/App.app
               run: pnpm --dir tests/playwright run test:compiled
             - name: Upload videos
               if: failure() || cancelled()
@@ -1281,6 +1345,8 @@ jobs:
             - job_test_components_vitest
             - job_boot
             - job_test_playwright
+            - job_build_android_app
+            - job_build_ios_app
             - job_test_android
             - job_test_ios
         if: |

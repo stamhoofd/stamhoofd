@@ -6,7 +6,23 @@ import type { PhoneFailure } from './PhoneFailure.js';
 /** Android stops a recording after this time. */
 const recordingSeconds = 180;
 
+const startSeconds = 180;
+
 const hardKeyboardSetting = 'secure show_ime_with_hard_keyboard';
+
+const webViewFlagsPath = '/data/local/tmp/webview-command-line';
+
+/** 10.0.2.2 is the computer that runs the emulator. */
+const chromiumFlags = ['--ignore-certificate-errors', '--host-resolver-rules="MAP *.stamhoofd 10.0.2.2"'];
+
+/** Playwright waits forever when the browser crashes. */
+async function limitTime<T>(promise: Promise<T>, message: string): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${message} in ${startSeconds} seconds`)), startSeconds * 1000);
+    });
+    return await Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 type ElementLayout = {
     left: number;
@@ -29,7 +45,7 @@ type Layout<T> = {
 };
 
 /**
- * A browser in an Android emulator, with the real keyboard. The user is simulated with `adb`, not with the events of
+ * A browser or our own app in an Android emulator, with the real keyboard. The user is simulated with `adb`, not with the events of
  * Playwright: only a real tap opens the keyboard.
  *
  * Positions are in pixels of the screen. Android tells where the keyboard is: what the browser tells the page about it can
@@ -37,7 +53,8 @@ type Layout<T> = {
  */
 export class AndroidPhone {
     private readonly device: AndroidDevice;
-    private readonly browser: string;
+    /** The name of the package of the browser or the app */
+    private readonly app: string;
     private openedPage: Page | null = null;
     private pageTop = 0;
     private pixelRatio = 1;
@@ -45,58 +62,48 @@ export class AndroidPhone {
     private lastLayout: Layout<Record<string, unknown>> | null = null;
     private recording: { files: string[]; stop: () => Promise<void> } | null = null;
 
-    private constructor(device: AndroidDevice, browser: string) {
+    private constructor(device: AndroidDevice, app: string) {
         this.device = device;
-        this.browser = browser;
+        this.app = app;
     }
 
     /**
-     * @param browser Package name of a browser based on Chromium that is installed in the emulator.
+     * @param app Package name of our own app or a browser based on Chromium that is installed in the emulator.
      */
-    static async connect(browser: string): Promise<AndroidPhone> {
+    static async connect(app: string): Promise<AndroidPhone> {
         const devices = await _android.devices();
         // Not a phone that happens to be connected: this changes settings
-        const device = devices.find(device => device.serial().startsWith('emulator-'));
+        const emulators = devices.filter(device => device.serial().startsWith('emulator-'));
+        // The same variable as adb, for when more than one runs
+        const device = emulators.find(device => !process.env.ANDROID_SERIAL || device.serial() === process.env.ANDROID_SERIAL);
         if (!device) {
             throw new Error('No Android emulator is running. See the README of the Playwright tests.');
         }
-        return new AndroidPhone(device, browser);
+        return new AndroidPhone(device, app);
     }
 
     get page(): Page {
         if (!this.openedPage) {
-            throw new Error('Call start first');
+            throw new Error('Call openBrowser or openApp first');
         }
         return this.openedPage;
     }
 
-    /** Starts the browser and records the screen. Always call `close` afterwards, also when this fails. */
+    /** Records the screen and changes the settings that the tests need. Always call `close` afterwards, also when this fails. */
     async start() {
         this.record();
         this.hardKeyboard = (await this.shell(`settings get ${hardKeyboardSetting}`)).trim();
         await this.shell(`settings put ${hardKeyboardSetting} 1`);
         // Android asks to wait or close when the slow emulator does not respond, over everything else
         await this.shell('settings put global hide_error_dialogs 1');
-        // Only the debug app reads the command line flags
-        await this.shell(`am set-debug-app --persistent ${this.browser}`);
-        // Chrome asks for the notifications on top of the first page. Android 17 and later need the local network permission
-        // to reach the computer. Older versions ignore a permission they do not know.
-        for (const permission of ['POST_NOTIFICATIONS', 'ACCESS_LOCAL_NETWORK']) {
-            await this.shell(`pm grant ${this.browser} android.permission.${permission}`);
-        }
+    }
 
-        const launch = this.device.launchBrowser({
-            pkg: this.browser,
-            // 10.0.2.2 is the computer that runs the emulator
-            args: ['--ignore-certificate-errors', '--host-resolver-rules="MAP *.stamhoofd 10.0.2.2"'],
-        });
-        // Playwright waits forever when the browser crashes
-        const seconds = 180;
-        let timer: NodeJS.Timeout | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error(`${this.browser} did not start in ${seconds} seconds`)), seconds * 1000);
-        });
-        const context = await Promise.race([launch, timeout]).finally(() => clearTimeout(timer));
+    async openBrowser() {
+        // Only the debug app reads the command line flags
+        await this.shell(`am set-debug-app --persistent ${this.app}`);
+        // Chrome asks for the notifications on top of the first page
+        await this.grantPermissions('POST_NOTIFICATIONS', 'ACCESS_LOCAL_NETWORK');
+        const context = await limitTime(this.device.launchBrowser({ pkg: this.app, args: chromiumFlags }), `${this.app} did not start`);
         // The browser opens the tabs of an earlier test again
         const tabs = context.pages();
         this.openedPage = await context.newPage();
@@ -105,13 +112,43 @@ export class AndroidPhone {
         }
     }
 
+    /**
+     * Installs and opens our own app, without the data of an earlier test.
+     *
+     * @param apk The debug version of the app
+     * @param script Runs before the scripts of the app
+     */
+    async openApp(apk: string, script: string) {
+        await this.device.installApk(apk);
+        await this.shell(`pm clear ${this.app}`);
+        await this.grantPermissions('ACCESS_LOCAL_NETWORK');
+        // Every app reads these flags for its web view, but only in an emulator
+        await this.shell(`echo '_ ${chromiumFlags.join(' ')}' > ${webViewFlagsPath}`);
+        await this.shell(`am start -W -n ${this.app}/.MainActivity`);
+        const webView = await this.device.webView({ pkg: this.app }, { timeout: startSeconds * 1000 });
+        this.openedPage = await limitTime(webView.page(), 'The web view did not start');
+        await this.page.addInitScript(script);
+        await this.page.reload();
+        await this.measurePage();
+    }
+
+    /**
+     * Android 17 and later need ACCESS_LOCAL_NETWORK to reach the computer. Older versions ignore a permission they do not
+     * know.
+     */
+    private async grantPermissions(...permissions: string[]) {
+        for (const permission of permissions) {
+            await this.shell(`pm grant ${this.app} android.permission.${permission}`);
+        }
+    }
+
     /** Puts everything back that `start` changed. */
     async close() {
         try {
-            await this.shell(`am force-stop ${this.browser}`);
+            await this.shell(`am force-stop ${this.app}`);
             await this.shell('am clear-debug-app');
             await this.shell('settings delete global hide_error_dialogs');
-            await this.shell('rm -f /data/local/tmp/chrome-command-line');
+            await this.shell(`rm -f /data/local/tmp/chrome-command-line ${webViewFlagsPath}`);
             await this.shell(this.hardKeyboard === 'null'
                 ? `settings delete ${hardKeyboardSetting}`
                 : `settings put ${hardKeyboardSetting} ${this.hardKeyboard}`);
@@ -193,6 +230,17 @@ export class AndroidPhone {
     /** Types in the field that has the focus. */
     async type(text: string) {
         await this.shell(`input text '${text.replaceAll(' ', '%s')}'`);
+    }
+
+    /** Removes the last characters of the field that has the focus. */
+    async erase(count: number) {
+        await this.shell(`input keyevent ${Array.from({ length: count }, () => 'KEYCODE_DEL').join(' ')}`);
+    }
+
+    /** Closes a sheet at the bottom of the screen with a tap on the page behind it. */
+    async closeSheet() {
+        const sheet = (await this.page.getByRole('dialog').boundingBox())!;
+        await this.shell(`input tap ${Math.round((sheet.x + sheet.width / 2) * this.pixelRatio)} ${Math.round(this.pageTop + sheet.y / 2 * this.pixelRatio)}`);
     }
 
     /** Closes the keyboard with the back button of Android. */

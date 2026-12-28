@@ -8,8 +8,14 @@ const phoneTests = /\.phone\.spec\.[jt]s$/;
 /** Tests for a browser in an Android emulator. They only run when PLAYWRIGHT_ANDROID_BROWSER is set, without the other tests. */
 const androidTests = /\.android\.spec\.[jt]s$/;
 
+/** Tests for our own app in an Android emulator. They only run when PLAYWRIGHT_ANDROID_APP is set, without the other tests. */
+const androidAppTests = /\.android-app\.spec\.[jt]s$/;
+
 /** Tests for Safari in an iOS simulator. They only run when PLAYWRIGHT_IOS_DEVICE is set, without the other tests. */
 const iosTests = /\.ios\.spec\.[jt]s$/;
+
+/** Tests for our own app in an iOS simulator. They only run when PLAYWRIGHT_IOS_APP is set, also without the other tests. */
+const iosAppTests = /\.ios-app\.spec\.[jt]s$/;
 
 /**
  * Skips tests tagged @extra unless explicitly requested via PLAYWRIGHT_INCLUDE_EXTRA env var.
@@ -27,7 +33,7 @@ function skipExtra(browser?: 'chromium' | 'webkit') {
 const projects: Project[] = [
     {
         name: 'chromium',
-        testIgnore: [phoneTests, androidTests, iosTests],
+        testIgnore: [phoneTests, androidTests, androidAppTests, iosTests, iosAppTests],
         use: {
             ...devices['Desktop Chrome'],
             channel: 'chromium',
@@ -67,14 +73,31 @@ const projects: Project[] = [
         expect: { timeout: 30_000 },
     },
     {
+        name: 'android-app',
+        testMatch: androidAppTests,
+        timeout: 10 * 60_000,
+        expect: { timeout: 30_000 },
+    },
+    {
         name: 'ios',
         testMatch: iosTests,
         timeout: 22 * 60_000,
     },
+    {
+        name: 'ios-app',
+        testMatch: iosAppTests,
+        timeout: 22 * 60_000,
+    },
 ];
 
-/** Which of the projects on a real phone runs, instead of all others. */
-const phoneProject = process.env.PLAYWRIGHT_ANDROID_BROWSER ? 'android' : (process.env.PLAYWRIGHT_IOS_DEVICE ? 'ios' : null);
+/** The projects that need a phone, with whether they can run. If one can, the other projects do not run. */
+const phoneProjects: Record<string, boolean> = {
+    'android': !!process.env.PLAYWRIGHT_ANDROID_BROWSER,
+    'android-app': !!process.env.PLAYWRIGHT_ANDROID_APP,
+    'ios': !!process.env.PLAYWRIGHT_IOS_DEVICE,
+    'ios-app': !!process.env.PLAYWRIGHT_IOS_DEVICE && !!process.env.PLAYWRIGHT_IOS_APP,
+};
+const hasPhone = Object.values(phoneProjects).includes(true);
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -128,5 +151,5 @@ export default defineConfig({
         actionTimeout: process.env.CI ? 30_000 : 10_000,
     },
 
-    projects: projects.filter(({ name }) => phoneProject ? name === phoneProject : name !== 'android' && name !== 'ios'),
+    projects: projects.filter(({ name }) => phoneProjects[name!] ?? !hasPhone),
 });

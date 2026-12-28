@@ -4,12 +4,13 @@ import { test as base } from './base.js';
 
 export { setup } from './base.js';
 
-/** Runs the test in a browser in an Android emulator (*.android.spec.ts). */
+/** Runs the test in an Android emulator, in a browser (*.android.spec.ts) or in our own app (*.android-app.spec.ts). */
 export const test = base.extend<{ phone: AndroidPhone }>({
     // eslint-disable-next-line no-empty-pattern
     phone: async ({}, use, testInfo) => {
-        const phone = await AndroidPhone.connect(process.env.PLAYWRIGHT_ANDROID_BROWSER!);
-        let failure: string | null = 'The browser did not start';
+        const app = testInfo.project.name === 'android-app' ? 'com.stamhoofd.stamhoofd' : process.env.PLAYWRIGHT_ANDROID_BROWSER!;
+        const phone = await AndroidPhone.connect(app);
+        let failure: string | null = 'The phone did not start';
         try {
             await phone.start();
             await use(phone);

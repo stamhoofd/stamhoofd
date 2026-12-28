@@ -71,23 +71,28 @@ async function drawPositions(file, { pixelRatio, keyboardTop, elements }) {
     return await image.composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${boxes.join('')}</svg>`) }]).png().toBuffer();
 }
 
-/** What went wrong on a phone: a text, and files to show. */
-async function readFailure(artifact) {
+/** What went wrong in every test on a phone: a text, and files to show. */
+async function readFailures(artifact) {
+    const failures = await find(path.join(artifacts, artifact), 'failure.json');
     // The last attempt: Playwright adds -retry1 to the folder
-    const files = await find(path.join(artifacts, artifact), 'failure.json');
-    const file = files.find(file => path.dirname(file).endsWith('-retry1')) ?? files[0];
-    if (!file) {
-        return { text: 'The phone did not start or the tests did not run, see the log of the job.', files: [] };
+    const files = failures.filter(file => !failures.includes(path.join(`${path.dirname(file)}-retry1`, 'failure.json')));
+    if (files.length === 0) {
+        return [{ title: artifact, text: 'The phone did not start or the tests did not run, see the log of the job.', files: [] }];
     }
-    const folder = path.dirname(file);
-    const failure = JSON.parse(await readFile(file, 'utf8'));
-    const picture = path.join(output, `${artifact}.png`);
-    await writeFile(picture, await drawPositions(path.join(folder, 'failure.png'), failure));
-    const videos = (await readdir(folder)).filter(name => name.endsWith('.mp4')).sort();
-    return {
-        text: failure.message.slice(0, 1500),
-        files: [{ label: 'Screen', file: picture }, ...videos.map((name, index) => ({ label: videos.length === 1 ? 'Video' : `Video ${index + 1}`, file: path.join(folder, name) }))],
-    };
+    return await Promise.all(files.map(async (file) => {
+        const folder = path.dirname(file);
+        // The folder starts with the name of the test file, such as dashboard.android-app.spec.ts
+        const title = /^[a-z-]+\.(android|ios)-app-/.test(path.basename(folder)) ? `${artifact} our app` : `${artifact} browser`;
+        const failure = JSON.parse(await readFile(file, 'utf8'));
+        const picture = path.join(output, `${title}.png`);
+        await writeFile(picture, await drawPositions(path.join(folder, 'failure.png'), failure));
+        const videos = (await readdir(folder)).filter(name => name.endsWith('.mp4')).sort();
+        return {
+            title,
+            text: failure.message.slice(0, 1500),
+            files: [{ label: 'Screen', file: picture }, ...videos.map((name, index) => ({ label: videos.length === 1 ? 'Video' : `Video ${index + 1}`, file: path.join(folder, name) }))],
+        };
+    }));
 }
 
 async function toHtml(reports) {
@@ -122,7 +127,7 @@ await mkdir(output, { recursive: true });
 const reports = [];
 for (const artifact of (existsSync(artifacts) ? await readdir(artifacts) : []).sort()) {
     try {
-        reports.push({ title: artifact, ...await readFailure(artifact) });
+        reports.push(...await readFailures(artifact));
     } catch (error) {
         console.error(error);
         reports.push({ title: artifact, text: 'Could not read the results, see the artifacts of the run.', files: [] });
@@ -133,7 +138,7 @@ if (reports.length === 0) {
 }
 for (const { title, files } of reports) {
     for (const entry of files) {
-        entry.link = upload(entry.file, `${title}/${entry.label.replaceAll(/\W+/g, '-')}${path.extname(entry.file)}`);
+        entry.link = upload(entry.file, `${title.replaceAll(' ', '-')}/${entry.label.replaceAll(/\W+/g, '-')}${path.extname(entry.file)}`);
     }
 }
 

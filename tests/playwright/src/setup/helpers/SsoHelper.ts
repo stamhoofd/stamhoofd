@@ -12,7 +12,7 @@ import { CaddyConfigHelper } from './CaddyConfigHelper.js';
 export class SsoHelper {
     /** The Android and iOS tests do not sign in, and the macOS runners in CI cannot run containers. */
     static get isNeeded() {
-        return !process.env.PLAYWRIGHT_IOS_DEVICE && !process.env.PLAYWRIGHT_ANDROID_BROWSER;
+        return !process.env.PLAYWRIGHT_IOS_DEVICE && !process.env.PLAYWRIGHT_ANDROID_BROWSER && !process.env.PLAYWRIGHT_ANDROID_APP;
     }
 
     /**
