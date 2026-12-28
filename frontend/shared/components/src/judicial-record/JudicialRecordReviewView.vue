@@ -428,11 +428,9 @@ async function decide(outcome: JudicialRecordReviewAction) {
     }
 
     if (!JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(outcome)) {
-        const name = JudicialRecordHelper.getReviewDecisionName(outcome);
-
         const confirmed = await CenteredMessage.confirm({
-            title: $t('%aDg', { member: memberName, outcome: name.toLocaleLowerCase() }),
-            confirmText: name,
+            title: $t('Uittreksel van {member} goedkeuren?', { member: memberName }),
+            confirmText: $t('Goedkeuren'),
             description: $t('%aCH'),
             destructive: false,
         });
