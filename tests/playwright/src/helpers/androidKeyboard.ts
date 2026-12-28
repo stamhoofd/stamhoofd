@@ -22,6 +22,7 @@ export function expectSamePlace(actual: ElementLayout, expected: ElementLayout, 
     for (const side of ['left', 'right', 'top', 'bottom'] as const) {
         expect(Math.abs(actual[side] - expected[side]), `${message} (${side}: ${actual[side]}, was ${expected[side]})`).toBeLessThanOrEqual(2);
     }
+    expect(actual.covered, `${message}, and nothing else covers it`).toBe(expected.covered);
 }
 
 /** Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it. */
