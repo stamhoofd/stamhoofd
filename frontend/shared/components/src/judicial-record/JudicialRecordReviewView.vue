@@ -177,6 +177,7 @@ import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
 import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './judicialRecordLimits';
 import type { JudicialRecordReviewSession } from './JudicialRecordReviewSession';
 import { JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS, useJudicialRecordDocument, useJudicialRecordReviewView, useSubmitJudicialRecordReview } from './useJudicialRecordReview';
+import { useWaitingJudicialRecords } from './useWaitingJudicialRecords';
 
 const props = withDefaults(defineProps<{
     member: PlatformMember;
@@ -205,6 +206,7 @@ const errors = useErrors();
 const fetchDocument = useJudicialRecordDocument();
 const fetchReviewView = useJudicialRecordReviewView();
 const submitReview = useSubmitJudicialRecordReview();
+const { reloadWaitingCount } = useWaitingJudicialRecords();
 const memberViewLoaders = useMemberViewLoaders();
 
 const memberName = props.member.patchedMember.firstName;
@@ -508,6 +510,9 @@ async function sendReview(outcome: JudicialRecordReviewAction, comment: string |
             await load();
         }
         throw error;
+    } finally {
+        // Not awaited: the reviewer goes on to the next extract
+        void reloadWaitingCount();
     }
     props.session?.changed();
 }

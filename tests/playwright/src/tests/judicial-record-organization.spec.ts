@@ -37,6 +37,7 @@ test.describe('Judicial record of an individual organization @judicial-record-or
         await scenario.login(page, scenario.admin);
         await installVirtualAuthenticator(page, { hasPrf: true });
         const dashboard = `${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${scenario.organization.uri}`;
+        const moreTab = page.locator('[data-testid="tab-button"][data-tab-id="more"]');
 
         await test.step('turn the feature on as an administrator of the organization', async () => {
             await page.goto(`${dashboard}/instellingen/experimenten`);
@@ -78,6 +79,10 @@ test.describe('Judicial record of an individual organization @judicial-record-or
         await test.step('open the extract with the security key and ask for another one', async () => {
             await scenario.addWaitingMember('Jonas');
             await page.goto(`${dashboard}/uittreksels-strafregister`);
+            await expect(moreTab).toContainText('2');
+            await moreTab.click();
+            await expect(page.locator('[data-testid="tab-dropdown-item"][data-tab-id="judicial-records"]')).toContainText('2');
+            await page.keyboard.press('Escape');
             await page.getByTestId('judicial-records-review').click();
             await page.getByText('Lotte Peeters').first().click();
             await page.getByTestId('security-key-unlock').click();
@@ -94,6 +99,7 @@ test.describe('Judicial record of an individual organization @judicial-record-or
             await page.locator('.judicial-record-review-view').getByTestId('close-button').click();
             await expect(page.getByText('Jonas Janssens').first()).toBeVisible();
             await expect(page.getByText('Lotte Peeters')).toHaveCount(0);
+            await expect(moreTab).toContainText('1');
         });
 
         await test.step('ask the member again, with the reason', async () => {

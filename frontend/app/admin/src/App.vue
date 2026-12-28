@@ -13,6 +13,7 @@ import { buildTranslatedUrl } from '@stamhoofd/components/containers/TranslatedU
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { canOpenJudicialRecords, createJudicialRecordsTab } from '@stamhoofd/components/judicial-record/judicialRecordsTab.ts';
+import { useWaitingJudicialRecordsBadge } from '@stamhoofd/components/judicial-record/useWaitingJudicialRecords.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -183,7 +184,8 @@ function getRoot() {
         }),
     });
 
-    const judicialRecordsTab = createJudicialRecordsTab();
+    const canReviewJudicialRecords = computed(() => canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization: null }));
+    const judicialRecordsTab = createJudicialRecordsTab({ badge: useWaitingJudicialRecordsBadge(canReviewJudicialRecords) });
 
     return new ComponentWithProperties(TabBarController, {
         tabs: computed(() => {
@@ -230,7 +232,7 @@ function getRoot() {
                 moreTab.items.push(eventNotificationsTab);
             }
 
-            if (canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization: null })) {
+            if (canReviewJudicialRecords.value) {
                 moreTab.items.push(judicialRecordsTab);
             }
 

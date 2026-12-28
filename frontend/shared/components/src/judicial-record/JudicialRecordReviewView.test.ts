@@ -111,8 +111,8 @@ function createMember({ identityMatches = true, hasDocument = true }: { identity
 }
 
 /**
- * One request handler for the three calls the view makes, told apart by path: what was decided before, the
- * bytes, and the decision going back.
+ * One request handler for the calls the view makes, told apart by path: what was decided before, the bytes,
+ * the decision going back, and how many extracts still wait after it.
  */
 function createRequest({ reviewView, document = DOCUMENT }: { reviewView: JudicialRecordReviewViewStruct | Error; document?: Uint8Array | Error }) {
     return vi.fn().mockImplementation(({ path, method }: { path: string; method: string }) => {
@@ -130,6 +130,10 @@ function createRequest({ reviewView, document = DOCUMENT }: { reviewView: Judici
 
         if (path.endsWith('/judicial-record/review') && method === 'POST') {
             return Promise.resolve({ data: MembersBlob.create({ members: [], organizations: [] }) });
+        }
+
+        if (path === '/judicial-records/count') {
+            return Promise.resolve({ data: { count: 1 } });
         }
 
         throw new Error('Unexpected request ' + method + ' ' + path);
@@ -226,6 +230,11 @@ async function openedSheet(present: ReturnType<typeof vi.fn>) {
     return inner.properties as { defaultValue: string; placeholder: string; action: ViewAction; saveHandler: (value: string) => Promise<void> };
 }
 
+/** The menu shows how many extracts wait, and only this view knows that one was decided. */
+function asksWaitingCount(request: ReturnType<typeof vi.fn>) {
+    return request.mock.calls.some(([options]) => options.path === '/judicial-records/count');
+}
+
 function postedBody(request: ReturnType<typeof vi.fn>) {
     return request.mock.calls.find(([options]) => options.method === 'POST')?.[0].body;
 }
@@ -294,6 +303,7 @@ test.each([
         pick(outcome);
 
         await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: null, recordId: RECORD_ID });
+        await expect.poll(() => asksWaitingCount(request)).toBe(true);
 
         // No sheet: an approval carries nothing for the member to read
         expect(present).not.toHaveBeenCalled();
@@ -499,6 +509,7 @@ test('shows what another reviewer decided in the meantime', async () => {
     expect(byTestId('judicial-record-decision')!.textContent).toContain('Benjamin');
     expect(byTestId('pdf-viewer')).toBeNull();
     expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+    expect(asksWaitingCount(request)).toBe(true);
 
     await view.unmount();
     await expect.poll(() => onFinished).toHaveBeenCalledTimes(1);
