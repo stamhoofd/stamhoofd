@@ -124,6 +124,13 @@
                         </STListItem>
                     </STList>
                 </template>
+
+                <template v-if="hasNext && !showBackForward">
+                    <hr>
+                    <STButton icon="arrow-down" data-testid="judicial-record-skip" @click="goForward">
+                        {{ $t('Volgende uittreksel') }}
+                    </STButton>
+                </template>
             </main>
         </div>
 
@@ -138,6 +145,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
@@ -151,7 +159,7 @@ import { useSecurityKeyUnlock } from '@stamhoofd/frontend-security-keys/useSecur
 import type { EncryptedItemKeys, JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
 import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewAction, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useErrors } from '../errors/useErrors';
@@ -167,6 +175,7 @@ import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
 import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
 import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './judicialRecordLimits';
+import type { JudicialRecordReviewSession } from './JudicialRecordReviewSession';
 import { JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS, useJudicialRecordDocument, useJudicialRecordReviewView, useSubmitJudicialRecordReview } from './useJudicialRecordReview';
 
 const props = withDefaults(defineProps<{
@@ -178,8 +187,12 @@ const props = withDefaults(defineProps<{
     /** Supplied by the list this member was opened from, so the arrows only appear when there is a list. */
     getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
     getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
+
+    /** Supplied by the list, to know when the reviewer comes back to it and whether it is still up to date then. */
+    session?: JudicialRecordReviewSession | null;
 }>(), {
     savedHandler: null,
+    session: null,
     getPrevious: null,
     getNext: null,
 });
@@ -211,6 +224,7 @@ const isLocked = computed(() => encryptedDocument.value !== null && privateKey.v
 
 const report = ref<JudicialRecordCheckReport | null>(null);
 const deliveredAt = ref<Date | null>(null);
+const recordId = ref<string | null>(null);
 const documentMissing = ref(false);
 
 /** Set when the extract was decided before: there is nothing left to decide, only to read back. */
@@ -269,7 +283,12 @@ function download(file: File) {
 }
 
 onMounted(() => {
+    props.session?.open();
     load().catch(reportCaughtException('browser.components.judicial_record_review_view'));
+});
+
+onBeforeUnmount(() => {
+    props.session?.close();
 });
 
 /**
@@ -294,6 +313,7 @@ async function fetchAndCheck() {
     const view = await fetchReviewView(props.member.id);
 
     deliveredAt.value = view.deliveredAt;
+    recordId.value = view.recordId;
 
     if (view.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
         decided.value = view;
@@ -331,9 +351,13 @@ watch(decryptedDocument, (data) => {
         // The key was locked: what it opened may not stay on the screen
         pdfData.value = null;
         report.value = null;
+        checkCrashed.value = false;
         return;
     }
-    errors.errorBox = null;
+    // Any other error is about something else, such as a decision that came too late for this extract
+    if (errors.errorBox?.hasCode('security_key_cannot_open_item')) {
+        errors.errorBox = null;
+    }
     openDocument(data).catch(reportCaughtException('browser.components.judicial_record_review_view'));
 });
 
@@ -403,12 +427,15 @@ async function decide(outcome: JudicialRecordReviewAction) {
         return;
     }
 
+    // The screen can load a newer extract while a sheet or popup is open, and that one has not been read yet
+    const reviewedId = recordId.value;
+
     if (outcome === JudicialRecordReviewAction.NotAdmitted) {
         await present({
             components: [
                 AsyncComponent(() => import('./JudicialRecordNotAdmittedView.vue'), {
                     member: props.member,
-                    removeHandler: () => sendReview(outcome, null),
+                    removeHandler: () => sendReview(outcome, null, reviewedId),
                     removedHandler: continueAfterDecision,
                 }),
             ],
@@ -430,7 +457,7 @@ async function decide(outcome: JudicialRecordReviewAction) {
         }
 
         try {
-            await submit(outcome, null);
+            await submit(outcome, null, reviewedId);
         } catch {
             // Shown in the view by submit, which only throws for the sheet with the comment
         }
@@ -457,7 +484,7 @@ async function decide(outcome: JudicialRecordReviewAction) {
                         });
                     }
 
-                    await submit(outcome, value.trim());
+                    await submit(outcome, value.trim(), reviewedId);
                 },
             }),
         ],
@@ -465,17 +492,32 @@ async function decide(outcome: JudicialRecordReviewAction) {
     });
 }
 
-async function sendReview(outcome: JudicialRecordReviewAction, comment: string | null) {
-    const blob = await submitReview(props.member.id, outcome, comment);
-    props.member.family.insertFromBlob(blob);
+async function sendReview(outcome: JudicialRecordReviewAction, comment: string | null, reviewedId: string | null) {
+    try {
+        const blob = await submitReview(props.member.id, outcome, comment, reviewedId);
+        props.member.family.insertFromBlob(blob);
+    } catch (error) {
+        if ((isSimpleError(error) || isSimpleErrors(error)) && (error.hasCode('judicial_record_already_reviewed') || error.hasCode('judicial_record_not_found'))) {
+            // Another reviewer was faster: show what they decided, or the extract that was delivered since
+            props.session?.changed();
+            pdfData.value = null;
+            encryptedDocument.value = null;
+            report.value = null;
+            viewerFailed.value = false;
+            checkCrashed.value = false;
+            await load();
+        }
+        throw error;
+    }
+    props.session?.changed();
 }
 
-async function submit(outcome: JudicialRecordReviewAction, comment: string | null) {
+async function submit(outcome: JudicialRecordReviewAction, comment: string | null, reviewedId: string | null) {
     saving.value = true;
     errors.errorBox = null;
 
     try {
-        await sendReview(outcome, comment);
+        await sendReview(outcome, comment, reviewedId);
         await continueAfterDecision();
     } catch (error) {
         errors.errorBox = new ErrorBox(error);
@@ -498,6 +540,8 @@ async function showMember() {
 }
 
 async function continueAfterDecision() {
+    Toast.success($t('De beoordeling van {member} is opgeslagen.', { member: memberName })).show();
+
     if (props.savedHandler) {
         await props.savedHandler(navigate);
         return;

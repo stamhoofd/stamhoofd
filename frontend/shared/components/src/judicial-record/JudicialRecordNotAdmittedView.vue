@@ -103,7 +103,7 @@ const steps = [
         description: $t('Maak de nodige interne afspraken en noteer die.'),
     },
     {
-        title: $t('Pas de functies van {member} aan of schrijf {member} uit.', { member: memberName }),
+        title: $t('Pas de functies van {member} aan.', { member: memberName }),
         description: $t('Zo is een uittreksel niet langer vereist.'),
     },
 ];

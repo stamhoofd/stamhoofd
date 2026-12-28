@@ -33,6 +33,7 @@ import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { judicialRecordListRow } from './judicialRecordListRow';
+import { JudicialRecordReviewSession } from './JudicialRecordReviewSession';
 
 type ObjectType = PlatformMember;
 
@@ -148,8 +149,11 @@ const allColumns: Column<ObjectType, any>[] = [
 
 const listFields = allColumns.filter(column => column.id !== 'name');
 
+const session = new JudicialRecordReviewSession(() => tableObjectFetcher.reset(true, true));
+
 const route = {
     component: async () => (await import('./JudicialRecordReviewView.vue')).default,
     objectKey: 'member',
+    getProperties: () => ({ session }),
 };
 </script>

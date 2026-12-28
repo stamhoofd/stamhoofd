@@ -49,6 +49,9 @@ export interface JudicialRecordReviewRequestWithReviewer {
 
     outcome: JudicialRecordReviewAction;
 
+    /** The record the reviewer looked at. Null for a client that does not send it yet. */
+    recordId?: string | null;
+
     /** The reason for a rejection for now. */
     comment: string | null;
 
@@ -166,11 +169,16 @@ export class JudicialRecordService {
             // Locked: of two reviewers who decide at the same time, the second one has to see the first decision
             const record = await this.getCurrentRecord(request.member, { lock: true });
 
-            if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
+            // Another id: a colleague rejected the extract the reviewer looked at, and the member delivered a new
+            // one since, which this reviewer has not seen
+            if (
+                record.reviewDecision !== JudicialRecordReviewDecision.UnderReview ||
+                (request.recordId && request.recordId !== record.id)
+            ) {
                 throw new SimpleError({
                     code: 'judicial_record_already_reviewed',
                     message: 'This judicial record was already reviewed',
-                    human: $t('%aDe'),
+                    human: $t('Iemand anders heeft intussen al beslist over dit uittreksel.'),
                     statusCode: 409,
                 });
             }
@@ -283,7 +291,7 @@ export class JudicialRecordService {
                 code: 'judicial_record_still_required',
                 message: 'The member still holds a responsibility that requires a judicial record',
                 human: $t(
-                    `{name} heeft nog een functie waarvoor een uittreksel vereist is. Pas eerst de functies van {name} aan of schrijf {name} uit, en verwijder het uittreksel daarna.`,
+                    `{name} heeft nog een functie waarvoor een uittreksel vereist is. Pas eerst de functies van {name} aan, en verwijder het uittreksel daarna.`,
                     { name: member.details.firstName },
                 ),
                 statusCode: 409,

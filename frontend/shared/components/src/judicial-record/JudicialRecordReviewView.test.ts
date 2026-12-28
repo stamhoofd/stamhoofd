@@ -11,6 +11,7 @@ import { CenteredMessage } from '../overlays/CenteredMessage';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import { memberViewLoadersKey } from '../members/memberViewLoaders';
+import { JudicialRecordReviewSession } from './JudicialRecordReviewSession';
 import JudicialRecordReviewView from './JudicialRecordReviewView.vue';
 
 const authenticate = vi.hoisted(() => vi.fn());
@@ -135,8 +136,11 @@ function createRequest({ reviewView, document = DOCUMENT }: { reviewView: Judici
     });
 }
 
-function waiting(options: Partial<{ reviewDecision: JudicialRecordReviewDecision; comment: string | null; hasDocument: boolean; reviewedAt: Date | null }> = {}) {
+const RECORD_ID = '5d2f7c1a-3b8e-4f60-9a17-c4e0d9b86f35';
+
+function waiting(options: Partial<{ recordId: string; reviewDecision: JudicialRecordReviewDecision; comment: string | null; hasDocument: boolean; reviewedAt: Date | null }> = {}) {
     return JudicialRecordReviewViewStruct.create({
+        recordId: options.recordId ?? RECORD_ID,
         reviewDecision: options.reviewDecision ?? JudicialRecordReviewDecision.UnderReview,
         reviewDetails: options.comment === undefined
             ? null
@@ -157,6 +161,7 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
     getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
     getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
     savedHandler?: ((navigate: unknown) => Promise<void>) | null;
+    session?: JudicialRecordReviewSession;
 } = {}) {
     const request = createRequest({ reviewView, document });
     const pop = vi.fn().mockResolvedValue(undefined);
@@ -259,7 +264,7 @@ test.each([
     expect(sheet.action.type).toBe('destructive');
     await sheet.saveHandler('  Onleesbaar.  ');
 
-    await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: 'Onleesbaar.' });
+    await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: 'Onleesbaar.', recordId: RECORD_ID });
     await expect.poll(() => pop).toHaveBeenCalled();
 });
 
@@ -288,7 +293,7 @@ test.each([
 
         pick(outcome);
 
-        await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: null });
+        await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: null, recordId: RECORD_ID });
 
         // No sheet: an approval carries nothing for the member to read
         expect(present).not.toHaveBeenCalled();
@@ -343,7 +348,7 @@ test('opens the next extract of the list once this one is decided', async () => 
         pick(JudicialRecordReviewDecision.Ok);
 
         await expect.poll(() => show).toHaveBeenCalled();
-        expect(postedBody(request)).toEqual({ reviewDecision: JudicialRecordReviewDecision.Ok, comment: null });
+        expect(postedBody(request)).toEqual({ reviewDecision: JudicialRecordReviewDecision.Ok, comment: null, recordId: RECORD_ID });
         expect(show.mock.calls[0][0].components[0].properties.member).toBe(other);
         expect(pop).not.toHaveBeenCalled();
     } finally {
@@ -478,6 +483,46 @@ test('offers nothing to decide while the document is still loading', async () =>
     await waitForDecision();
 });
 
+test('shows what another reviewer decided in the meantime', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const onFinished = vi.fn();
+    const { view, request } = renderView({ session: new JudicialRecordReviewSession(onFinished) });
+    await waitForDecision();
+
+    const decided = createRequest({ reviewView: waiting({ reviewDecision: JudicialRecordReviewDecision.Ok, comment: null, reviewedAt: new Date() }) });
+    request.mockImplementation((options: { path: string; method: string }) => options.method === 'POST'
+        ? Promise.reject(new SimpleError({ code: 'judicial_record_already_reviewed', message: 'Already reviewed' }))
+        : decided(options));
+    pick(JudicialRecordReviewDecision.Ok);
+
+    await expect.poll(() => byTestId('judicial-record-decision')).not.toBeNull();
+    expect(byTestId('judicial-record-decision')!.textContent).toContain('Benjamin');
+    expect(byTestId('pdf-viewer')).toBeNull();
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+
+    await view.unmount();
+    await expect.poll(() => onFinished).toHaveBeenCalledTimes(1);
+});
+
+test('a comment that was typed for an extract is not used for the one that replaced it', async () => {
+    const { request, present } = renderView();
+    await waitForDecision();
+    pick(JudicialRecordReviewDecision.TemporarilyRejected);
+    const sheet = await openedSheet(present);
+
+    // A colleague rejected it as well, and the member already delivered another one
+    const replaced = createRequest({ reviewView: waiting({ recordId: crypto.randomUUID() }) });
+    request.mockImplementation((options: { path: string; method: string }) => options.method === 'POST'
+        ? Promise.reject(new SimpleError({ code: 'judicial_record_already_reviewed', message: 'Already reviewed' }))
+        : replaced(options));
+    await expect(sheet.saveHandler('Onleesbaar.')).rejects.toThrow();
+    await waitForDecision();
+    await expect(sheet.saveHandler('Onleesbaar.')).rejects.toThrow();
+
+    const sent = request.mock.calls.filter(([options]) => options.method === 'POST').map(([options]) => options.body.recordId);
+    expect(sent).toEqual([RECORD_ID, RECORD_ID]);
+});
+
 /** An extract encrypted for `keys`, in a session where the authenticator holds `touched`. */
 async function renderEncrypted({ encryptedFor, touched, width }: { encryptedFor?: TestSecurityKey; touched?: TestSecurityKey; width?: number } = {}) {
     const session = createTestSession();
@@ -530,6 +575,25 @@ test('takes the extract off the screen when the key is locked', async () => {
     expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
 });
 
+test('keeps telling that a colleague was faster once the extract that was delivered since is decrypted', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { view, context } = await renderEncrypted();
+    await view.getByTestId('security-key-unlock').click();
+    await waitForDecision();
+    await expect.poll(() => check).toHaveBeenCalledOnce();
+
+    const request = vi.mocked(context.authenticatedServer.request);
+    const answer = request.getMockImplementation()!;
+    request.mockImplementation(options => options.method === 'POST'
+        ? Promise.reject(new SimpleError({ code: 'judicial_record_already_reviewed', message: 'Already reviewed', human: 'Iemand anders was sneller' }))
+        : answer(options));
+    pick(JudicialRecordReviewDecision.Ok);
+
+    // The checks run again on the document that was loaded and decrypted after the refusal
+    await expect.poll(() => check).toHaveBeenCalledTimes(2);
+    await expect.element(view.getByText('Iemand anders was sneller')).toBeVisible();
+});
+
 test('opens the next extract without another touch', async () => {
     const { view, context } = await renderEncrypted();
     await view.getByTestId('security-key-unlock').click();
@@ -578,7 +642,7 @@ test('removes the extract once the reviewer confirms, and moves on like a decisi
     await properties.removeHandler();
     expect(request.mock.calls.find(([options]) => options.method === 'POST')?.[0]).toMatchObject({
         path: expect.stringMatching(/\/judicial-record\/review$/),
-        body: { reviewDecision: 'NotAdmitted', comment: null },
+        body: { reviewDecision: 'NotAdmitted', comment: null, recordId: RECORD_ID },
     });
     expect(pop).not.toHaveBeenCalled();
 

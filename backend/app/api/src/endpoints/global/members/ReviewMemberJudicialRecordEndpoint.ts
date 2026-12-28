@@ -59,6 +59,7 @@ export class ReviewMemberJudicialRecordEndpoint extends Endpoint<
         await JudicialRecordService.review({
             member,
             outcome: request.body.reviewDecision,
+            recordId: request.body.recordId,
             comment: request.body.comment,
             reviewer: {
                 id: user.id,

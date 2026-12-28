@@ -58,11 +58,11 @@ export function useSubmitJudicialRecordReview() {
     const context = useContext();
     const owner = useRequestOwner();
 
-    return async function submitJudicialRecordReview(memberId: string, reviewDecision: JudicialRecordReviewAction, comment: string | null): Promise<MembersBlob> {
+    return async function submitJudicialRecordReview(memberId: string, reviewDecision: JudicialRecordReviewAction, comment: string | null, recordId: string | null): Promise<MembersBlob> {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             path: `/members/${encodeURIComponent(memberId)}/judicial-record/review`,
-            body: { reviewDecision, comment },
+            body: { reviewDecision, comment, recordId },
             decoder: MembersBlobStruct as Decoder<MembersBlob>,
             shouldRetry: false,
             owner,

@@ -22,6 +22,13 @@ export class JudicialRecordReviewRequest extends AutoEncoder {
     /** The reason for a rejection for now. */
     @field({ decoder: StringDecoder, nullable: true })
     comment: string | null = null;
+
+    /**
+     * `JudicialRecordReviewView.recordId` of the extract the reviewer looked at, so a decision never lands on
+     * a newer one. Null for clients that do not know it.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    recordId: string | null = null;
 }
 
 /**
@@ -31,6 +38,10 @@ export class JudicialRecordReviewRequest extends AutoEncoder {
  * and what they wrote down. The member blob carries the status alone.
  */
 export class JudicialRecordReviewView extends AutoEncoder {
+    /** Send this along with the decision. Every delivery has its own id. */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    recordId: string | null = null;
+
     @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
     reviewDecision: JudicialRecordReviewDecision;
 
