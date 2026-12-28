@@ -16,8 +16,8 @@ const timeoutMinutes = 18;
 
 /**
  * An iPhone in the iOS simulator. Playwright cannot control Safari on iOS, and only a tap from Xcode opens the real keyboard.
- * The steps are therefore in UI tests of the Xcode project in `ios`, which save their screenshots in the folder of the
- * Playwright test.
+ * The steps are therefore in UI tests of the Xcode project in `ios`, which save the screen of a failure in the folder of
+ * the Playwright test.
  */
 export class IPhone {
     /** The identifier of the simulator */

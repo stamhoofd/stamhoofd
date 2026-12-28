@@ -174,11 +174,6 @@ final class Safari {
         }
     }
 
-    /// Our own scrolling does not always stop at the same pixel, the end of the page does. For a screenshot.
-    func scrollToEnd(with element: XCUIElement) throws {
-        try scroll(element, to: -10_000)
-    }
-
     private func point(_ position: CGPoint) -> XCUICoordinate {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: position.x, dy: position.y))
     }
@@ -232,30 +227,7 @@ final class Safari {
         }
     }
 
-    // MARK: - Screenshots
-
-    /// Saves the part of the screen from the top of the page to the end of the element, for `toMatchSnapshot` in the
-    /// Playwright test. Without the bars of Safari and the keyboard: we do not control those.
-    func saveScreenshot(_ name: String, to element: XCUIElement) throws {
-        guard let folder = ProcessInfo.processInfo.environment["OUTPUT_FOLDER"] else {
-            return
-        }
-        let (area, frames) = try waitForLayout([element])
-        let part = CGRect(x: 0, y: area.top, width: screen.width, height: frames[0].maxY - area.top)
-
-        // A color can still be changing when nothing moves anymore
-        var screenshot = try takeScreenshot(of: part)
-        for _ in 0..<20 {
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
-            let next = try takeScreenshot(of: part)
-            if next == screenshot {
-                try screenshot.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
-                return
-            }
-            screenshot = next
-        }
-        XCTFail("The page keeps changing: no two screenshots of \(name) are the same")
-    }
+    // MARK: - Failures
 
     /// Saves what was on the screen and where everything was, as `PhoneFailure` in the Playwright tests.
     func saveFailure(_ message: String) {
@@ -277,13 +249,6 @@ final class Safari {
         }
         try? screenshot.pngRepresentation.write(to: folder.appendingPathComponent("failure.png"))
         try? JSONSerialization.data(withJSONObject: failure).write(to: folder.appendingPathComponent("failure.json"))
-    }
-
-    private func takeScreenshot(of part: CGRect) throws -> Data {
-        let image = XCUIScreen.main.screenshot().image
-        let pixels = part.applying(CGAffineTransform(scaleX: image.scale, y: image.scale)).integral
-        let cropped = try XCTUnwrap(image.cgImage?.cropping(to: pixels))
-        return try XCTUnwrap(UIImage(cgImage: cropped).pngData())
     }
 }
 

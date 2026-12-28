@@ -67,5 +67,4 @@ if [ -n "${CI:-}" ]; then
 fi
 
 echo "$name with iOS $version" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
-echo "PLAYWRIGHT_PHONE_NAME=$name with iOS $version" >>"${GITHUB_ENV:-/dev/null}"
 echo "PLAYWRIGHT_IOS_DEVICE=$device" | tee -a "${GITHUB_ENV:-/dev/null}"

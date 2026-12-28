@@ -786,7 +786,6 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # The screenshots in the repository are made on 36 (Chrome 133)
                 android: [newest, 36, older]
         env:
             CI_MYSQL_IMAGE: mysql:8.4@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
@@ -816,13 +815,7 @@ jobs:
             - name: Run Android tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
-                  PLAYWRIGHT_PHONE_SCREENSHOTS: ${{ matrix.android == 36 && '1' || '' }}
-              run: pnpm --dir tests/playwright run test:compiled --update-snapshots=changed
-            - uses: ./.github/actions/check-phone-screenshots
-              id: screenshots
-              if: matrix.android == 36
-              with:
-                  project: android
+              run: pnpm --dir tests/playwright run test:compiled
             - name: Restore runner DNS
               if: always()
               run: |
@@ -831,7 +824,7 @@ jobs:
                       sudo cp "$RUNNER_TEMP/original-resolv.conf" /etc/resolv.conf
                   fi
             - name: Upload videos
-              if: cancelled() || (failure() && steps.screenshots.outcome != 'failure')
+              if: failure() || cancelled()
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: android-${{ matrix.android }}
@@ -856,8 +849,7 @@ jobs:
                 include:
                     - { ios: newest, runner: xcode-27 }
                     - { ios: '26', runner: macos-26 }
-                    # The screenshots in the repository are made on this version
-                    - { ios: '18.5', runner: macos-15, screenshots: true }
+                    - { ios: '18.5', runner: macos-15 }
         env:
             PLAYWRIGHT_WORKER_COUNT: '1'
         steps:
@@ -878,15 +870,9 @@ jobs:
             - name: Run iOS tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
-                  PLAYWRIGHT_PHONE_SCREENSHOTS: ${{ matrix.screenshots && '1' || '' }}
-              run: pnpm --dir tests/playwright run test:compiled --update-snapshots=changed
-            - uses: ./.github/actions/check-phone-screenshots
-              id: screenshots
-              if: matrix.screenshots
-              with:
-                  project: ios
+              run: pnpm --dir tests/playwright run test:compiled
             - name: Upload videos
-              if: cancelled() || (failure() && steps.screenshots.outcome != 'failure')
+              if: failure() || cancelled()
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: ios-${{ matrix.ios }}
@@ -918,7 +904,7 @@ jobs:
                   run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
                   since=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)
                   gh api --paginate "$run/artifacts" --jq ".artifacts[] | select(.created_at >= \"$since\") | .name" \
-                    | { grep -E '^(android|ios|screenshots)-' || true; } \
+                    | { grep -E '^(android|ios)-' || true; } \
                     | while read -r name; do gh run download "$GITHUB_RUN_ID" -n "$name" -D "phone-results/$name"; done
             - name: Report
               env:

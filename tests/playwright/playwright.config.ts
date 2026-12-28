@@ -83,8 +83,6 @@ export default defineConfig({
     globalSetup: './src/setup/global-setup.js',
     globalTeardown: './src/setup/global-teardown.js',
     testDir: './src/tests',
-    /* In the sources: Playwright runs the compiled tests, so this is relative to dist. */
-    snapshotPathTemplate: '../src/tests/screenshots/{projectName}/{arg}{ext}',
     grepInvert: skipExtra(),
     /* Run tests in files in parallel */
     fullyParallel: true, // Keeping this false decreases the difference between CI and local running

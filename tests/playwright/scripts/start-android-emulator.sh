@@ -75,5 +75,4 @@ package=$(adb shell dumpsys package "$browser")
 description="Android $version with $browser $(grep -m1 -oE 'versionName=[0-9.]+' <<<"$package" | cut -d= -f2)"
 echo "$description"
 echo "$description" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
-echo "PLAYWRIGHT_PHONE_NAME=$description" >>"${GITHUB_ENV:-/dev/null}"
 echo "PLAYWRIGHT_ANDROID_BROWSER=$browser" >>"${GITHUB_ENV:-/dev/null}"

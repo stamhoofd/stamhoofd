@@ -115,22 +115,14 @@ The weekly run in CI runs them, and reports a failure in Slack. Run them on a pu
 | Job                          | Version                                                                                                                                                                                                        |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Android Tests (newest)`     | The newest Android with the Chromium that was built last, so we notice a problem before that version of Chrome comes out. It is not a finished version: a failure can also be a bug that Chromium still fixes. |
-| `Android Tests (36)`         | Android 16 with Chrome 133, with [screenshots](#screenshots)                                                                                                                                                   |
+| `Android Tests (36)`         | Android 16 with Chrome 133                                                                                                                                                                                     |
 | `Android Tests (older)`      | Another older Android every week, with the Chrome it came with                                                                                                                                                 |
 | `iOS Tests (newest)`, `(26)` | The newest iOS and iOS 26 on the runners of GitHub                                                                                                                                                             |
-| `iOS Tests (18.5)`           | iOS 18.5, with [screenshots](#screenshots)                                                                                                                                                                     |
+| `iOS Tests (18.5)`           | iOS 18.5                                                                                                                                                                                                       |
 
 When a test fails, you do not need a phone to see why. The summary of the run, a comment on the pull request and Slack (weekly run) link to a page with the screen at that moment, with lines for the keyboard, the field and the button, and a video. The artifact `android-<version>` or `ios-<version>` of the run has the same and more, such as the crashes of the browser. Open its `safari.xcresult` with Xcode to see the video of an iPhone next to every step.
 
 Do not measure animations: the emulators in CI are too slow for that. Always wait until nothing moves before checking a position, and never wait for a fixed time.
-
-### Screenshots
-
-The Android 36 and iOS 18.5 jobs compare the page with the screenshots in `src/tests/screenshots`. These versions (almost) never change, so a difference is a change of ours. The screenshots only have our page, without the bars of the browser and the keyboard.
-
-When a job fails because a screenshot is different, and it looks as it should, run the command in the comment on the pull request or in the summary of the run. It downloads the new screenshots into the repository. Commit them: the pull request shows the old and the new one next to each other.
-
-Do not make them on your computer, its fonts and colors are slightly different.
 
 ### Run the Android tests
 

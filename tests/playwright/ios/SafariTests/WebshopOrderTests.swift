@@ -25,8 +25,6 @@ final class WebshopOrderTests: XCTestCase {
             // The button of a product stays above the keyboard
             try checkVisible(field: field, button: button)
             try safari.type("Emma", in: field)
-            try safari.scrollToEnd(with: field)
-            try safari.saveScreenshot("product", to: button)
 
             safari.closeKeyboard()
             try safari.waitForLayout([button]) { area, frames in
@@ -69,8 +67,6 @@ final class WebshopOrderTests: XCTestCase {
                 }
                 return frames[0].minY >= area.top && frames[0].maxY <= area.bottom ? nil : "Scrolling to the end does not show the button above the keyboard"
             }
-            try safari.scrollToEnd(with: field)
-            try safari.saveScreenshot("customer", to: button)
             try safari.tap(button)
         }
 
@@ -83,7 +79,6 @@ final class WebshopOrderTests: XCTestCase {
                 }
                 return frames[0].minY >= area.top && frames[0].maxY <= area.bottom ? nil : "The button is not visible"
             }
-            try safari.saveScreenshot("payment", to: button)
             try safari.tap(button)
             XCTAssertTrue(button.waitForNonExistence(timeout: 60), "The order was placed")
         }

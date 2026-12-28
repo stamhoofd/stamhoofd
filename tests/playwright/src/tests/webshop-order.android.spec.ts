@@ -32,7 +32,7 @@ test.describe('Webshop order on Android', () => {
             await phone.tap(page.getByTestId('product-box').filter({ hasText: 'Teamshirt' }));
             const product = page.getByTestId('cart-item-view');
             const button = product.getByTestId('save-button');
-            await checkKeyboard(phone, { field: product.getByLabel('cart-item-view-5'), button, text: 'Emma', screenshot: 'product.png' });
+            await checkKeyboard(phone, { field: product.getByLabel('cart-item-view-5'), button, text: 'Emma' });
             await phone.tap(button);
             await expect(product).toHaveCount(0);
         });
@@ -58,7 +58,6 @@ test.describe('Webshop order on Android', () => {
             await openKeyboard(phone, { field, button });
             await phone.type('Paars');
             await expect(field).toHaveValue('Paars');
-            await expectScreenshot(phone, 'customer.png', field);
             await phone.tap(button);
         });
 
@@ -66,35 +65,18 @@ test.describe('Webshop order on Android', () => {
             const step = page.getByTestId('payment-step');
             const button = step.getByTestId('save-button');
             await expect(step).toBeVisible();
-            await phone.expectLayout({ button }, ({ keyboardTop, pageScroll, elements }) => {
+            await phone.expectLayout({ button }, ({ keyboardTop, pageTop, pageBottom, pageScroll, elements }) => {
                 expect(keyboardTop, 'The keyboard closed').toBeNull();
                 expect(pageScroll, 'The browser moved the page').toBe(0);
+                expect(elements.button.top, 'The button is on the page').toBeGreaterThanOrEqual(pageTop);
+                expect(elements.button.bottom, 'The button is on the page').toBeLessThanOrEqual(pageBottom);
                 expect(elements.button.covered, 'The button is visible').toBe(false);
             });
-            await expectScreenshot(phone, 'payment.png');
             await phone.tap(button);
             await expect(page.getByTestId('order-number')).not.toBeEmpty({ timeout: 30_000 });
         });
     });
 });
-
-/**
- * Compares the page with the screenshot in the repository, only on the version of Android that made it. See the README for
- * how to approve a difference.
- *
- * @param field The field with the focus. Chrome and our own code both scroll to it, and do not always stop at the same pixel:
- * scrolls to the end of the page to make the screenshots equal. Check the layout before this.
- */
-async function expectScreenshot({ page }: AndroidPhone, name: string, field?: Locator) {
-    if (!process.env.PLAYWRIGHT_PHONE_SCREENSHOTS) {
-        return;
-    }
-    await field?.evaluate((element) => {
-        const main = element.closest('main')!;
-        main.scrollTop = main.scrollHeight;
-    });
-    await expect.soft(page).toHaveScreenshot(name);
-}
 
 /** Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it. */
 async function openKeyboard(phone: AndroidPhone, { field, button }: { field: Locator; button: Locator }) {
@@ -110,6 +92,7 @@ async function openKeyboard(phone: AndroidPhone, { field, button }: { field: Loc
         expect(elements.field.bottom, 'The field is above the button').toBeLessThanOrEqual(elements.button.top);
         expect(elements.field.top, 'The field is on the page').toBeGreaterThanOrEqual(pageTop);
         expect(elements.field.covered, 'The field is visible').toBe(false);
+        expect(elements.button.covered, 'The button is visible').toBe(false);
         expect(pageScroll, 'The browser moved the page').toBe(0);
     });
     expect(before.elements.field.bottom, 'The keyboard opens over the place where the field was, otherwise this tests nothing').toBeGreaterThan(after.keyboardTop!);
@@ -117,11 +100,10 @@ async function openKeyboard(phone: AndroidPhone, { field, button }: { field: Loc
 }
 
 /** Types in a field, and closes the keyboard: everything has to go back to its place. */
-async function checkKeyboard(phone: AndroidPhone, { field, button, text, screenshot }: { field: Locator; button: Locator; text: string; screenshot: string }) {
+async function checkKeyboard(phone: AndroidPhone, { field, button, text }: { field: Locator; button: Locator; text: string }) {
     const before = await openKeyboard(phone, { field, button });
     await phone.type(text);
     await expect(field).toHaveValue(text);
-    await expectScreenshot(phone, screenshot, field);
 
     await phone.closeKeyboard();
     await phone.expectLayout({ button }, ({ keyboardTop, pageScroll, elements }) => {

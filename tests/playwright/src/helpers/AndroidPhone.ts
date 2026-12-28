@@ -22,6 +22,7 @@ type Layout<T> = {
     keyboardTop: number | null;
     /** Where the page starts, below the bars of Android and the browser. */
     pageTop: number;
+    pageBottom: number;
     /** How far the browser moved the whole page up. */
     pageScroll: number;
     elements: { [K in keyof T]: ElementLayout };
@@ -234,6 +235,7 @@ export class AndroidPhone {
         const layout = {
             keyboardTop: await this.getKeyboardTop(),
             pageTop: this.pageTop,
+            pageBottom: Math.round(this.pageTop + await this.page.evaluate(() => window.innerHeight) * this.pixelRatio),
             pageScroll: await this.page.evaluate(() => Math.round(window.scrollY + (window.visualViewport?.offsetTop ?? 0))),
             elements: Object.fromEntries(layouts) as Layout<T>['elements'],
         };

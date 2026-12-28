@@ -5,13 +5,11 @@ import { TestWebshops } from './test-data/TestWebshops.js';
 import { WorkerData } from './worker/WorkerData.js';
 
 /**
- * - An app on iOS cannot see the attributes of a page, only its texts. Give every button and field a label that is the
- *   same in every language: the test id of a button, and the test id of the step with a number for a field. They only get
- *   it when the styles are loaded: until then everything is at another place. A file that failed has no rules in Safari.
- * - A blinking cursor and a scrollbar that fades out would make every screenshot different.
+ * An app on iOS cannot see the attributes of a page, only its texts. Gives every button and field a label that is the same
+ * in every language: the test id of a button, and the test id of the step with a number for a field. They only get it when
+ * the styles are loaded: until then everything is at another place. A file that failed has no rules in Safari.
  */
 const customCode = `
-<style>* { caret-color: transparent !important; scrollbar-width: none !important; }</style>
 <script>
 (function () {
     function setLabel(element, label) {
