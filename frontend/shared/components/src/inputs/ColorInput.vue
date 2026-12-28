@@ -1,6 +1,6 @@
 <template>
     <STInputBox v-slot="{ id, describedBy }" :title="title" error-fields="*" :error-box="errorBox">
-        <STColorInput :id="id" v-model="colorRaw" :placeholder="placeholder" :autocomplete="autocomplete" :invalid="!!errorBox" :described-by="describedBy" @change="validate" />
+        <STColorInput :id="id" v-model="colorRaw" :placeholder="placeholder" :placeholder-color="placeholderColor" :optional="!required" :autocomplete="autocomplete" :invalid="!!errorBox" :described-by="describedBy" @change="validate" />
     </STInputBox>
 </template>
 
@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
     disallowed?: string[];
     required?: boolean;
     placeholder?: string;
+    /** Hex color that applies while the field is empty. Shows in the button. */
+    placeholderColor?: string | null;
     autocomplete?: string;
 }>(), {
     title: '',
@@ -30,6 +32,7 @@ const props = withDefaults(defineProps<{
     disallowed: () => [],
     required: true,
     placeholder: '',
+    placeholderColor: null,
     autocomplete: 'color',
 });
 

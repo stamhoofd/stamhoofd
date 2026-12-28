@@ -12,14 +12,16 @@
             :data-testid="dataTestid"
             @click="show"
         >
-            <STThumbnail v-if="model" v-bind="getPickedIconProps(model)" :color="color" size="large" :loading="loading" />
-            <STThumbnail v-else icon="image" variant="gray" size="large" :loading="loading" />
+            <span class="thumbnail" :data-inherited="shownIcon && inherited ? '' : undefined">
+                <STThumbnail v-if="shownIcon" v-bind="getPickedIconProps(shownIcon)" :color="color ?? placeholderColor" size="large" :loading="loading" />
+                <STThumbnail v-else icon="image" variant="gray" size="large" :loading="loading" />
+            </span>
         </button>
     </span>
 </template>
 
 <script setup lang="ts">
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
@@ -34,6 +36,15 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** Goes to the button, so the label of an `STInputBox` belongs to it. Also pass `label`, so screen readers read the chosen icon too. */
     id?: string;
+    /** Adds a button that clears the icon and the color, so both models become null. */
+    optional?: boolean;
+    /**
+     * The icon that applies while none is chosen, such as the one of a category. Shows lighter until the user chooses an
+     * icon or a color. Also pass `optional`, so users can go back to it.
+     */
+    placeholder?: PickedIcon | null;
+    /** Hex color (#rrggbb) that applies while none is chosen, also for a chosen icon. */
+    placeholderColor?: string | null;
     disabled?: boolean;
     /** Shows a spinner over the icon, such as while the image of the `upload` event is uploading. */
     loading?: boolean;
@@ -46,6 +57,9 @@ const props = withDefaults(defineProps<{
 }>(), {
     label: undefined,
     id: undefined,
+    optional: false,
+    placeholder: null,
+    placeholderColor: null,
     disabled: false,
     loading: false,
     loadMoreIcons: undefined,
@@ -63,15 +77,19 @@ const emit = defineEmits<{
 }>();
 
 const $t = useTranslate();
+const shownIcon = computed(() => model.value ?? props.placeholder);
+/** Nothing is chosen, so only the placeholder shows. */
+const inherited = computed(() => model.value === null && color.value === null);
+
 const visibleLabel = computed(() => props.label ?? $t('Icoon'));
 /** The label with the chosen icon, like an STDropdown. Without a label, the one of a surrounding input box names the button. */
 const accessibleName = computed(() => {
     if (props.id && !props.label) {
         return undefined;
     }
-    const icon = model.value;
-    const chosen = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Ander icoon'));
-    return [visibleLabel.value, chosen].filter(Boolean).join(': ');
+    const icon = shownIcon.value;
+    const name = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Ander icoon'));
+    return [visibleLabel.value, name && !model.value ? $t('{icon} (standaard)', { icon: name }) : name].filter(Boolean).join(': ');
 });
 const { presentPositionableSheet } = usePositionableSheet();
 const trigger = useTemplateRef('trigger');
@@ -85,12 +103,15 @@ async function show(event: MouseEvent) {
     trigger.value?.focus();
     // Not loaded asynchronously: the menu is small and opens without waiting
     // eslint-disable-next-line stamhoofd/async-component-with-properties
-    const menu = new ComponentWithProperties(STIconPickerMenu, {
+    const root = new ComponentWithProperties(STIconPickerMenu, {
         label: visibleLabel.value,
         getIcon: () => model.value,
         getColor: () => color.value,
+        optional: props.optional,
+        placeholder: props.placeholder,
+        placeholderColor: props.placeholderColor,
         loadMoreIcons: props.loadMoreIcons,
-        chooseHandler: (icon: PickedIcon) => {
+        chooseHandler: (icon: PickedIcon | null) => {
             model.value = icon;
         },
         colorHandler: (value: string | null) => {
@@ -99,6 +120,9 @@ async function show(event: MouseEvent) {
         uploadHandler: (file: File) => {
             emit('upload', file);
         },
+    });
+    const menu = new ComponentWithProperties(NavigationController, {
+        root,
         onVnodeBeforeMount: () => {
             open.value = true;
         },
@@ -129,6 +153,14 @@ async function show(event: MouseEvent) {
 
     &:disabled {
         cursor: not-allowed;
+    }
+
+    > .thumbnail {
+        display: flex;
+
+        &[data-inherited] {
+            opacity: 0.6;
+        }
     }
 }
 </style>

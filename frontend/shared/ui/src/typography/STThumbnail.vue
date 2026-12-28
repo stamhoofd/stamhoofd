@@ -480,8 +480,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
-    // The size of an STIcon, but without the visual correction of the icon font
-    > .own-icon {
+    // The size of an STIcon, but without the visual correction of the icon font. As specific as that correction.
+    &[data-size] > .own-icon {
         display: flex;
         width: var(--st-icon-size, 16px);
         height: var(--st-icon-size, 16px);

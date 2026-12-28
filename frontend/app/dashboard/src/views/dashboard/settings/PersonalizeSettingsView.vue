@@ -31,9 +31,9 @@
             {{ $t('%OE') }}
         </p>
 
-        <ColorInput v-model="color" :validator="validator" :required="false" :disallowed="['#FFFFFF']" :title="$t(`%OQ`)" :placeholder="$t(`%Hc`)" />
+        <ColorInput v-model="color" :validator="validator" :required="false" :disallowed="['#FFFFFF']" :title="$t(`%OQ`)" :placeholder="$t(`%Rd`)" :placeholder-color="platform.config.color ?? '#0053ff'" />
         <p class="style-description-small">
-            {{ $t('%OF') }}
+            {{ $t('Vul hierboven de HEX-kleurcode van jouw hoofdkleur in. Laat leeg om de standaardkleur te behouden.') }}
         </p>
 
         <div v-if="STAMHOOFD.userMode === 'organization'" class="container">
@@ -107,6 +107,7 @@ import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import ColorInput from '@stamhoofd/components/inputs/ColorInput.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
+import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import ImageInput from '@stamhoofd/components/inputs/ImageInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -124,6 +125,7 @@ const present = usePresent();
 const errorBox = ref<ErrorBox | null>(null);
 const validator = new Validator();
 const saving = ref(false);
+const platform = usePlatform();
 const organizationPatch = shallowRef<AutoEncoderPatchType<Organization> & AutoEncoder>(Organization.patch({ id: baseOrganization.value.id }));
 const organization = computed(() => baseOrganization.value.patch(organizationPatch.value));
 const enableMemberModule = computed(() => organization.value.meta.modules.useMembers);

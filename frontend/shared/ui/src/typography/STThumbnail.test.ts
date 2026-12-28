@@ -684,6 +684,9 @@ test('draws the svg of an own icon in the color of the thumbnail, at the size of
     const { container } = render(STThumbnail, { props: { svg, color: '#0053ff', size: 'large' } });
     const icon = container.querySelector('svg')!;
     expect(icon.getBoundingClientRect().width).toBe(20);
+    // An icon of the icon font is moved a little to the right, but an svg is exactly in the middle
+    const center = (element: Element) => element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2;
+    expect(center(icon)).toBeCloseTo(center(container.querySelector('.st-thumbnail')!));
     expect(getComputedStyle(icon.querySelector('path')!).fill).toBe(getComputedStyle(container.querySelector('.st-thumbnail')!).color);
 });
 

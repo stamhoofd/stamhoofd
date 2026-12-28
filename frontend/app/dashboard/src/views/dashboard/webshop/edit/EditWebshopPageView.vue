@@ -70,7 +70,7 @@
                 {{ $t('%RS') }}
             </p>
 
-            <ColorInput v-model="color" :validator="errors.validator" :required="false" :disallowed="['#FFFFFF']" :title="$t(`%OQ`)" :placeholder="$t(`%Rd`)" />
+            <ColorInput v-model="color" :validator="errors.validator" :required="false" :disallowed="['#FFFFFF']" :title="$t(`%OQ`)" :placeholder="$t(`%Rd`)" :placeholder-color="defaultColor ?? platform.config.color ?? '#0053ff'" />
             <p class="style-description-small">
                 {{ $t('%RT') }}
             </p>
@@ -210,6 +210,7 @@ import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { getProductListTitle } from '@stamhoofd/components/helpers/webshopWording.ts';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
+import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
 import ColorInput from '@stamhoofd/components/inputs/ColorInput.vue';
@@ -247,6 +248,7 @@ const { webshop, addPatch, errors, saving, save, hasChanges, shouldNavigateAway,
 });
 const present = usePresent();
 const organization = useOrganization();
+const platform = usePlatform();
 const { showPreview, openPreview } = useWebshopPreview(webshop);
 const previewWide = ref(false);
 const previewDevice = ref<'laptop' | 'smartphone'>('smartphone');

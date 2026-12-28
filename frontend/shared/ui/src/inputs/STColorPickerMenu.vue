@@ -2,7 +2,7 @@
     <STMenu :title="bottomSheet ? label : undefined" :label="label" :spacing="bottomSheet ? 'large' : 'default'">
         <template #list-prefix>
             <div class="content" :data-bottom-sheet="bottomSheet ? '' : undefined">
-                <STColorPicker ref="picker" v-model="color" />
+                <STColorPicker ref="picker" v-model="color" :optional="optional" />
             </div>
         </template>
     </STMenu>
@@ -17,6 +17,8 @@ import STColorPicker from './STColorPicker.vue';
 /** What an STColorInput opens below its button, or in a bottom sheet on a phone. */
 const props = defineProps<{
     label: string;
+    /** Adds a button to the hex field that clears the color. */
+    optional: boolean;
     getColor: () => string | null;
     colorHandler: (color: string | null) => void;
 }>();

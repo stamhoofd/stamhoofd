@@ -306,3 +306,23 @@ test('on iOS, focusing an input with a prefix runs the animation that keeps iOS 
     setTestDevice({ platform: 'iOS', phone: true });
     expect(animationOnFocus()).not.toBe('none');
 });
+
+test('buttons at the end of the field keep its height, work, and do not make it look focused', async () => {
+    const onClick = vi.fn();
+    const screen = render(() => h('div', {}, [
+        h(InputComponent, { label: 'Gewoon', modelValue: 'tekst' }),
+        h(InputComponent, { label: 'Met knop', modelValue: 'tekst' }, { actions: () => h('button', { type: 'button', style: 'height: 24px', onClick }, 'Wissen') }),
+    ]));
+    const [plain, field] = [...screen.container.querySelectorAll<HTMLElement>('.st-input')];
+    expect(field!.offsetHeight).toBe(plain!.offsetHeight);
+    const border = getComputedStyle(field!).borderTopColor;
+
+    await screen.getByRole('button', { name: 'Wissen' }).click();
+    expect(onClick).toHaveBeenCalledOnce();
+    (screen.getByRole('button', { name: 'Wissen' }).element() as HTMLElement).focus();
+    await expect.poll(() => getComputedStyle(field!).borderTopColor).toBe(border);
+    expect(getComputedStyle(field!).outlineStyle).toBe('none');
+
+    await screen.getByRole('textbox', { name: 'Met knop' }).click();
+    await expect.poll(() => getComputedStyle(field!).borderTopColor).not.toBe(border);
+});

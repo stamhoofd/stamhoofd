@@ -1304,3 +1304,15 @@ describe('in a bottom sheet', () => {
         expect(button.getBoundingClientRect().top).toBeGreaterThan(0);
     });
 });
+
+test('actions below the list stay visible while the list scrolls, instead of the submit button', () => {
+    const screen = render(() => h('div', { style: 'height: 200px' }, h(STMenu, { label: 'Iconen', submitLabel: 'Toepassen' }, {
+        default: () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: 'Icoon ' + index })),
+        footer: () => h('button', {}, 'Reset'),
+    })));
+    const menu = screen.container.querySelector('.st-menu')!;
+    const body = menu.querySelector('.body')!;
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(screen.getByRole('button', { name: 'Reset' }).element().getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
+    expect(screen.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+});

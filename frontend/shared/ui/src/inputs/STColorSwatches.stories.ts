@@ -31,3 +31,6 @@ export const Empty: Story = { args: { modelValue: null } };
 
 /** A color that is none of the circles shows inside the last one. */
 export const CustomColor: Story = { args: { modelValue: '#a3541f' } };
+
+/** An inherited color has a lighter ring, until the user chooses a color. */
+export const Placeholder: Story = { args: { modelValue: null, placeholder: '#2fa84f' } };

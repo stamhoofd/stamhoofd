@@ -5,6 +5,7 @@ import { computed, defineComponent, markRaw, onMounted, ref } from 'vue';
 import type { ExampleFilter, ExampleOperator } from '../../tests/menuExamples.ts';
 import { ageGroups, dateOperators, events, menuSurface, numberOperators, orderStatuses, searchFilters, textOperators } from '../../tests/menuExamples.ts';
 import { givers, jins } from '../../tests/sampleImages.ts';
+import STButton from '../actions/STButton.vue';
 import type { ConditionMode } from '../inputs/ConditionList.ts';
 import STConditionList from '../inputs/STConditionList.vue';
 import STFilterPill from '../inputs/STFilterPill.vue';
@@ -499,5 +500,21 @@ export const Transition: Story = {
         components: { ComponentWithPropertiesInstance },
         setup: () => ({ component: markRaw(new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(FilterFlow) })) }),
         template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+/** Small actions below the list instead of a main button. They stay visible while the list scrolls. */
+export const FooterActions: Story = {
+    render: () => ({
+        components: { STMenu, STMenuItem, STButton },
+        setup: () => ({ ageGroups }),
+        template: `
+            <STMenu label="Leeftijdsgroepen">
+                <STMenuItem v-for="name of ageGroups" :key="name" :label="name" />
+                <template #footer>
+                    <STButton variant="text" size="small" icon="add">Nieuwe groep</STButton>
+                    <STButton variant="text" size="small">Reset</STButton>
+                </template>
+            </STMenu>`,
     }),
 };

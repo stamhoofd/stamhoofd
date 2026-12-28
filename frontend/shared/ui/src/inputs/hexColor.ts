@@ -10,6 +10,24 @@ export function parseHexColor(text: string): string | null {
     return '#' + (digits.length === 3 ? [...digits].map(digit => digit + digit).join('') : digits);
 }
 
+/**
+ * For a field with a fixed # in front of it: removes a typed or pasted # and spaces. Listen with `@input.capture` on an
+ * element around the field, so this runs before the field reads its value.
+ */
+export function removeHashFromField(event: Event) {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) || (event instanceof InputEvent && event.isComposing)) {
+        return;
+    }
+    const clean = (text: string) => text.replace(/[#\s]/g, '');
+    if (clean(field.value) === field.value) {
+        return;
+    }
+    const cursor = clean(field.value.slice(0, field.selectionStart ?? undefined)).length;
+    field.value = clean(field.value);
+    field.setSelectionRange(cursor, cursor);
+}
+
 export function hexToHsv(hex: string): HsvColor {
     const [r, g, b] = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
     const max = Math.max(r, g, b);

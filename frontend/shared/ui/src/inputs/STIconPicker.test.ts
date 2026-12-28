@@ -10,9 +10,9 @@ import STInputBox from './STInputBox.vue';
 
 const handball: SvgIconOption = { name: 'sports_handball', label: 'Handbal', keywords: 'bal, sport', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24z"/></svg>' };
 
-function renderPicker(props: Record<string, unknown> = {}, initial: PickedIcon | null = { icon: 'tent' }) {
+function renderPicker(props: Record<string, unknown> = {}, initial: PickedIcon | null = { icon: 'tent' }, initialColor: string | null = '#0053ff') {
     const icon = ref(initial);
-    const color = ref<string | null>('#0053ff');
+    const color = ref(initialColor);
     const onUpload = vi.fn();
     const View = defineComponent({
         setup: () => () => h(STIconPicker, {
@@ -43,6 +43,13 @@ async function open(trigger: ReturnType<typeof renderPicker>['trigger']) {
     await trigger.click();
     await expect.element(getIcons()).toBeVisible();
 }
+
+async function openOwnIcon() {
+    await page.getByRole('button', { name: 'Eigen icoon' }).click();
+    await expect.element(page.getByRole('button', { name: 'Bestand kiezen' })).toBeVisible();
+}
+
+const useOwnIcon = () => page.getByRole('button', { name: 'Icoon gebruiken' }).click();
 
 function chooseFile(file: File) {
     const input = page.getByTestId('icon-file-input').element() as HTMLInputElement;
@@ -160,34 +167,132 @@ test('still finds its own icons when the other set can not load', async () => {
     error.mockRestore();
 });
 
-test('an own svg becomes the icon right away', async () => {
-    const { icon, onUpload, trigger } = renderPicker();
+test('an own svg shows how it will look, and only becomes the icon once the user confirms', async () => {
+    const { icon, color, onUpload, trigger } = renderPicker();
     await open(trigger);
+    await openOwnIcon();
     chooseFile(new File([handball.svg], 'icoon.svg', { type: 'image/svg+xml' }));
-    await expect.poll(() => icon.value).toEqual({ svg: handball.svg });
+    await expect.element(page.getByText('Alle vormen krijgen de gekozen kleur')).toBeVisible();
+    expect(document.querySelector('.result svg path')).not.toBeNull();
+    expect(icon.value).toEqual({ icon: 'tent' });
+
+    await page.getByRole('radio', { name: 'Groen' }).click();
+    expect(color.value).toBe('#2fa84f');
+    await useOwnIcon();
+    expect(icon.value).toEqual({ svg: handball.svg });
     expect(onUpload).not.toHaveBeenCalled();
-    await expect.element(getIcons()).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
 });
 
 test.each([
-    ['without shapes', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
-    ['of more than 100 kB', `<svg xmlns="http://www.w3.org/2000/svg"><path d="${'M0 0h1'.repeat(20_000)}"/></svg>`],
-])('refuses an svg %s', async (_, svg) => {
-    const { icon, trigger } = renderPicker();
+    ['an svg without shapes', new File(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], 'icoon.svg', { type: 'image/svg+xml' })],
+    ['an svg of more than 100 kB', new File([`<svg xmlns="http://www.w3.org/2000/svg"><path d="${'M0 0h1'.repeat(20_000)}"/></svg>`], 'icoon.svg', { type: 'image/svg+xml' })],
+    ['a file that is no image', new File(['pdf'], 'brief.pdf', { type: 'application/pdf' })],
+])('refuses %s, also after a good file', async (_, file) => {
+    const { icon, onUpload, trigger } = renderPicker();
     await open(trigger);
-    chooseFile(new File([svg], 'icoon.svg', { type: 'image/svg+xml' }));
-    await expect.element(page.getByRole('alert')).toBeVisible();
+    await openOwnIcon();
+    chooseFile(new File([handball.svg], 'icoon.svg', { type: 'image/svg+xml' }));
+    await expect.element(page.getByRole('button', { name: 'Icoon gebruiken' })).toBeVisible();
+    chooseFile(file);
+    await expect.element(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await expect.element(page.getByRole('button', { name: 'Icoon gebruiken' })).not.toBeInTheDocument();
     expect(icon.value).toEqual({ icon: 'tent' });
+    expect(onUpload).not.toHaveBeenCalled();
 });
 
-test('refuses a file that is no image', async () => {
+test('a file that takes long to read does not replace a newer one, and one that can not be read shows an error', async () => {
+    const { trigger } = renderPicker();
+    await open(trigger);
+    await openOwnIcon();
+    const slow = new File([handball.svg], 'traag.svg', { type: 'image/svg+xml' });
+    let finish = (_: string) => {};
+    slow.text = () => new Promise((resolve) => {
+        finish = resolve;
+    });
+    chooseFile(slow);
+    chooseFile(new File(['png'], 'foto.png', { type: 'image/png' }));
+    const imageText = page.getByText('De gekozen kleur heeft geen invloed op het icoontje.');
+    await expect.element(imageText).toBeVisible();
+    finish(handball.svg);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await expect.element(imageText).toBeVisible();
+
+    const moved = new File([handball.svg], 'weg.svg', { type: 'image/svg+xml' });
+    moved.text = () => Promise.reject(new DOMException('Not found', 'NotFoundError'));
+    chooseFile(moved);
+    await expect.element(page.getByRole('alert')).toBeVisible();
+});
+
+test('a second click while the view closes does not upload the image twice', async () => {
     const { onUpload, trigger } = renderPicker();
     await open(trigger);
-    chooseFile(new File(['pdf'], 'brief.pdf', { type: 'application/pdf' }));
-    await expect.element(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
-    expect(onUpload).not.toHaveBeenCalled();
-    await getSearch().fill('tent');
-    await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+    await openOwnIcon();
+    chooseFile(new File(['png'], 'foto.png', { type: 'image/png' }));
+    const button = page.getByRole('button', { name: 'Icoon gebruiken' });
+    await expect.element(button).toBeVisible();
+    const element = button.element() as HTMLElement;
+    element.click();
+    element.click();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(onUpload).toHaveBeenCalledOnce();
+});
+
+test('Escape goes back from the own icon to the icons', async () => {
+    const { trigger } = renderPicker();
+    await open(trigger);
+    await openOwnIcon();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(getIcons()).toBeVisible();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a button removes an optional icon together with its color', async () => {
+    const { icon, color, trigger } = renderPicker({ optional: true });
+    await open(trigger);
+    await page.getByRole('button', { name: 'Geen icoon' }).click();
+    expect(icon.value).toBeNull();
+    expect(color.value).toBeNull();
+    await expect.element(trigger).toHaveFocus();
+    await expect.element(trigger).toHaveAccessibleName('Icoon');
+
+    await expect.element(getIcons()).not.toBeInTheDocument();
+    await open(trigger);
+    await expect.element(page.getByRole('button', { name: 'Geen icoon' })).not.toBeInTheDocument();
+});
+
+test('a required icon can not be removed', async () => {
+    const { trigger } = renderPicker();
+    await open(trigger);
+    await expect.element(page.getByRole('button', { name: 'Eigen icoon' })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Geen icoon' }).query()).toBeNull();
+});
+
+test('shows an inherited icon and color until the user chooses something, and a reset goes back to them', async () => {
+    const { icon, color, trigger } = renderPicker({ optional: true, placeholder: { icon: 'music' }, placeholderColor: '#2fa84f' }, null, null);
+    const isLighter = () => getComputedStyle(trigger.element().querySelector('.thumbnail')!).opacity === '0.6';
+    await expect.element(trigger).toHaveAccessibleName('Icoon: Muziek (standaard)');
+    expect(isLighter()).toBe(true);
+
+    await open(trigger);
+    expect(getIcons().element().querySelector('[aria-selected="true"]')).toBeNull();
+    await expect.element(getIcons().getByRole('option', { name: 'Muziek' })).toHaveAttribute('data-inherited');
+    await expect.element(page.getByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+
+    // Only a color: the icon stays inherited
+    await page.getByRole('radio', { name: 'Paars' }).click();
+    expect(color.value).toBe('#7c4dff');
+    expect(icon.value).toBeNull();
+    expect(isLighter()).toBe(false);
+
+    await getIcons().getByRole('option', { name: 'Tent' }).click();
+    await expect.element(trigger).toHaveAccessibleName('Icoon: Tent');
+    await expect.element(getIcons()).not.toBeInTheDocument();
+    await open(trigger);
+    await page.getByRole('button', { name: 'Reset' }).click();
+    expect(icon.value).toBeNull();
+    expect(color.value).toBeNull();
+    await expect.element(trigger).toHaveAccessibleName('Icoon: Muziek (standaard)');
 });
 
 test('the label of an input box names the button', () => {
@@ -201,10 +306,14 @@ test('gives another image to the parent to upload', async () => {
     const { icon, onUpload, trigger } = renderPicker();
     await open(trigger);
     const file = new File(['png'], 'foto.png', { type: 'image/png' });
+    await openOwnIcon();
     chooseFile(file);
-    await expect.poll(() => onUpload.mock.calls).toEqual([[file]]);
+    await expect.element(page.getByText('De gekozen kleur heeft geen invloed op het icoontje.')).toBeVisible();
+    expect(onUpload).not.toHaveBeenCalled();
+    await useOwnIcon();
+    expect(onUpload.mock.calls).toEqual([[file]]);
     expect(icon.value).toEqual({ icon: 'tent' });
-    await expect.element(getIcons()).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('opens in a bottom sheet with a title on a phone', async () => {
