@@ -95,7 +95,7 @@ export class UitpasMocker {
     /**
      * The social tariff is this share of the regular price
      */
-    static readonly tariffShare = 0.25;
+    tariffShare = 0.25;
 
     /**
      * The ticket sales that were registered, prices are in euro
@@ -107,6 +107,7 @@ export class UitpasMocker {
 
     reset() {
         this.ticketSales = [];
+        this.tariffShare = 0.25;
         this.#forceFailure = false;
         this.#requestTimeoutInMs = 0;
     }
@@ -185,7 +186,7 @@ export class UitpasMocker {
             .query(true)
             .reply((uri: string) => {
                 const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
-                const price = Number(searchParams.get('regularPrice')) * UitpasMocker.tariffShare;
+                const price = Number(searchParams.get('regularPrice')) * this.tariffShare;
                 return [200, { available: [{ id: 'social-tariff', price, remaining: 1 }] }];
             });
 
@@ -220,7 +221,7 @@ export class UitpasMocker {
                         eventId: sale.eventId,
                         tariff: {
                             id: sale.tariff.id,
-                            price: Number(sale.regularPrice) * UitpasMocker.tariffShare,
+                            price: Number(sale.regularPrice) * this.tariffShare,
                         },
                     })),
                 ];

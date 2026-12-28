@@ -287,9 +287,53 @@ describe('Structure.CartItem', () => {
             expect(item.uitpasNumbers.map((n) => n.regularPrice)).toEqual([35_00_00, 30_00_00]);
             expect(calculate(item)).toEqual([8_75_00, 7_50_00]);
 
-            // Only the first ticket gets a different seat
-            item.seats[0].price = 0;
-            expect(calculate(item)).toEqual([6_00_00, 7_50_00]);
+            // Only the first ticket gets a different seat: an estimate with the 25% of this number, instead of 20%
+            item.seats[0].price = 1_00_00;
+            expect(item.getUitpasTariff(0)).toBeNull();
+            expect(calculate(item)).toEqual([7_75_00, 7_50_00]);
+            expect(item.getExtraCost(5_00_00)).toBe(1_25_00);
+        });
+
+        it('uses the tariff of UiTPAS for the unit price, without the seat', () => {
+            const item = createItem({ linked: true });
+            for (const [index, price] of [8_75_00, 7_50_00].entries()) {
+                item.uitpasNumbers[index].price = price;
+                item.uitpasNumbers[index].regularPrice = item.getUitpasRegularPrice(index);
+            }
+            calculate(item);
+            expect(item.unitPrice).toBe(7_50_00);
+        });
+
+        it('ignores that the tariffs are rounded to cents when comparing numbers', () => {
+            const item = createItem({ linked: true });
+            for (const [index, [price, regularPrice]] of [
+                [3_13_00, 12_50_00],
+                [4_38_00, 17_50_00],
+            ].entries()) {
+                item.uitpasNumbers[index].price = price;
+                item.uitpasNumbers[index].regularPrice = regularPrice;
+            }
+            expect(item.getExtraCost(5_00_00)).toBe(1_25_00);
+        });
+
+        it('forgets the tariff when the number changes', () => {
+            const item = createItem({ linked: true });
+            item.uitpasNumbers[0].price = 8_75_00;
+            item.uitpasNumbers[0].regularPrice = item.getUitpasRegularPrice(0);
+
+            item.setUitpasNumber(0, item.uitpasNumbers[0].uitpasNumber);
+            expect(calculate(item)).toEqual([8_75_00, 6_00_00]);
+
+            item.setUitpasNumber(0, '0900000095904');
+            expect(calculate(item)).toEqual([7_00_00, 6_00_00]);
+        });
+
+        it('shows the general extra costs when the tariffs of the numbers differ', () => {
+            const item = createItem({ linked: true });
+            item.uitpasNumbers[0].price = 8_75_00;
+            item.uitpasNumbers[0].regularPrice = item.getUitpasRegularPrice(0);
+
+            expect(item.getExtraCost(5_00_00)).toBe(1_00_00);
         });
 
         it('keeps the tariff of every number when tickets are split and grouped', () => {

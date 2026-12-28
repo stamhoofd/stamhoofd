@@ -1,4 +1,4 @@
-import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, Token, Webshop } from '@stamhoofd/models';
@@ -19,6 +19,7 @@ import {
     Option,
     OptionMenu,
     OrderData,
+    OrderStatus,
     PaymentConfiguration,
     PaymentMethod,
     Permissions,
@@ -203,13 +204,17 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
     async function editOrder(order: Order, change: (data: OrderData) => void) {
         const data = order.data.clone();
         change(data);
+        return await patchOrder(order, {
+            data: OrderData.patch({ customer: data.customer, cart: data.cart }),
+        });
+    }
+
+    async function patchOrder(
+        order: Order,
+        changes: { data?: AutoEncoderPatchType<OrderData>; status?: OrderStatus },
+    ) {
         const patch: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
-        patch.addPatch(
-            PrivateOrder.patch({
-                id: order.id,
-                data: OrderData.patch({ customer: data.customer, cart: data.cart }),
-            }),
-        );
+        patch.addPatch(PrivateOrder.patch({ id: order.id, ...changes }));
         const r = Request.buildJson(
             'PATCH',
             `/webshop/${order.webshopId}/orders`,
@@ -315,6 +320,46 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         expect(edited.data.totalPrice).toBe(16_25_00);
         // Not registered a second time
         expect(uitpasMocker.ticketSales).toHaveLength(2);
+    });
+
+    test.each([
+        { reduces: true, tariffs: [5_00_00, 5_00_00], before: 35_00_00, after: 16_25_00 },
+        { reduces: false, tariffs: [8_75_00, 7_50_00], before: 16_25_00, after: 35_00_00 },
+    ])(
+        'An administrator can edit an order after the setting changed to $reduces',
+        async ({ reduces, tariffs, before, after }) => {
+            const webshop = await createWebshop({ linked: true, reduces: !reduces });
+            const order = await placeOrder(webshop, tariffs);
+            expect(order.data.totalPrice).toBe(before);
+            webshop.products[0].prices[1].uitpasReducesExtraCosts = reduces;
+            await webshop.save();
+
+            const edited = await editOrder(order, (data) => {
+                data.customer.firstName = 'Jane';
+            });
+
+            expect(edited.data.customer.firstName).toBe('Jane');
+            expect(edited.data.totalPrice).toBe(after);
+            expect(edited.totalToPay).toBe(after);
+        },
+    );
+
+    test('Restoring a canceled order never registers another tariff than its price', async () => {
+        const webshop = await createWebshop({ linked: true, reduces: false });
+        let order = await placeOrder(webshop, [5_00_00, 5_00_00]);
+        order = await patchOrder(order, { status: OrderStatus.Canceled });
+        webshop.products[0].prices[1].uitpasReducesExtraCosts = true;
+        await webshop.save();
+        // Not checked by UiTPAS while the order is canceled, so this is an estimate
+        order = await editOrder(order, (data) => {
+            data.customer.firstName = 'Jane';
+        });
+        uitpasMocker.ticketSales = [];
+
+        await expect(patchOrder(order, { status: OrderStatus.Created })).rejects.toThrow(
+            STExpect.errorWithCode('uitpas_social_tariff_price_mismatch'),
+        );
+        expect(uitpasMocker.ticketSales).toEqual([]);
     });
 
     test('Changing the option of an order registers the new full price', async () => {

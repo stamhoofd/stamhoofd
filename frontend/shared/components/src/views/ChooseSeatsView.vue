@@ -137,7 +137,7 @@ async function validate() {
 
         if (props.cartItem.product.uitpasEvent && props.cartItem.productPrice.reducesExtraCosts) {
             // The tariff depends on the price of the chosen seats
-            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner)) {
+            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner, { confirmPriceChange: true })) {
                 return false;
             }
         }

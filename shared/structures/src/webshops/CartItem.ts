@@ -404,13 +404,13 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         const prices: CartItemPrice[] = [];
         const unitPrice = this.calculateUnitPrice(cart);
         for (let i = 0; i < this.amount; i++) {
-            const uitpasTariff = this.getUitpasTariff(i);
-            if (uitpasTariff !== null && this.productPrice.reducesExtraCosts) {
+            if (this.product.uitpasEvent && this.productPrice.reducesExtraCosts) {
                 // Already includes the options and seat
-                prices.push(CartItemPrice.create({ price: uitpasTariff }));
+                prices.push(CartItemPrice.create({ price: this.getExpectedUitpasTariff(i) }));
                 continue;
             }
 
+            const uitpasTariff = this.getUitpasTariff(i);
             let p: number;
             if (uitpasTariff !== null) {
                 p = this.calculateOptionsPrice(cart, uitpasTariff);
@@ -460,11 +460,23 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
             const percentage = 100_00 - this.productPrice.uitpasExtraCostsDiscount;
             return 100 * Math.round((price * percentage) / 100_00_00);
         }
-        const basePrice = this.uitpasBaseProductPrice?.price;
-        if (!basePrice) {
-            return price;
+        const getCost = (index: number | null) =>
+            100 * Math.round((price * this.getUitpasShare(index)) / 100);
+        const costs = Formatter.uniqueArray(this.uitpasNumbers.map((_, index) => getCost(index)));
+        return costs.length === 1 ? costs[0] : getCost(null);
+    }
+
+    /**
+     * The part of the regular price that is paid with the social tariff: of the UiTPAS number at this index if UiTPAS
+     * already calculated a tariff for it, otherwise of the social tariff in general.
+     */
+    private getUitpasShare(index: number | null): number {
+        const uitpasNumber = index === null ? undefined : this.uitpasNumbers[index];
+        if (uitpasNumber?.regularPrice) {
+            return uitpasNumber.price / uitpasNumber.regularPrice;
         }
-        return 100 * Math.round((price * this.productPrice.price) / basePrice / 100);
+        const basePrice = this.uitpasBaseProductPrice?.price;
+        return basePrice ? this.productPrice.price / basePrice : 1;
     }
 
     get uitpasBaseProductPrice(): ProductPrice | null {
@@ -509,9 +521,45 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         return calculatedFor === this.getUitpasRegularPrice(index) ? price : null;
     }
 
+    /**
+     * Change a UiTPAS number. The tariff of the previous number doesn't count for the new one.
+     */
+    setUitpasNumber(index: number, uitpasNumber: string) {
+        const current = this.uitpasNumbers[index];
+        if (current.uitpasNumber === uitpasNumber) {
+            return;
+        }
+        current.uitpasNumber = uitpasNumber;
+        current.price = this.productPrice.price;
+        current.regularPrice = null;
+        current.uitpasTariffId = null;
+    }
+
+    /**
+     * The tariff UiTPAS calculated for the number at this index, or an estimate as long as that is not known.
+     */
+    getExpectedUitpasTariff(index: number): number {
+        const tariff = this.getUitpasTariff(index);
+        if (tariff !== null) {
+            return tariff;
+        }
+        const regularPrice = this.getUitpasRegularPrice(index);
+        if (!this.productPrice.reducesExtraCosts || regularPrice === null) {
+            return this.productPrice.price;
+        }
+        return 100 * Math.round((regularPrice * this.getUitpasShare(index)) / 100);
+    }
+
     private calculateUnitPrice(cart: Cart): number {
         const amount = this.getTotalAmount(cart);
         let price = this.productPrice.price;
+        if (
+            this.product.uitpasEvent &&
+            this.productPrice.reducesExtraCosts &&
+            this.uitpasBaseProductPrice
+        ) {
+            price = this.getExtraCost(this.uitpasBaseProductPrice.price);
+        }
 
         if (
             this.productPrice.discountPrice !== null &&

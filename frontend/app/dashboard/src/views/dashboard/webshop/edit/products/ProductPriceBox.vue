@@ -142,6 +142,7 @@ import type { NavigationActions } from '@stamhoofd/components/types/NavigationAc
 import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/useGetOfficialUitpasSocialTariff.ts';
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
 import { Product, ProductPrice } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -331,7 +332,10 @@ const uitpasReducesExtraCostsDescription = computed(() => {
     if (patchedProduct.value.uitpasEvent) {
         return $t('UiTPAS berekent het kansentarief dan op de volledige prijs, inclusief de meerprijs van keuzes en zetels.');
     }
-    return $t('Zonder deze instelling betaalt iemand met kansentarief de volledige meerprijs van keuzes en zetels.');
+    if (uitpasReducesExtraCosts.value) {
+        return $t('Iemand met kansentarief krijgt {percentage} korting op de meerprijs van keuzes en zetels.', { percentage: Formatter.percentage(uitpasExtraCostsDiscount.value) });
+    }
+    return $t('Iemand met kansentarief krijgt dan ook korting op de meerprijs van keuzes en zetels.');
 });
 
 const uitpasExtraCostsDiscount = computed({

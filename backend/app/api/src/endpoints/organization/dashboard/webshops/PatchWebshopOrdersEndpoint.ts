@@ -375,7 +375,12 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                             webshop.id,
                             model.data.cart,
                             model.id,
+                            { replaceOutdatedTariffs: !!patch.data },
                         );
+                        if (patch.data) {
+                            // The tariff of UiTPAS can differ from the estimate
+                            model.data.update(webshopGetter.struct);
+                        }
                     }
 
                     if (model.status === OrderStatus.Deleted) {

@@ -116,13 +116,14 @@
                 <h2>{{ cartItem.amount < 2 ? $t('%wF') : $t('%1B4') }}</h2>
                 <div v-for="(value, index) in uitpasNumbers" :key="index">
                     <UitpasNumberInput
-                        v-model="uitpasNumbers[index].uitpasNumber"
+                        :model-value="uitpasNumbers[index].uitpasNumber"
                         :placeholder="index === 0 ? $t('%aNE') : $t('%aSr', { number: (index + 1).toString() })"
                         :class="'max uitpas-number-input'"
                         :validator="errors.validator"
                         :required="true"
                         :error-fields="'uitpasNumbers.' + index"
                         :error-box="errors.errorBox"
+                        @update:model-value="cartItem.setUitpasNumber(index, $event)"
                     />
 
                     <p
@@ -138,9 +139,6 @@
                         }) }}
                     </p>
                 </div>
-                <p v-if="cartItem.product.uitpasEvent && cartItem.productPrice.reducesExtraCosts" class="style-description-small">
-                    {{ $t('UiTPAS berekent je definitieve kansentarief als je verdergaat.') }}
-                </p>
             </template>
 
             <div v-if="!cartEnabled && buttonPrice === null && (pricedCheckout.priceBreakown.length > 1 || pricedCheckout.totalPrice > 0)" class="pricing-box max">
@@ -339,7 +337,10 @@ async function validate() {
         });
 
         if (props.cartItem.productPrice.uitpasBaseProductPriceId !== null) {
-            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner)) {
+            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner, {
+                // The price is only shown after choosing the seats
+                confirmPriceChange: !willNeedSeats.value,
+            })) {
                 return false;
             }
         }

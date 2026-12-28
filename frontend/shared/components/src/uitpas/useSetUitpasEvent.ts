@@ -6,6 +6,7 @@ import type { Ref } from 'vue';
 import { nextTick } from 'vue';
 import { useGetOfficialUitpasSocialTariff } from './useGetOfficialUitpasSocialTariff';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { Formatter } from '@stamhoofd/utility';
 
 type EventResponse = {
     '@id': string;
@@ -133,6 +134,16 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
         // remove uitpas event
         addProductPatch({ uitpasEvent: null });
         await nextTick();
+
+        const hasExtraCosts = patchedProduct.value.optionMenus.length > 0 || patchedProduct.value.seatingPlanId !== null;
+        for (const p of patchedProduct.value.prices) {
+            if (hasExtraCosts && p.reducesExtraCosts) {
+                Toast.warning($t('Het tarief {tariffName} geeft nu {percentage} korting op de meerprijs van keuzes en zetels. Je kan dit percentage aanpassen bij het tarief.', {
+                    tariffName: p.name,
+                    percentage: Formatter.percentage(p.uitpasExtraCostsDiscount),
+                })).setHide(null).show();
+            }
+        }
     };
 
     return {

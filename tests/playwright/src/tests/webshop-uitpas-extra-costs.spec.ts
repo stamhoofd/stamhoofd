@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService, UitpasMocker } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory, UitpasClientCredential, UserFactory, Webshop } from '@stamhoofd/models';
-import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, UitpasEventResponse, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, UitpasEventResponse, Version, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -16,9 +16,10 @@ import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 /**
- * Creates a webshop with a ticket of € 20, a UiTPAS social tariff of € 4, an option of € 3 and seats of € 5 extra.
+ * Creates a webshop with a ticket of € 20, a UiTPAS social tariff of € 4, an option of € 3 and optionally seats of € 5
+ * extra.
  */
-async function createWebshop({ linked }: { linked: boolean }) {
+async function createWebshop({ linked, seats, orderMode }: { linked: boolean; seats: boolean; orderMode?: WebshopOrderMode }) {
     const key = `${WorkerData.id}-${Date.now()}`;
     const created = await new OrganizationFactory({ name: `Uitpas${key}`, packages: [STPackageBundle.Webshops] }).create();
     await STPackageService.updateOrganizationPackages(created.id);
@@ -35,8 +36,8 @@ async function createWebshop({ linked }: { linked: boolean }) {
         organization,
         name: `Theater ${key}`,
         ticketType: WebshopTicketType.Tickets,
-        cartEnabled: true,
-        withSeatingPlan: true,
+        orderMode,
+        withSeatingPlan: seats,
         paymentMethods: [PaymentMethod.PointOfSale],
         buildProducts: ({ seatingPlanId }) => [Product.create({
             name: 'Voorstelling',
@@ -51,12 +52,14 @@ async function createWebshop({ linked }: { linked: boolean }) {
         })],
     });
 
-    const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
-    for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
-        seat.category = 'vip';
+    if (seats) {
+        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
+        seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
+        for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
+            seat.category = 'vip';
+        }
+        await webshop.save();
     }
-    await webshop.save();
     return { organization, webshop };
 }
 
@@ -113,6 +116,10 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         uitpasMocker.start();
     });
 
+    test.beforeEach(() => {
+        uitpasMocker.reset();
+    });
+
     test.afterAll(() => {
         uitpasMocker.stop();
     });
@@ -120,11 +127,11 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
     for (const { name, linked, discount, optionPrice, seatPrice, seatsButton, total, regularPrices } of [
         // € 4 + 25% of € 8
         { name: 'the chosen discount without a linked event', linked: false, discount: '75', optionPrice: '0,75', seatPrice: '1,25', seatsButton: '6', total: 6_00_00, regularPrices: [] },
-        // An estimate of 20% at first, the tariff of the mocked UiTPAS API is 25% of € 28
-        { name: 'the tariff of UiTPAS with a linked event', linked: true, discount: null, optionPrice: '0,60', seatPrice: '1', seatsButton: '5,60', total: 7_00_00, regularPrices: ['28.00'] },
+        // An estimate of 20% at first, the tariff of the mocked UiTPAS API is 25%, which is known when choosing seats
+        { name: 'the tariff of UiTPAS with a linked event', linked: true, discount: null, optionPrice: '0,60', seatPrice: '1,25', seatsButton: '7', total: 7_00_00, regularPrices: ['28.00'] },
     ]) {
         test(`a visitor pays ${name}`, async ({ page, browser }) => {
-            const { organization, webshop } = await createWebshop({ linked });
+            const { organization, webshop } = await createWebshop({ linked, seats: true });
             await loginAsAdmin(page, organization);
             const dashboard = new DashboardPage(page);
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
@@ -163,6 +170,62 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
             const [order] = await Order.where({ webshopId: webshop.id });
             expect(order.data.totalPrice).toBe(total);
             expect(uitpasMocker.ticketSales.map(s => s.regularPrice)).toEqual(regularPrices);
+        });
+    }
+
+    for (const orderMode of [WebshopOrderMode.Cart, WebshopOrderMode.Single, WebshopOrderMode.Bulk]) {
+        test(`without seats, a visitor first sees a different tariff of UiTPAS in order mode ${orderMode}`, async ({ page }) => {
+            const { webshop } = await createWebshop({ linked: true, seats: false, orderMode });
+            webshop.products[0].prices[1].uitpasReducesExtraCosts = true;
+            await webshop.save();
+
+            const flow = new WebshopOrderFlow(page, { orderMode });
+            await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+            if (orderMode === WebshopOrderMode.Bulk) {
+                await flow.setBulkAmount('Voorstelling', 1, 'Kansentarief');
+                await flow.startBulkOrder();
+            } else if (orderMode === WebshopOrderMode.Cart) {
+                await page.getByTestId('product-box').filter({ hasText: 'Voorstelling' }).click();
+            }
+
+            const view = orderMode === WebshopOrderMode.Bulk ? flow.detailsStep() : page.getByTestId('cart-item-view');
+            if (orderMode !== WebshopOrderMode.Bulk) {
+                await view.locator('label').filter({ hasText: 'Kansentarief' }).click();
+            }
+            const option = view.locator('label').filter({ hasText: 'Cocktail' });
+            await option.click();
+            await view.getByTestId('uitpas-input').fill('0900011354819');
+            await expect(option).toContainText(/€\s0,60/);
+            await view.getByTestId('save-button').click();
+
+            // 25% of € 23 instead of 20%
+            await expect(view.getByTestId('input-error')).toContainText(/€\s5,75.*€\s4,60/);
+            await expect(option).toContainText(/€\s0,75/);
+            await view.getByTestId('save-button').click();
+
+            // The tariff changes before the visitor pays: back to the ticket, which has the new price
+            const goToCheckout = async () => {
+                if (orderMode === WebshopOrderMode.Cart) {
+                    await flow.goToCheckout();
+                }
+                await flow.fillCustomer();
+            };
+            await goToCheckout();
+            uitpasMocker.tariffShare = 0.5;
+            await flow.confirmPayment();
+            if (orderMode === WebshopOrderMode.Cart) {
+                await expect(page.getByTestId('cart-checkout-button')).toBeVisible();
+                await expect(page.getByText(/€\s11,50/).first()).toBeVisible();
+            } else {
+                await expect(option).toContainText(/€\s1,50/);
+                await view.getByTestId('save-button').click();
+            }
+
+            await goToCheckout();
+            await flow.confirmPayment();
+            await flow.expectOrderConfirmed();
+            const [order] = await Order.where({ webshopId: webshop.id });
+            expect(order.data.totalPrice).toBe(11_50_00);
         });
     }
 });

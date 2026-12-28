@@ -1,15 +1,16 @@
-import { CartItem, Checkout, Product, ProductDateRange, ProductPrice, ProductType, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { CartItem, CartItemOption, Checkout, Option, OptionMenu, Product, ProductDateRange, ProductPrice, ProductType, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import CartItemView from './CartItemView.vue';
 
-function renderCartItemView(props: InstanceType<typeof CartItemView>['$props']) {
+function renderCartItemView(props: InstanceType<typeof CartItemView>['$props'], request?: (request: any) => Promise<{ data: { prices: number[] } }>) {
     return render(CartItemView, {
         props,
         global: {
             provide: {
+                $context: { optionalAuthenticatedServer: { request } },
                 reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_show: vi.fn().mockResolvedValue(undefined),
@@ -101,4 +102,80 @@ test('a ticket without a location still shows its date', async () => {
     const screen = renderCartItemView({ cartItem, checkout, webshop, saveHandler: vi.fn(), embedded: true });
 
     await expect.element(screen.getByText(Formatter.capitalizeFirstLetter(dateRange.toString()))).toBeVisible();
+});
+
+/**
+ * A ticket of € 20 without a seating plan, with a social tariff of € 4, and a chosen option of € 3
+ */
+function renderUitpasTicket({ reduces, tariffShare }: { reduces: boolean; tariffShare: number }) {
+    const basePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
+    const uitpasPrice = ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: basePrice.id, uitpasReducesExtraCosts: reduces });
+    const optionMenu = OptionMenu.create({ name: 'Drankje', options: [Option.create({ name: 'Cocktail', price: 3_00_00 }), Option.create({ name: 'Water' })] });
+    const product = Product.create({
+        name: 'Voorstelling',
+        prices: [basePrice, uitpasPrice],
+        optionMenus: [optionMenu],
+        uitpasEvent: UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Voorstelling' }),
+    });
+    const webshop = Webshop.create({ products: [product], meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Cart }) });
+    const cartItem = reactive(CartItem.create({
+        product,
+        productPrice: uitpasPrice,
+        options: [CartItemOption.create({ optionMenu, option: optionMenu.options[0] })],
+        uitpasNumbers: [UitpasNumberAndPrice.create({ uitpasNumber: '0900011354819', price: uitpasPrice.price })],
+    })) as CartItem;
+
+    const request = vi.fn(async ({ body }: { body: { basePrices: number[] } }) => {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        return { data: { prices: body.basePrices.map(price => price * tariffShare) } };
+    });
+    const saveHandler = vi.fn();
+    const { container } = renderCartItemView({ cartItem, checkout: Checkout.create({}), webshop, saveHandler }, request);
+    const button = () => container.querySelector<HTMLButtonElement>('[data-testid="save-button"]')!;
+    return {
+        cartItem,
+        optionMenu,
+        request,
+        saveHandler,
+        save: () => button().click(),
+        price: () => button().querySelector('.button-total')?.textContent?.replace(/\s+/g, ' ').trim(),
+        message: () => container.querySelector('[data-testid="input-error"]')?.textContent ?? null,
+    };
+}
+
+test.each([
+    { reduces: true, estimate: '€ 4,60', price: '€ 5,75' },
+    { reduces: false, estimate: '€ 7', price: '€ 8' },
+])('without seats, another UiTPAS tariff is shown before the ticket is added (reduced extra costs: $reduces)', async ({ reduces, estimate, price }) => {
+    const view = renderUitpasTicket({ reduces, tariffShare: 0.25 });
+    await vi.waitFor(() => expect(view.price()).toBe(estimate));
+
+    view.save();
+    await vi.waitFor(() => expect(view.message()).not.toBeNull());
+    expect(view.price()).toBe(price);
+    expect(view.saveHandler).not.toHaveBeenCalled();
+
+    view.save();
+    await vi.waitFor(() => expect(view.saveHandler).toHaveBeenCalledTimes(1));
+});
+
+test('without seats, a ticket with the expected UiTPAS tariff is added at once', async () => {
+    const view = renderUitpasTicket({ reduces: true, tariffShare: 0.2 });
+
+    view.save();
+    await vi.waitFor(() => expect(view.saveHandler).toHaveBeenCalledTimes(1));
+    expect(view.message()).toBeNull();
+    expect(view.request).toHaveBeenCalledTimes(1);
+});
+
+test('the UiTPAS tariff is calculated again when an option changes in the meantime', async () => {
+    const view = renderUitpasTicket({ reduces: true, tariffShare: 0.2 });
+
+    view.save();
+    await vi.waitFor(() => expect(view.request).toHaveBeenCalledTimes(1));
+    view.cartItem.options = [CartItemOption.create({ optionMenu: view.optionMenu, option: view.optionMenu.options[1] })];
+
+    await vi.waitFor(() => expect(view.saveHandler).toHaveBeenCalledTimes(1));
+    expect(view.request).toHaveBeenCalledTimes(2);
+    expect(view.cartItem.uitpasNumbers.map(n => [n.price, n.regularPrice])).toEqual([[4_00_00, 20_00_00]]);
 });

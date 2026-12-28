@@ -143,7 +143,8 @@ test('without a cart, the button only shows the price when there are no other co
 test('the social tariff is calculated for the chosen seats, which can not change in the meantime', async () => {
     let answer: (response: { data: { prices: number[] } }) => void;
     const uitpasRequest = vi.fn(() => new Promise<{ data: { prices: number[] } }>(resolve => answer = resolve));
-    const { container, cartItem, saveHandler } = renderView({ seats: [seat('1'), seat('2')], price: uitpasPrice, uitpasRequest });
+    const { container, cartItem, saveHandler, price } = renderView({ seats: [seat('1'), seat('2')], price: uitpasPrice, uitpasRequest });
+    expect(price()).toBe('€ 9,60');
 
     container.querySelector<HTMLButtonElement>('[data-testid="confirm-seats-button"]')!.click();
     await vi.waitFor(() => expect(uitpasRequest).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ basePrices: [20_00_00, 28_00_00] }) })));
@@ -151,6 +152,14 @@ test('the social tariff is calculated for the chosen seats, which can not change
     expect(cartItem.seats.map(s => s.seat)).toEqual(['1', '2']);
     expect(saveHandler).not.toHaveBeenCalled();
 
+    // Another tariff than the price in the button: the visitor first sees the new price
+    answer!({ data: { prices: [5_00_00, 7_00_00] } });
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="input-error"]')).not.toBeNull());
+    expect(price()).toBe('€ 12');
+    expect(saveHandler).not.toHaveBeenCalled();
+
+    container.querySelector<HTMLButtonElement>('[data-testid="confirm-seats-button"]')!.click();
+    await vi.waitFor(() => expect(uitpasRequest).toHaveBeenCalledTimes(2));
     answer!({ data: { prices: [5_00_00, 7_00_00] } });
     await vi.waitFor(() => expect(saveHandler).toHaveBeenCalledTimes(1));
     expect(cartItem.uitpasNumbers.map(n => [n.price, n.regularPrice])).toEqual([[5_00_00, 20_00_00], [7_00_00, 28_00_00]]);

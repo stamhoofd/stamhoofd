@@ -492,11 +492,16 @@ export class UitpasService {
         return await WebshopUitpasNumber.areThereRegisteredTicketSales(webshopId);
     }
 
+    /**
+     * @param options.replaceOutdatedTariffs Store the new tariff when the options, seats or settings changed since UiTPAS
+     * calculated it, instead of throwing. The prices of the order need to be updated afterwards.
+     */
     static async validateCart(
         organizationId: string,
         webshopId: string,
         cart: Cart,
         exisitingOrderId?: string,
+        { replaceOutdatedTariffs = false }: { replaceOutdatedTariffs?: boolean } = {},
     ): Promise<Cart> {
         let access_token: string | undefined;
         const unofficialsToBeChecked: string[][] = [];
@@ -561,7 +566,8 @@ export class UitpasService {
                     const orderPrice = item.productPrice.reducesExtraCosts
                         ? item.calculatedPrices[i].price
                         : (item.getUitpasTariff(i) ?? item.productPrice.price);
-                    if (orderPrice !== verified[i].price) {
+                    const canReplace = replaceOutdatedTariffs && item.getUitpasTariff(i) === null;
+                    if (orderPrice !== verified[i].price && !canReplace) {
                         throw new SimpleError({
                             code: 'uitpas_social_tariff_price_mismatch',
                             message: 'UiTPAS social tariff have a different price',
