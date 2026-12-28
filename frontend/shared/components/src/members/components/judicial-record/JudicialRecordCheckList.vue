@@ -1,25 +1,27 @@
 <template>
-    <div class="judicial-record-check-list">
+    <div class="container">
+        <STMessageBox v-for="problem of problems" :key="problem" variant="error" data-testid="judicial-record-check-problem">
+            {{ problem }}
+        </STMessageBox>
+
         <STList>
-            <JudicialRecordCheckRow
-                v-for="row in rows"
-                :key="row.result.check"
-                :result="row.result"
-                :reason="row.reason"
-            />
+            <JudicialRecordCheckRow v-for="check of judicialRecordChecksInOrder" :key="check" :check="check" :result="report?.get(check) ?? null" />
         </STList>
 
         <p v-if="report === null" class="loading-box">
             <Spinner />
-            {{ $t('%aCS') }}
+            {{ $t('We controleren het uittreksel...') }}
         </p>
     </div>
 </template>
 
 <script setup lang="ts">
 import Spinner from '#Spinner.vue';
-import STList from '#layout/STList.vue';
-import { JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, judicialRecordChecksInOrder } from '@stamhoofd/structures';
+import type { JudicialRecordCheckReport } from '@stamhoofd/structures';
+import { JudicialRecordCheck, judicialRecordChecksInOrder } from '@stamhoofd/structures';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import JudicialRecordCheckRow from './JudicialRecordCheckRow.vue';
 
@@ -29,31 +31,12 @@ const props = defineProps<{
 }>();
 
 /**
- * While the request runs we have no results yet, so the checks we are about to run are listed
- * without a verdict. The rows are the same ones that will carry the answer, so nothing jumps.
+ * Why the document itself was refused. A record that is not blank is not a problem with the document: the
+ * reviewer reads what is on it, which is what they are here for.
  */
-const checks = computed((): JudicialRecordCheckResult[] => {
-    if (props.report === null) {
-        return judicialRecordChecksInOrder.map(check => JudicialRecordCheckResult.create({ check, status: JudicialRecordCheckStatus.Pending }));
-    }
-
-    return props.report.getChecks();
-});
-
-/**
- * The same sentence is only said once. When a signature does not hold, the four content checks are
- * all pending for that one reason, and the backend puts that reason on each of them - it has no way
- * to know they will end up under each other in a list. Printing it four times would read as four
- * problems.
- */
-const rows = computed((): { result: JudicialRecordCheckResult; reason: string | null }[] => {
-    const said = new Set<string>();
-
-    return checks.value.map((result) => {
-        const reason = result.reason !== '' && !said.has(result.reason) ? result.reason : null;
-        said.add(result.reason);
-
-        return { result, reason };
-    });
-});
+const problems = computed(() => Formatter.uniqueArray(
+    (props.report?.failedChecks ?? [])
+        .filter(result => result.check !== JudicialRecordCheck.EmptyRecord && result.reason !== '')
+        .map(result => result.reason),
+));
 </script>

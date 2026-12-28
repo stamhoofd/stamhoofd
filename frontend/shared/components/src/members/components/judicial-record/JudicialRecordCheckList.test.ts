@@ -13,37 +13,52 @@ const allPassed = JudicialRecordCheckReport.create({
 });
 
 function renderList(props: { report: JudicialRecordCheckReport | null }) {
-    return render(JudicialRecordCheckList, { props });
+    return render(JudicialRecordCheckList, { props, global: { mocks: { $t } } });
 }
 
 test('shows every check to the member, the empty record one included', async () => {
     const screen = renderList({ report: allPassed });
 
     await expect.element(screen.getByText('Blanco strafregister', { exact: true })).toBeVisible();
-    expect(screen.container.querySelectorAll('.judicial-record-check-row')).toHaveLength(judicialRecordChecksInOrder.length);
+    expect(screen.getByTestId('judicial-record-check').elements()).toHaveLength(judicialRecordChecksInOrder.length);
 });
 
-test('says the same reason only on the first row that says it', async () => {
-    const signatureRefused = JudicialRecordCheckReport.create({
-        checks: [
-            JudicialRecordCheckResult.create({
-                check: JudicialRecordCheck.Authentic,
-                status: JudicialRecordCheckStatus.Failed,
-                reason: 'De ondertekening klopt niet.',
-            }),
-            ...[JudicialRecordCheck.Model, JudicialRecordCheck.Identity, JudicialRecordCheck.Age, JudicialRecordCheck.EmptyRecord].map(check => JudicialRecordCheckResult.create({
+function refuse(...refused: { check: JudicialRecordCheck; reason: string }[]) {
+    return JudicialRecordCheckReport.create({
+        checks: judicialRecordChecksInOrder.map((check) => {
+            const failed = refused.find(r => r.check === check);
+            return JudicialRecordCheckResult.create({
                 check,
-                status: JudicialRecordCheckStatus.Pending,
-                reason: 'We lazen dit document niet.',
-            })),
-        ],
+                status: failed ? JudicialRecordCheckStatus.Failed : JudicialRecordCheckStatus.Pending,
+                reason: failed?.reason ?? 'We lazen dit document niet.',
+            });
+        }),
     });
+}
 
-    const screen = renderList({ report: signatureRefused });
-    const reasons = [...screen.container.querySelectorAll('.judicial-record-check-row .style-description-small')];
+test('says above the list what is wrong with the document, and nothing about the checks that could not run', async () => {
+    const screen = renderList({ report: refuse(
+        { check: JudicialRecordCheck.Authentic, reason: 'De ondertekening klopt niet.' },
+        { check: JudicialRecordCheck.Model, reason: 'De ondertekening klopt niet.' },
+    ) });
 
-    expect(reasons.map(element => element.textContent?.trim())).toEqual([
-        'De ondertekening klopt niet.',
-        'We lazen dit document niet.',
-    ]);
+    await expect.element(screen.getByRole('alert')).toHaveTextContent('De ondertekening klopt niet.');
+    expect(screen.getByRole('alert').elements()).toHaveLength(1);
+    expect(screen.container.textContent).not.toContain('We lazen dit document niet.');
+    expect(screen.getByRole('img', { name: 'Niet in orde' }).elements()).toHaveLength(2);
+    expect(screen.getByRole('img', { name: 'Niet gecontroleerd' }).elements()).toHaveLength(3);
+});
+
+test('does not call a record that is not blank a problem with the document', async () => {
+    const screen = renderList({ report: refuse({ check: JudicialRecordCheck.EmptyRecord, reason: 'Er staan veroordelingen op.' }) });
+
+    await expect.element(screen.getByRole('img', { name: 'Niet in orde' })).toBeVisible();
+    expect(screen.getByRole('alert').elements()).toHaveLength(0);
+});
+
+test('gives no verdict while the checks still run', async () => {
+    const screen = renderList({ report: null });
+
+    await expect.element(screen.getByText('Blanco strafregister', { exact: true })).toBeVisible();
+    expect(screen.getByRole('img', { name: /orde|gecontroleerd/ }).elements()).toHaveLength(0);
 });

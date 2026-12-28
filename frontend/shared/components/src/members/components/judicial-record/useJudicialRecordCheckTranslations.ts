@@ -1,5 +1,4 @@
-import { JudicialRecordCheck, JudicialRecordCheckStatus } from '@stamhoofd/structures';
-import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge.ts';
+import { JudicialRecordCheck } from '@stamhoofd/structures';
 
 export function useJudicialRecordCheckTranslations(): {
     getTitle: (check: JudicialRecordCheck) => string;
@@ -25,24 +24,4 @@ export function useJudicialRecordCheckTranslations(): {
         getTitle: (check: JudicialRecordCheck) => titles[check],
         getIcon: (check: JudicialRecordCheck) => icons[check],
     };
-}
-
-/** The colour of the tile behind a check's icon. */
-export function getJudicialRecordCheckVariant(status: JudicialRecordCheckStatus): 'success' | 'error' | 'gray' {
-    switch (status) {
-        case JudicialRecordCheckStatus.Passed: return 'success';
-        case JudicialRecordCheckStatus.Failed: return 'error';
-
-        // No verdict is not a verdict: grey, with the reason saying what it is waiting on.
-        case JudicialRecordCheckStatus.Pending: return 'gray';
-    }
-}
-
-/** The small badge in the corner of the tile. */
-export function getJudicialRecordCheckBadge(status: JudicialRecordCheckStatus): ThumbnailBadge {
-    switch (status) {
-        case JudicialRecordCheckStatus.Passed: return { icon: 'success', variant: 'success' };
-        case JudicialRecordCheckStatus.Failed: return { icon: 'canceled', variant: 'error' };
-        case JudicialRecordCheckStatus.Pending: return { icon: 'dot', variant: 'gray' };
-    }
 }
