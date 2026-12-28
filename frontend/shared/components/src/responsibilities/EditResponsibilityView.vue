@@ -29,10 +29,12 @@
             <NumberInputBox v-model="maximumMembers" error-fields="settings.maxAge" :error-box="errors.errorBox" :title="$t(`%jY`)" :required="false" :placeholder="$t(`%4a`)" :validator="errors.validator" />
         </div>
 
+        <JudicialRecordSecurityKeyNotice v-if="hasJudicialRecord && hasSecurityKey === false" @add="addSecurityKey(() => requiresJudicialRecord = true)" />
+
         <STList v-if="hasJudicialRecord">
-            <STListItem :selectable="true" element-name="label">
+            <STListItem :selectable="!needsSecurityKey" :disabled="needsSecurityKey" element-name="label">
                 <template #left>
-                    <Checkbox v-model="requiresJudicialRecord" />
+                    <Checkbox v-model="requiresJudicialRecord" :disabled="needsSecurityKey" />
                 </template>
 
                 <h3 class="style-title-list">
@@ -197,6 +199,8 @@ import { computed, nextTick, ref, useTemplateRef, watchEffect } from 'vue';
 import I18nComponent from '@stamhoofd/frontend-i18n/I18nComponent';
 import FloatInlineInput from '../inputs/FloatInlineInput.vue';
 import NumberInputBox from '../inputs/NumberInputBox.vue';
+import JudicialRecordSecurityKeyNotice from '../judicial-record/JudicialRecordSecurityKeyNotice.vue';
+import { useHasSecurityKey } from '../security-keys/useHasSecurityKey.ts';
 
 const DEFAULT_JUDICIAL_RECORD_MINIMUM_AGE = 20;
 
@@ -225,6 +229,8 @@ const organization = useOrganization();
  * responsibility it defines itself.
  */
 const hasJudicialRecord = computed(() => (!organization.value || STAMHOOFD.userMode === 'organization') && hasJudicialRecordFeature({ platform: platform.value, organization: organization.value }));
+
+const { hasSecurityKey, addSecurityKey } = useHasSecurityKey();
 
 const { patched, addPatch, hasChanges, patch } = usePatch(props.responsibility);
 
@@ -351,6 +357,9 @@ const requiresJudicialRecord = computed({
     set: requiresJudicialRecord => judicialRecordMinimumAge.value = requiresJudicialRecord ? DEFAULT_JUDICIAL_RECORD_MINIMUM_AGE : null,
 });
 
+/** Nobody could open the extracts yet. What was already asked can still be switched off. */
+const needsSecurityKey = computed(() => hasSecurityKey.value === false && !requiresJudicialRecord.value);
+
 /**
  * The age is its own control inside the list item, so a click on it never toggles the checkbox of the
  * surrounding label. While the responsibility asks for no extract yet, clicking the age switches it on
@@ -359,6 +368,10 @@ const requiresJudicialRecord = computed({
 async function onAgeClick(event: MouseEvent) {
     event.stopPropagation();
     event.preventDefault();
+
+    if (needsSecurityKey.value) {
+        return;
+    }
 
     if (!requiresJudicialRecord.value) {
         requiresJudicialRecord.value = true;

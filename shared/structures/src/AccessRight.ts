@@ -145,7 +145,13 @@ export class AccessRightHelper {
             case AccessRight.MemberViewJudicialRecord:
                 return $t(`%aD1`);
             case AccessRight.MemberReviewJudicialRecord:
-                return $t(`%aBj`);
+                return (
+                    $t(`%aBj`) +
+                    ' ' +
+                    $t(
+                        'Om een uittreksel te openen, is ook een beveiligingssleutel nodig. Een hoofdbeheerder kan die toevoegen.',
+                    )
+                );
             case AccessRight.ManageEmailTemplates:
                 return $t('%1DF');
         }

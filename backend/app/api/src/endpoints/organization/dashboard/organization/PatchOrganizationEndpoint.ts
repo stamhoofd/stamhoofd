@@ -44,6 +44,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { BuckarooHelper } from '../../../../helpers/BuckarooHelper.js';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
+import { JudicialRecordService } from '../../../../services/judicial-record/JudicialRecordService.js';
 import { OrganizationAnonymizationService } from '../../../../services/OrganizationAnonymizationService.js';
 import { Context } from '../../../../helpers/Context.js';
 import { MemberUserSyncer } from '../../../../helpers/MemberUserSyncer.js';
@@ -218,6 +219,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         role.compress();
                     }
                 }
+                const previousResponsibilities = organization.privateMeta.responsibilities;
                 organization.privateMeta.responsibilities =
                     request.body.privateMeta.responsibilities.applyTo(
                         organization.privateMeta.responsibilities,
@@ -226,6 +228,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     for (const responsibility of organization.privateMeta.responsibilities) {
                         responsibility.compress();
                     }
+                    await JudicialRecordService.assertCanAskExtracts({
+                        before: previousResponsibilities,
+                        after: organization.privateMeta.responsibilities,
+                        organizationId: organization.id,
+                    });
                 }
                 organization.privateMeta.inheritedResponsibilityRoles =
                     request.body.privateMeta.inheritedResponsibilityRoles.applyTo(

@@ -53,6 +53,7 @@ import { resetNock } from '../../../../../tests/helpers/resetNock.js';
 import nock from 'nock';
 import { vi } from 'vitest';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
+import { EncryptionKeyTestHelper } from '../../../../../tests/helpers/EncryptionKeyTestHelper.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { PatchOrganizationEndpoint } from './PatchOrganizationEndpoint.js';
 
@@ -480,6 +481,7 @@ describe('Endpoint.PatchOrganization', () => {
         test('An individual organization can, because it reviews the extracts itself', async () => {
             TestUtils.setEnvironment('userMode', 'organization');
             const organization = await new OrganizationFactory({}).create();
+            await EncryptionKeyTestHelper.createKey(organization);
             const token = await createAdmin(organization);
 
             const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
@@ -492,6 +494,41 @@ describe('Endpoint.PatchOrganization', () => {
 
             const updated = await Organization.getByID(organization.id);
             expect(updated?.privateMeta.responsibilities[0].judicialRecordMinimumAge).toBe(18);
+        });
+
+        test('An individual organization needs a security key first, and can edit a responsibility that already asks', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const asking = MemberResponsibility.create({
+                name: 'Leiding',
+                judicialRecordMinimumAge: 18,
+            });
+            const other = MemberResponsibility.create({ name: 'Kookploeg' });
+            organization.privateMeta.responsibilities = [asking, other];
+            await organization.save();
+            const token = await createAdmin(organization);
+            // A pending key encrypts nothing, and neither does the key of another organization
+            await EncryptionKeyTestHelper.createKey(organization, { active: false });
+            await EncryptionKeyTestHelper.createKey(await new OrganizationFactory({}).create());
+
+            const patchAge = async (id: string, judicialRecordMinimumAge: number) => {
+                const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                    new PatchableArray();
+                responsibilities.addPatch(
+                    MemberResponsibility.patch({ id, judicialRecordMinimumAge }),
+                );
+                await patchResponsibilities(organization, token, responsibilities);
+            };
+
+            await expect(patchAge(other.id, 18)).rejects.toThrow(
+                STExpect.errorWithCode('no_active_encryption_key'),
+            );
+            await patchAge(asking.id, 20);
+
+            const updated = await Organization.getByID(organization.id);
+            expect(
+                updated?.privateMeta.responsibilities.map((r) => r.judicialRecordMinimumAge),
+            ).toEqual([20, null]);
         });
 
         test('An organization can still add and edit responsibilities that ask for no extract', async () => {

@@ -5,6 +5,8 @@
         <main>
             <h1>{{ $t('%aAd') }}</h1>
 
+            <JudicialRecordSecurityKeyNotice v-if="hasSecurityKey === false" @add="addSecurityKey()" />
+
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center right-stack" data-testid="judicial-records-review" @click="openReview">
                     <template #left>
@@ -36,6 +38,9 @@
                         <span class="icon arrow-right-small gray" />
                     </template>
                 </STListItem>
+
+                <!-- On a platform the extracts are encrypted for the keys of the platform, not for those of an organization -->
+                <SecurityKeysListItem v-if="auth.hasFullAccess() && (STAMHOOFD.userMode === 'organization' || !organization)" />
             </STList>
         </main>
     </div>
@@ -52,8 +57,16 @@ import { useJudicialRecordsObjectFetcher } from '../fetchers/useJudicialRecordsO
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
+import { useAuth } from '../hooks/useAuth';
+import { useOrganization } from '../hooks/useOrganization';
+import SecurityKeysListItem from '../security-keys/SecurityKeysListItem.vue';
+import { useHasSecurityKey } from '../security-keys/useHasSecurityKey.ts';
+import JudicialRecordSecurityKeyNotice from './JudicialRecordSecurityKeyNotice.vue';
 
 const show = useShow();
+const auth = useAuth();
+const organization = useOrganization();
+const { hasSecurityKey, addSecurityKey } = useHasSecurityKey();
 const fetcher = useJudicialRecordsObjectFetcher();
 
 /** Null until it is known, and when it could not be asked: the list is still worth opening without it. */

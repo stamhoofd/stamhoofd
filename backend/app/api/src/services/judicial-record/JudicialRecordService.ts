@@ -12,7 +12,7 @@ import {
 } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
-import type { Platform as PlatformStruct } from '@stamhoofd/structures';
+import type { MemberResponsibility, Platform as PlatformStruct } from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
@@ -361,6 +361,37 @@ export class JudicialRecordService {
             human: $t(
                 'Je kan nog geen uittreksel uploaden, omdat we het nog niet versleuteld kunnen bewaren. Vraag een hoofdbeheerder om een beveiligingssleutel toe te voegen.',
             ),
+            statusCode: 400,
+        });
+    }
+
+    /**
+     * A responsibility can only start to ask for an extract once the extracts can be encrypted. Otherwise
+     * members are asked for something they cannot upload.
+     */
+    static async assertCanAskExtracts(options: {
+        before: MemberResponsibility[];
+        after: MemberResponsibility[];
+        organizationId: string | null;
+    }): Promise<void> {
+        const alreadyAsked = new Set(
+            options.before.filter((r) => r.judicialRecordMinimumAge !== null).map((r) => r.id),
+        );
+        const startsAsking = options.after.some(
+            (r) => r.judicialRecordMinimumAge !== null && !alreadyAsked.has(r.id),
+        );
+
+        if (!startsAsking || (await EncryptionKey.hasActiveForLevel(options.organizationId))) {
+            return;
+        }
+
+        throw new SimpleError({
+            code: 'no_active_encryption_key',
+            message: 'There is no active security key to encrypt the extracts for',
+            human: $t(
+                'Voeg eerst een beveiligingssleutel toe. Zonder sleutel kunnen we de uittreksels niet versleuteld bewaren.',
+            ),
+            field: 'judicialRecordMinimumAge',
             statusCode: 400,
         });
     }

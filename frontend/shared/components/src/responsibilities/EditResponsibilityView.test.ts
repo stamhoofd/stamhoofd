@@ -1,4 +1,5 @@
-import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { EncryptionPublicKeys, judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -13,14 +14,18 @@ import EditResponsibilityView from './EditResponsibilityView.vue';
  * Without an organization in the context the view edits a platform responsibility, as in the admin app; with one
  * it edits a responsibility that organization defines itself.
  */
-function renderView({ organization, platformFeatureFlags = [judicialRecordFeatureFlag] }: { organization: Organization | null; platformFeatureFlags?: string[] }) {
+function renderView({ organization, platformFeatureFlags = [judicialRecordFeatureFlag], hasSecurityKey = true, isFullAdmin = true, minimumAge = null }: { organization: Organization | null; platformFeatureFlags?: string[]; hasSecurityKey?: boolean; isFullAdmin?: boolean; minimumAge?: number | null }) {
+    const present = vi.fn().mockResolvedValue(undefined);
+    const request = vi.fn().mockImplementation(() => hasSecurityKey
+        ? Promise.resolve({ data: EncryptionPublicKeys.create({}) })
+        : Promise.reject(new SimpleError({ code: 'no_active_encryption_key', message: 'No key' })));
     const platform = Platform.create({
         config: PlatformConfig.create({ featureFlags: platformFeatureFlags }),
     });
 
     render(EditResponsibilityView, {
         props: {
-            responsibility: MemberResponsibility.create({ name: 'Leiding' }),
+            responsibility: MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: minimumAge }),
             isNew: false,
             saveHandler: vi.fn().mockResolvedValue(undefined),
             deleteHandler: null,
@@ -28,11 +33,11 @@ function renderView({ organization, platformFeatureFlags = [judicialRecordFeatur
         global: {
             components: { Checkbox, STErrorsDefault, STInputBox, STList, STListItem },
             provide: {
-                $context: { platform, organization },
+                $context: { platform, organization, server: { request }, auth: { hasFullAccess: () => isFullAdmin } },
                 stamhoofd_app: organization ? 'dashboard' : 'admin',
                 reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
-                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: present,
                 reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
             },
             config: {
@@ -50,7 +55,44 @@ function renderView({ organization, platformFeatureFlags = [judicialRecordFeatur
             },
         },
     });
+    return { present };
 }
+
+function byTestId(testId: string) {
+    return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+}
+
+function extractCheckbox() {
+    const row = [...document.querySelectorAll('label')].find(label => label.textContent?.includes('Uittreksel uit het strafregister'));
+    return row!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+}
+
+test('asks to add a security key first, and asks for the extract right after', async () => {
+    const { present } = renderView({ organization: null, hasSecurityKey: false });
+    await expect.poll(() => byTestId('judicial-record-security-key-notice')).not.toBeNull();
+    expect(extractCheckbox().disabled).toBe(true);
+
+    byTestId('judicial-record-add-security-key')!.click();
+    await expect.poll(() => present).toHaveBeenCalled();
+    const addView = await present.mock.calls[0][0].components[0].properties.root.properties.promise();
+    addView.properties.onAdded();
+
+    await expect.poll(() => byTestId('judicial-record-security-key-notice')).toBeNull();
+    expect(extractCheckbox().disabled).toBe(false);
+    expect(extractCheckbox().checked).toBe(true);
+});
+
+test('sends an administrator who cannot add a security key to a full administrator', async () => {
+    renderView({ organization: null, hasSecurityKey: false, isFullAdmin: false });
+    await expect.poll(() => byTestId('judicial-record-security-key-notice')?.textContent).toContain('Vraag een hoofdbeheerder');
+    expect(byTestId('judicial-record-add-security-key')).toBeNull();
+});
+
+test('can stop asking for an extract without a security key', async () => {
+    renderView({ organization: null, hasSecurityKey: false, minimumAge: 18 });
+    await expect.poll(() => byTestId('judicial-record-security-key-notice')).not.toBeNull();
+    expect(extractCheckbox().disabled).toBe(false);
+});
 
 test('a platform responsibility can ask for a judicial record extract', () => {
     renderView({ organization: null });
