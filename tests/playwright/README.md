@@ -156,7 +156,7 @@ pnpm run build:shared
 tests/playwright/scripts/build-app.sh android   # or ios. Android needs Java 21 in JAVA_HOME
 ```
 
-The app has no backend until a test gives it one with `phone.openApp()` or `iPhone.installApp()`. The web view of an emulator with an older Android is too old for the app. Nothing tests the keyboard on Android 10 and older, where the app uses another method (`receiveKeyboardInsets` in `MainActivity.java`).
+The app has no backend until a test gives it one with `phone.openApp()` or `iPhone.installApp()`. Use an emulator with Android 14 or later: the web view of older ones is too old for the app. Nothing tests the keyboard on Android 10 and older, where the app uses another method (`receiveKeyboardInsets` in `MainActivity.java`).
 
 ### Write iOS tests
 

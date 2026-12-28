@@ -73,13 +73,12 @@ test.describe('Dashboard in the Android app', () => {
             });
 
             await phone.tap(field);
-            const query = 'filtergroep';
             // With one result, the sheet is so short that it is completely behind the keyboard without room for it
-            await phone.type(field, query);
+            await phone.type(field, 'filtergroep');
             await expect(sheet.getByRole('option')).toHaveCount(1);
             await expectAboveKeyboard(phone, { field, button: option });
 
-            await phone.erase(query.length);
+            await phone.erase(field);
             await phone.closeKeyboard();
             await phone.expectLayout({ field, option }, ({ keyboardTop, pageScroll, elements }) => {
                 expect(keyboardTop, 'The keyboard is closed').toBeNull();

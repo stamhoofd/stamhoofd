@@ -5,7 +5,7 @@ setup();
 // other imports
 import { expect } from '@playwright/test';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { checkKeyboard, openKeyboard } from '../helpers/androidKeyboard.js';
+import { checkKeyboard, expectAboveKeyboard, openKeyboard } from '../helpers/androidKeyboard.js';
 import { WorkerData } from '../helpers/index.js';
 import { createPhoneWebshop } from '../helpers/phoneWebshop.js';
 
@@ -57,6 +57,7 @@ test.describe('Webshop order on Android', () => {
             const field = step.getByLabel('customer-step-6');
             await openKeyboard(phone, { field, button });
             await phone.type(field, 'Paars');
+            await expectAboveKeyboard(phone, { field, button });
             await phone.tap(button);
         });
 

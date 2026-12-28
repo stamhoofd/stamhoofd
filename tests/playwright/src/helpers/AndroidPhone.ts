@@ -207,6 +207,8 @@ export class AndroidPhone {
      * Playwright: that moves a mouse, which opens the keyboard again when a field still has the focus.
      */
     async tap(locator: Locator) {
+        // The report would show the positions of an earlier step
+        this.lastLayout = null;
         await locator.scrollIntoViewIfNeeded();
         await expect(async () => {
             const before = await locator.boundingBox();
@@ -224,13 +226,16 @@ export class AndroidPhone {
     /** Types in an empty field that was just tapped, and checks what is in it. */
     async type(field: Locator, text: string) {
         await expect(field).toBeFocused();
+        await expect.poll(() => this.getKeyboardTop(), 'The keyboard is open').not.toBeNull();
         await this.shell(`input text '${text.replaceAll(' ', '%s')}'`);
         await expect(field).toHaveValue(text);
     }
 
-    /** Removes the last characters of the field that has the focus. */
-    async erase(count: number) {
-        await this.shell(`input keyevent ${Array.from({ length: count }, () => 'KEYCODE_DEL').join(' ')}`);
+    /** Removes everything from the field that has the focus. */
+    async erase(field: Locator) {
+        const { length } = await field.inputValue();
+        await this.shell(`input keyevent ${Array.from({ length }, () => 'KEYCODE_DEL').join(' ')}`);
+        await expect(field).toHaveValue('');
     }
 
     /** Closes a sheet at the bottom of the screen with a tap on the page behind it. */
@@ -269,6 +274,7 @@ export class AndroidPhone {
     }
 
     private async measure<T extends Record<string, Locator>>(elements: T): Promise<Layout<T>> {
+        this.lastLayout = null;
         const layouts = await Promise.all(Object.entries(elements).map(async ([name, locator]) => {
             const box = await locator.boundingBox();
             if (!box) {

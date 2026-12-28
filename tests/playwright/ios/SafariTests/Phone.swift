@@ -193,14 +193,20 @@ class Phone {
         }
     }
 
-    /// Removes the last characters of the field that has the focus.
-    func erase(_ count: Int, file: StaticString = #filePath, line: UInt = #line) throws {
+    /// Removes everything from the field that has the focus.
+    func erase(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) throws {
         guard let key = (try? app.keyboards.firstMatch.snapshot())?.find(.key, where: { $0.identifier == "delete" }) else {
             XCTFail("The keyboard has no key to remove a character", file: file, line: line)
             throw LayoutError()
         }
-        for _ in 0..<count {
+        // An empty field has its placeholder as value
+        let isEmpty = NSPredicate(format: "value == placeholderValue OR value == ''")
+        for _ in 0..<((field.value as? String)?.count ?? 0) {
             tap(at: CGPoint(x: key.frame.midX, y: key.frame.midY))
+        }
+        if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: isEmpty, object: field)], timeout: 30) != .completed {
+            XCTFail("The field still has \(field.value ?? "nothing")", file: file, line: line)
+            throw LayoutError()
         }
     }
 

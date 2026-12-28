@@ -35,6 +35,7 @@ export async function openKeyboard(phone: AndroidPhone, { field, button }: { fie
 export async function checkKeyboard(phone: AndroidPhone, { field, button, text }: { field: Locator; button: Locator; text: string }) {
     const before = await openKeyboard(phone, { field, button });
     await phone.type(field, text);
+    await expectAboveKeyboard(phone, { field, button });
 
     await phone.closeKeyboard();
     await phone.expectLayout({ field, button }, ({ keyboardTop, pageScroll, pageBottom, elements }) => {

@@ -25,7 +25,7 @@ final class DashboardTests: XCTestCase {
 
         try XCTContext.runActivity(named: "Search the organization") { _ in
             let field = phone.page.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 90), "The app opened")
+            XCTAssertTrue(field.waitForExistence(timeout: 90), "The app did not open")
             XCTAssertGreaterThan(phone.statusBarBottom, 0, "The status bar has another name in this version of iOS")
             phone.limitWaitForAnimations(to: 2)
             try phone.tap(field)
@@ -49,7 +49,7 @@ final class DashboardTests: XCTestCase {
             let area = try checkVisible(field: field, other: logIn)
             keyboardHeight = phone.screen.maxY - area.bottom
             try phone.tap(logIn)
-            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The login closed")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The login did not close")
         }
 
         try XCTContext.runActivity(named: "Open a short sheet without a field") { _ in
@@ -72,13 +72,12 @@ final class DashboardTests: XCTestCase {
 
             try phone.tap(field)
             // With one result, the sheet is so short that it is completely behind the keyboard without room for it
-            let query = "filtergroep"
-            try phone.type(query, in: field)
+            try phone.type("filtergroep", in: field)
             let result = phone.page.otherElements["Filtergroep (en/of)"].firstMatch
-            XCTAssertTrue(phone.page.otherElements["Categorie"].firstMatch.waitForNonExistence(timeout: 30), "The sheet only has the result")
+            XCTAssertTrue(phone.page.otherElements["Categorie"].firstMatch.waitForNonExistence(timeout: 30), "The sheet still has other results")
             try checkVisible(field: field, other: result)
 
-            try phone.erase(query.count)
+            try phone.erase(field)
             try phone.tap(title)
             try phone.waitForLayout([field, title]) { area, frames in
                 if area.isKeyboardOpen {
@@ -88,7 +87,7 @@ final class DashboardTests: XCTestCase {
             }
             // On the page behind the sheet
             phone.tap(at: CGPoint(x: phone.screen.midX, y: (phone.statusBarBottom + before.frames[1].minY) / 2))
-            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The sheet closed")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The sheet did not close")
         }
 
         try XCTContext.runActivity(named: "Fill in the last field of a form") { _ in
@@ -102,14 +101,15 @@ final class DashboardTests: XCTestCase {
             let area = try checkVisible(field: field, other: save)
             XCTAssertGreaterThan(before.frames[0].maxY, area.bottom, "The keyboard opens over the place where the field was, otherwise this tests nothing")
             try phone.type("facturen@example.com", in: field)
+            try checkVisible(field: field, other: save)
 
             // A tap next to the fields closes the keyboard
             try phone.tap(phone.text("Maatschappelijke zetel"))
             try phone.waitForLayout([field, save], uncovered: [field, save]) { area, _ in area.isKeyboardOpen ? "The keyboard is still open" : nil }
             try phone.tap(save)
-            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The form closed")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The form did not close")
             try phone.tap(save)
-            XCTAssertTrue(save.waitForNonExistence(timeout: 60), "The app saved the settings")
+            XCTAssertTrue(save.waitForNonExistence(timeout: 60), "The app did not save the settings")
         }
     }
 
