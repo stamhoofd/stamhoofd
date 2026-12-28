@@ -25,7 +25,10 @@ import { MemberPlatformMembershipHelper } from '../helpers/MemberPlatformMembers
 import type { JudicialRecordForMember } from '../helpers/JudicialRecordHelper.js';
 import { JudicialRecordHelper } from '../helpers/JudicialRecordHelper.js';
 import type { MemberResponsibility } from '../MemberResponsibility.js';
-import type { MemberResponsibilityRecordBase } from './MemberResponsibilityRecord.js';
+import type {
+    MemberResponsibilityRecord,
+    MemberResponsibilityRecordBase,
+} from './MemberResponsibilityRecord.js';
 import type { EmergencyContact } from './EmergencyContact.js';
 import { Member } from './Member.js';
 import type { MemberProperty } from './MemberDetails.js';
@@ -855,8 +858,8 @@ export class PlatformMember implements ObjectWithRecords {
     /**
      * Derived from the responsibilities the member holds, the same way the backend derives it for the member list.
      *
-     * Only a platform responsibility can ask for an extract, so this needs neither the member's organizations nor
-     * their `privateMeta`: the member portal receives neither and has to read the same status as the dashboard.
+     * The member portal receives organizations without their `privateMeta`. For a responsibility the organization
+     * defined itself it relies on the age the backend sends along with the record.
      */
     get judicialRecord(): JudicialRecordForMember {
         return JudicialRecordHelper.getForMember({
@@ -865,13 +868,37 @@ export class PlatformMember implements ObjectWithRecords {
             responsibilities: this.patchedMember.responsibilities.map((record) => ({
                 startDate: record.startDate,
                 endDate: record.endDate,
-                minimumAge:
-                    this.platform.config.responsibilities.find(
-                        (r) => r.id === record.responsibilityId,
-                    )?.judicialRecordMinimumAge ?? null,
+                minimumAge: this.getJudicialRecordMinimumAge(record),
             })),
             record: this.patchedMember.judicialRecord,
         });
+    }
+
+    private getJudicialRecordMinimumAge(record: MemberResponsibilityRecord): number | null {
+        if (STAMHOOFD.userMode === 'organization') {
+            const responsibility = this.getResponsibility(record);
+            return responsibility
+                ? responsibility.judicialRecordMinimumAge
+                : record.judicialRecordMinimumAge;
+        }
+
+        return (
+            this.platform.config.responsibilities.find((r) => r.id === record.responsibilityId)
+                ?.judicialRecordMinimumAge ?? null
+        );
+    }
+
+    /**
+     * Whether an extract can be asked of this member, so whether the status is worth showing at all.
+     *
+     * The backend only sends an age with a responsibility while the feature is on, which is the only way the member
+     * portal can know that an organization turned it on for itself.
+     */
+    asksForJudicialRecord(organization: Organization | null): boolean {
+        return (
+            JudicialRecordHelper.asksForExtract({ platform: this.platform, organization }) ||
+            this.patchedMember.responsibilities.some((r) => r.judicialRecordMinimumAge !== null)
+        );
     }
 
     getContinuousMembershipStatus({

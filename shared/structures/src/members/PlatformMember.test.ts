@@ -1,3 +1,4 @@
+import { TestUtils } from '@stamhoofd/test-utils';
 import { MembersBlob, MemberWithRegistrationsBlob } from './MemberWithRegistrationsBlob.js';
 import { MemberResponsibility } from '../MemberResponsibility.js';
 import { MemberResponsibilityRecord } from './MemberResponsibilityRecord.js';
@@ -655,10 +656,13 @@ describe('PlatformMember', () => {
             responsibilityIds,
             privateMeta = true,
             loadOrganization = true,
+            sentMinimumAge = null,
         }: {
             responsibilityIds: string[];
             privateMeta?: boolean;
             loadOrganization?: boolean;
+            /** The age the backend sends along with a record of a responsibility the organization defined itself. */
+            sentMinimumAge?: number | null;
         }) {
             const organization = Organization.create({
                 privateMeta: privateMeta
@@ -681,6 +685,7 @@ describe('PlatformMember', () => {
                                 responsibilityId,
                                 organizationId: organization.id,
                                 startDate: new Date(2024, 0, 1),
+                                judicialRecordMinimumAge: sentMinimumAge,
                             }),
                         ),
                     }),
@@ -698,7 +703,7 @@ describe('PlatformMember', () => {
 
         /**
          * The member portal receives a member's organizations without their privateMeta, so the responsibilities
-         * an organization defines itself are unknown there. The status must not depend on them.
+         * an organization defines itself are unknown there.
          */
         test('reads the status the way the member portal loads a member', () => {
             expect(
@@ -716,10 +721,47 @@ describe('PlatformMember', () => {
             ).toBe(JudicialRecordStatus.Required);
         });
 
-        test('a responsibility the organization defined itself asks for nothing, whatever age it carries', () => {
+        test('a responsibility the organization defined itself asks for nothing on a platform, whatever age it carries', () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+
             expect(
-                build({ responsibilityIds: [organizationResponsibility.id] }).judicialRecord.status,
+                build({ responsibilityIds: [organizationResponsibility.id], sentMinimumAge: 18 })
+                    .judicialRecord.status,
             ).toBe(JudicialRecordStatus.NotRequired);
+        });
+
+        describe('of a responsibility the organization defined itself, in organization mode', () => {
+            beforeEach(() => {
+                TestUtils.setEnvironment('userMode', 'organization');
+            });
+
+            test('is required for an administrator', () => {
+                expect(
+                    build({ responsibilityIds: [organizationResponsibility.id] }).judicialRecord
+                        .status,
+                ).toBe(JudicialRecordStatus.Required);
+            });
+
+            test('is required in the member portal, which only knows the age sent with the record', () => {
+                const member = build({
+                    responsibilityIds: [organizationResponsibility.id],
+                    privateMeta: false,
+                    sentMinimumAge: 18,
+                });
+
+                expect(member.judicialRecord.status).toBe(JudicialRecordStatus.Required);
+                expect(member.asksForJudicialRecord(null)).toBe(true);
+            });
+
+            test('is not required in the member portal when no age was sent', () => {
+                const member = build({
+                    responsibilityIds: [organizationResponsibility.id],
+                    privateMeta: false,
+                });
+
+                expect(member.judicialRecord.status).toBe(JudicialRecordStatus.NotRequired);
+                expect(member.asksForJudicialRecord(null)).toBe(false);
+            });
         });
 
         test('a deleted responsibility asks for nothing', () => {

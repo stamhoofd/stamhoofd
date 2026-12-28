@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { MemberResponsibility } from '../MemberResponsibility.js';
@@ -627,7 +628,18 @@ describe('JudicialRecordHelper.asksForExtract', () => {
         ).toBe(true);
     });
 
-    test('false when only a responsibility the organization defined itself has an age', () => {
+    test('true in organization mode when a responsibility the organization defined itself has an age', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        expect(
+            JudicialRecordHelper.asksForExtract({
+                platform: createPlatform([createResponsibility(null)]),
+                organization: createOrganization([createResponsibility(18)]),
+            }),
+        ).toBe(true);
+    });
+
+    test('false on a platform when only a responsibility the organization defined itself has an age', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(
             JudicialRecordHelper.asksForExtract({
                 platform: createPlatform([createResponsibility(null)]),
