@@ -21,15 +21,15 @@
             <PriceInput v-model="amount" :placeholder="$t(`%eP`)" />
         </div>
 
-        <p v-if="amount >= 5000" class="info-box">
+        <p v-if="amount >= 50_0000" class="info-box">
             {{ $t('%eK') }}
         </p>
 
-        <p v-else-if="amount >= 3000" class="info-box">
+        <p v-else-if="amount >= 30_0000" class="info-box">
             {{ $t('%eL') }}
         </p>
 
-        <p v-else-if="amount >= 1500" class="info-box">
+        <p v-else-if="amount >= 15_0000" class="info-box">
             {{ $t('%eM') }}
         </p>
 

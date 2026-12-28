@@ -6,9 +6,11 @@ import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import FreeContributionView from './FreeContributionView.vue';
 
-function renderView(saveHandler: () => Promise<void>) {
+function renderView(saveHandler: () => Promise<void>, freeContribution = 0) {
+    const checkout = new RegisterCheckout();
+    checkout.freeContribution = freeContribution;
     const result = render(FreeContributionView, {
-        props: { checkout: new RegisterCheckout(), saveHandler },
+        props: { checkout, saveHandler },
         global: {
             provide: { reactive_navigation_pop: vi.fn(), reactive_navigation_dismiss: vi.fn(), reactive_navigation_present: vi.fn() },
             config: { globalProperties: { $t: (key: string) => key, formatPrice: Formatter.price.bind(Formatter) } as any },
@@ -42,4 +44,15 @@ test('shows the error and stops loading when continuing fails', async () => {
     await userEvent.click(button);
     await expect.element(result.getByText('Doorgaan is mislukt')).toBeVisible();
     expect(isLoading()).toBe(false);
+});
+
+test.each([
+    [1_0000, '%eN'],
+    [14_9900, '%eN'],
+    [15_0000, '%eM'],
+    [30_0000, '%eL'],
+    [50_0000, '%eK'],
+])('[Regression] thanks for a contribution of %i according to its amount', (freeContribution, message) => {
+    const { result } = renderView(() => Promise.resolve(), freeContribution);
+    expect(result.container.querySelector('.info-box')?.textContent?.trim()).toBe(message);
 });

@@ -626,7 +626,7 @@ async function reload() {
             Toast.fromError(formDisplayError(syncError)).setTestId('statistics-fetch-error-toast').show();
         }
 
-        if (totalOrders > 10 || totalRevenue > 50000) {
+        if (totalOrders > 10 || totalRevenue > 500_0000) {
             reviewTimer = setTimeout(() => markReviewMoment(context.value.organization), 5 * 1000);
         }
     } catch (error) {
