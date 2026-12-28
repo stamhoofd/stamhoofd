@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { waitForAnimationEnd } from './page/TableHelper.js';
 
 /** 1200 × 900 pixels, red with a blue square in the middle */
 export async function createPhoto(page: Page) {
@@ -20,9 +22,21 @@ export async function createPhoto(page: Page) {
 export function getImageEditor(page: Page) {
     const view = page.getByTestId('save-view').filter({ has: page.getByRole('group', { name: 'Foto bijsnijden' }) });
     const photo = view.locator('.st-image-cropper-inside img');
+    const frame = view.locator('.st-image-cropper-frame');
     return {
         view,
-        frame: view.locator('.st-image-cropper-frame'),
+        frame,
+        /** Drags the top edge down to half of the frame */
+        cropTopHalf: async () => {
+            // The mouse misses the edge while the view is still sliding in
+            await expect(frame).toBeVisible();
+            await waitForAnimationEnd(frame);
+            const box = (await frame.boundingBox())!;
+            await page.mouse.move(box.x + box.width / 2, box.y);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+            await page.mouse.up();
+        },
         reset: view.getByTestId('reset-crop-button'),
         zoomIn: view.getByRole('button', { name: 'Inzoomen' }),
         save: view.getByTestId('save-button'),

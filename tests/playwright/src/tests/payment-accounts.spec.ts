@@ -15,6 +15,7 @@ import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { MollieStatus } from '@stamhoofd/structures/OrganizationPrivateMetaData.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardPage, DashboardTab } from '../helpers/page/DashboardPage.js';
+import { waitForAnimationEnd } from '../helpers/page/TableHelper.js';
 import { WorkerData } from '../helpers/worker/WorkerData.js';
 
 test.describe('Payment accounts', () => {
@@ -190,9 +191,15 @@ test.describe('Payment accounts', () => {
         await chooseNewAccount(page);
     }
 
+    async function expectStep(page: Page, title: string) {
+        await expect(page.getByRole('heading', { name: title }).last()).toBeVisible();
+        // The previous step stays on the page until it has slid away
+        await expect(page.getByRole('button', { name: /^Doorgaan/ })).toHaveCount(1);
+    }
+
     async function goNext(page: Page, title: string) {
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
-        await expect(page.getByRole('heading', { name: title }).last()).toBeVisible();
+        await expectStep(page, title);
     }
 
     async function continueToStripe(page: Page) {
@@ -228,7 +235,7 @@ test.describe('Payment accounts', () => {
             await legalForm.click();
             await page.getByRole('option', { name: 'Vereniging zonder winstoogmerk' }).click();
             await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
-            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await expectStep(page, 'Wat is je website?');
             await organization.refresh();
             expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
         });
@@ -263,7 +270,7 @@ test.describe('Payment accounts', () => {
             await expect.poll(() => page.evaluate(() => window.localStorage.getItem('stripe-draft'))).not.toBeNull();
             for (const title of ['Gegevens van je vereniging', 'Heeft je vereniging al een Stripe-account?']) {
                 await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
-                await expect(page.getByRole('heading', { name: title }).last()).toBeVisible();
+                await expectStep(page, title);
             }
         });
         await page.getByTestId('stripe-existing-account').getByRole('radio').click();
@@ -307,7 +314,7 @@ test.describe('Payment accounts', () => {
             await goNext(page, 'Wat organiseer of verkoop je?');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
             await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
-            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await expectStep(page, 'Wat is je website?');
             await expect(page.getByRole('textbox', { name: 'Website' })).toHaveValue('https://www.example.com');
             expect(stripeMocker.createdAccounts[0].business_profile.url).toBe('https://www.example.com');
             stripeMocker.refuseAccount = () => undefined;
@@ -429,9 +436,11 @@ test.describe('Payment accounts', () => {
         await expect(next).toBeDisabled();
 
         await page.getByTestId('add-company').click();
-        const save = page.getByRole('button', { name: 'Opslaan' });
+        const companyNumber = page.getByRole('textbox', { name: 'Ondernemingsnummer' });
+        await expect(companyNumber).toBeVisible();
+        const save = page.getByRole('button', { name: 'Opslaan' }).last();
         await expect(save).toBeDisabled();
-        await page.getByRole('textbox', { name: 'Ondernemingsnummer' }).fill('BE 0411.905.847');
+        await companyNumber.fill('BE 0411.905.847');
         await expect(page.getByPlaceholder('bv. Ruimtereis')).toHaveValue('Maanreis');
         await save.click();
 
@@ -473,13 +482,14 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('last-name').fill('Demo');
             await page.getByTestId('email-input').fill('sam@example.com');
             await completePerson(page);
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await expect(page.getByTestId('stripe-person').filter({ hasText: 'Sam Demo' })).toBeVisible();
         }
 
-        async function goBack(page: Page, step: string) {
+        async function goBack(page: Page, step: string, title: string) {
             await page.getByTestId('steps-compact').click();
             await page.getByTestId('steps-menu').getByRole('button', { name: step }).click();
+            await expectStep(page, title);
         }
 
         async function fillBankAccount(page: Page) {
@@ -496,7 +506,7 @@ test.describe('Payment accounts', () => {
                 await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
                 await page.getByTestId('stripe-person-suggestion').filter({ hasText: 'Alex Demo' }).getByRole('button', { name: 'Toevoegen' }).click();
                 await completePerson(page);
-                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
                 await expect(page.getByTestId('stripe-person')).toContainText('Alex Demo');
             });
 
@@ -507,10 +517,9 @@ test.describe('Payment accounts', () => {
 
             await test.step('nothing is lost after closing the steps', async () => {
                 // Only the question before the first step can be closed
-                await goBack(page, 'Gegevens');
-                await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+                await goBack(page, 'Gegevens', 'Gegevens van je vereniging');
                 await page.getByRole('button', { name: 'Terug' }).filter({ visible: true }).last().click();
-                await expect(page.getByRole('heading', { name: 'Heeft je vereniging al een Stripe-account?' }).last()).toBeVisible();
+                await expectStep(page, 'Heeft je vereniging al een Stripe-account?');
                 await page.locator('[data-testid="close-button"]:visible').last().click();
                 await expect(page.getByTestId('stripe-steps')).toHaveCount(0);
                 await page.getByTestId('add-payment-account').click();
@@ -567,7 +576,7 @@ test.describe('Payment accounts', () => {
                 await page.getByTestId('save-view').filter({ has: page.getByTestId('first-name') }).locator('button.trash').click();
                 await page.getByTestId('centered-message').getByRole('button', { name: 'Ja, verwijderen' }).click();
                 await expect(persons).toHaveCount(1);
-                await goBack(page, 'Activiteit');
+                await goBack(page, 'Activiteit', 'Wat organiseer of verkoop je?');
                 await goNext(page, 'Wie zit er in het bestuur?');
                 await expect(persons).toHaveCount(1);
                 await expect(page.getByTestId('registered-directors')).toHaveCount(0);
@@ -577,7 +586,7 @@ test.describe('Payment accounts', () => {
 
             await page.getByTestId('complete-person').click();
             await completePerson(page);
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await goNext(page, 'Wie is de vertegenwoordiger?');
             await expect(page.getByTestId('stripe-representative')).toHaveCount(1);
         });
@@ -590,10 +599,10 @@ test.describe('Payment accounts', () => {
             await goNext(page, 'Wie zit er in het bestuur?');
             await expect(page.getByTestId('stripe-person')).toContainText('Kim Demo');
 
-            await goBack(page, 'Gegevens');
+            await goBack(page, 'Gegevens', 'Gegevens van je vereniging');
             await page.getByTestId('stripe-company').getByRole('button').click();
             await page.getByRole('textbox', { name: 'Ondernemingsnummer' }).fill('0447.757.344');
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await page.getByTestId('centered-message').getByRole('button', { name: 'KBO-gegevens overnemen' }).click();
             await expect(page.getByTestId('stripe-company')).toContainText('0447757344');
             await goNext(page, 'Wat is je website?');
@@ -637,11 +646,11 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('complete-person').click();
             await completePerson(page);
             await page.getByTestId('phone-input').fill('0470 12 34 56');
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await goNext(page, 'Waar wil je het geld ontvangen?');
 
             await test.step('the representative is not listed as a director', async () => {
-                await goBack(page, 'Bestuur');
+                await goBack(page, 'Bestuur', 'Wie zit er in het bestuur?');
                 await expect(page.getByTestId('stripe-person')).toHaveCount(1);
                 await goNext(page, 'Wie is de vertegenwoordiger?');
                 await page.getByTestId('stripe-representative').filter({ hasText: 'Sam Demo' }).getByRole('radio').click();
@@ -656,7 +665,7 @@ test.describe('Payment accounts', () => {
             await test.step('a refused website opens its step again', async () => {
                 stripeMocker.refuseAccount = () => ({ param: 'business_profile[url]', message: 'Not a valid URL' });
                 await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
-                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await expectStep(page, 'Wat is je website?');
                 await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
                 stripeMocker.refuseAccount = () => undefined;
                 stripeMocker.createdAccounts = [];
@@ -686,11 +695,11 @@ test.describe('Payment accounts', () => {
             };
 
             await test.step('the directors of a company are the same persons', async () => {
-                await goBack(page, 'Gegevens');
+                await goBack(page, 'Gegevens', 'Gegevens van je vereniging');
                 await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
                 await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
                 await page.getByRole('option', { name: 'Besloten vennootschap' }).click();
-                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
                 await expect(page.getByTestId('stripe-company')).toContainText('Besloten vennootschap');
                 await continueToPersons('Wie zijn de bestuurders en eigenaars?');
                 await expect(page.getByTestId('stripe-person')).toContainText('Sam Demo');
@@ -702,13 +711,13 @@ test.describe('Payment accounts', () => {
                 await page.getByTestId('stripe-person').getByRole('button', { name: 'Persoon bewerken' }).click();
                 await page.getByTestId('job-title').click();
                 await page.getByRole('option', { name: 'Geen bestuurder' }).click();
-                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
                 await expect(page.getByTestId('missing-director')).toBeVisible();
                 await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
             });
 
             await test.step('another company asks for a confirmation', async () => {
-                await goBack(page, 'Gegevens');
+                await goBack(page, 'Gegevens', 'Gegevens van je vereniging');
                 await page.getByTestId('add-company').click();
                 await page.getByRole('button', { name: /^Rechtsvorm: / }).last().click();
                 await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
@@ -726,7 +735,7 @@ test.describe('Payment accounts', () => {
 
                 await page.getByRole('button', { name: /^Doorgaan/ }).click();
                 await dialog.getByRole('button', { name: 'Opnieuw beginnen' }).click();
-                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await expectStep(page, 'Wat is je website?');
                 await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
                 await goNext(page, 'Wat organiseer of verkoop je?');
                 await expect(page.getByTestId('stripe-description')).not.toHaveValue('Kampen en weekends');
@@ -765,23 +774,21 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('complete-person').click();
             await completePerson(page);
             await page.getByTestId('phone-input').fill('0470 12 34 56');
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await goNext(page, 'Waar wil je het geld ontvangen?');
 
             await test.step('another bank account than the suggested one is kept while going back', async () => {
                 const other = page.getByTestId('stripe-bank-account').filter({ hasText: 'Andere rekening' }).getByRole('radio');
                 await expect(page.getByTestId('stripe-bank-account').first().getByRole('radio')).toBeChecked();
                 await other.click();
-                await page.getByTestId('steps-compact').click();
-                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goBack(page, 'Bestuur', 'Wie ben je?');
                 await goNext(page, 'Waar wil je het geld ontvangen?');
                 await expect(other).toBeChecked();
             });
 
             await test.step('the account holder is kept while going back', async () => {
                 await page.getByTestId('bank-account-holder').fill('Alex Demo');
-                await page.getByTestId('steps-compact').click();
-                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goBack(page, 'Bestuur', 'Wie ben je?');
                 await goNext(page, 'Waar wil je het geld ontvangen?');
                 await expect(page.getByTestId('bank-account-holder')).toHaveValue('Alex Demo');
             });
@@ -789,11 +796,10 @@ test.describe('Payment accounts', () => {
             await test.step('the account holder follows a corrected company name', async () => {
                 await page.getByTestId('bank-account-holder').fill('Ruimtereis');
                 await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
-                await page.getByTestId('steps-compact').click();
-                await page.getByTestId('steps-menu').getByRole('button', { name: 'Gegevens' }).click();
+                await goBack(page, 'Gegevens', 'Gegevens van je vereniging');
                 await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
                 await page.getByPlaceholder('bv. Ruimtereis').fill('Maanreis');
-                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
                 await expect(page.getByTestId('stripe-company')).toContainText('Maanreis');
                 for (const title of ['Wat is je website?', 'Welke betaalmethodes wil je aanbieden?', 'Wat organiseer of verkoop je?', 'Wie ben je?', 'Waar wil je het geld ontvangen?']) {
                     await goNext(page, title);
@@ -1287,7 +1293,7 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('add-company').click();
             await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
             await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
-            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
             await expect(page.getByTestId('stripe-company')).toHaveCount(2);
 
             await answer();
@@ -1323,8 +1329,11 @@ test.describe('Payment accounts', () => {
 
             const method = page.locator('label').filter({ has: page.getByRole('heading', { name: 'iDEAL' }) });
             await expect(method.getByRole('button', { name: 'Activeren' })).toHaveCount(links);
-            // The checkbox in this label is disabled, but a click on the row explains why
-            await method.getByRole('heading').click({ force: true });
+            // The checkbox in this label is disabled, but a click on the row explains why.
+            // A forced click does not wait until the view has stopped sliding in.
+            const title = method.getByRole('heading');
+            await waitForAnimationEnd(title);
+            await title.click({ force: true });
             await expect(page.getByText('iDEAL is niet beschikbaar voor je Stripe account.')).toBeVisible();
             await expect(page.getByText('Open instellingen')).toHaveCount(links);
         });

@@ -46,14 +46,7 @@ test.describe('Cropping a cover photo', () => {
         await expect(crop).toHaveCount(0);
 
         await form.locator('input[type=file]').setInputFiles(await createPhoto(page));
-        await expect(editor.frame).toBeVisible();
-
-        // Drag the top edge down to half of the photo
-        const box = (await editor.frame.boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-        await page.mouse.up();
+        await editor.cropTopHalf();
         const ratio = async () => {
             const frame = (await editor.frame.boundingBox())!;
             return frame.width / frame.height;
