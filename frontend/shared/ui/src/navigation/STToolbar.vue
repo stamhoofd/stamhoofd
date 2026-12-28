@@ -21,6 +21,7 @@ const props = defineProps<{
     /**
      * Keeps the toolbar at the bottom of the screen when the virtual keyboard opens, so the keyboard covers it instead of
      * pushing it up. The user finds it above the keyboard after scrolling to the end. Without a keyboard it looks the same.
+     * In browsers on Android, which make the page shorter for the keyboard, it stays in view.
      * Only works as the last element inside the `main` of the view.
      */
     behindKeyboard?: boolean;
@@ -298,6 +299,12 @@ function updateSize() {
             @include stacked;
         }
     }
+}
+
+// The toolbar follows the keyboard down when it closes (st-view.scss), and the content moves down together with it. When it
+// opens there has to be room to scroll at once.
+main:has(~ .st-toolbar.sticky) {
+    transition: padding-bottom calc(0.2s * (1 - var(--keyboard-open, 0)));
 }
 
 // Two classes, to go before the padding of main in st-view.scss

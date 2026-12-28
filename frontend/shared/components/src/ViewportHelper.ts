@@ -1,22 +1,16 @@
-import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
+import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, isTextField, opensKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 
 export class ViewportHelper {
     static currentVh: number | null = null;
-    /** Null without a keyboard over the page. */
-    static keyboardTop: number | null = null;
+    /** How far down the page is visible: up to the keyboard, or the end of the page. Null before the first change. */
+    static visibleBottom: number | null = null;
     static modern = false;
     static supportsDvh = this.checkDvh();
 
     static checkDvh() {
-        const element = document.createElement('div');
-        element.style.height = '100dvh';
-        // element.inert = true;
-
-        document.body.appendChild(element);
-        const height = parseInt(getComputedStyle(element, null).height, 10);
-        document.body.removeChild(element);
-        return height > 0;
+        // Do not measure an element: Safari can still say 0 while it starts
+        return CSS.supports('height', '100dvh');
     }
 
     static getScrollElement(element: HTMLElement): HTMLElement {
@@ -50,13 +44,18 @@ export class ViewportHelper {
         if (isPrerender) {
             return;
         }
+        if (!AppManager.shared.isNative) {
+            const virtualKeyboard = getVirtualKeyboard();
+            if (AppManager.shared.getOS() === 'android') {
+                this.resizePageForKeyboard();
+            } else if (virtualKeyboard) {
+                // Chromium on a tablet with Windows or ChromeOS, or on Android when it asks for the desktop site
+                virtualKeyboard.overlaysContent = true;
+            }
+        }
+
         // First we get the viewport height and we multiple it by 1% to get a value for a vh unit
         this.setVh(window.innerHeight ?? document.body.clientHeight);
-
-        if ('virtualKeyboard' in navigator) {
-            // The VirtualKeyboard API is supported!
-            (navigator as any).virtualKeyboard.overlaysContent = true;
-        }
 
         const w = window;
         if (w.visualViewport) {
@@ -76,6 +75,31 @@ export class ViewportHelper {
             // w.visualViewport.addEventListener('scroll', viewportHandler);
             w.visualViewport.addEventListener('resize', viewportHandler);
             getVirtualKeyboard()?.addEventListener('geometrychange', viewportHandler);
+
+            if (AppManager.shared.getOS() === 'iOS' && !AppManager.shared.isNative) {
+                // Safari only resizes the visual viewport about half a second after the keyboard closed. The keyboard closes
+                // when no field has the focus, so do not wait for that
+                document.addEventListener('focusout', () => {
+                    requestAnimationFrame(() => {
+                        if (!opensKeyboard(document.activeElement)) {
+                            this.setCoveredHeight(0);
+                            this.onPageHeightChange(document.documentElement.clientHeight);
+                        }
+                    });
+                });
+                document.addEventListener('mousedown', event => this.moveTappedField(event.target));
+                // In the capture phase, so the field is back before other listeners can measure it
+                document.addEventListener('focus', (event) => {
+                    this.restoreTappedField();
+                    this.hideFocusedField(event.target);
+                }, { capture: true });
+                document.addEventListener('focusin', (event) => {
+                    // The keyboard is still open when a field gets the focus right after another one lost it
+                    if (opensKeyboard(event.target)) {
+                        viewportHandler();
+                    }
+                });
+            }
 
             // on iPad resize is not called so we cannot reliably calculate the keyboard height
             // const resizeObserver = new ResizeObserver(viewportHandler);
@@ -139,6 +163,8 @@ export class ViewportHelper {
                     }
 
                     clickedElement = scrollElement;
+                    // The extra pixel below has to be there at once (STToolbar animates the padding)
+                    scrollElement.style.transition = 'none';
                     // Show bottom scroll if we are idle at the bottom
 
                     if (scrollElement.scrollTop == 0 && scrollElement.scrollHeight > scrollElement.clientHeight) {
@@ -183,6 +209,8 @@ export class ViewportHelper {
                     if (clickedElement.scrollTop == 1) {
                         clickedElement.scrollTop = 0;
                     }
+                    // Reading scrollTop applied the padding without a transition
+                    clickedElement.style.transition = '';
 
                     // Force scroll back to top
                     document.body.scrollTop = 0; // window.scrollTo doesn't work on iOS (not always)
@@ -211,40 +239,89 @@ export class ViewportHelper {
         }
 
         // Calculate bottom padding
-        // In modern mode, the body is set to 100dvh / 100vh, and we need to calculate the difference between 100vh and the viewport height
-        // This can be used to calculate the keyboard height
+        // In modern mode, the body does not scroll: the keyboard covers the part of the page that is not in the visual viewport
         if (AppManager.shared.getOS() === 'iOS') {
             if (window.visualViewport && this.modern) {
-                const bodyHeight = (window.innerHeight ?? document.body.clientHeight) + window.scrollY;
-                const bottomPadding = bodyHeight - window.visualViewport.height;
-
-                if (bottomPadding > 200) {
-                    // We are showing the keyboard
-                    document.documentElement.style.setProperty('--keyboard-height', `${bottomPadding.toFixed(2)}px`);
-                    document.documentElement.style.setProperty('--bottom-padding', '0px');
-
-                    document.documentElement.style.setProperty('--keyboard-open', '1');
-                    document.documentElement.style.setProperty('--keyboard-closed', '0');
-                } else {
-                    document.documentElement.style.setProperty('--bottom-padding', `${bottomPadding.toFixed(2)}px`);
-                    document.documentElement.style.setProperty('--keyboard-height', '0px');
-
-                    document.documentElement.style.setProperty('--keyboard-open', '0');
-                    document.documentElement.style.setProperty('--keyboard-closed', '1');
-                }
+                // The height of the page. It only changes when Safari itself makes room for the keyboard (27.3 and later).
+                // Not innerHeight: it is wrong for a few frames while the keyboard opens, because Safari scrolls the window
+                const pageHeight = document.documentElement.clientHeight;
+                this.setCoveredHeight(Math.max(0, pageHeight - window.visualViewport.height));
             }
+        }
+
+        this.onPageHeightChange(viewportHeight);
+    }
+
+    /** iOS: the part at the bottom of the page that is not visible. That is the keyboard, or a small bar of the browser. */
+    private static setCoveredHeight(height: number) {
+        const style = document.documentElement.style;
+        const isKeyboard = height > 200;
+        style.setProperty('--keyboard-height', isKeyboard ? `${height.toFixed(2)}px` : '0px');
+        style.setProperty('--bottom-padding', isKeyboard ? '0px' : `${height.toFixed(2)}px`);
+        style.setProperty('--keyboard-open', isKeyboard ? '1' : '0');
+        style.setProperty('--keyboard-closed', isKeyboard ? '0' : '1');
+    }
+
+    /**
+     * Safari scrolls the whole page to a field that gets the focus and would end up behind the keyboard, so the view jumps
+     * when we scroll back. We scroll to the field ourselves (keepFocusVisible). Two things prevent it, and both are needed:
+     * - Older versions (18) read the place of the field between mousedown and focus. moveTappedField puts it at the top of the
+     *   page in between, which is never drawn.
+     * - Newer versions (27) read the place later, but do not scroll to a field that is transparent in the first frame after
+     *   the focus (hideFocusedField). Older versions do not either, unless that frame is late.
+     */
+    private static tappedField: HTMLElement | null = null;
+
+    private static moveTappedField(field: EventTarget | null) {
+        if (!isTextField(field) || field === document.activeElement) {
+            return;
+        }
+        this.restoreTappedField();
+        this.tappedField = field;
+        field.style.transform = `translateY(${-field.getBoundingClientRect().top}px)`;
+        // When the field does not get the focus
+        setTimeout(() => this.restoreTappedField(), 0);
+    }
+
+    private static restoreTappedField() {
+        if (this.tappedField) {
+            this.tappedField.style.transform = '';
+            this.tappedField = null;
+        }
+    }
+
+    private static hideFocusedField(field: EventTarget | null) {
+        if (!isTextField(field)) {
+            return;
+        }
+        field.style.opacity = '0';
+        // The first callback still runs before the frame is drawn
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            field.style.opacity = '';
+        }));
+    }
+
+    /**
+     * Makes Android browsers shorten the page when the keyboard opens, so everything at the bottom stays above it.
+     * Safari 27.3 and later can do the same, but cuts off the page in one step and only gives the room back long after the
+     * keyboard closed. On iOS, --keyboard-height moves the toolbar together with the keyboard instead.
+     */
+    private static resizePageForKeyboard() {
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+        if (meta && !meta.content.includes('interactive-widget')) {
+            meta.content += ',interactive-widget=resizes-content';
         }
     }
 
     /**
-     * The keyboard lies over the page (Chrome on Android). env(keyboard-inset-height) in body.scss is only the keyboard,
-     * but Chrome also shrinks the visual viewport by its autofill bar above the keyboard. While the keyboard is open,
-     * views pad both, with the same rule as bottom sheets.
+     * The keyboard lies over the page (overlaysContent: the native app on Android, and Chromium on other tablets). env(keyboard-inset-height) in body.scss is
+     * only the keyboard, but Chrome also shrinks the visual viewport by its autofill bar above the keyboard. While the
+     * keyboard is open, views pad both, with the same rule as bottom sheets.
      */
     static setOverlaidKeyboardHeight() {
         const keyboardHeight = getOverlaidKeyboardHeight();
         if (keyboardHeight <= 0) {
-            this.keyboardTop = null;
+            this.onPageHeightChange(window.innerHeight);
             // No keyboard: a scrollbar or pinch zoom (desktop) also makes the visual viewport smaller
             document.documentElement.style.removeProperty('--keyboard-height');
             document.documentElement.style.setProperty('--keyboard-open', '0');
@@ -256,21 +333,36 @@ export class ViewportHelper {
         this.setKeyboardHeight(bottom);
     }
 
-    /**
-     * Call this when the keyboard opens over the page, in a native app or Chrome on Android. Nothing scrolls to the field
-     * that has the focus then, and there was no room to do that before the views had the padding for the keyboard.
-     */
+    /** Call this when the keyboard opens over the page, in a native app. */
     static setKeyboardHeight(height: number) {
         document.documentElement.style.setProperty('--keyboard-height', `${height}px`);
         document.documentElement.style.setProperty('--keyboard-open', height > 0 ? '1' : '0');
 
-        // Not only the height: while the keyboard opens, Chrome first makes the page higher for a moment
-        const keyboardTop = height > 0 ? window.innerHeight - height : null;
-        const changed = keyboardTop !== this.keyboardTop;
-        this.keyboardTop = keyboardTop;
+        this.keepFocusVisible(window.innerHeight - height);
+        if (height === 0) {
+            // The height of the page can be different the next time the keyboard opens: the user can turn the phone
+            this.visibleBottom = null;
+        }
+    }
+
+    /** The browser itself makes room for the keyboard. */
+    private static onPageHeightChange(height: number) {
+        // Not on desktop, where a zoom or a smaller window does the same
+        if (AppManager.shared.getOS() === 'iOS' || AppManager.shared.getOS() === 'android') {
+            this.keepFocusVisible(height);
+        }
+    }
+
+    /**
+     * Scrolls to the field with the focus when less of the page is visible, because the keyboard opened over the page or
+     * the browser made the page shorter for it. Browsers do not always do that, and there was no room to scroll before.
+     */
+    private static keepFocusVisible(visibleBottom: number) {
+        const before = this.visibleBottom ?? window.innerHeight;
+        this.visibleBottom = visibleBottom;
 
         // Bottom sheets animate to the keyboard, and scroll to the field themselves
-        if (changed && height > 0 && !document.activeElement?.closest('.bottom-sheet')) {
+        if (visibleBottom < before && !document.activeElement?.closest('.bottom-sheet')) {
             this.scrollFocusIntoView();
         }
     }
@@ -281,7 +373,7 @@ export class ViewportHelper {
             return;
         }
         if (!focused.isContentEditable) {
-            this.scrollIntoView(focused, 'center').catch(console.error);
+            this.scrollFieldIntoView(focused).catch(console.error);
             return;
         }
 
@@ -302,6 +394,25 @@ export class ViewportHelper {
         // A bar can stick over the last visible lines
         const room = parseInt(window.getComputedStyle(focused).scrollMarginBottom) || 0;
         this.scrollIntoView(focused, 'center', true, new DOMRect(rect.x, rect.y, rect.width, rect.height + room)).catch(console.error);
+    }
+
+    private static async scrollFieldIntoView(field: HTMLElement) {
+        const scrollElement = this.getScrollElement(field.parentElement ?? field);
+        let touched = false;
+        const onTouch = () => {
+            touched = true;
+        };
+        document.addEventListener('touchstart', onTouch, { passive: true });
+        const scrolling = this.scrollIntoView(field, 'center');
+        const index = this.scrollingIndexes.get(scrollElement);
+        await scrolling;
+        document.removeEventListener('touchstart', onTouch);
+
+        // Chrome on Android sometimes scrolls a bit to the field itself, which stops our animation halfway. Leave it when
+        // the user scrolled, or when something else scrolls now.
+        if (AppManager.shared.getOS() === 'android' && !touched && field === document.activeElement && index === this.scrollingIndexes.get(scrollElement)) {
+            await this.scrollIntoView(field, 'center');
+        }
     }
 
     static getBottomPadding() {

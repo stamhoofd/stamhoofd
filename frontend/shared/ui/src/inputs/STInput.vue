@@ -2,7 +2,7 @@
     <div
         v-if="prefix || suffix || $slots.actions"
         class="input st-input affixed"
-        :class="{ borderless: variant === 'borderless', error: invalid, disabled, ios: isIOS }"
+        :class="{ borderless: variant === 'borderless', error: invalid, disabled }"
         @mousedown.self.prevent="focus()"
     >
         <span v-if="prefix" :id="prefixId" class="affix">{{ prefix }}</span>
@@ -40,7 +40,6 @@
 </template>
 
 <script setup lang="ts">
-import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, useAttrs, useId, useTemplateRef } from 'vue';
 
 // With a prefix, suffix or actions, an element wraps the input. The attributes, listeners and a class still go to the input.
@@ -86,7 +85,6 @@ defineSlots<{
 const model = defineModel<string>({ default: '' });
 const input = useTemplateRef<HTMLInputElement>('input');
 const attrs = useAttrs();
-const isIOS = useIsIOS();
 const id = useId();
 const prefixId = `${id}-prefix`;
 const suffixId = `${id}-suffix`;
@@ -130,12 +128,6 @@ defineExpose({ focus });
 
     &.disabled {
         cursor: not-allowed;
-    }
-
-    // Same as .input:focus on iOS, which does not reach the input inside the field: without it, iOS scrolls the body
-    // to a focused input when that is not allowed
-    &.ios > input:focus {
-        animation: st-input-focus-without-scroll 0.01s;
     }
 
     // The field also looks focused for a button inside it, while nobody can type then. The button has its own outline.
@@ -199,16 +191,6 @@ defineExpose({ focus });
             -webkit-text-fill-color: $color-gray-1;
             opacity: 1; /* required on iOS */
         }
-    }
-}
-
-@keyframes st-input-focus-without-scroll {
-    0% {
-        opacity: 0;
-    }
-
-    100% {
-        opacity: 1;
     }
 }
 </style>

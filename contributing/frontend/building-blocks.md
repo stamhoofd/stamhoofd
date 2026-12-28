@@ -237,7 +237,7 @@ Add an icon to the text with `icon`, for example `{ type: 'action', text: $t('%O
 
 The steps of a flow (`next` and `finish`) only show a close button in the first step, on the left on every platform. The next steps only have a back button. A step without `SaveView` gets the same with `step` on `STNavigationBar`.
 
-The button of a step stays visible at the bottom. Only the virtual keyboard covers it: the user then finds it by scrolling to the end of the form. This keeps the little room above the keyboard for the form, and nothing moves when the keyboard opens or closes. The button of a `confirm` does move up with the keyboard. The page [Actions/Button placement](http://localhost:6006/?path=/docs/actions-button-placement--docs) in Storybook compares the places.
+The button of a step stays visible at the bottom. In browsers on Android it also stays visible above the virtual keyboard. On iOS and in the apps the keyboard covers it: the user then finds it by scrolling to the end of the form. This keeps the little room above the keyboard for the form, and nothing moves when the keyboard opens or closes. The button of a `confirm` does move up with the keyboard. The page [Actions/Button placement](http://localhost:6006/?path=/docs/actions-button-placement--docs) in Storybook compares the places.
 
 A small window on the web follows Android in the navigation bar: the close button is on the left, the back button is only an arrow, and filled buttons are pills. Larger windows keep the text of the back button. `useNavigationBarStyle` decides this.
 
