@@ -35,10 +35,13 @@ describe('openCamera', () => {
     /**
      * A phone that opens the wide camera by default
      */
-    function mockPhone({ unavailable }: { unavailable?: string } = {}) {
+    function mockPhone({ unavailable, disconnected }: { unavailable?: string; disconnected?: string } = {}) {
         const live: string[] = [];
         const getUserMedia = vi.fn(async (constraints: { video: { deviceId?: { exact: string } } }) => {
             const deviceId = constraints.video.deviceId?.exact ?? 'wide';
+            if (deviceId === disconnected) {
+                throw Object.assign(new Error('Invalid constraint'), { name: 'OverconstrainedError' });
+            }
             if (deviceId === unavailable) {
                 throw new Error('Could not start video source');
             }
@@ -66,6 +69,47 @@ describe('openCamera', () => {
     test('Keeps the camera of the browser when the main camera does not open', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const { live } = mockPhone({ unavailable: 'main' });
+        await openCamera(null);
+        expect(live).toEqual(['wide']);
+    });
+
+    test('Opens the main camera when the chosen camera is disconnected', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { live } = mockPhone({ disconnected: 'usb' });
+        await openCamera('usb');
+        expect(live).toEqual(['main']);
+    });
+
+    test('Does not open a different camera when the chosen camera fails for another reason', async () => {
+        const { live } = mockPhone({ unavailable: 'wide' });
+        await expect(openCamera('wide')).rejects.toThrow('Could not start video source');
+        expect(live).toEqual([]);
+    });
+
+    test('Does not open the main camera anymore when cancelled', async () => {
+        const { live, getUserMedia } = mockPhone();
+        await openCamera(null, { isCancelled: () => true });
+        expect(live).toEqual(['wide']);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    test('Does not open a different camera anymore when cancelled while the chosen camera fails', async () => {
+        const { live, getUserMedia } = mockPhone({ disconnected: 'usb' });
+        await expect(openCamera('usb', { isCancelled: () => true })).rejects.toThrow('Invalid constraint');
+        expect(live).toEqual([]);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    test('Does not reopen the camera of the browser when cancelled while the main camera fails', async () => {
+        const { live, getUserMedia } = mockPhone({ unavailable: 'main' });
+        await expect(openCamera(null, { isCancelled: () => getUserMedia.mock.calls.length > 1 })).rejects.toThrow('Could not start video source');
+        expect(live).toEqual([]);
+    });
+
+    test('Keeps the camera of the browser when the cameras can not be listed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { live } = mockPhone();
+        vi.spyOn(navigator.mediaDevices, 'enumerateDevices').mockRejectedValue(new Error('Not allowed'));
         await openCamera(null);
         expect(live).toEqual(['wide']);
     });

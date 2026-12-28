@@ -447,7 +447,7 @@ async function setStream(cameraId: string | null, force = false) {
         video.srcObject = stream.value;
     } else {
         stopStream();
-        const mediaStream = await openCamera(cameraId);
+        const mediaStream = await openCamera(cameraId, { isCancelled: () => request !== cameraRequest });
         if (request !== cameraRequest || videoRef.value !== video) {
             stopCamera(mediaStream);
             return;

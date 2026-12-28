@@ -184,12 +184,14 @@ test.each(['deactivate', 'unmount'])('stops a late camera stream after scanner %
     const delayed = pause();
     const track = document.createElement('canvas').captureStream().getVideoTracks()[0];
     const stop = vi.spyOn(track, 'stop');
+    vi.spyOn(track, 'getSettings').mockReturnValue({ deviceId: 'wide' });
+    const mainCamera = { kind: 'videoinput', deviceId: 'main', label: 'camera 0, facing back' };
     const stream = new MediaStream([track]);
     const getUserMedia = vi.fn(async () => {
         await delayed.pending;
         return stream;
     });
-    media.mockReturnValue({ getUserMedia, enumerateDevices: async () => [] } as unknown as MediaDevices);
+    media.mockReturnValue({ getUserMedia, enumerateDevices: async () => [mainCamera] } as unknown as MediaDevices);
     const active = ref(true);
     const view = render(defineComponent({
         render: () => h(KeepAlive, () => active.value ? h(TicketScannerView, { webshopManager: manager, disabledProducts: [] }) : null),
@@ -208,6 +210,8 @@ test.each(['deactivate', 'unmount'])('stops a late camera stream after scanner %
     }
     delayed.resume();
     await expect.poll(() => stop.mock.calls.length).toBe(1);
+    await nextTick();
+    expect(getUserMedia).toHaveBeenCalledOnce();
 });
 
 test.each(['deactivate', 'unmount'])('stops native scanner synchronization on %s', async (step) => {

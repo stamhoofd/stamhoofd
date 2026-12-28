@@ -39,18 +39,34 @@ export function findMainBackCamera<T extends Pick<MediaDeviceInfo, 'label'>>(cam
 }
 
 /**
- * Opens this camera, or the main back camera when no camera is chosen yet.
+ * Opens this camera, or the main back camera when no camera is chosen yet or the chosen camera is disconnected.
+ *
+ * This can take multiple attempts. When isCancelled returns true, no other camera is opened anymore. A stream can still be
+ * returned: stop it yourself.
  */
-export async function openCamera(deviceId: string | null): Promise<MediaStream> {
-    const stream = await navigator.mediaDevices.getUserMedia(getCameraConstraints(deviceId));
+export async function openCamera(deviceId: string | null, { isCancelled = () => false }: { isCancelled?: () => boolean } = {}): Promise<MediaStream> {
     if (deviceId) {
-        return stream;
+        try {
+            return await navigator.mediaDevices.getUserMedia(getCameraConstraints(deviceId));
+        } catch (e) {
+            // Browsers use this error when there is no camera with this id
+            if (isCancelled() || (e as Error).name !== 'OverconstrainedError') {
+                throw e;
+            }
+            console.error(e);
+        }
     }
 
+    const stream = await navigator.mediaDevices.getUserMedia(getCameraConstraints(null));
+
     // The labels are only known once we have permission
-    const mainCamera = findMainBackCamera(await navigator.mediaDevices.enumerateDevices());
+    const devices = await navigator.mediaDevices.enumerateDevices().catch((e) => {
+        console.error(e);
+        return [];
+    });
+    const mainCamera = findMainBackCamera(devices);
     const openedDeviceId = stream.getVideoTracks()[0]?.getSettings().deviceId;
-    if (!mainCamera || !openedDeviceId || mainCamera.deviceId === openedDeviceId) {
+    if (isCancelled() || !mainCamera || !openedDeviceId || mainCamera.deviceId === openedDeviceId) {
         return stream;
     }
 
@@ -59,6 +75,9 @@ export async function openCamera(deviceId: string | null): Promise<MediaStream> 
     try {
         return await navigator.mediaDevices.getUserMedia(getCameraConstraints(mainCamera.deviceId));
     } catch (e) {
+        if (isCancelled()) {
+            throw e;
+        }
         console.error(e);
         return await navigator.mediaDevices.getUserMedia(getCameraConstraints(openedDeviceId));
     }

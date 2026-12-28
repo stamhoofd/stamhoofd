@@ -150,7 +150,7 @@ export function useQrScanner({ video, root, onCode }: {
 
         if (!stream || !stream.active || force) {
             stopStream();
-            const openedStream = await openCamera(cameraId);
+            const openedStream = await openCamera(cameraId, { isCancelled: () => request !== cameraRequest });
             if (request !== cameraRequest) {
                 stopCamera(openedStream);
                 return;
@@ -162,10 +162,11 @@ export function useQrScanner({ video, root, onCode }: {
         pollInterval = window.setInterval(() => pollImage(), 300);
 
         // The labels and ids of the cameras are only known once we have permission
-        cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const devices = await navigator.mediaDevices.enumerateDevices();
         if (request !== cameraRequest) {
             return;
         }
+        cameras.value = devices.filter(d => d.kind === 'videoinput');
 
         const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId;
         const index = cameras.value.findIndex(c => c.deviceId === deviceId);
