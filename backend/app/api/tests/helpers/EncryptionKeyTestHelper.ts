@@ -23,6 +23,24 @@ const FLAG_BACKUP_ELIGIBLE = 0x08;
 const FLAG_ATTESTED_CREDENTIAL_DATA = 0x40;
 
 /**
+ * The key pair of a WebAuthn credential, with the public key in the COSE form the server stores.
+ */
+function createCredentialKeyPair() {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const cosePublicKey = isoCBOR.encode(
+        new Map<number, number | Uint8Array>([
+            [1, 2], // kty: EC2
+            [3, -7], // alg: ES256
+            [-1, 1], // crv: P-256
+            [-2, new Uint8Array(Buffer.from(jwk.x!, 'base64url'))],
+            [-3, new Uint8Array(Buffer.from(jwk.y!, 'base64url'))],
+        ]),
+    );
+    return { privateKey, cosePublicKey };
+}
+
+/**
  * Helpers for the security keys that protect encrypted data.
  */
 export const EncryptionKeyTestHelper = {
@@ -93,17 +111,7 @@ export const EncryptionKeyTestHelper = {
         const rpId = options.rpId ?? WebauthnHelper.getRpID();
         const origin = options.origin ?? 'https://' + WebauthnHelper.getRpID();
 
-        const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-        const jwk = publicKey.export({ format: 'jwk' });
-        const cosePublicKey = isoCBOR.encode(
-            new Map<number, number | Uint8Array>([
-                [1, 2], // kty: EC2
-                [3, -7], // alg: ES256
-                [-1, 1], // crv: P-256
-                [-2, new Uint8Array(Buffer.from(jwk.x!, 'base64url'))],
-                [-3, new Uint8Array(Buffer.from(jwk.y!, 'base64url'))],
-            ]),
-        );
+        const { cosePublicKey } = createCredentialKeyPair();
 
         const credentialId = crypto.randomBytes(32);
         const flags =
@@ -244,6 +252,10 @@ export const EncryptionKeyTestHelper = {
         key: EncryptionKey;
         prfSecret: Uint8Array<ArrayBuffer>;
         unlock: () => Promise<UnlockedPrivateKey>;
+        sign: (
+            challenge: string,
+            options?: { origin?: string; userVerified?: boolean; counter?: number },
+        ) => Record<string, unknown>;
     }> {
         const prfSecret = new Uint8Array(crypto.randomBytes(32));
         const pair = await createKeyPair(prfSecret, EncryptionAlgorithm.P521HkdfSha512Aes256Gcm);
@@ -252,6 +264,8 @@ export const EncryptionKeyTestHelper = {
         key.algorithm = pair.algorithm;
         key.publicKey = pair.publicKey;
         key.encryptedPrivateKey = pair.encryptedPrivateKey;
+        const credential = createCredentialKeyPair();
+        key.credentialPublicKey = Buffer.from(credential.cosePublicKey).toString('base64url');
         await key.save();
 
         return {
@@ -267,6 +281,41 @@ export const EncryptionKeyTestHelper = {
                     },
                     prfSecret,
                 ),
+            sign: (challenge, { origin, userVerified = true, counter = 1 } = {}) => {
+                const clientDataJSON = Buffer.from(
+                    JSON.stringify({
+                        type: 'webauthn.get',
+                        challenge,
+                        origin: origin ?? 'https://' + key.rpId,
+                        crossOrigin: false,
+                    }),
+                );
+                const signCount = Buffer.alloc(4);
+                signCount.writeUInt32BE(counter);
+                const authenticatorData = Buffer.concat([
+                    crypto.createHash('sha256').update(key.rpId).digest(),
+                    Buffer.from([FLAG_USER_PRESENT | (userVerified ? FLAG_USER_VERIFIED : 0)]),
+                    signCount,
+                ]);
+                const signature = crypto.sign(
+                    'sha256',
+                    Buffer.concat([
+                        authenticatorData,
+                        crypto.createHash('sha256').update(clientDataJSON).digest(),
+                    ]),
+                    credential.privateKey,
+                );
+                return {
+                    id: key.credentialId,
+                    rawId: key.credentialId,
+                    type: 'public-key',
+                    response: {
+                        clientDataJSON: clientDataJSON.toString('base64url'),
+                        authenticatorData: authenticatorData.toString('base64url'),
+                        signature: signature.toString('base64url'),
+                    },
+                };
+            },
         };
     },
 };

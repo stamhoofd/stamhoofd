@@ -121,6 +121,7 @@ export enum AuditLogType {
 
     // Security keys for encrypted data
     EncryptionKeyAdded = 'EncryptionKeyAdded',
+    EncryptionKeyApproved = 'EncryptionKeyApproved',
 
     // MemberResponsibilityRecord
     MemberResponsibilityRecordAdded = 'MemberResponsibilityRecordAdded',
@@ -268,6 +269,8 @@ export function getAuditLogTypeName(type: AuditLogType): string {
 
         case AuditLogType.EncryptionKeyAdded:
             return $t('Nieuwe beveiligingssleutel');
+        case AuditLogType.EncryptionKeyApproved:
+            return $t('Beveiligingssleutel goedgekeurd');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return $t('%a2e');
@@ -450,6 +453,8 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
 
         case AuditLogType.EncryptionKeyAdded:
             return ['key', 'add green'];
+        case AuditLogType.EncryptionKeyApproved:
+            return ['key', 'success green'];
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return ['star', 'add green'];
@@ -641,6 +646,8 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
 
         case AuditLogType.EncryptionKeyAdded:
             return $t('{{type}} ‘{{k}}’ werd toegevoegd als beveiligingssleutel');
+        case AuditLogType.EncryptionKeyApproved:
+            return $t('Beveiligingssleutel ‘{{k}}’ werd goedgekeurd met de sleutel ‘{{approver}}’');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return $t('%a84');

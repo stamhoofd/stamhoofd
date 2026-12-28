@@ -157,6 +157,21 @@ async function importRecipient(
     };
 }
 
+/**
+ * Checks the form of a wrapped key before it is stored. Use it on the server when a pending key is
+ * approved. Only the security key can open the wrap, so this cannot check that it contains the right
+ * data key.
+ *
+ * @throws unsupported_algorithm for an unknown algorithm id
+ * @throws invalid_input when it is not base64url, or does not have the length of a wrap of the algorithm
+ */
+export function validateWrappedKey(wrappedKey: string, algorithm: number): void {
+    const expected = getKeyAlgorithm(algorithm).getWrappedLength(DATA_KEY_LENGTH);
+    if (decodeBase64Url(wrappedKey, 'wrappedKey').byteLength !== expected) {
+        throw new EncryptionError('invalid_input', `wrappedKey must be ${expected} bytes`);
+    }
+}
+
 /** The caller has to wipe the returned bytes. */
 async function unwrapDataKey(
     privateKey: UnlockedPrivateKey,

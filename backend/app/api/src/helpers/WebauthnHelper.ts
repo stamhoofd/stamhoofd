@@ -267,6 +267,36 @@ export const WebauthnHelper = {
         expectedChallenge: string,
         storedCredential: WebauthnCredential,
     ): Promise<number | null> {
+        return await WebauthnHelper.verifyAssertion(
+            credential,
+            expectedChallenge,
+            {
+                // Verify against the RP ID this credential was created for, not the current one.
+                rpId: getCredentialRpID(storedCredential),
+                credentialId: storedCredential.credentialId,
+                publicKey: storedCredential.publicKey,
+                counter: storedCredential.counter,
+                transports: storedCredential.transportsArray,
+            },
+            { requireUserVerification: false },
+        );
+    },
+
+    /**
+     * @returns the new signature counter on success, or null when verification failed.
+     */
+    async verifyAssertion(
+        credential: WebauthnAuthenticationCredential,
+        expectedChallenge: string,
+        stored: {
+            rpId: string;
+            credentialId: string;
+            publicKey: string;
+            counter: number;
+            transports: string[] | null | undefined;
+        },
+        { requireUserVerification }: { requireUserVerification: boolean },
+    ): Promise<number | null> {
         const response: AuthenticationResponseJSON = {
             id: credential.id,
             rawId: credential.rawId,
@@ -280,24 +310,20 @@ export const WebauthnHelper = {
             },
         };
 
-        // Verify against the RP ID this credential was created for, not the current one.
-        const rpId = getCredentialRpID(storedCredential);
-        const expectedOrigin = getExpectedOrigins(rpId);
-
         let verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
         try {
             verification = await verifyAuthenticationResponse({
                 response,
                 expectedChallenge,
-                expectedOrigin,
-                expectedRPID: rpId,
+                expectedOrigin: getExpectedOrigins(stored.rpId),
+                expectedRPID: stored.rpId,
                 credential: {
-                    id: storedCredential.credentialId,
-                    publicKey: new Uint8Array(Buffer.from(storedCredential.publicKey, 'base64url')),
-                    counter: storedCredential.counter,
-                    transports: coerceTransports(storedCredential.transportsArray),
+                    id: stored.credentialId,
+                    publicKey: new Uint8Array(Buffer.from(stored.publicKey, 'base64url')),
+                    counter: stored.counter,
+                    transports: coerceTransports(stored.transports),
                 },
-                requireUserVerification: false,
+                requireUserVerification,
             });
         } catch (e) {
             // Malformed / tampered input makes the library throw; treat as a failed

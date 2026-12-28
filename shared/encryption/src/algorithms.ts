@@ -33,6 +33,8 @@ export interface KeyAlgorithm {
         privateKey: Uint8Array<ArrayBuffer>,
         publicKey: Uint8Array<ArrayBuffer>,
     ): Promise<unknown>;
+    /** Length of a wrapped secret, for checks before anybody can open it. */
+    getWrappedLength(secretLength: number): number;
     wrap(
         publicKey: unknown,
         secret: Uint8Array<ArrayBuffer>,
@@ -50,6 +52,7 @@ const P521 = { name: 'ECDH', namedCurve: 'P-521' } as const;
 /** Uncompressed P-521 point: 0x04, x and y of 66 bytes each. */
 const P521_PUBLIC_KEY_LENGTH = 133;
 const UNCOMPRESSED_POINT = 0x04;
+const TAG_LENGTH = 16;
 
 /** Exported for the RFC 9180 test vector only. */
 export function createP521HpkeSuite(): CipherSuite {
@@ -119,6 +122,11 @@ const p521: KeyAlgorithm = {
                 'deriveBits',
             ]),
         };
+    },
+
+    getWrappedLength(secretLength) {
+        // The ephemeral public key, followed by the ciphertext with its tag
+        return P521_PUBLIC_KEY_LENGTH + secretLength + TAG_LENGTH;
     },
 
     async wrap(publicKey, secret, associatedData) {

@@ -9,6 +9,7 @@ import {
     MAX_DATA_LENGTH,
     rewrapKeys,
     unlockPrivateKey,
+    validateWrappedKey,
 } from '../src/index.js';
 import { createP521HpkeSuite, getKeyAlgorithm } from '../src/algorithms.js';
 import { encodeIdentifiers } from '../src/bytes.js';
@@ -678,6 +679,45 @@ describe('encryptItem and decryptItem', () => {
                 }),
             ).rejects.toMatchObject({ code: 'invalid_input' });
         });
+    });
+});
+
+describe('validateWrappedKey', () => {
+    test('accepts a wrap of encryptItem and of rewrapKeys', async () => {
+        const key = await createTestSecurityKey('key-1');
+        const pending = await createTestSecurityKey('key-2');
+        const item = await encryptItem({
+            data,
+            organizationId,
+            dataId,
+            recipients: [key.recipient],
+        });
+        const [rewrapped] = await rewrapKeys({
+            privateKey: await key.unlock(),
+            wrappedKeys: [{ dataId, ...item.wrappedKeys[0] }],
+            recipient: pending.recipient,
+        });
+
+        for (const wrap of [item.wrappedKeys[0], rewrapped]) {
+            expect(() => validateWrappedKey(wrap.wrappedKey, wrap.algorithm)).not.toThrow();
+        }
+    });
+
+    test.each([
+        ['a wrap that is too short', Buffer.alloc(180, 1).toString('base64url'), 1],
+        ['a wrap that is too long', Buffer.alloc(182, 1).toString('base64url'), 1],
+        ['a value that is not base64url', Buffer.alloc(181, 0xff).toString('base64'), 1],
+        ['an empty value', '', 1],
+    ])('rejects %s', (_, wrappedKey, algorithm) => {
+        expect(() => validateWrappedKey(wrappedKey, algorithm)).toThrow(
+            expect.objectContaining({ code: 'invalid_input' }),
+        );
+    });
+
+    test('rejects an unknown algorithm', () => {
+        expect(() => validateWrappedKey(Buffer.alloc(181, 1).toString('base64url'), 2)).toThrow(
+            expect.objectContaining({ code: 'unsupported_algorithm' }),
+        );
     });
 });
 
