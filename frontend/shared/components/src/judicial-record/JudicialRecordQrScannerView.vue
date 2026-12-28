@@ -32,6 +32,9 @@
                     <p v-else-if="cameraFailed" data-testid="judicial-record-qr-camera-error">
                         {{ $t('%aB6') }}
                     </p>
+                    <p v-else-if="switchFailed" class="error" data-testid="judicial-record-qr-switch-error">
+                        {{ $t('We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.') }}
+                    </p>
                     <p v-else-if="errorMessage" class="error" data-testid="judicial-record-qr-error">
                         {{ errorMessage }}
                     </p>
@@ -84,7 +87,7 @@ let lastRefusedCode: string | null = null;
  */
 let failedUrl: string | null = null;
 
-const { cameras, hasFlash, isFlashOn, nativeCamera, cameraFailed, start, pause, resume, stop, switchCamera, toggleFlash } = useQrScanner({
+const { cameras, hasFlash, isFlashOn, nativeCamera, cameraFailed, switchFailed, start, pause, resume, stop, switchCamera, toggleFlash } = useQrScanner({
     video: videoElement,
     root: rootElement,
     onCode: (value) => {

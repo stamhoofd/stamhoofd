@@ -214,6 +214,42 @@ test.each(['deactivate', 'unmount'])('stops a late camera stream after scanner %
     expect(getUserMedia).toHaveBeenCalledOnce();
 });
 
+test('shows a message when switching to a camera that does not open', async () => {
+    const { manager, global, media, toasts } = setup();
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const track = document.createElement('canvas').captureStream().getVideoTracks()[0];
+    vi.spyOn(track, 'getSettings').mockReturnValue({ deviceId: 'first' });
+    const getUserMedia = vi.fn(async ({ video }: { video: { deviceId?: { exact: string } } }) => {
+        if (video.deviceId) {
+            throw new Error('Could not start video source');
+        }
+        return new MediaStream([track]);
+    });
+    const devices = ['first', 'broken'].map(deviceId => ({ kind: 'videoinput', deviceId, label: deviceId }));
+    media.mockReturnValue({ getUserMedia, enumerateDevices: async () => devices } as unknown as MediaDevices);
+    onTestFinished(async () => {
+        log.mockRestore();
+        track.stop();
+        await manager.database.delete();
+    });
+    const view = render(defineComponent({
+        render: () => h(KeepAlive, () => h(TicketScannerView, { webshopManager: manager, disabledProducts: [] })),
+    }), { global });
+
+    const switchButton = view.getByTestId('switch-camera-button');
+    await expect.element(switchButton).toBeInTheDocument();
+    // The view is not styled here, so the button can be outside of the viewport
+    (switchButton.element() as HTMLElement).click();
+
+    await expect.poll(() => toasts).toHaveLength(1);
+
+    const hide = vi.spyOn(toasts[0], 'hide');
+    (switchButton.element() as HTMLElement).click();
+    expect(hide).toHaveBeenCalledOnce();
+});
+
 test.each(['deactivate', 'unmount'])('stops native scanner synchronization on %s', async (step) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     onTestFinished(() => {

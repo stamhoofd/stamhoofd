@@ -58,7 +58,7 @@ import { Request } from '@stamhoofd/common-networking';
 import { isSyncCancelled } from '../repositories/syncProgress';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import { openCamera, stopCamera } from '@stamhoofd/components/helpers/cameras.ts';
+import { listCameras, openCamera } from '@stamhoofd/components/helpers/cameras.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '@stamhoofd/components/Spinner.vue';
@@ -215,7 +215,11 @@ const lastUpdatedText = computed(() => {
     return $t('%ts');
 });
 
+let switchFailedToast: Toast | null = null;
+
 function switchCamera() {
+    switchFailedToast?.hide();
+    switchFailedToast = null;
     cameraIndex.value += 1;
     if (cameraIndex.value > cameras.value.length - 1) {
         cameraIndex.value = 0;
@@ -223,7 +227,11 @@ function switchCamera() {
     console.log(cameraIndex.value);
     // this.scanner?.setCamera(cameras.value[cameraIndex.value].id)
 
-    setStream(cameras.value[cameraIndex.value].deviceId, true).catch(console.error);
+    setStream(cameras.value[cameraIndex.value].deviceId, true).catch((e) => {
+        console.error(e);
+        switchFailedToast = new Toast($t('We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.'), 'error red');
+        switchFailedToast.show();
+    });
 }
 
 function toggleFlash() {
@@ -447,9 +455,8 @@ async function setStream(cameraId: string | null, force = false) {
         video.srcObject = stream.value;
     } else {
         stopStream();
-        const mediaStream = await openCamera(cameraId, { isCancelled: () => request !== cameraRequest });
-        if (request !== cameraRequest || videoRef.value !== video) {
-            stopCamera(mediaStream);
+        const mediaStream = await openCamera(cameraId, () => request !== cameraRequest || videoRef.value !== video);
+        if (!mediaStream) {
             return;
         }
         stream.value = mediaStream;
@@ -458,12 +465,11 @@ async function setStream(cameraId: string | null, force = false) {
     video.play().catch(console.error);
     pollInterval.value = window.setInterval(() => pollImage(), 300);
 
-    // Only request camera's after we got permission
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await listCameras();
     if (request !== cameraRequest) {
         return;
     }
-    cameras.value = devices.filter(d => d.kind === 'videoinput');
+    cameras.value = devices;
     console.log("Camera's", cameras.value);
 
     try {

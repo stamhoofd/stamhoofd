@@ -39,12 +39,43 @@ export function findMainBackCamera<T extends Pick<MediaDeviceInfo, 'label'>>(cam
 }
 
 /**
+ * The labels and ids of the cameras are only known once we have permission. Empty when the browser does not list them.
+ */
+export async function listCameras(): Promise<MediaDeviceInfo[]> {
+    try {
+        return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    } catch (e) {
+        console.error(e);
+        return [];
+    }
+}
+
+/**
  * Opens this camera, or the main back camera when no camera is chosen yet or the chosen camera is disconnected.
  *
- * This can take multiple attempts. When isCancelled returns true, no other camera is opened anymore. A stream can still be
- * returned: stop it yourself.
+ * Returns null when isCancelled returned true in the meantime: no camera is left open, and errors are ignored.
  */
-export async function openCamera(deviceId: string | null, { isCancelled = () => false }: { isCancelled?: () => boolean } = {}): Promise<MediaStream> {
+export async function openCamera(deviceId: string | null, isCancelled: () => boolean): Promise<MediaStream | null> {
+    try {
+        const stream = await tryCameras(deviceId, isCancelled);
+        if (isCancelled()) {
+            stopCamera(stream);
+            return null;
+        }
+        return stream;
+    } catch (e) {
+        if (isCancelled()) {
+            console.error(e);
+            return null;
+        }
+        throw e;
+    }
+}
+
+/**
+ * This can take multiple attempts. Does not start a new one when cancelled.
+ */
+async function tryCameras(deviceId: string | null, isCancelled: () => boolean): Promise<MediaStream> {
     if (deviceId) {
         try {
             return await navigator.mediaDevices.getUserMedia(getCameraConstraints(deviceId));
@@ -59,12 +90,7 @@ export async function openCamera(deviceId: string | null, { isCancelled = () => 
 
     const stream = await navigator.mediaDevices.getUserMedia(getCameraConstraints(null));
 
-    // The labels are only known once we have permission
-    const devices = await navigator.mediaDevices.enumerateDevices().catch((e) => {
-        console.error(e);
-        return [];
-    });
-    const mainCamera = findMainBackCamera(devices);
+    const mainCamera = findMainBackCamera(await listCameras());
     const openedDeviceId = stream.getVideoTracks()[0]?.getSettings().deviceId;
     if (isCancelled() || !mainCamera || !openedDeviceId || mainCamera.deviceId === openedDeviceId) {
         return stream;
