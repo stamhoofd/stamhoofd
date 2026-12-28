@@ -681,3 +681,21 @@ it.each([false, true])('removes a rejected ticket from the cache and open orders
     expect(loaded.tickets).toHaveLength(0);
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(mixed ? patches[0].scannedAt : null);
 });
+
+it.each([
+    { stored: '2026-12-01T20:00:00.000Z', allowed: true },
+    { stored: '2026-12-01T20:00:03.000Z', allowed: false },
+])('[Regression] only undoes the scan that was opened, although the server drops its milliseconds (stored: $stored)', async ({ stored, allowed }) => {
+    const { manager, ticket } = await useTicketOrders();
+    const synced = ticket.clone();
+    synced.scannedAt = new Date(stored);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([synced]);
+
+    const undo = manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null }), new Date('2026-12-01T20:00:00.700Z'));
+    if (allowed) {
+        await undo;
+    } else {
+        await expect(undo).rejects.toMatchObject({ code: 'ticket_scan_changed' });
+    }
+    expect((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(allowed ? null : synced.scannedAt);
+});

@@ -118,6 +118,23 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
         return release;
     }
 
+    /**
+     * Holds the requests that save scans until released
+     */
+    async function holdScanSaves(device: TicketScannerDevice) {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await device.page.route(url => url.pathname.endsWith('/tickets/private'), async (route) => {
+            if (route.request().method() === 'PATCH') {
+                await released;
+            }
+            await route.fallback();
+        });
+        return release;
+    }
+
     test.describe('Scanning', () => {
         test('Should accept a valid ticket once and warn when it is scanned again', async ({ browser, storageState }) => {
             const webshop = await createTicketWebshop('Geldig');
@@ -252,17 +269,8 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
             await device.openScanner();
             await device.waitUntilReady();
 
-            let releaseSave!: () => void;
-            const saveReleased = new Promise<void>((resolve) => {
-                releaseSave = resolve;
-            });
             const saveRequested = device.page.waitForRequest(request => request.method() === 'PATCH' && request.url().includes('/tickets/private'));
-            await device.page.route(url => url.pathname.endsWith('/tickets/private'), async (route) => {
-                if (route.request().method() === 'PATCH') {
-                    await saveReleased;
-                }
-                await route.fallback();
-            });
+            const releaseSave = await holdScanSaves(device);
 
             await device.scan(ticket);
             await saveRequested;
@@ -279,6 +287,30 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
 
             await expectScannedOnServer(ticket, false);
             await device.expectValid(ticket);
+        });
+
+        test('Should undo a scan that is saved while the ticket is open', async ({ browser, storageState }) => {
+            const webshop = await createTicketWebshop('Bewaard tijdens openen');
+            const ticket = await createTicket(webshop);
+
+            const device = await TicketScannerDevice.create({ browser, storageState, organization, webshop });
+            await device.openScanner();
+            await device.waitUntilReady();
+
+            const releaseSave = await holdScanSaves(device);
+
+            await device.scan(ticket);
+            await device.expectAlreadyScanned(ticket);
+            await device.page.getByTestId('ticket-already-scanned-view').getByRole('button', { name: $t('%Vy') }).click();
+            await expect(device.page.getByTestId('valid-ticket-view')).toBeVisible();
+
+            releaseSave();
+            await expectScannedOnServer(ticket, true);
+            await expect.poll(async () => device.countOffline('ticketPatches')).toBe(0);
+
+            await device.page.getByTestId('valid-ticket-view').getByTestId('cancel-scan-button').click();
+            await expect(device.page.getByTestId('valid-ticket-view')).toBeHidden();
+            await expectScannedOnServer(ticket, false);
         });
     });
 

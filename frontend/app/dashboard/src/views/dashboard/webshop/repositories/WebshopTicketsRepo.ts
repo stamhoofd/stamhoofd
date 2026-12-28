@@ -825,7 +825,9 @@ export class WebshopTicketPatchesStore {
             });
         }
         const current = pending?.scannedAt === undefined ? ticket.scannedAt : pending.scannedAt;
-        if (current?.getTime() !== expected?.getTime()) {
+        // The server drops the milliseconds, so the same scan can have a different time once it is saved
+        const toSeconds = (date: Date | null | undefined) => date ? Math.floor(date.getTime() / 1000) : null;
+        if (toSeconds(current) !== toSeconds(expected)) {
             throw new SimpleError({
                 code: 'ticket_scan_changed',
                 message: 'Ticket scan status changed since opening',
