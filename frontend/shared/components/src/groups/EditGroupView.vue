@@ -30,20 +30,15 @@
                     <div class="split-inputs">
                         <TInput v-model="name" :placeholder="$t(`%d8`)" error-fields="settings.name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :autofocus="isNew ? true : undefined" />
 
-                        <STInputBox v-if="defaultAgeGroupsFiltered.length" :title="$t('%2')" error-fields="settings.defaultAgeGroupId" :error-box="errors.errorBox">
-                            <Dropdown v-model="defaultAgeGroupId">
-                                <option :value="null">
-                                    {{ $t('%cJ') }}
-                                </option>
-                                <option v-for="ageGroup of defaultAgeGroupsFiltered" :key="ageGroup.id" :value="ageGroup.id">
-                                    {{ getAgeGroupSelectionText(ageGroup) }}
-                                </option>
-                            </Dropdown>
+                        <STInputBox v-if="defaultAgeGroupsFiltered.length" :title="$t('Aansluiting/verzekering #koepel')" error-fields="settings.defaultAgeGroupId" :error-box="errors.errorBox">
+                            <template #right>
+                                <STButton variant="icon" size="small" icon="info-circle" :label="$t('%19t')" :touch-area="{}" data-testid="default-age-group-info" @click="showDefaultAgeGroupInfo" />
+                            </template>
+                            <template #default="{ id }">
+                                <DefaultAgeGroupInput :id="id" v-model="defaultAgeGroupId" :age-groups="defaultAgeGroupsFiltered" :membership-types="platform.config.membershipTypes" />
+                            </template>
                         </STInputBox>
                     </div>
-                    <p v-if="defaultAgeGroups.length" class="style-description-small">
-                        {{ $t('%3') }}
-                    </p>
                 </template>
 
                 <template v-if="type === GroupType.WaitingList">
@@ -772,7 +767,7 @@ import { usePatchableArray } from '#hooks/usePatchableArray.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import AgeInput from '#inputs/AgeInput.vue';
 import DateSelection from '#inputs/DateSelection.vue';
-import Dropdown from '#inputs/Dropdown.vue';
+import DefaultAgeGroupInput from '#inputs/DefaultAgeGroupInput.vue';
 import GroupIdsInput from '#inputs/GroupIdsInput.vue';
 import TimeInput from '#inputs/TimeInput.vue';
 import EditRecordCategoriesBox from '#records/components/EditRecordCategoriesBox.vue';
@@ -781,9 +776,10 @@ import { RecordEditorSettings, RecordEditorType } from '#records/RecordEditorSet
 import type { AutoEncoderPatchType, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
-import type { DefaultAgeGroup, Image, MemberProperty, RecordCategory } from '@stamhoofd/structures';
+import type { Image, MemberProperty, RecordCategory } from '@stamhoofd/structures';
 import { BooleanStatus, getGroupStatusName, Group, GroupGenderType, GroupOption, GroupOptionMenu, GroupPrice, GroupPrivateSettings, GroupSettings, GroupStatus, GroupType, LimitedFilteredRequest, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationRecordsConfiguration, OrganizationRegistrationPeriod, PlatformFamily, PlatformMember, RegisterItem, ResolutionFit, ResolutionRequest, TranslatedString, WaitingListType } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 import { useErrors } from '../errors/useErrors';
@@ -1046,6 +1042,13 @@ const defaultAgeGroupsFiltered = computed(() => {
     const tags = organization.value?.meta.tags ?? [];
     return defaultAgeGroups.value.filter(defaultAgeGroup => defaultAgeGroup.isEnabledForTags(tags));
 });
+
+function showDefaultAgeGroupInfo() {
+    new CenteredMessage(
+        $t('Aansluiting/verzekering #koepel'),
+        $t('Kies de standaard leeftijdsgroep van #koepel die bij deze groep past. Zo weet #koepel om welke groep het gaat, ook als jouw #groep een andere naam gebruikt. Leden die je inschrijft in een groep met een automatische aansluiting, worden automatisch aangesloten bij #koepel en zijn zo verzekerd.'),
+    ).addCloseButton().show();
+}
 
 const defaultAgeGroup = computed(() => {
     return defaultAgeGroups.value.find(g => g.id === patchedGroup.value.defaultAgeGroupId);
@@ -1754,42 +1757,6 @@ const shouldNavigateAway = async () => {
         confirmText: $t('%4X'),
     });
 };
-
-function getAgeGroupAgeString(ageGroup: DefaultAgeGroup): string {
-    const { minAge, maxAge } = ageGroup;
-    if (minAge === null && maxAge === null) {
-        return '';
-    }
-
-    if (minAge && maxAge) {
-        return `${minAge} - ${maxAge} jaar`;
-    }
-
-    if (minAge) {
-        return `+${minAge}`;
-    }
-
-    if (maxAge) {
-        return `-${maxAge}`;
-    }
-
-    return '';
-}
-
-function getAgeGroupSelectionText(ageGroup: DefaultAgeGroup) {
-    let text = ageGroup.name;
-    const ageGroupAgeString = getAgeGroupAgeString(ageGroup);
-
-    if (ageGroupAgeString) {
-        text = text + ': ' + ageGroupAgeString;
-    }
-
-    if (!ageGroup.defaultMembershipTypeId) {
-        text = text + ' ' + $t('%yl');
-    }
-
-    return text;
-}
 
 const getRegisterItemFilterBuilders = useRegisterItemFilterBuilders();
 
