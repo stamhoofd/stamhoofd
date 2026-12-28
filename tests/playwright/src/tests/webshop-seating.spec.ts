@@ -280,7 +280,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             const { webshop } = await openSeatingPlans(page, 'SeatPlanColor');
             const getColors = async () => (await Webshop.getByID(webshop.id))!.meta.seatingPlans[0].categories.map(c => c.color);
             const categoryView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: /^(Zetelcategorie toevoegen|Categorie bewerken)$/ }) });
-            const colorInput = categoryView.getByPlaceholder('Automatisch');
+            const colorInput = categoryView.getByRole('textbox', { name: 'Kleur op het zaalplan' });
             const chooseColor = async (color: string) => {
                 await colorInput.fill(color);
                 // The color is only used after leaving the field
@@ -302,7 +302,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
 
             await page.getByTestId('seating-plan-row').click();
             await editor(page).getByRole('heading', { name: 'Comfort' }).click();
-            await expect(colorInput).toHaveValue('#12ABCD');
+            await expect(colorInput).toHaveValue('12ABCD');
             await chooseColor('');
             await savePlan();
             expect(await getColors()).toEqual([null]);
