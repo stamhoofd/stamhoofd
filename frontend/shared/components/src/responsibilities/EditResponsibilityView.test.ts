@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { EncryptionPublicKeys, judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
+import { EncryptionKey, EncryptionPublicKeys, judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -76,7 +76,7 @@ test('asks to add a security key first, and asks for the extract right after', a
     byTestId('judicial-record-add-security-key')!.click();
     await expect.poll(() => present).toHaveBeenCalled();
     const addView = await present.mock.calls[0][0].components[0].properties.root.properties.promise();
-    addView.properties.onAdded();
+    addView.properties.onAdded(EncryptionKey.create({ approvedAt: new Date() }));
 
     await expect.poll(() => byTestId('judicial-record-security-key-notice')).toBeNull();
     expect(extractCheckbox().disabled).toBe(false);

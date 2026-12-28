@@ -35,6 +35,17 @@ the feature stored.
 | `security_key_cannot_open_item` | The item has no wrap for the unlocked key. Another key may open it.  |
 | `encrypted_item_unreadable`     | The item was changed, or does not belong to this data id or level.   |
 
+## Approve a pending key
+
+Only the first key of a level is active right away. A later key is pending: nothing is encrypted for it until an active
+key approves it. `useApproveSecurityKey(runFresh)` does that with one touch of an active key, which both proves access to that key
+(the server verifies it) and opens its private key. The browser then wraps the keys of all existing items for the pending
+key (`GET /encryption-keys/@id/wraps`) and sends them with `POST /encryption-keys/@id/approve`. When items were added in
+the meantime (`encrypted_data_changed`), it does so again without another touch.
+
+A key of the platform can approve a key of an organization, for an organization that lost its keys. It returns null when
+the user cancels.
+
 ## Tests
 
 ```bash

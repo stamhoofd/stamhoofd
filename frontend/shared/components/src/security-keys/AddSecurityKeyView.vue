@@ -10,9 +10,9 @@
             </STMessageBox>
         </template>
         <template v-else>
-            <STSecondaryText :label="$t('Geef de sleutel een naam waaraan je hem herkent. Daarna vraagt je browser twee keer om de sleutel aan te raken of te bevestigen.')" />
+            <STSecondaryText :label="$t('Dit kan een passkey zijn op je computer of telefoon, of een aparte hardware key zoals een YubiKey. Geef de sleutel een naam waaraan je hem herkent. Daarna vraagt je browser twee keer om hem te bevestigen.')" />
             <STInputBox v-slot="{ id, describedBy }" :title="$t('Naam')" error-fields="name">
-                <STInput :id="id" v-model="name" :placeholder="$t('Bv. Hardware key secretariaat')" :aria-describedby="describedBy" :disabled="loading" autocomplete="off" data-testid="security-key-name" @keydown.enter.prevent="add" />
+                <STInput :id="id" v-model="name" :placeholder="$t('Bv. Laptop secretariaat')" :aria-describedby="describedBy" :disabled="loading" autocomplete="off" data-testid="security-key-name" @keydown.enter.prevent="add" />
             </STInputBox>
         </template>
 
@@ -113,7 +113,9 @@ async function add() {
             return;
         }
         await props.onAdded(key);
-        Toast.success($t('De beveiligingssleutel is toegevoegd.')).show();
+        Toast.success(key.isPending
+            ? $t('De beveiligingssleutel is toegevoegd en wacht op goedkeuring.')
+            : $t('De beveiligingssleutel is toegevoegd.')).show();
         await dismiss({ force: true });
     } catch (error) {
         errors.handle({ error });

@@ -1,6 +1,7 @@
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { Request } from '@stamhoofd/common-networking';
 import { hasActiveSecurityKey } from '@stamhoofd/frontend-security-keys/hasActiveSecurityKey.ts';
+import type { EncryptionKey } from '@stamhoofd/structures';
 import { onMounted, ref } from 'vue';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -33,7 +34,10 @@ export function useHasSecurityKey() {
             components: [
                 new ComponentWithProperties(NavigationController, {
                     root: AsyncComponent(() => import('./AddSecurityKeyView.vue'), {
-                        onAdded: () => {
+                        onAdded: (key: EncryptionKey) => {
+                            if (key.isPending) {
+                                return;
+                            }
                             hasSecurityKey.value = true;
                             onAdded?.();
                         },

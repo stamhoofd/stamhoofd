@@ -3,8 +3,9 @@ setup();
 
 import { expect } from '@playwright/test';
 import crypto from 'node:crypto';
+import { EncryptedDataService } from '@stamhoofd/backend/services/EncryptedDataService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { EncryptionKey, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { EncryptedDataKey, EncryptionKey, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { appToUri, EncryptionKeyType, Permissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -13,7 +14,7 @@ import { installVirtualAuthenticator } from '../helpers/installVirtualAuthentica
 
 /**
  * An organization adds keys only after the platform. Nobody unlocks this key in these tests, so
- * random key material does.
+ * only its public key has to be valid.
  */
 async function createPlatformKey() {
     const random = (length: number) => crypto.randomBytes(length).toString('base64url');
@@ -22,7 +23,8 @@ async function createPlatformKey() {
     key.name = 'Sleutel van het platform';
     key.type = EncryptionKeyType.HardwareKey;
     key.algorithm = 1;
-    key.publicKey = random(133);
+    const point = crypto.createECDH('secp521r1');
+    key.publicKey = point.generateKeys().toString('base64url');
     key.encryptedPrivateKey = random(200);
     key.prfSalt = random(32);
     key.credentialId = random(32);
@@ -31,6 +33,11 @@ async function createPlatformKey() {
     key.rpId = 'localhost';
     key.approvedAt = new Date();
     await key.save();
+}
+
+async function createEncryptedData(organizationId: string | null) {
+    const { dataId } = await EncryptedDataService.encrypt({ organizationId, data: new TextEncoder().encode('Test') });
+    return dataId;
 }
 
 for (const mode of ['organization', 'platform'] as const) {
@@ -44,7 +51,7 @@ for (const mode of ['organization', 'platform'] as const) {
             await WorkerData.resetDatabase();
         });
 
-        test('a full admin can register the first key and see it after reloading', async ({ page }) => {
+        test('a full admin registers the first key and approves a second one with it', async ({ page }) => {
             const organization = mode === 'organization' ? await new OrganizationFactory({}).create() : null;
             if (organization) {
                 await createPlatformKey();
@@ -56,7 +63,7 @@ for (const mode of ['organization', 'platform'] as const) {
                 window.localStorage.setItem(key, value);
             }, { key: 'token-' + (organization?.id ?? 'platform'), value: JSON.stringify(new TokenStruct(token).encode({ version: Version })) });
 
-            await installVirtualAuthenticator(page, { hasPrf: true });
+            const laptop = await installVirtualAuthenticator(page, { hasPrf: true });
             const path = organization ? appToUri('dashboard') + '/' + organization.uri : appToUri('admin');
             const url = WorkerData.urls.dashboard + '/' + path + '/instellingen/experimenten';
             await page.goto(url);
@@ -69,8 +76,33 @@ for (const mode of ['organization', 'platform'] as const) {
             await page.goto(url);
             await page.getByTestId('open-security-keys').click();
             await expect(page.getByTestId('security-key-item')).toContainText('Test passkey');
+            await expect(page.getByTestId('single-security-key')).toBeVisible();
+
+            // Existing data, that the second key has to read after it is approved
+            const organizationId = organization?.id ?? null;
+            await createEncryptedData(organizationId);
+
+            await laptop.setTouched(false);
+            const hardwareKey = await installVirtualAuthenticator(page, { hasPrf: true, transport: 'usb' });
             await page.getByTestId('add-security-key').click();
-            await expect(page.getByText('Een extra beveiligingssleutel toevoegen kan nog niet')).toBeVisible();
+            await page.getByTestId('security-key-name').fill('Reservesleutel');
+            await page.getByTestId('add-security-key-submit').click();
+            const second = page.getByTestId('security-key-item').filter({ hasText: 'Reservesleutel' });
+            await expect(second).toHaveAttribute('data-pending', 'true');
+            await expect(page.getByTestId('pending-security-keys')).toBeVisible();
+
+            await hardwareKey.setTouched(false);
+            await laptop.setTouched(true);
+            await second.getByTestId('approve-security-key').click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Goedkeuren' }).click();
+            await expect(second).toHaveAttribute('data-pending', 'false');
+            await expect(page.getByTestId('pending-security-keys')).toHaveCount(0);
+
+            const keys = await EncryptionKey.getForLevel(organizationId);
+            expect(keys.map(key => key.isActive)).toEqual([true, true]);
+            for (const key of keys) {
+                expect(await EncryptedDataKey.select().where('keyId', key.id).count()).toBe(1);
+            }
         });
     });
 }
