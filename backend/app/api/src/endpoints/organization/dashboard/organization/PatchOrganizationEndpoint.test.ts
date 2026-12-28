@@ -21,6 +21,7 @@ import {
     Company,
     DNSRecord,
     DNSRecordType,
+    judicialRecordFeatureFlag,
     MemberResponsibility,
     OrganizationMetaData,
     OrganizationPrivateMetaData,
@@ -393,6 +394,24 @@ describe('Endpoint.PatchOrganization', () => {
                 'table-list-view',
                 'other-flag',
             ]);
+        });
+
+        test('An admin of an individual organization can enable and disable judicial records', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const enabled = await patchFeatureFlags(organization, token, [
+                judicialRecordFeatureFlag,
+            ]);
+            expect(enabled.body.privateMeta?.featureFlags).toEqual([judicialRecordFeatureFlag]);
+
+            const disabled = await patchFeatureFlags(organization, token, []);
+            expect(disabled.body.privateMeta?.featureFlags).toEqual([]);
         });
     });
 

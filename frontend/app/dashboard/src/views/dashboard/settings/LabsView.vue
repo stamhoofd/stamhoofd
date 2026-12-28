@@ -158,6 +158,18 @@
                     {{ $t('%a8P') }}
                 </p>
             </STListItem>
+
+            <STListItem v-if="STAMHOOFD.userMode === 'organization' && canUseJudicialRecordFeature(organization)" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
+                <template #left>
+                    <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
+                </template>
+                <h3 class="style-title-list">
+                    {{ $t('%aEG') }}
+                </h3>
+                <p class="style-description-small">
+                    {{ $t('Vraag leden met een bepaalde functie om een uittreksel uit het strafregister te uploaden, en beoordeel het zelf. Na het opslaan kan je bij elke functie instellen of een uittreksel vereist is.') }}
+                </p>
+            </STListItem>
         </STList>
 
         <div v-if="isStamhoofd" key="stamhoofd-settings" class="container">
@@ -305,15 +317,6 @@
                         {{ $t('%ZtR') }}
                     </p>
                 </STListItem>
-
-                <STListItem v-if="STAMHOOFD.userMode === 'organization' && canUseJudicialRecordFeature(organization)" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%aEG') }}
-                    </h3>
-                </STListItem>
             </STList>
         </div>
     </SaveView>
@@ -376,9 +379,10 @@ const organization = computed(() => baseOrganization.value.patch(organizationPat
 
 /**
  * Judicial record extracts are the only data that is encrypted for security keys, and on a platform those are
- * the keys of the platform.
+ * the keys of the platform. The saved organization, because this section would otherwise move the checkbox away
+ * from under the cursor.
  */
-const usesSecurityKeys = computed(() => STAMHOOFD.userMode === 'organization' && hasJudicialRecordFeature({ platform: platform.value, organization: organization.value }));
+const usesSecurityKeys = computed(() => STAMHOOFD.userMode === 'organization' && hasJudicialRecordFeature({ platform: platform.value, organization: baseOrganization.value }));
 const isStamhoofd = useIsStamhoofd();
 const auth = useAuth();
 const hasPlatformFullAccess = computed(() => auth.hasPlatformFullAccess());

@@ -24,7 +24,7 @@ export class JudicialRecordOrganizationScenario {
     member!: Member;
     group!: Group;
 
-    /** With `configured` the function already asks for an extract, and there is a security key to encrypt it for. */
+    /** With `configured` the feature is on, the function already asks for an extract, and there is a security key to encrypt it for. */
     async seed({ configured }: { configured: boolean }) {
         const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 
@@ -47,7 +47,7 @@ export class JudicialRecordOrganizationScenario {
             judicialRecordMinimumAge: configured ? 18 : null,
         });
         this.organization.privateMeta.responsibilities = [responsibility];
-        this.organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+        this.organization.privateMeta.featureFlags = configured ? [judicialRecordFeatureFlag] : [];
         await this.organization.save();
 
         this.admin = await new UserFactory({

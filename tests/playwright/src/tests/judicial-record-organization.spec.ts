@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import { JudicialRecordEmailService } from '@stamhoofd/backend/services/judicial-record/JudicialRecordEmailService';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import { Organization } from '@stamhoofd/models';
-import { appToUri } from '@stamhoofd/structures';
+import { appToUri, judicialRecordFeatureFlag } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
@@ -37,6 +37,13 @@ test.describe('Judicial record of an individual organization @judicial-record-or
         await scenario.login(page, scenario.admin);
         await installVirtualAuthenticator(page, { hasPrf: true });
         const dashboard = `${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${scenario.organization.uri}`;
+
+        await test.step('turn the feature on as an administrator of the organization', async () => {
+            await page.goto(`${dashboard}/instellingen/experimenten`);
+            await page.getByTestId('judicial-record-checkbox').click();
+            await page.getByTestId('save-button').filter({ visible: true }).last().click();
+            await expect.poll(async () => (await Organization.getByID(scenario.organization.id))!.privateMeta.featureFlags).toEqual([judicialRecordFeatureFlag]);
+        });
 
         await test.step('ask an extract for the function', async () => {
             await page.goto(`${dashboard}/instellingen/beheerders/functies`);
