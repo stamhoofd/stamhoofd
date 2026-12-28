@@ -29,7 +29,8 @@ import { EncryptionKeyService } from './EncryptionKeyService.js';
  *
  * The level of an item is decided by the feature, never by the browser: the organization
  * the data belongs to, or null for data of the platform. Within a request with an
- * organization scope, every method refuses an item of another level (see `assertScope`).
+ * organization scope, every method refuses an item of another level (see `assertScope`),
+ * unless the feature passes `allowPlatform` for items of the platform.
  * Whether the item belongs to the record the feature returns it with (for example a member
  * of that organization) is checked by the feature.
  */
@@ -80,13 +81,18 @@ export class EncryptedDataService {
      * The feature stores the returned `dataId` and `ciphertext`. This runs in the transaction of
      * the caller when there is one, so neither is stored without the other. Otherwise it runs in
      * its own transaction.
+     *
+     * Pass a `dataId` when the item belongs to one row of the feature, with the id of that
+     * row: the feature then has no other id to keep.
      */
     static async encrypt(options: {
         organizationId: string | null;
         data: Uint8Array;
+        dataId?: string;
+        allowPlatform?: boolean;
     }): Promise<{ dataId: string; ciphertext: Uint8Array }> {
-        const { organizationId, data } = options;
-        this.assertScope(organizationId);
+        const { organizationId, data, dataId = uuidv4(), allowPlatform } = options;
+        this.assertScope(organizationId, allowPlatform);
 
         if (data.byteLength > MAX_DATA_LENGTH) {
             throw new SimpleError({
@@ -97,7 +103,6 @@ export class EncryptedDataService {
             });
         }
 
-        const dataId = uuidv4();
         const run = async () => {
             // Locked: a key that is approved at the same time either gets a wrap here, or sees
             // this item when it is approved
@@ -144,7 +149,10 @@ export class EncryptedDataService {
      * @throws encrypted_data_not_found for an unknown item, or for an item of another level
      * than the organization of the scope.
      */
-    static async getItemKeys(dataIds: string[]): Promise<Map<string, EncryptedItemKeys>> {
+    static async getItemKeys(
+        dataIds: string[],
+        options: { allowPlatform?: boolean } = {},
+    ): Promise<Map<string, EncryptedItemKeys>> {
         const ids = [...new Set(dataIds)];
         const result = new Map<string, EncryptedItemKeys>();
         if (ids.length === 0) {
@@ -156,7 +164,7 @@ export class EncryptedDataService {
             throw this.notFoundError();
         }
         for (const item of items) {
-            if (!this.matchesScope(item.organizationId)) {
+            if (!this.matchesScope(item.organizationId, options.allowPlatform)) {
                 throw this.notFoundError();
             }
         }
@@ -202,14 +210,17 @@ export class EncryptedDataService {
     /**
      * Delete items together with their wraps, when the feature deletes their ciphertext.
      */
-    static async delete(dataIds: string[]): Promise<void> {
+    static async delete(
+        dataIds: string[],
+        options: { allowPlatform?: boolean } = {},
+    ): Promise<void> {
         const ids = [...new Set(dataIds)];
         if (ids.length === 0) {
             return;
         }
         const items = await EncryptedData.getByIDs(...ids);
         for (const item of items) {
-            if (!this.matchesScope(item.organizationId)) {
+            if (!this.matchesScope(item.organizationId, options.allowPlatform)) {
                 throw this.notFoundError();
             }
         }
@@ -220,14 +231,18 @@ export class EncryptedDataService {
      * Inside a request with an organization scope, only data of that organization. A
      * request of the platform (no organization scope) and work outside of a request can
      * reach data of every level: the feature decides which data it hands over.
+     *
+     * `allowPlatform` also lets data of the platform through, for a feature whose data belongs
+     * to the platform while its users work inside an organization. An administrator of the
+     * organization still gets no wraps of it (see `EncryptionKeyService.getUnlockableLevels`).
      */
-    private static matchesScope(organizationId: string | null): boolean {
+    private static matchesScope(organizationId: string | null, allowPlatform = false): boolean {
         const scope = ContextInstance.optional?.organization;
-        return !scope || scope.id === organizationId;
+        return !scope || scope.id === organizationId || (allowPlatform && organizationId === null);
     }
 
-    private static assertScope(organizationId: string | null) {
-        if (!this.matchesScope(organizationId)) {
+    private static assertScope(organizationId: string | null, allowPlatform?: boolean) {
+        if (!this.matchesScope(organizationId, allowPlatform)) {
             throw new SimpleError({
                 code: 'permission_denied',
                 message: 'Data of another organization cannot be encrypted in this scope',

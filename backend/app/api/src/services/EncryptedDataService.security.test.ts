@@ -72,6 +72,28 @@ describe('EncryptedDataService security', () => {
     // Encrypting: only data of the scope
     // -----------------------------------------------------------------------
     describe('encrypt', () => {
+        test('an existing item cannot be replaced, also not from another organization', async () => {
+            const { dataId } = await EncryptedDataService.encrypt({
+                organizationId: organization.id,
+                data: plainText,
+            });
+            const wraps = async () =>
+                (await EncryptedDataKey.select().where('dataId', dataId).fetch())
+                    .map((w) => [w.keyId, w.wrappedKey])
+                    .sort();
+            const before = await wraps();
+            expect(before).toHaveLength(2);
+
+            for (const organizationId of [organization.id, other.id]) {
+                await expect(
+                    EncryptedDataService.encrypt({ organizationId, dataId, data: plainText }),
+                ).rejects.toThrow();
+            }
+
+            expect(await wraps()).toEqual(before);
+            expect((await EncryptedData.getByID(dataId))?.organizationId).toBe(organization.id);
+        });
+
         test('within the scope of an organization, data of another organization or of the platform cannot be encrypted', async () => {
             const admin = await Helper.admin(organization);
 
@@ -176,6 +198,28 @@ describe('EncryptedDataService security', () => {
                     expect(err.code).toBe('encrypted_data_not_found');
                 }
             }
+        });
+
+        test('a feature that allows data of the platform inside an organization does not hand its wraps to that organization', async () => {
+            const keyIds = async (u: User, dataId: string) => {
+                const result = await ContextInstance.startForUser(
+                    u,
+                    organization,
+                    async () =>
+                        await EncryptedDataService.getItemKeys([dataId], { allowPlatform: true }),
+                );
+                return result.get(dataId)!.wrappedKeys.map((w) => w.keyId);
+            };
+
+            const platformAdmin = await user({ platformLevel: PermissionLevel.Full });
+            const admin = await Helper.admin(organization);
+
+            expect(await keyIds(platformAdmin, platformItem)).toEqual([platformKey.id]);
+            expect(await keyIds(admin, platformItem)).toEqual([]);
+
+            // Only data of the platform: another organization stays out of reach
+            const err = await Helper.captureError(keyIds(platformAdmin, otherItem));
+            expect(err.code).toBe('encrypted_data_not_found');
         });
 
         test('within the scope of an organization, an item of another organization cannot be deleted', async () => {
