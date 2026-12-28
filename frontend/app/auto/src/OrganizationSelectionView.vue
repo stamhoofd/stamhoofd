@@ -30,8 +30,8 @@
 
                 <form class="input-icon-container icon search small gray" @submit.prevent>
                     <input
-                        ref="input" v-model="query" autofocus class="input" :placeholder="$t('%3u')" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" data-testid="organization-search-input"
-                        @keydown.down.prevent="focusResult(0)"
+                        ref="input" :value="query" autofocus class="input" :placeholder="$t('%3u')" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" data-testid="organization-search-input"
+                        @input="onInput" @keydown.down.prevent="focusResult(0)"
                     >
                 </form>
 
@@ -226,6 +226,14 @@ onMounted(async () => {
 onUnmounted(() => {
     SessionManager.removeListener(owner);
 });
+
+/**
+ * Not `v-model`: many keyboards on Android only finish a word when the field loses the focus, and `v-model` waits for that.
+ * A tap on a result then started a new search, which removed the result before the end of the tap.
+ */
+const onInput = (event: Event) => {
+    query.value = (event.target as HTMLInputElement).value;
+};
 
 let lastQuery = '';
 let counter = 0;

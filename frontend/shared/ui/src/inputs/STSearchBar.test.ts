@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STButton from '../actions/STButton.vue';
@@ -66,4 +66,16 @@ test('uses a translated default placeholder that the placeholder prop replaces',
 test('labels the filter button, also when its text is hidden on small screens', () => {
     const screen = render(STFilterButton);
     expect(screen.container.querySelector('button')?.getAttribute('aria-label')).toBe('Filter');
+});
+
+test('searches while the keyboard of a phone still composes the word', async () => {
+    const onUpdate = vi.fn();
+    const { container } = render(STSearchBar, { props: { 'modelValue': '', 'onUpdate:modelValue': onUpdate } });
+    const input = container.querySelector('input')!;
+
+    input.dispatchEvent(new CompositionEvent('compositionstart'));
+    input.value = 'Voetbal';
+    input.dispatchEvent(new InputEvent('input', { isComposing: true }));
+
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith('Voetbal');
 });

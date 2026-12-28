@@ -18,7 +18,7 @@
             </p>
 
             <form class="search-box input-icon-container icon search small gray" @submit.prevent>
-                <input ref="input" v-model="text" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t('%1CX')">
+                <input ref="input" :value="text" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t('%1CX')" @input="onInput">
             </form>
             <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -80,6 +80,10 @@ const context = useContext();
 const navigationActions = useNavigationActions();
 const loadingResults = ref(false);
 const text = ref('');
+/** Not `v-model`: that waits until the keyboard finishes the word, on Android sometimes only during a tap on a result. */
+const onInput = (event: Event) => {
+    text.value = (event.target as HTMLInputElement).value;
+};
 const results = ref([]) as Ref<UitpasEventResponse[]>;
 const owner = useRequestOwner();
 const errors = useErrors();
