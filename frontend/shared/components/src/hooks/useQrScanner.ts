@@ -5,6 +5,8 @@ import QrScanner from 'qr-scanner';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
 
+import { listCameras, openCamera, stopCamera } from '../helpers/cameras.ts';
+
 type QrEngine = Awaited<ReturnType<typeof QrScanner.createQrEngine>>;
 
 // Reusing the same worker for every scan randomly breaks on iOS after a certain amount of scans
@@ -31,7 +33,12 @@ export function useQrScanner({ video, root, onCode }: {
     /** No camera, no permission, or a browser that will not hand one over: all the same to the member. */
     const cameraFailed = ref(false);
 
+    /** The camera that was chosen with switchCamera does not open. Switching again tries the next one. */
+    const switchFailed = ref(false);
+
     let stream: MediaStream | null = null;
+    // Opening a camera can outlive the view or an intervening camera switch
+    let cameraRequest = 0;
     let pollInterval: number | null = null;
     let nativeListener: PluginListenerHandle | null = null;
     let readingQR = false;
@@ -125,17 +132,18 @@ export function useQrScanner({ video, root, onCode }: {
     }
 
     function stopStream() {
-        for (const track of stream?.getTracks() ?? []) {
-            track.stop();
+        if (stream) {
+            stopCamera(stream);
         }
         stream = null;
     }
 
-    async function setStream(constraints: MediaStreamConstraints, force = false) {
+    async function setStream(cameraId: string | null, force = false) {
         if (video.value === null) {
             return;
         }
         stopPolling();
+        const request = ++cameraRequest;
 
         const element = video.value;
         // iOS only plays inline video with these set before it starts
@@ -145,14 +153,21 @@ export function useQrScanner({ video, root, onCode }: {
 
         if (!stream || !stream.active || force) {
             stopStream();
-            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            const openedStream = await openCamera(cameraId, () => request !== cameraRequest);
+            if (!openedStream) {
+                return;
+            }
+            stream = openedStream;
         }
         element.srcObject = stream;
         element.play().catch(console.error);
         pollInterval = window.setInterval(() => pollImage(), 300);
 
-        // The labels and ids of the cameras are only known once we have permission
-        cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const devices = await listCameras();
+        if (request !== cameraRequest) {
+            return;
+        }
+        cameras.value = devices;
 
         const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId;
         const index = cameras.value.findIndex(c => c.deviceId === deviceId);
@@ -190,6 +205,7 @@ export function useQrScanner({ video, root, onCode }: {
 
     async function start() {
         cameraFailed.value = false;
+        switchFailed.value = false;
 
         try {
             const plugin = AppManager.shared.QRScanner;
@@ -202,12 +218,7 @@ export function useQrScanner({ video, root, onCode }: {
                 throw new Error('No camera available');
             }
 
-            await setStream({
-                video: cameras.value.length > 0
-                    ? { deviceId: cameras.value[cameraIndex.value].deviceId }
-                    : { facingMode: 'environment' },
-                audio: false,
-            });
+            await setStream(cameras.value.length > 0 ? cameras.value[cameraIndex.value].deviceId : null);
         } catch (error) {
             console.error(error);
             stop();
@@ -253,6 +264,7 @@ export function useQrScanner({ video, root, onCode }: {
             return;
         }
 
+        cameraRequest++;
         stopPolling();
         stopStream();
         disposeQrEngine();
@@ -263,11 +275,12 @@ export function useQrScanner({ video, root, onCode }: {
             return;
         }
         cameraIndex.value = (cameraIndex.value + 1) % cameras.value.length;
+        switchFailed.value = false;
 
-        setStream({
-            video: { deviceId: cameras.value[cameraIndex.value].deviceId },
-            audio: false,
-        }, true).catch(console.error);
+        setStream(cameras.value[cameraIndex.value].deviceId, true).catch((e) => {
+            console.error(e);
+            switchFailed.value = true;
+        });
     }
 
     function toggleFlash() {
@@ -278,5 +291,5 @@ export function useQrScanner({ video, root, onCode }: {
             .catch(console.error);
     }
 
-    return { cameras, hasFlash, isFlashOn, nativeCamera, cameraFailed, start, pause, resume, stop, switchCamera, toggleFlash };
+    return { cameras, hasFlash, isFlashOn, nativeCamera, cameraFailed, switchFailed, start, pause, resume, stop, switchCamera, toggleFlash };
 }
