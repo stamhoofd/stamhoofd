@@ -31,8 +31,8 @@ export function getOverlaidKeyboardHeight(): number {
 }
 
 /**
- * The height of the keyboard that a native app reports (the Keyboard plugin of Capacitor). The keyboard lies over the
- * web view, which does not resize. Bottom sheets listen to `change` on `events`.
+ * The height of the keyboard that a native app reports. The keyboard lies over the web view, which does not resize.
+ * `listenToNativeKeyboard` in @stamhoofd/components finds it. Bottom sheets listen to `change` on `events`.
  */
 export class NativeKeyboard {
     private static current = 0;

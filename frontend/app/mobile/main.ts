@@ -12,6 +12,7 @@ import { Share } from '@capacitor/share';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { HistoryManager } from '@stamhoofd/browser-navigation';
 import { NativeKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
+import { listenToNativeKeyboard } from '@stamhoofd/components/listenToNativeKeyboard.ts';
 import { ViewportHelper } from '@stamhoofd/components/ViewportHelper.ts';
 import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
@@ -69,22 +70,11 @@ if (Capacitor.getPlatform() === 'ios' || Capacitor.getPlatform() === 'android') 
         AppManager.shared.QRScanner = QRScanner;
     }
 
-    Keyboard.addListener('keyboardWillShow', (info) => {
-        // console.log('keyboard will show with height:', info.keyboardHeight, info);
-        throttledSetKeyboardHeight(info.keyboardHeight);
+    listenToNativeKeyboard(Keyboard, Capacitor.getPlatform() as 'android' | 'ios', (height) => {
+        throttledSetKeyboardHeight(height);
         // Bottom sheets animate to this height themselves
-        NativeKeyboard.setHeight(info.keyboardHeight);
-    }).catch(e => console.error(e));
-
-    Keyboard.addListener('keyboardDidShow', (info) => {
-        // console.log('keyboard did show with height:', info.keyboardHeight, info);
-    }).catch(e => console.error(e));
-
-    Keyboard.addListener('keyboardWillHide', () => {
-        // console.log('keyboard will hide');
-        throttledSetKeyboardHeight(0);
-        NativeKeyboard.setHeight(0);
-    }).catch(e => console.error(e));
+        NativeKeyboard.setHeight(height);
+    });
 }
 
 // Fix for prosemirror scrollIntoView causing all overflow hidden elements to also scroll (need to make a PR to prosemirror to fix this)
