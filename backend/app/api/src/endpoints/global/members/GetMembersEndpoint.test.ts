@@ -26,7 +26,7 @@ import {
     RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
-import type { SortList, StamhoofdFilter, MemberResponsibility } from '@stamhoofd/structures';
+import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -40,6 +40,7 @@ import {
     JudicialRecordStatus,
     LimitedFilteredRequest,
     MemberDetails,
+    MemberResponsibility,
     NamedObject,
     OrganizationTag,
     PermissionRoleDetailed,
@@ -4742,6 +4743,57 @@ describe('Endpoint.GetMembersEndpoint', () => {
                 members.withoutBirthDay.id,
                 members.turnsTwentyToday.id,
             ]);
+        });
+
+        test('Counts a responsibility an individual organization defined itself', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            const ownResponsibility = MemberResponsibility.create({
+                name: 'Leiding',
+                judicialRecordMinimumAge: 20,
+            });
+            const organization = await new OrganizationFactory({ period }).create();
+            organization.privateMeta.responsibilities = [ownResponsibility];
+            await organization.save();
+
+            const member = await new MemberFactory({
+                organization,
+                birthDay: { year: 1990, month: 3, day: 10 },
+            }).create();
+            const other = await new MemberFactory({
+                organization,
+                birthDay: { year: 1990, month: 3, day: 10 },
+            }).create();
+            await new MemberResponsibilityRecordFactory({
+                member,
+                organizationId: organization.id,
+                responsibility: ownResponsibility,
+                startDate: responsibilityStart,
+            }).create();
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: organization.getApiHost(),
+                    query: new LimitedFilteredRequest({
+                        filter: {
+                            id: { $in: [member.id, other.id] },
+                            judicialRecordStatus: { $in: [JudicialRecordStatus.Required] },
+                        },
+                        limit: 100,
+                    }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                }),
+            );
+
+            expect(response.body.results.members.map((m) => m.id)).toEqual([member.id]);
         });
 
         test('Lists the members that do not need an extract', async () => {

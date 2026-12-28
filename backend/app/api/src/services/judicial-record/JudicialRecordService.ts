@@ -248,7 +248,7 @@ export class JudicialRecordService {
 
         this.assertFeatureEnabled(platform, organizations);
 
-        const minimumAges = await getJudicialRecordMinimumAges();
+        const minimumAges = await getJudicialRecordMinimumAges(organizations);
         const stored =
             (await JudicialRecord.select().where('memberId', member.id).fetch())[0] ?? null;
 

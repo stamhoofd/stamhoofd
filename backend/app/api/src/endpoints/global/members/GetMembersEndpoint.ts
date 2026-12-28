@@ -60,7 +60,9 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
     ) {
         const organization = Context.organization;
         const scopedFilterCompilers = filterCompilers(organization?.id ?? null, {
-            judicialRecordMinimumAges: await getJudicialRecordMinimumAges(),
+            judicialRecordMinimumAges: await getJudicialRecordMinimumAges(
+                organization ? [organization] : [],
+            ),
         });
         let scopeFilter: StamhoofdFilter | undefined = undefined;
 

@@ -1,3 +1,4 @@
+import type { Organization } from '@stamhoofd/models';
 import { JudicialRecord, MemberResponsibilityRecord, Platform } from '@stamhoofd/models';
 import type { SQLExpression, SQLWhere } from '@stamhoofd/node-sql';
 import {
@@ -10,6 +11,7 @@ import {
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
 import {
+    hasJudicialRecordFeature,
     JudicialRecordHelper,
     JudicialRecordReviewDecision,
     JudicialRecordReviewedBy,
@@ -20,21 +22,58 @@ import { Formatter } from '@stamhoofd/utility';
 /**
  * Minimum age per responsibility, for the responsibilities that ask for a judicial record extract.
  *
- * Only platform responsibilities can ask for one, the same as `JudicialRecordHelper.asksForExtract`, so the
- * answer is the same in every organization.
+ * The responsibilities of `organizations` themselves only count in organization mode, the same as in
+ * `JudicialRecordHelper.asksForExtract`.
  */
-export async function getJudicialRecordMinimumAges(): Promise<Map<string, number>> {
+export async function getJudicialRecordMinimumAges(
+    organizations: Organization[] = [],
+): Promise<Map<string, number>> {
     const platform = await Platform.getSharedStruct();
 
     const minimumAges = new Map<string, number>();
 
-    for (const responsibility of platform.config.responsibilities) {
+    const responsibilities = [
+        ...platform.config.responsibilities,
+        ...(STAMHOOFD.userMode === 'organization'
+            ? organizations.flatMap((organization) => organization.privateMeta.responsibilities)
+            : []),
+    ];
+
+    for (const responsibility of responsibilities) {
         if (responsibility.judicialRecordMinimumAge !== null) {
             minimumAges.set(responsibility.id, responsibility.judicialRecordMinimumAge);
         }
     }
 
     return minimumAges;
+}
+
+/**
+ * The minimum age of a responsibility the organization defined itself, to send along with the record of a member.
+ *
+ * Null while the feature is off for that organization, so the member portal does not ask for an extract the
+ * organization would not see arrive.
+ */
+export async function getOwnJudicialRecordMinimumAge(
+    record: MemberResponsibilityRecord,
+    organization: Organization,
+): Promise<number | null> {
+    const responsibility = organization.privateMeta.responsibilities.find(
+        (r) => r.id === record.responsibilityId,
+    );
+
+    if (
+        !responsibility ||
+        responsibility.judicialRecordMinimumAge === null ||
+        !hasJudicialRecordFeature({
+            platform: await Platform.getSharedStruct(),
+            organization: organization.getBaseStructureWithPrivateMeta(),
+        })
+    ) {
+        return null;
+    }
+
+    return responsibility.judicialRecordMinimumAge;
 }
 
 /**

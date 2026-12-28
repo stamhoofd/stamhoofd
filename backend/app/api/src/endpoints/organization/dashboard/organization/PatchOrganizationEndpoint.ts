@@ -111,7 +111,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }
 
-        if (request.body.privateMeta?.isPatch() && request.body.privateMeta.responsibilities) {
+        if (
+            STAMHOOFD.userMode === 'platform' &&
+            request.body.privateMeta?.isPatch() &&
+            request.body.privateMeta.responsibilities
+        ) {
             this.assertNoJudicialRecordMinimumAge(request.body.privateMeta.responsibilities);
         }
 
@@ -985,9 +989,8 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
     }
 
     /**
-     * Only a platform responsibility can ask for a judicial record extract. The responsibilities an
-     * organization defines itself live in its privateMeta, which the member portal never receives, so a
-     * member could not be told that one of those asks them for one.
+     * On a platform only a platform responsibility can ask for a judicial record extract: the platform
+     * reviews every extract, so an organization cannot ask for more of them.
      *
      * Refused rather than dropped, so an administrator who sets an age hears that it would do nothing.
      */

@@ -169,7 +169,9 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
         // Only computed once a filter uses an answer, and then only once for all questions
         let filterableRecordIds: Promise<Set<string>> | null = null;
         const filterCompilers = registrationFilterCompilers({
-            judicialRecordMinimumAges: await getJudicialRecordMinimumAges(),
+            judicialRecordMinimumAges: await getJudicialRecordMinimumAges(
+                organization ? [organization] : [],
+            ),
             checkRecordAnswersFilter: async (recordId) => {
                 filterableRecordIds ??= GetRegistrationsEndpoint.getFilterableRecordIds(q.filter);
                 if (!(await filterableRecordIds).has(recordId)) {

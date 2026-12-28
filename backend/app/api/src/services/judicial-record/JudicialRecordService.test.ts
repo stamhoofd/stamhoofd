@@ -317,8 +317,23 @@ describe('JudicialRecordService.deliver', () => {
         expect(isSimpleError(error) && error.code).toBe('certificate_revoked');
     });
 
-    /** Only platform responsibilities ask for an extract, whatever age an organization's own one carries. */
-    test('refuses a member whose only responsibility with an age is one the organization defined itself', async () => {
+    test('accepts a member whose responsibility the organization defined itself', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        checkJudicialRecordMock.mockResolvedValue({
+            report: report(),
+            certificatePath: CERTIFICATE_PATH,
+        });
+
+        expect(await deliver({ member: memberWithOrganizationResponsibility })).toBe(
+            JudicialRecordStatus.Ok,
+        );
+    });
+
+    /** On a platform only platform responsibilities ask for an extract, whatever age an organization's own one carries. */
+    test('refuses a member whose only responsibility with an age is one the organization of a platform defined itself', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        // The test before delivered an extract for this member
+        await JudicialRecord.delete().where('memberId', memberWithOrganizationResponsibility.id);
         checkJudicialRecordMock.mockResolvedValue({
             report: report(),
             certificatePath: CERTIFICATE_PATH,
