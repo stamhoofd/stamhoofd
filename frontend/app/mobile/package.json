@@ -53,7 +53,7 @@
         "@stamhoofd/ticket-builder": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "@plausible-analytics/tracker": "0.4.7",
-        "vue": "3.5.47",
+        "vue": "3.5.48",
         "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
     },
     "devDependencies": {

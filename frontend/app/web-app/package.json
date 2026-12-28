@@ -50,7 +50,7 @@
         "@stamhoofd/web-environment": "workspace:*",
         "@plausible-analytics/tracker": "0.4.7",
         "qr-scanner": "1.4.2",
-        "vue": "3.5.47"
+        "vue": "3.5.48"
     },
     "devDependencies": {
         "@stamhoofd/vite-config": "workspace:*",
