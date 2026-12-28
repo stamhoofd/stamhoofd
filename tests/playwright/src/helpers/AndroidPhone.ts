@@ -243,7 +243,13 @@ export class AndroidPhone {
     async closeKeyboard() {
         // Otherwise the browser would go back to the previous page
         expect(await this.getKeyboardTop(), 'The keyboard is open').not.toBeNull();
-        await this.shell('input keyevent KEYCODE_BACK');
+        await expect(async () => {
+            // A slow emulator sometimes loses the button right after typing
+            if (await this.getKeyboardTop() !== null) {
+                await this.shell('input keyevent KEYCODE_BACK');
+            }
+            await expect.poll(() => this.getKeyboardTop(), { message: 'The keyboard closes', timeout: 5000 }).toBeNull();
+        }).toPass({ timeout: 30_000 });
     }
 
     /**
