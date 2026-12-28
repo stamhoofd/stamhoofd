@@ -20,6 +20,7 @@
             :spellcheck="false"
             autocapitalize="off"
             data-testid="menu-search"
+            @input="onInput"
             @keydown="onKeydown"
         />
     </div>
@@ -51,6 +52,11 @@ const menu = props.standalone ? null : surroundingMenu;
 watch(model, () => {
     menu?.selectFirst();
 });
+
+/** `v-model` alone waits until the keyboard finishes the word, on Android sometimes only when the field loses the focus. */
+function onInput(event: Event) {
+    model.value = (event.target as HTMLInputElement).value;
+}
 
 // Escape first clears the query. With an empty query, the STMenu goes back or the sheet closes.
 function onKeydown(event: KeyboardEvent) {
