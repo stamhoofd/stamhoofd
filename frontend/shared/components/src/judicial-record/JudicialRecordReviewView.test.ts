@@ -4,6 +4,7 @@ import { lockSecurityKey } from '@stamhoofd/frontend-security-keys/unlockedSecur
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, JudicialRecordReviewDetails, JudicialRecordReviewAction, JudicialRecordReviewDecision, JudicialRecordReviewView as JudicialRecordReviewViewStruct, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, MembersBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
+import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import type { ViewAction } from '@stamhoofd/ui/actions/viewAction';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CenteredMessage } from '../overlays/CenteredMessage';
@@ -34,7 +35,7 @@ vi.mock('@stamhoofd/frontend-pdf-viewer/PdfViewer.vue', () => ({
         name: 'PdfViewer',
         props: ['data', 'horizontal', 'fixedHeight'],
         emits: ['error', 'loaded', 'page'],
-        template: '<div data-testid="pdf-viewer" />',
+        template: '<div data-testid="pdf-viewer" @break="$emit(\'error\', $event.detail)" />',
         methods: { goToPage: () => undefined },
         mounted(this: { $emit: (event: string, ...args: unknown[]) => void }) {
             this.$emit('loaded', { pageCount: 1 });
@@ -442,6 +443,39 @@ test('still lets the reviewer decide when the automatic check crashed, which is 
     await expect.element(view.getByText('automatische controle niet uitvoeren', { exact: false })).toBeVisible();
 
     expect(outcomeButton(JudicialRecordReviewDecision.Ok)).not.toBeNull();
+    expect(document.body.textContent).not.toContain('We controleren het uittreksel');
+});
+
+test('offers the document as a download when the viewer cannot draw it', async () => {
+    const downloadFile = vi.spyOn(AppManager.shared, 'downloadFile').mockResolvedValue(undefined);
+    renderView();
+    await expect.poll(() => byTestId('pdf-viewer')).not.toBeNull();
+    expect(byTestId('judicial-record-download')).toBeNull();
+
+    byTestId('pdf-viewer')!.dispatchEvent(new CustomEvent('break', { detail: new Error('Cannot draw') }));
+
+    await expect.poll(() => byTestId('judicial-record-download')).not.toBeNull();
+    byTestId('judicial-record-download')!.click();
+    await expect.poll(() => downloadFile).toHaveBeenCalled();
+    const file = downloadFile.mock.calls[0][0] as File;
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(DOCUMENT);
+});
+
+test('offers nothing to decide while the document is still loading', async () => {
+    const { request } = renderView();
+    const implementation = request.getMockImplementation()!;
+    let finish = () => undefined as void;
+    request.mockImplementation((options: { path: string; method: string }) => options.path.endsWith('/document')
+        ? new Promise((resolve) => {
+                finish = () => resolve(implementation(options));
+            })
+        : implementation(options));
+
+    await expect.poll(() => request.mock.calls.some(([options]) => options.path.endsWith('/document'))).toBe(true);
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+
+    finish();
+    await waitForDecision();
 });
 
 /** An extract encrypted for `keys`, in a session where the authenticator holds `touched`. */

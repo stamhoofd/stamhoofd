@@ -77,21 +77,31 @@
                 </template>
 
                 <template v-else-if="!loadFailed">
-                    <hr>
-                    <h2>{{ $t('%aCC') }}</h2>
+                    <template v-if="!checkCrashed">
+                        <hr>
+                        <h2>{{ $t('%aCC') }}</h2>
 
-                    <JudicialRecordCheckList :report="report" />
+                        <JudicialRecordCheckList :report="report" />
+                    </template>
 
                     <!-- Without the room for a column, the document is read right here. -->
                     <div v-if="pdfData && !previewWide && !viewerFailed" class="container">
                         <hr>
-                        <JudicialRecordPdfPreview :data="pdfData" :in-column="false" :file-menu-items="fileMenuItems" @error="onViewerError" />
+                        <JudicialRecordPdfPreview :data="pdfData" :in-column="false" :file-menu-items="[]" @error="onViewerError" />
                     </div>
 
-                    <p v-if="viewerFailed" class="warning-box icon file">
+                    <STMessageBox v-if="documentFile && viewerFailed" variant="warning" data-testid="judicial-record-viewer-failed">
                         {{ $t('%aBq') }}
-                    </p>
+                        <template #button>
+                            <STButton variant="outline" size="small" data-testid="judicial-record-download" @click="download(documentFile)">
+                                {{ $t('%1B7') }}
+                            </STButton>
+                        </template>
+                    </STMessageBox>
+                </template>
 
+                <!-- A decision deletes the extract, so there is none to take before the document is there -->
+                <template v-if="canDecide">
                     <hr>
                     <h2>{{ $t('%al') }}</h2>
 
@@ -118,7 +128,7 @@
         </div>
 
         <template v-if="pdfData && previewWide && !viewerFailed" #preview>
-            <JudicialRecordPdfPreview :data="pdfData" :in-column="true" :file-menu-items="fileMenuItems" @error="onViewerError" />
+            <JudicialRecordPdfPreview :data="pdfData" :in-column="true" :file-menu-items="[]" @error="onViewerError" />
         </template>
     </PreviewPanel>
 </template>
@@ -128,6 +138,8 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { ColorHelper } from '../ColorHelper';
 import { useMemberViewLoaders } from '../members/memberViewLoaders';
@@ -139,7 +151,7 @@ import { useSecurityKeyUnlock } from '@stamhoofd/frontend-security-keys/useSecur
 import type { EncryptedItemKeys, JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
 import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewAction, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { useErrors } from '../errors/useErrors';
@@ -150,7 +162,6 @@ import STListItem from '../layout/STListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import SecurityKeyUnlockPrompt from '../security-keys/SecurityKeyUnlockPrompt.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { ContextMenuItem } from '../overlays/ContextMenu';
 import JudicialRecordCheckList from '../members/components/judicial-record/JudicialRecordCheckList.vue';
 import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
@@ -209,6 +220,10 @@ const viewerFailed = ref(false);
 /** Set when the screen could not load what there is to judge, which is not the same as there being nothing. */
 const loadFailed = ref(false);
 
+const checkCrashed = ref(false);
+
+const canDecide = computed(() => pdfData.value !== null && !isLocked.value && !decided.value && !documentMissing.value && !loadFailed.value);
+
 /** The colour and badge of each outcome, so they read apart before they are read at all. */
 function getOutcomeAppearance(outcome: JudicialRecordReviewAction): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
     switch (outcome) {
@@ -237,41 +252,15 @@ function getOutcomeDescription(outcome: JudicialRecordReviewAction): string {
 }
 
 /**
- * Only offered once the viewer could not draw the document, never on the normal path.
+ * Only offered for download once the viewer could not draw it, never on the normal path.
  *
  * The extract is deleted the moment a decision is recorded, which is what the member is promised; a menu that
  * invites every reviewer to keep a copy of every document they open would make that promise about our storage
  * rather than about the document. A reviewer who cannot see it at all still has to be able to do their job.
  */
-const fileMenuItems = computed((): ContextMenuItem[] => {
-    const file = documentFile.value;
-
-    if (file === null || !viewerFailed.value) {
-        return [];
-    }
-
-    return [
-        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('%aBt'), icon: 'external', action: () => openInNewTab(file) })]),
-        new ContextMenuItem({ name: $t('%1B7'), icon: 'download', action: () => download(file) }),
-    ];
-});
-
 const documentFile = computed((): File | null => {
     return pdfData.value === null ? null : new File([pdfData.value as BlobPart], 'uittreksel.pdf', { type: 'application/pdf' });
 });
-
-let objectUrl: string | null = null;
-
-onBeforeUnmount(() => {
-    if (objectUrl !== null) {
-        URL.revokeObjectURL(objectUrl);
-    }
-});
-
-function openInNewTab(file: File) {
-    objectUrl ??= URL.createObjectURL(file);
-    window.open(objectUrl, '_blank');
-}
 
 function download(file: File) {
     AppManager.shared.downloadFile(file, file.name).catch((error: unknown) => {
@@ -387,6 +376,7 @@ async function openDocument(data: Uint8Array<ArrayBuffer>) {
     } catch (error) {
         // Not a verdict on the document: the reviewer reads it themselves, which is what they are here for
         console.error(error);
+        checkCrashed.value = true;
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'judicial_record_check_crashed',
             message: $t('%aCx'),
@@ -409,7 +399,7 @@ function getCommentPrompt(): { description: string; placeholder: string; missing
 }
 
 async function decide(outcome: JudicialRecordReviewAction) {
-    if (saving.value || documentMissing.value || loadFailed.value || decided.value) {
+    if (saving.value || !canDecide.value) {
         return;
     }
 
@@ -439,7 +429,11 @@ async function decide(outcome: JudicialRecordReviewAction) {
             return;
         }
 
-        await submit(outcome, null);
+        try {
+            await submit(outcome, null);
+        } catch {
+            // Shown in the view by submit, which only throws for the sheet with the comment
+        }
         return;
     }
 
