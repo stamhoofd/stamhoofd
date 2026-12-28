@@ -169,8 +169,7 @@ watch([() => companyInput.value?.registeredCompany, () => props.customer.company
     }
     if (registered.hasVATNumber && !company.VATNumber) {
         addPatch({ company: Company.patch({ id: company.id, VATNumber: 'BE' + registered.companyNumber }) });
-    } else if (!registered.hasVATNumber && company.VATNumber) {
-        // No longer liable for VAT
+    } else if (companyInput.value?.hasOutdatedVATNumber) {
         addPatch({ company: Company.patch({ id: company.id, VATNumber: null }) });
     }
 });

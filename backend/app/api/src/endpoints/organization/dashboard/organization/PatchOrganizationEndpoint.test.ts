@@ -2186,6 +2186,53 @@ describe('Endpoint.PatchOrganization', () => {
             }
         });
 
+        test.each([
+            { isLiable: true, VATNumber: 'BE0411905847' },
+            { isLiable: false, VATNumber: null },
+        ])(
+            'removing only the VAT number asks VIES again: liable $isLiable',
+            async ({ isLiable, VATNumber }) => {
+                const vies = new ViesMocker();
+                if (isLiable) {
+                    vies.validNumbers.add('0411905847');
+                }
+                vies.start();
+
+                const organization = await new OrganizationFactory({}).create();
+                const company = Company.create({
+                    name: 'Demo Company',
+                    companyNumber: '0411905847',
+                    VATNumber: 'BE0411905847',
+                    address,
+                });
+                organization.meta.companies = [company];
+                await organization.save();
+                const user = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+                companies.addPatch(Company.patch({ id: company.id, VATNumber: null }));
+
+                try {
+                    const response = await patchOrganization({
+                        patch: OrganizationStruct.patch({
+                            id: organization.id,
+                            meta: OrganizationMetaData.patch({ companies }),
+                        }),
+                        organization,
+                        token: await SessionService.createSession(user),
+                    });
+                    expect(response.body.meta.companies[0]).toMatchObject({
+                        companyNumber: '0411905847',
+                        VATNumber,
+                    });
+                } finally {
+                    vies.stop();
+                }
+            },
+        );
+
         describe('a Belgian company that is not liable for VAT is saved without VAT number', () => {
             const saved = Company.create({
                 name: 'Demo Company',

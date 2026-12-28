@@ -400,6 +400,20 @@ describe('Looking up a company number', () => {
     });
 
     test.each([
+        { choice: 'keep', VATNumber: null },
+        { choice: 'use-register', VATNumber: null },
+        { choice: 'cancel', VATNumber: 'BE' + numberA },
+    ])('the VAT number of a company that is no longer liable for VAT is removed, unless the user cancels: $choice', async ({ choice, VATNumber }) => {
+        const show = vi.spyOn(CenteredMessage, 'show').mockResolvedValue(choice);
+        const { input, company } = renderInputBox(Company.create({ name: 'Maanreis VZW', companyNumber: numberA, VATNumber: 'BE' + numberA, address: createAddress('Demostraat') }), false);
+
+        await input.value!.confirmDifferences();
+        expect(show).toHaveBeenCalledOnce();
+        expect(company.value.VATNumber).toBe(VATNumber);
+        show.mockRestore();
+    });
+
+    test.each([
         { isActive: true, buttons: ['use-register', 'keep', 'cancel'] },
         { isActive: false, buttons: ['keep', 'cancel'] },
     ])('the data of a stopped company can not be used: active $isActive', async ({ isActive, buttons }) => {

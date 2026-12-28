@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :title="title" :disabled="(!hasChanges && !isNew) || companyInput?.isBlocked" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? {delete: deleteMe} : {}">
+    <SaveView :loading="saving" :title="title" :disabled="(!hasChanges && !isNew && !companyInput?.hasOutdatedVATNumber) || companyInput?.isBlocked" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew && deleteHandler ? {delete: deleteMe} : {}">
         <h1>
             {{ title }}
         </h1>
