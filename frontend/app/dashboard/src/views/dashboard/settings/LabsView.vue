@@ -40,7 +40,7 @@
             </STListItem>
         </STList>
 
-        <template v-if="auth.hasFullAccess()">
+        <template v-if="auth.hasFullAccess() && usesSecurityKeys">
             <hr>
             <STTitle :level="2">
                 {{ $t('Versleuteling') }}
@@ -344,7 +344,7 @@ import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKe
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
-import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
+import { hasJudicialRecordFeature, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
@@ -373,6 +373,12 @@ const organizationPatch = shallowRef<AutoEncoderPatchType<Organization> & AutoEn
 );
 
 const organization = computed(() => baseOrganization.value.patch(organizationPatch.value));
+
+/**
+ * Judicial record extracts are the only data that is encrypted for security keys, and on a platform those are
+ * the keys of the platform.
+ */
+const usesSecurityKeys = computed(() => STAMHOOFD.userMode === 'organization' && hasJudicialRecordFeature({ platform: platform.value, organization: organization.value }));
 const isStamhoofd = useIsStamhoofd();
 const auth = useAuth();
 const hasPlatformFullAccess = computed(() => auth.hasPlatformFullAccess());
