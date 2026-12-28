@@ -29,7 +29,7 @@
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "@stamhoofd/web-environment": "workspace:*",
-        "vue": "3.5.47"
+        "vue": "3.5.48"
     },
     "devDependencies": {
         "eslint-plugin-stamhoofd": "workspace:*"

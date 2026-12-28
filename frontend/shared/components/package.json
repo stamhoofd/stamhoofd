@@ -70,7 +70,7 @@
         "pdfkit": "0.21.0",
         "qr-scanner": "1.4.2",
         "qrcode": "1.5.4",
-        "vue": "3.5.47",
+        "vue": "3.5.48",
         "uuid": "14.0.3"
     },
     "devDependencies": {
