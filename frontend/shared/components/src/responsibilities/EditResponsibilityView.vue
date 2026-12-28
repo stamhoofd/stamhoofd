@@ -221,10 +221,10 @@ const platform = usePlatform();
 const organization = useOrganization();
 
 /**
- * Only a platform responsibility can ask for an extract. An organization defines its own in its privateMeta,
- * which the member portal never receives, so the portal could not tell a member that one of those asks for one.
+ * On a platform the platform reviews every extract, so there an organization cannot ask for one with a
+ * responsibility it defines itself.
  */
-const hasJudicialRecord = computed(() => !organization.value && hasJudicialRecordFeature({ platform: platform.value }));
+const hasJudicialRecord = computed(() => (!organization.value || STAMHOOFD.userMode === 'organization') && hasJudicialRecordFeature({ platform: platform.value, organization: organization.value }));
 
 const { patched, addPatch, hasChanges, patch } = usePatch(props.responsibility);
 

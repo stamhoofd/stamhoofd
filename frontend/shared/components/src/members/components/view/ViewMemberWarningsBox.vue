@@ -23,13 +23,12 @@ import { useDataPermissionSettings } from '#groups/hooks/useDataPermissionSettin
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import { usePlatform } from '#hooks/usePlatform.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useSGVSync } from '#members/sgvSync.ts';
 import type { MemberPlatformMembership, PlatformMember } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { JudicialRecordHelper, JudicialRecordStatus, MembershipStatus, RecordAnswer, RecordWarning, RecordWarningType, TranslatedString } from '@stamhoofd/structures';
+import { JudicialRecordStatus, MembershipStatus, RecordAnswer, RecordWarning, RecordWarningType, TranslatedString } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useIsPropertyEnabled } from '../../hooks/useIsPropertyRequired';
@@ -70,13 +69,11 @@ const autoCompletedAnswers = computed(() => {
     return answerClone;
 });
 
-const platform = usePlatform();
-
 /** Null unless the judicial record status is one that asks someone to do something about it. */
 const judicialRecordStatusWarning = computed(() => {
     const mayRead = auth.isOwnMember(props.member) || auth.hasMemberAccessRight(props.member, AccessRight.MemberViewJudicialRecord);
 
-    if (!mayRead || !JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value })) {
+    if (!mayRead || !props.member.asksForJudicialRecord(organization.value)) {
         return null;
     }
 

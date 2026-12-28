@@ -1,6 +1,7 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { describe, expect, it } from 'vitest';
 import { getSelectableColumns } from './getSelectableWorkbook';
 
@@ -33,7 +34,13 @@ describe('getSelectableColumns', () => {
         expect(getColumnIds({ platformAge: 18 })).toContain('judicialRecordStatus');
     });
 
-    it('leaves out the judicial record status when no platform responsibility asks for an extract', () => {
+    it('offers the judicial record status when a responsibility of an individual organization asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        expect(getColumnIds({ platformAge: null, organizationAge: 18 })).toContain('judicialRecordStatus');
+    });
+
+    it('leaves out the judicial record status when no platform responsibility of a platform asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(getColumnIds({ platformAge: null, organizationAge: null })).not.toContain('judicialRecordStatus');
         expect(getColumnIds({ platformAge: null, organizationAge: 18 })).not.toContain('judicialRecordStatus');
         expect(getColumnIds({})).not.toContain('judicialRecordStatus');

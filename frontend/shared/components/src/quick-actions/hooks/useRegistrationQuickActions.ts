@@ -6,7 +6,7 @@ import type { MemberManager } from '@stamhoofd/frontend-application/MemberManage
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Group, MemberRegistrationInvitation, Organization, PlatformFamily, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
-import { Event, getActivePeriodIds, GroupStatus, GroupType, hasJudicialRecordFeature, JudicialRecordStatus, LimitedFilteredRequest, PaginatedResponseDecoder, PayableBalanceCollection, SortItemDirection, WebshopStatus } from '@stamhoofd/structures';
+import { Event, getActivePeriodIds, GroupStatus, GroupType, JudicialRecordStatus, LimitedFilteredRequest, PaginatedResponseDecoder, PayableBalanceCollection, SortItemDirection, WebshopStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, onMounted, ref } from 'vue';
@@ -95,11 +95,11 @@ export function useRegistrationQuickActions(): QuickActions {
      * responsibility they hold asks for an extract, and they are old enough for it to be required.
      */
     const membersNeedingJudicialRecord = computed(() => {
-        if (!hasJudicialRecordFeature({ platform: platform.value, organization: organization.value })) {
-            return [];
-        }
-
         return activeMembers.value.filter((member) => {
+            if (!member.asksForJudicialRecord(organization.value)) {
+                return false;
+            }
+
             // A temporary rejection asks the member for another extract, so the action stays until they deliver one
             return member.judicialRecord.status === JudicialRecordStatus.Required
                 || member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected;

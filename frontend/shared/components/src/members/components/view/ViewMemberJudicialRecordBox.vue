@@ -39,7 +39,6 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import { usePlatform } from '#hooks/usePlatform.ts';
 import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { JudicialRecordHelper, JudicialRecordStatus } from '@stamhoofd/structures';
@@ -54,12 +53,11 @@ const props = defineProps<{
     member: PlatformMember;
 }>();
 
-const platform = usePlatform();
 const organization = useOrganization();
 const auth = useAuth();
 const present = usePresent();
 
-const isConfigured = computed(() => JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value }));
+const isConfigured = computed(() => props.member.asksForJudicialRecord(organization.value));
 
 /**
  * The status is behind a right of its own, which a member does not need for their own file.
