@@ -10,7 +10,7 @@ import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { appToUri, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { WorkerData } from '../helpers/index.js';
+import { waitForAnimationEnd, WorkerData } from '../helpers/index.js';
 
 /**
  * On a screen that is wider than a phone but still has the tab bar at the bottom, the 'Meer' button opens a sheet
@@ -51,7 +51,9 @@ test.describe('Navigation sheets on a tablet @navigation-sheets', () => {
         await expect(page.getByTestId('bottom-sheet-backdrop')).toHaveCount(0);
 
         // The sheet lies above the button, within the window
-        const sheetBox = (await sheet.locator('.st-view').boundingBox())!;
+        const sheetView = sheet.locator('.st-view');
+        await waitForAnimationEnd(sheetView);
+        const sheetBox = (await sheetView.boundingBox())!;
         const buttonBox = (await moreButton.boundingBox())!;
         expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(buttonBox.y);
         expect(sheetBox.y).toBeGreaterThanOrEqual(0);

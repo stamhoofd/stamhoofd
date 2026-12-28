@@ -283,11 +283,11 @@ test.describe('Payments Excel export @payments-export', () => {
                 await table.toggleSelectRow('24,50');
             }
             await table.clickAction('Markeer als niet betaald');
-            const confirmation = page.getByTestId('centered-message');
             if (!inverse) {
-                await expect(confirmation).toContainText('1 aangevinkte rij wordt niet meegenomen');
-                await confirmation.getByRole('button', { name: 'Doorgaan met 2 rijen' }).click();
+                const skippedRows = page.getByTestId('centered-message').filter({ hasText: '1 aangevinkte rij wordt niet meegenomen' });
+                await skippedRows.getByRole('button', { name: 'Doorgaan met 2 rijen' }).click();
             }
+            const confirmation = page.getByTestId('centered-message').filter({ hasText: 'Je wijzigt' });
             await expect(confirmation).toContainText(/Je wijzigt 2 betalingen voor in totaal €\s*37(?:,00)?\./);
             const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/organization/payments'));
             await confirmation.getByRole('button', { name: 'Markeer als niet betaald' }).click();

@@ -196,6 +196,8 @@ function exactText(text: string): RegExp {
 
 export async function waitForAnimationEnd(locator: Locator) {
     const handle = await locator.elementHandle();
+    // A new popup or sheet stands still for a few frames before it slides in, which already counts as stable
+    await expect(locator.page().locator('.show-enter-active')).toHaveCount(0);
     await handle?.waitForElementState('stable');
     await handle?.dispose();
 }

@@ -59,12 +59,7 @@ test.describe('Cropping the images of a webshop', () => {
     /** Drags the top edge down to half of the photo of 1200 by 900 pixels, and saves */
     async function cropHalf(page: Page) {
         const editor = getImageEditor(page);
-        await expect(editor.frame).toBeVisible();
-        const box = (await editor.frame.boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-        await page.mouse.up();
+        await editor.cropTopHalf();
         await editor.save.click();
         await expect(editor.view).toHaveCount(0);
     }
