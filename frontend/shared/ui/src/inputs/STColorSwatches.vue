@@ -2,16 +2,16 @@
     <div class="st-color-swatches">
         <div class="swatches">
             <div class="presets" role="radiogroup" :aria-label="label">
-                <label v-for="option of colors" :key="option.color" class="swatch" :style="{ '--swatch-color': option.color }" :title="option.label">
+                <label v-for="option of colors" :key="option.color" class="swatch" :data-placeholder="option.color === placeholderColor ? '' : undefined" :style="{ '--swatch-color': option.color }" :title="option.label">
                     <input v-model="selected" type="radio" class="control" :name="name" :value="option.color" :aria-label="option.label">
                     <span class="circle" />
                 </label>
             </div>
-            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': selected! } : undefined" :title="customLabel" :aria-label="isCustom ? `${customLabel}: ${selected}` : customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
+            <button type="button" class="swatch" data-custom :data-selected="isCustom ? '' : undefined" :style="isCustom ? { '--swatch-color': shown! } : undefined" :title="customLabel" :aria-label="isCustom && selected ? `${customLabel}: ${selected}` : customLabel" :aria-expanded="showsPicker" @click="showsPicker = !showsPicker">
                 <span class="circle" />
             </button>
         </div>
-        <STColorPicker v-if="showsPicker" v-model="model" />
+        <STColorPicker v-if="showsPicker" v-model="model" :placeholder="placeholder" />
     </div>
 </template>
 
@@ -24,8 +24,11 @@ import STColorPicker from './STColorPicker.vue';
 const props = withDefaults(defineProps<{
     /** Accessible name. Defaults to “Kleur”. */
     label?: string;
+    /** Hex color (#rrggbb) that applies while nothing is chosen, such as an inherited color. Gets a lighter ring. */
+    placeholder?: string | null;
 }>(), {
     label: undefined,
+    placeholder: null,
 });
 
 /** Hex color (#rrggbb), of a circle or chosen freely. */
@@ -55,7 +58,9 @@ const selected = computed({
         model.value = color;
     },
 });
-const isCustom = computed(() => selected.value !== null && !colors.some(option => option.color === selected.value));
+const placeholderColor = computed(() => selected.value === null ? parseHexColor(props.placeholder ?? '') : null);
+const shown = computed(() => selected.value ?? placeholderColor.value);
+const isCustom = computed(() => shown.value !== null && !colors.some(option => option.color === shown.value));
 
 /** The gradient circle opens the picker for any other color below the circles. */
 const showsPicker = ref(false);
@@ -138,6 +143,12 @@ const showsPicker = ref(false);
         box-shadow:
             0 0 0 2px var(--color-current-background, #{$color-background}),
             0 0 0 4px var(--swatch-ring);
+    }
+
+    &[data-placeholder] > .circle {
+        box-shadow:
+            0 0 0 2px var(--color-current-background, #{$color-background}),
+            0 0 0 4px color-mix(in srgb, var(--swatch-ring) 40%, transparent);
     }
 
     &[data-custom] > .circle {

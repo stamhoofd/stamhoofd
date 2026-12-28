@@ -28,3 +28,9 @@ export const Default: Story = { args: { modelValue: '#2fa84f' } };
 
 /** Before a color is chosen. */
 export const Empty: Story = { args: { modelValue: null } };
+
+/** A cross in the hex field clears the color. */
+export const Optional: Story = { args: { modelValue: '#2fa84f', optional: true } };
+
+/** Starts at an inherited color, without choosing it. */
+export const Placeholder: Story = { args: { modelValue: null, placeholder: '#e64398' } };

@@ -15,7 +15,7 @@
             @keydown="onAreaKeydown"
         >
             <!-- Only once a color is chosen: a thumb on the start color looks like a choice -->
-            <span v-if="model !== null" class="thumb" :style="{ left: color.saturation * 100 + '%', top: (1 - color.brightness) * 100 + '%' }" />
+            <span v-if="chosen" class="thumb" :style="{ left: color.saturation * 100 + '%', top: (1 - color.brightness) * 100 + '%' }" />
         </div>
         <!-- No native range: on a touch screen it stops following a finger that also moves up or down -->
         <div
@@ -31,13 +31,23 @@
             @keydown="onHueKeydown"
         >
             <span class="track">
-                <span v-if="model !== null" class="thumb" :style="{ left: Math.min(1, color.hue / maximumHue) * 100 + '%' }" />
+                <span v-if="chosen" class="thumb" :style="{ left: Math.min(1, color.hue / maximumHue) * 100 + '%' }" />
             </span>
         </div>
         <div class="hex">
-            <span class="preview" :data-empty="model === null ? '' : undefined" />
-            <div class="field" @keydown.enter="resetText">
-                <STInput v-model="text" :label="hexLabel" placeholder="#0053FF" autocomplete="off" autocapitalize="off" :spellcheck="false" @update:model-value="onText" @blur="resetText" />
+            <span class="preview" :data-empty="chosen ? undefined : ''" />
+            <div class="field" @input.capture="removeHashFromField">
+                <!-- Uppercase is only how it looks while typing: changing the text itself would move the cursor -->
+                <STInput ref="hexInput" v-model="text" prefix="#" style="text-transform: uppercase" :label="hexLabel" :placeholder="(chosen ?? startColor).slice(1).toUpperCase()" autocomplete="off" autocapitalize="off" :spellcheck="false" @update:model-value="onText" @keydown.enter="resetText" @blur="resetText">
+                    <template v-if="clearable || EyeDropper" #actions>
+                        <span v-if="clearable" :title="clearLabel">
+                            <STButton variant="icon" size="small" icon="close" :label="clearLabel" @click="clear" />
+                        </span>
+                        <span v-if="EyeDropper" :title="eyeDropperLabel">
+                            <STButton variant="icon" size="small" icon="eyedropper" :label="eyeDropperLabel" @click="pickFromScreen" />
+                        </span>
+                    </template>
+                </STInput>
             </div>
         </div>
     </div>
@@ -45,11 +55,23 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import STButton from '../actions/STButton.vue';
+import { useCoarsePointer } from '../hooks/useCoarsePointer.ts';
 import { useDragPosition } from '../hooks/useDragPosition.ts';
 import type { HsvColor } from './hexColor.ts';
-import { hexToHsv, hsvToHex, parseHexColor } from './hexColor.ts';
+import { hexToHsv, hsvToHex, parseHexColor, removeHashFromField } from './hexColor.ts';
 import STInput from './STInput.vue';
+
+const props = withDefaults(defineProps<{
+    /** Hex color (#rrggbb) that applies while nothing is chosen. The picker starts there. */
+    placeholder?: string | null;
+    /** Adds a button to the hex field that clears the color. */
+    optional?: boolean;
+}>(), {
+    placeholder: null,
+    optional: false,
+});
 
 /** Hex color (#rrggbb). Follows every movement. Null while nothing is chosen. */
 const model = defineModel<string | null>({ default: null });
@@ -60,18 +82,25 @@ const saturationLabel = $t('Verzadiging');
 const brightnessLabel = $t('Helderheid');
 const hueLabel = $t('Tint');
 const hexLabel = $t('Hexcode');
+const clearLabel = $t('%x');
+const eyeDropperLabel = $t('Kleur van het scherm kiezen');
 
 const area = useTemplateRef('area');
+const hexInput = useTemplateRef('hexInput');
+const coarsePointer = useCoarsePointer();
 // 360 is red again, so the slider ends just before it
 const maximumHue = 359;
 /** Where the picker starts when nothing is chosen yet. */
-const startColor = '#0053ff';
+const startColor = parseHexColor(props.placeholder ?? '') ?? '#0053ff';
 // Kept apart from the model: black, white and gray have no hue in hex, so the slider would jump back to red
 const color = ref<HsvColor>(hexToHsv(parseHexColor(model.value ?? '') ?? startColor));
+/** Null for a saved value that is no color. */
+const chosen = computed(() => parseHexColor(model.value ?? ''));
+/** Without the #, which stands fixed before the field. */
 const text = ref('');
 
 function resetText() {
-    text.value = model.value?.toUpperCase() ?? '';
+    text.value = chosen.value?.slice(1).toUpperCase() ?? '';
 }
 
 watch(model, (value) => {
@@ -79,11 +108,20 @@ watch(model, (value) => {
     if (hex && hex !== hsvToHex(color.value)) {
         color.value = hexToHsv(hex);
     }
-    // Not while typing: “#abc” would become “#AABBCC” before the user could type on
+    // Not while typing: “abc” would become “AABBCC” before the user could type on
     if (parseHexColor(text.value) !== hex) {
         resetText();
     }
 }, { immediate: true });
+
+const clearable = computed(() => props.optional && model.value !== null);
+
+function clear() {
+    model.value = null;
+    color.value = hexToHsv(startColor);
+    // The button disappears, so the focus moves. On touch screens not to the field, which would open the keyboard.
+    (coarsePointer.value ? area.value : hexInput.value)?.focus({ preventScroll: true });
+}
 
 function percentage(value: number) {
     return Math.round(value * 100);
@@ -144,6 +182,26 @@ function onHueKeydown(event: KeyboardEvent) {
             return;
     }
     event.preventDefault();
+}
+
+/** Chooses a color anywhere on the screen. Only in Chrome, Edge and Opera on a computer, and not in the types of TypeScript yet. */
+const { EyeDropper } = window as { EyeDropper?: new () => { open(options: { signal: AbortSignal }): Promise<{ sRGBHex: string }> } };
+const eyeDropperAbort = new AbortController();
+onBeforeUnmount(() => eyeDropperAbort.abort());
+
+async function pickFromScreen() {
+    if (!EyeDropper) {
+        return;
+    }
+    try {
+        const { sRGBHex } = await new EyeDropper().open({ signal: eyeDropperAbort.signal });
+        model.value = parseHexColor(sRGBHex) ?? model.value;
+    } catch (error) {
+        // The user pressed Escape
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+            throw error;
+        }
+    }
 }
 
 defineExpose({

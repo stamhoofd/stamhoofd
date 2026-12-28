@@ -4,9 +4,10 @@ import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STColorSwatches from './STColorSwatches.vue';
 
-function renderSwatches(initial: string | null) {
+function renderSwatches(initial: string | null, placeholder?: string) {
     const color = ref(initial);
     const screen = render(() => h('div', { style: 'width: 340px' }, h(STColorSwatches, {
+        placeholder,
         'modelValue': color.value,
         'onUpdate:modelValue': (value: string | null) => {
             color.value = value;
@@ -48,4 +49,14 @@ test('ignores a saved value that is no color', () => {
     const custom = screen.getByRole('button', { name: 'Andere kleur' }).element();
     expect(custom.hasAttribute('data-selected')).toBe(false);
     expect(custom.getAttribute('style')).toBeNull();
+});
+
+test('marks the placeholder without selecting it, until a color is chosen', async () => {
+    const { color, screen } = renderSwatches(null, '#2FA84F');
+    const marked = () => [...screen.container.querySelectorAll('[data-placeholder]')].map(element => element.getAttribute('title'));
+    expect(marked()).toEqual(['Groen']);
+    expect(screen.container.querySelector('input:checked')).toBeNull();
+    await screen.getByRole('radio', { name: 'Blauw' }).click();
+    expect(color.value).toBe('#0053ff');
+    expect(marked()).toEqual([]);
 });

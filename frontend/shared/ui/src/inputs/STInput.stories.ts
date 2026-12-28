@@ -1,6 +1,7 @@
 import STIcon from '#typography/STIcon.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { onMounted, ref, useTemplateRef } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STInput from './STInput.vue';
 
 const meta = {
@@ -105,6 +106,22 @@ export const PrefixAndSuffix: Story = {
                 <STInput v-model="long" label="Lange vaste tekst" prefix="inschrijvingen.scoutsenmeisjesgidsenvoorbeeld.be/" placeholder="bv. wafelbak" />
                 <STInput model-value="wafelbak" label="Uitgeschakeld" prefix="voorbeeld.stamhoofd.shop/" disabled />
                 <STInput v-model="invalid" label="Met fout" prefix="voorbeeld.stamhoofd.shop/" invalid />
+            </div>`,
+    }),
+};
+
+/** Small buttons in the field, such as one that clears it. */
+export const Actions: Story = {
+    render: () => ({
+        components: { ...components, STButton },
+        setup: () => ({ value: ref('Kapoenen') }),
+        template: `
+            <div style="max-width: 340px">
+                <STInput v-model="value" label="Naam">
+                    <template v-if="value" #actions>
+                        <STButton variant="icon" size="small" icon="close" label="Wissen" @click="value = ''" />
+                    </template>
+                </STInput>
             </div>`,
     }),
 };

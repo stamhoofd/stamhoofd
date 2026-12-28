@@ -20,7 +20,9 @@ const meta = {
                     '',
                     '- **Zoeken** gaat ook op synoniemen: “repetitie” vindt de muzieknoot. De iconen en hun zoekwoorden staan in `getPickerIcons.ts`.',
                     '- **Meer iconen**: geef `loadMoreIcons` mee om ook in een andere set te zoeken. Die laadt pas wanneer iemand zoekt.',
-                    '- **Eigen icoon**: een SVG krijgt de gekozen kleur en komt meteen in `v-model`. Een andere afbeelding houdt haar eigen kleuren en komt binnen via `upload`: laad ze op en zet `v-model` op `{ src }`.',
+                    '- **Eigen icoon**: een aparte stap legt uit welke bestanden werken en toont het resultaat. Een SVG krijgt de gekozen kleur en komt in `v-model`. Een andere afbeelding houdt haar eigen kleuren en komt binnen via `upload`: laad ze op en zet `v-model` op `{ src }`.',
+                    '- **Optioneel**: met `optional` kan een gebruiker het icoon en de kleur weer wissen.',
+                    '- **Geërfd**: geef het icoon en de kleur die gelden zolang er niets gekozen is mee als `placeholder` en `placeholderColor`. Ze zijn lichter tot iemand zelf iets kiest.',
                     '',
                     'Toon de keuze met `<STThumbnail v-bind="getPickedIconProps(icon)" :color="color" />`.',
                 ].join('\n'),
@@ -42,6 +44,12 @@ export const Default: Story = { args: { modelValue: { icon: 'music' } } };
 
 /** Before an icon is chosen. */
 export const Empty: Story = { args: { modelValue: null, color: null } };
+
+/** With a button in the menu to remove the icon again. */
+export const Optional: Story = { args: { modelValue: { icon: 'music' }, optional: true } };
+
+/** The icon and color of, for example, the category, until the user chooses something else. */
+export const Inherited: Story = { args: { modelValue: null, color: null, optional: true, placeholder: { icon: 'tent' }, placeholderColor: '#2fa84f' } };
 
 /** An own svg gets the chosen color. */
 export const OwnIcon: Story = { args: { modelValue: { svg: materialIcons[0].svg } } };

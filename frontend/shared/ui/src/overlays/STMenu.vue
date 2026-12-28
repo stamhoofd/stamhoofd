@@ -39,7 +39,10 @@
             </p>
         </div>
 
-        <div v-if="submitLabel" class="footer">
+        <div v-if="$slots.footer" class="footer actions">
+            <slot name="footer" />
+        </div>
+        <div v-else-if="submitLabel" class="footer">
             <STButton variant="primary" width="full" @click="emit('submit')">
                 {{ submitLabel }}
             </STButton>
@@ -97,6 +100,8 @@ defineSlots<{
     'prefix'?(): any;
     /** Above the items, in the scrolling area: content that is not an item, such as an STConditionList. */
     'list-prefix'?(): any;
+    /** Below the list, outside the scrolling area: one or two small text buttons that are no items, such as a reset button. Replaces the button of `submitLabel`. */
+    'footer'?(): any;
     /** The items, optionally grouped in STMenuSection. */
     'default'?(): any;
 }>();
@@ -687,6 +692,19 @@ function onKeydown(event: KeyboardEvent) {
     > .footer {
         flex: none;
         padding: 0 8px calc(8px + var(--st-menu-safe-area-bottom));
+
+        &.actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 10px 16px calc(10px + var(--st-menu-safe-area-bottom));
+            border-top: $border-width-thin solid $color-border-lighter;
+        }
+    }
+
+    &[data-spacing='large'] > .footer.actions {
+        padding: 14px 20px calc(14px + var(--st-menu-safe-area-bottom));
     }
 }
 </style>

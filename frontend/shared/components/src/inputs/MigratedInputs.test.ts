@@ -1,6 +1,7 @@
+import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
 import { Address, File as StructFile, RichText } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { h, nextTick } from 'vue';
 import { expect, expectTypeOf, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -184,6 +185,42 @@ test('ColorInput shows an error for a wrong or disallowed color, until the next 
     await vi.waitFor(() => expect(document.querySelector('.error-box')).toBeNull());
     await fill('#abc');
     await vi.waitFor(() => expect(lastModelValue<string>(result)).toBe('#AABBCC'));
+});
+
+test.each([
+    ['an optional color can be cleared in the color picker, also after an error', false],
+    ['a required color can not be cleared in the color picker', true],
+])('ColorInput: %s', async (_, required) => {
+    // So the color picker opens beside the field, and not over it
+    await page.viewport(1200, 900);
+    const onUpdate = vi.fn();
+    renderInput(ModalStackComponent, { root: new ComponentWithProperties(ColorInput, { 'modelValue': '#AABBCC', required, 'disallowed': ['#FFFFFF'], 'placeholderColor': '#E64398', 'onUpdate:modelValue': onUpdate }) });
+    const field = () => document.querySelector<HTMLInputElement>('.st-color-input .text');
+    const reset = page.getByRole('button', { name: 'Reset' });
+    const openPicker = async () => {
+        await userEvent.click(document.querySelector('.st-color-input .open')!);
+        await expect.element(page.getByRole('textbox', { name: 'Hexcode' })).toBeVisible();
+    };
+
+    await openPicker();
+    if (required) {
+        expect(reset.query()).toBeNull();
+        return;
+    }
+    await reset.click();
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenLastCalledWith(null));
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(field()?.value).toBe(''));
+    expect(getComputedStyle(document.querySelector('.st-color-input .color')!).backgroundColor).toBe('rgb(230, 67, 152)');
+
+    await replaceValue(field()!, 'FFFFFF');
+    field()!.blur();
+    await vi.waitFor(() => expect(document.querySelector('.error-box')).not.toBeNull());
+    await openPicker();
+    await reset.click();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(field()?.value).toBe(''));
+    expect(document.querySelector('.error-box')).toBeNull();
 });
 
 test('CompanyNumberInput trims values and uses the country-specific title', async () => {

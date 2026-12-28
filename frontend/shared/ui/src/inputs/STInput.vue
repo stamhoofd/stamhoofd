@@ -1,6 +1,6 @@
 <template>
     <div
-        v-if="prefix || suffix"
+        v-if="prefix || suffix || $slots.actions"
         class="input st-input affixed"
         :class="{ borderless: variant === 'borderless', error: invalid, disabled, ios: isIOS }"
         @mousedown.self.prevent="focus()"
@@ -19,6 +19,9 @@
             :aria-describedby="describedBy"
         >
         <span v-if="suffix" :id="suffixId" class="affix suffix">{{ suffix }}</span>
+        <div v-if="$slots.actions" class="actions">
+            <slot name="actions" />
+        </div>
     </div>
     <input
         v-else
@@ -40,7 +43,7 @@
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, useAttrs, useId, useTemplateRef } from 'vue';
 
-// With a prefix or suffix, an element wraps the input. The attributes, listeners and a class still go to the input.
+// With a prefix, suffix or actions, an element wraps the input. The attributes, listeners and a class still go to the input.
 defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(defineProps<{
@@ -74,6 +77,11 @@ const props = withDefaults(defineProps<{
     prefix: undefined,
     suffix: undefined,
 });
+
+defineSlots<{
+    /** Small icon buttons at the end of the field, such as one that clears it. */
+    actions?(): unknown;
+}>();
 
 const model = defineModel<string>({ default: '' });
 const input = useTemplateRef<HTMLInputElement>('input');
@@ -128,6 +136,27 @@ defineExpose({ focus });
     // to a focused input when that is not allowed
     &.ios > input:focus {
         animation: st-input-focus-without-scroll 0.01s;
+    }
+
+    // The field also looks focused for a button inside it, while nobody can type then. The button has its own outline.
+    &:focus-within:not(:has(> input:focus)) {
+        outline: none;
+
+        &:not(.error),
+        &:not(.error):hover {
+            border-color: $color-border-shade;
+        }
+    }
+
+    > .actions {
+        // Above the input, which continues below it. The margins keep the height of the field.
+        position: relative;
+        display: flex;
+        flex: none;
+        align-self: center;
+        align-items: center;
+        gap: 10px;
+        margin: -6px -5px -6px 8px;
     }
 
     > .affix {
