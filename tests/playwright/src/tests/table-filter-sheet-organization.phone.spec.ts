@@ -305,7 +305,8 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(options.filter({ hasText: 'Kapoenen' })).toBeVisible();
         // The keyboard highlight only shows after a key, like :focus-visible
         await expect(sheet.locator('.st-menu-item[data-active]')).toHaveCount(0);
-        const heights = await options.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+        // Rounded: a row can be 43.99997 pixels high
+        const heights = await options.evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().height)));
         expect(heights.length).toBeGreaterThan(1);
         for (const height of heights) {
             expect(height).toBeGreaterThanOrEqual(44);
