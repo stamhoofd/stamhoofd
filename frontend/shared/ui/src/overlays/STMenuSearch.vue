@@ -58,6 +58,14 @@ function onInput(event: Event) {
     model.value = (event.target as HTMLInputElement).value;
 }
 
+// `v-model` also does not change the field before the word is finished, and would then bring back a query that the parent cleared
+watch(model, (value) => {
+    const field = input.value?.$el as HTMLInputElement | undefined;
+    if (field && field.value !== value) {
+        field.value = value;
+    }
+}, { flush: 'post' });
+
 // Escape first clears the query. With an empty query, the STMenu goes back or the sheet closes.
 function onKeydown(event: KeyboardEvent) {
     // A held Escape after going back to this menu keeps its query
