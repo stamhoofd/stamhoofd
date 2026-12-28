@@ -1,6 +1,6 @@
 import XCTest
 
-/// An app that shows a page in which every button and field has a label, see `phoneLabels.ts`.
+/// An app that shows a page. iOS only knows the texts and labels in it.
 ///
 /// Positions are in points of the screen, and come from iOS: they do not depend on what the app tells the page. All taps are
 /// real taps on a place of the screen. `XCUIElement.tap()` would first scroll to the element, and hide what we test.

@@ -825,14 +825,15 @@ jobs:
                   if-no-files-found: error
                   retention-days: 1
 
-    # Weekly: places an order with the real keyboard. Browsers on Android change how the keyboard covers a page every now
+    # Weekly: places an order and uses our own app with the real keyboard. Browsers on Android change how the keyboard covers a page every now
     # and then, and the browsers of the other tests have no keyboard.
     job_test_android:
         name: 'Android Tests (${{ matrix.android }})'
-        timeout-minutes: 60
+        timeout-minutes: 80
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared, job_build_playwright, job_build_android_app]
-        if: needs.job_setup.outputs.weekly == 'true'
+        # Without our own app, the browser is still tested
+        if: ${{ !cancelled() && needs.job_setup.outputs.weekly == 'true' && needs.job_build_shared.result == 'success' && needs.job_build_playwright.result == 'success' }}
         strategy:
             fail-fast: false
             matrix:
@@ -855,6 +856,7 @@ jobs:
               with:
                   name: playwright-dist
             - name: Download the app
+              if: needs.job_build_android_app.result == 'success'
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: app-android
@@ -870,7 +872,7 @@ jobs:
             - name: Run Android tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
-                  PLAYWRIGHT_ANDROID_APP: ${{ runner.temp }}/app/app-debug.apk
+                  PLAYWRIGHT_ANDROID_APP: ${{ needs.job_build_android_app.result == 'success' && format('{0}/app/app-debug.apk', runner.temp) || '' }}
               run: pnpm --dir tests/playwright run test:compiled
             - name: Restore runner DNS
               if: always()
@@ -890,13 +892,13 @@ jobs:
                   retention-days: 14
                   overwrite: true
 
-    # Weekly: the same on iPhones, in Safari.
+    # Weekly: the same on iPhones, in Safari and our own app.
     job_test_ios:
         name: 'iOS Tests (${{ matrix.ios }})'
-        timeout-minutes: 95
+        timeout-minutes: 125
         runs-on: ${{ matrix.runner }}
         needs: [job_setup, job_build_shared, job_build_playwright, job_build_ios_app]
-        if: needs.job_setup.outputs.weekly == 'true'
+        if: ${{ !cancelled() && needs.job_setup.outputs.weekly == 'true' && needs.job_build_shared.result == 'success' && needs.job_build_playwright.result == 'success' }}
         strategy:
             fail-fast: false
             matrix:
@@ -924,16 +926,18 @@ jobs:
               timeout-minutes: 30
               run: tests/playwright/scripts/start-ios-simulator.sh ${{ matrix.ios }}
             - name: Download the app
+              if: needs.job_build_ios_app.result == 'success'
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: app-ios
                   path: ${{ runner.temp }}
             - name: Unpack the app
+              if: needs.job_build_ios_app.result == 'success'
               run: tar -xzf "$RUNNER_TEMP/ios-app.tar.gz" -C "$RUNNER_TEMP"
             - name: Run iOS tests
               env:
                   STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
-                  PLAYWRIGHT_IOS_APP: ${{ runner.temp }}/App.app
+                  PLAYWRIGHT_IOS_APP: ${{ needs.job_build_ios_app.result == 'success' && format('{0}/App.app', runner.temp) || '' }}
               run: pnpm --dir tests/playwright run test:compiled
             - name: Upload videos
               if: failure() || cancelled()
@@ -1432,6 +1436,8 @@ jobs:
                 job_setup,
                 job_build_shared,
                 job_test_playwright,
+                job_build_android_app,
+                job_build_ios_app,
                 job_test_android,
                 job_test_ios,
                 job_report_phones,
@@ -1445,9 +1451,11 @@ jobs:
             - uses: ./.github/actions/slack-notify
               with:
                   # Also report a run that timed out or never got to the tests
-                  mode: ${{ needs.job_test_playwright.result == 'success' && needs.job_test_android.result == 'success' && needs.job_test_ios.result == 'success' && 'report-recovery' || 'report-failure' }}
+                  mode: ${{ needs.job_test_playwright.result == 'success' && needs.job_test_android.result == 'success' && needs.job_test_ios.result == 'success' && needs.job_build_android_app.result == 'success' && needs.job_build_ios_app.result == 'success' && 'report-recovery' || 'report-failure' }}
                   job-label: >-
                       Weekly tests${{ needs.job_test_playwright.result != 'success' && ' · Playwright' || ''
+                      }}${{ needs.job_build_android_app.result != 'success' && ' · Android app build' || ''
+                      }}${{ needs.job_build_ios_app.result != 'success' && ' · iOS app build' || ''
                       }}${{ needs.job_test_android.result != 'success' && ' · Android' || ''
                       }}${{ needs.job_test_ios.result != 'success' && ' · iOS' || '' }}
                   must-fix: 'true'

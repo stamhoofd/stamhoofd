@@ -1,5 +1,5 @@
 import { AndroidPhone } from '../helpers/AndroidPhone.js';
-import { getFailure } from '../helpers/PhoneFailure.js';
+import { getFailure, removeEarlierFailure } from '../helpers/PhoneFailure.js';
 import { test as base } from './base.js';
 
 export { setup } from './base.js';
@@ -20,6 +20,8 @@ export const test = base.extend<{ phone: AndroidPhone }>({
                 if (failure !== null) {
                     // Never hide why the test failed
                     await phone.saveDiagnostics(failure, name => testInfo.outputPath(name)).catch(console.error);
+                } else {
+                    await removeEarlierFailure(testInfo);
                 }
             } finally {
                 await phone.close();

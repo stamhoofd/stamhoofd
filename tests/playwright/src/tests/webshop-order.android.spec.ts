@@ -56,8 +56,7 @@ test.describe('Webshop order on Android', () => {
             // Continue while the keyboard is still open
             const field = step.getByLabel('customer-step-6');
             await openKeyboard(phone, { field, button });
-            await phone.type('Paars');
-            await expect(field).toHaveValue('Paars');
+            await phone.type(field, 'Paars');
             await phone.tap(button);
         });
 

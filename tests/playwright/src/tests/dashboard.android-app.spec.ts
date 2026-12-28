@@ -6,7 +6,7 @@ setup();
 import { expect } from '@playwright/test';
 import { Organization } from '@stamhoofd/models';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { checkKeyboard } from '../helpers/androidKeyboard.js';
+import { checkKeyboard, expectAboveKeyboard } from '../helpers/androidKeyboard.js';
 import { WorkerData } from '../helpers/index.js';
 import { createPhoneDashboard, getAppEnvironment } from '../helpers/phoneDashboard.js';
 
@@ -30,33 +30,24 @@ test.describe('Dashboard in the Android app', () => {
 
         await test.step('Search the organization', async () => {
             const field = page.getByTestId('organization-search-input');
-            const result = page.getByTestId('organization-button').first();
+            const result = page.getByTestId('organization-button').filter({ hasText: organization.name });
             await phone.tap(field);
-            await phone.type(organization.name);
-            await phone.expectLayout({ field, result }, ({ keyboardTop, elements }) => {
-                expect(keyboardTop, 'The keyboard is open').not.toBeNull();
-                expect(elements.result.bottom, 'The result is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
-            });
+            await phone.type(field, organization.name);
+            await expectAboveKeyboard(phone, { field, button: result });
             await phone.tap(result);
         });
 
         let keyboardHeight = 0;
 
         await test.step('Log in while the keyboard is open', async () => {
-            const field = page.getByTestId('password-input');
             const button = page.getByTestId('login-button');
-            await phone.tap(page.getByTestId('email-input'));
-            await phone.type(email);
-            await phone.tap(field);
-            await phone.type(password);
-            await expect(field).toHaveValue(password);
-            const { keyboardTop, pageBottom } = await phone.expectLayout({ field, button }, ({ keyboardTop, elements }) => {
-                expect(keyboardTop, 'The keyboard is open').not.toBeNull();
-                expect(elements.button.bottom, 'The button is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
-                expect(elements.button.covered, 'The button is visible').toBe(false);
-                expect(elements.field.covered, 'The field is visible').toBe(false);
-            });
-            keyboardHeight = pageBottom - keyboardTop!;
+            for (const [name, text] of [['email-input', email], ['password-input', password]]) {
+                const field = page.getByTestId(name);
+                await phone.tap(field);
+                await phone.type(field, text);
+                const { keyboardTop, pageBottom } = await expectAboveKeyboard(phone, { field, button });
+                keyboardHeight = pageBottom - keyboardTop!;
+            }
 
             await phone.tap(button);
             await expect(button).toHaveCount(0);
@@ -84,19 +75,15 @@ test.describe('Dashboard in the Android app', () => {
             await phone.tap(field);
             const query = 'filtergroep';
             // With one result, the sheet is so short that it is completely behind the keyboard without room for it
-            await phone.type(query);
+            await phone.type(field, query);
             await expect(sheet.getByRole('option')).toHaveCount(1);
-            await phone.expectLayout({ field, option }, ({ keyboardTop, elements }) => {
-                expect(keyboardTop, 'The keyboard is open').not.toBeNull();
-                expect(elements.option.bottom, 'The result is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
-                expect(elements.field.bottom, 'The field is above the result').toBeLessThanOrEqual(elements.option.top);
-                expect(elements.field.covered, 'The field is visible').toBe(false);
-            });
+            await expectAboveKeyboard(phone, { field, button: option });
 
             await phone.erase(query.length);
             await phone.closeKeyboard();
-            await phone.expectLayout({ field, option }, ({ keyboardTop, elements }) => {
+            await phone.expectLayout({ field, option }, ({ keyboardTop, pageScroll, elements }) => {
                 expect(keyboardTop, 'The keyboard is closed').toBeNull();
+                expect(pageScroll, 'The page behind the sheet is back at its place').toBe(0);
                 expect(elements, 'The sheet is back at its place').toEqual(before.elements);
             });
             await phone.closeSheet();

@@ -80,19 +80,26 @@ async function readFailures(artifact) {
         return [{ title: artifact, text: 'The phone did not start or the tests did not run, see the log of the job.', files: [] }];
     }
     return await Promise.all(files.map(async (file) => {
-        const folder = path.dirname(file);
         // The folder starts with the name of the test file, such as dashboard.android-app.spec.ts
-        const title = /^[a-z-]+\.(android|ios)-app-/.test(path.basename(folder)) ? `${artifact} our app` : `${artifact} browser`;
-        const failure = JSON.parse(await readFile(file, 'utf8'));
-        const picture = path.join(output, `${title}.png`);
-        await writeFile(picture, await drawPositions(path.join(folder, 'failure.png'), failure));
-        const videos = (await readdir(folder)).filter(name => name.endsWith('.mp4')).sort();
-        return {
-            title,
-            text: failure.message.slice(0, 1500),
-            files: [{ label: 'Screen', file: picture }, ...videos.map((name, index) => ({ label: videos.length === 1 ? 'Video' : `Video ${index + 1}`, file: path.join(folder, name) }))],
-        };
+        const title = /^[a-z-]+\.(android|ios)-app-/.test(path.basename(path.dirname(file))) ? `${artifact} our app` : `${artifact} browser`;
+        return await readFailure(file, title).catch((error) => {
+            console.error(error);
+            return { title, text: 'Could not read the results, see the artifacts of the run.', files: [] };
+        });
     }));
+}
+
+async function readFailure(file, title) {
+    const folder = path.dirname(file);
+    const failure = JSON.parse(await readFile(file, 'utf8'));
+    const picture = path.join(output, `${title}.png`);
+    await writeFile(picture, await drawPositions(path.join(folder, 'failure.png'), failure));
+    const videos = (await readdir(folder)).filter(name => name.endsWith('.mp4')).sort();
+    return {
+        title,
+        text: failure.message.slice(0, 1500),
+        files: [{ label: 'Screen', file: picture }, ...videos.map((name, index) => ({ label: videos.length === 1 ? 'Video' : `Video ${index + 1}`, file: path.join(folder, name) }))],
+    };
 }
 
 async function toHtml(reports) {
@@ -126,12 +133,7 @@ function toMarkdown({ title, text, files }, { images }) {
 await mkdir(output, { recursive: true });
 const reports = [];
 for (const artifact of (existsSync(artifacts) ? await readdir(artifacts) : []).sort()) {
-    try {
-        reports.push(...await readFailures(artifact));
-    } catch (error) {
-        console.error(error);
-        reports.push({ title: artifact, text: 'Could not read the results, see the artifacts of the run.', files: [] });
-    }
+    reports.push(...await readFailures(artifact));
 }
 if (reports.length === 0) {
     reports.push({ title: 'No results', text: 'The phones did not start or the tests did not run, see the log of the run.', files: [] });

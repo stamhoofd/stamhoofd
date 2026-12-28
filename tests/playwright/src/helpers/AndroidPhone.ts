@@ -101,8 +101,11 @@ export class AndroidPhone {
     async openBrowser() {
         // Only the debug app reads the command line flags
         await this.shell(`am set-debug-app --persistent ${this.app}`);
-        // Chrome asks for the notifications on top of the first page
-        await this.grantPermissions('POST_NOTIFICATIONS', 'ACCESS_LOCAL_NETWORK');
+        // Chrome asks for the notifications on top of the first page. Android 17 and later need the local network permission
+        // to reach the computer. Older versions ignore a permission they do not know.
+        for (const permission of ['POST_NOTIFICATIONS', 'ACCESS_LOCAL_NETWORK']) {
+            await this.shell(`pm grant ${this.app} android.permission.${permission}`);
+        }
         const context = await limitTime(this.device.launchBrowser({ pkg: this.app, args: chromiumFlags }), `${this.app} did not start`);
         // The browser opens the tabs of an earlier test again
         const tabs = context.pages();
@@ -119,27 +122,18 @@ export class AndroidPhone {
      * @param script Runs before the scripts of the app
      */
     async openApp(apk: string, script: string) {
+        await this.shell(`pm uninstall ${this.app}`);
         await this.device.installApk(apk);
-        await this.shell(`pm clear ${this.app}`);
-        await this.grantPermissions('ACCESS_LOCAL_NETWORK');
+        // Playwright does not tell when it fails
+        expect(await this.shell(`pm path ${this.app}`), `${apk} is installed`).toContain('package:');
         // Every app reads these flags for its web view, but only in an emulator
         await this.shell(`echo '_ ${chromiumFlags.join(' ')}' > ${webViewFlagsPath}`);
         await this.shell(`am start -W -n ${this.app}/.MainActivity`);
         const webView = await this.device.webView({ pkg: this.app }, { timeout: startSeconds * 1000 });
         this.openedPage = await limitTime(webView.page(), 'The web view did not start');
         await this.page.addInitScript(script);
-        await this.page.reload();
+        await this.page.reload({ timeout: 60_000 });
         await this.measurePage();
-    }
-
-    /**
-     * Android 17 and later need ACCESS_LOCAL_NETWORK to reach the computer. Older versions ignore a permission they do not
-     * know.
-     */
-    private async grantPermissions(...permissions: string[]) {
-        for (const permission of permissions) {
-            await this.shell(`pm grant ${this.app} android.permission.${permission}`);
-        }
     }
 
     /** Puts everything back that `start` changed. */
@@ -227,9 +221,11 @@ export class AndroidPhone {
         await this.shell(`input tap ${x} ${y}`);
     }
 
-    /** Types in the field that has the focus. */
-    async type(text: string) {
+    /** Types in an empty field that was just tapped, and checks what is in it. */
+    async type(field: Locator, text: string) {
+        await expect(field).toBeFocused();
         await this.shell(`input text '${text.replaceAll(' ', '%s')}'`);
+        await expect(field).toHaveValue(text);
     }
 
     /** Removes the last characters of the field that has the focus. */

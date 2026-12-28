@@ -2,6 +2,21 @@ import type { Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import type { AndroidPhone } from './AndroidPhone.js';
 
+/** Checks that the keyboard is open, and does not cover the field or the button (or result) that belongs to it. */
+export async function expectAboveKeyboard(phone: AndroidPhone, elements: { field: Locator; button: Locator }) {
+    return await phone.expectLayout(elements, ({ keyboardTop, pageTop, elements: { field, button } }) => {
+        expect(keyboardTop, 'The keyboard is open').not.toBeNull();
+        expect(button.bottom, 'The button is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
+        expect(field.bottom, 'The field is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
+        expect(button.top, 'The button is on the page').toBeGreaterThanOrEqual(pageTop);
+        expect(field.top, 'The field is on the page').toBeGreaterThanOrEqual(pageTop);
+        // The button is below the field, or in the bar at the top
+        expect(field.bottom > button.top && field.top < button.bottom, 'The button lies over the field').toBe(false);
+        expect(field.covered, 'The field is visible').toBe(false);
+        expect(button.covered, 'The button is visible').toBe(false);
+    });
+}
+
 /** Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it. */
 export async function openKeyboard(phone: AndroidPhone, { field, button }: { field: Locator; button: Locator }) {
     await field.evaluate(element => element.scrollIntoView({ block: 'end' }));
@@ -10,18 +25,8 @@ export async function openKeyboard(phone: AndroidPhone, { field, button }: { fie
     });
 
     await phone.tap(field);
-    const after = await phone.expectLayout({ field, button }, ({ keyboardTop, pageTop, pageScroll, elements }) => {
-        expect(keyboardTop, 'The keyboard is open').not.toBeNull();
-        expect(elements.button.bottom, 'The button is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
-        // The button is at the bottom of the page, or in the bar at the top
-        const overlaps = elements.field.bottom > elements.button.top && elements.field.top < elements.button.bottom;
-        expect(overlaps, 'The button lies over the field').toBe(false);
-        expect(elements.field.bottom, 'The field is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
-        expect(elements.field.top, 'The field is on the page').toBeGreaterThanOrEqual(pageTop);
-        expect(elements.field.covered, 'The field is visible').toBe(false);
-        expect(elements.button.covered, 'The button is visible').toBe(false);
-        expect(pageScroll, 'The browser moved the page').toBe(0);
-    });
+    const after = await expectAboveKeyboard(phone, { field, button });
+    expect(after.pageScroll, 'The browser moved the page').toBe(0);
     expect(before.elements.field.bottom, 'The keyboard opens over the place where the field was, otherwise this tests nothing').toBeGreaterThan(after.keyboardTop!);
     return before;
 }
@@ -29,13 +34,15 @@ export async function openKeyboard(phone: AndroidPhone, { field, button }: { fie
 /** Types in a field, and closes the keyboard: everything has to go back to its place. */
 export async function checkKeyboard(phone: AndroidPhone, { field, button, text }: { field: Locator; button: Locator; text: string }) {
     const before = await openKeyboard(phone, { field, button });
-    await phone.type(text);
-    await expect(field).toHaveValue(text);
+    await phone.type(field, text);
 
     await phone.closeKeyboard();
-    await phone.expectLayout({ button }, ({ keyboardTop, pageScroll, elements }) => {
+    await phone.expectLayout({ field, button }, ({ keyboardTop, pageScroll, pageBottom, elements }) => {
         expect(keyboardTop, 'The keyboard is closed').toBeNull();
         expect(elements.button, 'The button is back at its place').toEqual(before.elements.button);
+        // The page can stay scrolled
+        expect(elements.field.bottom, 'The field is on the page').toBeLessThanOrEqual(pageBottom);
+        expect(elements.field.covered, 'The field is visible').toBe(false);
         expect(pageScroll, 'The browser moved the page').toBe(0);
     });
 }

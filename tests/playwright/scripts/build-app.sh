@@ -11,7 +11,7 @@ pnpm run build:playwright
 case "$1" in
     android)
         # Capacitor needs this version, and the runners of GitHub use an older one
-        export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+        export JAVA_HOME="${JAVA_HOME_21_X64:-${JAVA_HOME:?Set JAVA_HOME to Java 21, such as the one of Android Studio}}"
         pnpm exec cap sync android
         (cd android && ./gradlew --quiet assembleDebug)
         echo "PLAYWRIGHT_ANDROID_APP=$PWD/android/app/build/outputs/apk/debug/app-debug.apk"

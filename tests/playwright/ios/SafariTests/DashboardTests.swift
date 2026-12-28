@@ -41,10 +41,11 @@ final class DashboardTests: XCTestCase {
             let emailField = phone.page.textFields.firstMatch
             try phone.tap(emailField)
             try phone.type(email, in: emailField)
+            let logIn = button("label ENDSWITH %@", "Inloggen")
+            try checkVisible(field: emailField, other: logIn)
             let field = phone.page.secureTextFields.firstMatch
             try phone.tap(field)
             try phone.type(password, in: field)
-            let logIn = button("label ENDSWITH %@", "Inloggen")
             let area = try checkVisible(field: field, other: logIn)
             keyboardHeight = phone.screen.maxY - area.bottom
             try phone.tap(logIn)

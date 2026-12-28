@@ -14,7 +14,7 @@ const androidAppTests = /\.android-app\.spec\.[jt]s$/;
 /** Tests for Safari in an iOS simulator. They only run when PLAYWRIGHT_IOS_DEVICE is set, without the other tests. */
 const iosTests = /\.ios\.spec\.[jt]s$/;
 
-/** Tests for our own app in an iOS simulator. They only run when PLAYWRIGHT_IOS_APP is set, also without the other tests. */
+/** Tests for our own app in an iOS simulator. They only run when PLAYWRIGHT_IOS_APP is also set. */
 const iosAppTests = /\.ios-app\.spec\.[jt]s$/;
 
 /**
