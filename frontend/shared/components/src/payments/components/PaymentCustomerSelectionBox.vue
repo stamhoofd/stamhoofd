@@ -50,7 +50,7 @@
         <hr>
         <h2>{{ $t('%1KX') }}</h2>
     </template>
-    <PaymentCustomerInput v-if="selectedCustomerModel === null || customers.length <= 0" :customer="mappedCustomer" :validator="validator" :error-box="errorBox" @patch:customer="addPatch" />
+    <PaymentCustomerInput v-if="selectedCustomerModel === null || customers.length <= 0" ref="customerInput" :customer="mappedCustomer" :validator="validator" :error-box="errorBox" @patch:customer="addPatch" />
 </template>
 
 <script lang="ts" setup>
@@ -59,7 +59,7 @@ import RadioListItem from '#inputs/RadioListItem.vue';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import type { Validator } from '#errors/Validator.ts';
 import { PaymentCustomer } from '@stamhoofd/structures';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import PaymentCustomerInput from './PaymentCustomerInput.vue';
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
 
@@ -117,4 +117,15 @@ watch(() => props.customers, () => {
     }
 }, { immediate: true });
 
+const customerInput = useTemplateRef('customerInput');
+
+/**
+ * Ask which data is right when the company register (KBO) says something else. Call it when everything is valid.
+ * Throws when the company number doesn't exist.
+ */
+async function confirmDifferences(): Promise<boolean> {
+    return await customerInput.value?.confirmDifferences() ?? true;
+}
+
+defineExpose({ confirmDifferences });
 </script>

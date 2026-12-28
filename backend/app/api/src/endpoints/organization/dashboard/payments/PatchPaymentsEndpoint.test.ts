@@ -1,4 +1,4 @@
-import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, Token } from '@stamhoofd/models';
@@ -12,7 +12,9 @@ import {
     Payment,
     WebshopFactory,
 } from '@stamhoofd/models';
+import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
 import {
+    Address,
     BalanceItemDetailed,
     BalanceItemPaymentDetailed,
     Company,
@@ -24,12 +26,15 @@ import {
     PaymentProvider,
     PaymentStatus,
     PaymentType,
+    VATExcemptReason,
     Version,
 } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
 import type { MollieMockPayment } from '../../../../../tests/helpers/MollieMocker.js';
 import { MollieMocker } from '../../../../../tests/helpers/MollieMocker.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { ViesMocker } from '../../../../../tests/helpers/ViesMocker.js';
 import { initAdmin } from '../../../../../tests/init/index.js';
 import { PatchPaymentsEndpoint } from './PatchPaymentsEndpoint.js';
 
@@ -590,5 +595,173 @@ describe('Endpoint.PatchPaymentsEndpoint', () => {
         updatedOrder = await Order.getByID(order.id);
         expect(updatedOrder!.updatedAt.getTime()).toBeGreaterThan(updatedAtPending.getTime());
         expect(updatedOrder!.status).not.toBe(OrderStatus.Deleted);
+    });
+
+    describe('The company of the customer', () => {
+        // VIES answers are cached between test files, so use numbers that no other test uses
+        const vies = new ViesMocker();
+        const address = Address.create({
+            street: 'Demostraat',
+            number: '12',
+            postalCode: '9000',
+            city: 'Gent',
+            country: Country.Belgium,
+        });
+
+        beforeAll(() => {
+            vies.start();
+        });
+
+        afterAll(() => {
+            vies.stop();
+        });
+
+        const patchCompany = async (
+            original: Company,
+            companyPatch: AutoEncoderPatchType<Company> | undefined,
+            VATExcempt: VATExcemptReason | null = null,
+        ) => {
+            const { organization, adminToken, balanceItem, payment } = await init();
+            balanceItem.VATExcempt = VATExcempt;
+            await balanceItem.save();
+            payment.customer = PaymentCustomer.create({ company: original });
+            await payment.save();
+
+            const arr: PatchableArrayAutoEncoder<PaymentGeneral> = new PatchableArray();
+            arr.addPatch(
+                PaymentGeneral.patch({
+                    id: payment.id,
+                    customer: PaymentCustomer.patch({ firstName: 'Kim', company: companyPatch }),
+                }),
+            );
+            const request = Request.buildJson(
+                'PATCH',
+                `/v${Version}/organization/payments`,
+                organization.getApiHost(),
+                arr,
+            );
+            request.headers.authorization = 'Bearer ' + adminToken.accessToken;
+            await testServer.test(endpoint, request);
+            return (await Payment.getByID(payment.id))!.customer!.company!;
+        };
+
+        test('A new payment saves the number of a company that is not liable for VAT', async () => {
+            const { organization, adminToken, balanceItem } = await init();
+            const createPayment = () =>
+                post(
+                    PaymentGeneral.create({
+                        method: PaymentMethod.PointOfSale,
+                        status: PaymentStatus.Succeeded,
+                        customer: PaymentCustomer.create({
+                            company: Company.create({
+                                name: 'Ruimtereis',
+                                address,
+                                companyNumber: '0477124489',
+                                VATNumber: 'BE0477124489',
+                            }),
+                        }),
+                        balanceItemPayments: [
+                            BalanceItemPaymentDetailed.create({
+                                // Without the VAT exemption that is in the database
+                                balanceItem: BalanceItemDetailed.create({
+                                    ...balanceItem,
+                                    VATExcempt: null,
+                                }),
+                                price: 10_0000,
+                            }),
+                        ],
+                    }),
+                    organization,
+                    adminToken,
+                );
+
+            expect((await createPayment()).body.customer?.company).toMatchObject({
+                companyNumber: '0477124489',
+                VATNumber: null,
+            });
+
+            balanceItem.VATExcempt = VATExcemptReason.IntraCommunityServices;
+            await balanceItem.save();
+            await expect(createPayment()).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }),
+            );
+        });
+
+        test('The VAT number is filled in for a new company number', async () => {
+            vies.validNumbers.add('0477123796');
+            const original = Company.create({ name: 'Ruimtereis', address });
+
+            const company = await patchCompany(
+                original,
+                Company.patch({ companyNumber: '0477123796', VATNumber: null }),
+            );
+
+            expect(company).toMatchObject({
+                companyNumber: '0477123796',
+                VATNumber: 'BE0477123796',
+            });
+        });
+
+        test('A VAT number of a company that is not liable for VAT becomes a company number', async () => {
+            const original = Company.create({
+                name: 'Ruimtereis',
+                address,
+                companyNumber: '0477124489',
+                VATNumber: 'BE0477124489',
+            });
+
+            const company = await patchCompany(original, Company.patch({ name: 'Maanreis' }));
+
+            expect(company).toMatchObject({
+                name: 'Maanreis',
+                companyNumber: '0477124489',
+                VATNumber: null,
+            });
+        });
+
+        test('A company that is no longer liable for VAT is noticed when it is edited', async () => {
+            // A recent answer from when it was still liable
+            await ViesCachedResult.saveResult('BE0477126073', true, new Date());
+            const original = Company.create({
+                name: 'Ruimtereis',
+                address,
+                companyNumber: '0477126073',
+                VATNumber: 'BE0477126073',
+            });
+
+            const company = await patchCompany(original, Company.patch({ VATNumber: null }));
+
+            expect(company).toMatchObject({ companyNumber: '0477126073', VATNumber: null });
+        });
+
+        test('The company is not checked when only the contact person changes', async () => {
+            const original = Company.create({
+                name: 'Ruimtereis',
+                address,
+                companyNumber: '0477125182',
+                VATNumber: 'BE0477125182',
+            });
+
+            const company = await patchCompany(original, undefined);
+
+            expect(company.VATNumber).toBe('BE0477125182');
+        });
+
+        test('Reverse charged VAT still needs a valid VAT number', async () => {
+            const original = Company.create({
+                name: 'Ruimtereis',
+                address,
+                companyNumber: '0477125182',
+                VATNumber: 'BE0477125182',
+            });
+
+            await expect(
+                patchCompany(
+                    original,
+                    Company.patch({ name: 'Maanreis' }),
+                    VATExcemptReason.IntraCommunityServices,
+                ),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'VATNumber' }));
+        });
     });
 });

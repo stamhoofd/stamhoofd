@@ -212,7 +212,7 @@
                     <span class="button icon edit" />
                 </p>
 
-                <PaymentCustomerSelectionBox :customer="patchedPayment.customer" :validator="errors.validator" :error-box="errors.errorBox" :customers="customerSuggestions" @patch:customer="addPatch({customer: $event})" />
+                <PaymentCustomerSelectionBox ref="customerBox" :customer="patchedPayment.customer" :validator="errors.validator" :error-box="errors.errorBox" :customers="customerSuggestions" @patch:customer="addPatch({customer: $event})" />
             </template>
         </CategorizedBox>
     </CategorizedView>
@@ -252,7 +252,7 @@ import { BalanceItemRelationType, PaymentCustomer, PaymentGeneral, PaymentMethod
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import PaymentCustomerSelectionBox from './components/PaymentCustomerSelectionBox.vue';
 import { exceedsRemainingRefundableAmount, getRemainingRefundableAmount } from './refundAmount';
 import SelectBalanceItemsList from './SelectBalanceItemsList.vue';
@@ -295,6 +295,7 @@ const props = withDefaults(
 const { patched: patchedPayment, addPatch, hasChanges, patch, reset } = usePatch(props.payment);
 const organization = useOrganization();
 const errors = useErrors();
+const customerBox = useTemplateRef('customerBox');
 const saving = ref(false);
 const pop = usePop();
 const present = usePresent();
@@ -409,12 +410,13 @@ onMounted(() => {
 });
 
 const shouldVatExcempt = computed(() => {
-    if (patchedPayment.value.customer && patchedPayment.value.customer.company && patchedPayment.value.customer.company.VATNumber && patchedPayment.value.customer.company.address) {
+    const customerCompany = patchedPayment.value.customer?.company;
+    if (customerCompany?.VATNumber && customerCompany.address) {
         if (organization.value) {
             for (const company of organization.value.meta.companies.slice(0, 3)) {
                 if (company.VATNumber && company.address) {
                     // Reverse charged vat applicable?
-                    if (patchedPayment.value.customer.company.address.country !== company.address.country) {
+                    if (customerCompany.address.country !== company.address.country) {
                         return true;
                     }
                 }
@@ -626,6 +628,10 @@ async function save() {
             return;
         }
         if (autoUpdateType()) {
+            return;
+        }
+
+        if (await customerBox.value?.confirmDifferences() === false) {
             return;
         }
 

@@ -4,7 +4,6 @@ import { RateLimiter } from '@stamhoofd/models';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { Context } from '../../../../helpers/Context.js';
 import { KboApi } from '../../../../helpers/KboApi.js';
@@ -49,8 +48,8 @@ export class GetRegisteredCompanyEndpoint extends Endpoint<Params, Query, Body, 
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();
 
-        // Every administrator that can fill in the data of a company, here or for a payment account
-        if (!(await Context.auth.canManagePaymentAccounts(organization.id, PermissionLevel.Full))) {
+        // Also for a payment account or a customer. Every lookup is paid, so not for administrators of only some payments
+        if (!(await Context.auth.canManagePayments(organization.id))) {
             throw Context.auth.error();
         }
 

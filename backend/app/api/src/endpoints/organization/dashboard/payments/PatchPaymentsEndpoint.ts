@@ -11,6 +11,7 @@ import type { Organization } from '@stamhoofd/models';
 import { BalanceItem, BalanceItemPayment, Payment, User } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import type { Company } from '@stamhoofd/structures';
 import {
     PaymentCustomer,
     PaymentGeneral,
@@ -24,6 +25,7 @@ import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStruct
 import { Context } from '../../../../helpers/Context.js';
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
 import { PaymentService } from '../../../../services/PaymentService.js';
+import { VATService } from '../../../../services/VATService.js';
 import { ViesService } from '@stamhoofd/vies';
 
 type Params = Record<string, never>;
@@ -138,11 +140,6 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
                 }
             }
 
-            if (put.customer?.company) {
-                await ViesService.checkCompany(put.customer.company, null, {
-                    alwaysValidatePeppolId: true,
-                });
-            }
             payment.type = put.type;
 
             if (payment.type === PaymentType.Reallocation) {
@@ -198,6 +195,10 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
             // Check permissions
             if (!(await Context.auth.canAccessBalanceItems(balanceItems, PermissionLevel.Write))) {
                 throw Context.auth.error($t('%Er'));
+            }
+
+            if (payment.customer?.company) {
+                await this.checkCustomerCompany(payment.customer.company, balanceItems);
             }
 
             // Check total price
@@ -372,6 +373,11 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
                     payment.customer = patchObject(payment.customer, patch.customer, {
                         getDefaultValue: () => PaymentCustomer.create({}),
                     });
+
+                    if (payment.customer?.company && patch.customer?.company) {
+                        const { balanceItems } = await Payment.loadBalanceItems([payment]);
+                        await this.checkCustomerCompany(payment.customer.company, balanceItems);
+                    }
                 }
 
                 const payingOrganizationId =
@@ -500,6 +506,17 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
             balanceItems,
             adminUserId: user.id,
             customer: put.customer,
+        });
+    }
+
+    /** An administrator fills in the customer, so don't rely on an older answer of VIES. */
+    private async checkCustomerCompany(company: Company, balanceItems: BalanceItem[]) {
+        await ViesService.checkCompany(company, null, {
+            alwaysValidatePeppolId: true,
+            returnCacheWithoutChecking: false,
+            // Reverse charged VAT needs a VAT number
+            convertVATNumberToCompanyNumberWhenNotLiable:
+                !VATService.isReverseCharged(balanceItems),
         });
     }
 }

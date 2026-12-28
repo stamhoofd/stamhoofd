@@ -20,7 +20,7 @@
             </STInputBox>
             <div v-if="isRegistered && isNetherlands">
                 <VATNumberInput v-model="VATNumber" :country="country" :validator="validator" :required="false" :title="$t('%1CK')" />
-                <STSecondaryText class="field-description" :label="$t('%aLv')" />
+                <STSecondaryText class="field-description" :label="$t('Enkel verplicht voor wie BTW-plichtig is')" />
             </div>
         </STSplitInputs>
 
@@ -73,7 +73,8 @@ import CustomPeppolEndpointInput from './CustomPeppolEndpointInput.vue';
 import RegisteredCompanyBox from './RegisteredCompanyBox.vue';
 
 /**
- * The billing details of an organization itself, with the company register. During a checkout we use CompanyInputBox.
+ * The billing details of an organization or its customer, filled in by an administrator with the company register.
+ * During a checkout we use CompanyInputBox.
  */
 const props = defineProps<{
     company: Company;
@@ -312,7 +313,7 @@ async function confirmDifferences(): Promise<boolean> {
         return true;
     }
     const choice = await CenteredMessage.show({
-        title: $t('%aNh'),
+        title: $t('De gegevens verschillen van de KBO'),
         description: $t('%aKP'),
         diff: { beforeLabel: $t('%aLg'), afterLabel: $t('%aKR'), items: differences.value },
         buttons: [

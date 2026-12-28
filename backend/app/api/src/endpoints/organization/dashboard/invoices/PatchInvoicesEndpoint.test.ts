@@ -450,6 +450,23 @@ describe('Endpoint.PatchInvoicesEndpoint', () => {
             );
             expect((await Payment.getByID(struct.payments[0].id))!.invoiceId).toBeNull();
         });
+
+        test('the VAT number is looked up for an invoice with reverse charged VAT', async () => {
+            // When the company register is unavailable, the form only has the company number
+            vies.validNumbers.add('0477127063');
+            const { organization, user, struct, body } = await setup();
+            struct.customer.company!.companyNumber = '0477127063';
+            struct.customer.company!.VATNumber = null;
+            struct.seller = Company.create({
+                name: 'Dutch seller',
+                VATNumber: 'NL301828519B01',
+                address: Address.createDefault(Country.Netherlands),
+            });
+            struct.items[0].VATExcempt = VATExcemptReason.IntraCommunityServices;
+
+            const [invoice] = (await patchInvoices({ body, organization, user })).body;
+            expect(invoice.customer.company!.VATNumber).toBe('BE0477127063');
+        });
     });
 
     describe('Creating receipts', () => {

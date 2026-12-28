@@ -3,7 +3,7 @@
         {{ $t('%aHE') }}
     </STMessageBox>
     <STMessageBox v-else-if="!registeredCompany.isActive" variant="warning" size="small">
-        {{ $t('%aR7', { name: registeredCompany.fullName || registeredCompany.companyNumber }) }}
+        {{ $t('{name} is stopgezet volgens de KBO. Kijk het ondernemingsnummer na.', { name: registeredCompany.fullName || registeredCompany.companyNumber }) }}
     </STMessageBox>
     <STMessageBox v-else-if="isDifferent" size="small">
         {{ description }}

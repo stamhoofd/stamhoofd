@@ -231,14 +231,17 @@ describe('Endpoint.GetRegisteredCompany', () => {
         },
     );
 
-    test('A user who can only manage the finances can look up a company for a payment account', async () => {
-        kbo.companies.set(number, { legalFormCode: '017', names: { nl: 'Ruimtereis' } });
-        const getCompany = await createAdmin(PermissionLevel.None, {
-            accessRights: [AccessRight.OrganizationFinanceDirector],
-        });
+    test.each([AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationManagePayments])(
+        'A user with only the access right %s can look up a company',
+        async (accessRight) => {
+            kbo.companies.set(number, { legalFormCode: '017', names: { nl: 'Ruimtereis' } });
+            const getCompany = await createAdmin(PermissionLevel.None, {
+                accessRights: [accessRight],
+            });
 
-        expect((await getCompany(number)).name).toBe('Ruimtereis');
-    });
+            expect((await getCompany(number)).name).toBe('Ruimtereis');
+        },
+    );
 
     test('An administrator of another organization can not look up a company', async () => {
         TestUtils.setEnvironment('userMode', 'platform');

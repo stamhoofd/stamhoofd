@@ -5,9 +5,9 @@ setup();
 // other imports
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { KboMocker, STPackageService, ViesMocker } from '@stamhoofd/backend/tests/helpers';
 import type { Member } from '@stamhoofd/models';
-import { BalanceItem, BalanceItemFactory, BalanceItemPayment, CachedBalance, MemberFactory, Organization, Payment, STPackageFactory } from '@stamhoofd/models';
+import { BalanceItem, BalanceItemFactory, BalanceItemPayment, CachedBalance, Invoice, MemberFactory, Organization, Payment, STPackageFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Company, PaymentCustomer, PaymentMethod, PaymentStatus, PaymentType, Permissions, STPackageBundle, UserPermissions } from '@stamhoofd/structures';
 import { WorkerData } from '../helpers/index.js';
@@ -177,5 +177,50 @@ test.describe('Receivable balance invoices', () => {
             await expect(page.getByText('Gefactureerd', { exact: true })).toHaveCount(2);
             await expect(page.getByText('Nog niet gefactureerd')).toHaveCount(0);
         });
+    });
+
+    test('an admin can invoice another company that is looked up in the company register', async ({ page }) => {
+        const kbo = new KboMocker();
+        const vies = new ViesMocker();
+        // VIES answers are cached between tests, so use a number that no other test uses
+        kbo.companies.set('0417497106', { legalFormCode: '017', names: { nl: 'Ruimtereis' }, hasVATNumber: true });
+        vies.validNumbers.add('0417497106');
+        kbo.start();
+        vies.start();
+
+        try {
+            await gotoReceivableBalance(page);
+            await page.getByRole('button', { name: 'Factuur opmaken' }).click();
+            await focusedPopup(page).getByTestId('save-button').click();
+
+            const popup = focusedPopup(page);
+            const save = popup.getByRole('button', { name: 'Opslaan' });
+            await popup.getByText('Andere', { exact: true }).click();
+            await popup.getByText('Bedrijf of organisatie').click();
+            await expect(popup.getByTestId('legal-form')).toBeVisible();
+            await expect(popup.getByPlaceholder('bv. Ruimtereis')).toHaveCount(0);
+            await save.click();
+            await expect(popup.getByText('Verplicht in te vullen')).toBeVisible();
+            // The summary, not the seller
+            await expect(popup.locator('.seeker-box').getByText('Feitelijke vereniging')).toHaveCount(0);
+
+            await popup.getByRole('textbox', { name: 'Ondernemingsnummer' }).pressSequentially('BE 0417.497.106', { delay: 30 });
+            const name = popup.getByPlaceholder('bv. Ruimtereis');
+            await expect(name).toHaveValue('Ruimtereis');
+            await expect(popup.getByText('0417497106 (BTW-plichtig)')).toBeVisible();
+
+            await name.fill('Maanreis');
+            await save.click();
+            await expect(page.getByText('De gegevens verschillen van de KBO')).toBeVisible();
+            await page.getByRole('button', { name: 'KBO-gegevens overnemen' }).click();
+            await expect(page.getByText('Een nieuwe factuur werd aangemaakt')).toBeVisible();
+
+            const [invoice] = await Invoice.where({ organizationId: organization.id });
+            expect(invoice.customer.company).toMatchObject({ name: 'Ruimtereis', companyNumber: '0417497106', VATNumber: 'BE0417497106' });
+            expect(kbo.requests).toHaveLength(1);
+        } finally {
+            kbo.stop();
+            vies.stop();
+        }
     });
 });

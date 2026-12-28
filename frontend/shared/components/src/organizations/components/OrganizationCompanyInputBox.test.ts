@@ -126,7 +126,7 @@ async function selectCountry(name: string) {
 
 test('the VAT number is only asked in the Netherlands', async () => {
     const { company, validator } = renderInputBox(Company.create({ name: 'Ruimtereis', legalForm: CompanyLegalForm.Association, companyNumber: '68750110', VATNumber: 'NL001234567B01', address: createAddress('Demostraat', Country.Netherlands) }), false);
-    const field = page.getByText('Enkel verplicht als je BTW-plichtig bent');
+    const field = page.getByText('Enkel verplicht voor wie BTW-plichtig is');
     await expect.element(field).toBeVisible();
 
     await selectCountry('Frankrijk');
