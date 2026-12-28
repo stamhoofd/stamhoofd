@@ -57,8 +57,8 @@ export class NativeKeyboard {
  * - `visualViewport` shrinks when the keyboard opens (iOS Safari, Android without the VirtualKeyboard API), and iOS
  *   moves it down (`offsetTop`) to show the focused field. The keyboard covers what the visual viewport leaves out of
  *   the screen, wherever iOS moved it;
- * - with `navigator.virtualKeyboard.overlaysContent` (Chrome on Android, set by the apps) the keyboard lies over the
- *   page without resizing anything: only `keyboardHeight` tells how high it is. Chrome still shrinks the visual
+ * - with `navigator.virtualKeyboard.overlaysContent` (the native app on Android, Chromium on other tablets) the keyboard lies
+ *   over the page without resizing anything: only `keyboardHeight` tells how high it is. Chrome still shrinks the visual
  *   viewport by its autofill bar (passwords, cards, addresses), which lies above the keyboard, so both add up;
  * - a native app reports the keyboard itself (`nativeKeyboardHeight`). The web view may also shrink its visual
  *   viewport by the keyboard, so the larger of both counts.
@@ -90,4 +90,17 @@ function clamp(value: number, min: number, max: number) {
         return min;
     }
     return Math.min(max, Math.max(min, value));
+}
+
+/** A field the user types text in. A date, a file or a slider opens something else. */
+export function isTextField(element: EventTarget | null): element is HTMLElement {
+    return element instanceof HTMLElement && element.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"])');
+}
+
+/**
+ * Whether the virtual keyboard can be open while this element has the focus. A button, a menu or the page itself can also
+ * have the focus, but then the keyboard is closed or closing. What has the focus inside an iframe is unknown.
+ */
+export function opensKeyboard(element: EventTarget | null): boolean {
+    return isTextField(element) || (element instanceof HTMLElement && (element.isContentEditable || element.tagName === 'IFRAME'));
 }

@@ -28,7 +28,7 @@ import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
 import { BottomSheetStackEntry, type BottomSheetStack } from './BottomSheetStack.js';
 import { KeyboardFollowSpring } from './KeyboardFollowSpring.js';
-import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, NativeKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
+import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, NativeKeyboard, opensKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
 import { animationStep, bezierMotion, timelineTime, type Bezier } from './sheetMotion.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
@@ -59,6 +59,11 @@ const animated = props.root.animated && !reducedMotion;
 const closing = ref(false);
 /** The view is asked whether it may close, e.g. with a dialog about unsaved changes. */
 let asking = false;
+/**
+ * No field has the focus, so the keyboard closes. Safari only resizes the visual viewport about half a second later, so
+ * until then the sheet does not use it.
+ */
+let keyboardCloses = !opensKeyboard(document.activeElement) && hidesKeyboardHeight();
 /** Where the virtual keyboard is. The surface pads its content for it. */
 const viewport = ref<KeyboardViewport>(readViewport());
 let viewportFrameRequest: number | null = null;
@@ -296,8 +301,15 @@ function renderFrame() {
     }
 }
 
+/** The visual viewport is a keyboard smaller than the page, not only a bar of the browser. */
+function hidesKeyboardHeight() {
+    return document.documentElement.clientHeight - (window.visualViewport?.height ?? Infinity) > 200;
+}
+
 function readViewport() {
-    return getKeyboardViewport(window.innerHeight, window.visualViewport ?? null, getOverlaidKeyboardHeight(), NativeKeyboard.height);
+    const visual = keyboardCloses ? null : (window.visualViewport ?? null);
+    // Not innerHeight: Safari 27 leaves the keyboard out of it for a few frames when it scrolls the page to the field
+    return getKeyboardViewport(document.documentElement.clientHeight, visual, getOverlaidKeyboardHeight(), NativeKeyboard.height);
 }
 
 /**
@@ -310,6 +322,22 @@ function onViewportChange() {
     }
 }
 
+function onVisualViewportResize() {
+    keyboardCloses = false;
+    onViewportChange();
+}
+
+/** When another field gets the focus, `onFocusIn` follows right away, before the sheet moves. */
+function onFocusOut() {
+    keyboardCloses = true;
+    onViewportChange();
+}
+
+function onFocusIn(event: Event) {
+    keyboardCloses = !opensKeyboard(event.target);
+    onViewportChange();
+}
+
 function updateViewport() {
     viewportFrameRequest = null;
     const next = readViewport();
@@ -317,27 +345,30 @@ function updateViewport() {
     if (next.height === current.height && next.top === current.top && next.bottom === current.bottom) {
         return;
     }
-    // Read before anything is written in this frame
-    const heightBefore = getSurfaceElement()?.offsetHeight ?? 0;
+    // Not from the DOM: when the browser made the page shorter, the surface already has its new height
+    const { width: widthBefore, height: heightBefore } = stackEntry;
     viewport.value = next;
     nextTick(() => {
         // Keep the field the user is typing in visible, then move the sheet to its new height from where it is drawn
         keepFocusVisible();
-        followKeyboard(heightBefore);
+        if (getSurfaceElement()?.offsetWidth === widthBefore) {
+            followKeyboard(current.height - heightBefore, next.height);
+        }
     }).catch(console.error);
 }
 
 /**
- * The padding for the keyboard changed the height of a sheet shorter than the screen, so its top moved at once. The
- * sheet keeps being drawn where it was, and a spring moves it to its new place from there. A change that arrives
- * halfway moves it on from where it is drawn: the sheet never jumps, and moves the same way as the keyboard.
+ * The keyboard moved the top of a sheet shorter than the screen at once: the padding for the keyboard made the sheet
+ * higher, or the browser made the page shorter (`interactive-widget=resizes-content`). The sheet keeps being drawn where
+ * it was, and a spring moves it to its new place from there. A change that arrives halfway moves it on from where it is
+ * drawn: the sheet never jumps, and moves the same way as the keyboard.
  */
-function followKeyboard(heightBefore: number) {
+function followKeyboard(topBefore: number, pageHeight: number) {
     const surfaceElement = getSurfaceElement();
-    if (!surfaceElement || heightBefore <= 0) {
+    if (!surfaceElement || stackEntry.height <= 0) {
         return;
     }
-    const delta = surfaceElement.offsetHeight - heightBefore;
+    const delta = topBefore - (pageHeight - surfaceElement.offsetHeight);
     if (Math.abs(delta) < 0.5 || reducedMotion) {
         return;
     }
@@ -408,10 +439,12 @@ function keepFocusVisible() {
 
 function listenToViewport(listen: boolean) {
     const method = listen ? 'addEventListener' : 'removeEventListener';
-    window.visualViewport?.[method]('resize', onViewportChange, { passive: true });
+    window.visualViewport?.[method]('resize', onVisualViewportResize, { passive: true });
     window.visualViewport?.[method]('scroll', onViewportChange, { passive: true });
     getVirtualKeyboard()?.[method]('geometrychange', onViewportChange, { passive: true });
     NativeKeyboard.events[method]('change', onViewportChange);
+    document[method]('focusout', onFocusOut);
+    document[method]('focusin', onFocusIn);
 }
 
 onMounted(() => {

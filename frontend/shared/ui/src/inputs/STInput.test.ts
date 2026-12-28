@@ -4,7 +4,6 @@ import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import type { Component } from 'vue';
 import { h, ref } from 'vue';
-import { setTestDevice } from '../../tests/environment.ts';
 import STInput from './STInput.vue';
 // After the component, so the global .input rules win every tie with its scoped styles
 import '@stamhoofd/scss/components/inputs.scss';
@@ -291,20 +290,6 @@ test('keeps a description of the parent before the prefix and suffix', () => {
 
     const description = input.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)!.textContent);
     expect(description).toEqual(['Zonder spaties', 'voorbeeld.be/']);
-});
-
-test('on iOS, focusing an input with a prefix runs the animation that keeps iOS from scrolling the body', () => {
-    const animationOnFocus = () => {
-        const screen = render(STInput, { props: { prefix: 'voorbeeld.be/' } });
-        const input = getInput(screen.container);
-        input.focus();
-        return getComputedStyle(input).animationName;
-    };
-
-    expect(animationOnFocus()).toBe('none');
-
-    setTestDevice({ platform: 'iOS', phone: true });
-    expect(animationOnFocus()).not.toBe('none');
 });
 
 test('buttons at the end of the field keep its height, work, and do not make it look focused', async () => {

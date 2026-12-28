@@ -66,8 +66,8 @@
         --vh: min(1dvh, 1lvh); // Bug in Safari 15, fixed in Safari 16.1, where 1dvh was larger than possible and caused bugs
     }
 
-    // Support for VirtualKeyboard API (Chrome on Android). While the keyboard is open, ViewportHelper overrides it with
-    // a value that includes Chrome's autofill bar above the keyboard.
+    // The keyboard when it lies over the page (VirtualKeyboard API, native Android app). ViewportHelper sets it on iOS. In
+    // browsers on Android the page gets shorter instead (interactive-widget=resizes-content), and this stays 0.
     --keyboard-height: 0px;
     --keyboard-height: env(keyboard-inset-height, 0px);
 

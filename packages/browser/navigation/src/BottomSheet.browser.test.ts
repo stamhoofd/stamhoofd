@@ -237,10 +237,17 @@ function fakeVisualViewport() {
 function recordSheetTops() {
     const frames: { time: number; top: number }[] = [];
     let running = true;
+    // Vitest resizes the iframe around the test, which gets its new height one frame before its resize event. The page in
+    // a browser tab gets both in the same frame, so that frame does not count.
+    let pageHeight = document.documentElement.clientHeight;
+    const onResize = () => {
+        pageHeight = document.documentElement.clientHeight;
+    };
+    window.addEventListener('resize', onResize);
     const sample = (time: number) => {
         setTimeout(() => {
             const surface = query('surface');
-            if (running && surface) {
+            if (running && surface && document.documentElement.clientHeight === pageHeight) {
                 frames.push({ time, top: surface.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0) });
             }
         });
@@ -251,6 +258,7 @@ function recordSheetTops() {
     requestAnimationFrame(sample);
     return () => {
         running = false;
+        window.removeEventListener('resize', onResize);
         return frames;
     };
 }
@@ -1173,6 +1181,79 @@ describe('BottomSheet', () => {
             await frames(45);
 
             expectMovesUpSmoothly(stop(), restTop, restTop - 194);
+        });
+
+        test('the browser makes the page shorter for the keyboard (interactive-widget=resizes-content)', async () => {
+            const stack = await mount();
+            await presentSheet(stack);
+            const stop = recordSheetTops();
+            await frames(2);
+
+            await page.viewport(phone.width, phone.height - 150);
+            await frames(45);
+
+            expectMovesUpSmoothly(stop(), restTop, restTop - 150);
+            expect(query('content')!.style.paddingBottom).toBe('0px');
+        });
+
+        test('keeps its height when innerHeight leaves out the keyboard for a moment (Safari 27)', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentSheet(stack);
+            const surface = query('surface')!;
+            const innerHeight = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(phone.height - 150);
+
+            // The page is back, but innerHeight only follows later, without an event
+            viewport.resize(phone.height - 150);
+            await frames(3);
+            innerHeight.mockRestore();
+            await frames(45);
+
+            expect(surface.getBoundingClientRect().bottom).toBeCloseTo(phone.height, 0);
+            expect(surface.getBoundingClientRect().top).toBeCloseTo(restTop - 150, 0);
+        });
+
+        test('moves down as soon as no field has the focus, before Safari reports that the keyboard closed', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentSheet(stack);
+            const surface = query('surface')!;
+            const field = document.createElement('input');
+            field.style.position = 'absolute';
+            surface.append(field);
+            field.focus();
+            viewport.keyboard(150);
+            await expect.poll(() => surface.getBoundingClientRect().top).toBeCloseTo(restTop - 150, 0);
+
+            field.blur();
+            await expect.poll(() => surface.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
+
+            // The button of a dialog gets the focus while the keyboard still closes
+            const button = document.createElement('button');
+            button.style.position = 'absolute';
+            surface.append(button);
+            button.focus();
+            await frames(10);
+            expect(surface.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
+
+            // The keyboard opens again before Safari reported that it closed
+            field.focus();
+            await expect.poll(() => surface.getBoundingClientRect().top).toBeCloseTo(restTop - 150, 0);
+        });
+
+        test('opens at its place when the keyboard of the page below still closes', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            viewport.keyboard(300);
+            const stop = recordSheetTops();
+            await presentSheet(stack);
+            viewport.keyboard(0);
+            await frames(20);
+
+            const tops = stop().map(({ top }) => top);
+            expect(tops.at(-1)).toBeCloseTo(restTop, 0);
+            // The opening animation goes a few pixels too far
+            expect(Math.min(...tops)).toBeGreaterThan(restTop - 30);
         });
 
         test('a push and a pop that interrupts it, while the sheet follows the keyboard', async () => {
