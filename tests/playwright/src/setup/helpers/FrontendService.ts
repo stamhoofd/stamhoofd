@@ -73,8 +73,9 @@ export class FrontendService implements ServiceHelper {
             void this.handleStaticRequest(root, html, request, response);
         });
 
-        // Set a timeout for all requests to make sure nothing keeps hanging for too long
-        server.setTimeout(10_000);
+        // Nothing should hang forever. On a busy runner in CI, an answer can take more than 10 seconds: a page without its
+        // styles then fails a test.
+        server.setTimeout(60_000);
         const sockets = new Set<Socket>();
 
         server.on('connection', (socket) => {

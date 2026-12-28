@@ -97,7 +97,8 @@ export const test = base.extend<
         },
         {
             scope: 'worker',
-            timeout: 120000,
+            // The runners with a phone are a lot slower
+            timeout: process.env.PLAYWRIGHT_IOS_DEVICE || process.env.PLAYWRIGHT_ANDROID_BROWSER ? 10 * 60_000 : 120_000,
             auto: true,
         },
     ],

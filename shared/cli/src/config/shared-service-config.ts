@@ -23,7 +23,7 @@ export const metabaseImage = 'docker.io/metabase/metabase:v0.63.3';
 
 /**
  * The local SSO server. Kept in sync with the image the Playwright CI job pre-pulls
- * (.github/workflows/ci.yml).
+ * (.github/actions/playwright-services/action.yml).
  */
 export const keycloakImage = 'quay.io/keycloak/keycloak:26.0.7';
 

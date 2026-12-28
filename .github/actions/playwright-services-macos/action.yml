@@ -1,0 +1,68 @@
+name: 'Playwright services (macOS)'
+description: 'Installs what the global setup of the Playwright tests expects on a macOS runner, which has no containers: MySQL, DNS for the test domains and Caddy with a trusted certificate. Without the SSO server.'
+
+runs:
+    using: 'composite'
+    steps:
+        - name: Start MySQL
+          shell: bash
+          env:
+              HOMEBREW_NO_AUTO_UPDATE: '1'
+              HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          run: |
+              retry() { "$@" || { sleep 20; "$@"; } || { sleep 60; "$@"; }; }
+              retry brew install --quiet mysql@8.4
+              bin=$(brew --prefix mysql@8.4)/bin
+              "$(brew --prefix mysql@8.4)/support-files/mysql.server" start
+              "$bin/mysql" -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED BY 'root'; CREATE DATABASE \`stamhoofd-tests\`;"
+              "$bin/mysql" -h127.0.0.1 -uroot -proot -e 'SELECT VERSION()'
+        - name: Cache CoreDNS and Caddy
+          id: cache
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.playwright-services
+              key: playwright-services-${{ runner.os }}-${{ runner.arch }}-coredns-1.13.1-caddy-2.10.2-go-1.25.5
+        # The same versions as in the action for Linux, which explains the plugin of Caddy
+        - name: Install CoreDNS and Caddy
+          if: steps.cache.outputs.cache-hit != 'true'
+          shell: bash
+          env:
+              HOMEBREW_NO_AUTO_UPDATE: '1'
+              HOMEBREW_NO_INSTALL_CLEANUP: '1'
+              # Homebrew only has the newest Go, and Caddy 2.10 crashes when it is built with Go 1.27
+              GOTOOLCHAIN: go1.25.5
+          run: |
+              retry() { "$@" || { sleep 20; "$@"; } || { sleep 60; "$@"; }; }
+              mkdir -p ~/.playwright-services
+              curl -fsSL --retry 3 https://github.com/coredns/coredns/releases/download/v1.13.1/coredns_1.13.1_darwin_arm64.tgz | tar -xz -C ~/.playwright-services
+              retry brew install --quiet go
+              retry go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.5
+              retry "$(go env GOPATH)/bin/xcaddy" build v2.10.2 --with github.com/caddyserver/replace-response --output ~/.playwright-services/caddy
+        - name: Add CoreDNS and Caddy to PATH
+          shell: bash
+          run: echo "$HOME/.playwright-services" >> "$GITHUB_PATH"
+        # Only for the test domains: the other domains keep the DNS of the runner
+        - name: Start CoreDNS
+          shell: bash
+          run: |
+              sudo SERVER_IP=127.0.0.1 nohup "$(command -v coredns)" -conf .development/Corefile > "$RUNNER_TEMP/coredns.log" 2>&1 &
+              sudo mkdir -p /etc/resolver
+              echo 'nameserver 127.0.0.1' | sudo tee /etc/resolver/stamhoofd
+              for _ in $(seq 30); do
+                  if dscacheutil -q host -a name test.stamhoofd | grep -q 'ip_address: 127.0.0.1'; then
+                      exit 0
+                  fi
+                  sleep 1
+              done
+              echo 'test.stamhoofd does not resolve to 127.0.0.1'
+              cat "$RUNNER_TEMP/coredns.log"
+              exit 1
+        - name: Trust the certificate of Caddy
+          shell: bash
+          run: |
+              caddy start
+              # Creates the certificate
+              curl -fsS http://localhost:2019/pki/ca/local >/dev/null
+              caddy stop
+              certificate="$HOME/Library/Application Support/Caddy/pki/authorities/local/root.crt"
+              sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$certificate"

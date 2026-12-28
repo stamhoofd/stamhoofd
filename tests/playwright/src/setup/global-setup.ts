@@ -40,6 +40,10 @@ export default async function globalSetup() {
     // The SSO server is only reachable once its Caddy route is in place. Runs next to the frontend
     // build and the migrations, which take far longer.
     const startSso = async () => {
+        if (!SsoHelper.isNeeded) {
+            console.log('Skipped SSO server.');
+            return;
+        }
         console.log('Starting SSO server...');
         await SsoHelper.start(workerCount);
         console.log('SSO server started.');

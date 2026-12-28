@@ -1,0 +1,139 @@
+name: 'Playwright services'
+description: 'Installs what the global setup of the Playwright tests expects on the runner: DNS for the test domains, Caddy with a trusted certificate, and the image of the SSO server. Restore /etc/resolv.conf from $RUNNER_TEMP/original-resolv.conf afterwards.'
+
+inputs:
+    sso:
+        description: 'Whether the tests need the SSO server'
+        default: 'true'
+
+runs:
+    using: 'composite'
+    steps:
+        - name: Restore CoreDNS cache
+          id: cache-coredns
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: .coredns
+              key: coredns-v1.13.1
+        - name: Install CoreDNS
+          if: steps.cache-coredns.outputs.cache-hit != 'true'
+          shell: bash
+          run: |
+              mkdir -p .coredns
+              curl -fL --retry 3 -o .coredns/coredns.tgz \
+              https://github.com/coredns/coredns/releases/download/v1.13.1/coredns_1.13.1_linux_amd64.tgz
+              tar -xzf .coredns/coredns.tgz -C .coredns
+              chmod +x .coredns/coredns
+        - name: Add CoreDNS to PATH
+          shell: bash
+          run: echo "${GITHUB_WORKSPACE}/.coredns" >> $GITHUB_PATH
+        - name: Check CoreDNS version
+          shell: bash
+          run: coredns -version
+        - name: Disable default DNS
+          shell: bash
+          run: |
+              sudo cp -L /etc/resolv.conf "$RUNNER_TEMP/original-resolv.conf"
+              sudo systemctl stop systemd-resolved
+              sudo rm /etc/resolv.conf
+              echo "nameserver 127.0.0.1" | sudo tee /etc/resolv.conf
+        # The Corefile reads SERVER_IP. Ubuntu 26.04 runners ship sudo-rs, which ignores `-E`
+        # ("preserving the entire environment is not supported"), so pass the variable explicitly.
+        - name: Run coredns
+          shell: bash
+          run: export SERVER_IP=127.0.0.1 && . .development/loadenv.sh && sudo --preserve-env=SERVER_IP ./.coredns/coredns -conf .development/Corefile &
+        - name: Use local DNS
+          shell: bash
+          run: sudo sed -i '1inameserver 127.0.0.1' /etc/resolv.conf
+        - name: Log coredns corefile path
+          shell: bash
+          run: ps aux | grep coredns
+        - name: Log corefile
+          shell: bash
+          run: cat .development/Corefile
+        - name: List DNS servers
+          shell: bash
+          run: sudo cat /etc/resolv.conf
+        - name: Log if DNS is running
+          shell: bash
+          run: ps aux | grep coredns
+        - name: Log if DNS is listening
+          shell: bash
+          run: sudo netstat -tulnp | grep ":53"
+        - name: Check DNS resolver
+          shell: bash
+          run: dig test.stamhoofd @127.0.0.1
+        - name: Check DNS resolution
+          shell: bash
+          run: |
+              DOMAIN="test.stamhoofd"
+              EXPECTED_IP="127.0.0.1"
+
+              ACTUAL_IP=$(dig +short A "$DOMAIN" | head -n1)
+
+              echo "Expected IP: $EXPECTED_IP"
+              echo "Actual IP:   $ACTUAL_IP"
+
+              if [[ "$ACTUAL_IP" != "$EXPECTED_IP" ]]; then
+                  echo "❌ DNS check failed! $DOMAIN resolved to $ACTUAL_IP"
+                  exit 1
+              fi
+
+                echo "✅ DNS check passed!"
+        # Now Caddy certificates are trusted by the system. Now we need to add it to Chromium as well.
+        - name: Install libnss3-tools
+          shell: bash
+          run: command -v certutil || (sudo apt-get update && sudo apt-get install -y libnss3-tools)
+        - name: Cache Caddy
+          id: caddy-cache
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: /usr/local/bin/caddy
+              key: caddy-${{ runner.os }}-v2.10.2-replace-response-go-1.25.5
+        - name: Install Caddy if missing
+          if: steps.caddy-cache.outputs.cache-hit != 'true'
+          # The Caddy config uses the replace_response handler (webshop strict-dynamic CSP nonce),
+          # which the stock Caddy release does not bundle, so `caddy run`/`validate` would reject it.
+          # Build a custom binary that compiles the plugin in via xcaddy, pinned to the same Caddy
+          # version. This mirrors the custom Caddy image built for local dev (see caddy-service.ts).
+          shell: bash
+          env:
+              # Caddy 2.10 crashes when it is built with Go 1.27
+              GOTOOLCHAIN: go1.25.5
+          run: |
+              retry() { "$@" || { sleep 20; "$@"; } || { sleep 60; "$@"; }; }
+              retry go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.5
+              retry "$(go env GOPATH)/bin/xcaddy" build v2.10.2 \
+                --with github.com/caddyserver/replace-response \
+                --output ./caddy
+              sudo mv ./caddy /usr/local/bin/caddy
+              sudo chmod +x /usr/local/bin/caddy
+        - name: Verify Caddy
+          shell: bash
+          run: caddy version
+        - name: Give Caddy permissions to bind to privileged ports
+          shell: bash
+          run: sudo setcap 'cap_net_bind_service=+ep' $(which caddy)
+        - name: Caddy trust
+          shell: bash
+          run: caddy start && sudo caddy trust && caddy stop
+        - name: Log ca certificates
+          shell: bash
+          run: sudo ls -la /usr/local/share/ca-certificates
+
+        # Add chrome certificates to nss
+        - name: Create initial NSS database for Chromium
+          shell: bash
+          run: |
+              mkdir -p $HOME/.pki/nssdb
+              certutil -N -d sql:$HOME/.pki/nssdb --empty-password
+        - name: Add trusted CA certificate to NSS
+          shell: bash
+          run: certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n Caddy_Local_Authority -i /usr/local/share/ca-certificates/Caddy_Local_Authority*
+        # The Playwright global setup starts a local SSO server (Keycloak) that the SSO login tests
+        # sign in on. Pull it up front so a cold registry pull cannot eat into the setup timeout.
+        # Keep the tag in sync with keycloakImage in shared/cli/src/config/shared-service-config.ts.
+        - name: Pull SSO server image
+          if: inputs.sso == 'true'
+          shell: bash
+          run: docker pull quay.io/keycloak/keycloak:26.0.7

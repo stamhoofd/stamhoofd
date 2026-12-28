@@ -1,0 +1,53 @@
+name: 'Check phone screenshots'
+description: 'Fails when the Android or iOS tests changed a screenshot of the repository, and uploads the new ones. Run the tests with --update-snapshots=changed before this.'
+
+inputs:
+    project:
+        description: 'The Playwright project: android or ios'
+        required: true
+
+runs:
+    using: 'composite'
+    steps:
+        - name: Check screenshots
+          id: check
+          shell: bash
+          env:
+              ARTIFACT: screenshots-${{ inputs.project }}
+              PROJECT: ${{ inputs.project }}
+          run: |
+              folder=tests/playwright/src/tests/screenshots/$PROJECT
+              if ! ls "$folder"/*.png; then
+                  echo "::error::There are no screenshots in $folder"
+                  exit 1
+              fi
+              changed=$(git status --porcelain --untracked-files=all -- "$folder" | cut -c4-)
+              if [ -z "$changed" ]; then
+                  exit 0
+              fi
+              echo 'changed=true' >> "$GITHUB_OUTPUT"
+              {
+                  echo '### Screenshots are different'
+                  echo
+                  echo "$changed" | sed 's/^/- /'
+                  echo
+                  echo 'Is this how it should look? Commit the new screenshots, the pull request then shows the difference:'
+                  echo
+                  echo '```bash'
+                  echo "rm -r $folder && gh run download $GITHUB_RUN_ID -n $ARTIFACT -D $folder"
+                  echo '```'
+              } | tee -a "$GITHUB_STEP_SUMMARY"
+        - name: Upload new screenshots
+          if: steps.check.outputs.changed == 'true'
+          uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+          with:
+              name: screenshots-${{ inputs.project }}
+              path: tests/playwright/src/tests/screenshots/${{ inputs.project }}
+              retention-days: 14
+              overwrite: true
+        - name: Fail for new screenshots
+          if: steps.check.outputs.changed == 'true'
+          shell: bash
+          run: |
+              echo '::error::Screenshots are different, see the summary of this run for how to approve them'
+              exit 1

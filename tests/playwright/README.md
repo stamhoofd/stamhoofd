@@ -106,6 +106,59 @@ Playwright has no touch gestures: dispatch `touchstart`, `touchmove` and `touche
 
 Components that no view uses yet can get a test page in `frontend/app/web-app/playwright`. Only the Playwright build includes those pages, at `/playwright/<name>.html` on the dashboard.
 
+## Android and iOS tests (real keyboard)
+
+Files ending in `.android.spec.ts` run in a browser in an Android emulator, and files ending in `.ios.spec.ts` in Safari in an iOS simulator, with the real keyboard and real taps. They check that the keyboard does not cover the field the user types in or the button of a step, which no other test can: the other browsers have no keyboard. New versions of these browsers sometimes change this.
+
+The weekly run in CI runs them, and reports a failure in Slack. Run them on a pull request with the label `ci: run weekly tests`, or on a branch with `gh workflow run ci.yml --ref <branch>`.
+
+| Job                          | Version                                                                                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Android Tests (newest)`     | The newest Android with the Chromium that was built last, so we notice a problem before that version of Chrome comes out. It is not a finished version: a failure can also be a bug that Chromium still fixes. |
+| `Android Tests (36)`         | Android 16 with Chrome 133, with [screenshots](#screenshots)                                                                                                                                                   |
+| `Android Tests (older)`      | Another older Android every week, with the Chrome it came with                                                                                                                                                 |
+| `iOS Tests (newest)`, `(26)` | The newest iOS and iOS 26 on the runners of GitHub                                                                                                                                                             |
+| `iOS Tests (18.5)`           | iOS 18.5, with [screenshots](#screenshots)                                                                                                                                                                     |
+
+When a test fails, you do not need a phone to see why. The summary of the run, a comment on the pull request and Slack (weekly run) link to a page with the screen at that moment, with lines for the keyboard, the field and the button, and a video. The artifact `android-<version>` or `ios-<version>` of the run has the same and more, such as the crashes of the browser. Open its `safari.xcresult` with Xcode to see the video of an iPhone next to every step.
+
+Do not measure animations: the emulators in CI are too slow for that. Always wait until nothing moves before checking a position, and never wait for a fixed time.
+
+### Screenshots
+
+The Android 36 and iOS 18.5 jobs compare the page with the screenshots in `src/tests/screenshots`. These versions (almost) never change, so a difference is a change of ours. The screenshots only have our page, without the bars of the browser and the keyboard.
+
+When a job fails because a screenshot is different, and it looks as it should, run the command in the comment on the pull request or in the summary of the run. It downloads the new screenshots into the repository. Commit them: the pull request shows the old and the new one next to each other.
+
+Do not make them on your computer, its fonts and colors are slightly different.
+
+### Run the Android tests
+
+Start an emulator with a `Google APIs` image (not `Google Play`) of Android 14 or later, for example from Android Studio, and run:
+
+```bash
+PLAYWRIGHT_ANDROID_BROWSER=com.android.chrome pnpm stam test e2e --workers 1
+```
+
+With this variable, only the Android tests run. Other browsers based on Chromium work too, with their package name (`org.chromium.chrome` for [Chromium snapshots](https://commondatastorage.googleapis.com/chromium-browser-snapshots/index.html?prefix=Android_Arm64/)).
+
+Use `AndroidPhone` to tap and type. A `click()` of Playwright moves a mouse, which can open the keyboard. Check positions with `phone.expectLayout()`: it waits until nothing moves, and asks Android where the keyboard is, because what the browser tells the page can be wrong.
+
+### Run the iOS tests
+
+You need a Mac with Xcode 26 or later. This creates and starts a new iPhone, and prints the variable for the next command:
+
+```bash
+tests/playwright/scripts/start-ios-simulator.sh newest
+PLAYWRIGHT_IOS_DEVICE=<id> pnpm stam test e2e --workers 1
+```
+
+With this variable, only the iOS tests run. Remove the iPhone afterwards with `xcrun simctl delete <id>`.
+
+Playwright cannot control Safari on iOS. The `.ios.spec.ts` file creates the webshop, and starts a UI test of the Xcode project in `ios/`, which has the steps and the checks. Use `Safari.tap()` and not `XCUIElement.tap()`: that one first scrolls to the element, which hides that our page did not.
+
+Safari only shows texts to that test, no test ids. The webshop of `createPhoneWebshop()` therefore gives buttons and fields their test id as label.
+
 ## Error resolving
 
 Here are some solutions for errors that may appear.

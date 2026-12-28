@@ -10,6 +10,11 @@ import { CaddyConfigHelper } from './CaddyConfigHelper.js';
  * exported by `@stamhoofd/cli` (ssoClientId, ssoClientSecret).
  */
 export class SsoHelper {
+    /** The Android and iOS tests do not sign in, and the macOS runners in CI cannot run containers. */
+    static get isNeeded() {
+        return !process.env.PLAYWRIGHT_IOS_DEVICE && !process.env.PLAYWRIGHT_ANDROID_BROWSER;
+    }
+
     /**
      * Built on demand, never cached: the hostname and port follow the slots this run reserved,
      * which are only known once the Caddy routes are configured.
