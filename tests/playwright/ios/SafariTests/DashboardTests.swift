@@ -21,6 +21,11 @@ final class DashboardTests: XCTestCase {
 
         // The test searches texts of the app
         phone.app.launchArguments = ["-AppleLanguages", "(nl-BE)", "-AppleLocale", "nl_BE"]
+        // The simulators of iOS 18.4 and 18.5 have a library of WebKit in the wrong place, so the app would crash:
+        // https://developer.apple.com/forums/thread/780073
+        if let root = environment["SIMULATOR_ROOT"] {
+            phone.app.launchEnvironment["DYLD_FALLBACK_LIBRARY_PATH"] = root + "/System/Cryptexes/OS/usr/lib/swift"
+        }
         phone.app.launch()
 
         try XCTContext.runActivity(named: "Search the organization") { _ in

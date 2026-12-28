@@ -24,7 +24,7 @@ async function limitTime<T>(promise: Promise<T>, message: string): Promise<T> {
     return await Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-type ElementLayout = {
+export type ElementLayout = {
     left: number;
     right: number;
     top: number;
@@ -113,6 +113,13 @@ export class AndroidPhone {
         for (const tab of tabs) {
             await tab.close();
         }
+        await this.ignoreStylus();
+    }
+
+    /** The screen of an emulator is also a stylus. Older versions of Chromium then act as if there is a mouse, unlike on a phone. */
+    private async ignoreStylus() {
+        const session = await this.page.context().newCDPSession(this.page);
+        await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     }
 
     /**
@@ -132,6 +139,7 @@ export class AndroidPhone {
         const webView = await this.device.webView({ pkg: this.app }, { timeout: startSeconds * 1000 });
         this.openedPage = await limitTime(webView.page(), 'The web view did not start');
         await this.page.addInitScript(script);
+        await this.ignoreStylus();
         await this.page.reload({ timeout: 60_000 });
         await this.measurePage();
     }

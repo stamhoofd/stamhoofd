@@ -6,7 +6,7 @@ setup();
 import { expect } from '@playwright/test';
 import { Organization } from '@stamhoofd/models';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { checkKeyboard, expectAboveKeyboard } from '../helpers/androidKeyboard.js';
+import { checkKeyboard, expectAboveKeyboard, expectSamePlace } from '../helpers/androidKeyboard.js';
 import { WorkerData } from '../helpers/index.js';
 import { createPhoneDashboard, getAppEnvironment } from '../helpers/phoneDashboard.js';
 
@@ -83,7 +83,8 @@ test.describe('Dashboard in the Android app', () => {
             await phone.expectLayout({ field, option }, ({ keyboardTop, pageScroll, elements }) => {
                 expect(keyboardTop, 'The keyboard is closed').toBeNull();
                 expect(pageScroll, 'The page behind the sheet is back at its place').toBe(0);
-                expect(elements, 'The sheet is back at its place').toEqual(before.elements);
+                expectSamePlace(elements.field, before.elements.field, 'The field is back at its place');
+                expectSamePlace(elements.option, before.elements.option, 'The first option is back at its place');
             });
             await phone.closeSheet();
             await expect(sheet).toHaveCount(0);

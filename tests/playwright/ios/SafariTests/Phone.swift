@@ -175,22 +175,28 @@ class Phone {
             XCTFail("\(field) does not have the focus", file: file, line: line)
             throw LayoutError()
         }
-        // A tap on every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then sometimes
-        // closes the one on the screen, and types nothing.
-        for character in text {
-            guard let key = findKey(String(character)) else {
-                XCTFail("The keyboard has no key \(character)", file: file, line: line)
-                throw LayoutError()
-            }
-            tap(at: CGPoint(x: key.midX, y: key.midY))
-        }
         // The value of a password field has a dot for every character
-        let value = NSPredicate(format: "value == %@", field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text)
-        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: value, object: field)], timeout: 30)
-        if result != .completed {
-            XCTFail("Typed \(text), but the field has \(field.value ?? "nothing")", file: file, line: line)
-            throw LayoutError()
+        let expected = field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text
+        // The simulator of a slow runner sometimes loses a tap on a key
+        for attempt in 1...3 {
+            if attempt > 1 {
+                try erase(field, file: file, line: line)
+            }
+            // A tap on every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then
+            // sometimes closes the one on the screen, and types nothing.
+            for character in text {
+                guard let key = findKey(String(character)) else {
+                    XCTFail("The keyboard has no key \(character)", file: file, line: line)
+                    throw LayoutError()
+                }
+                tap(at: CGPoint(x: key.midX, y: key.midY))
+            }
+            if waitForValue(field, NSPredicate(format: "value == %@", expected)) {
+                return
+            }
         }
+        XCTFail("Typed \(text), but the field has \(field.value ?? "nothing")", file: file, line: line)
+        throw LayoutError()
     }
 
     /// Removes everything from the field that has the focus.
@@ -199,15 +205,22 @@ class Phone {
             XCTFail("The keyboard has no key to remove a character", file: file, line: line)
             throw LayoutError()
         }
-        // An empty field has its placeholder as value
-        let isEmpty = NSPredicate(format: "value == placeholderValue OR value == ''")
-        for _ in 0..<((field.value as? String)?.count ?? 0) {
-            tap(at: CGPoint(x: key.frame.midX, y: key.frame.midY))
+        // Repeated for the same reason as in `type`
+        for _ in 1...3 {
+            for _ in 0..<((field.value as? String)?.count ?? 0) {
+                tap(at: CGPoint(x: key.frame.midX, y: key.frame.midY))
+            }
+            // An empty field has its placeholder as value
+            if waitForValue(field, NSPredicate(format: "value == placeholderValue OR value == ''")) {
+                return
+            }
         }
-        if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: isEmpty, object: field)], timeout: 30) != .completed {
-            XCTFail("The field still has \(field.value ?? "nothing")", file: file, line: line)
-            throw LayoutError()
-        }
+        XCTFail("The field still has \(field.value ?? "nothing")", file: file, line: line)
+        throw LayoutError()
+    }
+
+    private func waitForValue(_ field: XCUIElement, _ predicate: NSPredicate) -> Bool {
+        XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: field)], timeout: 15) == .completed
     }
 
     /// The place of a key. Uses shift when the keyboard has the letter in the other case.

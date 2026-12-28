@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
-import type { AndroidPhone } from './AndroidPhone.js';
+import type { AndroidPhone, ElementLayout } from './AndroidPhone.js';
 
 /** Checks that the keyboard is open, and does not cover the field or the button (or result) that belongs to it. */
 export async function expectAboveKeyboard(phone: AndroidPhone, elements: { field: Locator; button: Locator }) {
@@ -15,6 +15,13 @@ export async function expectAboveKeyboard(phone: AndroidPhone, elements: { field
         expect(field.covered, 'The field is visible').toBe(false);
         expect(button.covered, 'The button is visible').toBe(false);
     });
+}
+
+/** The browser rounds positions, so an element can end up a pixel next to where it was. */
+export function expectSamePlace(actual: ElementLayout, expected: ElementLayout, message: string) {
+    for (const side of ['left', 'right', 'top', 'bottom'] as const) {
+        expect(Math.abs(actual[side] - expected[side]), `${message} (${side}: ${actual[side]}, was ${expected[side]})`).toBeLessThanOrEqual(2);
+    }
 }
 
 /** Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it. */
@@ -40,7 +47,7 @@ export async function checkKeyboard(phone: AndroidPhone, { field, button, text }
     await phone.closeKeyboard();
     await phone.expectLayout({ field, button }, ({ keyboardTop, pageScroll, pageBottom, elements }) => {
         expect(keyboardTop, 'The keyboard is closed').toBeNull();
-        expect(elements.button, 'The button is back at its place').toEqual(before.elements.button);
+        expectSamePlace(elements.button, before.elements.button, 'The button is back at its place');
         // The page can stay scrolled
         expect(elements.field.bottom, 'The field is on the page').toBeLessThanOrEqual(pageBottom);
         expect(elements.field.covered, 'The field is visible').toBe(false);
