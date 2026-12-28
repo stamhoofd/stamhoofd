@@ -87,15 +87,15 @@ type Tile = { id: string; label: string; icon: PickedIcon; selected: boolean; in
 const maximumMoreIcons = 72;
 
 const $t = useTranslate();
-const searchText = $t('Zoek een icoon');
-const uploadText = $t('Eigen icoon');
-const noIconText = $t('Geen icoon');
+const searchText = $t('%aYx');
+const uploadText = $t('%aVe');
+const noIconText = $t('%aTW');
 const resetText = $t('%x');
 const noResultsText = $t('%1XB');
 // Also for an icon of the other set: only its svg is known
-const ownIconText = $t('Ander icoon');
-const loadingFailedText = $t('We konden niet alle iconen laden. Controleer je internetverbinding en zoek opnieuw.');
-const moreIconsText = $t('Meer iconen');
+const ownIconText = $t('%aWF');
+const loadingFailedText = $t('%aTi');
+const moreIconsText = $t('%aXp');
 
 const dismiss = useDismiss();
 const show = useShow();

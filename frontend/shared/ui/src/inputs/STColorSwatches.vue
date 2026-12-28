@@ -35,20 +35,20 @@ const props = withDefaults(defineProps<{
 const model = defineModel<string | null>({ default: null });
 
 const $t = useTranslate();
-const label = computed(() => props.label ?? $t('Kleur'));
-const customLabel = $t('Andere kleur');
+const label = computed(() => props.label ?? $t('%aXh'));
+const customLabel = $t('%aYG');
 const name = useId();
 
 const colors = [
-    { color: '#6b6b6b', label: $t('Grijs') },
-    { color: '#e5383b', label: $t('Rood') },
-    { color: '#f3722c', label: $t('Oranje') },
-    { color: '#eab308', label: $t('Geel') },
-    { color: '#2fa84f', label: $t('Groen') },
-    { color: '#17a2b8', label: $t('Turquoise') },
-    { color: '#0053ff', label: $t('Blauw') },
-    { color: '#7c4dff', label: $t('Paars') },
-    { color: '#e64398', label: $t('Roze') },
+    { color: '#6b6b6b', label: $t('%aWX') },
+    { color: '#e5383b', label: $t('%aYs') },
+    { color: '#f3722c', label: $t('%aYj') },
+    { color: '#eab308', label: $t('%aUr') },
+    { color: '#2fa84f', label: $t('%aXx') },
+    { color: '#17a2b8', label: $t('%aX5') },
+    { color: '#0053ff', label: $t('%aUX') },
+    { color: '#7c4dff', label: $t('%aY0') },
+    { color: '#e64398', label: $t('%aXB') },
 ];
 
 /** Also selects a circle for a color saved in capitals. Null for text that is no color, which could be other CSS. */

@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div v-if="!loading && webshop" class="st-view full-width webshop-seating-view">
-            <STNavigationBar :title="$t('Bezetting')">
+            <STNavigationBar :title="$t('%aXs')">
                 <template v-if="hasFullPermissions && seatingPlan" #right>
                     <button class="icon edit button" type="button" :aria-label="$t('%a2B')" data-testid="edit-seating-plan-button" @click="editSeatingPlan" />
                 </template>
@@ -9,11 +9,11 @@
 
             <main>
                 <h1 class="larger">
-                    {{ $t('Bezetting') }}
+                    {{ $t('%aXs') }}
                 </h1>
 
                 <STMessageBox v-if="!seatingPlan">
-                    {{ hasFullPermissions ? $t('Geen enkel ticket gebruikt een zaalplan. Koppel een zaalplan aan een ticket via de instellingen van de webshop.') : $t('Geen enkel ticket gebruikt een zaalplan.') }}
+                    {{ hasFullPermissions ? $t('%aWi') : $t('%aYL') }}
                 </STMessageBox>
 
                 <button v-if="selectedProduct && availableProducts.length > 1" class="button text inline" type="button" @click="chooseProduct">

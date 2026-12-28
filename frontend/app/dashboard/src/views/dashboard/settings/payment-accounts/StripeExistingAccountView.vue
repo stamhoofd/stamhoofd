@@ -9,8 +9,8 @@
                 v-model="hasAccount"
                 :value="false"
                 name="stripe-existing-account"
-                :title="$t('Nee, nog niet')"
-                :description="$t('We vullen je gegevens al zoveel mogelijk voor je in.')"
+                :title="$t('%aTk')"
+                :description="$t('%aYd')"
                 :disabled="saving"
                 data-testid="stripe-new-account"
             />
@@ -18,8 +18,8 @@
                 v-model="hasAccount"
                 :value="true"
                 name="stripe-existing-account"
-                :title="$t('Ja')"
-                :description="$t('Je logt in bij Stripe en kan je gegevens daar overnemen.')"
+                :title="$t('%wo')"
+                :description="$t('%aXQ')"
                 :disabled="saving"
                 data-testid="stripe-existing-account"
             />
@@ -60,7 +60,7 @@ const props = defineProps<{
     mollieAccount: MollieAccount | null;
 }>();
 
-const title = $t('Heeft je vereniging al een Stripe-account?');
+const title = $t('%aWK');
 const show = useShow();
 const errors = useErrors();
 const saving = ref(false);

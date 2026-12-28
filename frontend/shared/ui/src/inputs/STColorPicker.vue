@@ -77,13 +77,13 @@ const props = withDefaults(defineProps<{
 const model = defineModel<string | null>({ default: null });
 
 const $t = useTranslate();
-const areaLabel = $t('Verzadiging en helderheid');
-const saturationLabel = $t('Verzadiging');
-const brightnessLabel = $t('Helderheid');
-const hueLabel = $t('Tint');
-const hexLabel = $t('Hexcode');
+const areaLabel = $t('%aVh');
+const saturationLabel = $t('%aWM');
+const brightnessLabel = $t('%aWY');
+const hueLabel = $t('%aXq');
+const hexLabel = $t('%aWB');
 const clearLabel = $t('%x');
-const eyeDropperLabel = $t('Kleur van het scherm kiezen');
+const eyeDropperLabel = $t('%aUa');
 
 const area = useTemplateRef('area');
 const hexInput = useTemplateRef('hexInput');

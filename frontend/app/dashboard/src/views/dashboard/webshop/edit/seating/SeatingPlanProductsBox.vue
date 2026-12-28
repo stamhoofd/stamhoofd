@@ -1,12 +1,12 @@
 <template>
     <STSeparator />
     <STTitle :level="2">
-        {{ $t('Tickets met dit zaalplan') }}
+        {{ $t('%aYS') }}
     </STTitle>
-    <p>{{ $t('Bezoekers kiezen hun plaats op dit zaalplan als ze een van deze tickets bestellen.') }}</p>
+    <p>{{ $t('%aW3') }}</p>
 
     <STMessageBox v-if="tickets.length === 0">
-        {{ $t('Deze webshop heeft nog geen tickets. Voeg ze eerst toe, daarna kan je ze hier koppelen.') }}
+        {{ $t('%aWq') }}
     </STMessageBox>
 
     <template v-else>
@@ -22,7 +22,7 @@
             >
                 <template v-if="ticket.reservedSeats.length > 0 && ticket.seatingPlanId !== getOriginalSeatingPlanId(ticket)" #footer>
                     <STMessageBox variant="warning" size="small">
-                        {{ $t('Er zijn al plaatsen gereserveerd voor dit ticket. Wijzig het zaalplan enkel als dezelfde rijen en zetelnummers in het nieuwe zaalplan bestaan.') }}
+                        {{ $t('%aV2') }}
                     </STMessageBox>
                 </template>
             </STCheckboxListItem>
@@ -86,7 +86,7 @@ function getDescription(ticket: Product) {
 
     const otherPlan = isLinked(ticket) ? null : props.webshop.meta.seatingPlans.find(p => p.id === ticket.seatingPlanId);
     if (otherPlan) {
-        lines.push($t('Gebruikt nu zaalplan {name}', { name: otherPlan.name }));
+        lines.push($t('%aU2', { name: otherPlan.name }));
     }
     return lines.join(' · ') || undefined;
 }

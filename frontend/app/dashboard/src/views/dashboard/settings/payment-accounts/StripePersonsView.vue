@@ -6,7 +6,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STMessageBox v-if="isFilledIn && persons.length" data-testid="registered-directors">
-            {{ $t('We hebben de bestuurders uit de KBO ingevuld. Kijk na of ze nog kloppen.') }}
+            {{ $t('%aYa') }}
         </STMessageBox>
 
         <STList v-if="persons.length">

@@ -687,10 +687,6 @@
     "original": "Deze plaats is al bezet",
     "translation": "Cette place est déjà occupée"
   },
-  "%12s": {
-    "original": "Deze plaats heeft een meerprijs van",
-    "translation": "Cette place a un supplément de"
-  },
   "%12t": {
     "original": "Jouw inschrijving is al bevestigd! Je kan niet meer van betaalmethode veranderen.",
     "translation": "Votre inscription est déjà confirmée ! Vous ne pouvez plus changer de mode de paiement."
@@ -13810,10 +13806,6 @@
   "%OE": {
     "original": "Heb je een vierkant logo met veel tekst of heb je veel witruimte? Vink dit dan aan, in het andere geval kan je dit beter uitgevinkt laten. Sowieso is het verstandig om eerst alle witruimte van je logo weg te knippen voor je het hier uploadt.",
     "translation": "Avez-vous un logo carré avec beaucoup de texte ou beaucoup d’espace vide ? Cochez cette option, sinon, il est préférable de la laisser décochée. Dans tous les cas, il est conseillé de supprimer d’abord tout l’espace vide de votre logo avant de le télécharger ici."
-  },
-  "%OF": {
-    "original": "Vul hierboven de HEX-kleurcode van jouw hoofdkleur in. Laat leeg om de blauwe kleur te behouden.",
-    "translation": "Saisissez ici le code couleur HEX de votre couleur principale. Laissez vide pour conserver la couleur bleue."
   },
   "%OG": {
     "original": "Alle informatie over domeinnamen vind je op",
@@ -27843,29 +27835,1377 @@
     "original": "nooit",
     "translation": "jamais"
   },
+  "%aTP": {
+    "original": "lopen, joggen, atletiek, wandelen, turnen, sport, training",
+    "translation": "course à pied, jogging, athlétisme, marche, gymnastique, sport, entraînement"
+  },
+  "%aTQ": {
+    "original": "Schaats",
+    "translation": "Patin à glace"
+  },
+  "%aTS": {
+    "original": "feest, verjaardag, kinderfeest, kermis, opendeurdag, kinderen, springkasteel",
+    "translation": "fête, anniversaire, fête pour enfants, kermesse, journée portes ouvertes, enfants, château gonflable"
+  },
+  "%aTT": {
+    "original": "Bezem",
+    "translation": "Balai"
+  },
+  "%aTU": {
+    "original": "das, scouts, chiro, jeugdbeweging, uniform, belofte, overgang, ksa, klj, kapoenen, kabouters, givers, jin, jongverkenners, akela",
+    "translation": "foulard, scouts, chiro, mouvement de jeunesse, uniforme, promesse, passage, ksa, klj, baladins, lutins, éclaireurs, pionniers, jeunes éclaireurs, akela"
+  },
+  "%aTV": {
+    "original": "bal, sport, training, wedstrijd, beachvolley, netbal",
+    "translation": "ballon, sport, entraînement, match, beach-volley, netball"
+  },
+  "%aTW": {
+    "original": "Geen icoon",
+    "translation": "Aucune icône"
+  },
+  "%aTY": {
+    "original": "tijd, uur, planning, uurrooster, opvang, openingsuren",
+    "translation": "temps, heure, planning, horaire, garderie, heures d'ouverture"
+  },
+  "%aTZ": {
+    "original": "gymnastiek, ringen, acrobatie, turnkring, sport, training, circus, trampoline",
+    "translation": "gymnastique, anneaux, acrobatie, club de gymnastique, sport, entraînement, cirque, trampoline"
+  },
+  "%aTa": {
+    "original": "Slot",
+    "translation": "Cadenas"
+  },
+  "%aTb": {
+    "original": "atletiek, joggen, loopwedstrijd, veldloop, estafette, marathon, triatlon, sport, training, hardlopen, sponsorloop, finish, aankomst",
+    "translation": "athlétisme, jogging, course à pied, cross-country, relais, marathon, triathlon, sport, entraînement, course, course parrainée, ligne d'arrivée, arrivée"
+  },
+  "%aTc": {
+    "original": "Poot",
+    "translation": "Patte"
+  },
+  "%aTd": {
+    "original": "muziek, toetsen, klavier, keyboard, vleugel, begeleiding, instrument, orgel, recital",
+    "translation": "musique, touches, clavier, clavier électronique, piano à queue, accompagnement, instrument, orgue, récital"
+  },
+  "%aTe": {
+    "original": "Zaalplannen",
+    "translation": "Plans de salle"
+  },
+  "%aTf": {
+    "original": "Vrachtwagen",
+    "translation": "Camion"
+  },
+  "%aTg": {
+    "original": "cinema, bioscoop, video, filmavond, opname",
+    "translation": "cinéma, salle de cinéma, vidéo, soirée cinéma, enregistrement"
+  },
+  "%aTh": {
+    "original": "reis, vakantie, buitenland, vliegen, luchthaven",
+    "translation": "voyage, vacances, étranger, avion, aéroport"
+  },
+  "%aTi": {
+    "original": "We konden niet alle iconen laden. Controleer je internetverbinding en zoek opnieuw.",
+    "translation": "Nous n'avons pas pu charger toutes les icônes. Vérifiez votre connexion Internet et relancez la recherche."
+  },
+  "%aTj": {
+    "original": "Trommel",
+    "translation": "Tambour"
+  },
+  "%aTk": {
+    "original": "Nee, nog niet",
+    "translation": "Non, pas encore"
+  },
+  "%aTl": {
+    "original": "paard, paardrijden, ruitersport, manege, pony, geluk, ponykamp",
+    "translation": "cheval, équitation, sports équestres, manège, poney, chance, stage de poney"
+  },
+  "%aTm": {
+    "original": "SVG: krijgt de kleur die je kiest",
+    "translation": "SVG : prend la couleur de votre choix"
+  },
+  "%aTn": {
+    "original": "We nemen enkel de vormen over en geven ze één kleur, ook als je bestand meerdere kleuren heeft. Kies een eenvoudig icoon zonder achtergrond.",
+    "translation": "Nous conservons uniquement les formes et leur appliquons une seule couleur, même si votre fichier en contient plusieurs. Choisissez une icône simple sans arrière-plan."
+  },
+  "%aTo": {
+    "original": "Deze webshop heeft nog geen zaalplannen.",
+    "translation": "Cette boutique en ligne ne dispose pas encore de plans de salle."
+  },
+  "%aTp": {
+    "original": "vergadering, leden, ploeg, bijeenkomst, leiding, bestuur, algemene vergadering, oudercomité, congres, ouderraad, volwassenen, senioren, ledenlijst, teambuilding",
+    "translation": "réunion, membres, équipe, rassemblement, animateurs, conseil d'administration, assemblée générale, comité de parents, congrès, conseil des parents, adultes, seniors, liste des membres, team building"
+  },
+  "%aTq": {
+    "original": "inkom, toegang, voorstelling, evenement, kaartje, verkoop, tombola, loterij, voorverkoop, drankbonnetjes, bonnetjes, muntjes",
+    "translation": "entrée, accès, spectacle, événement, billet, vente, tombola, loterie, prévente, tickets boissons, tickets, jetons"
+  },
+  "%aTr": {
+    "original": "Hamburger",
+    "translation": "Hamburger"
+  },
+  "%aTs": {
+    "original": "muziek, band, optreden, concert, instrument, snaren",
+    "translation": "musique, groupe, spectacle, concert, instrument, cordes"
+  },
+  "%aTt": {
+    "original": "lezen, bibliotheek, les, studeren, cursus, verhaal, boekenclub, boekenbeurs, handboek, tijdschriften, atlas",
+    "translation": "lecture, bibliothèque, leçon, études, cours, histoire, club de lecture, foire du livre, manuel, magazines, atlas"
+  },
+  "%aTu": {
+    "original": "tijd, atletiek, sprint, wedstrijd, sport, training, timer, stopwatch, aftellen",
+    "translation": "temps, athlétisme, sprint, compétition, sport, entraînement, minuteur, chronomètre, compte à rebours"
+  },
+  "%aTv": {
+    "original": "Donatie",
+    "translation": "Don"
+  },
+  "%aTw": {
+    "original": "Berg",
+    "translation": "Montagne"
+  },
+  "%aTx": {
+    "original": "vrijwilliger, helpen, helpende handen, inschrijven, stemmen, welkom, stop, helpers",
+    "translation": "bénévole, aider, coup de main, s'inscrire, voter, bienvenue, stop, bénévoles"
+  },
+  "%aTy": {
+    "original": "Kerstboom",
+    "translation": "Sapin de Noël"
+  },
+  "%aTz": {
+    "original": "Kies een kleur",
+    "translation": "Choisissez une couleur"
+  },
   "%aU": {
     "original": "Selecteer de groepen die standaard met dit e-mailadres moeten versturen.",
     "translation": "Sélectionnez les groupes qui doivent envoyer par défaut avec cette adresse e-mail."
+  },
+  "%aU0": {
+    "original": "Puzzel",
+    "translation": "Puzzle"
+  },
+  "%aU1": {
+    "original": "Tas",
+    "translation": "Sac"
+  },
+  "%aU2": {
+    "original": "Gebruikt nu zaalplan {name}",
+    "translation": "Utilise désormais le plan de salle {name}"
+  },
+  "%aU3": {
+    "original": "Boek",
+    "translation": "Livre"
+  },
+  "%aU4": {
+    "original": "Extra kosten laten wegvallen",
+    "translation": "Supprimer les frais supplémentaires"
+  },
+  "%aU5": {
+    "original": "wafelverkoop, wafelenbak, koeken, wafelactie, dessert, pannenkoeken",
+    "translation": "vente de gaufres, préparation de gaufres, biscuits, opération gaufres, dessert, crêpes"
+  },
+  "%aU6": {
+    "original": "zang, zingen, optreden, karaoke, koor, concert, podcast, spreker, zangles",
+    "translation": "chant, chanter, spectacle, karaoké, chorale, concert, podcast, orateur, cours de chant"
+  },
+  "%aU7": {
+    "original": "Wafel",
+    "translation": "Gaufre"
+  },
+  "%aU8": {
+    "original": "eten, frieten, frituur, snack, foodtruck, broodje, frietjes, sandwich, broodjes, fastfood, eetkraam",
+    "translation": "nourriture, frites, friterie, snack, food truck, sandwich, cornet de frites, sandwich garni, sandwichs, fast-food, stand de restauration"
+  },
+  "%aU9": {
+    "original": "beperking, handicap, toegankelijk, inclusie, g-sport, akabe, mindervaliden, slechthorend",
+    "translation": "déficience, handicap, accessible, inclusion, handisport, akabe, personnes en situation de handicap, malentendant"
+  },
+  "%aUA": {
+    "original": "Je bestaande Stripe-account",
+    "translation": "Votre compte Stripe existant"
+  },
+  "%aUB": {
+    "original": "strand, zee, zomer, vakantie, terras, uitstap",
+    "translation": "plage, mer, été, vacances, terrasse, excursion"
+  },
+  "%aUC": {
+    "original": "Ster",
+    "translation": "Étoile"
+  },
+  "%aUD": {
+    "original": "thuis, lokaal, clubhuis, wonen, gebouw, thuiswedstrijd, buurt, wijk, woning, appartement",
+    "translation": "maison, local, club-house, habitation, bâtiment, match à domicile, voisinage, quartier, logement, appartement"
+  },
+  "%aUE": {
+    "original": "gebouw, kantoor, werk, bedrijfsbezoek, onderneming, stad, flat, stadsspel",
+    "translation": "bâtiment, bureau, travail, visite d'entreprise, entreprise, ville, appartement, jeu de ville"
+  },
+  "%aUF": {
+    "original": "boekhouding, financiën, penningmeester, budget, kas, rekenen, wiskunde, factuur, btw",
+    "translation": "comptabilité, finances, trésorier, budget, caisse, calcul, mathématiques, facture, TVA"
+  },
+  "%aUG": {
+    "original": "Beker",
+    "translation": "Coupe"
+  },
+  "%aUH": {
+    "original": "lente, plant, tuin, plantenverkoop, moederdag, moestuin, bloemschikken",
+    "translation": "printemps, plante, jardin, vente de plantes, fête des Mères, potager, art floral"
+  },
+  "%aUI": {
+    "original": "T-shirt",
+    "translation": "T-shirt"
+  },
+  "%aUJ": {
+    "original": "statistieken, cijfers, resultaten, klassement, score, procent, percentage",
+    "translation": "statistiques, chiffres, résultats, classement, score, pour cent, pourcentage"
+  },
+  "%aUK": {
+    "original": "Zones, rijen en plaatsen aanpassen",
+    "translation": "Modifier les zones, les rangées et les places"
+  },
+  "%aUL": {
+    "original": "pasen, paasactie, eieren, paaseieren rapen, lente, chocolade, paashaas",
+    "translation": "Pâques, action de Pâques, œufs, chasse aux œufs de Pâques, printemps, chocolat, lapin de Pâques"
+  },
+  "%aUM": {
+    "original": "nieuw, speciaal, magie, bijzonder, glitter",
+    "translation": "nouveau, spécial, magie, exceptionnel, paillettes"
+  },
+  "%aUN": {
+    "original": "Jouw bestand",
+    "translation": "Votre fichier"
+  },
+  "%aUO": {
+    "original": "aankondiging, nieuws, promotie, reclame, protest, betoging, oproep, cheerleading, supporters, politiek, partij, vakbond, campagne",
+    "translation": "annonce, actualités, promotion, publicité, protestation, manifestation, appel, cheerleading, supporters, politique, parti, syndicat, campagne"
+  },
+  "%aUP": {
+    "original": "Bestek",
+    "translation": "Couverts"
+  },
+  "%aUQ": {
+    "original": "Verrekijker",
+    "translation": "Jumelles"
+  },
+  "%aUR": {
+    "original": "eten, pizzaverkoop, snack, avondeten, italiaans",
+    "translation": "nourriture, vente de pizzas, snack, repas du soir, cuisine italienne"
+  },
+  "%aUS": {
+    "original": "Fonkeling",
+    "translation": "Scintillement"
+  },
+  "%aUT": {
+    "original": "Map",
+    "translation": "Dossier"
+  },
+  "%aUU": {
+    "original": "Kopieer van andere webshop",
+    "translation": "Copier depuis une autre boutique en ligne"
+  },
+  "%aUV": {
+    "original": "De meerprijs van opties en zetels valt weg: bezoekers betalen voor dit artikel enkel het bedrag dat ze kiezen.",
+    "translation": "Les suppléments pour les options et les sièges ne s’appliquent pas : pour cet article, les visiteurs paient uniquement le montant de leur choix."
+  },
+  "%aUW": {
+    "original": "schaatsen, ijs, ijshockey, winter, kunstschaatsen, ijspiste",
+    "translation": "patinage, glace, hockey sur glace, hiver, patinage artistique, patinoire"
+  },
+  "%aUX": {
+    "original": "Blauw",
+    "translation": "Bleu"
+  },
+  "%aUY": {
+    "original": "Tent",
+    "translation": "Tente"
+  },
+  "%aUZ": {
+    "original": "boogschieten, darts, schieten, doel, richten, pijl, schutterij, paintball, lasershoot, mikken, roos",
+    "translation": "tir à l’arc, fléchettes, tir, cible, viser, flèche, société de tir, paintball, laser game, visée, centre de la cible"
+  },
+  "%aUa": {
+    "original": "Kleur van het scherm kiezen",
+    "translation": "Choisir la couleur de l’écran"
+  },
+  "%aUb": {
+    "original": "toegang, verhuur, lokaal, zaalverhuur, beheer",
+    "translation": "accès, location, salle, location de salles, gestion"
+  },
+  "%aUc": {
+    "original": "badminton, shuttle, sport, training, tornooi",
+    "translation": "badminton, volant, sport, entraînement, tournoi"
+  },
+  "%aUd": {
+    "original": "Kleur op het zaalplan",
+    "translation": "Couleur sur le plan de salle"
+  },
+  "%aUe": {
+    "original": "{icon} (standaard)",
+    "translation": "{icon} (par défaut)"
+  },
+  "%aUf": {
+    "original": "snel, energie, elektriciteit, actie, onweer",
+    "translation": "rapide, énergie, électricité, action, orage"
+  },
+  "%aUg": {
+    "original": "gesloten, privé, besloten, intern, hangslot",
+    "translation": "fermé, privé, restreint, interne, cadenas"
+  },
+  "%aUh": {
+    "original": "werk, beroep, beroepsvereniging, netwerken, kantoor, zakelijk, congres, job, stage, secretariaat, contract, bureau",
+    "translation": "travail, profession, association professionnelle, réseautage, bureau, affaires, congrès, emploi, stage, secrétariat, contrat, poste de travail"
+  },
+  "%aUi": {
+    "original": "gamen, game, videospel, computerspel, lan, esports, videogames, spelcomputer, gamenacht",
+    "translation": "gaming, jeu, jeu vidéo, jeu sur ordinateur, lan, esport, jeux vidéo, console de jeux, soirée jeux vidéo"
+  },
+  "%aUj": {
+    "original": "trektocht, uitstap, kamp, reis, wandelen, school, dropping, pretpark, zoo",
+    "translation": "randonnée, excursion, camp, voyage, marche, école, jeu d’orientation, parc d’attractions, zoo"
+  },
+  "%aUk": {
+    "original": "wedstrijd, tornooi, toernooi, winnaar, kampioen, prijs, competitie, finale, podium, prijsuitreiking, klassement, trofee",
+    "translation": "match, tournoi, concours, gagnant, champion, prix, compétition, finale, podium, remise des prix, classement, trophée"
+  },
+  "%aUl": {
+    "original": "werkdag, klussen, bouwen, opbouw, herstellen, hamer, materiaal, techniek, herstelling, werkplaats, loodgieter",
+    "translation": "journée de travail, bricolage, construction, montage, réparer, marteau, matériel, technique, réparation, atelier, plombier"
+  },
+  "%aUm": {
+    "original": "Ballon",
+    "translation": "Ballon"
+  },
+  "%aUn": {
+    "original": "vraag, quiz, hulp, info, verrassing, onbekend",
+    "translation": "question, quiz, aide, info, surprise, inconnu"
+  },
+  "%aUo": {
+    "original": "Info",
+    "translation": "Info"
+  },
+  "%aUq": {
+    "original": "Kampvuur",
+    "translation": "Feu de camp"
+  },
+  "%aUr": {
+    "original": "Geel",
+    "translation": "Jaune"
+  },
+  "%aUs": {
+    "original": "Hordelopen",
+    "translation": "Course de haies"
+  },
+  "%aUt": {
+    "original": "start, opening, doel, mijlpaal, land, sportdag, vlaggenspel, vlaggenroof, finish, aankomst",
+    "translation": "départ, ouverture, objectif, étape importante, pays, journée sportive, jeu de drapeaux, capture du drapeau, ligne d’arrivée, arrivée"
+  },
+  "%aUu": {
+    "original": "Fiets",
+    "translation": "Vélo"
+  },
+  "%aUv": {
+    "original": "Pizza",
+    "translation": "Pizza"
+  },
+  "%aUw": {
+    "original": "Taart",
+    "translation": "Gâteau"
+  },
+  "%aUx": {
+    "original": "Muziek",
+    "translation": "Musique"
+  },
+  "%aUy": {
+    "original": "Sneeuwvlok",
+    "translation": "Flocon de neige"
+  },
+  "%aUz": {
+    "original": "Klimmen",
+    "translation": "Escalade"
   },
   "%aV": {
     "original": "Selecteer de webshops waarvoor we dit e-mailadres moeten gebruiken (bv. bestelbevestiging).",
     "translation": "Sélectionnez les boutiques en ligne pour lesquelles nous devons utiliser cette adresse e-mail (par ex. confirmation de commande)."
   },
+  "%aV0": {
+    "original": "favoriet, belangrijk, speciaal, hoogtepunt, algemeen, overig, andere",
+    "translation": "favori, important, spécial, temps fort, général, divers, autre"
+  },
+  "%aV1": {
+    "original": "natuur, milieu, ecologie, duurzaam, plant, tuin, vegetarisch, ecologisch, klimaat",
+    "translation": "nature, environnement, écologie, durable, plante, jardin, végétarien, écologique, climat"
+  },
+  "%aV2": {
+    "original": "Er zijn al plaatsen gereserveerd voor dit ticket. Wijzig het zaalplan enkel als dezelfde rijen en zetelnummers in het nieuwe zaalplan bestaan.",
+    "translation": "Des places ont déjà été réservées pour ce billet. Ne modifiez le plan de salle que si les mêmes rangées et numéros de siège figurent sur le nouveau plan."
+  },
+  "%aV3": {
+    "original": "Croissant",
+    "translation": "Croissant"
+  },
+  "%aV4": {
+    "original": "klimmen, ski, bergen, buitenlands kamp, wandelen, sneeuw, avontuur, alpen",
+    "translation": "escalade, ski, montagnes, camp à l’étranger, randonnée, neige, aventure, Alpes"
+  },
+  "%aV5": {
+    "original": "zomer, vakantie, buiten, strand, dag, weer, mooi weer, zonnig",
+    "translation": "été, vacances, plein air, plage, journée, météo, beau temps, ensoleillé"
+  },
+  "%aV6": {
+    "original": "Lamp",
+    "translation": "Lampe"
+  },
+  "%aV7": {
+    "original": "Microfoon",
+    "translation": "Microphone"
+  },
+  "%aV8": {
+    "original": "blokfluit, dwarsfluit, muziek, blazers, instrument, muziekles, klarinet, hobo",
+    "translation": "flûte à bec, flûte traversière, musique, instruments à vent, instrument, cours de musique, clarinette, hautbois"
+  },
+  "%aV9": {
+    "original": "Aktetas",
+    "translation": "Porte-documents"
+  },
+  "%aVA": {
+    "original": "tocht, oriëntatie, zoektocht, dropping, scouts, avontuur, ontdekken",
+    "translation": "randonnée, orientation, jeu de piste, jeu d’orientation, scouts, aventure, découverte"
+  },
+  "%aVB": {
+    "original": "Verfborstel",
+    "translation": "Pinceau"
+  },
+  "%aVC": {
+    "original": "thee, ontbijt, pauze, drank, brunch, koffiekletsen, onthaal, netwerken, mok",
+    "translation": "thé, petit-déjeuner, pause, boisson, brunch, discussion autour d’un café, accueil, réseautage, tasse"
+  },
+  "%aVD": {
+    "original": "Rugzak",
+    "translation": "Sac à dos"
+  },
+  "%aVE": {
+    "original": "pakket, materiaal, voorraad, levering, inzameling, uitleen, stock, magazijn, voedselpakket",
+    "translation": "colis, matériel, réserve, livraison, collecte, prêt, stock, entrepôt, colis alimentaire"
+  },
+  "%aVF": {
+    "original": "Auto",
+    "translation": "Voiture"
+  },
+  "%aVG": {
+    "original": "Gitaar",
+    "translation": "Guitare"
+  },
+  "%aVH": {
+    "original": "Icoon gebruiken",
+    "translation": "Utiliser cette icône"
+  },
+  "%aVJ": {
+    "original": "Dansschoen",
+    "translation": "Chaussure de danse"
+  },
+  "%aVK": {
+    "original": "Bloem",
+    "translation": "Fleur"
+  },
+  "%aVL": {
+    "original": "Ander bestand kiezen",
+    "translation": "Choisir un autre fichier"
+  },
+  "%aVM": {
+    "original": "scheidsrechter, training, wedstrijd, sport, coach, trainer, sportkamp, stage, arbiter",
+    "translation": "arbitre, entraînement, match, sport, coach, entraîneur, camp sportif, stage, arbitrage"
+  },
+  "%aVN": {
+    "original": "Log bij Stripe in met je bestaande login. Meestal stelt Stripe dan voor om de gegevens van je vereniging over te nemen. Je krijgt wel een nieuw, apart account.",
+    "translation": "Connectez-vous à Stripe avec vos identifiants habituels. Stripe vous propose généralement de reprendre les données de votre association. Vous disposerez toutefois d’un nouveau compte distinct."
+  },
+  "%aVO": {
+    "original": "Schilderspalet",
+    "translation": "Palette de peintre"
+  },
+  "%aVP": {
+    "original": "gift, steun, goed doel, inzameling, fondsenwerving, geld, sponsor, collecte, warmste week, steunactie, noodhulp, euro",
+    "translation": "don, soutien, bonne cause, collecte, récolte de fonds, argent, sponsor, quête, De Warmste Week, action de soutien, aide d’urgence, euro"
+  },
+  "%aVQ": {
+    "original": "Kaars",
+    "translation": "Bougie"
+  },
+  "%aVR": {
+    "original": "bal, sport, training, wedstrijd, basket, tornooi, korfbal",
+    "translation": "ballon, sport, entraînement, match, basket, tournoi, korfball"
+  },
+  "%aVS": {
+    "original": "wetenschap, experiment, proef, test, techniek, stem, proefjes, chemie",
+    "translation": "sciences, expérience, essai, test, technique, STEM, expériences scientifiques, chimie"
+  },
+  "%aVT": {
+    "original": "Vul hierboven de HEX-kleurcode van jouw hoofdkleur in. Laat leeg om de standaardkleur te behouden.",
+    "translation": "Saisissez ci-dessus le code HEX de votre couleur principale. Laissez ce champ vide pour conserver la couleur par défaut."
+  },
+  "%aVU": {
+    "original": "carpool, vervoer, carwash, autowas, rijden, verplaatsing, rijles, autorijden, oldtimer",
+    "translation": "covoiturage, transport, car-wash, lavage de voiture, conduire, déplacement, cours de conduite, conduite automobile, voiture de collection"
+  },
+  "%aVV": {
+    "original": "Saxofoon",
+    "translation": "Saxophone"
+  },
+  "%aVW": {
+    "original": "Cadeau",
+    "translation": "Cadeau"
+  },
+  "%aVX": {
+    "original": "halloween, spooktocht, griezelen, herfst, heksen",
+    "translation": "Halloween, balade hantée, frissons, automne, sorcières"
+  },
+  "%aVY": {
+    "original": "Pompoen",
+    "translation": "Citrouille"
+  },
+  "%aVZ": {
+    "original": "gsm, bellen, app, online, mobiel",
+    "translation": "gsm, téléphoner, application, en ligne, mobile"
+  },
+  "%aVa": {
+    "original": "Wereld",
+    "translation": "Monde"
+  },
+  "%aVb": {
+    "original": "Fluitje",
+    "translation": "Sifflet"
+  },
+  "%aVc": {
+    "original": "datum, planning, agenda, activiteit, evenement, maand, jaar, terugkerend, wekelijks, reeks",
+    "translation": "date, planning, agenda, activité, événement, mois, année, récurrent, hebdomadaire, série"
+  },
+  "%aVd": {
+    "original": "documenten, bestanden, administratie, dossier",
+    "translation": "documents, fichiers, administration, dossier"
+  },
+  "%aVe": {
+    "original": "Eigen icoon",
+    "translation": "Icône personnalisée"
+  },
+  "%aVf": {
+    "original": "computer, online, digitaal, webinar, vergadering, programmeren, pc",
+    "translation": "ordinateur, en ligne, numérique, webinaire, réunion, programmation, pc"
+  },
+  "%aVg": {
+    "original": "blij, plezier, kinderen, lachen, speelplein, emoji, speelgoed, peuter, kleuter, kinderopvang, opvang, tevreden, jongeren",
+    "translation": "heureux, plaisir, enfants, rire, plaine de jeux, emoji, jouets, tout-petit, enfant de maternelle, accueil des enfants, garderie, satisfait, jeunes"
+  },
+  "%aVh": {
+    "original": "Verzadiging en helderheid",
+    "translation": "Saturation et luminosité"
+  },
+  "%aVi": {
+    "original": "natuur, dieren, vogels, vogelwerkgroep, duiven, pluimvee, wandeling",
+    "translation": "nature, animaux, oiseaux, groupe ornithologique, pigeons, volailles, promenade"
+  },
+  "%aVj": {
+    "original": "schilderen, verven, knutselen, kunst, creatief, werkdag, schminken, schmink, grime, penseel, academie",
+    "translation": "peindre, peinture, bricolage, art, créativité, journée de travail, maquiller, maquillage, grimage, pinceau, académie"
+  },
+  "%aVl": {
+    "original": "Hand",
+    "translation": "Main"
+  },
+  "%aVm": {
+    "original": "nieuwjaar, receptie, toast, klinken, jubileum, nieuwjaarsreceptie, cava, drink, jenever, wijn, cocktail, aperitief, netwerken, oudejaar, kaas en wijn",
+    "translation": "nouvel an, réception, toast, trinquer, jubilé, réception du nouvel an, cava, verre de l'amitié, genièvre, vin, cocktail, apéritif, réseautage, réveillon du nouvel an, soirée vins et fromages"
+  },
+  "%aVn": {
+    "original": "zwembad, water, zwemles, sport, zee, duiken, waterpolo, zwemclub, zwemtraining, baantjes, crawl",
+    "translation": "piscine, eau, cours de natation, sport, mer, plongée, water-polo, club de natation, entraînement de natation, longueurs, crawl"
+  },
+  "%aVo": {
+    "original": "kledij, kleding, uniform, merchandise, trui, truitje, verkleden, kostuum, hoodie, sokken, vestiaire, garderobe",
+    "translation": "vêtements, habillement, uniforme, produits dérivés, pull, maillot, déguisement, costume, sweat à capuche, chaussettes, vestiaire, garde-robe"
+  },
+  "%aVp": {
+    "original": "Icoon",
+    "translation": "Icône"
+  },
+  "%aVq": {
+    "original": "We kunnen dit bestand niet als icoon gebruiken. Kies een eenvoudige SVG van maximaal 100 kB, of een PNG, JPEG of WebP.",
+    "translation": "Nous ne pouvons pas utiliser ce fichier comme icône. Choisissez un fichier SVG simple de 100 ko maximum, ou un fichier PNG, JPEG ou WebP."
+  },
+  "%aVr": {
+    "original": "IJsje",
+    "translation": "Glace"
+  },
+  "%aVs": {
+    "original": "judo, karate, taekwondo, aikido, jiujitsu, zelfverdediging, gordel, training, schermen, worstelen",
+    "translation": "judo, karaté, taekwondo, aïkido, jiu-jitsu, autodéfense, ceinture, entraînement, escrime, lutte"
+  },
+  "%aVt": {
+    "original": "Mijter",
+    "translation": "Mitre"
+  },
+  "%aVu": {
+    "original": "Nog niet gekoppeld aan een ticket",
+    "translation": "Pas encore associé à un ticket"
+  },
+  "%aVv": {
+    "original": "Trompet",
+    "translation": "Trompette"
+  },
+  "%aVw": {
+    "original": "tijd, wachten, deadline, wachtlijst, geduld, aftellen",
+    "translation": "temps, attente, date limite, liste d'attente, patience, compte à rebours"
+  },
+  "%aVx": {
+    "original": "Koffie",
+    "translation": "Café"
+  },
+  "%aVy": {
+    "original": "Megafoon",
+    "translation": "Mégaphone"
+  },
+  "%aVz": {
+    "original": "treinreis, vervoer, uitstap, station, reis",
+    "translation": "voyage en train, transport, excursion, gare, voyage"
+  },
   "%aW": {
     "original": "Optioneel. bv. Webshopverantwoordelijke",
     "translation": "Facultatif. par ex. Responsable boutique en ligne"
+  },
+  "%aW0": {
+    "original": "Boot",
+    "translation": "Bateau"
+  },
+  "%aW1": {
+    "original": "verjaardag, gebak, dessert, koekenverkoop, wafels, bakken, cupcakes, bakactie",
+    "translation": "anniversaire, pâtisserie, dessert, vente de biscuits, gaufres, pâtisser, cupcakes, vente de pâtisseries"
+  },
+  "%aW2": {
+    "original": "Telefoon",
+    "translation": "Téléphone"
+  },
+  "%aW3": {
+    "original": "Bezoekers kiezen hun plaats op dit zaalplan als ze een van deze tickets bestellen.",
+    "translation": "Les visiteurs choisissent leur place sur ce plan de salle lorsqu'ils commandent l'un de ces tickets."
+  },
+  "%aW4": {
+    "original": "levering, transport, verhuis, materiaal, leveren, kampvervoer, logistiek",
+    "translation": "livraison, transport, déménagement, matériel, livrer, transport pour le camp, logistique"
+  },
+  "%aW5": {
+    "original": "Discobal",
+    "translation": "Boule à facettes"
+  },
+  "%aW6": {
+    "original": "ijs, dessert, zomer, hoorntje, ijskar, ijsverkoop",
+    "translation": "glace, dessert, été, cornet, camionnette à glaces, vente de glaces"
+  },
+  "%aW7": {
+    "original": "fitness, kracht, training, sport, conditie, gym, crossfit, aerobics, krachttraining, gewichten, gewichtheffen",
+    "translation": "fitness, force, entraînement, sport, condition physique, gym, crossfit, aérobic, musculation, poids, haltérophilie"
+  },
+  "%aW8": {
+    "original": "schaken, dammen, bordspel, denksport, strategie, paard, spel",
+    "translation": "échecs, dames, jeu de société, jeu de réflexion, stratégie, cavalier, jeu"
+  },
+  "%aW9": {
+    "original": "Paasei",
+    "translation": "Œuf de Pâques"
+  },
+  "%aWA": {
+    "original": "Maan",
+    "translation": "Lune"
+  },
+  "%aWB": {
+    "original": "Hexcode",
+    "translation": "Code hexadécimal"
+  },
+  "%aWC": {
+    "original": "Gemeentehuis",
+    "translation": "Maison communale"
+  },
+  "%aWD": {
+    "original": "muziek, fanfare, harmonie, koper, blazers, instrument, taptoe, trombone, tuba, hoorn, bugel",
+    "translation": "musique, fanfare, harmonie, cuivres, instruments à vent, instrument, parade musicale, trombone, tuba, cor, bugle"
+  },
+  "%aWE": {
+    "original": "sinterklaas, sint, sinterklaasfeest, december, pakjes",
+    "translation": "saint Nicolas, saint, fête de la Saint-Nicolas, décembre, cadeaux"
+  },
+  "%aWF": {
+    "original": "Ander icoon",
+    "translation": "Autre icône"
+  },
+  "%aWG": {
+    "original": "podium, toneel, première, voorstelling, generale repetitie, theater, revue, decor",
+    "translation": "scène, théâtre, première, représentation, répétition générale, spectacle, revue, décor"
+  },
+  "%aWH": {
+    "original": "repetitie, concert, noot, lied, koor, zingen, orkest, harmonie, fanfare, optreden, dirigent, partituur, muziekles, accordeon, trekzak, volksmuziek, muzieknoten, muziekschool, partituren",
+    "translation": "répétition, concert, note, chanson, chorale, chant, orchestre, harmonie, fanfare, spectacle, chef d'orchestre, partition, cours de musique, accordéon, accordéon diatonique, musique folklorique, notes de musique, école de musique, partitions"
+  },
+  "%aWI": {
+    "original": "Yoga",
+    "translation": "Yoga"
+  },
+  "%aWJ": {
+    "original": "betalen, betaling, geld, lidgeld, financiën, bank, bankkaart, bancontact",
+    "translation": "payer, paiement, argent, cotisation, finances, banque, carte bancaire, bancontact"
+  },
+  "%aWK": {
+    "original": "Heeft je vereniging al een Stripe-account?",
+    "translation": "Votre association dispose-t-elle déjà d'un compte Stripe ?"
+  },
+  "%aWL": {
+    "original": "Spelconsole",
+    "translation": "Console de jeux"
+  },
+  "%aWM": {
+    "original": "Verzadiging",
+    "translation": "Saturation"
+  },
+  "%aWN": {
+    "original": "Trein",
+    "translation": "Train"
+  },
+  "%aWO": {
+    "original": "favoriet, liefde, valentijn, vrijwilliger, bedankt, solidariteit, vaderdag, moederdag, huwelijk, trouwfeest, lgbtq, regenboog",
+    "translation": "favori, amour, Saint-Valentin, bénévole, merci, solidarité, fête des Pères, fête des Mères, mariage, fête de mariage, lgbtq, arc-en-ciel"
+  },
+  "%aWP": {
+    "original": "Pluimpje",
+    "translation": "Plume"
+  },
+  "%aWQ": {
+    "original": "PNG, JPEG of WebP: houdt eigen kleuren",
+    "translation": "PNG, JPEG ou WebP : conserve ses couleurs d'origine"
+  },
+  "%aWR": {
+    "original": "korting, prijs, tweedehands, rommelmarkt, verkoop, actie, garageverkoop, uitverkoop, tarief, etiket, naambandjes",
+    "translation": "réduction, prix, seconde main, brocante, vente, promotion, vide-grenier, liquidation, tarif, étiquette, étiquettes nominatives"
+  },
+  "%aWS": {
+    "original": "Zon",
+    "translation": "Soleil"
+  },
+  "%aWT": {
+    "original": "Gebruikt voor {tickets}",
+    "translation": "Utilisé pour {tickets}"
+  },
+  "%aWU": {
+    "original": "Bel",
+    "translation": "Cloche"
+  },
+  "%aWV": {
+    "original": "Racket",
+    "translation": "Raquette"
+  },
+  "%aWW": {
+    "original": "Bliksem",
+    "translation": "Éclair"
+  },
+  "%aWX": {
+    "original": "Grijs",
+    "translation": "Gris"
+  },
+  "%aWY": {
+    "original": "Helderheid",
+    "translation": "Luminosité"
+  },
+  "%aWZ": {
+    "original": "Doos",
+    "translation": "Boîte"
+  },
+  "%aWa": {
+    "original": "melding, herinnering, alarm, dringend, waarschuwing, schoolbel",
+    "translation": "notification, rappel, alarme, urgence, avertissement, sonnerie d'école"
+  },
+  "%aWb": {
+    "original": "Hoefijzer",
+    "translation": "Fer à cheval"
+  },
+  "%aWc": {
+    "original": "buurt, straatfeest, buurtfeest, kermis, feest, slinger, wijkfeest, braderie",
+    "translation": "quartier, fête de rue, fête des voisins, kermesse, fête, guirlande, fête de quartier, braderie"
+  },
+  "%aWd": {
+    "original": "Betaalkaart",
+    "translation": "Carte de paiement"
+  },
+  "%aWe": {
+    "original": "Vliegtuig",
+    "translation": "Avion"
+  },
+  "%aWf": {
+    "original": "plaats, adres, verplaatsing, uitstap, uitwedstrijd, afspraakplek",
+    "translation": "lieu, adresse, déplacement, excursion, match à l'extérieur, lieu de rendez-vous"
+  },
+  "%aWg": {
+    "original": "oud, bewaren, geschiedenis, opslag",
+    "translation": "ancien, conserver, histoire, stockage"
+  },
+  "%aWh": {
+    "original": "atletiek, horden, hindernis, springen, wedstrijd, sport, training",
+    "translation": "athlétisme, haies, obstacle, saut, compétition, sport, entraînement"
+  },
+  "%aWi": {
+    "original": "Geen enkel ticket gebruikt een zaalplan. Koppel een zaalplan aan een ticket via de instellingen van de webshop.",
+    "translation": "Aucun ticket n'est associé à un plan de salle. Associez un plan de salle à un ticket dans les paramètres de la boutique en ligne."
+  },
+  "%aWj": {
+    "original": "Lopen",
+    "translation": "Course à pied"
+  },
+  "%aWk": {
+    "original": "Op een zaalplan kiezen bezoekers zelf hun plaats. Koppel elk zaalplan aan de tickets waarvoor je het gebruikt.",
+    "translation": "Les visiteurs choisissent eux-mêmes leur place sur un plan de salle. Associez chaque plan de salle aux tickets concernés."
+  },
+  "%aWl": {
+    "original": "Halter",
+    "translation": "Haltère"
+  },
+  "%aWm": {
+    "original": "winkel, verkoop, shop, afhalen, merchandise, kopen, shoppen",
+    "translation": "magasin, vente, boutique, retrait, produits dérivés, acheter, shopping"
+  },
+  "%aWn": {
+    "original": "Confetti",
+    "translation": "Confettis"
+  },
+  "%aWo": {
+    "original": "Andere plaatsen",
+    "translation": "Autres places"
+  },
+  "%aWp": {
+    "original": "Afstudeerhoed",
+    "translation": "Chapeau de diplômé"
+  },
+  "%aWq": {
+    "original": "Deze webshop heeft nog geen tickets. Voeg ze eerst toe, daarna kan je ze hier koppelen.",
+    "translation": "Cette boutique en ligne ne propose pas encore de tickets. Ajoute-les d’abord, tu pourras ensuite les associer ici."
+  },
+  "%aWr": {
+    "original": "Kaart",
+    "translation": "Carte"
+  },
+  "%aWs": {
+    "original": "e-mail, mail, nieuwsbrief, post, uitnodiging, bericht",
+    "translation": "e-mail, mail, newsletter, courrier, invitation, message"
+  },
+  "%aWt": {
+    "original": "kerst, kerstmis, kerstmarkt, kerstfeest, kerstbal, december, kerstbomen",
+    "translation": "Noël, fête de Noël, marché de Noël, réveillon de Noël, boule de Noël, décembre, sapins de Noël"
+  },
+  "%aWu": {
+    "original": "praten, overleg, vergadering, gesprek, infoavond, babbel, chat, oudercontact, lezing, vergaderen, communicatie, logopedie",
+    "translation": "parler, concertation, réunion, conversation, soirée d’information, discussion, chat, réunion de parents, conférence, se réunir, communication, logopédie"
+  },
+  "%aWv": {
+    "original": "Laat leeg om automatisch een kleur te gebruiken.",
+    "translation": "Laisse ce champ vide pour qu’une couleur soit choisie automatiquement."
+  },
+  "%aWw": {
+    "original": "Sportschoen",
+    "translation": "Chaussure de sport"
+  },
+  "%aWx": {
+    "original": "muziek, jazz, blazers, harmonie, bigband, instrument",
+    "translation": "musique, jazz, instruments à vent, harmonie, big band, instrument"
+  },
+  "%aWy": {
+    "original": "Film",
+    "translation": "Film"
+  },
+  "%aWz": {
+    "original": "zitplaats, stoel, plaats, reservatie, zaal, ontspanning, sofa, lounge, meubel",
+    "translation": "siège, chaise, place, réservation, salle, détente, canapé, salon, meuble"
   },
   "%aX": {
     "original": "E-mailadres waarmee je wilt versturen",
     "translation": "Adresse e-mail avec laquelle vous souhaitez envoyer"
   },
+  "%aX0": {
+    "original": "De gekozen kleur heeft geen invloed op het icoontje.",
+    "translation": "La couleur choisie n’a aucun effet sur l’icône."
+  },
+  "%aX1": {
+    "original": "Dit zaalplan wordt nog gebruikt door een ticket. Ontkoppel eerst alle tickets en sla op.",
+    "translation": "Ce plan de salle est encore associé à un ticket. Dissocie d’abord tous les tickets, puis enregistre les modifications."
+  },
+  "%aX2": {
+    "original": "Brief",
+    "translation": "Lettre"
+  },
+  "%aX3": {
+    "original": "winter, sneeuw, kerst, ski, schaatsen, koud",
+    "translation": "hiver, neige, Noël, ski, patinage, froid"
+  },
+  "%aX4": {
+    "original": "Klok",
+    "translation": "Horloge"
+  },
+  "%aX5": {
+    "original": "Turquoise",
+    "translation": "Turquoise"
+  },
+  "%aX6": {
+    "original": "Bus",
+    "translation": "Bus"
+  },
+  "%aX7": {
+    "original": "dans, dansen, danser, stijldansen, salsa, tango, jazzdans, moderne dans, dansles, dansschool, dansvoorstelling, bal, hakken, zumba",
+    "translation": "danse, danser, danseur, danse de salon, salsa, tango, danse jazz, danse moderne, cours de danse, école de danse, spectacle de danse, bal, talons, zumba"
+  },
+  "%aX8": {
+    "original": "uitstap, vervoer, reis, busreis, daguitstap, schoolreis, autocar, dienstregeling",
+    "translation": "sortie, transport, voyage, voyage en car, excursion d’un jour, voyage scolaire, autocar, horaires"
+  },
+  "%aX9": {
+    "original": "spel, puzzelen, raadsel, escape room, oplossing, escaperoom, samenwerken, autisme",
+    "translation": "jeu, puzzle, énigme, escape room, solution, jeu d’évasion, collaboration, autisme"
+  },
+  "%aXA": {
+    "original": "Barbecue",
+    "translation": "Barbecue"
+  },
+  "%aXB": {
+    "original": "Roze",
+    "translation": "Rose"
+  },
+  "%aXC": {
+    "original": "fuif, dansen, moderne dans, hiphop, breakdance, streetdance, urban, feest, bal, party, dj, nacht",
+    "translation": "soirée dansante, danser, danse moderne, hip-hop, breakdance, street dance, danse urbaine, fête, bal, soirée, DJ, nuit"
+  },
+  "%aXD": {
+    "original": "Handig voor een logo met meerdere kleuren. Kies een vierkante afbeelding.",
+    "translation": "Pratique pour un logo multicolore. Choisis une image carrée."
+  },
+  "%aXE": {
+    "original": "pilates, stretchen, lenigheid, meditatie, mindfulness, ontspanning, evenwicht, houding, sport, les, ademen, wellness, sauna",
+    "translation": "pilates, étirements, souplesse, méditation, pleine conscience, détente, équilibre, posture, sport, cours, respiration, bien-être, sauna"
+  },
+  "%aXF": {
+    "original": "Rolstoel",
+    "translation": "Fauteuil roulant"
+  },
+  "%aXG": {
+    "original": "Hockey",
+    "translation": "Hockey"
+  },
+  "%aXH": {
+    "original": "Vlag",
+    "translation": "Drapeau"
+  },
+  "%aXI": {
+    "original": "Toverstaf",
+    "translation": "Baguette magique"
+  },
+  "%aXJ": {
+    "original": "nacht, avond, slapen, overnachting, nachtspel, avondactiviteit, slaapzaal, logeren",
+    "translation": "nuit, soirée, dormir, nuitée, jeu de nuit, activité en soirée, dortoir, passer la nuit"
+  },
+  "%aXK": {
+    "original": "informatie, infoavond, uitleg, infomoment",
+    "translation": "information, soirée d’information, explications, séance d’information"
+  },
+  "%aXL": {
+    "original": "bal, sport, minigolf, golfbaan, wedstrijd, golfterrein",
+    "translation": "balle, sport, minigolf, parcours de golf, compétition, terrain de golf"
+  },
+  "%aXM": {
+    "original": "Champagne",
+    "translation": "Champagne"
+  },
+  "%aXN": {
+    "original": "Schaakstuk",
+    "translation": "Pièce d’échecs"
+  },
+  "%aXO": {
+    "original": "nachtspel, donker, nacht, halloween, spooktocht, dropping, sint maarten, lampionnentocht",
+    "translation": "jeu de nuit, obscurité, nuit, Halloween, balade hantée, randonnée d’orientation, Saint-Martin, défilé aux lampions"
+  },
+  "%aXP": {
+    "original": "Piano",
+    "translation": "Piano"
+  },
+  "%aXQ": {
+    "original": "Je logt in bij Stripe en kan je gegevens daar overnemen.",
+    "translation": "Connecte-toi à Stripe pour y récupérer tes données."
+  },
+  "%aXR": {
+    "original": "Viool",
+    "translation": "Violon"
+  },
+  "%aXS": {
+    "original": "poetsen, opruimen, schoonmaak, kuisen, afbraak, werkdag, zwerfvuil, opruimactie, schoonmaken, emmer",
+    "translation": "nettoyer, ranger, nettoyage, faire le ménage, démontage, journée de travail, déchets sauvages, opération de nettoyage, laver, seau"
+  },
+  "%aXT": {
+    "original": "fietsen, fietstocht, wielrennen, mountainbike, uitstap, sport, mtb, fietsclub, wielertoeristen, fietsroute, fietsherstelling",
+    "translation": "vélo, balade à vélo, cyclisme, vélo tout-terrain, sortie, sport, VTT, club cycliste, cyclotouristes, itinéraire cyclable, réparation de vélos"
+  },
+  "%aXU": {
+    "original": "foto, fotograaf, beeld, reportage, fotoshoot, fotografie, fototoestel, fotoclub, fotograferen",
+    "translation": "photo, photographe, image, reportage, séance photo, photographie, appareil photo, club photo, photographier"
+  },
+  "%aXV": {
+    "original": "Tekstballon",
+    "translation": "Bulle de dialogue"
+  },
+  "%aXX": {
+    "original": "eerste hulp, medisch, gezondheid, verzorging, dokter, rode kruis, veiligheid, ziek, verbanddoos, medicatie, apotheek, thuiszorg",
+    "translation": "premiers secours, médical, santé, soins, médecin, Croix-Rouge, sécurité, malade, trousse de secours, médicaments, pharmacie, soins à domicile"
+  },
+  "%aXY": {
+    "original": "taken, controle, inschrijving, aanwezigheid, lijst, evaluatie, examen, verkiezing, checklist, paklijst, afvinken",
+    "translation": "tâches, contrôle, inscription, présence, liste, évaluation, examen, élection, liste de contrôle, liste de choses à emporter, cocher"
+  },
+  "%aXZ": {
+    "original": "ontbijt, ontbijtactie, brunch, bakker, brood, ontbijtmanden, koffiekoeken",
+    "translation": "petit-déjeuner, vente de petits-déjeuners, brunch, boulanger, pain, paniers petit-déjeuner, viennoiseries"
+  },
+  "%aXa": {
+    "original": "Medaille",
+    "translation": "Médaille"
+  },
+  "%aXb": {
+    "original": "vorming, cursus, school, opleiding, les, studeren, diploma, workshop, proclamatie, student, onderwijs, letters, alfabet",
+    "translation": "formation, cours, école, apprentissage, leçon, étudier, diplôme, atelier, proclamation, étudiant, enseignement, lettres, alphabet"
+  },
+  "%aXc": {
+    "original": "kamp, vuur, weekend, bivak, avond, scouts, chiro, brandweer",
+    "translation": "camp, feu, week-end, bivouac, soirée, scouts, Chiro, pompiers"
+  },
+  "%aXe": {
+    "original": "muziek, strijkers, orkest, cello, altviool, instrument, harp, contrabas",
+    "translation": "musique, instruments à cordes, orchestre, violoncelle, alto, instrument, harpe, contrebasse"
+  },
+  "%aXf": {
+    "original": "Chronometer",
+    "translation": "Chronomètre"
+  },
+  "%aXg": {
+    "original": "Kalender",
+    "translation": "Calendrier"
+  },
+  "%aXh": {
+    "original": "Kleur",
+    "translation": "Couleur"
+  },
+  "%aXi": {
+    "original": "magie, goochelen, show, halloween, sprookje, tovenaar, goochelshow, fantasie",
+    "translation": "magie, prestidigitation, spectacle, Halloween, conte de fées, magicien, spectacle de magie, imagination"
+  },
+  "%aXj": {
+    "original": "Gereedschap",
+    "translation": "Outils"
+  },
+  "%aXk": {
+    "original": "bal, sport, training, wedstrijd, match, tornooi, toernooi, pleinspel, minivoetbal, tactiek, opstelling",
+    "translation": "ballon, sport, entraînement, compétition, match, tournoi, championnat, jeu en plein air, mini-foot, tactique, composition d’équipe"
+  },
+  "%aXm": {
+    "original": "Het zaalplan wordt meteen verwijderd. Je kan dit niet ongedaan maken.",
+    "translation": "Le plan de salle sera immédiatement supprimé. Cette action est irréversible."
+  },
+  "%aXn": {
+    "original": "Vechtsport",
+    "translation": "Sport de combat"
+  },
+  "%aXp": {
+    "original": "Meer iconen",
+    "translation": "Plus d’icônes"
+  },
+  "%aXq": {
+    "original": "Tint",
+    "translation": "Teinte"
+  },
+  "%aXr": {
+    "original": "Prijskaartje",
+    "translation": "Étiquette de prix"
+  },
+  "%aXs": {
+    "original": "Bezetting",
+    "translation": "Occupation"
+  },
+  "%aXt": {
+    "original": "drank, café, pint, toog, receptie, drink, cantus, kroegentocht, student, studenten",
+    "translation": "boisson, café, bière, comptoir, réception, verre de l’amitié, cantus, tournée des bars, étudiant, étudiants"
+  },
+  "%aXu": {
+    "original": "Vogel",
+    "translation": "Oiseau"
+  },
+  "%aXv": {
+    "original": "tocht, route, zoektocht, wandeling, uitstap, plan, geocaching, schattenjacht, wandelroute",
+    "translation": "randonnée, itinéraire, jeu de piste, promenade, sortie, plan, géocaching, chasse au trésor, itinéraire de randonnée"
+  },
+  "%aXw": {
+    "original": "idee, quiz, brainstorm, licht, tip, inspiratie, kwis, gloeilamp",
+    "translation": "idée, quiz, brainstorming, lumière, astuce, inspiration, questionnaire, ampoule"
+  },
+  "%aXx": {
+    "original": "Groen",
+    "translation": "Vert"
+  },
+  "%aXy": {
+    "original": "knutselen, tekenen, schilderen, kunst, creatief, atelier, workshop, beeldhouwen, keramiek, cultuur",
+    "translation": "bricolage, dessin, peinture, art, créativité, atelier, atelier pratique, sculpture, céramique, culture"
+  },
+  "%aXz": {
+    "original": "Takenlijst",
+    "translation": "Liste de tâches"
+  },
   "%aY": {
     "original": "Wijzig de e-mailadressen waarmee je berichten kan versturen. Alle informatie over afzenders en e-mails vind je op",
     "translation": "Modifiez les adresses e-mail avec lesquelles vous pouvez envoyer des messages. Toutes les informations sur les expéditeurs et les e-mails se trouvent sur"
   },
+  "%aY0": {
+    "original": "Paars",
+    "translation": "Violet"
+  },
+  "%aY1": {
+    "original": "stick, bal, sport, training, wedstrijd, hockeystick",
+    "translation": "stick, balle, sport, entraînement, match, stick de hockey"
+  },
+  "%aY2": {
+    "original": "bos, natuur, park, buiten, bosspel, planten, dennenboom",
+    "translation": "forêt, nature, parc, plein air, jeu en forêt, plantes, sapin"
+  },
+  "%aY3": {
+    "original": "Proefbuis",
+    "translation": "Tube à essai"
+  },
+  "%aY4": {
+    "original": "feest, viering, jubileum, party, nieuwjaar, carnaval, proclamatie, vuurwerk",
+    "translation": "fête, célébration, anniversaire, soirée, Nouvel An, carnaval, proclamation des résultats, feu d'artifice"
+  },
+  "%aY5": {
+    "original": "Smiley",
+    "translation": "Smiley"
+  },
+  "%aY6": {
+    "original": "Camera",
+    "translation": "Appareil photo"
+  },
+  "%aY7": {
+    "original": "wedstrijd, winnaar, prijs, kampioenschap, huldiging, competitie, eremerk, lintje",
+    "translation": "concours, gagnant, prix, championnat, remise des prix, compétition, distinction, ruban"
+  },
+  "%aY8": {
+    "original": "kamp, kamperen, bivak, weekend, overnachting, zomerkamp, camping, sjorren, pionieren, touw, knopen, blokhut, feesttent",
+    "translation": "camp, camping, bivouac, week-end, nuitée, camp d'été, terrain de camping, brelage, pionniérisme, corde, nœuds, chalet en rondins, chapiteau"
+  },
+  "%aYA": {
+    "original": "geschenk, verjaardag, kerst, sinterklaas, nieuwjaar, actie, tombola, huwelijk, cadeaubon, waardebon",
+    "translation": "cadeau, anniversaire, Noël, Saint-Nicolas, Nouvel An, action, tombola, mariage, chèque-cadeau, bon d'achat"
+  },
+  "%aYB": {
+    "original": "Boom",
+    "translation": "Arbre"
+  },
+  "%aYC": {
+    "original": "zeilen, varen, water, zee, zeescouts, watersport, vlot, vlottentocht, roeien, kajak, anker, zeilclub, zeilkamp, woonboot",
+    "translation": "voile, navigation, eau, mer, scouts marins, sports nautiques, radeau, excursion en radeau, aviron, kayak, ancre, club de voile, camp de voile, péniche habitable"
+  },
+  "%aYD": {
+    "original": "Sleutel",
+    "translation": "Clé"
+  },
+  "%aYE": {
+    "original": "veiligheid, bescherming, verzekering, integriteit",
+    "translation": "sécurité, protection, assurance, intégrité"
+  },
+  "%aYF": {
+    "original": "dier, hond, huisdier, welpen, totem, boerderij, hondenschool, dieren, kat, katten, dierenasiel, konijn, kinderboerderij",
+    "translation": "animal, chien, animal de compagnie, louveteaux, totem, ferme, école canine, animaux, chat, chats, refuge pour animaux, lapin, ferme pédagogique"
+  },
+  "%aYG": {
+    "original": "Andere kleur",
+    "translation": "Autre couleur"
+  },
+  "%aYH": {
+    "original": "Kroon",
+    "translation": "Couronne"
+  },
+  "%aYJ": {
+    "original": "uitkijken, zoektocht, vogels, natuur, ontdekken, spionage, sluipspel",
+    "translation": "observation, jeu de piste, oiseaux, nature, découverte, espionnage, jeu d'approche"
+  },
+  "%aYK": {
+    "original": "Alle vormen krijgen de gekozen kleur. Zie je een egaal vlak, of ontbreekt er iets? Haal de achtergrond uit je SVG en zet tekst om naar vormen, of gebruik een PNG.",
+    "translation": "Toutes les formes prendront la couleur choisie. Tu vois un aplat de couleur ou il manque des éléments ? Supprime l'arrière-plan de ton SVG et convertis le texte en tracés, ou utilise un PNG."
+  },
+  "%aYL": {
+    "original": "Geen enkel ticket gebruikt een zaalplan.",
+    "translation": "Aucun ticket n'utilise de plan de salle."
+  },
+  "%aYM": {
+    "original": "toneel, voorstelling, masker, drama, musical, acteren, carnaval, repetitie, poppenkast, cultuur, circus, komedie",
+    "translation": "théâtre, spectacle, masque, art dramatique, comédie musicale, interprétation, carnaval, répétition, théâtre de marionnettes, culture, cirque, comédie"
+  },
+  "%aYN": {
+    "original": "Doelwit",
+    "translation": "Cible"
+  },
+  "%aYO": {
+    "original": "Jouw icoon",
+    "translation": "Ton icône"
+  },
+  "%aYP": {
+    "original": "Grafiek",
+    "translation": "Graphique"
+  },
+  "%aYQ": {
+    "original": "Schild",
+    "translation": "Bouclier"
+  },
+  "%aYS": {
+    "original": "Tickets met dit zaalplan",
+    "translation": "Tickets utilisant ce plan de salle"
+  },
+  "%aYT": {
+    "original": "koning, prins, driekoningen, winnaar, vip",
+    "translation": "roi, prince, Épiphanie, gagnant, vip"
+  },
+  "%aYU": {
+    "original": "Doek",
+    "translation": "Toile"
+  },
+  "%aYV": {
+    "original": "Dobbelsteen",
+    "translation": "Dé"
+  },
+  "%aYW": {
+    "original": "spel, gezelschapsspel, spelletjesavond, bordspel, casino, bingo, spelavond",
+    "translation": "jeu, jeu de société, soirée jeux de société, jeu de plateau, casino, bingo, soirée jeux"
+  },
+  "%aYY": {
+    "original": "Parasol",
+    "translation": "Parasol"
+  },
+  "%aYZ": {
+    "original": "bbq, eten, grill, vlees, zomer, eetfestijn, zomerfeest",
+    "translation": "bbq, repas, grillades, viande, été, repas festif, fête d'été"
+  },
+  "%aYa": {
+    "original": "We hebben de bestuurders uit de KBO ingevuld. Kijk na of ze nog kloppen.",
+    "translation": "Nous avons prérempli la liste des administrateurs à partir des données de la BCE. Vérifie qu'elle est toujours à jour."
+  },
+  "%aYb": {
+    "original": "Kompas",
+    "translation": "Boussole"
+  },
+  "%aYc": {
+    "original": "Vraagteken",
+    "translation": "Point d'interrogation"
+  },
+  "%aYd": {
+    "original": "We vullen je gegevens al zoveel mogelijk voor je in.",
+    "translation": "Nous préremplissons un maximum de données pour toi."
+  },
+  "%aYe": {
+    "original": "stad, gemeente, politiek, overheid, bezoek, museum, cultuur, erfgoed, kerk, reglement, statuten",
+    "translation": "ville, commune, politique, pouvoirs publics, visite, musée, culture, patrimoine, église, règlement, statuts"
+  },
+  "%aYg": {
+    "original": "tennis, padel, badminton, squash, tafeltennis, sport, training",
+    "translation": "tennis, padel, badminton, squash, tennis de table, sport, entraînement"
+  },
+  "%aYh": {
+    "original": "karabiner, muurklimmen, klimmuur, boulderen, bergsport, hoogteparcours, touw, veiligheid",
+    "translation": "mousqueton, escalade en salle, mur d'escalade, escalade de bloc, sports de montagne, parcours en hauteur, corde, sécurité"
+  },
+  "%aYi": {
+    "original": "dans, dansen, ballet, balletles, klassieke dans, dansles, dansvoorstelling, volksdans",
+    "translation": "danse, danser, ballet, cours de ballet, danse classique, cours de danse, spectacle de danse, danse folklorique"
+  },
+  "%aYj": {
+    "original": "Oranje",
+    "translation": "Orange"
+  },
+  "%aYk": {
+    "original": "winkel, verkoop, webshop, bestelling, markt, boodschappen, winkelwagen, supermarkt",
+    "translation": "magasin, vente, boutique en ligne, commande, marché, courses, chariot, supermarché"
+  },
+  "%aYl": {
+    "original": "kerst, herdenking, viering, licht, kaarsenverkoop, advent, begrafenis, uitvaart",
+    "translation": "Noël, commémoration, célébration, lumière, vente de bougies, Avent, enterrement, funérailles"
+  },
+  "%aYm": {
+    "original": "EHBO",
+    "translation": "Premiers secours"
+  },
+  "%aYn": {
+    "original": "muziek, slagwerk, drumband, percussie, instrument, repetitie, xylofoon, triangel, trommelkorps, drumstel, majorettes",
+    "translation": "musique, percussions, ensemble de tambours, percussion, instrument, répétition, xylophone, triangle, corps de tambours, batterie, majorettes"
+  },
+  "%aYo": {
+    "original": "Huis",
+    "translation": "Maison"
+  },
+  "%aYq": {
+    "original": "internationaal, reis, buitenland, uitwisseling, aarde, wereldbol",
+    "translation": "international, voyage, étranger, échange, Terre, globe terrestre"
+  },
+  "%aYr": {
+    "original": "Hart",
+    "translation": "Cœur"
+  },
+  "%aYs": {
+    "original": "Rood",
+    "translation": "Rouge"
+  },
+  "%aYt": {
+    "original": "Rekenmachine",
+    "translation": "Calculatrice"
+  },
+  "%aYu": {
+    "original": "Vlaggetjes",
+    "translation": "Fanions"
+  },
+  "%aYv": {
+    "original": "Sjaaltje",
+    "translation": "Foulard"
+  },
+  "%aYw": {
+    "original": "Fluit",
+    "translation": "Sifflet"
+  },
+  "%aYx": {
+    "original": "Zoek een icoon",
+    "translation": "Rechercher une icône"
+  },
+  "%aYy": {
+    "original": "Winkelkar",
+    "translation": "Chariot"
+  },
+  "%aYz": {
+    "original": "eten, restaurant, eetfestijn, spaghettiavond, pasta, mosselen, maaltijd, diner, lunch, barbecue, soep, soepverkoop, koken, mosselfeest, eetfeest, kaas, paella, kookles",
+    "translation": "nourriture, restaurant, repas festif, soirée spaghetti, pâtes, moules, repas, dîner, déjeuner, barbecue, soupe, vente de soupe, cuisine, fête des moules, banquet, fromage, paella, cours de cuisine"
+  },
   "%aZ": {
     "original": "Je hebt nog geen e-mailadressen toegevoegd.",
     "translation": "Vous n'avez pas encore ajouté d'adresses e-mail."
+  },
+  "%aZ0": {
+    "original": "Blad",
+    "translation": "Feuille"
+  },
+  "%aZ1": {
+    "original": "Zandloper",
+    "translation": "Sablier"
+  },
+  "%aZ2": {
+    "original": "Theater",
+    "translation": "Théâtre"
+  },
+  "%aZ3": {
+    "original": "Tutu",
+    "translation": "Tutu"
+  },
+  "%aZ4": {
+    "original": "Bier",
+    "translation": "Bière"
   },
   "%aa": {
     "original": "Bijlage toevoegen",
@@ -32386,10 +33726,6 @@
   "%u9": {
     "original": "Producten",
     "translation": "Produits"
-  },
-  "%uA": {
-    "original": "Zaaloverzicht",
-    "translation": "Vue d'ensemble de la salle"
   },
   "%uB": {
     "original": "Activiteiten",

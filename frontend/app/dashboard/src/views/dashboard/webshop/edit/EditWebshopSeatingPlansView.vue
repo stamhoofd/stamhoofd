@@ -4,10 +4,10 @@
 
         <main>
             <STTitle>{{ title }}</STTitle>
-            <p>{{ $t('Op een zaalplan kiezen bezoekers zelf hun plaats. Koppel elk zaalplan aan de tickets waarvoor je het gebruikt.') }}</p>
+            <p>{{ $t('%aWk') }}</p>
 
             <STMessageBox v-if="seatingPlans.length === 0">
-                {{ $t('Deze webshop heeft nog geen zaalplannen.') }}
+                {{ $t('%aTo') }}
             </STMessageBox>
 
             <STList v-else>
@@ -64,7 +64,7 @@ const props = defineProps<{
     webshopManager: WebshopManager;
 }>();
 
-const title = $t('Zaalplannen');
+const title = $t('%aTe');
 const present = usePresent();
 const organization = useRequiredOrganization();
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
@@ -80,7 +80,7 @@ const copyChoices = computed(() => getOtherSeatingPlans(organization.value, webs
 const actions = computed<SecondaryViewAction[]>(() => [
     { name: $t('%UN'), icon: 'add', placement: 'icon', testId: 'add-seating-plan-button', action: () => addSeatingPlan(createSeatingPlan()) },
     { name: $t('%UO'), icon: 'upload', loading: importing.value, action: () => fileInput.value?.click() },
-    { name: $t('Kopieer van andere webshop'), icon: 'copy', enabled: copyChoices.value.length > 0, action: chooseSeatingPlanToCopy },
+    { name: $t('%aUU'), icon: 'copy', enabled: copyChoices.value.length > 0, action: chooseSeatingPlanToCopy },
 ]);
 
 function getProductsUsing(plan: SeatingPlan) {
@@ -91,9 +91,9 @@ function getUsageDescription(plan: SeatingPlan) {
     // Performances often have a ticket with the same name for every date
     const names = new Set(getProductsUsing(plan).map(p => p.name || $t('%CL')));
     if (names.size === 0) {
-        return $t('Nog niet gekoppeld aan een ticket');
+        return $t('%aVu');
     }
-    return $t('Gebruikt voor {tickets}', { tickets: [...names].join(', ') });
+    return $t('%aWT', { tickets: [...names].join(', ') });
 }
 
 async function saveWebshop(patch: AutoEncoderPatchType<PrivateWebshop>) {
@@ -117,7 +117,7 @@ function editSeatingPlan(seatingPlan: SeatingPlan) {
                         throw new SimpleError({
                             code: 'seating_plan_in_use',
                             message: 'The seating plan is still used by a product',
-                            human: $t('Dit zaalplan wordt nog gebruikt door een ticket. Ontkoppel eerst alle tickets en sla op.'),
+                            human: $t('%aX1'),
                         });
                     }
 

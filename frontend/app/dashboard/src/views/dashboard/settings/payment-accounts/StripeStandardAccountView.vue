@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :action="{ type: 'next', text: $t('%aLz') }" @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ hasExistingAccount ? $t('Log bij Stripe in met je bestaande login. Meestal stelt Stripe dan voor om de gegevens van je vereniging over te nemen. Je krijgt wel een nieuw, apart account.') : $t('%aJL') }}</p>
+        <p>{{ hasExistingAccount ? $t('%aVN') : $t('%aJL') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -52,7 +52,7 @@ const props = defineProps<{
     hasExistingAccount: boolean;
 }>();
 
-const title = props.hasExistingAccount ? $t('Je bestaande Stripe-account') : $t('%aNp');
+const title = props.hasExistingAccount ? $t('%aUA') : $t('%aNp');
 useStripeOnboardingStep(null);
 const organization = useRequiredOrganization();
 const errors = useErrors();

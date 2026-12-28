@@ -33,7 +33,7 @@
 
         <ColorInput v-model="color" :validator="validator" :required="false" :disallowed="['#FFFFFF']" :title="$t(`%OQ`)" :placeholder="$t(`%Rd`)" :placeholder-color="platform.config.color ?? '#0053ff'" />
         <p class="style-description-small">
-            {{ $t('Vul hierboven de HEX-kleurcode van jouw hoofdkleur in. Laat leeg om de standaardkleur te behouden.') }}
+            {{ $t('%aVT') }}
         </p>
 
         <div v-if="STAMHOOFD.userMode === 'organization'" class="container">

@@ -78,7 +78,7 @@
                         <img src="@stamhoofd/assets/images/illustrations/seating-plan.svg">
                     </template>
                     <h2 class="style-title-list">
-                        {{ $t('Bezetting') }}
+                        {{ $t('%aXs') }}
                     </h2>
                     <p class="style-description">
                         {{ $t('%PY') }}
@@ -188,9 +188,9 @@
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/stage.svg">
                         </template>
-                        <STListItemTitle :title="$t('Zaalplannen')" :level="2" />
+                        <STListItemTitle :title="$t('%aTe')" :level="2" />
                         <p class="style-description">
-                            {{ $t('Zones, rijen en plaatsen aanpassen') }}
+                            {{ $t('%aUK') }}
                         </p>
                         <template #right>
                             <STListItemArrow />

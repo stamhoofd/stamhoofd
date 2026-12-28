@@ -74,7 +74,7 @@ const emit = defineEmits<{
 }>();
 
 const $t = useTranslate();
-const pickerLabel = $t('Kies een kleur');
+const pickerLabel = $t('%aTz');
 const field = useTemplateRef('field');
 const focused = ref(false);
 /** The text in the field, without the # that stands fixed before it. */

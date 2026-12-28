@@ -215,14 +215,14 @@ async function deleteMe() {
     }
 
     if (props.webshop.products.some(p => p.seatingPlanId === props.seatingPlan.id)) {
-        new Toast($t('Dit zaalplan wordt nog gebruikt door een ticket. Ontkoppel eerst alle tickets en sla op.'), 'error red').show();
+        new Toast($t('%aX1'), 'error red').show();
         return;
     }
 
     if (!await CenteredMessage.confirm({
         title: props.seatingPlan.name ? $t('%Zn2', { name: props.seatingPlan.name }) : $t('Dit zaalplan verwijderen?'),
         confirmText: $t('%55'),
-        description: $t('Het zaalplan wordt meteen verwijderd. Je kan dit niet ongedaan maken.'),
+        description: $t('%aXm'),
         availabilityDelay: 2_000,
     })) {
         return;

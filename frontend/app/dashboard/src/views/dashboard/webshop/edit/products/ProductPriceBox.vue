@@ -28,7 +28,7 @@
                 </p>
 
                 <p v-if="customPriceIncludesExtraCosts" class="style-description-small">
-                    {{ $t('De meerprijs van opties en zetels valt weg: bezoekers betalen voor dit artikel enkel het bedrag dat ze kiezen.') }}
+                    {{ $t('%aUV') }}
                 </p>
 
                 <template v-if="allowCustomPrice" #right>
@@ -211,7 +211,7 @@ function showCustomPriceMenu(event: MouseEvent) {
     new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Extra kosten laten wegvallen'),
+                name: $t('%aU4'),
                 selected: customPriceIncludesExtraCosts.value,
                 action: () => {
                     customPriceIncludesExtraCosts.value = !customPriceIncludesExtraCosts.value;

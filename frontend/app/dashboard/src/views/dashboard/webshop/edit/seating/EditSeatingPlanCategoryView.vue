@@ -14,9 +14,9 @@
 
         <PriceInputBox v-model="price" error-fields="price" :error-box="errors.errorBox" :title="$t(`%TQ`)" :min="null" :placeholder="$t(`%2f`)" :validator="errors.validator" />
 
-        <ColorInput v-model="color" :validator="errors.validator" :required="false" :disallowed="['#FFFFFF']" :title="$t('Kleur op het zaalplan')" :placeholder="$t('%RW')" />
+        <ColorInput v-model="color" :validator="errors.validator" :required="false" :disallowed="['#FFFFFF']" :title="$t('%aUd')" :placeholder="$t('%RW')" />
         <p class="style-description-small">
-            {{ $t('Laat leeg om automatisch een kleur te gebruiken.') }}
+            {{ $t('%aWv') }}
         </p>
 
         <STList>

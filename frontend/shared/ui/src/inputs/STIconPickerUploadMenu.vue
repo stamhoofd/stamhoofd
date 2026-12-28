@@ -77,15 +77,15 @@ const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 const acceptedFiles = [svgType, ...imageTypes].join(', ');
 
 const $t = useTranslate();
-const title = $t('Eigen icoon');
+const title = $t('%aVe');
 const chooseText = $t('%ZuJ');
-const useText = $t('Icoon gebruiken');
-const otherFileText = $t('Ander bestand kiezen');
-const fileText = $t('Jouw bestand');
-const resultText = $t('Jouw icoon');
-const svgResultText = $t('Alle vormen krijgen de gekozen kleur. Zie je een egaal vlak, of ontbreekt er iets? Haal de achtergrond uit je SVG en zet tekst om naar vormen, of gebruik een PNG.');
-const imageResultText = $t('De gekozen kleur heeft geen invloed op het icoontje.');
-const invalidFileText = $t('We kunnen dit bestand niet als icoon gebruiken. Kies een eenvoudige SVG van maximaal 100 kB, of een PNG, JPEG of WebP.');
+const useText = $t('%aVH');
+const otherFileText = $t('%aVL');
+const fileText = $t('%aUN');
+const resultText = $t('%aYO');
+const svgResultText = $t('%aYK');
+const imageResultText = $t('%aX0');
+const invalidFileText = $t('%aVq');
 
 const dismiss = useDismiss();
 const bottomSheet = useBottomSheet();
@@ -101,13 +101,13 @@ const color = computed({
 
 const types = computed(() => [
     {
-        title: $t('SVG: krijgt de kleur die je kiest'),
-        description: $t('We nemen enkel de vormen over en geven ze één kleur, ook als je bestand meerdere kleuren heeft. Kies een eenvoudig icoon zonder achtergrond.'),
+        title: $t('%aTm'),
+        description: $t('%aTn'),
         thumbnail: { icon: 'heart', color: color.value ?? props.placeholderColor },
     },
     {
-        title: $t('PNG, JPEG of WebP: houdt eigen kleuren'),
-        description: $t('Handig voor een logo met meerdere kleuren. Kies een vierkante afbeelding.'),
+        title: $t('%aWQ'),
+        description: $t('%aXD'),
         thumbnail: { icon: 'image', variant: 'gray' as const },
     },
 ]);

@@ -81,15 +81,15 @@ const shownIcon = computed(() => model.value ?? props.placeholder);
 /** Nothing is chosen, so only the placeholder shows. */
 const inherited = computed(() => model.value === null && color.value === null);
 
-const visibleLabel = computed(() => props.label ?? $t('Icoon'));
+const visibleLabel = computed(() => props.label ?? $t('%aVp'));
 /** The label with the chosen icon, like an STDropdown. Without a label, the one of a surrounding input box names the button. */
 const accessibleName = computed(() => {
     if (props.id && !props.label) {
         return undefined;
     }
     const icon = shownIcon.value;
-    const name = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('Ander icoon'));
-    return [visibleLabel.value, name && !model.value ? $t('{icon} (standaard)', { icon: name }) : name].filter(Boolean).join(': ');
+    const name = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('%aWF'));
+    return [visibleLabel.value, name && !model.value ? $t('%aUe', { icon: name }) : name].filter(Boolean).join(': ');
 });
 const { presentPositionableSheet } = usePositionableSheet();
 const trigger = useTemplateRef('trigger');

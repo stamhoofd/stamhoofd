@@ -34,7 +34,7 @@ const categories = computed(() => {
     // Seats keep the id of a deleted category: they have no color and no extra price
     const hasOtherSeats = [...usedIds].some(id => !categories.some(c => c.id === id));
     if (hasOtherSeats && !rows.some(r => !r.color)) {
-        rows.unshift({ id: '', name: $t('Andere plaatsen'), price: 0, color: '' });
+        rows.unshift({ id: '', name: $t('%aWo'), price: 0, color: '' });
     }
     return rows;
 });
