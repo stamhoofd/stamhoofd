@@ -14,6 +14,23 @@ const project = fileURLToPath(new URL('../../../ios/SafariTests.xcodeproj', impo
 /** Building and starting take a few minutes on the runners in CI. */
 const timeoutMinutes = 18;
 
+/** Runs in the app. Only text is visible for the UI tests of Xcode. */
+function countTouches() {
+    let count = 0;
+    const counter = document.createElement('div');
+    // Halfway: iOS can move the top of the page off the screen while the keyboard is open
+    counter.style.cssText = 'position: fixed; top: 50%; left: 0; font-size: 1px; color: transparent; pointer-events: none;';
+    const update = () => {
+        counter.textContent = `Touches: ${count}`;
+    };
+    update();
+    window.addEventListener('touchstart', () => {
+        count++;
+        update();
+    }, { capture: true, passive: true });
+    window.addEventListener('DOMContentLoaded', () => document.body.append(counter));
+}
+
 /**
  * An iPhone in the iOS simulator. Playwright cannot control Safari on iOS, and only a tap from Xcode opens the real keyboard.
  * The steps are therefore in UI tests of the Xcode project in `ios`, which save the screen of a failure in the folder of
@@ -35,7 +52,7 @@ export class IPhone {
     }
 
     /**
-     * Installs our own app, without the data of an earlier test.
+     * Installs our own app, without the data of an earlier test. It counts the touches that it gets, see `Phone.swift`.
      *
      * @param app The folder of the app that Xcode built for the simulator
      * @param script Runs before the scripts of the app
@@ -51,7 +68,7 @@ export class IPhone {
                 throw new Error(`${index} has no body`);
             }
             await writeFile(index, html.replace('<body', '<script src="/test-environment.js"></script><body'));
-            await writeFile(path.join(copy, 'public/test-environment.js'), script);
+            await writeFile(path.join(copy, 'public/test-environment.js'), `${script}\n(${countTouches.toString()})();`);
             await exec('xcrun', ['simctl', 'uninstall', this.device, 'com.stamhoofd.stamhoofd']);
             await exec('xcrun', ['simctl', 'install', this.device, copy]);
         } finally {

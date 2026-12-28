@@ -134,8 +134,41 @@ class Phone {
         tap(at: CGPoint(x: frames[0].midX, y: frames[0].midY))
     }
 
+    /// Taps the page. The simulator of a slow runner sometimes loses a tap. Our own app counts the touches that it gets in the
+    /// tests, see `IPhone.installApp`: only a tap that never reached it is repeated, so a tap that does nothing still fails.
     func tap(at position: CGPoint) {
+        for _ in 1...4 {
+            let before = touchCount
+            touch(position)
+            if before == nil || waitUntil({ self.touchCount != before }) {
+                return
+            }
+        }
+    }
+
+    /// Nil when the page does not count them.
+    private var touchCount: String? {
+        let counter = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Touches: '")).firstMatch
+        return counter.exists ? (try? counter.snapshot())?.label : nil
+    }
+
+    private func touch(_ position: CGPoint) {
         point(position).tap()
+    }
+
+    /// Every check asks the app something, so after a few checks it also handled everything from before.
+    private func waitUntil(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 3)
+        // The runners in CI sometimes stand still for half a minute
+        var remaining = 10
+        repeat {
+            if condition() {
+                return true
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            remaining -= 1
+        } while Date() < deadline || remaining > 0
+        return false
     }
 
     /// Drags the page until the bottom of the element is just above `bottom`, or as close as the page allows. Holds the
@@ -175,28 +208,38 @@ class Phone {
             XCTFail("\(field) does not have the focus", file: file, line: line)
             throw LayoutError()
         }
-        // The value of a password field has a dot for every character
-        let expected = field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text
-        // The simulator of a slow runner sometimes loses a tap on a key
         for attempt in 1...3 {
             if attempt > 1 {
                 try erase(field, file: file, line: line)
             }
-            // A tap on every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then
-            // sometimes closes the one on the screen, and types nothing.
-            for character in text {
+            if try typeKeys(text, in: field, file: file, line: line) {
+                return
+            }
+        }
+        XCTFail("Typed \(text), but the field has \(content(of: field))", file: file, line: line)
+        throw LayoutError()
+    }
+
+    /// Taps every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then sometimes closes the
+    /// one on the screen, and types nothing. A key is only tapped again when the field did not change at all.
+    private func typeKeys(_ text: String, in field: XCUIElement, file: StaticString, line: UInt) throws -> Bool {
+        // The value of a password field has a dot for every character
+        let expected = field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text
+        for (index, character) in text.enumerated() {
+            let before = String(expected.prefix(index))
+            for _ in 1...5 where content(of: field) == before {
                 guard let key = findKey(String(character)) else {
                     XCTFail("The keyboard has no key \(character)", file: file, line: line)
                     throw LayoutError()
                 }
-                tap(at: CGPoint(x: key.midX, y: key.midY))
+                touch(CGPoint(x: key.midX, y: key.midY))
+                _ = waitUntil { self.content(of: field) != before }
             }
-            if waitForValue(field, NSPredicate(format: "value == %@", expected)) {
-                return
+            if content(of: field) != String(expected.prefix(index + 1)) {
+                return false
             }
         }
-        XCTFail("Typed \(text), but the field has \(field.value ?? "nothing")", file: file, line: line)
-        throw LayoutError()
+        return true
     }
 
     /// Removes everything from the field that has the focus.
@@ -205,22 +248,25 @@ class Phone {
             XCTFail("The keyboard has no key to remove a character", file: file, line: line)
             throw LayoutError()
         }
-        // Repeated for the same reason as in `type`
-        for _ in 1...3 {
-            for _ in 0..<((field.value as? String)?.count ?? 0) {
-                tap(at: CGPoint(x: key.frame.midX, y: key.frame.midY))
-            }
-            // An empty field has its placeholder as value
-            if waitForValue(field, NSPredicate(format: "value == placeholderValue OR value == ''")) {
+        // Some taps can get lost
+        for _ in 0..<(content(of: field).count * 2 + 5) {
+            let before = content(of: field)
+            if before.isEmpty {
                 return
             }
+            touch(CGPoint(x: key.frame.midX, y: key.frame.midY))
+            _ = waitUntil { self.content(of: field) != before }
         }
-        XCTFail("The field still has \(field.value ?? "nothing")", file: file, line: line)
+        XCTFail("The field still has \(content(of: field))", file: file, line: line)
         throw LayoutError()
     }
 
-    private func waitForValue(_ field: XCUIElement, _ predicate: NSPredicate) -> Bool {
-        XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: field)], timeout: 15) == .completed
+    private func content(of field: XCUIElement) -> String {
+        guard let snapshot = try? field.snapshot(), let value = snapshot.value as? String else {
+            return ""
+        }
+        // An empty field has its placeholder as value
+        return value == snapshot.placeholderValue ? "" : value
     }
 
     /// The place of a key. Uses shift when the keyboard has the letter in the other case.
@@ -232,7 +278,7 @@ class Phone {
             }
             // Shift ends by itself after a capital, but not always immediately
             if attempt % 4 == 0, let shift = keyboard?.find(.button, where: { $0.identifier == "shift" }) {
-                tap(at: CGPoint(x: shift.frame.midX, y: shift.frame.midY))
+                touch(CGPoint(x: shift.frame.midX, y: shift.frame.midY))
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
         }
@@ -243,7 +289,7 @@ class Phone {
     func closeKeyboard() {
         let last = app.toolbars.buttons.allElementsBoundByIndex.compactMap(frame).max { $0.maxX < $1.maxX }
         if let last {
-            tap(at: CGPoint(x: last.midX, y: last.midY))
+            touch(CGPoint(x: last.midX, y: last.midY))
         }
     }
 
