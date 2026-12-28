@@ -63,4 +63,23 @@ describe('session preparation', () => {
             country: undefined,
         });
     });
+
+    test('keeps the locale and last organization of the app for a secondary session', async () => {
+        const session = new SessionContext(Organization.create({}), Platform.create({}));
+        vi.spyOn(session, 'enableStorage').mockImplementation(() => {});
+        vi.spyOn(session, 'updateData').mockResolvedValue();
+        vi.spyOn(session, 'saveToStorage').mockResolvedValue();
+        const manager = new SessionManagerStatic();
+        const storage = await manager.getSessionStorage();
+        storage.lastOrganizationId = 'organization-of-the-app';
+        vi.spyOn(manager, 'getSessionStorage').mockResolvedValue(storage);
+        vi.spyOn(manager, 'saveSessionStorage').mockImplementation(() => {});
+        vi.spyOn(manager, 'addOrganizationToStorage').mockResolvedValue();
+        const load = vi.spyOn(I18nController, 'loadDefault').mockResolvedValue();
+
+        expect(await manager.prepareSessionForUsage(session, true, { isSecondary: true })).toBe(session);
+        expect(load).not.toHaveBeenCalled();
+        expect(storage.lastOrganizationId).toBe('organization-of-the-app');
+        session.removeListener(manager);
+    });
 });

@@ -28,6 +28,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { onMounted, useTemplateRef } from 'vue';
 import { useProvideEventWebshopViews } from '@stamhoofd/dashboard/providers/provideEventWebshopViews.ts';
+import { useProvideOrganizationViews } from '@stamhoofd/admin-frontend/providers/provideOrganizationViews.ts';
 import { logger } from './logger';
 import RouterAppView from './RouterAppView.vue';
 
@@ -37,6 +38,7 @@ useProvideMemberViews();
 useProvideEventViews();
 useProvideGroupViews();
 useProvidePaymentViews();
+useProvideOrganizationViews();
 useProvideSGVSync();
 HistoryManager.activate();
 HistoryManager.debug = STAMHOOFD.environment === 'test';

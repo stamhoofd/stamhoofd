@@ -112,7 +112,11 @@ export class SessionManagerStatic {
         this.saveSessionStorage(storage);
     }
 
-    async prepareSessionForUsage(session: SessionContext, shouldRetry = true) {
+    /**
+     * Prepare the session that the app is going to use. Set `isSecondary` for a session that is only used by some views,
+     * next to the session of the app: the language and country of the app don't change then.
+     */
+    async prepareSessionForUsage(session: SessionContext, shouldRetry = true, { isSecondary = false }: { isSecondary?: boolean } = {}) {
         console.log('prepareSessionForUsage');
         session.enableStorage();
 
@@ -224,7 +228,9 @@ export class SessionManagerStatic {
         }
 
         const storage = await this.getSessionStorage(false);
-        storage.lastOrganizationId = session.organization?.id ?? null;
+        if (!isSecondary) {
+            storage.lastOrganizationId = session.organization?.id ?? null;
+        }
         this.saveSessionStorage(storage);
 
         if (session.organization) {
@@ -251,6 +257,10 @@ export class SessionManagerStatic {
         });
 
         await session.saveToStorage();
+        if (isSecondary) {
+            return session;
+        }
+
         await loadSessionLocale(session, {
             defaultCountry: Country.Belgium,
             defaultLanguage: Language.Dutch,
