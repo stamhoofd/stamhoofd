@@ -197,21 +197,29 @@ async function getSocialTariffForUitpasNumber(
     });
 }
 
+/**
+ * @param basePrices The base price of every UiTPAS number, in the same order
+ */
 export async function getSocialTariffForUitpasNumbers(
     access_token: string,
     uitpasNumbers: string[],
-    basePrice: number,
+    basePrices: number[],
     uitpasEventUrl: string,
 ) {
     const simpleErrors = new SimpleErrors();
     const reducedPrices = new Array<UitpasNumberAndPrice>(uitpasNumbers.length);
     for (let i = 0; i < uitpasNumbers.length; i++) {
         const uitpasNumber = uitpasNumbers[i];
+        if (basePrices[i] === 0) {
+            // Free without social tariff, so there is nothing to reduce or register
+            reducedPrices[i] = UitpasNumberAndPrice.create({ uitpasNumber, price: 0 });
+            continue;
+        }
         try {
             reducedPrices[i] = await getSocialTariffForUitpasNumber(
                 access_token,
                 uitpasNumber,
-                basePrice,
+                basePrices[i],
                 uitpasEventUrl,
             );
         } catch (e) {

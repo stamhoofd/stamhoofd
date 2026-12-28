@@ -9,6 +9,8 @@ import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
 import { CartItem, CartItemOption } from './CartItem.js';
 import { Option, OptionMenu, Product, ProductPrice } from './Product.js';
+import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
+import { UitpasEventResponse } from '../endpoints/UitpasEventsResponse.js';
 import { Webshop } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
 
@@ -198,6 +200,128 @@ describe('Structure.CartItem', () => {
             item.calculatePrices(Cart.create({ items: [item] }));
 
             expect(item.getPriceWithoutDiscounts()).toBe(20_00_00);
+        });
+    });
+
+    describe('UiTPAS social tariff on the extra costs of options and seats', () => {
+        /**
+         * Two tickets of € 20 with a social tariff of € 4, an option of € 10 and a seat of € 5 for the first one
+         */
+        function createItem({
+            reduces = true,
+            discount = 80_00,
+            linked = false,
+            optionPrice = 10_00_00,
+        }) {
+            const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+            const uitpasPrice = ProductPrice.create({
+                name: 'UiTPAS',
+                price: 4_00_00,
+                uitpasBaseProductPriceId: basePrice.id,
+                uitpasReducesExtraCosts: reduces,
+                uitpasExtraCostsDiscount: discount,
+            });
+            const option = Option.create({ name: 'Dinner', price: optionPrice });
+            const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+            const product = Product.create({
+                name: 'Ticket',
+                seatingPlanId: 'seating-plan',
+                optionMenus: [optionMenu],
+                prices: [basePrice, uitpasPrice],
+                uitpasEvent: linked
+                    ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Play' })
+                    : null,
+            });
+            return CartItem.create({
+                product,
+                productPrice: uitpasPrice,
+                amount: 2,
+                options: [CartItemOption.create({ optionMenu, option })],
+                seats: [
+                    CartReservedSeat.create({ seat: '1', price: 5_00_00 }),
+                    CartReservedSeat.create({ seat: '2', price: 0 }),
+                ],
+                uitpasNumbers: ['0900000095902', '0900000095903'].map((uitpasNumber) =>
+                    UitpasNumberAndPrice.create({ uitpasNumber, price: 4_00_00 }),
+                ),
+            });
+        }
+
+        function calculate(item: CartItem) {
+            item.calculatePrices(Cart.create({ items: [item] }));
+            return item.calculatedPrices.map((p) => p.price);
+        }
+
+        it.each([
+            { name: 'disabled', options: { reduces: false }, expected: [19_00_00, 14_00_00] },
+            {
+                name: 'disabled with an event',
+                options: { reduces: false, linked: true },
+                expected: [19_00_00, 14_00_00],
+            },
+            { name: '80% discount', options: {}, expected: [7_00_00, 6_00_00] },
+            { name: '50% discount', options: { discount: 50_00 }, expected: [11_50_00, 9_00_00] },
+            { name: 'no discount', options: { discount: 0 }, expected: [19_00_00, 14_00_00] },
+            // € 0.198 for the option
+            {
+                name: 'rounded to cents',
+                options: { optionPrice: 99_00 },
+                expected: [5_20_00, 4_20_00],
+            },
+            // The ratio between the base price and its tariff, until UiTPAS calculated the tariff
+            {
+                name: 'estimate with an event',
+                options: { linked: true, discount: 0 },
+                expected: [7_00_00, 6_00_00],
+            },
+        ])('$name', ({ options, expected }) => {
+            expect(calculate(createItem(options))).toEqual(expected);
+        });
+
+        it('uses the tariff of UiTPAS until the options or seats change', () => {
+            const item = createItem({ linked: true });
+            for (const [index, price] of [8_75_00, 7_50_00].entries()) {
+                item.uitpasNumbers[index].price = price;
+                item.uitpasNumbers[index].regularPrice = item.getUitpasRegularPrice(index);
+            }
+            expect(item.uitpasNumbers.map((n) => n.regularPrice)).toEqual([35_00_00, 30_00_00]);
+            expect(calculate(item)).toEqual([8_75_00, 7_50_00]);
+
+            // Only the first ticket gets a different seat
+            item.seats[0].price = 0;
+            expect(calculate(item)).toEqual([6_00_00, 7_50_00]);
+        });
+
+        it('keeps the tariff of every number when tickets are split and grouped', () => {
+            const item = createItem({ linked: true });
+            for (const [index, price] of [8_75_00, 7_50_00].entries()) {
+                item.uitpasNumbers[index].price = price;
+                item.uitpasNumbers[index].regularPrice = item.getUitpasRegularPrice(index);
+            }
+            const cart = Cart.create({ items: [item] });
+
+            cart.splitIntoUnits();
+            expect(cart.items.map(calculate)).toEqual([[8_75_00], [7_50_00]]);
+            expect(cart.grouped().items.map(calculate)).toEqual([[8_75_00, 7_50_00]]);
+        });
+
+        describe('when the setting changes after UiTPAS calculated the tariff', () => {
+            it('does not add the extra costs to a tariff that already includes them', () => {
+                const item = createItem({ linked: true, reduces: false });
+                item.uitpasNumbers[0].price = 8_75_00;
+                item.uitpasNumbers[0].regularPrice = 35_00_00;
+
+                expect(calculate(item)).toEqual([19_00_00, 14_00_00]);
+            });
+
+            it('keeps the tariff of the base price without extra costs', () => {
+                const item = createItem({ linked: true, optionPrice: 0 });
+                item.uitpasNumbers[0].price = 6_00_00;
+                item.uitpasNumbers[1].price = 6_00_00;
+
+                // The first ticket has a seat with an extra cost: an estimate of € 4 + 20% of € 5
+                expect(calculate(item)).toEqual([5_00_00, 6_00_00]);
+            });
         });
     });
 

@@ -20,8 +20,8 @@
                     {{ getOptionStockText(option) }}
                 </p>
 
-                <template v-if="option.price !== 0 && !cartItem.productPrice.includesExtraCosts" #right>
-                    {{ formatPriceChange(option.price) }}
+                <template v-if="cartItem.getExtraCost(option.price) !== 0" #right>
+                    {{ formatPriceChange(cartItem.getExtraCost(option.price)) }}
                 </template>
             </STListItem>
         </STList>

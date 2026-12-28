@@ -92,10 +92,21 @@ export class UitpasMocker {
         ],
     ]);
 
+    /**
+     * The social tariff is this share of the regular price
+     */
+    static readonly tariffShare = 0.25;
+
+    /**
+     * The ticket sales that were registered, prices are in euro
+     */
+    ticketSales: { uitpasNumber: string; regularPrice: string }[] = [];
+
     #forceFailure = false;
     #requestTimeoutInMs = 0;
 
     reset() {
+        this.ticketSales = [];
         this.#forceFailure = false;
         this.#requestTimeoutInMs = 0;
     }
@@ -165,6 +176,54 @@ export class UitpasMocker {
                 }
 
                 return [200, result];
+            });
+
+        // mock tariff of an event for an UiTPAS number
+        nock('https://api-test.uitpas.be')
+            .persist()
+            .get('/tariffs')
+            .query(true)
+            .reply((uri: string) => {
+                const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
+                const price = Number(searchParams.get('regularPrice')) * UitpasMocker.tariffShare;
+                return [200, { available: [{ id: 'social-tariff', price, remaining: 1 }] }];
+            });
+
+        // mock canceling ticket sales
+        nock('https://api-test.uitpas.be')
+            .persist()
+            .delete(/\/ticket-sales\//)
+            .reply(204);
+
+        // mock registering ticket sales
+        nock('https://api-test.uitpas.be')
+            .persist()
+            .post('/ticket-sales')
+            .reply((_uri, body) => {
+                const sales = body as {
+                    uitpasNumber: string;
+                    regularPrice: string;
+                    eventId: string;
+                    tariff: { id: string };
+                }[];
+                this.ticketSales.push(
+                    ...sales.map(({ uitpasNumber, regularPrice }) => ({
+                        uitpasNumber,
+                        regularPrice,
+                    })),
+                );
+                return [
+                    200,
+                    sales.map((sale) => ({
+                        id: `sale-${sale.uitpasNumber}`,
+                        uitpasNumber: sale.uitpasNumber,
+                        eventId: sale.eventId,
+                        tariff: {
+                            id: sale.tariff.id,
+                            price: Number(sale.regularPrice) * UitpasMocker.tariffShare,
+                        },
+                    })),
+                ];
             });
     }
 

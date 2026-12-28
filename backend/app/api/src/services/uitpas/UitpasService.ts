@@ -92,9 +92,7 @@ function getUitpasTicketSales(order: Order): UitpasTicketSale[] {
     }
     for (const item of order.data.cart.items) {
         if (item.uitpasNumbers.length > 0) {
-            const baseProductPrice = item.product.prices.filter(
-                (price) => price.id === item.productPrice.uitpasBaseProductPriceId,
-            )[0];
+            const baseProductPrice = item.uitpasBaseProductPrice;
             if (!baseProductPrice) {
                 throw new SimpleError({
                     code: 'missing_uitpas_base_product_price',
@@ -103,12 +101,14 @@ function getUitpasTicketSales(order: Order): UitpasTicketSale[] {
                 });
             }
             const label = makeBaseProductPriceLabel(item.product, baseProductPrice);
-            for (const uitpasNumber of item.uitpasNumbers) {
+            for (const [index, uitpasNumber] of item.uitpasNumbers.entries()) {
                 ticketSales.push({
                     productId: item.product.id,
                     uitpasNumber: uitpasNumber.uitpasNumber,
-                    basePrice: baseProductPrice.price,
-                    reducedPrice: uitpasNumber.price,
+                    basePrice: item.getUitpasRegularPrice(index) ?? baseProductPrice.price,
+                    reducedPrice: item.productPrice.reducesExtraCosts
+                        ? item.calculatedPrices[index].price
+                        : uitpasNumber.price,
                     basePriceLabel: label,
                     uitpasEventUrl: item.product.uitpasEvent?.url || null,
                     uitpasTariffId: uitpasNumber.uitpasTariffId || null,
@@ -204,6 +204,10 @@ export class UitpasService {
                         request.basePriceLabel === ticketSale.basePriceLabel,
                 );
                 if (i !== -1) {
+                    if (registered[i].reducedPrice !== ticketSale.reducedPrice) {
+                        registered[i].reducedPrice = ticketSale.reducedPrice;
+                        await registered[i].save();
+                    }
                     unchangedRegistered.push(registered[i]);
                     registered.splice(i, 1);
                     continue; // already registered, so skip
@@ -350,7 +354,7 @@ export class UitpasService {
     static async getSocialTariffForUitpasNumbers(
         organizationId: string,
         uitpasNumbers: string[],
-        basePrice: number,
+        basePrices: number[],
         uitpasEventUrl: string,
     ) {
         // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/list-tariffs
@@ -358,7 +362,7 @@ export class UitpasService {
         return await getSocialTariffForUitpasNumbers(
             access_token,
             uitpasNumbers,
-            basePrice,
+            basePrices,
             uitpasEventUrl,
         );
     }
@@ -520,23 +524,24 @@ export class UitpasService {
 
             if (item.product.uitpasEvent) {
                 // official flow
-                const basePrice = item.product.prices.filter(
-                    (price) => price.id === item.productPrice.uitpasBaseProductPriceId,
-                )[0]?.price;
-                if (!basePrice) {
-                    throw new SimpleError({
-                        code: 'missing_uitpas_base_product_price',
-                        message: 'Missing UiTPAS base product price',
-                        human: $t('%1DP'),
-                    });
-                }
+                const basePrices = item.uitpasNumbers.map((_, index) => {
+                    const basePrice = item.getUitpasRegularPrice(index);
+                    if (basePrice === null) {
+                        throw new SimpleError({
+                            code: 'missing_uitpas_base_product_price',
+                            message: 'Missing UiTPAS base product price',
+                            human: $t('%1DP'),
+                        });
+                    }
+                    return basePrice;
+                });
 
                 access_token =
                     access_token ?? (await UitpasTokenRepository.getAccessTokenFor(organizationId));
                 const verified = await getSocialTariffForUitpasNumbers(
                     access_token,
                     item.uitpasNumbers.map((p) => p.uitpasNumber),
-                    basePrice,
+                    basePrices,
                     item.product.uitpasEvent.url,
                 );
                 if (verified.length < item.uitpasNumbers.length) {
@@ -552,17 +557,25 @@ export class UitpasService {
                         // silently update
                         item.uitpasNumbers[i].uitpasTariffId = verified[i].uitpasTariffId;
                     }
-                    if (item.uitpasNumbers[i].price !== verified[i].price) {
+                    // The tariff of the full price includes the options and seat, so it is what the item costs
+                    const orderPrice = item.productPrice.reducesExtraCosts
+                        ? item.calculatedPrices[i].price
+                        : (item.getUitpasTariff(i) ?? item.productPrice.price);
+                    if (orderPrice !== verified[i].price) {
                         throw new SimpleError({
                             code: 'uitpas_social_tariff_price_mismatch',
                             message: 'UiTPAS social tariff have a different price',
                             human: $t('%1DO', {
                                 correctPrice: Formatter.price(verified[i].price),
-                                orderPrice: Formatter.price(item.uitpasNumbers[i].price),
+                                orderPrice: Formatter.price(orderPrice),
                             }),
                             field: 'uitpasNumbers.' + i.toString(),
                         });
                     }
+                    item.uitpasNumbers[i].price = verified[i].price;
+                    item.uitpasNumbers[i].regularPrice = item.productPrice.reducesExtraCosts
+                        ? basePrices[i]
+                        : null;
                 }
             } else {
                 // non-official flow: do all checks after official flows (for maximum token re-usage), but retaining index numbering for error reporting

@@ -1,0 +1,168 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/base.js';
+setup();
+
+// other imports
+import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import { STPackageService, UitpasMocker } from '@stamhoofd/backend/tests/helpers';
+import { Order, Organization, OrganizationFactory, UitpasClientCredential, UserFactory, Webshop } from '@stamhoofd/models';
+import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, UitpasEventResponse, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
+import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
+import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
+
+/**
+ * Creates a webshop with a ticket of € 20, a UiTPAS social tariff of € 4, an option of € 3 and seats of € 5 extra.
+ */
+async function createWebshop({ linked }: { linked: boolean }) {
+    const key = `${WorkerData.id}-${Date.now()}`;
+    const created = await new OrganizationFactory({ name: `Uitpas${key}`, packages: [STPackageBundle.Webshops] }).create();
+    await STPackageService.updateOrganizationPackages(created.id);
+    const organization = (await Organization.getByID(created.id))!;
+
+    const credential = new UitpasClientCredential();
+    credential.organizationId = organization.id;
+    credential.clientId = 'test-client';
+    credential.clientSecret = 'sk_test_client';
+    await credential.save();
+
+    const basePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
+    const { webshop } = await TestWebshops.create({
+        organization,
+        name: `Theater ${key}`,
+        ticketType: WebshopTicketType.Tickets,
+        cartEnabled: true,
+        withSeatingPlan: true,
+        paymentMethods: [PaymentMethod.PointOfSale],
+        buildProducts: ({ seatingPlanId }) => [Product.create({
+            name: 'Voorstelling',
+            type: ProductType.Ticket,
+            seatingPlanId,
+            prices: [basePrice, ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: basePrice.id })],
+            optionMenus: [OptionMenu.create({
+                name: 'Drankje',
+                options: [Option.create({ name: 'Water', price: 0 }), Option.create({ name: 'Cocktail', price: 3_00_00 })],
+            })],
+            uitpasEvent: linked ? UitpasEventResponse.create({ url: 'https://io-test.uitdatabank.be/event/test-event', name: 'Voorstelling' }) : null,
+        })],
+    });
+
+    const seatingPlan = TestWebshops.seatingPlanOf(webshop);
+    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
+    for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
+        seat.category = 'vip';
+    }
+    await webshop.save();
+    return { organization, webshop };
+}
+
+async function loginAsAdmin(page: Page, organization: Organization) {
+    const user = await new UserFactory({
+        email: `admin-${WorkerData.id}-${Date.now()}@test.be`,
+        organization,
+        permissions: Permissions.create({ level: PermissionLevel.Full }),
+    }).create();
+    const token = JSON.stringify(new TokenStruct(await SessionService.createSession(user)).encode({ version: Version }));
+    await page.addInitScript(({ organizationId, token }) => {
+        window.localStorage.setItem('token-' + organizationId, token);
+    }, { organizationId: organization.id, token });
+}
+
+/**
+ * Turns on the setting for the social tariff in the dashboard. Only without a linked event, the discount can be chosen.
+ */
+async function enableReducedExtraCosts(page: Page, webshop: Webshop, { discount }: { discount: string | null }) {
+    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    await page.getByRole('heading', { name: 'Aanbod tickets en vouchers', exact: true }).click();
+
+    const productList = page.getByTestId('save-view').filter({ has: page.getByTestId('add-product-button') });
+    await productList.getByRole('heading', { name: 'Voorstelling', exact: true }).click();
+    const productView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Voorstelling bewerken' }) });
+    await productView.getByRole('heading', { name: 'Kansentarief', exact: true }).click();
+
+    const setting = page.getByTestId('uitpas-extra-costs-checkbox');
+    const priceView = page.getByTestId('save-view').filter({ has: setting });
+    await setting.locator('label').first().click();
+    const discountInput = setting.locator('input:not([type="checkbox"])');
+    if (discount === null) {
+        await expect(setting.locator('input[type="checkbox"]')).toBeChecked();
+        await expect(discountInput).toHaveCount(0);
+    } else {
+        await expect(discountInput).toHaveValue(/80/);
+        await discountInput.fill(discount);
+    }
+    await priceView.getByTestId('save-button').click();
+    await expect(setting).toHaveCount(0);
+    await productView.getByTestId('save-button').click();
+    await expect(productView).toHaveCount(0);
+    await productList.getByTestId('save-button').click();
+    await expect(productList).toHaveCount(0, { timeout: 15_000 });
+}
+
+test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', () => {
+    test.describe.configure({ timeout: 120_000 });
+
+    const uitpasMocker = new UitpasMocker();
+
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+        uitpasMocker.start();
+    });
+
+    test.afterAll(() => {
+        uitpasMocker.stop();
+    });
+
+    for (const { name, linked, discount, optionPrice, seatPrice, seatsButton, total, regularPrices } of [
+        // € 4 + 25% of € 8
+        { name: 'the chosen discount without a linked event', linked: false, discount: '75', optionPrice: '0,75', seatPrice: '1,25', seatsButton: '6', total: 6_00_00, regularPrices: [] },
+        // An estimate of 20% at first, the tariff of the mocked UiTPAS API is 25% of € 28
+        { name: 'the tariff of UiTPAS with a linked event', linked: true, discount: null, optionPrice: '0,60', seatPrice: '1', seatsButton: '5,60', total: 7_00_00, regularPrices: ['28.00'] },
+    ]) {
+        test(`a visitor pays ${name}`, async ({ page, browser }) => {
+            const { organization, webshop } = await createWebshop({ linked });
+            await loginAsAdmin(page, organization);
+            const dashboard = new DashboardPage(page);
+            await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+            await dashboard.openTab(DashboardTab.Webshops);
+            await enableReducedExtraCosts(page, webshop, { discount });
+
+            // A visitor is not logged in
+            const visitorContext = await browser.newContext();
+            const visitorPage = await visitorContext.newPage();
+            const flow = new WebshopOrderFlow(visitorPage, { cartEnabled: true });
+            await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+            await visitorPage.getByTestId('product-box').filter({ hasText: 'Voorstelling' }).click();
+
+            const cartItemView = visitorPage.getByTestId('cart-item-view');
+            const option = cartItemView.locator('label').filter({ hasText: 'Cocktail' });
+            await option.click();
+            await expect(option).toContainText(/\+\s€\s3$/);
+            await cartItemView.locator('label').filter({ hasText: 'Kansentarief' }).click();
+            await expect(option).toContainText(new RegExp(`\\+\\s€\\s${optionPrice}`));
+            await cartItemView.getByTestId('uitpas-input').fill('0900011354819');
+            await cartItemView.getByTestId('save-button').click();
+
+            const seatsView = visitorPage.getByTestId('choose-seats-view');
+            await seatsView.getByTestId('seat-button').first().click();
+            await expect(seatsView.getByTestId('seat-category-legend')).toContainText(new RegExp(`\\+\\s€\\s${seatPrice}`));
+            await expect(seatsView.getByTestId('confirm-seats-button')).toContainText(new RegExp(`€\\s${seatsButton}`));
+            await seatsView.getByTestId('confirm-seats-button').click();
+            await expect(visitorPage.getByTestId('cart-added-toast').first()).toBeVisible();
+
+            await flow.goToCheckout();
+            await flow.fillCustomer();
+            await flow.confirmPayment();
+            await flow.expectOrderConfirmed();
+            await visitorContext.close();
+
+            const [order] = await Order.where({ webshopId: webshop.id });
+            expect(order.data.totalPrice).toBe(total);
+            expect(uitpasMocker.ticketSales.map(s => s.regularPrice)).toEqual(regularPrices);
+        });
+    }
+});

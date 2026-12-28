@@ -127,6 +127,7 @@
 
                     <p
                         v-if="originalSelectedPriceId === cartItem.productPrice.id
+                            && !cartItem.productPrice.reducesExtraCosts
                             && cartItem.calculatedPrices[index]
                             && cartItem.calculatedPrices[index].price !== cartItem.productPrice.price"
                         class="style-description-small"
@@ -137,6 +138,9 @@
                         }) }}
                     </p>
                 </div>
+                <p v-if="cartItem.product.uitpasEvent && cartItem.productPrice.reducesExtraCosts" class="style-description-small">
+                    {{ $t('UiTPAS berekent je definitieve kansentarief als je verdergaat.') }}
+                </p>
             </template>
 
             <div v-if="!cartEnabled && buttonPrice === null && (pricedCheckout.priceBreakown.length > 1 || pricedCheckout.totalPrice > 0)" class="pricing-box max">
@@ -335,7 +339,9 @@ async function validate() {
         });
 
         if (props.cartItem.productPrice.uitpasBaseProductPriceId !== null) {
-            await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner);
+            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner)) {
+                return false;
+            }
         }
     } catch (e) {
         reportBrowserException('browser.components.cart_item_view', e);

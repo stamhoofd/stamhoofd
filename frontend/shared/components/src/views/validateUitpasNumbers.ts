@@ -8,17 +8,21 @@ import { UitpasPriceCheckRequest, UitpasPriceCheckResponse } from '@stamhoofd/st
 /**
  * Verify the UiTPAS numbers of a cart item are valid for the social tariff and store the reduced prices on the item.
  * Throws when a number is invalid (same check as CartItemView).
+ *
+ * @returns false when the request was aborted, e.g. because the view was closed: then nothing should be saved
  */
-export async function validateUitpasNumbers(cartItem: CartItem, server: Server, owner: object) {
+export async function validateUitpasNumbers(cartItem: CartItem, server: Server, owner: object): Promise<boolean> {
     if (cartItem.productPrice.uitpasBaseProductPriceId === null) {
         cartItem.uitpasNumbers = [];
-        return;
+        return true;
     }
 
     const baseProductPrice = cartItem.product.prices.find(p => p.id === cartItem.productPrice.uitpasBaseProductPriceId);
     if (!baseProductPrice) {
-        return;
+        return true;
     }
+
+    const regularPrices = cartItem.uitpasNumbers.map((_, index) => cartItem.getUitpasRegularPrice(index) ?? baseProductPrice.price);
 
     try {
         const response = await server.request({
@@ -30,6 +34,7 @@ export async function validateUitpasNumbers(cartItem: CartItem, server: Server, 
                 basePrice: baseProductPrice.price,
                 reducedPrice: cartItem.productPrice.price,
                 uitpasNumbers: cartItem.uitpasNumbers.map(p => p.uitpasNumber),
+                basePrices: regularPrices,
                 uitpasEventUrl: cartItem.product.uitpasEvent?.url ?? null, // null for non-official flow, not null for official flow
             }),
             decoder: UitpasPriceCheckResponse as Decoder<UitpasPriceCheckResponse>,
@@ -45,10 +50,13 @@ export async function validateUitpasNumbers(cartItem: CartItem, server: Server, 
         }
         for (let i = 0; i < cartItem.uitpasNumbers.length; i++) {
             cartItem.uitpasNumbers[i].price = reducedPrices[i];
+            cartItem.uitpasNumbers[i].regularPrice = cartItem.product.uitpasEvent && cartItem.productPrice.reducesExtraCosts ? regularPrices[i] : null;
         }
+        return true;
     } catch (e) {
         if (!Request.isAbortError(e)) {
             throw e;
         }
+        return false;
     }
 }

@@ -246,7 +246,10 @@ async function goNext() {
     // One request per item with UiTPAS numbers, at the same time
     await Promise.all(validEntries.map(async (entry) => {
         try {
-            await validateUitpasNumbers(entry.item, webshopManager.optionalAuthenticatedServer, owner);
+            if (!await validateUitpasNumbers(entry.item, webshopManager.optionalAuthenticatedServer, owner)) {
+                valid = false;
+                return;
+            }
             setItemError(entry, null);
         } catch (e) {
             reportBrowserException('browser.webshop.bulk_item_details_view', e);

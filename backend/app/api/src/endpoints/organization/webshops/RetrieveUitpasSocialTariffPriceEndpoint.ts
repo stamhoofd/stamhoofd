@@ -58,10 +58,11 @@ export class RetrieveUitpasSocialTariffPricesEndpoint extends Endpoint<
                 const organization = await Context.setOrganizationScope({
                     willAuthenticate: false,
                 });
+                const { basePrice, basePrices } = request.body;
                 const reducedPrices = await UitpasService.getSocialTariffForUitpasNumbers(
                     organization.id,
                     request.body.uitpasNumbers,
-                    request.body.basePrice,
+                    request.body.uitpasNumbers.map((_, i) => basePrices?.[i] ?? basePrice),
                     request.body.uitpasEventUrl,
                 ); // Throws if invalid
                 const uitpasPriceCheckResponse = UitpasPriceCheckResponse.create({

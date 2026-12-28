@@ -404,9 +404,16 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         const prices: CartItemPrice[] = [];
         const unitPrice = this.calculateUnitPrice(cart);
         for (let i = 0; i < this.amount; i++) {
+            const uitpasTariff = this.getUitpasTariff(i);
+            if (uitpasTariff !== null && this.productPrice.reducesExtraCosts) {
+                // Already includes the options and seat
+                prices.push(CartItemPrice.create({ price: uitpasTariff }));
+                continue;
+            }
+
             let p: number;
-            if (i < this.uitpasNumbers.length && this.product.uitpasEvent) {
-                p = this.calculateOptionsPrice(cart, this.uitpasNumbers[i].price);
+            if (uitpasTariff !== null) {
+                p = this.calculateOptionsPrice(cart, uitpasTariff);
             } else {
                 p = unitPrice;
             }
@@ -418,7 +425,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                 );
             } else if (this.product.seatingPlanId && i < this.seats.length) {
                 // Seat data on a cart item only affects pricing when the product has a seating plan.
-                const seatPrice = p + this.seats[i].price;
+                const seatPrice = p + this.getExtraCost(this.seats[i].price);
 
                 prices.push(
                     CartItemPrice.create({
@@ -435,6 +442,71 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
             }
         }
         this.calculatedPrices = prices;
+    }
+
+    /**
+     * What this item pays for an option or seat with the given extra price.
+     *
+     * With a UiTPAS event this is an estimate, until UiTPAS calculated the tariff of the full price.
+     */
+    getExtraCost(price: number): number {
+        if (this.productPrice.includesExtraCosts) {
+            return 0;
+        }
+        if (!this.productPrice.reducesExtraCosts) {
+            return price;
+        }
+        if (!this.product.uitpasEvent) {
+            const percentage = 100_00 - this.productPrice.uitpasExtraCostsDiscount;
+            return 100 * Math.round((price * percentage) / 100_00_00);
+        }
+        const basePrice = this.uitpasBaseProductPrice?.price;
+        if (!basePrice) {
+            return price;
+        }
+        return 100 * Math.round((price * this.productPrice.price) / basePrice / 100);
+    }
+
+    get uitpasBaseProductPrice(): ProductPrice | null {
+        return (
+            this.product.prices.find((p) => p.id === this.productPrice.uitpasBaseProductPriceId) ??
+            null
+        );
+    }
+
+    /**
+     * The price without social tariff that the UiTPAS number at this index gets a reduction on.
+     */
+    getUitpasRegularPrice(index: number): number | null {
+        const basePrice = this.uitpasBaseProductPrice;
+        if (!basePrice) {
+            return null;
+        }
+        if (!this.productPrice.reducesExtraCosts) {
+            return basePrice.price;
+        }
+
+        let price = basePrice.price;
+        for (const option of this.options) {
+            price += option.option.price;
+        }
+        if (this.product.seatingPlanId && index < this.seats.length) {
+            price += this.seats[index].price;
+        }
+        return Math.max(0, price);
+    }
+
+    /**
+     * The tariff UiTPAS calculated for the number at this index. Null without a UiTPAS event, or when it was calculated
+     * for a different price: the options, seat or settings of the product can change afterwards.
+     */
+    getUitpasTariff(index: number): number | null {
+        if (!this.product.uitpasEvent || index >= this.uitpasNumbers.length) {
+            return null;
+        }
+        const { price, regularPrice } = this.uitpasNumbers[index];
+        const calculatedFor = regularPrice ?? this.uitpasBaseProductPrice?.price ?? null;
+        return calculatedFor === this.getUitpasRegularPrice(index) ? price : null;
     }
 
     private calculateUnitPrice(cart: Cart): number {
@@ -458,7 +530,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
         let price = priceBeforeOptions;
         for (const option of this.options) {
-            price += option.option.price;
+            price += this.getExtraCost(option.option.price);
         }
         if (this.productPrice.price >= 0) {
             price = Math.max(0, price);
