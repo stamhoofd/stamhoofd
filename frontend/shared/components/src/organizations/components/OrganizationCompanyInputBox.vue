@@ -20,7 +20,7 @@
             </STInputBox>
             <div v-if="isRegistered && isNetherlands">
                 <VATNumberInput v-model="VATNumber" :country="country" :validator="validator" :required="false" :title="$t('%1CK')" />
-                <STSecondaryText class="field-description" :label="$t('%aLv')" />
+                <STSecondaryText class="field-description" :label="$t('Enkel verplicht voor wie BTW-plichtig is')" />
             </div>
         </STSplitInputs>
 
@@ -73,7 +73,8 @@ import CustomPeppolEndpointInput from './CustomPeppolEndpointInput.vue';
 import RegisteredCompanyBox from './RegisteredCompanyBox.vue';
 
 /**
- * The billing details of an organization itself, with the company register. During a checkout we use CompanyInputBox.
+ * The billing details of an organization or its customer, filled in by an administrator with the company register.
+ * During a checkout we use CompanyInputBox.
  */
 const props = defineProps<{
     company: Company;
@@ -238,6 +239,9 @@ const differences = computed(() => {
     return registeredCompany.value ? getRegisteredCompanyDifferences(props.company.patch({ legalForm: legalForm.value }), registeredCompany.value) : [];
 });
 
+/** The company is no longer liable for VAT. The user can't see or change the VAT number of a Belgian company. */
+const hasOutdatedVATNumber = computed(() => !!registeredCompany.value?.isActive && !registeredCompany.value.hasVATNumber && !!props.company.VATNumber);
+
 function fillIn({ name, legalForm, address }: Pick<RegisteredCompany, 'name' | 'legalForm' | 'address'>) {
     if (name) {
         originalNameLegalForm.value = CompanyLegalFormHelper.guessFromName(name);
@@ -307,12 +311,24 @@ async function confirmDifferences(): Promise<boolean> {
         // The user first has to see what we just filled in, or is still changing the number
         return false;
     }
+    if (!await chooseDetails()) {
+        return false;
+    }
+    if (hasOutdatedVATNumber.value) {
+        // The server asks VIES again, and fills it in again when VIES says the company is still liable for VAT
+        addPatch({ VATNumber: null });
+    }
+    return true;
+}
+
+/** Returns false when the user cancels. */
+async function chooseDetails(): Promise<boolean> {
     const registered = registeredCompany.value;
     if (!registered || differences.value.length === 0) {
         return true;
     }
     const choice = await CenteredMessage.show({
-        title: $t('%aNh'),
+        title: $t('De gegevens verschillen van de KBO'),
         description: $t('%aKP'),
         diff: { beforeLabel: $t('%aLg'), afterLabel: $t('%aKR'), items: differences.value },
         buttons: [
@@ -328,7 +344,7 @@ async function confirmDifferences(): Promise<boolean> {
     return choice !== 'cancel';
 }
 
-defineExpose({ confirmDifferences, isBlocked, registeredCompany });
+defineExpose({ confirmDifferences, isBlocked, registeredCompany, hasOutdatedVATNumber });
 </script>
 
 <style scoped lang="scss">

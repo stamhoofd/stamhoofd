@@ -25,7 +25,7 @@
         </STInputBox>
 
         <template v-if="customer.company">
-            <CompanyInputBox :validator="validator" :company="customer.company" @patch:company="addPatch({ company: $event })" />
+            <OrganizationCompanyInputBox ref="companyInput" :validator="validator" :company="customer.company" :is-new="false" @patch:company="addPatch({ company: $event })" />
 
             <template v-if="companyWithContectPreferred || !!firstName || !!lastName || !!phone || !!email">
                 <STInputBox error-fields="firstName,lastName" :error-box="errorBox" :title="$t(`%1Kl`)">
@@ -77,9 +77,10 @@ import STInputBox from '#inputs/STInputBox.vue';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import type { Validator } from '#errors/Validator.ts';
 import type { PaymentCustomer } from '@stamhoofd/structures';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { Company } from '@stamhoofd/structures';
-import { computed, ref } from 'vue';
-import CompanyInputBox from '#organizations/components/CompanyInputBox.vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import OrganizationCompanyInputBox from '#organizations/components/OrganizationCompanyInputBox.vue';
 
 const props = withDefaults(defineProps<{
     customer: PaymentCustomer;
@@ -92,6 +93,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['patch:customer']);
 const { addPatch } = useEmitPatch<PaymentCustomer>(props, emit, 'customer');
 const companyWithContectPreferred = ref(false);
+const companyInput = useTemplateRef('companyInput');
 
 function enableContact() {
     companyWithContectPreferred.value = true;
@@ -113,7 +115,8 @@ const hasCompany = computed({
         }
         if (enabled) {
             addPatch({
-                company: Company.create({}),
+                // Null means an unincorporated association
+                company: Company.create({ companyNumber: '' }),
             });
         } else {
             addPatch({
@@ -159,4 +162,37 @@ const phone = computed({
     },
 });
 
+// The VAT number of the customer decides whether VAT is reverse charged, so we already need it before saving
+watch([() => companyInput.value?.registeredCompany, () => props.customer.company], ([registered, company]) => {
+    if (!registered?.isActive || company?.companyNumber !== registered.companyNumber) {
+        return;
+    }
+    if (registered.hasVATNumber && !company.VATNumber) {
+        addPatch({ company: Company.patch({ id: company.id, VATNumber: 'BE' + registered.companyNumber }) });
+    } else if (companyInput.value?.hasOutdatedVATNumber) {
+        addPatch({ company: Company.patch({ id: company.id, VATNumber: null }) });
+    }
+});
+
+/**
+ * Ask which data is right when the company register (KBO) says something else. Call it when everything is valid.
+ * Throws when the company number doesn't exist.
+ */
+async function confirmDifferences(): Promise<boolean> {
+    if (!companyInput.value) {
+        return true;
+    }
+    const isConfirmed = await companyInput.value.confirmDifferences();
+    if (!isConfirmed && companyInput.value?.registeredCompany === null) {
+        throw new SimpleError({
+            code: 'company_not_found',
+            message: 'Company not found in the company register',
+            human: $t('%aKM'),
+            field: 'companyNumber',
+        });
+    }
+    return isConfirmed;
+}
+
+defineExpose({ confirmDifferences });
 </script>

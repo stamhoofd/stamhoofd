@@ -93,6 +93,15 @@ export class VATService {
         return false;
     }
 
+    /** The customer then needs a VAT number. */
+    static isReverseCharged(items: { VATExcempt: VATExcemptReason | null }[]) {
+        return items.some(
+            (i) =>
+                i.VATExcempt === VATExcemptReason.IntraCommunityServices ||
+                i.VATExcempt === VATExcemptReason.IntraCommunityGoods,
+        );
+    }
+
     static getVATExcemptType({ type }: { type: 'services' | 'goods' }) {
         if (type === 'services') {
             return VATExcemptReason.IntraCommunityServices;

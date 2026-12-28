@@ -126,7 +126,7 @@ async function selectCountry(name: string) {
 
 test('the VAT number is only asked in the Netherlands', async () => {
     const { company, validator } = renderInputBox(Company.create({ name: 'Ruimtereis', legalForm: CompanyLegalForm.Association, companyNumber: '68750110', VATNumber: 'NL001234567B01', address: createAddress('Demostraat', Country.Netherlands) }), false);
-    const field = page.getByText('Enkel verplicht als je BTW-plichtig bent');
+    const field = page.getByText('Enkel verplicht voor wie BTW-plichtig is');
     await expect.element(field).toBeVisible();
 
     await selectCountry('Frankrijk');
@@ -396,6 +396,20 @@ describe('Looking up a company number', () => {
             diff: expect.objectContaining({ items: [expect.objectContaining({ before: 'Maanreis VZW', after: 'Ruimtereis VZW' })] }),
         }));
         expect(company.value.name).toBe(name);
+        show.mockRestore();
+    });
+
+    test.each([
+        { choice: 'keep', VATNumber: null },
+        { choice: 'use-register', VATNumber: null },
+        { choice: 'cancel', VATNumber: 'BE' + numberA },
+    ])('the VAT number of a company that is no longer liable for VAT is removed, unless the user cancels: $choice', async ({ choice, VATNumber }) => {
+        const show = vi.spyOn(CenteredMessage, 'show').mockResolvedValue(choice);
+        const { input, company } = renderInputBox(Company.create({ name: 'Maanreis VZW', companyNumber: numberA, VATNumber: 'BE' + numberA, address: createAddress('Demostraat') }), false);
+
+        await input.value!.confirmDifferences();
+        expect(show).toHaveBeenCalledOnce();
+        expect(company.value.VATNumber).toBe(VATNumber);
         show.mockRestore();
     });
 

@@ -316,6 +316,7 @@ async function editPayment() {
                 payment: props.payment,
                 isNew: false,
                 balanceItems: [],
+                customers: props.payment.customer ? [props.payment.customer] : [],
             }),
         ],
         modalDisplayStyle: 'popup',
@@ -432,6 +433,7 @@ async function refundOnline() {
             AsyncComponent(() => import('./EditPaymentView.vue'), {
                 payment: refund,
                 isNew: true,
+                customers: props.payment.customer ? [props.payment.customer] : [],
                 balanceItems,
                 getFullPrice: (item: BalanceItem) => fullPrices.get(item.id) ?? 0,
                 refundablePayments: [props.payment],

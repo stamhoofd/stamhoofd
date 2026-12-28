@@ -11,13 +11,7 @@ import {
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import type { Invoice as InvoiceStruct } from '@stamhoofd/structures';
-import {
-    EmailTemplateType,
-    PaymentStatus,
-    Recipient,
-    Replacement,
-    VATExcemptReason,
-} from '@stamhoofd/structures';
+import { EmailTemplateType, PaymentStatus, Recipient, Replacement } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { ViesService } from '@stamhoofd/vies';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
@@ -26,6 +20,7 @@ import { BalanceItemService } from './BalanceItemService.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { InvoiceXMlService } from './InvoiceXMLService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+import { VATService } from './VATService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -49,8 +44,11 @@ export class InvoiceService {
         model.isReceipt = struct.isReceipt;
         model.comments = struct.comments?.trim() || null;
 
+        const isReverseCharged = VATService.isReverseCharged(struct.items);
         struct.updatePrices();
-        struct.validateVATRates();
+        if (!isReverseCharged) {
+            struct.validateVATRates();
+        }
 
         // A zero receipt marks payments that cancel each other out as booked. Its balance items cancelled
         // each other out completely: no goods or services moved, so the receipt has no items and lists the payments instead.
@@ -87,16 +85,16 @@ export class InvoiceService {
         }
 
         if (model.customer.company) {
-            const isReverseCharged = struct.items.some(
-                (i) =>
-                    i.VATExcempt === VATExcemptReason.IntraCommunityServices ||
-                    i.VATExcempt === VATExcemptReason.IntraCommunityGoods,
-            );
             await ViesService.checkCompany(model.customer.company, null, {
                 alwaysValidatePeppolId: true,
                 // Reverse charged VAT needs a VAT number
                 convertVATNumberToCompanyNumberWhenNotLiable: !isReverseCharged,
             });
+        }
+
+        if (isReverseCharged) {
+            // The check above can fill in the VAT number of a company number
+            struct.validateVATRates();
         }
 
         if (struct.totalBalanceInvoicedAmount === 0 && !isZeroReceipt) {

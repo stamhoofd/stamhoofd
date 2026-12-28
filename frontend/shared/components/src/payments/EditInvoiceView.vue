@@ -98,7 +98,7 @@
                     <p v-else-if="customer.company.companyNumber" class="style-description-small">
                         {{ customer.company.companyNumber }} {{ $t('%eS') }}
                     </p>
-                    <p v-else class="style-description-small">
+                    <p v-else-if="customer.company.companyNumber === null" class="style-description-small">
                         {{ $t('%1CH') }}
                     </p>
 
@@ -128,7 +128,7 @@
                     </p>
                 </template>
             </template>
-            <PaymentCustomerSelectionBox :validator="errors.validator" :customer="customer" :customers="suggestedCustomers" @patch:customer="addPatch({customer: $event})" />
+            <PaymentCustomerSelectionBox ref="customerBox" :validator="errors.validator" :customer="customer" :customers="suggestedCustomers" @patch:customer="addPatch({customer: $event})" />
         </CategorizedBox>
 
         <CategorizedBox icon="box" :title="$t('%1J2')">
@@ -176,7 +176,7 @@ import { Invoice, InvoiceTypeHelper } from '@stamhoofd/structures';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import InvoiceItemsBox from './InvoiceItemsBox.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 
@@ -201,6 +201,7 @@ const { patched, hasChanges, addPatch, patch, reset } = usePatch(props.invoice, 
     },
 });
 const errors = useErrors();
+const customerBox = useTemplateRef('customerBox');
 const organization = useRequiredOrganization();
 const auth = useAuth();
 
@@ -250,10 +251,13 @@ async function save(options?: { confirm?: boolean }) {
     }
     saving.value = true;
     try {
-        patched.value.validateVATRates();
         errors.errorBox = null;
 
         if (!await errors.validator.validate()) {
+            return;
+        }
+
+        if (await customerBox.value?.confirmDifferences() === false) {
             return;
         }
 

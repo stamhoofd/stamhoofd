@@ -5,7 +5,7 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { KboMocker, STPackageService, ViesMocker } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
 import { BalanceItemFactory, BalanceItemPayment, OrganizationFactory, Payment, UserFactory } from '@stamhoofd/models';
 import { PaymentCustomer, PaymentMethod, PaymentStatus, PaymentType, PermissionRole, PermissionRoleDetailed, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
@@ -110,6 +110,40 @@ test.describe('Access rights in the finances (organization mode)', () => {
         await expect(page).toHaveURL(/\/overschrijvingen/);
         await expect(page.getByText('Jan Janssens').first()).toBeVisible();
         expect(balanceRequests).toEqual([]);
+    });
+
+    test('an administrator who can only manage payments looks up the company of a customer', async ({ page }) => {
+        const kbo = new KboMocker();
+        const vies = new ViesMocker();
+        // VIES answers are cached between tests, so use a number that no other test uses
+        kbo.companies.set('0428759497', { legalFormCode: '017', names: { nl: 'Ruimtereis' }, hasVATNumber: true });
+        vies.validNumbers.add('0428759497');
+        kbo.start();
+        vies.start();
+
+        try {
+            const seeded = await seed(AccessRight.OrganizationManagePayments);
+            await createPendingTransfer(seeded.organization);
+            await openFinances(page, seeded);
+            await heading(page, 'Overschrijvingen controleren').click();
+            await page.getByText('Jan Janssens').first().click();
+            await page.getByTestId('payment-view').getByRole('button', { name: 'Bewerken' }).click();
+
+            const view = page.getByTestId('edit-payment-view');
+            await expect(view.getByRole('radio', { name: 'Jan Janssens' })).toBeChecked();
+            await view.getByText('Andere', { exact: true }).click();
+            await view.getByText('Bedrijf of organisatie').click();
+            await view.getByRole('textbox', { name: 'Ondernemingsnummer' }).pressSequentially('0428759497', { delay: 30 });
+            await expect(view.getByPlaceholder('bv. Ruimtereis')).toHaveValue('Ruimtereis');
+            await view.getByRole('button', { name: 'Opslaan' }).click();
+            await expect(view).toHaveCount(0);
+
+            const [payment] = await Payment.where({ organizationId: seeded.organization.id });
+            expect(payment.customer?.company).toMatchObject({ name: 'Ruimtereis', companyNumber: '0428759497', VATNumber: 'BE0428759497' });
+        } finally {
+            kbo.stop();
+            vies.stop();
+        }
     });
 
     test('a finance director sees all finances, with the outstanding balance', async ({ page }) => {
