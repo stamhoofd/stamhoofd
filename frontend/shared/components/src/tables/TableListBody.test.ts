@@ -3488,6 +3488,50 @@ test('keeps the rows, headings and scroll position during a reload', async () =>
     expect(seen).not.toContain('loading count');
 });
 
+test('removes deleted rows from their groups and the selection before the reload is complete', async () => {
+    const { list, fetcher, all, selection, labels, release, reload } = await mountPagedGroups(6);
+    // The last heading is outside the viewport, so it has no count yet
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['2', '2']);
+    selection.isAllSelected.value = true;
+    all.splice(1, 3);
+    await reload();
+    fetcher.hideDeletedRows([{ id: '1' }, { id: '2' }, { id: '3' }]);
+    await afterScroll();
+    expect(fetcher.isReloading).toBe(true);
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    expect(headingCounts(list)[0]).toBe('1');
+    expect(selection.getExpectedSelectionLength()).toBe(3);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    await expect.poll(() => headingCounts(list)).toEqual(['1', '2']);
+});
+
+test('lowers the count of a group when every row has its own instance of the key', async () => {
+    const { list, fetcher, grouping, collapsedKeys, setVisible } = await mountList(1);
+    const rows = Array.from({ length: 4 }, (_, i) => ({ id: String(i), group: 0, price: { id: 'standard' } }));
+    const group = {
+        getName: () => 'Standard',
+        getKey: (row: object) => (row as typeof rows[number]).price,
+        getFilter: () => ({ group: { $eq: 0 } }),
+    };
+    fetcher.objectFetcher.fetchCount = async () => 4;
+    fetcher.objectFetcher.fetch = async () => ({ results: rows });
+    setVisible.mockRestore();
+    grouping.value = { column: { ...groupColumn, id: 'price', group, compare: () => 0 } as unknown as typeof groupColumn, direction: SortItemDirection.ASC };
+    collapsedKeys.value = [];
+    fetcher.setVisible(0, 9);
+    fetcher.reset(true, true);
+    await expect.poll(() => headingCounts(list)).toEqual(['4']);
+    fetcher.objectFetcher.fetch = () => new Promise(() => {});
+    fetcher.reloadAfterDelete([{ id: '2' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['3']);
+    // The heading gets the key of another row
+    fetcher.hideDeletedRows([{ id: '0' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['2']);
+});
+
 test('moves an updated row to its new group at once after a reload', async () => {
     const { list, fetcher, all, reload, labels } = await mountPagedGroups(6);
     const before = ['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2', '4', '5'];

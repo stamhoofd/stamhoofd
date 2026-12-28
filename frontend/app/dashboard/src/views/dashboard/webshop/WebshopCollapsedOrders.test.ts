@@ -1262,6 +1262,10 @@ it('updates the visible orders while a reload waits for the internet', async () 
     expect(second.status).toBe(OrderStatus.Completed);
     expect(table.isReloading).toBe(true);
 
+    objectFetcher.onOrdersDeleted(table, [order(2, OrderStatus.Deleted)]);
+    expect(table.isReloading).toBe(true);
+    expect(table.shown).toMatchObject({ objects: [first], totalFilteredCount: 1 });
+
     finishSync();
     await expect.poll(() => table.isReloading).toBe(false);
     expect(table.objects[0]).toBe(first);

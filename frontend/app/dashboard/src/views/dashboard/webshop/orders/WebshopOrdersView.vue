@@ -594,7 +594,7 @@ function openOrder(order: PrivateOrder) {
 function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', orders => objectFetcher.onOrdersChanged(tableObjectFetcher, orders));
-    ordersEventBus.addListener(requestOwner, 'deleted', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
+    ordersEventBus.addListener(requestOwner, 'deleted', orders => objectFetcher.onOrdersDeleted(tableObjectFetcher, orders));
     ordersEventBus.addListener(requestOwner, 'invalidated', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
 
     props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', tickets => objectFetcher.onNewTickets(tableObjectFetcher, tickets));

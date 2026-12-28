@@ -25,14 +25,14 @@ export class DiscountCodeActionBuilder {
     webshop: PrivateWebshop;
     $context: SessionContext;
     objectFetcher: ObjectFetcher<PrivateDiscountCode>;
-    afterPatch: (discountCodes: PrivateDiscountCode[]) => void;
+    afterPatch: (discountCodes: PrivateDiscountCode[], deleted?: { id: string }[]) => void;
 
     constructor(settings: {
         navigationActions: NavigationActions;
         webshop: PrivateWebshop;
         $context: SessionContext;
         objectFetcher: ObjectFetcher<PrivateDiscountCode>;
-        afterPatch: (discountCodes: PrivateDiscountCode[]) => void;
+        afterPatch: (discountCodes: PrivateDiscountCode[], deleted?: { id: string }[]) => void;
     }) {
         this.navigationActions = settings.navigationActions;
         this.webshop = settings.webshop;
@@ -168,7 +168,7 @@ export class DiscountCodeActionBuilder {
             owner: this.navigationActions,
             decoder: new ArrayDecoder(PrivateDiscountCode as Decoder<PrivateDiscountCode>),
         });
-        this.afterPatch(response.data);
+        this.afterPatch(response.data, patch.getDeletes().map(id => ({ id })));
     }
 
     private patchDiscountCodesInBackground(patch: PatchableArrayAutoEncoder<PrivateDiscountCode>) {

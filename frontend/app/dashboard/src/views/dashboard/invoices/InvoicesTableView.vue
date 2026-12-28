@@ -332,7 +332,7 @@ async function deleteInvoice(invoice: Invoice) {
         });
 
         Toast.success($t('%ZcL')).show();
-        tableObjectFetcher.reset(true, true);
+        tableObjectFetcher.reloadAfterDelete([invoice]);
     } catch (e) {
         Toast.fromError(e).show();
     }

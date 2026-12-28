@@ -28,7 +28,7 @@ import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
-import type { Group, OrganizationRegistrationPeriod, RegistrationInvitation, StamhoofdFilter } from '@stamhoofd/structures';
+import type { Group, OrganizationRegistrationPeriod, PlatformMember, RegistrationInvitation, StamhoofdFilter } from '@stamhoofd/structures';
 import { GroupGenderType, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, watch } from 'vue';
@@ -84,12 +84,12 @@ const title = $t('%1TY');
 
 useRegistrationInvitationEventListener('updated', async (value) => {
     if (value.groupIds.has(props.group.id)) {
-        tableObjectFetcher.reset(true, true);
+        tableObjectFetcher.reloadAfterDelete(value.deleted ?? []);
     }
 });
 
-useGlobalEventListener('members-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('members-deleted', (deleted: PlatformMember[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted, row => row.member.id);
 });
 useGlobalEventListener('members-added', async () => {
     tableObjectFetcher.reset(true, true);

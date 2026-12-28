@@ -42,6 +42,27 @@ export function useTableGroupCounts<Value extends { id: string }>(
             clearGroupCounts();
         }
     }, { flush: 'sync' });
+    watch(() => fetcher().deletedRows, (rows) => {
+        const column = grouping()?.column;
+        const { group, compare } = column ?? {};
+        if (!group || !compare) {
+            return;
+        }
+        for (const row of rows) {
+            // Every row can have its own instance of a key. The heading uses the one of its first row.
+            const isSameGroup = (key: unknown) => compare(key, group.getKey(row)) === 0;
+            const key = [...groupCounts.keys()].find(isSameGroup);
+            const count = groupCounts.get(key);
+            if (!count) {
+                continue;
+            }
+            groupCounts.set(key, count - 1);
+            const first = fetcher().shown.objects.find(other => isSameGroup(group.getKey(other)));
+            if (first) {
+                groupCounts.set(group.getKey(first), count - 1);
+            }
+        }
+    }, { flush: 'sync' });
     onBeforeUnmount(() => controller.abort());
 
     function needsGroupCount(key: unknown) {

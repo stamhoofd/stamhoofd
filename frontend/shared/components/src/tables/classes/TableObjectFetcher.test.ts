@@ -936,6 +936,34 @@ describe('grouped table sort', () => {
             await settle();
         });
 
+        test('hides deleted rows at once, also when another change restarts the reload', async () => {
+            const { table, change, delayNextPage } = await useGroups(['a1', 'a2', 'b1', 'c1']);
+            change(['a1', 'c1']);
+            delayNextPage();
+            table.reloadAfterDelete([{ id: 'a2' }, { id: 'not loaded' }]);
+            expect(table.isReloading).toBe(true);
+            expect(shownIds(table)).toEqual(['a1', 'b1', 'c1']);
+            expect(table.shown).toMatchObject({ totalCount: 3, totalFilteredCount: 3, visibleCount: 3 });
+
+            const release = delayNextPage();
+            table.reloadAfterDelete([{ id: 'a2' }, { id: 'b' }], row => row.group === 'b' ? 'b' : row.id);
+            table.reset(true, true);
+            expect(shownIds(table)).toEqual(['a1', 'c1']);
+            expect(table.shown).toMatchObject({ totalCount: 2, totalFilteredCount: 2, visibleCount: 2 });
+            release();
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(shownIds(table)).toEqual(['a1', 'c1']);
+        });
+
+        test('keeps deleted rows hidden while the network is unavailable', async () => {
+            const { table, fetch } = await useGroups(['a1']);
+            fetch.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+            table.reloadAfterDelete([{ id: 'a1' }]);
+            expect(table.shown).toMatchObject({ objects: [], totalFilteredCount: 0, visibleCount: 0 });
+            await expect.poll(() => table.retryTimer).not.toBeNull();
+            expect(shownIds(table)).toEqual([]);
+        });
+
         test('replaces the rows of a scrolled list only when all visible pages are loaded', async () => {
             const ids = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
             const { table, fetch, change, settle } = await useGroups(ids);

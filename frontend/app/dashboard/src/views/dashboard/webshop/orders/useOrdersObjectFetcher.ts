@@ -97,6 +97,7 @@ type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
     onNewTicketPatches: (table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) => void;
     onAccessDenied: (table: TableObjectFetcher<ObjectType>) => void;
     onOrdersChanged: (table: TableObjectFetcher<ObjectType>, updated?: PrivateOrder[]) => void;
+    onOrdersDeleted: (table: TableObjectFetcher<ObjectType>, deleted: PrivateOrder[]) => void;
 };
 
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): OrdersObjectFetcher {
@@ -394,6 +395,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return;
             }
             reloadTable(table, pendingSync?.localPage?.signal === table.loadSignal);
+        },
+        onOrdersDeleted(table: TableObjectFetcher<ObjectType>, deleted: PrivateOrder[]) {
+            this.onOrdersChanged(table);
+            table.hideDeletedRows(deleted);
         },
         extendSort(list: SortList) {
             return extendSort(list, featureEnabled('table-list-view'));

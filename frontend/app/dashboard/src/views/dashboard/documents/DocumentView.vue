@@ -81,10 +81,12 @@ const props = withDefaults(defineProps<{
     getNext?: ((document: Document) => Document) | null;
     getPrevious?: ((document: Document) => Document) | null;
     addDocument?: ((document: Document) => void) | null;
+    onDocumentsDeleted?: ((documents: Document[], existing: Document[]) => void) | null;
 }>(), {
     getNext: null,
     getPrevious: null,
     addDocument: null,
+    onDocumentsDeleted: null,
 });
 
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('document', props);
@@ -125,6 +127,7 @@ const actionBuilder = computed(() => {
         template: props.template,
         navigationActions,
         addDocument: props.addDocument ?? undefined,
+        onDocumentsDeleted: props.onDocumentsDeleted ?? undefined,
     });
 });
 

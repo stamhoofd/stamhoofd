@@ -119,6 +119,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     errorState: Error | null = null;
     // A normal reload preserves the selection. Discard it when cached rows must be forgotten.
     selectionReset = 0;
+    /** The rows that the last deletion removed from the list. */
+    deletedRows: readonly O[] = [];
 
     // todo: add rate limits if scrolling too fast
     _clearIndex = 0;
@@ -236,6 +238,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.stopToggling();
         this.isFirstPageCurrent = undefined;
         this.retained = null;
+        this.deletedRows = [];
         this.objects = []; // Fast memory cleanup
     }
 
@@ -298,6 +301,35 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.recoveringHeading = undefined;
         this.restart(total, filteredCount, { error, keepRows: true });
         this.groupCountGeneration++;
+    }
+
+    /** Load the same list again after a deletion. The deleted rows don't wait for the new ones to disappear. */
+    reloadAfterDelete(deleted: readonly { id: string }[], getId: (row: O) => string = row => row.id) {
+        this.reset(true, true);
+        this.hideDeletedRows(deleted, getId);
+    }
+
+    /** For a deletion that already started a reload: the rows that are loading don't contain the deleted ones. */
+    hideDeletedRows(deleted: readonly { id: string }[], getId: (row: O) => string = row => row.id) {
+        const { retained } = this;
+        if (!retained) {
+            return;
+        }
+        const ids = new Set(deleted.map(({ id }) => id));
+        const deletedRows = retained.objects.filter(row => ids.has(getId(row)));
+        if (!deletedRows.length) {
+            return;
+        }
+        // Deleted rows that are not loaded are only subtracted by the reload: they might not match the filter
+        const subtract = (count: number | null) => count === null ? null : Math.max(0, count - deletedRows.length);
+        this.retained = {
+            ...retained,
+            objects: retained.objects.filter(row => !ids.has(getId(row))),
+            totalCount: subtract(retained.totalCount),
+            totalFilteredCount: subtract(retained.totalFilteredCount),
+            visibleCount: subtract(retained.visibleCount),
+        };
+        this.deletedRows = deletedRows;
     }
 
     /** Load a list with a different filter, search or sort. The current rows don't match it, so they disappear. */

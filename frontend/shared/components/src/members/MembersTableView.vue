@@ -56,7 +56,7 @@ import ModernTableView from '#tables/ModernTableView.vue';
 import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import { SGVSyncStatus, useSGVSync } from '#members/sgvSync.ts';
-import type { Group, GroupCategoryTree, MemberResponsibility, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
+import type { Group, GroupCategoryTree, MemberResponsibility, PlatformMember, RegistrationWithPlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -153,8 +153,13 @@ const organizationRegistrationPeriod = computed(() => {
     return organization.value?.periods?.organizationPeriods?.find(p => p.period.id === periodId);
 });
 
-useGlobalEventListener('members-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('members-deleted', (deleted: PlatformMember[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted);
+});
+useGlobalEventListener('registrations-deleted', (deleted: RegistrationWithPlatformMember[]) => {
+    const ids = new Set(deleted.map(({ registration }) => registration.id));
+    const members = deleted.map(({ member }) => member);
+    tableObjectFetcher.hideDeletedRows(members.filter(member => getRequiredRegistrations(member)?.every(({ id }) => ids.has(id))));
 });
 useGlobalEventListener('members-added', async () => {
     tableObjectFetcher.reset(true, true);
@@ -254,6 +259,22 @@ function getRequiredFilter(): StamhoofdFilter | null {
         },
         ...extra,
     ];
+}
+
+/** The registrations that keep a member in the list, or null if members without them can also be in the list. */
+function getRequiredRegistrations(member: PlatformMember) {
+    if (props.customFilter) {
+        return null;
+    }
+    if (props.group || props.category) {
+        return member.filterRegistrations({ groups });
+    }
+    if (!props.periodId) {
+        return null;
+    }
+    return member.filterRegistrations(organization.value
+        ? { organizationId: organization.value.id, periodId: props.periodId, types: [GroupType.Membership] }
+        : { periodId: props.periodId });
 }
 
 const objectFetcher = useMembersObjectFetcher({

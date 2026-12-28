@@ -83,6 +83,8 @@
 </template>
 
 <script setup lang="ts">
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -363,6 +365,7 @@ async function doDelete() {
     }
     try {
         await deleteModel();
+        GlobalEventBus.sendEvent('event-notifications-deleted', [notification.value]).catch(reportCaughtException('browser.application.event_listener'));
         await pop({ force: true });
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
