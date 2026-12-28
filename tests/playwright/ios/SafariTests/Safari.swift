@@ -25,6 +25,9 @@ final class Safari: Phone {
         XCTFail("\(url) did not open")
     }
 
+    /// The webshop runs as our users get it. Safari did not lose taps in CI so far.
+    override var countsInput: Bool { false }
+
     /// At the bottom of the screen, or small and above the keyboard.
     override var bar: CGRect? {
         frame(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'CapsuleNavigationBar'")).firstMatch)

@@ -15,20 +15,30 @@ const project = fileURLToPath(new URL('../../../ios/SafariTests.xcodeproj', impo
 const timeoutMinutes = 18;
 
 /** Runs in the app. Only text is visible for the UI tests of Xcode. */
-function countTouches() {
-    let count = 0;
-    const counter = document.createElement('div');
+function countInput() {
+    const counters = document.createElement('div');
     // Halfway: iOS can move the top of the page off the screen while the keyboard is open
-    counter.style.cssText = 'position: fixed; top: 50%; left: 0; font-size: 1px; color: transparent; pointer-events: none;';
-    const update = () => {
-        counter.textContent = `Touches: ${count}`;
-    };
-    update();
-    window.addEventListener('touchstart', () => {
-        count++;
-        update();
-    }, { capture: true, passive: true });
-    window.addEventListener('DOMContentLoaded', () => document.body.append(counter));
+    counters.style.cssText = 'position: fixed; top: 50%; left: 0; font-size: 1px; color: transparent; pointer-events: none;';
+
+    for (const [name, event] of [['Touches', 'touchstart'], ['Keys', 'keydown']]) {
+        let count = 0;
+        const counter = document.createElement('div');
+        counter.textContent = `${name}: 0`;
+        counters.append(counter);
+        window.addEventListener(event, () => {
+            count++;
+            counter.textContent = `${name}: ${count}`;
+        }, { capture: true, passive: true });
+    }
+
+    // While a sheet is open, iOS only sees what is in that sheet
+    setInterval(() => {
+        const sheet = '[aria-modal="true"]';
+        const parent = document.activeElement?.closest(sheet) ?? [...document.querySelectorAll(sheet)].at(-1) ?? document.body;
+        if (parent && counters.parentElement !== parent) {
+            parent.append(counters);
+        }
+    }, 100);
 }
 
 /**
@@ -52,7 +62,7 @@ export class IPhone {
     }
 
     /**
-     * Installs our own app, without the data of an earlier test. It counts the touches that it gets, see `Phone.swift`.
+     * Installs our own app, without the data of an earlier test. It counts the touches and keys that it gets, see `Phone.swift`.
      *
      * @param app The folder of the app that Xcode built for the simulator
      * @param script Runs before the scripts of the app
@@ -68,7 +78,7 @@ export class IPhone {
                 throw new Error(`${index} has no body`);
             }
             await writeFile(index, html.replace('<body', '<script src="/test-environment.js"></script><body'));
-            await writeFile(path.join(copy, 'public/test-environment.js'), `${script}\n(${countTouches.toString()})();`);
+            await writeFile(path.join(copy, 'public/test-environment.js'), `${script}\n(${countInput.toString()})();`);
             await exec('xcrun', ['simctl', 'uninstall', this.device, 'com.stamhoofd.stamhoofd']);
             await exec('xcrun', ['simctl', 'install', this.device, copy]);
         } finally {

@@ -26,11 +26,16 @@ final class DashboardTests: XCTestCase {
         if let root = environment["SIMULATOR_ROOT"] {
             phone.app.launchEnvironment["DYLD_FALLBACK_LIBRARY_PATH"] = root + "/System/Cryptexes/OS/usr/lib/swift"
         }
-        phone.app.launch()
 
         try XCTContext.runActivity(named: "Search the organization") { _ in
             let field = phone.page.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 90), "The app did not open")
+            // Right after the start of a simulator, iOS sometimes does not answer whether it trusts the certificate of the
+            // backend. The app then waits for its first request.
+            let didOpen = (1...3).contains { _ in
+                phone.app.launch()
+                return field.waitForExistence(timeout: 90)
+            }
+            XCTAssertTrue(didOpen, "The app did not open")
             XCTAssertGreaterThan(phone.statusBarBottom, 0, "The status bar has another name in this version of iOS")
             phone.limitWaitForAnimations(to: 2)
             try phone.tap(field)
@@ -91,7 +96,7 @@ final class DashboardTests: XCTestCase {
                 return abs(frames[0].minY - before.frames[0].minY) <= 1 && abs(frames[1].minY - before.frames[1].minY) <= 1 ? nil : "The sheet did not go back to \(before.frames)"
             }
             // On the page behind the sheet
-            phone.tap(at: CGPoint(x: phone.screen.midX, y: (phone.statusBarBottom + before.frames[1].minY) / 2))
+            try phone.tap(at: CGPoint(x: phone.screen.midX, y: (phone.statusBarBottom + before.frames[1].minY) / 2))
             XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The sheet did not close")
         }
 
@@ -140,6 +145,6 @@ final class DashboardTests: XCTestCase {
     /// The bubble behind the selected tab makes the frame of a tab too wide, but only on the left.
     private func openTab(_ name: String) throws {
         let (_, frames) = try phone.waitForLayout([button("label == %@", name)])
-        phone.tap(at: CGPoint(x: frames[0].maxX - 40, y: frames[0].midY))
+        try phone.tap(at: CGPoint(x: frames[0].maxX - 40, y: frames[0].midY))
     }
 }

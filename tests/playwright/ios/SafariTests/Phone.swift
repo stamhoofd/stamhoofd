@@ -14,6 +14,9 @@ class Phone {
     /// The bar of the app itself, at the bottom of the screen or above the keyboard.
     var bar: CGRect? { nil }
 
+    /// Whether the page counts the taps and keys that it gets, see `IPhone.installApp`.
+    var countsInput: Bool { true }
+
     /// The part of the screen where the bars and the keyboard do not cover the page.
     struct Area {
         var top: CGFloat
@@ -131,25 +134,56 @@ class Phone {
         let (_, frames) = try waitForLayout([element], uncovered: [element], file: file, line: line) { area, frames in
             frames[0].midY > area.top && frames[0].midY < area.bottom ? nil : "\(element) is not visible"
         }
-        tap(at: CGPoint(x: frames[0].midX, y: frames[0].midY))
+        try tap(at: CGPoint(x: frames[0].midX, y: frames[0].midY), file: file, line: line)
     }
 
-    /// Taps the page. The simulator of a slow runner sometimes loses a tap. Our own app counts the touches that it gets in the
-    /// tests, see `IPhone.installApp`: only a tap that never reached it is repeated, so a tap that does nothing still fails.
-    func tap(at position: CGPoint) {
-        for _ in 1...4 {
-            let before = touchCount
+    /// Taps the page. The simulator of a slow runner sometimes loses a tap. Only a tap that never reached the app is repeated, so
+    /// a tap that does nothing still fails.
+    func tap(at position: CGPoint, file: StaticString = #filePath, line: UInt = #line) throws {
+        guard countsInput else {
             touch(position)
-            if before == nil || waitUntil({ self.touchCount != before }) {
+            return
+        }
+        for _ in 1...4 {
+            let before = try requireCount(of: "Touches", file: file, line: line)
+            touch(position)
+            if waitUntil({ self.count(of: "Touches").map { $0 != before } ?? false }) {
                 return
             }
+            if count(of: "Touches") == nil {
+                // The tap opened another page, that is still loading
+                return
+            }
+            reportLost("tap at \(position)")
         }
+        XCTFail("The app did not get a tap at \(position)", file: file, line: line)
+        throw LayoutError()
     }
 
-    /// Nil when the page does not count them.
-    private var touchCount: String? {
-        let counter = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Touches: '")).firstMatch
-        return counter.exists ? (try? counter.snapshot())?.label : nil
+    /// How many the app got. Nil when the page is loading.
+    private func count(of name: String) -> Int? {
+        let counter = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name): ")).firstMatch
+        guard counter.exists, let label = (try? counter.snapshot())?.label else {
+            return nil
+        }
+        return Int(label.dropFirst(name.count + 2))
+    }
+
+    private func requireCount(of name: String, file: StaticString, line: UInt) throws -> Int {
+        var result: Int?
+        guard waitUntil(seconds: 30, { result = self.count(of: name); return result != nil }), let result else {
+            XCTFail("The app does not show the counter \(name)", file: file, line: line)
+            throw LayoutError()
+        }
+        return result
+    }
+
+    private var lost = 0
+
+    /// Visible in the log of Xcode.
+    private func reportLost(_ what: String) {
+        lost += 1
+        XCTContext.runActivity(named: "The simulator lost a \(what)") { _ in }
     }
 
     private func touch(_ position: CGPoint) {
@@ -157,8 +191,8 @@ class Phone {
     }
 
     /// Every check asks the app something, so after a few checks it also handled everything from before.
-    private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 3)
+    private func waitUntil(seconds: Double = 3, _ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: seconds)
         // The runners in CI sometimes stand still for half a minute
         var remaining = 10
         repeat {
@@ -216,30 +250,54 @@ class Phone {
                 return
             }
         }
-        XCTFail("Typed \(text), but the field has \(content(of: field))", file: file, line: line)
+        XCTFail("Typed \(text), but the field has \(content(of: field) ?? "nothing")", file: file, line: line)
         throw LayoutError()
     }
 
     /// Taps every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then sometimes closes the
-    /// one on the screen, and types nothing. A key is only tapped again when the field did not change at all.
+    /// one on the screen, and types nothing.
+    ///
+    /// Returns false when a repeated key can have arrived twice. Fails when the app got every key once and the field is still wrong.
     private func typeKeys(_ text: String, in field: XCUIElement, file: StaticString, line: UInt) throws -> Bool {
         // The value of a password field has a dot for every character
         let expected = field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text
+        let lostBefore = lost
         for (index, character) in text.enumerated() {
-            let before = String(expected.prefix(index))
-            for _ in 1...5 where content(of: field) == before {
-                guard let key = findKey(String(character)) else {
-                    XCTFail("The keyboard has no key \(character)", file: file, line: line)
-                    throw LayoutError()
-                }
-                touch(CGPoint(x: key.midX, y: key.midY))
-                _ = waitUntil { self.content(of: field) != before }
+            guard let key = findKey(String(character)) else {
+                XCTFail("The keyboard has no key \(character)", file: file, line: line)
+                throw LayoutError()
             }
-            if content(of: field) != String(expected.prefix(index + 1)) {
+            let result = String(expected.prefix(index + 1))
+            if try press(key, in: field, until: { $0 == result }, file: file, line: line) {
+                continue
+            }
+            if !countsInput || lost > lostBefore {
                 return false
             }
+            XCTFail("The field has \(content(of: field) ?? "nothing") after the key \(character) of \(text)", file: file, line: line)
+            throw LayoutError()
         }
         return true
+    }
+
+    /// Taps a key, again when the simulator lost it. Returns whether the field then has the right content.
+    private func press(_ key: CGRect, in field: XCUIElement, until isRight: (String) -> Bool, file: StaticString, line: UInt) throws -> Bool {
+        let isDone = { self.content(of: field).map(isRight) ?? false }
+        for _ in 1...5 {
+            let keys = countsInput ? try requireCount(of: "Keys", file: file, line: line) : nil
+            let before = content(of: field)
+            touch(CGPoint(x: key.midX, y: key.midY))
+            if waitUntil(isDone) {
+                return true
+            }
+            let isLost = countsInput ? count(of: "Keys") == keys : content(of: field) == before
+            if !isLost {
+                // The app can still be busy
+                return waitUntil(seconds: 15, isDone)
+            }
+            reportLost("key")
+        }
+        return false
     }
 
     /// Removes everything from the field that has the focus.
@@ -248,24 +306,24 @@ class Phone {
             XCTFail("The keyboard has no key to remove a character", file: file, line: line)
             throw LayoutError()
         }
-        // Some taps can get lost
-        for _ in 0..<(content(of: field).count * 2 + 5) {
-            let before = content(of: field)
-            if before.isEmpty {
-                return
+        while let before = content(of: field), !before.isEmpty {
+            guard try press(key.frame, in: field, until: { $0.count < before.count }, file: file, line: line) else {
+                break
             }
-            touch(CGPoint(x: key.frame.midX, y: key.frame.midY))
-            _ = waitUntil { self.content(of: field) != before }
         }
-        XCTFail("The field still has \(content(of: field))", file: file, line: line)
-        throw LayoutError()
+        guard waitUntil({ self.content(of: field) == "" }) else {
+            XCTFail("The field still has \(content(of: field) ?? "something")", file: file, line: line)
+            throw LayoutError()
+        }
     }
 
-    private func content(of field: XCUIElement) -> String {
-        guard let snapshot = try? field.snapshot(), let value = snapshot.value as? String else {
-            return ""
+    /// Nil when iOS could not read the field.
+    private func content(of field: XCUIElement) -> String? {
+        guard let snapshot = try? field.snapshot() else {
+            return nil
         }
         // An empty field has its placeholder as value
+        let value = snapshot.value as? String ?? ""
         return value == snapshot.placeholderValue ? "" : value
     }
 
@@ -287,9 +345,15 @@ class Phone {
 
     /// Closes the keyboard with the last button of the bar above it.
     func closeKeyboard() {
-        let last = app.toolbars.buttons.allElementsBoundByIndex.compactMap(frame).max { $0.maxX < $1.maxX }
-        if let last {
+        for _ in 1...4 {
+            guard let last = app.toolbars.buttons.allElementsBoundByIndex.compactMap(frame).max(by: { $0.maxX < $1.maxX }) else {
+                return
+            }
             touch(CGPoint(x: last.midX, y: last.midY))
+            if waitUntil({ !self.area().isKeyboardOpen }) {
+                return
+            }
+            reportLost("tap on the button that closes the keyboard")
         }
     }
 
