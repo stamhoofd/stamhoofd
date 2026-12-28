@@ -2,12 +2,17 @@ package com.stamhoofd.stamhoofd;
 
 import com.getcapacitor.BridgeActivity;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
 import stamhoofd.FileOpenerPlugin;
@@ -29,6 +34,26 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FileOpenerPlugin.class);
         super.onCreate(savedInstanceState);
         enableWebAuthentication();
+        receiveKeyboardInsets();
+    }
+
+    /**
+     * Before Android 11, a window with adjustNothing never hears about the keyboard, so the Keyboard plugin
+     * can't report its height. adjustResize does tell the window, but would also make the web view smaller.
+     * The keyboard is removed from the insets again after the plugin saw them, so it stays on top of the web view,
+     * like on newer versions of Android.
+     */
+    private void receiveKeyboardInsets() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return;
+        }
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, insets) ->
+                ViewCompat.onApplyWindowInsets(
+                        view,
+                        new WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
+                )
+        );
     }
 
     private void enableWebAuthentication() {
