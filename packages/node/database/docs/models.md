@@ -235,6 +235,21 @@ for await (const dog of Dog.select().limit(10).all().maxQueries(5)) {
 
 ---
 
+## Insert or get an existing row
+
+Use `insertOrGet` on a new model when concurrent writers may create the same row. Pass all columns of a primary or unique key. Their values must be non-null after `beforeSave`. For example, with a unique index on `(organizationId, periodId)`:
+
+```ts
+const candidate = new OrganizationRegistrationPeriod();
+candidate.organizationId = organization.id;
+candidate.periodId = organization.periodId;
+const period = await candidate.insertOrGet(['organizationId', 'periodId']);
+```
+
+Use the returned model. A successful insert returns the candidate and emits the normal creation event. On a duplicate, the candidate stays unsaved. The method returns the stored row unchanged if exactly one row matches the supplied values, otherwise it rethrows the duplicate error. The caller is responsible for choosing a unique key. Overrides of `save` must forward options to `super.save`.
+
+The duplicate lookup uses `FOR SHARE` so a transaction can see a competing insert even after an earlier read missed it. The shared lock lasts until the transaction ends. If the row usually exists, read it first and use `insertOrGet` only on a miss.
+
 ## Transactions
 
 `Database.instance.beginTransaction(async () => { ... })` runs every query inside it on one connection, in one transaction. It commits when the method returns, and rolls back when it throws.

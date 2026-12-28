@@ -2,12 +2,21 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Column } from './Column.js';
 import { Database } from './Database.js';
+import { DatabaseError } from './DatabaseError.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 import type { ManyToManyRelation } from './ManyToManyRelation.js';
 import type { ManyToOneRelation } from './ManyToOneRelation.js';
 import type { OneToManyRelation } from './OneToManyRelation.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
+
+const insertOrGet = Symbol('insertOrGet');
+type InsertLookup = { key: readonly string[]; existing?: Model };
+type SaveOptions = {
+    skipMarkSaved?: boolean;
+    skipSendEvents?: boolean;
+    [insertOrGet]?: InsertLookup;
+};
 
 type SQLWhere = {
     sign: string;
@@ -766,13 +775,37 @@ export class Model /* static implements RowInitiable<Model> */ {
     }
 
     /**
+     * Insert this new model or return the existing row identified by `key`.
+     * On a duplicate the candidate stays unsaved; use the returned model.
+     * A transactional lookup holds a shared lock until commit or rollback.
+     *
+     * Overrides of `save` must forward its options to `super.save`.
+     *
+     * @param key - All columns of the unique key that identifies the intended row.
+     * Values must be non-null after `beforeSave`. Specify the key explicitly because
+     * the model lacks the unique index metadata needed to choose a safe default.
+     * A conflict on another unique column may refer to a different record.
+     */
+    async insertOrGet(key: readonly (keyof this & string)[]): Promise<this> {
+        if (this.existsInDatabase) {
+            throw new Error('insertOrGet requires a new model');
+        }
+        if (!key.length || key.some((name) => !this.static.columns.has(name))) {
+            throw new Error('insertOrGet requires a non-empty list of mapped columns');
+        }
+        const lookup: InsertLookup = { key };
+        await this.save({ [insertOrGet]: lookup });
+        return (lookup.existing as this | undefined) ?? this;
+    }
+
+    /**
      * Inserts a new row or updates changed columns after beforeSave transforms.
      * Returns false if nothing needs writing, including updates with only skipUpdate changes. The beforeSave transforms
      * of skipUpdate columns are undone in that case.
      * By default records the saved values and emits a created/updated event.
      * Loaded relations must reference saved models and agree with their foreign keys.
      */
-    async save(options?: { skipMarkSaved?: boolean; skipSendEvents?: boolean }): Promise<boolean> {
+    async save(options?: SaveOptions): Promise<boolean> {
         if (!this.static.table) {
             throw new Error('Table name not set');
         }
@@ -844,6 +877,10 @@ export class Model /* static implements RowInitiable<Model> */ {
 
         this.beforeSave();
         const { fields, skipUpdate } = this.getChangedDatabaseProperties();
+        const lookup = options?.[insertOrGet];
+        if (lookup && lookup.key.some((name) => fields[name] == null)) {
+            throw new Error('insertOrGet requires a non-null value for every key column');
+        }
 
         if (Object.keys(fields).length === 0) {
             if (Model.showWarnings)
@@ -875,10 +912,37 @@ export class Model /* static implements RowInitiable<Model> */ {
             if (Model.debug)
                 logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating new' });
 
-            const [result] = await Database.insert(
-                'INSERT INTO `' + this.static.table + '` SET ?',
-                [fields],
-            );
+            let result;
+            try {
+                [result] = await Database.insert('INSERT INTO `' + this.static.table + '` SET ?', [
+                    fields,
+                ]);
+            } catch (error) {
+                if (!lookup || !(error instanceof DatabaseError) || error.code !== 'ER_DUP_ENTRY') {
+                    throw error;
+                }
+                // Match the whole key using the values sent to MySQL after beforeSave.
+                const where = lookup.key
+                    .map((name) => `${Database.escapeId(name)} = ?`)
+                    .join(' AND ');
+                // Under REPEATABLE READ, a plain SELECT can still see the earlier snapshot.
+                // FOR SHARE reads the winning row while allowing other readers to share the lock.
+                // We can't use .forShare() here yet: node-sql already depends on node-database,
+                // so importing its query builder here would create a circular dependency.
+                const [rows] = await Database.select(
+                    `SELECT ${this.static.getDefaultSelect()} FROM \`${this.static.table}\` WHERE ${where} LIMIT 2 FOR SHARE`,
+                    lookup.key.map((name) => fields[name]),
+                );
+                // LIMIT 2 distinguishes a unique match from an ambiguous key. No match
+                // can mean a different unique constraint rejected the insert.
+                lookup.existing =
+                    rows.length === 1 ? this.static.fromRow(rows[0][this.static.table]) : undefined;
+                if (!lookup.existing) {
+                    throw error;
+                }
+                // Nothing was inserted. Leave the candidate unsaved and skip the creation event.
+                return false;
+            }
 
             if (this.static.primary.type === 'integer' && this.static.primary.name === 'id') {
                 // Auto increment value
