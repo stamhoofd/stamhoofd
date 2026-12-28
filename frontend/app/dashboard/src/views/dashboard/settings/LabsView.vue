@@ -306,7 +306,7 @@
                     </p>
                 </STListItem>
 
-                <STListItem v-if="STAMHOOFD.userMode === 'organization'" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
+                <STListItem v-if="STAMHOOFD.userMode === 'organization' && canUseJudicialRecordFeature(organization)" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
                     <template #left>
                         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
                     </template>
@@ -344,7 +344,7 @@ import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKe
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
-import { hasJudicialRecordFeature, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
+import { canUseJudicialRecordFeature, hasJudicialRecordFeature, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
