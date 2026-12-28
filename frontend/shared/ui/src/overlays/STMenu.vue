@@ -503,6 +503,15 @@ function onKeydown(event: KeyboardEvent) {
     const active = available[index] as MenuItemRegistration | undefined;
 
     switch (event.key) {
+        case 'ArrowRight': {
+            const showInfo = isTypingInText(event.target) ? null : active?.showInfo();
+            if (active && showInfo) {
+                event.preventDefault();
+                chosen = { id: active.id, value: active.value() };
+                showInfo();
+            }
+            break;
+        }
         case 'ArrowDown': {
             event.preventDefault();
             const next = available[Math.min(index + 1, available.length - 1)];
