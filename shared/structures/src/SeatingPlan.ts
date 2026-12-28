@@ -283,7 +283,7 @@ export class SeatingPlanCategory extends AutoEncoder {
     /**
      * Chosen color as a hex code. Read SeatingPlan.getCategoryColor instead: it picks a color when this is null.
      */
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, nullable: true, version: 432 })
     color: string | null = null;
 }
 

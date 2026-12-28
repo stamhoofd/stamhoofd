@@ -50,7 +50,7 @@ export class RegisteredCompany extends AutoEncoder {
     hasVATNumber: boolean;
 
     /** Everybody who is a director now. Without the companies that are a director. */
-    @field({ decoder: new ArrayDecoder(RegisteredDirector), ...NextVersion })
+    @field({ decoder: new ArrayDecoder(RegisteredDirector), version: 432 })
     directors: RegisteredDirector[] = [];
 
     /**

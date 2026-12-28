@@ -62,7 +62,7 @@ export class ProductPrice extends AutoEncoder {
      * Drop the extra costs of options and seats, so the item costs exactly the price the customer chose.
      * Only used if `allowCustomPrice` is enabled: read `includesExtraCosts` instead.
      */
-    @field({ decoder: BooleanDecoder, ...NextVersion })
+    @field({ decoder: BooleanDecoder, version: 432 })
     customPriceIncludesExtraCosts = false;
 
     /**
