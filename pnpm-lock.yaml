@@ -472,20 +472,20 @@ importers:
   backend/app/api:
     dependencies:
       '@aws-sdk/client-s3':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/client-ses':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/client-sesv2':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/client-sqs':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/s3-request-presigner':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@bwip-js/node':
         specifier: 4.11.4
         version: 4.11.4
@@ -692,11 +692,11 @@ importers:
   backend/app/backup:
     dependencies:
       '@aws-sdk/client-s3':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/lib-storage':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
@@ -1177,11 +1177,11 @@ importers:
   backend/shared/models:
     dependencies:
       '@aws-sdk/client-s3':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@aws-sdk/client-sesv2':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@bwip-js/node':
         specifier: 4.11.4
         version: 4.11.4
@@ -3480,8 +3480,8 @@ importers:
   packages/node/s3:
     dependencies:
       '@aws-sdk/client-s3':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
@@ -3539,8 +3539,8 @@ importers:
         specifier: 0.137.0
         version: 0.137.0(zod@4.6.7)
       '@aws-sdk/client-s3':
-        specifier: 3.1193.0
-        version: 3.1193.0
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@inquirer/prompts':
         specifier: 7.10.1
         version: 7.10.1(@types/node@22.20.4)
@@ -4152,20 +4152,20 @@ packages:
     resolution: {integrity: sha512-W8qHobioYECJiH7Z6VvkFhkvpFKvN0Uup4MMYvSdWypZvHyd2bmeRwjpI/UWPHOUbYgU6RzoW39pr5YTkloj5Q==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-s3@3.1193.0':
-    resolution: {integrity: sha512-20RFw8yXwo0+jFmVB9fXN1geoTc1opIfKeFRl5afZExAp7hYO8MHw4cW4F8UcQfWMD7kUXy2pXRf8qHzpqEcOg==}
+  '@aws-sdk/client-s3@3.1194.0':
+    resolution: {integrity: sha512-scABXLy7luUoFY8c7hDxul38lhfheavePbECFINiLfPQENA22aThyR8dAE5KL6P+p6XrlsO1Tu4uWRCuWsgY/Q==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-ses@3.1193.0':
-    resolution: {integrity: sha512-llREFaIkBbtHLpz0GZiMbo72f6Dk5/4/oCHzntowWA/wvcdGg1syVsVjw1Z13ybdYLCSytI3fONHj9gd3tbeWQ==}
+  '@aws-sdk/client-ses@3.1194.0':
+    resolution: {integrity: sha512-efIAJEE5urMXpaQGKiumTSu2LDJ6eby/53A5D63pE90NdVn4ednaV/idErwYvY3R8u2ULrPhWL5qVh3JI9mVFQ==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-sesv2@3.1193.0':
-    resolution: {integrity: sha512-21BmefnUBZ+3tfJFI/C2OzId2d05V2TrZ3w0IibRL0nH/2Dsi+D22u0OXkjo9Fsr3fYC9IcvvmRXkPcot89U6g==}
+  '@aws-sdk/client-sesv2@3.1194.0':
+    resolution: {integrity: sha512-i+sCayr1f0NJ9F5YhBopdy0kgyfNxRydCBpeMYxxIfsHaYji8giEws8fM0EPbF/iqIXp5e+YbIA7c4ljCnJ/OQ==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-sqs@3.1193.0':
-    resolution: {integrity: sha512-t2NX6xZR9YmseGqqTOAG5E+nCQFwAVhVvS/IJwecGtz6Jjxtw2NcIjJtkcGs7tm61qiXxKqaLghiwKXyslU3lg==}
+  '@aws-sdk/client-sqs@3.1194.0':
+    resolution: {integrity: sha512-F9HD7vYP8HdX1GUGtjJdxn3TDn9ov3jy7HQM2XxmsZNIjmBCHLWD71HQ5KNpFgkr0CgMyzFjsRhp4RXuZ2JSaQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.982.2':
@@ -4204,8 +4204,8 @@ packages:
     resolution: {integrity: sha512-bZLZZxkuDh0hmBQPKl+1PQTCMV+FhAo7zKt3VNQ1aJuKb6NN5kZUJMVK/LQgo9KEtBbRj7b4ISky3PGqPcd6bA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/lib-storage@3.1193.0':
-    resolution: {integrity: sha512-wmrJTzQokvk9586KkJMTeRLA3t/vhDphq+LA43HbshRH2DdAgK7rHNFF3bEwRB+oGTfWiQs/K9LVGE9dEl+Z+w==}
+  '@aws-sdk/lib-storage@3.1194.0':
+    resolution: {integrity: sha512-1bnNRBm6vTDyamGIK+OO0rDW5TF1BI0QTAYS6jzCzc76SqL7V3XNQOEjdtHdiYXKZhS9vAcquWr9KbjFrtJNHw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/middleware-sdk-s3@3.972.98':
@@ -4220,8 +4220,8 @@ packages:
     resolution: {integrity: sha512-WMKqcts+bR+F6tWUuQD7k/B1W5swrHzB2sB0zrq+CqweUd6yLYsAPVHXXAeDZ43/yir0pJiWmmSZAb384JZ55g==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/s3-request-presigner@3.1193.0':
-    resolution: {integrity: sha512-zRWu6x3Tnu5qpF5U2b0OVzMKFaIXBbWCBC4kpxc0YMPl3vyo3WiTNMydPRBoZr+NhTqhyChepbd1yczL49tppQ==}
+  '@aws-sdk/s3-request-presigner@3.1194.0':
+    resolution: {integrity: sha512-HdGZ8zAS3UJDEgaUCIArNvoBVk8CrOtqTTjQveApz3XPY0mX0ay36u5ZUm8RViMbhF9OBbj2oYiAT67shOuxhA==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/signature-v4-multi-region@3.996.53':
@@ -15789,7 +15789,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-s3@3.1193.0':
+  '@aws-sdk/client-s3@3.1194.0':
     dependencies:
       '@aws-sdk/checksums': 3.1003.0
       '@aws-sdk/core': 3.982.2
@@ -15803,7 +15803,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-ses@3.1193.0':
+  '@aws-sdk/client-ses@3.1194.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
@@ -15814,7 +15814,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-sesv2@3.1193.0':
+  '@aws-sdk/client-sesv2@3.1194.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
@@ -15826,7 +15826,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-sqs@3.1193.0':
+  '@aws-sdk/client-sqs@3.1194.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
@@ -15934,9 +15934,9 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/lib-storage@3.1193.0':
+  '@aws-sdk/lib-storage@3.1194.0':
     dependencies:
-      '@aws-sdk/client-s3': 3.1193.0
+      '@aws-sdk/client-s3': 3.1194.0
       '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       buffer: 5.6.0
@@ -15971,7 +15971,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/s3-request-presigner@3.1193.0':
+  '@aws-sdk/s3-request-presigner@3.1194.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/signature-v4-multi-region': 3.996.53
