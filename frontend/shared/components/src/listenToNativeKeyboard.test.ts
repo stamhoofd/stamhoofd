@@ -74,3 +74,22 @@ test.each(['android', 'ios'] as const)('follows the plugin on %s when the visual
     report('keyboardWillHide');
     expect(setHeight).toHaveBeenLastCalledWith(0);
 });
+
+test('notices a missed close on older web views when the app comes back without a focused field', () => {
+    mockWebView();
+    const { plugin, report } = mockPlugin();
+    const setHeight = vi.fn();
+    listenToNativeKeyboard(plugin, 'android', setHeight);
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    report('keyboardWillShow', 336);
+
+    // Android opens the keyboard again for a field that kept its focus
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(setHeight).toHaveBeenLastCalledWith(336);
+
+    // The view of the field closed in the background: no keyboardWillHide
+    field.remove();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(setHeight).toHaveBeenLastCalledWith(0);
+});
