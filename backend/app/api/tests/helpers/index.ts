@@ -1,3 +1,4 @@
+export * from './EncryptionKeyTestHelper.js';
 export * from './KboMocker.js';
 export * from './MFATestHelper.js';
 export * from './MollieMocker.js';

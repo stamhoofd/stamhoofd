@@ -7,8 +7,9 @@ import { expect } from '@playwright/test';
 import { Organization } from '@stamhoofd/models';
 import { appToUri } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { JudicialRecordOrganizationScenario } from '../flows/JudicialRecordOrganizationScenario.js';
+import { JudicialRecordOrganizationScenario, PDF } from '../flows/JudicialRecordOrganizationScenario.js';
 import { FakeFileStorage } from '../helpers/FakeFileStorage.js';
+import { installVirtualAuthenticator } from '../helpers/installVirtualAuthenticator.js';
 import { WorkerData } from '../helpers/index.js';
 
 test.describe('Judicial record of an individual organization @judicial-record-organization', () => {
@@ -25,17 +26,22 @@ test.describe('Judicial record of an individual organization @judicial-record-or
         await WorkerData.resetDatabase();
     });
 
-    test('an administrator asks an extract for a function, and the member delivers it', async ({ page, browser }) => {
+    test('an administrator asks an extract for a function, the member delivers it and the administrator reviews it', async ({ page, browser }) => {
         test.setTimeout(120_000);
         const scenario = new JudicialRecordOrganizationScenario();
         await scenario.seed({ configured: false });
         await scenario.login(page, scenario.admin);
+        await installVirtualAuthenticator(page, { hasPrf: true });
         const dashboard = `${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${scenario.organization.uri}`;
 
         await test.step('ask an extract for the function', async () => {
             await page.goto(`${dashboard}/instellingen/beheerders/functies`);
             await page.getByText('Leiding', { exact: true }).click();
-            await page.locator('label.st-list-item', { hasText: 'Uittreksel uit het strafregister' }).getByTestId('checkbox').click();
+            await page.getByTestId('judicial-record-add-security-key').click();
+            await page.getByTestId('security-key-name').fill('Laptop secretariaat');
+            await page.getByTestId('add-security-key-submit').click();
+            await expect(page.getByTestId('judicial-record-security-key-notice')).toHaveCount(0);
+            await expect(page.locator('label.st-list-item', { hasText: 'Uittreksel uit het strafregister' }).locator('input[type=checkbox]').first()).toBeChecked();
             await page.getByTestId('save-button').filter({ visible: true }).last().click();
             await page.getByTestId('save-button').filter({ visible: true }).last().click();
             await expect.poll(async () => (await Organization.getByID(scenario.organization.id))!.privateMeta.responsibilities[0].judicialRecordMinimumAge).toBe(20);
@@ -46,6 +52,30 @@ test.describe('Judicial record of an individual organization @judicial-record-or
             const portal = await context.newPage();
             await scenario.login(portal, scenario.portalUser);
             await scenario.deliver(portal);
+            await context.close();
+
+            const [stored] = storage.find('judicial-records/');
+            expect(stored.includes(PDF.subarray(0, 40))).toBe(false);
+        });
+
+        await test.step('open the extract with the security key and ask for another one', async () => {
+            await page.goto(`${dashboard}/uittreksels-strafregister`);
+            await page.getByTestId('judicial-records-review').click();
+            await page.getByText('Lotte Peeters').first().click();
+            await page.getByTestId('security-key-unlock').click();
+            await expect(page.locator('.judicial-record-pdf-preview canvas').first()).toBeVisible();
+            await page.getByTestId('judicial-record-outcome-TemporarilyRejected').click();
+            await page.locator('textarea').fill('Dit is het verkeerde document.');
+            await page.getByTestId('save-button').filter({ visible: true }).last().click();
+            await expect.poll(() => storage.find('judicial-records/')).toHaveLength(0);
+        });
+
+        await test.step('ask the member again, with the reason', async () => {
+            const context = await browser.newContext();
+            const portal = await context.newPage();
+            await scenario.login(portal, scenario.portalUser);
+            await portal.goto(WorkerData.urls.registration(scenario.organization.uri) + '/leden');
+            await expect(portal.getByTestId('members-start-view').getByText('Dit is het verkeerde document.')).toBeVisible({ timeout: 30_000 });
             await context.close();
         });
     });

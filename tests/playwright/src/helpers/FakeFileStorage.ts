@@ -27,11 +27,15 @@ export class FakeFileStorage {
         await FileSignService.load();
 
         Image.s3Client = {
-            send: (command: { input: { Key: string; Body?: Buffer } }) => {
+            send: (command: { constructor: { name: string }; input: { Key: string; Body?: Buffer } }) => {
                 if (command.input.Body) {
                     this.files.set(command.input.Key, Buffer.from(command.input.Body));
                 }
-                return Promise.resolve({});
+                if (command.constructor.name === 'DeleteObjectCommand') {
+                    this.files.delete(command.input.Key);
+                }
+                const file = this.files.get(command.input.Key);
+                return Promise.resolve(file ? { Body: { transformToByteArray: () => Promise.resolve(new Uint8Array(file)) } } : {});
             },
         } as any;
     }
@@ -46,6 +50,11 @@ export class FakeFileStorage {
                 ? route.fulfill({ contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, body: file })
                 : route.fulfill({ status: 403 }));
         });
+    }
+
+    /** The files with this text in their key. */
+    find(key: string) {
+        return [...this.files.entries()].filter(([k]) => k.includes(key)).map(([, file]) => file);
     }
 
     stop() {
