@@ -26,16 +26,13 @@ final class DashboardTests: XCTestCase {
         if let root = environment["SIMULATOR_ROOT"] {
             phone.app.launchEnvironment["DYLD_FALLBACK_LIBRARY_PATH"] = root + "/System/Cryptexes/OS/usr/lib/swift"
         }
+        phone.app.launch()
 
         try XCTContext.runActivity(named: "Search the organization") { _ in
             let field = phone.page.searchFields.firstMatch
-            // Right after the start of a simulator, iOS sometimes does not answer whether it trusts the certificate of the
-            // backend. The app then waits for its first request.
-            let didOpen = (1...3).contains { _ in
-                phone.app.launch()
-                return field.waitForExistence(timeout: 90)
-            }
-            XCTAssertTrue(didOpen, "The app did not open")
+            // Right after the start of a simulator, iOS sometimes needs 2 minutes to check the certificate of the backend. The app
+            // repeats its first request until then.
+            XCTAssertTrue(field.waitForExistence(timeout: 240), "The app did not open")
             XCTAssertGreaterThan(phone.statusBarBottom, 0, "The status bar has another name in this version of iOS")
             phone.limitWaitForAnimations(to: 2)
             try phone.tap(field)

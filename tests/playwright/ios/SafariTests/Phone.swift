@@ -146,12 +146,14 @@ class Phone {
         }
         for _ in 1...4 {
             let before = try requireCount(of: "Touches", file: file, line: line)
+            var after: Int?
             touch(position)
-            if waitUntil({ self.count(of: "Touches").map { $0 != before } ?? false }) {
-                return
+            _ = waitUntil {
+                after = self.count(of: "Touches") ?? after
+                return after != nil && after != before
             }
-            if count(of: "Touches") == nil {
-                // The tap opened another page, that is still loading
+            // Nil when the tap opened another page, that is still loading
+            if after != before {
                 return
             }
             reportLost("tap at \(position)")
@@ -178,11 +180,8 @@ class Phone {
         return result
     }
 
-    private var lost = 0
-
     /// Visible in the log of Xcode.
     private func reportLost(_ what: String) {
-        lost += 1
         XCTContext.runActivity(named: "The simulator lost a \(what)") { _ in }
     }
 
@@ -257,11 +256,11 @@ class Phone {
     /// Taps every key, as a person does. `typeText` acts as a separate keyboard: on a slow runner, iOS then sometimes closes the
     /// one on the screen, and types nothing.
     ///
-    /// Returns false when a repeated key can have arrived twice. Fails when the app got every key once and the field is still wrong.
+    /// Returns false when a repeated key arrived twice. Fails when the app got every key once and the field is still wrong.
     private func typeKeys(_ text: String, in field: XCUIElement, file: StaticString, line: UInt) throws -> Bool {
         // The value of a password field has a dot for every character
         let expected = field.elementType == .secureTextField ? String(repeating: "•", count: text.count) : text
-        let lostBefore = lost
+        let keysBefore = countsInput ? try requireCount(of: "Keys", file: file, line: line) : 0
         for (index, character) in text.enumerated() {
             guard let key = findKey(String(character)) else {
                 XCTFail("The keyboard has no key \(character)", file: file, line: line)
@@ -271,7 +270,7 @@ class Phone {
             if try press(key, in: field, until: { $0 == result }, file: file, line: line) {
                 continue
             }
-            if !countsInput || lost > lostBefore {
+            guard countsInput, try requireCount(of: "Keys", file: file, line: line) - keysBefore == index + 1 else {
                 return false
             }
             XCTFail("The field has \(content(of: field) ?? "nothing") after the key \(character) of \(text)", file: file, line: line)
@@ -285,12 +284,14 @@ class Phone {
         let isDone = { self.content(of: field).map(isRight) ?? false }
         for _ in 1...5 {
             let keys = countsInput ? try requireCount(of: "Keys", file: file, line: line) : nil
-            let before = content(of: field)
+            let before = try requireContent(of: field, file: file, line: line)
             touch(CGPoint(x: key.midX, y: key.midY))
             if waitUntil(isDone) {
                 return true
             }
-            let isLost = countsInput ? count(of: "Keys") == keys : content(of: field) == before
+            let isLost = countsInput
+                ? try requireCount(of: "Keys", file: file, line: line) == keys
+                : try requireContent(of: field, file: file, line: line) == before
             if !isLost {
                 // The app can still be busy
                 return waitUntil(seconds: 15, isDone)
@@ -306,15 +307,27 @@ class Phone {
             XCTFail("The keyboard has no key to remove a character", file: file, line: line)
             throw LayoutError()
         }
-        while let before = content(of: field), !before.isEmpty {
+        // Every key removes a character
+        for _ in 0..<(try requireContent(of: field, file: file, line: line).count + 5) {
+            let before = try requireContent(of: field, file: file, line: line)
+            if before.isEmpty {
+                return
+            }
             guard try press(key.frame, in: field, until: { $0.count < before.count }, file: file, line: line) else {
                 break
             }
         }
-        guard waitUntil({ self.content(of: field) == "" }) else {
-            XCTFail("The field still has \(content(of: field) ?? "something")", file: file, line: line)
+        XCTFail("The field still has \(content(of: field) ?? "something")", file: file, line: line)
+        throw LayoutError()
+    }
+
+    private func requireContent(of field: XCUIElement, file: StaticString, line: UInt) throws -> String {
+        var result: String?
+        guard waitUntil(seconds: 30, { result = self.content(of: field); return result != nil }), let result else {
+            XCTFail("\(field) is not on the page", file: file, line: line)
             throw LayoutError()
         }
+        return result
     }
 
     /// Nil when iOS could not read the field.
@@ -345,7 +358,7 @@ class Phone {
 
     /// Closes the keyboard with the last button of the bar above it.
     func closeKeyboard() {
-        for _ in 1...4 {
+        for _ in 1...4 where area().isKeyboardOpen {
             guard let last = app.toolbars.buttons.allElementsBoundByIndex.compactMap(frame).max(by: { $0.maxX < $1.maxX }) else {
                 return
             }
