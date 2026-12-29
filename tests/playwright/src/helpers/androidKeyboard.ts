@@ -2,6 +2,16 @@ import type { Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import type { AndroidPhone, ElementLayout } from './AndroidPhone.js';
 
+/** Checks that the keyboard is open, and that nothing covers the field: for a form with its button at the end of the page. */
+export async function expectFieldAboveKeyboard(phone: AndroidPhone, field: Locator) {
+    return await phone.expectLayout({ field }, ({ keyboardTop, pageTop, elements: { field } }) => {
+        expect(keyboardTop, 'The keyboard is open').not.toBeNull();
+        expect(field.bottom, 'The field is above the keyboard').toBeLessThanOrEqual(keyboardTop!);
+        expect(field.top, 'The field is on the page').toBeGreaterThanOrEqual(pageTop);
+        expect(field.covered, 'The field is visible').toBe(false);
+    });
+}
+
 /** Checks that the keyboard is open, and does not cover the field or the button (or result) that belongs to it. */
 export async function expectAboveKeyboard(phone: AndroidPhone, elements: { field: Locator; button: Locator }) {
     return await phone.expectLayout(elements, ({ keyboardTop, pageTop, elements: { field, button } }) => {

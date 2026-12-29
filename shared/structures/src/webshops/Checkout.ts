@@ -706,7 +706,10 @@ export class Checkout extends AutoEncoder implements ObjectWithRecords {
         this.discounts.push(...this.discountCodes.flatMap((c) => c.discounts));
     }
 
-    private calculatePrices() {
+    /**
+     * Calculates the prices again with the discounts it already has. Keeps the administration fee.
+     */
+    calculatePrices() {
         // Group discounts by discounts that can get applied together with other discounts
         // for now: everything can get combined
         const discountOrders = [this.discounts];

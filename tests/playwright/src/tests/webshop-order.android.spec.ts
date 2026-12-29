@@ -5,7 +5,7 @@ setup();
 // other imports
 import { expect } from '@playwright/test';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { checkKeyboard, expectAboveKeyboard, openKeyboard } from '../helpers/androidKeyboard.js';
+import { expectAboveKeyboard, expectFieldAboveKeyboard, openKeyboard } from '../helpers/androidKeyboard.js';
 import { WorkerData } from '../helpers/index.js';
 import { createPhoneWebshop } from '../helpers/phoneWebshop.js';
 
@@ -32,7 +32,14 @@ test.describe('Webshop order on Android', () => {
             await phone.tap(page.getByTestId('product-box').filter({ hasText: 'Teamshirt' }));
             const product = page.getByTestId('cart-item-view');
             const button = product.getByTestId('save-button');
-            await checkKeyboard(phone, { field: product.getByLabel('cart-item-view-5'), button, text: 'Emma' });
+            const field = product.getByLabel('cart-item-view-5');
+            await field.evaluate(element => element.scrollIntoView({ block: 'end' }));
+            await phone.tap(field);
+            // The button of a product is at the end of the form. A hint that scrolls to it may not cover the field.
+            await expectFieldAboveKeyboard(phone, field);
+            await phone.type(field, 'Emma');
+            await expectFieldAboveKeyboard(phone, field);
+            await phone.closeKeyboard();
             await phone.tap(button);
             await expect(product).toHaveCount(0);
         });

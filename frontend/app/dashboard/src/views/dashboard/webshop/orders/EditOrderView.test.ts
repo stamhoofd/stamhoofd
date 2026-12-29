@@ -98,3 +98,34 @@ test.each([true, false])('distinguishes a failed local refresh from a rejected o
         expect(toasts).toHaveLength(0);
     }
 });
+
+test.each([true, false])('warns when saving changed the total of the order (changed: %s)', async (changed) => {
+    const toasts = captureToasts();
+    const context = new SessionContext(Organization.create({}), Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    manager.webshop = PrivateWebshop.create({ id: preview.id });
+    const initialOrder = PrivateOrder.create({ id: 'a', webshopId: preview.id, number: 17 });
+    const savedOrder = initialOrder.clone();
+    savedOrder.data.administrationFee = changed ? 1_00_00 : 0;
+    const validate = vi.spyOn(OrderData.prototype, 'validate').mockImplementation(() => {});
+    onTestFinished(() => validate.mockRestore());
+    vi.spyOn(manager.orders, 'putPatches').mockResolvedValue([savedOrder]);
+    vi.spyOn(manager, 'loadWebshop').mockResolvedValue(manager.webshop);
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    render(EditOrderView, {
+        props: { webshopManager: manager, initialOrder, mode: 'comments' },
+        global: {
+            provide: { $context: context, reactive_navigation_dismiss: dismiss },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { SaveView: { template: '<div><slot /><button :disabled="$attrs.disabled" @click="$emit(\'save\')">Opslaan</button></div>' } },
+        },
+    });
+
+    await page.getByRole('textbox').fill('Afhalen om 14 uur');
+    await page.getByRole('button', { name: 'Opslaan' }).click();
+
+    await expect.poll(() => dismiss.mock.calls.length).toBe(1);
+    expect(toasts.filter(toast => toast.icon === 'warning yellow')).toHaveLength(changed ? 1 : 0);
+});

@@ -3,7 +3,7 @@
         <li v-for="category of (showCategories ? categories : [])" :key="category.id">
             <span class="color" :class="{ colored: !!category.color }" :style="{ '--color': category.color || undefined }" />
             <span>{{ category.name }}</span>
-            <span v-if="!hidePrice && category.price !== 0" class="price">{{ formatPriceChange(category.price) }}</span>
+            <span v-if="category.price !== 0" class="price">{{ formatPriceChange(category.price) }}</span>
         </li>
         <li v-if="showOccupied" data-testid="occupied-legend">
             <span class="occupied" />
@@ -27,16 +27,16 @@ const props = withDefaults(defineProps<{
     seatingPlan: SeatingPlan;
     admin?: boolean;
     /**
-     * Don't mention the extra price of a category, because it is not charged
+     * What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0.
      */
-    hidePrice?: boolean;
+    getExtraCost?: (price: number) => number;
     /** On top of the masterplan, in a corner */
     floating?: boolean;
     /** Explains the gray seats that somebody else already has */
     showOccupied?: boolean;
 }>(), {
     admin: false,
-    hidePrice: false,
+    getExtraCost: (price: number) => price,
     floating: false,
     showOccupied: false,
 });
@@ -46,7 +46,7 @@ const categories = computed(() => {
     const usedIds = new Set(props.seatingPlan.sections.flatMap(s => s.rows).flatMap(r => r.seats).filter(s => s.isValidSeat).map(s => s.category));
     const rows = categories
         .filter(c => usedIds.has(c.id) && (props.admin || !c.adminOnly))
-        .map(c => ({ id: c.id, name: c.name || $t('%CL'), price: c.price, color: props.seatingPlan.getCategoryColor(c.id) }));
+        .map(c => ({ id: c.id, name: c.name || $t('%CL'), price: props.getExtraCost(c.price), color: props.seatingPlan.getCategoryColor(c.id) }));
 
     // Seats keep the id of a deleted category: they have no color and no extra price
     const hasOtherSeats = [...usedIds].some(id => !categories.some(c => c.id === id));
@@ -56,7 +56,7 @@ const categories = computed(() => {
     return rows;
 });
 
-const showCategories = computed(() => categories.value.length > 1 || (!props.hidePrice && categories.value.some(c => c.price !== 0)));
+const showCategories = computed(() => categories.value.length > 1 || categories.value.some(c => c.price !== 0));
 const accessibility = computed(() => props.seatingPlan.masterplan ? props.seatingPlan.accessibility : []);
 const visible = computed(() => showCategories.value || accessibility.value.length > 0 || props.showOccupied);
 </script>

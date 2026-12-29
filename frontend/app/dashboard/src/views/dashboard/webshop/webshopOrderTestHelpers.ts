@@ -37,7 +37,7 @@ export async function useTicketOrders(listEnabled = true, secondStatus = OrderSt
     const column = getOrderListFields([status]).find(field => field.id === 'status')!;
     const grouping = { column, direction: SortItemDirection.ASC };
     manager.orders.eventBus.addListener(manager, 'fetched', orders => fetcher.onOrdersChanged(table, orders));
-    manager.orders.eventBus.addListener(manager, 'deleted', () => fetcher.onOrdersChanged(table));
+    manager.orders.eventBus.addListener(manager, 'deleted', orders => fetcher.onOrdersDeleted(table, orders));
     manager.orders.eventBus.addListener(manager, 'invalidated', () => fetcher.onOrdersChanged(table));
     manager.tickets.eventBus.addListener(manager, 'fetched', tickets => fetcher.onNewTickets(table, tickets));
     manager.tickets.patchesEventBus.addListener(manager, 'patched', patches => fetcher.onNewTicketPatches(table, patches));

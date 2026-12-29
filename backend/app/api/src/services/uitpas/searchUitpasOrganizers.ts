@@ -1,6 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { UitpasOrganizerResponse, UitpasOrganizersResponse } from '@stamhoofd/structures';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
+import { uitpasRequestTimeout } from './uitpasRequests.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -68,6 +69,7 @@ export async function searchUitpasOrganizers(
     const requestOptions = {
         method: 'GET',
         headers: myHeaders,
+        signal: AbortSignal.timeout(uitpasRequestTimeout),
     };
     const response = await fetch(url, requestOptions).catch(() => {
         // Handle network errors

@@ -1,6 +1,6 @@
 <template>
     <STGrid>
-        <STGridItem v-for="item in sortedItems" :key="item.id" :selectable="canWrite" class="price-grid" @click="editBalanceItem(item.balanceItem)">
+        <STGridItem v-for="item in sortedItems" :key="item.id" :selectable="canWrite || canShowFees(item.balanceItem)" :show-arrow="!canWrite && canShowFees(item.balanceItem)" class="price-grid" @click="openItem(item)">
             <template #left>
                 <STThumbnail :icon="getBalanceItemTypeIcon(item.balanceItem.type)" variant="gray" size="large" :count="item.balanceItem.amount > 1 ? item.balanceItem.amount : null" />
             </template>
@@ -30,12 +30,13 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import STGrid from '#layout/STGrid.vue';
 import STGridItem from '#layout/STGridItem.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
-import type { BalanceItem, PaymentGeneral } from '@stamhoofd/structures';
+import type { BalanceItem, BalanceItemPaymentDetailed, PaymentGeneral } from '@stamhoofd/structures';
 import { getBalanceItemTypeIcon } from '@stamhoofd/structures';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
 
 import BalanceItemTitleBox from './BalanceItemTitleBox.vue';
+import { useShowBalanceItemFees } from './hooks/useShowBalanceItemFees.ts';
 import { sortBalanceItemPayments } from './sortBalanceItemPayments.ts';
 
 const props = withDefaults(
@@ -48,12 +49,22 @@ const props = withDefaults(
 );
 
 const present = usePresent();
+const { canShowFees, showFees } = useShowBalanceItemFees();
 const sortedItems = computed(() => sortBalanceItemPayments(props.payment.balanceItemPayments));
 
-async function editBalanceItem(balanceItem: BalanceItem) {
-    if (!props.canWrite) {
-        return;
+async function openItem({ balanceItem }: BalanceItemPaymentDetailed) {
+    if (props.canWrite) {
+        await editBalanceItem(balanceItem);
+    } else if (canShowFees(balanceItem)) {
+        // A payment can have more than one line for the same balance item
+        const coveredAmount = props.payment.balanceItemPayments
+            .filter(p => p.balanceItem.id === balanceItem.id)
+            .reduce((sum, p) => sum + p.price, 0);
+        showFees({ balanceItemId: balanceItem.id, title: balanceItem.itemTitle, coveredAmount, openedFrom: 'payment' });
     }
+}
+
+async function editBalanceItem(balanceItem: BalanceItem) {
     const component = AsyncComponent(() => import('#payments/EditBalanceItemView.vue'), {
         balanceItem,
         isNew: false,

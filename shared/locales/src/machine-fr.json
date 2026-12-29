@@ -26083,10 +26083,6 @@
     "original": "Importeren en synchroniseren",
     "translation": "Importer et synchroniser"
   },
-  "%aLv": {
-    "original": "Enkel verplicht als je BTW-plichtig bent",
-    "translation": "Obligatoire uniquement si tu es assujetti à la TVA"
-  },
   "%aLw": {
     "original": "Bancontact Pay | Wero loskoppelen?",
     "translation": "Dissocier Bancontact Pay | Wero ?"
@@ -26494,10 +26490,6 @@
   "%aNg": {
     "original": "Foto verwijderen",
     "translation": "Supprimer la photo"
-  },
-  "%aNh": {
-    "original": "Je gegevens verschillen van de KBO",
-    "translation": "Vos données ne correspondent pas à celles de la BCE"
   },
   "%aNi": {
     "original": "Je hebt geen toestemming om tickets te scannen voor deze webshop.",
@@ -27298,10 +27290,6 @@
   "%aR6": {
     "original": "1 bestelling",
     "translation": "1 commande"
-  },
-  "%aR7": {
-    "original": "{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.",
-    "translation": "Selon la BCE, {name} a cessé ses activités. Vérifiez votre numéro d’entreprise."
   },
   "%aR8": {
     "original": "Kinderopvang",
@@ -29107,6 +29095,10 @@
     "original": "stad, gemeente, politiek, overheid, bezoek, museum, cultuur, erfgoed, kerk, reglement, statuten",
     "translation": "ville, commune, politique, pouvoirs publics, visite, musée, culture, patrimoine, église, règlement, statuts"
   },
+  "%aYf": {
+    "original": "Golf",
+    "translation": "Golf"
+  },
   "%aYg": {
     "original": "tennis, padel, badminton, squash, tafeltennis, sport, training",
     "translation": "tennis, padel, badminton, squash, tennis de table, sport, entraînement"
@@ -29206,6 +29198,74 @@
   "%aZ4": {
     "original": "Bier",
     "translation": "Bière"
+  },
+  "%aZ5": {
+    "original": "Enkel verplicht voor wie BTW-plichtig is",
+    "translation": "Obligatoire uniquement pour les assujettis à la TVA"
+  },
+  "%aZ6": {
+    "original": "Dit is een correctie van {amount} (incl. btw) op eerder aangerekende kosten. Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "Il s'agit d'une correction de {amount} (TVA comprise) sur des frais facturés précédemment. Tu trouveras ci-dessous les paiements auxquels ces frais ont été appliqués."
+  },
+  "%aZ7": {
+    "original": "Incl. btw ({price} excl. btw)",
+    "translation": "TVA comprise ({price} hors TVA)"
+  },
+  "%aZ8": {
+    "original": "Onbekende betaling",
+    "translation": "Paiement inconnu"
+  },
+  "%aZ9": {
+    "original": "De gegevens verschillen van de KBO",
+    "translation": "Les données diffèrent de celles de la BCE"
+  },
+  "%aZA": {
+    "original": "Deze factuur dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.",
+    "translation": "Cette facture couvre {amount} sur un total de {total} (TVA comprise). Tu trouveras ci-dessous tous les paiements auxquels l'ensemble des frais ont été appliqués."
+  },
+  "%aZB": {
+    "original": "We konden de betalingen niet laden. Probeer het opnieuw.",
+    "translation": "Nous n'avons pas pu charger les paiements. Réessaie."
+  },
+  "%aZC": {
+    "original": "Deze betaling dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.",
+    "translation": "Ce paiement couvre {amount} sur un total de {total} (TVA comprise). Tu trouveras ci-dessous tous les paiements auxquels l'ensemble des frais ont été appliqués."
+  },
+  "%aZD": {
+    "original": "We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.",
+    "translation": "Nous n'arrivons pas à accéder à cette caméra. Change à nouveau de caméra pour continuer à scanner."
+  },
+  "%aZE": {
+    "original": "Deze factuur dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "Cette facture couvre {amount}, mais le montant des frais a ensuite été corrigé et s'élève à {total} (TVA comprise). Tu trouveras ci-dessous les paiements auxquels ces frais ont été appliqués."
+  },
+  "%aZF": {
+    "original": "We weten niet op welke betalingen deze kosten aangerekend zijn. Neem contact met ons op als je hier vragen over hebt.",
+    "translation": "Nous ne savons pas à quels paiements ces frais ont été appliqués. Contacte-nous si tu as des questions à ce sujet."
+  },
+  "%aZG": {
+    "original": "Excl. btw ({price} incl. btw)",
+    "translation": "Hors TVA ({price} TVA comprise)"
+  },
+  "%aZH": {
+    "original": "Deze betaling dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "Ce paiement couvre {amount}, mais le montant des frais a ensuite été corrigé et s'élève à {total} (TVA comprise). Tu trouveras ci-dessous les paiements auxquels ces frais ont été appliqués."
+  },
+  "%aZI": {
+    "original": "De kosten van de betalingen hieronder tellen samen op tot {amount}, maar er is {chargedAmount} aangerekend. We weten dus niet exact welke betalingen bij dit bedrag horen. Neem contact met ons op als je hier vragen over hebt.",
+    "translation": "Les frais liés aux paiements ci-dessous s'élèvent au total à {amount}, mais le montant facturé est de {chargedAmount}. Nous ne savons donc pas exactement à quels paiements ce montant correspond. Contacte-nous si tu as des questions à ce sujet."
+  },
+  "%aZJ": {
+    "original": "{name} is stopgezet volgens de KBO. Kijk het ondernemingsnummer na.",
+    "translation": "Selon la BCE, {name} a cessé ses activités. Vérifie le numéro d'entreprise."
+  },
+  "%aZK": {
+    "original": "Download PDF in plaats van XML (niet officieel)",
+    "translation": "Télécharger le PDF au lieu du XML (non officiel)"
+  },
+  "%aZL": {
+    "original": "Aantal betalingen",
+    "translation": "Nombre de paiements"
   },
   "%aa": {
     "original": "Bijlage toevoegen",

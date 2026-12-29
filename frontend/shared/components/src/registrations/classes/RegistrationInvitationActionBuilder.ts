@@ -123,7 +123,7 @@ async function deleteInvitations({ invitations, organizationId, context, owner, 
             owner,
         });
 
-        RegistrationInvitationEventBus.sendEvent('updated', { groupIds: new Set(invitations.map(i => i.group.id)), origin: eventOrigin }).catch(reportCaughtException('browser.application.event_listener'));
+        RegistrationInvitationEventBus.sendEvent('updated', { groupIds: new Set(invitations.map(i => i.group.id)), origin: eventOrigin, deleted: invitations }).catch(reportCaughtException('browser.application.event_listener'));
 
         if (afterDelete) {
             afterDelete();

@@ -99,9 +99,9 @@ const organizationUpdateQueue = new GroupedThrottledQueue(
 
         const platform = await Platform.getShared();
         if (organizationId === platform.membershipOrganizationId) {
-            // Clear failed payments
+            // Clear failed payments, also when too much was paid
             for (const [organizationId, result] of results) {
-                if (result.amountOpen === 0 && result.amountPending === 0) {
+                if (result.amountOpen <= 0 && result.amountPending === 0) {
                     await STPackageService.markBalanceRestored(organizationId);
                 }
             }

@@ -21,18 +21,15 @@ final class WebshopOrderTests: XCTestCase {
             try safari.tap(safari.text("Teamshirt"))
             let field = safari.field("cart-item-view-5")
             let button = safari.button("save-button")
-            let before = try openKeyboard(field: field, button: button)
-            // The button of a product stays above the keyboard
-            try checkVisible(field: field, button: button)
+            // Above the hint that floats at the bottom of the screen until the button is visible
+            try openKeyboard(field: field, button: button, spaceBelow: 90)
+            try checkVisible(field: field)
             try safari.type("Emma", in: field)
 
             safari.closeKeyboard()
-            try safari.waitForLayout([button]) { area, frames in
-                if area.isKeyboardOpen {
-                    return "The keyboard is still open"
-                }
-                return abs(frames[0].minY - before.minY) <= 1 ? nil : "The button did not go back to \(before)"
-            }
+            let (area, _) = try safari.waitForLayout([button]) { area, _ in area.isKeyboardOpen ? "The keyboard is still open" : nil }
+            // The button of a product is at the end of the form. Until it is on the screen, a hint floats at the bottom.
+            try safari.scroll(button, to: area.bottom - 20)
             try safari.tap(button)
             XCTAssertTrue(field.waitForNonExistence(timeout: 60), "The product closed")
         }
@@ -84,33 +81,25 @@ final class WebshopOrderTests: XCTestCase {
         }
     }
 
-    /// Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it. Returns where
-    /// the button was before.
-    @discardableResult
-    private func openKeyboard(field: XCUIElement, button: XCUIElement) throws -> CGRect {
+    /// Opens the keyboard with a tap on a field that is so low on the screen that the keyboard would cover it.
+    private func openKeyboard(field: XCUIElement, button: XCUIElement, spaceBelow: CGFloat = 20) throws {
         let closed = try safari.waitForLayout([field, button]) { area, _ in area.isKeyboardOpen ? "The keyboard is still open" : nil }
         // The button can be at the end of the page, below the screen
-        try safari.scroll(field, to: min(closed.frames[1].minY - 10, closed.area.bottom - 20))
+        try safari.scroll(field, to: min(closed.frames[1].minY - 10, closed.area.bottom - spaceBelow))
 
-        let before = try safari.waitForLayout([field, button])
+        let before = try safari.waitForLayout([field])
         try safari.tap(field)
         let after = try safari.waitForLayout([field]) { area, _ in area.isKeyboardOpen ? nil : "The keyboard did not open" }
         XCTAssertGreaterThan(before.frames[0].maxY, after.area.bottom, "The keyboard opens over the place where the field was, otherwise this tests nothing")
-        return before.frames[1]
     }
 
-    private func checkVisible(field: XCUIElement, button: XCUIElement? = nil) throws {
-        let elements = [field] + (button.map { [$0] } ?? [])
-        try safari.waitForLayout(elements, uncovered: elements) { area, frames in
+    private func checkVisible(field: XCUIElement) throws {
+        try safari.waitForLayout([field], uncovered: [field]) { area, frames in
             if !area.isKeyboardOpen {
                 return "The keyboard did not open"
             }
-            let bottom = frames.count > 1 ? frames[1].minY : area.bottom
-            if frames.count > 1, frames[1].maxY > area.bottom {
-                return "The button is not above the keyboard"
-            }
-            if frames[0].maxY > bottom {
-                return "The field is not above the \(frames.count > 1 ? "button" : "keyboard")"
+            if frames[0].maxY > area.bottom {
+                return "The field is not above the keyboard"
             }
             return frames[0].minY >= area.top ? nil : "The field is above the top of the page"
         }

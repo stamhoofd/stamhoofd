@@ -1,4 +1,5 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, type CountFilteredRequest, createInMemoryFilterCompiler, isEqualFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import STNavigationBar from '@stamhoofd/ui/navigation/STNavigationBar.vue';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -1527,7 +1528,7 @@ test('offers single-order menu actions for the remaining grouped order without c
     list.list.querySelector('[title="Group 4"]')!.closest('button')!.click();
     expect(onCollapse).toHaveBeenCalledExactlyOnceWith(4, true);
     collapsedKeys.value = [4];
-    fetcher.setCollapsedFilter({ $not: { group: 4 } }, { key: 4, start: 8 });
+    fetcher.setCollapsedFilter({ $not: { group: 4 } }, { key: 4, closed: true });
     await expect.poll(() => fetcher.objects.map(order => order.id)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '10']);
     expect(fetcher.totalFilteredCount).toBe(11);
     await checkMenu('10', 'Bewerken');
@@ -1535,7 +1536,7 @@ test('offers single-order menu actions for the remaining grouped order without c
     list.list.querySelector('[title="Group 5"]')!.closest('button')!.click();
     expect(onCollapse).toHaveBeenLastCalledWith(5, true);
     collapsedKeys.value = [4, 5];
-    fetcher.setCollapsedFilter({ $not: { group: { $in: [4, 5] } } }, { key: 5, start: 8 });
+    fetcher.setCollapsedFilter({ $not: { group: { $in: [4, 5] } } }, { key: 5, closed: true });
     await expect.poll(() => fetcher.objects.map(order => order.id)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
     await checkMenu('10', 'Kopieer', true);
     await checkMenu('10', undefined, true);
@@ -2582,7 +2583,7 @@ async function mountOrderGroups(count = 2) {
         list.querySelector('[title="Group 1"]')!.closest('button')!.click();
         expect(onCollapse).toHaveBeenCalledExactlyOnceWith(1, true);
         collapsedKeys.value = [1];
-        fetcher.setCollapsedFilter({ $not: { group: 1 } }, { key: 1, start: 1 });
+        fetcher.setCollapsedFilter({ $not: { group: 1 } }, { key: 1, closed: true });
         await afterScroll();
         expect(fetcher.objects).toEqual(orders.filter(order => order.group !== 1));
         expect(fetcher.totalFilteredCount).toBe(count);
@@ -2774,7 +2775,7 @@ test('keeps visible matches when counting earlier exclusions fails with a collap
 
     list.querySelector('[title="Group 3"]')!.closest('button')!.click();
     collapsedKeys.value = [1, 3];
-    fetcher.setCollapsedFilter({ $not: { group: { $in: [1, 3] } } }, { key: 3, start: 0 });
+    fetcher.setCollapsedFilter({ $not: { group: { $in: [1, 3] } } }, { key: 3, closed: true });
     await expect.poll(() => fetcher.objects).toEqual([]);
     await afterScroll();
     expect(fetcher.totalFilteredCount).toBe(2);
@@ -2913,7 +2914,7 @@ test.each([
         } else if (collapseAgain) {
             list.querySelector('[title="Group 2"]')!.closest('button')!.click();
             collapsedKeys.value = [1, 2];
-            fetcher.setCollapsedFilter({ $not: { group: { $in: [1, 2] } } }, { key: 2, start: 0 });
+            fetcher.setCollapsedFilter({ $not: { group: { $in: [1, 2] } } }, { key: 2, closed: true });
             await expect.poll(() => totals.length).toBe(2);
             expect(totals[0]?.aborted).toBe(true);
             expect(totals[1]?.aborted).toBe(false);
@@ -3150,7 +3151,7 @@ test('keeps deselected orders excluded across collapse, filter changes and reope
     const toggle = async (closed: boolean) => {
         list.querySelector('[title="Group 0"]')!.closest('button')!.click();
         collapsedKeys.value = closed ? [0] : [];
-        fetcher.setCollapsedFilter(closed ? { $not: { group: 0 } } : null, { key: 0, start: 0 });
+        fetcher.setCollapsedFilter(closed ? { $not: { group: 0 } } : null, { key: 0, closed });
         checkCleared();
         await afterScroll();
         expect(fetcher.objects).toHaveLength(closed ? 2 : 4);
@@ -3257,37 +3258,81 @@ test('anchors a clicked heading through reloads even when the previous row moves
     expect(header()!.getAttribute('aria-expanded')).toBe('true');
 });
 
-test('keeps the last heading in place when no rows follow it and removes the extra space on scroll', async () => {
-    const { viewport, list, fetcher, grouping, collapsedKeys } = await mountList(22);
-    fetcher.totalCount = 22;
-    fetcher.totalFilteredCount = 22;
-    fetcher.currentEndIndex = 21;
+/** Groups of two rows, loaded from a source with pages. Pages wait until release is called after a toggle. */
+async function mountPagedGroups(total: number, { versioned = false, groupSize = 2 } = {}) {
+    const table = await mountList(1);
+    const { list, fetcher, grouping, collapsedKeys, setVisible } = table;
+    const all = Array.from({ length: total }, (_, i) => ({ id: String(i), group: Math.floor(i / groupSize) }));
+    const compilers = new Map(privateOrderWithTicketsFilterCompilers);
+    compilers.set('group', createInMemoryFilterCompiler('group'));
+    const matching = (filter: StamhoofdFilter) => all.filter(compileToInMemoryFilter(filter, compilers));
+    let release = () => {};
+    let ready = Promise.resolve();
+    const fetch = vi.fn<typeof fetcher.objectFetcher.fetch>(async (request) => {
+        const { filter, limit } = request;
+        const after = (request.pageFilter as { after: number } | null)?.after ?? -1;
+        await ready;
+        const rows = matching(filter).filter(row => Number(row.id) > after);
+        const results = rows.slice(0, limit);
+        return {
+            results,
+            next: rows.length > limit ? new LimitedFilteredRequest({ limit, pageFilter: { after: Number(results.at(-1)!.id) } }) : undefined,
+            isCurrent: versioned ? async () => true : undefined,
+        };
+    });
+    fetcher.objectFetcher.fetch = fetch;
+    fetcher.objectFetcher.fetchCount = async request => matching(request.filter).length;
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     collapsedKeys.value = [];
+    setVisible.mockRestore();
+    fetcher.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping.value);
+    fetcher.minimumLimit = 1;
+    const settle = async () => {
+        await expect.poll(() => list.getAttribute('aria-busy')).toBe('false');
+        await afterScroll();
+    };
+    await expect.poll(() => fetcher.objects.length).toBeGreaterThan(1);
+    await settle();
+    fetch.mockClear();
+
+    async function toggle(key: number, closed: boolean) {
+        ready = new Promise(resolve => release = resolve);
+        list.querySelector(`[title="Group ${key}"]`)!.closest('button')!.click();
+        collapsedKeys.value = closed ? [...collapsedKeys.value!, key] : collapsedKeys.value!.filter(k => k !== key);
+        fetcher.setCollapsedFilter(
+            collapsedKeys.value.length ? { $not: { group: { $in: collapsedKeys.value as number[] } } } : null,
+            { key, closed },
+        );
+        await afterScroll();
+    }
+
+    async function reload() {
+        ready = new Promise(resolve => release = resolve);
+        fetcher.reset(true, true);
+        await afterScroll();
+    }
+
+    const labels = () => [...list.querySelectorAll('[data-testid="table-row"], .st-table-row-skeleton, button[aria-expanded] .label')]
+        .map(el => el.classList.contains('st-table-row-skeleton') ? 'loading' : el.textContent);
+    return { ...table, all, fetch, toggle, reload, labels, release: async () => {
+        release();
+        await settle();
+    } };
+}
+
+test('keeps the last heading in place when no rows follow it and removes the extra space on scroll', async () => {
+    const { viewport, list, fetcher, toggle, release } = await mountPagedGroups(22);
+    await expect.poll(() => {
+        viewport.scrollTop = viewport.scrollHeight;
+        return fetcher.objects.length;
+    }).toBe(22);
     await afterScroll();
     viewport.scrollTop = 50 + 10 * 234 - 190;
-    const button = () => list.querySelector('[title="Group 10"]')?.closest('button');
-    const top = () => (button()?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
+    const top = () => (list.querySelector('[title="Group 10"]')?.closest('button')?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
     await expect.poll(top).toBe(190);
-    let release!: () => void;
-    const ready = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    fetcher.objectFetcher.fetchCount = async () => {
-        await ready;
-        return 20;
-    };
-    fetcher.objectFetcher.fetch = async () => {
-        await ready;
-        return { results: [] };
-    };
-    button()!.click();
-    collapsedKeys.value = [10];
-    fetcher.setCollapsedFilter({ $not: { group: { $eq: 10 } } }, { key: 10, start: 20 });
-    await afterScroll();
+    await toggle(10, true);
     expect(top()).toBe(190);
-    release();
-    await afterScroll();
+    await release();
     expect(fetcher.visibleCount).toBe(20);
     expect(top()).toBe(190);
     expect(list.clientHeight).toBe(10 * 234 + 400 - 190);
@@ -3320,6 +3365,234 @@ test('keeps the only heading in place when the table header is partially scrolle
     expect(list.clientHeight).toBe(40);
 });
 
+test.each([false, true])('only changes the rows of a toggled group (versioned: %s)', async (versioned) => {
+    const { fetcher, fetch, find, toggle, labels, release } = await mountPagedGroups(6, { versioned });
+    const opened = ['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2', '4', '5'];
+    const closed = ['Group 0', '0', '1', 'Group 1', 'Group 2', '4', '5'];
+    expect(labels()).toEqual(opened);
+    const before = find('0');
+    await toggle(1, true);
+    expect(labels()).toEqual(closed);
+    await release();
+    expect(labels()).toEqual(closed);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await toggle(1, false);
+    expect(labels()).toEqual(closed);
+    await release();
+    expect(labels()).toEqual(opened);
+    expect(find('0')).toBe(before);
+    expect(fetch.mock.calls.map(([request]) => request.filter)).toEqual([{ group: { $eq: 1 } }]);
+    expect(fetcher.visibleCount).toBe(6);
+});
+
+test.each([false, true])('keeps all rows and headings when toggling a second group before the first is loaded (versioned: %s)', async (versioned) => {
+    const { toggle, labels, release } = await mountPagedGroups(8, { versioned });
+    await toggle(1, true);
+    await release();
+    await toggle(1, false);
+    await toggle(2, true);
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2', 'Group 3', '6', '7']);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2', 'Group 3', '6']);
+});
+
+test('opens the last groups without loading rows', async () => {
+    const { toggle, labels, release } = await mountPagedGroups(6);
+    await toggle(2, true);
+    await toggle(1, true);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2']);
+    await toggle(1, false);
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2']);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2']);
+});
+
+test('keeps the rows of a collapsed group until the next rows are loaded', async () => {
+    const { toggle, labels, release } = await mountPagedGroups(60, { groupSize: 20 });
+    const before = labels();
+    expect(before.slice(0, 3)).toEqual(['Group 0', '0', '1']);
+    await toggle(0, true);
+    expect(labels()).toEqual(before);
+    await release();
+    expect(labels().slice(0, 4)).toEqual(['Group 0', 'Group 1', '20', '21']);
+    expect(labels()).not.toContain('loading');
+});
+
+test('shows loading rows when the rows of a toggled group take a while', async () => {
+    const { toggle, labels, release } = await mountPagedGroups(60, { groupSize: 20 });
+    await toggle(0, true);
+    await expect.poll(() => labels().slice(0, 3)).toEqual(['Group 0', 'loading', 'loading']);
+    await release();
+    expect(labels().slice(0, 3)).toEqual(['Group 0', 'Group 1', '20']);
+
+    await toggle(0, false);
+    expect(labels()).not.toContain('loading');
+    await expect.poll(() => labels().slice(0, 3)).toEqual(['Group 0', 'loading', 'loading']);
+    await release();
+    expect(labels().slice(0, 3)).toEqual(['Group 0', '0', '1']);
+    expect(labels()).not.toContain('loading');
+});
+
+test('loads the rows after an opened group of more than one page while scrolling', async () => {
+    const { viewport, fetcher, all, toggle, labels, release } = await mountPagedGroups(100, { groupSize: 40 });
+    await toggle(0, true);
+    await release();
+    await toggle(0, false);
+    await release();
+    expect(labels().slice(0, 3)).toEqual(['Group 0', '0', '1']);
+    await expect.poll(() => fetcher.visibleCount).toBe(100);
+    await expect.poll(() => {
+        viewport.scrollTop = viewport.scrollHeight;
+        return fetcher.objects.length;
+    }).toBe(100);
+    expect(fetcher.objects).toEqual(all);
+});
+
+const headingCounts = (list: HTMLElement) => [...list.querySelectorAll('button[aria-expanded]')].map(el => el.querySelector('.count')?.textContent ?? null);
+
+test('keeps the rows, headings and scroll position during a reload', async () => {
+    const { viewport, list, all, find, top, reload, labels, release } = await mountPagedGroups(40);
+    viewport.scrollTop = 1500;
+    // Otherwise the headings from before the scroll can still be checked below
+    await afterScroll();
+    await expect.poll(() => labels()).not.toContain('loading');
+    // Headings outside the viewport have no count yet
+    const counted = () => headingCounts(list).filter(count => count !== null).length;
+    await expect.poll(counted).toBeGreaterThan(1);
+    await afterScroll();
+    const before = labels();
+    const counts = headingCounts(list);
+    const countedBefore = counted();
+    const id = '14';
+    const position = top(id);
+    const element = find(id);
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => {
+        seen.add(labels().includes('loading') ? 'loading' : 'rows');
+        seen.add(counted() < countedBefore ? 'loading count' : 'counts');
+    });
+    observer.observe(list, { childList: true, subtree: true, characterData: true });
+    onTestFinished(() => observer.disconnect());
+
+    // One row above the viewport disappears
+    all.splice(0, 1);
+    await reload();
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(labels()).toEqual(before);
+    expect(headingCounts(list)).toEqual(counts);
+    await release();
+    expect(find(id)).toBeDefined();
+    expect(top(id)).toBe(position);
+    expect(element?.isConnected).toBe(true);
+    expect(seen).not.toContain('loading');
+    expect(seen).not.toContain('loading count');
+});
+
+test('removes deleted rows from their groups and the selection before the reload is complete', async () => {
+    const { list, fetcher, all, selection, labels, release, reload } = await mountPagedGroups(6);
+    // The last heading is outside the viewport, so it has no count yet
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['2', '2']);
+    selection.isAllSelected.value = true;
+    all.splice(1, 3);
+    await reload();
+    fetcher.hideDeletedRows([{ id: '1' }, { id: '2' }, { id: '3' }]);
+    await afterScroll();
+    expect(fetcher.isReloading).toBe(true);
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    expect(headingCounts(list)[0]).toBe('1');
+    expect(selection.getExpectedSelectionLength()).toBe(3);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    await expect.poll(() => headingCounts(list)).toEqual(['1', '2']);
+});
+
+test('lowers the count of a group when every row has its own instance of the key', async () => {
+    const { list, fetcher, grouping, collapsedKeys, setVisible } = await mountList(1);
+    const rows = Array.from({ length: 4 }, (_, i) => ({ id: String(i), group: 0, price: { id: 'standard' } }));
+    const group = {
+        getName: () => 'Standard',
+        getKey: (row: object) => (row as typeof rows[number]).price,
+        getFilter: () => ({ group: { $eq: 0 } }),
+    };
+    fetcher.objectFetcher.fetchCount = async () => 4;
+    fetcher.objectFetcher.fetch = async () => ({ results: rows });
+    setVisible.mockRestore();
+    grouping.value = { column: { ...groupColumn, id: 'price', group, compare: () => 0 } as unknown as typeof groupColumn, direction: SortItemDirection.ASC };
+    collapsedKeys.value = [];
+    fetcher.setVisible(0, 9);
+    fetcher.reset(true, true);
+    await expect.poll(() => headingCounts(list)).toEqual(['4']);
+    fetcher.objectFetcher.fetch = () => new Promise(() => {});
+    fetcher.reloadAfterDelete([{ id: '2' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['3']);
+    // The heading gets the key of another row
+    fetcher.hideDeletedRows([{ id: '0' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['2']);
+});
+
+test('moves an updated row to its new group at once after a reload', async () => {
+    const { list, fetcher, all, reload, labels } = await mountPagedGroups(6);
+    const before = ['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2', '4', '5'];
+    expect(labels()).toEqual(before);
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['2', '2']);
+    // The row on the screen is updated before the list loads again
+    fetcher.objects[0].group = 2;
+    all.splice(0, 6, ...['1', '2', '3', '0', '4', '5'].map(id => ({ id, group: id === '0' ? 2 : Math.floor(Number(id) / 2) })));
+    let finish!: () => void;
+    const ready = new Promise<void>(resolve => finish = resolve);
+    fetcher.objectFetcher.fetch = async () => {
+        await ready;
+        return { results: [...all] };
+    };
+    await reload();
+    expect(labels()).toEqual(before);
+    finish();
+    await expect.poll(() => fetcher.isReloading).toBe(false);
+    await afterScroll();
+    expect(labels()).toEqual(['Group 0', '1', 'Group 1', '2', '3', 'Group 2', '0', '4', '5']);
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['1', '2']);
+});
+
+test('shows a collapsed group again when a reload finds rows in it', async () => {
+    const { list, all, toggle, reload, labels, release } = await mountPagedGroups(6);
+    await toggle(1, true);
+    await release();
+    const removed = all.splice(2, 2);
+    await reload();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2', '4', '5']);
+    await release();
+    await expect.poll(labels).toEqual(['Group 0', '0', '1', 'Group 2', '4', '5']);
+    all.splice(2, 0, ...removed);
+    await reload();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 2', '4', '5']);
+    await release();
+    await expect.poll(labels).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2', '4', '5']);
+    await expect.poll(() => headingCounts(list)).toEqual(['2', '2', '2']);
+});
+
+test('keeps the selection during a reload', async () => {
+    const { fetcher, selection, rows, reload, release } = await mountPagedGroups(6);
+    const checked = () => rows().map(row => row.querySelector('input')!.checked);
+    selection.isAllSelected.value = true;
+    await nextTick();
+    expect(checked()).toEqual(Array(6).fill(true));
+    await reload();
+    expect(fetcher.isReloading).toBe(true);
+    expect(checked()).toEqual(Array(6).fill(true));
+    expect([selection.isAllSelected.value, selection.hasSelection.value, selection.getExpectedSelectionLength()]).toEqual([true, true, 6]);
+    rows()[0].querySelector('input')!.click();
+    await nextTick();
+    expect(checked()).toEqual([false, ...Array(5).fill(true)]);
+    expect([selection.isAllSelected.value, selection.getExpectedSelectionLength()]).toEqual([false, 5]);
+    await release();
+    expect(checked()).toEqual([false, ...Array(5).fill(true)]);
+    expect(selection.getExpectedSelectionLength()).toBe(5);
+});
+
 test('updates a positive collapsed count without rebuilding the list', async () => {
     const { list, items, fetcher, grouping, collapsedKeys } = await mountList(6);
     fetcher.objects = items.slice(2, 6);
@@ -3342,11 +3615,14 @@ test('updates a positive collapsed count without rebuilding the list', async () 
 
 test('keeps known group counts including zero during a delayed toggle', async () => {
     const { list, items, fetcher, grouping, collapsedKeys } = await mountList(6);
-    fetcher.totalCount = 6;
-    fetcher.totalFilteredCount = 6;
+    const active = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.objectFetcher.fetch = async () => ({ results: items.slice(0, 6) });
+    fetcher.objectFetcher.fetchCount = async request => request.filter ? 4 : 6;
     fetcher.currentEndIndex = 5;
+    fetcher.setSort([{ key: 'number', order: SortItemDirection.ASC }], active);
+    await expect.poll(() => fetcher.nextRequest).toBeNull();
     const count = vi.spyOn(fetcher, 'fetchGroupCount').mockResolvedValueOnce(0).mockResolvedValue(2);
-    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    grouping.value = active;
     collapsedKeys.value = [];
     const counts = () => [...list.querySelectorAll('button[aria-expanded] .count')].map(el => el.textContent);
     await expect.poll(counts).toEqual(['0', '2']);
@@ -3359,17 +3635,14 @@ test('keeps known group counts including zero during a delayed toggle', async ()
         await ready;
         return 2;
     });
-    fetcher.objectFetcher.fetchCount = async () => 4;
-    fetcher.objectFetcher.fetch = async () => {
-        await ready;
-        return { results: items.slice(4, 6) };
-    };
     list.querySelector('[title="Group 1"]')!.closest('button')!.click();
     collapsedKeys.value = [1];
-    fetcher.setCollapsedFilter({ $not: { group: { $eq: 1 } } }, { key: 1, start: 2 });
+    fetcher.setCollapsedFilter({ $not: { group: { $eq: 1 } } }, { key: 1, closed: true });
     await afterScroll();
     expect(counts()).toEqual(['0', '2']);
-    expect(count).toHaveBeenCalledTimes(2);
+    // Only the heading that came into view is counted
+    await expect.poll(() => count.mock.calls.map(([filter]) => filter)).toEqual([0, 1, 2].map(key => ({ group: { $eq: key } })));
+    expect(counts()).toEqual(['0', '2']);
     release();
     await afterScroll();
     expect(counts().slice(0, 2)).toEqual(['0', '2']);

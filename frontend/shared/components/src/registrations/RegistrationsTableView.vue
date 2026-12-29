@@ -62,7 +62,7 @@ import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import { SGVSyncStatus, useSGVSync } from '#members/sgvSync.ts';
-import type { Group, GroupCategoryTree, MemberResponsibility, Organization, OrganizationRegistrationPeriod, PlatformRegistration, StamhoofdFilter } from '@stamhoofd/structures';
+import type { Group, GroupCategoryTree, MemberResponsibility, Organization, OrganizationRegistrationPeriod, PlatformMember, PlatformRegistration, RegistrationWithPlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -214,8 +214,11 @@ function getDefaultFilter(): StamhoofdFilter {
     return null;
 }
 
-useGlobalEventListener('members-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('members-deleted', (deleted: PlatformMember[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted, row => row.member.id);
+});
+useGlobalEventListener('registrations-deleted', (deleted: RegistrationWithPlatformMember[]) => {
+    tableObjectFetcher.hideDeletedRows(deleted.map(({ registration }) => registration));
 });
 useGlobalEventListener('members-added', async () => {
     tableObjectFetcher.reset(true, true);
@@ -334,7 +337,7 @@ const objectFetcher = useRegistrationsObjectFetcher({
 
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const { sgvSyncOpen, sgvSyncWarning } = useSGVSync(
-    computed(() => tableObjectFetcher.objects.map(registration => registration.member.member)),
+    computed(() => tableObjectFetcher.shown.objects.map(registration => registration.member.member)),
     computed(() => props.organization ?? organizationScope.value),
 );
 
@@ -387,7 +390,7 @@ const isLimitedGroup = computed(() => {
         return false;
     }
 
-    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.totalCount) {
+    if (props.group.settings.registeredMembers !== null && tableObjectFetcher.shown.totalCount !== null && props.group.settings.registeredMembers === tableObjectFetcher.shown.totalCount) {
         return false;
     }
 

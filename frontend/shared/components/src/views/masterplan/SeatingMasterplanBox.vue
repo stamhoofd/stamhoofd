@@ -39,7 +39,7 @@
             <div v-if="!readonly" ref="legend" class="legend" :class="{ closed: !showLegend }">
                 <div class="legend-box">
                     <div class="legend-content" :inert="!showLegend">
-                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :hide-price="hidePrice" />
+                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
                         <STButton v-tooltip="$t('Legende verbergen')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('Legende verbergen')" data-testid="close-legend-button" @click="toggleLegend(false)" />
                     </div>
                     <STButton v-tooltip="$t('Legende tonen')" variant="icon" icon="info-circle" class="open-legend" :label="$t('Legende tonen')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
@@ -97,8 +97,8 @@ const props = withDefaults(defineProps<{
     highlightSeats?: ReservedSeat[];
     /** Without it, the plan only shows where `seats` are, such as for a ticket */
     setSeats?: ((seats: ReservedSeat[]) => void) | null;
-    /** Don't mention the extra price of a category, because it is not charged */
-    hidePrice?: boolean;
+    /** What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0. */
+    getExtraCost?: (price: number) => number;
 }>(), {
     admin: false,
     amount: null,
@@ -106,7 +106,7 @@ const props = withDefaults(defineProps<{
     reservedSeats: () => [],
     highlightSeats: () => [],
     setSeats: null,
-    hidePrice: false,
+    getExtraCost: (price: number) => price,
 });
 
 /** Width of a seat on the screen, in pixels, from which its number is shown and it can be chosen */

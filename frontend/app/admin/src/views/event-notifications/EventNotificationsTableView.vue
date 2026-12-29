@@ -29,6 +29,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { EventNotificationViewModel } from '@stamhoofd/components/event-notifications/classes/EventNotificationViewModel.ts';
 import { useEventNotificationsObjectFetcher } from '@stamhoofd/components/fetchers/useEventNotificationsObjectFetcher.ts';
 import { useEventNotificationBackendFilterBuilders } from '@stamhoofd/components/filters/filterBuilders.ts';
+import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
@@ -100,6 +101,10 @@ const objectFetcher = useEventNotificationsObjectFetcher({
 });
 
 const tableObjectFetcher = useTableObjectFetcher<EventNotification>(objectFetcher);
+
+useGlobalEventListener('event-notifications-deleted', (deleted: EventNotification[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted);
+});
 
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, Date | null>({

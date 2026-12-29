@@ -2,7 +2,7 @@
     <div class="st-view invoice-view">
         <STNavigationBar :title="title">
             <template #right>
-                <button v-if="invoice.xml && invoice.pdf" v-tooltip="'Download PDF in plaats van XML (niet officieel)'" type="button" class="button icon color-pdf file-pdf" @click="downloadInvoicePdf(invoice)" />
+                <button v-if="invoice.xml && invoice.pdf" v-tooltip="$t('%aZK')" type="button" class="button icon color-pdf file-pdf" @click="downloadInvoicePdf(invoice)" />
                 <button v-if="invoice.xml || invoice.pdf" type="button" class="button icon download gray" @click="downloadInvoice(invoice)" />
 
                 <button v-if="showBackForward" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
@@ -16,12 +16,12 @@
             </p>
 
             <h1 class="style-navigation-title with-icons">
-                {{ invoice.customer?.dynamicName }}
+                {{ otherPartyName }}
             </h1>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
-            <p v-if="invoice.number && !invoice.pdf" class="error-box selectable with-button">
+            <p v-if="invoice.number && !invoice.pdf && isSeller" class="error-box selectable with-button">
                 {{ $t('%Zgg') }}
 
                 <LoadingButton class="button text" :loading="isRetrying" @click="retrySending">
@@ -99,6 +99,7 @@ import InvoiceItemsBox from './InvoiceItemsBox.vue';
 import PaymentRow from '#payments/components/PaymentRow.vue';
 import { useDownloadInvoice } from './hooks/useDownloadInvoice.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useOrganization } from '#hooks/useOrganization.ts';
 import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js';
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
@@ -122,6 +123,10 @@ const props = withDefaults(
 );
 
 const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForward('invoice', props);
+const organization = useOrganization();
+const isSeller = computed(() => organization.value?.id === props.invoice.organizationId);
+// The payer already knows its own name
+const otherPartyName = computed(() => (!isSeller.value && props.invoice.seller.name) || props.invoice.customer?.dynamicName);
 const hasSettlementsFlag = useFeatureFlagComputed('settlements');
 
 // How much of this invoice's payments each payout contained

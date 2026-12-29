@@ -11,7 +11,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, Product, RecordSettings, RecordTextAnswer, RecordType, SortItemDirection, TicketPrivate, Version, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
-import { Formatter, StringCompare } from '@stamhoofd/utility';
+import { Formatter } from '@stamhoofd/utility';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
@@ -475,7 +475,7 @@ it.each([false, true])('reads candidates and sort keys from the same version whe
     await table.fetchIfNeeded();
     await expect.poll(() => table.fetchingData).toBe(false);
     const beforeOpening = table.objects.map(item => item.id);
-    table.setCollapsedFilter(null, { key: Completed, start: table.objects.length });
+    table.setCollapsedFilter(null, { key: Completed, closed: false });
     await expect.poll(() => table.fetchingData).toBe(false);
     const expected = empty ? ['2'] : ['2', '1'];
     expect(table.objects.map(item => item.id)).toEqual([...expected, '3']);
@@ -537,7 +537,7 @@ it('refreshes the first search page when another store swaps two orders across a
     expect(table.errorState).toBeNull();
 });
 
-it('reloads a mid-page prefix when another store moved its last order into a later group', async () => {
+it('reloads the rows before a collapsed group when another store moved their last order into a later group', async () => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
     const { Created, Prepared, Completed } = OrderStatus;
     await store.putAll([order(1, Created), order(2, Created), order(3, Created), order(4, Prepared), order(5, Completed)]);
@@ -550,9 +550,8 @@ it('reloads a mid-page prefix when another store moved its last order into a lat
 
     // The table reads through the manager's store. This writer shares only its database.
     await store.putAll([order(3, Completed)]);
-    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, start: 3 });
-    await waitForRows(table, () => table.objects.length, 4);
-    expect(table.objects.map(item => [item.id, item.status])).toEqual([
+    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, closed: true });
+    await waitForRows(table, () => table.objects.map(item => [item.id, item.status]), [
         ['1', Created], ['2', Created], ['3', Completed], ['5', Completed],
     ]);
     await expect.poll(() => table.visibleCount).toBe(4);
@@ -564,7 +563,7 @@ it.each([
     { source: 'patches', filtered: true },
     { source: 'tickets', filtered: false },
     { source: 'patches', filtered: false },
-])('rechecks the retained cursor when another manager swaps two scans via $source (filtered: $filtered)', async ({ source, filtered }) => {
+])('rechecks the loaded rows when another manager swaps two scans via $source (filtered: $filtered)', async ({ source, filtered }) => {
     const { table, manager, store, order, objectFetcher } = useCollapsedOrdersTest();
     const { Created, Prepared, Completed } = OrderStatus;
     await store.putAll([order(1, Created), order(2, Created), order(3, Created), order(4, Prepared), order(5, Completed)]);
@@ -603,11 +602,11 @@ it.each([
         await objectFetcher.onNewTickets(table, [third]);
     }
 
-    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, start: filtered ? 2 : 3 });
+    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, closed: true });
     await expect.poll(() => table.visibleCount).toBe(filtered ? 3 : 4);
     await expect.poll(() => table.totalFilteredCount).toBe(filtered ? 4 : 5);
     await waitForRows(table, () => table.objects.map(item => item.id), filtered ? ['1', '3', '5'] : ['1', '2', '3', '5']);
-    expect(table.objects[0].ticketScanStatus).toBe('none');
+    await expect.poll(() => table.objects[0]?.ticketScanStatus).toBe('none');
     if (!filtered) {
         expect(table.objects[1].ticketScanStatus).toBe('all');
     }
@@ -627,7 +626,7 @@ it.each([0, 2])('recounts when reopening the first group after another store add
     expect(decodedIds()).toEqual(otherOrders.map(item => item.id));
 
     await store.putAll([order(3, OrderStatus.Created)]);
-    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3', ...otherOrders.map(item => item.id)]);
     expect(table.visibleCount).toBe(visible + 3);
@@ -655,7 +654,7 @@ it('recounts after a delayed reconnect sync adds an order while opening the only
         await pending;
         await store.putAll([order(2, OrderStatus.Created)]);
     });
-    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
     await expect.poll(() => sync.mock.calls.length).toBe(2);
     expect(table.objects).toEqual([]);
     release();
@@ -687,33 +686,25 @@ it('recounts hidden orders from another store when reversing the group direction
     await expect.poll(() => table.totalCount).toBe(3);
     expect(table.totalFilteredCount).toBe(3);
 
-    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 1 });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
     await waitForRows(table, () => table.objects.map(item => item.id), ['2', '1', '3']);
     expect(table.visibleCount).toBe(3);
 });
 
-it('normalizes retained IDs once per filter when a group starts halfway through a page', async () => {
+it('only reads the next orders when collapsing a group leaves too few rows', async () => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
-    const prefix = Array.from({ length: 20 }, (_, i) => order(i + 1, OrderStatus.Created));
-    const tail = Array.from({ length: 120 }, (_, i) => order(i + 22, OrderStatus.Completed));
-    await store.putAll([...prefix, order(21, OrderStatus.Prepared), ...tail]);
+    const before = Array.from({ length: 20 }, (_, i) => order(i + 1, OrderStatus.Created));
+    const after = Array.from({ length: 120 }, (_, i) => order(i + 22, OrderStatus.Completed));
+    await store.putAll([...before, order(21, OrderStatus.Prepared), ...after]);
     table.currentEndIndex = 24;
     table.reset();
     await waitForRows(table, () => table.objects.length, 25);
-    const normalize = vi.spyOn(StringCompare, 'normalizeForEquality');
-    try {
-        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: prefix.length });
-        await waitForRows(table, () => table.objects.length, 25);
-        expect(table.objects.map(item => item.id)).toEqual([...prefix, ...tail.slice(0, 5)].map(item => item.id));
-        expect(decodedIds().slice(25)).toEqual(['22', '23', '24', '25', '26']);
-        // Once for each compiled filter (indexes and orders) and once as a candidate.
-        expect(normalize.mock.calls.filter(([value]) => value === '1').length).toBeLessThanOrEqual(3);
-    } finally {
-        normalize.mockRestore();
-    }
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, closed: true });
+    await waitForRows(table, () => table.objects.map(item => item.id), [...before, ...after.slice(0, 7)].map(item => item.id));
+    expect(decodedIds().slice(25)).toEqual(['26', '27', '28']);
 });
 
-it('keeps a phone lookup local to its matches when collapsing mid-page excludes earlier IDs', async () => {
+it('keeps a phone lookup local to its matches when collapsing and opening a group', async () => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
     const matches = [order(1, OrderStatus.Created), order(2, OrderStatus.Prepared), order(3, OrderStatus.Completed)];
     for (const match of matches) {
@@ -728,9 +719,12 @@ it('keeps a phone lookup local to its matches when collapsing mid-page excludes 
         table.setVisible(0, 2);
         await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
 
-        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: 1 });
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, closed: true });
         await waitForRows(table, () => table.objects.map(item => item.id), ['1', '3']);
-        expect(decodedIds()).toEqual(['1', '2', '3', '3']);
+        expect(decodedIds()).toEqual(['1', '2', '3']);
+        table.setCollapsedFilter(null, { key: OrderStatus.Prepared, closed: false });
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3']);
+        expect(decodedIds()).toEqual(['1', '2', '3', '2']);
         for (const [range] of indexCursor.mock.calls) {
             expect(range).toMatchObject({ lower: 'prepared', upper: 'prepared' });
         }
@@ -894,7 +888,7 @@ it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with 
     row.currentIndex = 0;
     row.value = table.objects[0];
     selection.toggleRow(row, false);
-    table.setCollapsedFilter({ $not: created }, { key: OrderStatus.Created, start: 0 });
+    table.setCollapsedFilter({ $not: created }, { key: OrderStatus.Created, closed: true });
     await waitForRows(table, () => table.objects, []);
     await expect.poll(() => table.fetchingData).toBe(false);
     await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(10_000);
@@ -912,7 +906,7 @@ it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with 
     expect(decodedIds()).toHaveLength(decoded);
 
     // Only marked rows that are still loaded need no read at all.
-    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
     await expect.poll(() => table.objects.length, { timeout: 10_000 }).toBe(3);
     await expect.poll(() => table.fetchingData).toBe(false);
     selection.isAllSelected.value = false;
@@ -949,7 +943,7 @@ it('skips 10,000 collapsed orders while retaining totals and selecting hidden or
     const selected = await fetcher.fetch(filter, { bulk: true });
     expect(selected.results.map(item => item.id)).toEqual(['1', '2', '3']);
 
-    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
     await expect.poll(() => table.objects.map(item => item.id), { timeout: 10_000 }).toEqual(['1', '2', '3']);
     expect(table.visibleCount).toBe(10_002);
     expect(decodedIds()).toEqual(['10001', '10002', '1', '2', '3', '1', '2', '3']);
@@ -1030,16 +1024,16 @@ async function useTicketReconnectTest(ticket: TicketPrivate, unscannedOnly = fal
     async function reconnect(scanned: TicketPrivate) {
         sync.mockImplementationOnce(async () => {
             await tickets.putAll([scanned]);
-            expect(objectFetcher.isWaitingForInternet).toBe(true);
             await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
         });
-        table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, start: 1 });
-        await expect.poll(() => table.fetchingData).toBe(false);
+        table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, closed: true });
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await sync.mock.results.at(-1)!.value;
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1']);
         expect(sync).toHaveBeenCalledTimes(2);
-        expect(table.objects.map(item => item.id)).toEqual(['1']);
     }
 
-    return { table, manager, decodedIds, prepared, reconnect, sync, objectFetcher };
+    return { table, manager, order, decodedIds, prepared, reconnect, sync, objectFetcher };
 }
 
 it.each(['fetched', 'patched'])('opens a group without restarting for two unrelated %s scans on consecutive pages', async (source) => {
@@ -1078,7 +1072,7 @@ it.each(['fetched', 'patched'])('opens a group without restarting for two unrela
         });
     }
 
-    table.setCollapsedFilter({ $not: completed }, { key: Prepared, start: 1 });
+    table.setCollapsedFilter({ $not: completed }, { key: Prepared, closed: false });
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.errorState).toBeNull();
     expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
@@ -1111,7 +1105,7 @@ it('opens a group without restarting for two scans during sorting before the pag
             return page;
         });
     }
-    table.setCollapsedFilter(null, { key: Prepared, start: 1 });
+    table.setCollapsedFilter(null, { key: Prepared, closed: false });
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.errorState).toBeNull();
     expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
@@ -1123,8 +1117,7 @@ it.each(['fetched', 'patched', 'new ticket'])('checks a local %s scan after read
     const ticket = TicketPrivate.create({ orderId: '2', secret: 'ticket', index: 1, total: 1 });
     const other = TicketPrivate.create({ orderId: '1', secret: 'other', index: 1, total: 1 });
     const { table, manager, objectFetcher, prepared, sync } = await useTicketReconnectTest(source === 'new ticket' ? other : ticket);
-    const group = { key: OrderStatus.Prepared, start: 1 };
-    table.setCollapsedFilter({ $not: prepared }, group);
+    table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, closed: true });
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.objects.map(item => item.id)).toEqual(['1']);
 
@@ -1163,7 +1156,7 @@ it.each(['fetched', 'patched', 'new ticket'])('checks a local %s scan after read
         expect(table.objects.map(item => item.id)).toEqual(['1']);
         return page;
     });
-    table.setCollapsedFilter(null, group);
+    table.setCollapsedFilter(null, { key: OrderStatus.Prepared, closed: false });
     await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     expect(sync).toHaveBeenCalledTimes(3);
     expect(table.objects[1].ticketScanStatus).toBe('all');
@@ -1213,7 +1206,7 @@ it('refreshes a hidden group and the filtered selection after an offline ticket 
     const ticket = TicketPrivate.create({ orderId: '2', secret: 'ticket', index: 1, total: 1 });
     const { table, manager, prepared, sync, objectFetcher } = await useTicketReconnectTest(ticket, true);
     sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
-    table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, start: 1 });
+    table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, closed: true });
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.objects.map(item => item.id)).toEqual(['1']);
 
@@ -1240,13 +1233,42 @@ it('refreshes a hidden group and the filtered selection after an offline ticket 
     await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
     await counts.requestGroupCount(OrderStatus.Prepared);
     expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(0);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.shown.totalFilteredCount).toBe(1);
     expect(selection.getExpectedSelectionLength()).toBe(1);
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.objects.map(item => item.id)).toEqual(['1']);
     expect(table.visibleCount).toBe(1);
     expect(table.totalCount).toBe(2);
     expect(objectFetcher.isOffline).toBe(true);
+});
+
+it('updates the visible orders while a reload waits for the internet', async () => {
+    const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1 });
+    const { table, manager, order, sync, objectFetcher } = await useTicketReconnectTest(ticket);
+    let finishSync!: () => void;
+    sync.mockImplementation(() => new Promise(resolve => finishSync = resolve));
+    table.reset(true, true);
+    await expect.poll(() => objectFetcher.isWaitingForInternet).toBe(true);
+    expect(table.objects).toEqual([]);
+    const [first, second] = table.shown.objects;
+    expect([first.id, second.id]).toEqual(['1', '2']);
+
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    expect(first.ticketScanStatus).toBe('all');
+    const added = TicketPrivate.create({ orderId: '2', secret: 'other', index: 1, total: 1, scannedAt: new Date() });
+    await manager.tickets.eventBus.sendEvent('fetched', [added]);
+    expect(second.ticketScanStatus).toBe('all');
+    objectFetcher.onOrdersChanged(table, [order(2, OrderStatus.Completed)]);
+    expect(second.status).toBe(OrderStatus.Completed);
+    expect(table.isReloading).toBe(true);
+
+    objectFetcher.onOrdersDeleted(table, [order(2, OrderStatus.Deleted)]);
+    expect(table.isReloading).toBe(true);
+    expect(table.shown).toMatchObject({ objects: [first], totalFilteredCount: 1 });
+
+    finishSync();
+    await expect.poll(() => table.isReloading).toBe(false);
+    expect(table.objects[0]).toBe(first);
 });
 
 it('keeps a pending offline undo when a ticket-only reconnect replays the original scan', async () => {

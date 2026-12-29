@@ -11,6 +11,7 @@ import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/Custome
 import { customerFieldKeys } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import { Formatter } from '@stamhoofd/utility';
 import { getUnitName } from '@stamhoofd/components/helpers/webshopWording.ts';
+import { validateUitpasNumbers } from '@stamhoofd/components/views/validateUitpasNumbers.ts';
 
 import { patchObject } from '@stamhoofd/common-encoding';
 import type { CheckoutManager } from '../../classes/CheckoutManager';
@@ -377,7 +378,26 @@ export class CheckoutStepsManager {
         if (!isSimpleError(error) && !isSimpleErrors(error)) {
             return false;
         }
-        return error.hasFieldThatStartsWith('cart') || error.hasFieldThatStartsWith('fieldAnswers');
+        return error.hasFieldThatStartsWith('cart') || error.hasFieldThatStartsWith('fieldAnswers') || error.hasFieldThatStartsWith('uitpasNumbers');
+    }
+
+    /**
+     * Store the current tariff of UiTPAS on the items in the cart, so the visitor can continue with the correct price
+     */
+    private async updateUitpasTariffs() {
+        const { webshop, optionalAuthenticatedServer } = this.$webshopManager;
+        const items = this.$checkoutManager.cart.items.filter(i => i.product.uitpasEvent && i.uitpasNumbers.length > 0);
+        await Promise.all(items.map(async (item) => {
+            try {
+                item.refresh(webshop);
+                await validateUitpasNumbers(item, optionalAuthenticatedServer, this);
+            } catch (e) {
+                // The visitor already sees why the order was refused
+                reportBrowserException('browser.webshop.checkout_steps_manager', e);
+                console.error(e);
+            }
+        }));
+        this.$checkoutManager.saveCart();
     }
 
     /**
@@ -387,6 +407,10 @@ export class CheckoutStepsManager {
     async handleCartError(error: SimpleError | SimpleErrors, navigate: NavigationActions) {
         await this.$webshopManager.reload();
         const webshop = this.$webshopManager.webshop;
+
+        if (error.hasFieldThatStartsWith('uitpasNumbers')) {
+            await this.updateUitpasTariffs();
+        }
 
         if (webshop.orderMode === WebshopOrderMode.Bulk) {
             try {

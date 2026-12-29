@@ -17,7 +17,7 @@
 
             <STErrorsDefault :error-box="errorBox" />
 
-            <SeatingPlanChooser :seating-plan="seatingPlan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="chooseSeats" :hide-price="hideSeatPrice" />
+            <SeatingPlanChooser :seating-plan="seatingPlan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="chooseSeats" :get-extra-cost="getExtraCost" />
         </template>
     </SaveView>
 </template>
@@ -62,7 +62,6 @@ const items = computed(() => checkoutManager.cart.items.filter(i => i.product.id
 const amount = computed(() => items.value.length);
 const seats = ref<CartReservedSeat[]>(items.value.flatMap(i => i.seats));
 const selectedAmount = computed(() => seats.value.length);
-const hideSeatPrice = computed(() => items.value.every(i => i.productPrice.includesExtraCosts));
 const seatingPlan = computed(() => webshop.value.meta.seatingPlans.find(p => p.id === product.value.seatingPlanId));
 
 const title = computed(() => getSeatSelectionTitle(amount.value, selectedAmount.value) + '.');
@@ -90,6 +89,12 @@ const confirmAccessibleSeats = useConfirmAccessibleSeats(() => seatingPlan.value
 
 function chooseSeats(newSeats: ReservedSeat[]) {
     confirmAccessibleSeats(seats.value, newSeats, () => setSeats(newSeats));
+}
+
+// The full price when not all items pay the same for a seat
+function getExtraCost(price: number) {
+    const costs = items.value.map(i => i.getExtraCost(price));
+    return costs.length > 0 && costs.every(c => c === costs[0]) ? costs[0] : price;
 }
 
 function setSeats(newSeats: ReservedSeat[]) {

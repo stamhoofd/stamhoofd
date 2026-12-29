@@ -229,7 +229,7 @@ function switchCamera() {
 
     setStream(cameras.value[cameraIndex.value].deviceId, true).catch((e) => {
         console.error(e);
-        switchFailedToast = new Toast($t('We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.'), 'error red');
+        switchFailedToast = new Toast($t('%aZD'), 'error red');
         switchFailedToast.show();
     });
 }

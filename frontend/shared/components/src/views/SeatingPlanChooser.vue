@@ -5,10 +5,10 @@
             {{ showList ? $t('Kies je plaatsen op de plattegrond') : $t('Kies je plaatsen in een lijst') }}
         </STButton>
 
-        <SeatingMasterplanBox v-if="masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" :set-seats="setSeats" :admin="admin" :hide-price="hidePrice" />
+        <SeatingMasterplanBox v-if="masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" :set-seats="setSeats" :admin="admin" :get-extra-cost="getExtraCost" />
 
         <template v-else>
-            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :hide-price="hidePrice" />
+            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
             <div v-for="(section, index) of seatingPlan.sections" :key="section.id" class="container">
                 <STSeparator v-if="index > 0" />
                 <STTitle v-if="seatingPlan.sections.length > 1 && section.name" :level="2">
@@ -42,12 +42,12 @@ const props = withDefaults(defineProps<{
     highlightSeats?: ReservedSeat[];
     setSeats: (seats: ReservedSeat[]) => void;
     admin?: boolean;
-    /** Don't mention the extra price of a category, because it is not charged */
-    hidePrice?: boolean;
+    /** What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0. */
+    getExtraCost?: (price: number) => number;
 }>(), {
     highlightSeats: () => [],
     admin: false,
-    hidePrice: false,
+    getExtraCost: (price: number) => price,
 });
 
 const showList = ref(false);

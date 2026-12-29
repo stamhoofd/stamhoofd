@@ -73,7 +73,10 @@ import { markReviewMoment } from '@stamhoofd/frontend-application/markReviewMome
 const props = withDefaults(defineProps<{
     editEmail: EmailPreview;
     willSend: boolean;
+    /** The user already chose to send the message without an unsubscribe button. */
+    allowMissingUnsubscribeButton?: boolean;
 }>(), {
+    allowMissingUnsubscribeButton: false,
 });
 
 const { patch, hasChanges, patched: patchedEmail, addPatch } = usePatch(props.editEmail);
@@ -99,7 +102,7 @@ const sendAsEmail = computed({
 });
 
 const hasNoEmailRecipients = computed(() => props.willSend && patchedEmail.value.emailRecipientsCount === 0 && sendAsEmail.value);
-const { patchEmail: doPatchEmail } = usePatchEmail();
+const { sendEmail } = usePatchEmail();
 
 async function save() {
     if (saving.value) {
@@ -129,20 +132,16 @@ async function save() {
 
     saving.value = true;
     try {
-        if (props.willSend) {
-            await doPatchEmail(
-                props.editEmail,
-                patch.value.patch({
-                    status: EmailStatus.Queued,
-                }),
-            );
-        } else {
-            await doPatchEmail(
-                props.editEmail,
-                patch.value.patch({
-                    status: EmailStatus.Queued,
-                }),
-            );
+        const sent = await sendEmail(
+            props.editEmail,
+            patch.value.patch({
+                // A message that is already sent only changes its settings
+                status: !props.willSend && props.editEmail.status === EmailStatus.Sent ? undefined : EmailStatus.Queued,
+            }),
+            { allowMissingUnsubscribeButton: props.allowMissingUnsubscribeButton },
+        );
+        if (!sent) {
+            return;
         }
         patch.value = EmailPreview.patch({});
 

@@ -1,4 +1,5 @@
-import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductsSelector, ProductType, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatMarkings, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductsSelector, ProductType, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatMarkings, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -21,13 +22,15 @@ const section = SeatingPlanSection.create({
 const standard = SeatingPlanCategory.create({ id: 'standard', name: 'Standaard' });
 const comfort = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00 });
 const crew = SeatingPlanCategory.create({ id: 'crew', name: 'Medewerkers', price: 1_00_00, adminOnly: true });
+const uitpasBasePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
+const uitpasPrice = ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: uitpasBasePrice.id, uitpasReducesExtraCosts: true });
 const unused = SeatingPlanCategory.create({ id: 'unused', name: 'Balkon', price: 3_00_00 });
 
 function seat(label: string) {
     return CartReservedSeat.create({ section: section.id, row: 'A', seat: label });
 }
 
-function renderView({ seats = [], admin = false, price = ProductPrice.create({ price: 14_00_00 }), categories = [standard, comfort, crew, unused], meta = {}, discount = 0, plan = {} }: {
+function renderView({ seats = [], admin = false, price = ProductPrice.create({ price: 14_00_00 }), categories = [standard, comfort, crew, unused], meta = {}, discount = 0, plan = {}, uitpasRequest }: {
     seats?: CartReservedSeat[];
     admin?: boolean;
     price?: ProductPrice;
@@ -35,9 +38,11 @@ function renderView({ seats = [], admin = false, price = ProductPrice.create({ p
     meta?: { orderMode?: WebshopOrderMode; paymentConfiguration?: PaymentConfiguration };
     discount?: number;
     plan?: Partial<SeatingPlan>;
+    /** Links a UiTPAS event, and answers the request for its social tariff */
+    uitpasRequest?: () => Promise<{ data: { prices: number[] } }>;
 } = {}) {
     const seatingPlan = SeatingPlan.create({ sections: [section], categories, ...plan });
-    const product = Product.create({ name: 'Zaterdag', type: ProductType.Ticket, prices: [price], seatingPlanId: seatingPlan.id });
+    const product = Product.create({ name: 'Zaterdag', type: ProductType.Ticket, prices: uitpasRequest ? [uitpasBasePrice, price] : [price], seatingPlanId: seatingPlan.id, uitpasEvent: uitpasRequest ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Zaterdag' }) : null });
     const defaultDiscounts = discount
         ? [Discount.create({
                 productDiscounts: [ProductDiscountSettings.create({
@@ -51,11 +56,16 @@ function renderView({ seats = [], admin = false, price = ProductPrice.create({ p
         meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Cart, ...meta, seatingPlans: [seatingPlan], defaultDiscounts }),
     });
     const cartItem = reactive(CartItem.create({ product, productPrice: price, amount: 2, seats })) as CartItem;
+    if (uitpasRequest) {
+        cartItem.uitpasNumbers = ['0900011354819', '0900011354829'].map(uitpasNumber => UitpasNumberAndPrice.create({ uitpasNumber, price: price.price }));
+    }
+    const saveHandler = vi.fn();
 
     const screen = render(ChooseSeatsView, {
-        props: { cartItem, webshop, admin, checkout: Checkout.create({}), saveHandler: vi.fn() },
+        props: { cartItem, webshop, admin, checkout: Checkout.create({}), saveHandler },
         global: {
             provide: {
+                $context: { optionalAuthenticatedServer: { request: uitpasRequest } },
                 reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
             },
@@ -77,6 +87,7 @@ function renderView({ seats = [], admin = false, price = ProductPrice.create({ p
 
     return {
         cartItem,
+        saveHandler,
         container: screen.container,
         legend: () => [...screen.container.querySelectorAll('[data-testid="seat-category-legend"] li')].map(e => normalize(e.textContent)),
         price: () => normalize(screen.container.querySelector('[data-testid="confirm-seats-button"] .button-total')?.textContent),
@@ -131,6 +142,41 @@ test('without a cart, the button only shows the price when there are no other co
 
     const paymentConfiguration = PaymentConfiguration.create({ administrationFee: AdministrationFeeSettings.create({ fixed: 1_00_00 }) });
     expect(renderView({ seats, meta: { orderMode: WebshopOrderMode.Single, paymentConfiguration } }).price()).toBeNull();
+});
+
+test('the social tariff is calculated for the chosen seats, which can not change in the meantime', async () => {
+    let answer: (response: { data: { prices: number[] } }) => void;
+    const uitpasRequest = vi.fn(() => new Promise<{ data: { prices: number[] } }>(resolve => answer = resolve));
+    const { container, cartItem, saveHandler, price } = renderView({ seats: [seat('1'), seat('2')], price: uitpasPrice, uitpasRequest });
+    expect(price()).toBe('€ 9,60');
+
+    container.querySelector<HTMLButtonElement>('[data-testid="confirm-seats-button"]')!.click();
+    await vi.waitFor(() => expect(uitpasRequest).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ basePrices: [20_00_00, 28_00_00] }) })));
+    container.querySelector<HTMLButtonElement>('[data-testid="seat-button"]')!.click();
+    expect(cartItem.seats.map(s => s.seat)).toEqual(['1', '2']);
+    expect(saveHandler).not.toHaveBeenCalled();
+
+    // Another tariff than the price in the button: the visitor first sees the new price
+    answer!({ data: { prices: [5_00_00, 7_00_00] } });
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="input-error"]')).not.toBeNull());
+    expect(price()).toBe('€ 12');
+    expect(saveHandler).not.toHaveBeenCalled();
+
+    container.querySelector<HTMLButtonElement>('[data-testid="confirm-seats-button"]')!.click();
+    await vi.waitFor(() => expect(uitpasRequest).toHaveBeenCalledTimes(2));
+    answer!({ data: { prices: [5_00_00, 7_00_00] } });
+    await vi.waitFor(() => expect(saveHandler).toHaveBeenCalledTimes(1));
+    expect(cartItem.uitpasNumbers.map(n => [n.price, n.regularPrice])).toEqual([[5_00_00, 20_00_00], [7_00_00, 28_00_00]]);
+});
+
+test('nothing is saved when the request for the social tariff is aborted', async () => {
+    const uitpasRequest = vi.fn().mockRejectedValue(new SimpleError({ code: 'network_abort', message: 'Aborted' }));
+    const { container, saveHandler } = renderView({ seats: [seat('1'), seat('2')], price: uitpasPrice, uitpasRequest });
+
+    container.querySelector<HTMLButtonElement>('[data-testid="confirm-seats-button"]')!.click();
+    await vi.waitFor(() => expect(uitpasRequest).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(saveHandler).not.toHaveBeenCalled();
 });
 
 test('the plan and the legend use the chosen color, with a readable number on a selected seat', () => {

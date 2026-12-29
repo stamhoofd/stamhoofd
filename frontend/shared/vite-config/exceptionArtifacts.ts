@@ -77,7 +77,8 @@ export function exceptionArtifacts(options: { privateRoot: string; release: stri
                     }
                     const id = ids.get(file);
                     if (!id) continue;
-                    writeFileSync(path.join(privateDir, `${id}.js`), chunk.code + `//# sourceMappingURL=${id}.js.map\n`, { mode: 0o600 });
+                    // The debugId comment has no trailing newline, and sentry-cli needs it on its own line.
+                    writeFileSync(path.join(privateDir, `${id}.js`), chunk.code + `\n//# sourceMappingURL=${id}.js.map\n`, { mode: 0o600 });
                 }
                 for (const key of Object.keys(bundle)) if (key.endsWith('.map')) delete bundle[key];
             },

@@ -901,7 +901,7 @@ describe('Local webshop order sorting', () => {
             await swap();
         } else if (step === 'reopen group') {
             await swap();
-            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } }, { key: OrderStatus.Prepared, start: 0 });
+            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } }, { key: OrderStatus.Prepared, closed: false });
             await waitForRows(table, () => table.objects.map(item => item.id), ['b']);
         } else {
             if (step === 'while reading') {

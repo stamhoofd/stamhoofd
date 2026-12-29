@@ -23,6 +23,7 @@ import { Product } from './Product.js';
 import { TransferSettings } from './TransferSettings.js';
 import { WebshopPreview } from './Webshop.js';
 import { WebshopMetaData } from './WebshopMetaData.js';
+import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
 
 describe('Order', () => {
     const fileRecordSettings = RecordSettings.create({
@@ -237,12 +238,15 @@ describe('Order', () => {
         );
     });
 
-    test('removePersonalData clears the customer and record answers of every cart item', () => {
+    test('removePersonalData clears the customer, record answers and UiTPAS numbers of every cart item', () => {
         const product = Product.create({ name: 'Ticket', enableCustomer: true });
         const item = CartItem.create({
             product,
             productPrice: product.prices[0],
             customer: Customer.create({ firstName: 'John', lastName: 'Doe' }),
+            uitpasNumbers: [
+                UitpasNumberAndPrice.create({ uitpasNumber: '0900011354819', price: 0 }),
+            ],
         });
         item.recordAnswers.set(
             textRecordSettings.id,
@@ -257,5 +261,6 @@ describe('Order', () => {
 
         expect(order.data.cart.items[0].customer).toBeNull();
         expect(order.data.cart.items[0].recordAnswers.size).toBe(0);
+        expect(order.data.cart.items[0].uitpasNumbers).toEqual([]);
     });
 });

@@ -1,8 +1,9 @@
+import logoUrl from '@stamhoofd/assets/images/logo/logo-small.png?url';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ObjectData } from '@stamhoofd/common-encoding';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Customer, DocumentStatus, DocumentTemplatePrivate, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, Group, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberResponsibility, MembersBlob, MemberWithRegistrationsBlob, mergeFilters, OrderData, OrderStatus, Organization, OrganizationRegistrationPeriod, OrganizationTag, PaymentMethod, Permissions, Platform, PlatformConfig, PrivateOrder, ReceivableBalanceType, RegistrationPeriod, RegistrationPeriodBase, RegistrationPeriodList, RegistrationsBlob, TranslatedString, UserPermissions, UserWithMembers, Version, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
+import { Customer, DocumentStatus, DocumentTemplatePrivate, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, File, Group, GroupPrice, GroupSettings, GroupType, Image, MemberDetails, MemberResponsibility, MembersBlob, MemberWithRegistrationsBlob, mergeFilters, OrderData, OrderStatus, Organization, OrganizationMetaData, OrganizationRegistrationPeriod, OrganizationTag, PaymentMethod, Permissions, Platform, PlatformConfig, PrivateOrder, ReceivableBalanceType, RegistrationPeriod, RegistrationPeriodBase, RegistrationPeriodList, RegistrationsBlob, Resolution, TranslatedString, UserPermissions, UserWithMembers, Version, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
 import { createResponsibleMembersSubfilter } from '@stamhoofd/structures/email/createResponsibleMembersSubfilter.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -566,6 +567,47 @@ describe('organizations (OrganizationsTableView.openMail)', () => {
         // Administrators that are selected in a way that is not known here
         expect(readSelection({ type, filter, subfilter: { email: { $contains: 'gent' } } }, options).description).toBe('Contactpersonen van groepen');
     });
+
+    describe('selected rows', () => {
+        const [zwaluwen, meeuwen, spechten] = ['De Zwaluwen', 'De Meeuwen', 'De Spechten'].map(name => Organization.create({ name }));
+        const subfilter: StamhoofdFilter = { permissions: { level: PermissionLevel.Full } };
+        const select = (ids: string[]): StamhoofdFilter => ({ id: { $in: ids } });
+        const respondWith = (...organizations: Organization[]) => ({ ...options, responses: { '/admin/organizations': organizations } });
+
+        test('names the selected organization, with the search it was found with', async () => {
+            const { loading, request, selections } = renderSelections([EmailRecipientSubfilter.create({ type, filter: select([zwaluwen.id]), subfilter, search: 'zwaluwen' })], respondWith(zwaluwen));
+            await vi.waitFor(() => expect(selections.value).toEqual([{ title: 'De Zwaluwen', description: 'Hoofdbeheerders van groepen', pills: ['“zwaluwen”'] }]));
+            await vi.waitFor(() => expect(loading.value).toBe(false));
+            expect(request).toHaveBeenCalledTimes(1);
+        });
+
+        test('names two organizations and counts the others, instead of the tag they were selected in', async () => {
+            const filter = mergeFilters([select([zwaluwen.id, meeuwen.id, spechten.id]), { tags: { $eq: gouwGent.id } }]);
+            const { selections } = renderSelections([EmailRecipientSubfilter.create({ type, filter, subfilter })], respondWith(zwaluwen, meeuwen, spechten));
+            await vi.waitFor(() => expect(selections.value).toEqual([{ title: 'De Zwaluwen, De Meeuwen +1', description: 'Hoofdbeheerders van groepen', pills: [] }]));
+        });
+
+        test('names the organizations when the email goes to the members with a responsibility there', async () => {
+            const { filter, search } = createResponsibleMembersSubfilter({ responsibilityIds: [groepsleiding.id], filter: select([zwaluwen.id]), search: null });
+            const { selections } = renderSelections([EmailRecipientSubfilter.create({ type: EmailRecipientFilterType.Members, filter, search })], respondWith(zwaluwen));
+            await vi.waitFor(() => expect(selections.value).toEqual([{ title: 'De Zwaluwen', description: 'Groepsleiding van groepen', pills: [] }]));
+        });
+
+        test('counts the selected organizations that do not exist anymore', async () => {
+            const { selections } = renderSelections([EmailRecipientSubfilter.create({ type, filter: select([zwaluwen.id, 'deleted-organization']), subfilter })], respondWith(zwaluwen));
+            await vi.waitFor(() => expect(selections.value[0].title).toMatch(/^De Zwaluwen, onbekende /));
+        });
+
+        test('counts the organizations when none of them can be read', async () => {
+            const handleRequest = () => Promise.reject(new Error('No access'));
+            const { loading, request, selections } = renderSelections([EmailRecipientSubfilter.create({ type, filter: select(['a', 'b']), subfilter })], { ...options, handleRequest });
+            // Reading the selections starts the request
+            expect(selections.value).toHaveLength(1);
+            await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+            await vi.waitFor(() => expect(loading.value).toBe(false));
+            expect(selections.value).toEqual([{ title: 'Hoofdbeheerders van groepen', pills: [expect.stringMatching(/^2 .* geselecteerd$/)] }]);
+        });
+    });
 });
 
 describe('filters that cannot be read', () => {
@@ -684,6 +726,31 @@ describe('EmailRecipientsDefinitionItems', () => {
         await vi.waitFor(() => expect(getMenuItems()).toHaveLength(4));
         expect(getMenuItems().slice(0, 2)).toEqual(['Nieuw', 'Verwerkt']);
         expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    test('shows the logo of a selected organization, or its initials without a logo', async () => {
+        // A bundled image, so it loads in the browser
+        const file = new File({ id: 'logo', server: location.origin, path: logoUrl.replace(/^\//, ''), size: 1000 });
+        const logo = Image.create({ source: file, resolutions: [new Resolution({ file, width: 250, height: 250 })] });
+        const withLogo = Organization.create({ name: 'De Zwaluwen', meta: OrganizationMetaData.create({ squareLogo: logo }) });
+        const withoutLogo = Organization.create({ name: 'De Meeuwen' });
+        const email = createEmail([EmailRecipientSubfilter.create({ type: EmailRecipientFilterType.Organizations, filter: { id: { $in: [withLogo.id, withoutLogo.id] } } })], { organizationId: null });
+        const { screen } = renderItems(email, { inOrganization: false, responses: { '/admin/organizations': [withLogo, withoutLogo] } });
+        const row = screen.getByTestId('email-recipients');
+        await expect.element(row).toHaveTextContent('De Zwaluwen, De Meeuwen');
+        const thumbnails = [...row.element().querySelectorAll('.st-thumbnail')];
+        expect(thumbnails).toHaveLength(2);
+        expect(thumbnails[0].querySelector('img')?.src).toBe(logo.getPathForSize(20, 20));
+        expect(thumbnails[1].querySelector('img')).toBeNull();
+        expect(thumbnails[1].querySelector('.initials')?.getAttribute('data-initials')).toBe('DM');
+    });
+
+    test('lists the organizations that were left out of select all', async () => {
+        const [zwaluwen, meeuwen] = ['De Zwaluwen', 'De Meeuwen'].map(name => Organization.create({ name }));
+        const email = createEmail([EmailRecipientSubfilter.create({ type: EmailRecipientFilterType.Organizations, filter: { $not: { id: { $in: [zwaluwen.id, meeuwen.id] } } } })], { organizationId: null });
+        const { screen } = renderItems(email, { inOrganization: false, responses: { '/admin/organizations': [zwaluwen, meeuwen] } });
+        await screen.getByTestId('email-recipients').getByRole('button').click();
+        await vi.waitFor(() => expect(getMenuItems()).toEqual(['De Zwaluwen', 'De Meeuwen']));
     });
 
     test('has no recipients to open for a draft', async () => {

@@ -83,6 +83,24 @@ export class ProductPrice extends AutoEncoder {
     uitpasBaseProductPriceId: string | null = null;
 
     /**
+     * Whether the UiTPAS social tariff also lowers the extra costs of options and seats.
+     * Only used for a UiTPAS social tariff: read `reducesExtraCosts` instead.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    uitpasReducesExtraCosts = false;
+
+    /**
+     * Discount on the extra costs of options and seats, in pertenthousand. Only used if `reducesExtraCosts` is true
+     * and the product has no UiTPAS event: UiTPAS calculates the tariff when there is one.
+     */
+    @field({ decoder: IntegerDecoder, ...NextVersion })
+    uitpasExtraCostsDiscount = 80_00;
+
+    get reducesExtraCosts(): boolean {
+        return this.uitpasBaseProductPriceId !== null && this.uitpasReducesExtraCosts;
+    }
+
+    /**
      * Whether options and seats don't change the price
      */
     get includesExtraCosts(): boolean {

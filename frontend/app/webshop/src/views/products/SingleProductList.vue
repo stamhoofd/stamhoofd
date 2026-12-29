@@ -18,9 +18,10 @@
                             {{ product.name }}
                             <button v-if="!product.description.isEmpty || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="single-product-info" @click.stop.prevent="showProductInfo(product)" />
                         </h3>
-                        <p v-if="getDescription(product)" class="style-description-small">
-                            {{ getDescription(product) }}
+                        <p v-if="getDetails(product)" class="style-description-small">
+                            {{ getDetails(product) }}
                         </p>
+                        <p v-else-if="!product.description.isEmpty" class="style-description-small pre-wrap style-limit-lines" v-text="getProductShortDescription(product)" />
 
                         <div v-if="getStockTag(product)" class="tags-without-background">
                             <p class="style-tag small" :class="getStockTag(product)!.style">
@@ -40,10 +41,11 @@ import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { getProductPriceText } from '@stamhoofd/components/helpers/productPriceText.ts';
+import { getProductShortDescription } from '@stamhoofd/components/helpers/productShortDescription.ts';
 import { getProductStockTag } from '@stamhoofd/components/views/productStockTag.ts';
 import type { Cart, Product, Webshop } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { canOrderProduct, getProductListDescription, getProductListGroups, useShowProductInfo } from './productList';
+import { canOrderProduct, getProductListDetails, getProductListGroups, useShowProductInfo } from './productList';
 
 /**
  * One at a time with several products: the visitor picks one product, which then opens as the first checkout step
@@ -62,8 +64,8 @@ const groups = computed(() => getProductListGroups(props.webshop, { title: props
 const showProductInfo = useShowProductInfo();
 
 // The price is chosen in the next step: show the range of prices of the product
-function getDescription(product: Product) {
-    return getProductListDescription(product, getProductPriceText(product, props.webshop, { admin: false }));
+function getDetails(product: Product) {
+    return getProductListDetails(product, getProductPriceText(product, props.webshop, { admin: false }));
 }
 
 function getStockTag(product: Product) {

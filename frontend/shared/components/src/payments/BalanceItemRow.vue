@@ -1,5 +1,5 @@
 <template>
-    <STGridItem :selectable="canClick" class="price-grid" @click="clickHandler" v-on="canClick ? { contextmenu: showContextMenu } : {}">
+    <STGridItem :selectable="canClick" :show-arrow="feeBalanceItem !== null" class="price-grid" @click="clickHandler" v-on="canEdit ? { contextmenu: showContextMenu } : {}">
         <template #left>
             <STThumbnail :icon="getBalanceItemTypeIcon(item.type)" variant="gray" size="large" :count="item.amount > 1 ? item.amount : null" />
         </template>
@@ -66,6 +66,7 @@ import { computed } from 'vue';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BalanceItemTitleBox from './BalanceItemTitleBox.vue';
+import { useShowBalanceItemFees } from './hooks/useShowBalanceItemFees.ts';
 
 const props = withDefaults(
     defineProps<{
@@ -86,15 +87,34 @@ const props = withDefaults(
 
 const context = useContext();
 const present = usePresent();
+const { canShowFees, showFees } = useShowBalanceItemFees();
 
 const displayPrice = computed(() => props.excludeVat ? props.item.payablePriceWithoutVAT : props.item.payablePriceWithVAT);
 
-const canClick = computed(() => {
+const canEdit = computed(() => {
     return props.hasWrite && !props.isPayable && props.item instanceof BalanceItem;
 });
 
+/**
+ * The balance item with fees of which the payer can see the payments
+ */
+const feeBalanceItem = computed(() => {
+    if (!props.isPayable) {
+        return null;
+    }
+    const items = props.item instanceof BalanceItem ? [props.item] : props.item.items;
+    return items.length === 1 && canShowFees(items[0]) ? items[0] : null;
+});
+
+const canClick = computed(() => canEdit.value || feeBalanceItem.value !== null);
+
 async function clickHandler() {
-    if (!canClick.value) {
+    if (feeBalanceItem.value) {
+        showFees({ balanceItemId: feeBalanceItem.value.id, title: feeBalanceItem.value.itemTitle });
+        return;
+    }
+
+    if (!canEdit.value) {
         return;
     }
 
