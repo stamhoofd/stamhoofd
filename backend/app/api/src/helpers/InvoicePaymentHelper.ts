@@ -1,5 +1,10 @@
 import type { Organization, Payment } from '@stamhoofd/models';
-import { PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
+import {
+    PaymentMethod,
+    PaymentMethodHelper,
+    PaymentStatus,
+    PaymentType,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 /**
@@ -33,6 +38,7 @@ export class InvoicePaymentHelper {
             const key = JSON.stringify([
                 payment.method,
                 payment.price > 0,
+                payment.type === PaymentType.Chargeback,
                 payment.status === PaymentStatus.Succeeded,
                 this.isOpenTransfer(payment) ? payment.id : null,
             ]);
@@ -47,7 +53,7 @@ export class InvoicePaymentHelper {
         return [...groups.values()]
             .map(({ payment, price }) => ({
                 isPaid: payment.status === PaymentStatus.Succeeded,
-                title: this.getLineTitle(payment, price),
+                title: this.getLineTitle(payment, price).trim(),
                 instructions: this.isOpenTransfer(payment)
                     ? this.getTransferInstructions(payment, organization)
                     : [],
@@ -68,19 +74,31 @@ export class InvoicePaymentHelper {
         const description = payment.transferDescription;
         return [
             ...(iban ? [$t('Op rekeningnummer {iban}', { iban })] : []),
-            ...(description ? [$t('Met mededeling {description}', { description })] : []),
+            // Not a replacement in the text: a $ has a meaning there
+            ...(description ? [$t('%Zr7') + ' ' + description] : []),
         ];
+    }
+
+    private static getMethodDescription(method: PaymentMethod) {
+        const name = PaymentMethodHelper.getName(method);
+        switch (method) {
+            case PaymentMethod.Unknown:
+                return '';
+            case PaymentMethod.PointOfSale:
+                return name;
+            default:
+                return $t('via {method}', { method: name });
+        }
     }
 
     private static getLineTitle(payment: Payment, total: number) {
         const isPaid = payment.status === PaymentStatus.Succeeded;
         const price = Formatter.price(Math.abs(total));
-        const name = PaymentMethodHelper.getName(payment.method);
-        const method =
-            payment.method === PaymentMethod.PointOfSale
-                ? name
-                : $t('via {method}', { method: name });
+        const method = this.getMethodDescription(payment.method);
 
+        if (payment.type === PaymentType.Chargeback) {
+            return $t('{price} teruggevorderd {method}', { price, method });
+        }
         if (total < 0) {
             return isPaid
                 ? $t('{price} terugbetaald {method}', { price, method })

@@ -107,7 +107,7 @@ export class InvoicePdfService {
         const showDueDate = !!invoice.number && totalPrice >= 0 && !invoice.isReceipt;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
 
-        // With one payment method, a sentence without an amount is enough
+        // With one line, a sentence without an amount is enough
         const allPaymentLines =
             !showPayments && totalPrice >= 0
                 ? InvoicePaymentHelper.getLines(payments, organization)

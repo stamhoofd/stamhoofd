@@ -14,6 +14,7 @@ import {
     PaymentMethod,
     PaymentMethodHelper,
     PaymentStatus,
+    PaymentType,
     PeppolEndointId,
     TransferSettings,
     VATSubtotal,
@@ -118,6 +119,7 @@ describe('InvoiceXMlService', () => {
                 euro: number;
                 transferSettings?: TransferSettings;
                 transferDescription?: string;
+                type?: PaymentType;
             }[],
         ) => {
             const invoice = await buildInvoiceFor(
@@ -135,13 +137,14 @@ describe('InvoiceXMlService', () => {
 
             for (const [
                 index,
-                { method, status, euro, transferSettings, transferDescription },
+                { method, status, euro, transferSettings, transferDescription, type },
             ] of payments.entries()) {
                 const payment = new Payment();
                 payment.organizationId = invoice.organizationId;
                 payment.invoiceId = invoice.id;
                 payment.method = method;
                 payment.status = status;
+                payment.type = type ?? PaymentType.Payment;
                 payment.price = euro * 1_0000;
                 payment.transferSettings = transferSettings ?? null;
                 payment.transferDescription =
@@ -291,6 +294,72 @@ describe('InvoiceXMlService', () => {
             ]);
             expect(messages[3]).toContain('Payment 5');
             expect(messages[4]).toContain('Payment 6');
+        });
+
+        test('the PDF tells how every other payment is handled', async () => {
+            const { Refund, Chargeback } = PaymentType;
+            const { DirectDebit, Unknown } = PaymentMethod;
+            const [method, directDebit] = [PaymentMethod.Bancontact, DirectDebit].map((m) =>
+                PaymentMethodHelper.getName(m),
+            );
+            expect(
+                await getMessages([
+                    { ...paidOnline, euro: 100 },
+                    { method: DirectDebit, status: PaymentStatus.Succeeded, euro: 40 },
+                    {
+                        method: DirectDebit,
+                        status: PaymentStatus.Succeeded,
+                        euro: -10,
+                        type: Refund,
+                    },
+                    {
+                        method: DirectDebit,
+                        status: PaymentStatus.Succeeded,
+                        euro: -20,
+                        type: Chargeback,
+                    },
+                    { method: DirectDebit, status: PaymentStatus.Pending, euro: 9 },
+                    { ...paidOnline, status: PaymentStatus.Pending, euro: -3, type: Refund },
+                    { method: Unknown, status: PaymentStatus.Pending, euro: 5 },
+                ]),
+            ).toEqual([
+                `€ 100 al betaald via ${method}`,
+                `€ 40 al betaald via ${directDebit}`,
+                `€ 10 terugbetaald via ${directDebit}`,
+                `€ 20 teruggevorderd via ${directDebit}`,
+                `€ 9 wordt automatisch betaald via ${directDebit}`,
+                `€ 3 nog terug te betalen via ${method}`,
+                '€ 5 nog te betalen',
+            ]);
+        });
+
+        test('the reference of a transfer is not changed in the PDF', async () => {
+            const [, message] = await getMessages([
+                { ...paidOnline, euro: 21 },
+                {
+                    ...transfer,
+                    euro: 100,
+                    transferSettings,
+                    transferDescription: 'Kamp $$ $& <2026>',
+                },
+            ]);
+            expect(message).toContain('Kamp $$ $&amp; &lt;2026&gt;');
+        });
+
+        test('a payment of zero and a credit note do not add lines to the PDF', async () => {
+            const messages = await getMessages([paidOnline, { ...transfer, euro: 0 }]);
+            expect(messages).toHaveLength(1);
+            expect(messages[0]).not.toContain('€');
+
+            const invoice = await buildPaidInvoice([
+                { ...paidOnline, euro: -100 },
+                { ...transfer, euro: -21 },
+            ]);
+            invoice.totalWithVAT = -121_0000;
+            await invoice.save();
+            const html = await InvoicePdfService.generateHtml(invoice);
+            expect(html).not.toContain('terugbetaald');
+            expect(html).not.toContain('nog terug te betalen');
         });
 
         test('the PDF needs no amounts for one payment method', async () => {
