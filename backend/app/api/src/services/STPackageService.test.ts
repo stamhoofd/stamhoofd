@@ -2,9 +2,11 @@ import { logs } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
 import { EmailMocker } from '@stamhoofd/email';
 import {
+    BalanceItemFactory,
     EmailTemplateFactory,
     Organization,
     OrganizationFactory,
+    Platform,
     STPackage,
     UserFactory,
 } from '@stamhoofd/models';
@@ -19,6 +21,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { vi } from 'vitest';
+import { BalanceItemService } from './BalanceItemService.js';
 import { STPackageService } from './STPackageService.js';
 
 const emit = vi.fn<(record: LogRecord) => void>();
@@ -313,5 +316,38 @@ describe('STPackageService', () => {
             expect(status.firstFailedPayment).toBeNull();
             expect(status.isActive).toBe(true);
         });
+
+        test.each([
+            { name: 'nothing is open', pricePaid: 10_00, pricePending: 0, cleared: true },
+            { name: 'too much was paid', pricePaid: 11_00, pricePending: 0, cleared: true },
+            { name: 'a part is still open', pricePaid: 9_00, pricePending: 0, cleared: false },
+            { name: 'too much is pending', pricePaid: 0, pricePending: 11_00, cleared: false },
+        ])(
+            'A failed payment is cleared after a balance update: $cleared when $name',
+            async ({ pricePaid, pricePending, cleared }) => {
+                const { organization } = await createOrganizationWithAdmin();
+                const membershipOrganization = await new OrganizationFactory({}).create();
+                const platform = await Platform.getForEditing();
+                platform.membershipOrganizationId = membershipOrganization.id;
+                await platform.save();
+
+                const { thisYear } = await createRenewedPackages(organization.id);
+                await STPackageService.markFailedPayment(organization.id);
+
+                const balanceItem = await new BalanceItemFactory({
+                    organizationId: membershipOrganization.id,
+                    payingOrganizationId: organization.id,
+                    amount: 1,
+                    unitPrice: 10_00,
+                    pricePaid,
+                    pricePending,
+                }).create();
+                BalanceItemService.scheduleUpdate(balanceItem);
+                await BalanceItemService.flushCaches(membershipOrganization.id);
+
+                const after = await STPackage.getByID(thisYear.id);
+                expect(after!.meta.firstFailedPayment === null).toBe(cleared);
+            },
+        );
     });
 });

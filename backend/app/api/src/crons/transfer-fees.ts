@@ -24,7 +24,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
 // Charge manual service fees every night
 registerRootTenantCron('transfer-fees', chargeTransferFees);
 
-async function chargeTransferFees() {
+export async function chargeTransferFees() {
     if (
         STAMHOOFD.environment !== 'development' &&
         (new Date().getHours() > 5 || new Date().getHours() < 2)
