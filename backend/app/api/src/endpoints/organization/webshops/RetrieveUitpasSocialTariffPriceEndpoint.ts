@@ -66,14 +66,25 @@ export class RetrieveUitpasSocialTariffPricesEndpoint extends Endpoint<
                 });
                 const isAdmin = await this.checkLimits(request, organization);
                 const { basePrice, basePrices } = request.body;
+                // An administrator can edit an order that already uses the tariff. Saving the order checks this.
+                const registered = isAdmin
+                    ? await UitpasService.getRegisteredNumbers(
+                          organization.id,
+                          request.body.uitpasNumbers,
+                          request.body.uitpasEventUrl,
+                      )
+                    : [];
                 const reducedPrices = await UitpasService.getSocialTariffForUitpasNumbers(
                     organization.id,
-                    request.body.uitpasNumbers.map((uitpasNumber, i) => ({
-                        uitpasNumber,
-                        basePrice: basePrices?.[i] ?? basePrice,
-                        // An administrator can edit an order that already uses the tariff. Saving the order checks this.
-                        isRegistered: isAdmin,
-                    })),
+                    request.body.uitpasNumbers.map((uitpasNumber, i) => {
+                        const price = basePrices?.[i] ?? basePrice;
+                        const rows = registered.filter((row) => row.uitpasNumber === uitpasNumber);
+                        return {
+                            uitpasNumber,
+                            basePrice: price,
+                            registered: rows.find((row) => row.basePrice === price) ?? rows[0],
+                        };
+                    }),
                     request.body.uitpasEventUrl,
                 ); // Throws if invalid
                 const uitpasPriceCheckResponse = UitpasPriceCheckResponse.create({

@@ -338,6 +338,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             const webshop = await createWebshop({ linked: true, reduces: !reduces });
             const order = await placeOrder(webshop, tariffs);
             expect(order.data.totalPrice).toBe(before);
+            uitpasMocker.staticTariffShare = uitpasMocker.tariffShare;
             webshop.products[0].prices[1].uitpasReducesExtraCosts = reduces;
             await webshop.save();
 
@@ -373,6 +374,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         const webshop = await createWebshop({ linked: true, reduces: true });
         const order = await placeOrder(webshop, [8_75_00, 7_50_00]);
         uitpasMocker.ticketSales = [];
+        uitpasMocker.staticTariffShare = uitpasMocker.tariffShare;
 
         const edited = await editOrder(order, (data) => {
             const item = data.cart.items[0];
@@ -485,11 +487,21 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             expect(edited.data.totalPrice).toBe(order.data.totalPrice);
         }
 
-        // The tariff of these numbers is only used by this order
-        const edited = await editOrder(linked, (data) => {
-            const item = data.cart.items[0];
-            item.options[0].option = item.options[0].optionMenu.options[1];
+        // The number had another tariff than UiTPAS gives without a number, so the new price is unknown
+        const changeOption = async () =>
+            await editOrder(linked, (data) => {
+                const item = data.cart.items[0];
+                item.options[0].option = item.options[0].optionMenu.options[1];
+            });
+        await expect(changeOption()).rejects.toThrow('no_social_tariff_available_with_message');
+        uitpasMocker.staticTariffUnavailable = true;
+        await expect(changeOption()).rejects.toMatchObject({
+            errors: [{ field: 'uitpasNumbers.0' }, { field: 'uitpasNumbers.1' }],
         });
+        uitpasMocker.staticTariffUnavailable = false;
+
+        uitpasMocker.staticTariffShare = uitpasMocker.tariffShare;
+        const edited = await changeOption();
         expect(edited.data.totalPrice).toBe(11_25_00);
     });
 
@@ -654,6 +666,81 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             uitpasNumberIPLimiter.track(buildRequest(null).getIP(), 400);
 
             await expect(placeOrder(webshop)).rejects.toThrow(STExpect.errorWithCode('rate_limit'));
+        });
+
+        describe('A number that is registered for the event', () => {
+            const eventUrl = 'https://io-test.uitdatabank.be/event/test-event';
+
+            async function getPrice(
+                basePrice: number,
+                {
+                    accessToken = token.accessToken as string | null,
+                    inOrganization = organization,
+                } = {},
+            ) {
+                const r = Request.buildJson(
+                    'POST',
+                    '/uitpas',
+                    inOrganization.getApiHost(),
+                    UitpasPriceCheckRequest.create({
+                        basePrice,
+                        reducedPrice: 4_00_00,
+                        uitpasNumbers: [uitpasNumbers[0]],
+                        uitpasEventUrl: eventUrl,
+                    }),
+                );
+                if (accessToken) {
+                    r.headers.authorization = 'Bearer ' + accessToken;
+                }
+                return (await testServer.test(priceCheckEndpoint, r)).body.prices;
+            }
+
+            const refused = 'no_social_tariff_available_with_message';
+
+            test('An administrator can check its price again', async () => {
+                await placeOrder(
+                    await createWebshop({ linked: true, reduces: false }),
+                    [5_00_00, 5_00_00],
+                );
+
+                expect(await getPrice(20_00_00)).toEqual([5_00_00]);
+                await expect(getPrice(30_00_00)).rejects.toThrow(refused);
+                uitpasMocker.staticTariffShare = uitpasMocker.tariffShare;
+                expect(await getPrice(30_00_00)).toEqual([7_50_00]);
+                await expect(getPrice(20_00_00, { accessToken: null })).rejects.toThrow(refused);
+            });
+
+            test('Also when it is unknown whether it is registered', async () => {
+                uitpasMocker.loseResponses = true;
+                await placeOrder(
+                    await createWebshop({ linked: true, reduces: false }),
+                    [5_00_00, 5_00_00],
+                );
+
+                expect(await getPrice(20_00_00)).toEqual([5_00_00]);
+            });
+
+            test('Does not show whether another organization registered it', async () => {
+                await placeOrder(
+                    await createWebshop({ linked: true, reduces: false }),
+                    [5_00_00, 5_00_00],
+                );
+                const other = await new OrganizationFactory({}).create();
+                const credential = new UitpasClientCredential();
+                credential.organizationId = other.id;
+                credential.clientId = 'other-client';
+                credential.clientSecret = 'sk_test_other';
+                await credential.save();
+                const admin = await new UserFactory({
+                    organization: other,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                const { accessToken } = await SessionService.createSession(admin);
+
+                await expect(
+                    getPrice(20_00_00, { accessToken, inOrganization: other }),
+                ).rejects.toThrow(refused);
+            });
         });
 
         test('Only administrators can request the tariff of an event', async () => {

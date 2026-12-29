@@ -99,7 +99,7 @@ export class UitpasMocker {
     tariffShare = 0.25;
 
     /** The same for an event, as long as the number isn't known */
-    readonly staticTariffShare = 0.2;
+    staticTariffShare = 0.2;
 
     /**
      * The ticket sales that were registered, prices are in euro
@@ -137,7 +137,8 @@ export class UitpasMocker {
     registeredTicketSales: {
         id: string;
         creationDate: string;
-        uitpasNumber: string;
+        /** Missing for some older ticket sales */
+        uitpasNumber?: string;
         eventId: string;
         regularPrice: number;
         regularPriceLabel?: string;
@@ -148,9 +149,16 @@ export class UitpasMocker {
     staticTariffUnavailable = false;
 
     /**
-     * How many times the numbers can still use their social tariff
+     * How many times a number can use its social tariff for an event. Like most events, UiTPAS then gives no tariff anymore.
      */
     remaining = 1;
+
+    #getRemaining(uitpasNumber: string | null, eventId: string | null) {
+        const used = this.registeredTicketSales.filter(
+            (s) => s.uitpasNumber === uitpasNumber && s.eventId === eventId,
+        );
+        return this.remaining - used.length;
+    }
 
     #forceFailure = false;
     #requestTimeoutInMs = 0;
@@ -169,6 +177,7 @@ export class UitpasMocker {
         this.registeredTicketSales = [];
         this.remaining = 1;
         this.tariffShare = 0.25;
+        this.staticTariffShare = 0.2;
         this.#forceFailure = false;
         this.#requestTimeoutInMs = 0;
     }
@@ -248,10 +257,20 @@ export class UitpasMocker {
             .reply((uri: string) => {
                 const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
                 const price = Number(searchParams.get('regularPrice')) * this.tariffShare;
-                return [
-                    200,
-                    { available: [{ id: 'social-tariff', price, remaining: this.remaining }] },
-                ];
+                const remaining = this.#getRemaining(
+                    searchParams.get('uitpasNumber'),
+                    searchParams.get('eventId'),
+                );
+                if (remaining <= 0) {
+                    return [
+                        200,
+                        {
+                            available: [],
+                            endUserMessage: { nl: 'Je hebt dit ticket al eerder gekocht.' },
+                        },
+                    ];
+                }
+                return [200, { available: [{ id: 'social-tariff', price, remaining }] }];
             });
 
         // mock the social tariff of an event, without a number
@@ -326,7 +345,11 @@ export class UitpasMocker {
                 }
                 if (
                     (this.refuseBatches && sales.length > 1) ||
-                    sales.some((sale) => this.refusedUitpasNumbers.includes(sale.uitpasNumber))
+                    sales.some(
+                        (sale) =>
+                            this.refusedUitpasNumbers.includes(sale.uitpasNumber) ||
+                            this.#getRemaining(sale.uitpasNumber, sale.eventId) <= 0,
+                    )
                 ) {
                     return [
                         400,

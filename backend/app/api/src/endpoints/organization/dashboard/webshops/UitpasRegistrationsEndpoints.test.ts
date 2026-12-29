@@ -457,7 +457,7 @@ describe('Endpoint.UitpasRegistrations', () => {
 
             await expect(
                 retry(order, { inWebshop: unlinked, includeNotRegistered: true }),
-            ).rejects.toThrow('no_remaining_social_tariff');
+            ).rejects.toThrow('no_social_tariff_available_with_message');
 
             expect(await getStatuses({ status: NotRegistered }, unlinked)).toHaveProperty(
                 uitpasNumbers[0],
@@ -544,6 +544,12 @@ describe('Endpoint.UitpasRegistrations', () => {
                 // Sold to the same person before this order, or for another price
                 { ...first, id: 'older', creationDate: '2020-01-01T10:00:00Z' },
                 { ...first, id: 'other-price', regularPrice: 1 },
+                {
+                    ...first,
+                    id: 'without-number',
+                    uitpasNumber: undefined,
+                    creationDate: '2020-01-01T10:00:00Z',
+                },
                 ...Array.from({ length: 600 }, (_, i) => ({
                     ...first,
                     id: `other-${i}`,
@@ -615,6 +621,16 @@ describe('Endpoint.UitpasRegistrations', () => {
 
             expect(uitpasMocker.ticketSaleRequests).toBe(1);
             expect(uitpasMocker.canceledTicketSaleIds).toEqual([]);
+        });
+
+        test('A recent ticket sale without a number can be this one, so it is not registered again', async () => {
+            uitpasMocker.registeredTicketSales.forEach((s) => (s.uitpasNumber = undefined));
+            await makeOlder(order);
+
+            await expect(retry(order)).rejects.toThrow(
+                STExpect.errorWithCode('uitpas_ticket_sale_not_registered'),
+            );
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
         });
 
         test('The other numbers of the order are still canceled', async () => {

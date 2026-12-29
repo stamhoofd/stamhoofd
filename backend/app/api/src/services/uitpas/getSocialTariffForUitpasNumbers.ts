@@ -2,9 +2,23 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { UitpasNumberAndPrice } from '@stamhoofd/structures';
 import { throwIfInvalidUitpasNumber } from './checkUitpasNumbers.js';
+import { getSocialTariffForEvent } from './getSocialTariffForEvent.js';
 import { mapUitpasNumbers, uitpasRequestTimeout } from './uitpasRequests.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+
+/** The tariff of the event for a base price, without a number. Null when UiTPAS doesn't give it. */
+type GetEventTariff = (basePrice: number) => Promise<number | null>;
+
+/** The tariff that was used for a ticket sale */
+type UsedTariff = { basePrice: number; reducedPrice: number; uitpasTariffId: string | null };
+
+export type SocialTariffRequest = {
+    uitpasNumber: string;
+    basePrice: number;
+    /** When the number already has a ticket sale for this event: UiTPAS then often gives no tariff anymore */
+    registered?: UsedTariff;
+};
 
 type SocialTariffReponse = {
     available: Array<{
@@ -71,12 +85,25 @@ function isSocialTariffErrorResponse(json: unknown): json is SocialTariffErrorRe
     );
 }
 
+/**
+ * The tariff for another price of a number that already used its tariff. UiTPAS only gives the tariff of the event then, so
+ * this is null when the number had another tariff than that.
+ */
+async function getNewPriceOfUsedTariff(
+    used: UsedTariff,
+    basePrice: number,
+    getEventTariff: GetEventTariff,
+): Promise<number | null> {
+    return (await getEventTariff(used.basePrice)) === used.reducedPrice
+        ? await getEventTariff(basePrice)
+        : null;
+}
+
 async function getSocialTariffForUitpasNumber(
     access_token: string,
-    uitpasNumber: string,
-    basePrice: number,
+    { uitpasNumber, basePrice, registered }: SocialTariffRequest,
     uitpasEventUrl: string,
-    isRegistered: boolean,
+    getEventTariff: GetEventTariff,
 ) {
     const baseUrl = `${STAMHOOFD.UITPAS_API_URL}/tariffs`;
     const params = new URLSearchParams();
@@ -151,6 +178,16 @@ async function getSocialTariffForUitpasNumber(
 
     assertsIsSocialTariffResponse(json);
     if (json.available.length === 0) {
+        const price = registered
+            ? await getNewPriceOfUsedTariff(registered, basePrice, getEventTariff)
+            : null;
+        if (registered && price !== null) {
+            return UitpasNumberAndPrice.create({
+                uitpasNumber,
+                price,
+                uitpasTariffId: registered.uitpasTariffId,
+            });
+        }
         if (json.endUserMessage) {
             throw new SimpleError({
                 code: 'no_social_tariff_available_with_message',
@@ -180,7 +217,7 @@ async function getSocialTariffForUitpasNumber(
             body: 'This message was not shown to the user, as a social tariff wass available',
         });
     }
-    if (json.available[0].remaining < 1 && !isRegistered) {
+    if (json.available[0].remaining < 1 && !registered) {
         throw new SimpleError({
             code: 'no_remaining_social_tariff',
             message: `No remaining social tariff for event ${uitpasEventUrl}`,
@@ -195,29 +232,40 @@ async function getSocialTariffForUitpasNumber(
     });
 }
 
-/**
- * @param requests.isRegistered The number already has a ticket sale for this event, so it has no tariff left
- */
 export async function getSocialTariffForUitpasNumbers(
     access_token: string,
-    requests: { uitpasNumber: string; basePrice: number; isRegistered?: boolean }[],
+    requests: SocialTariffRequest[],
     uitpasEventUrl: string,
 ) {
-    return await mapUitpasNumbers(
-        requests,
-        async ({ uitpasNumber, basePrice, isRegistered = false }) => {
-            throwIfInvalidUitpasNumber(uitpasNumber);
-            if (basePrice === 0) {
-                // Free without social tariff, so there is nothing to reduce or register
-                return UitpasNumberAndPrice.create({ uitpasNumber, price: 0 });
-            }
-            return await getSocialTariffForUitpasNumber(
-                access_token,
+    // Often the same for all numbers, so only requested once
+    const eventTariffs = new Map<number, Promise<number | null>>();
+    const getEventTariff = (basePrice: number) => {
+        const tariff =
+            eventTariffs.get(basePrice) ??
+            getSocialTariffForEvent(access_token, basePrice, uitpasEventUrl).catch(() => null);
+        eventTariffs.set(basePrice, tariff);
+        return tariff;
+    };
+
+    return await mapUitpasNumbers(requests, async (request) => {
+        const { uitpasNumber, basePrice, registered } = request;
+        throwIfInvalidUitpasNumber(uitpasNumber);
+        if (basePrice === 0) {
+            // Free without social tariff, so there is nothing to reduce or register
+            return UitpasNumberAndPrice.create({ uitpasNumber, price: 0 });
+        }
+        if (registered?.basePrice === basePrice) {
+            return UitpasNumberAndPrice.create({
                 uitpasNumber,
-                basePrice,
-                uitpasEventUrl,
-                isRegistered,
-            );
-        },
-    );
+                price: registered.reducedPrice,
+                uitpasTariffId: registered.uitpasTariffId,
+            });
+        }
+        return await getSocialTariffForUitpasNumber(
+            access_token,
+            request,
+            uitpasEventUrl,
+            getEventTariff,
+        );
+    });
 }

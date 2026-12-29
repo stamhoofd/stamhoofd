@@ -1,7 +1,8 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
 import { isSimpleError, reportException, SimpleError } from '@stamhoofd/common-errors';
-import { Order, WebshopUitpasNumber } from '@stamhoofd/models';
+import { Order, Webshop, WebshopUitpasNumber } from '@stamhoofd/models';
+import { SQL } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import type {
     Cart,
@@ -18,6 +19,7 @@ import { cancelTicketSales } from './cancelTicketSales.js';
 import { checkPermissionsFor } from './checkPermissionsFor.js';
 import { checkUitpasNumbers, throwIfTooManyUitpasNumbers } from './checkUitpasNumbers.js';
 import { getSocialTariffForEvent } from './getSocialTariffForEvent.js';
+import type { SocialTariffRequest } from './getSocialTariffForUitpasNumbers.js';
 import { getSocialTariffForUitpasNumbers } from './getSocialTariffForUitpasNumbers.js';
 import type { GetPassResponse } from './PassholderEndpoints.js';
 import { PassholderEndpoints } from './PassholderEndpoints.js';
@@ -30,6 +32,7 @@ import {
     registerTicketSales,
     unhandledTicketSalesCode,
 } from './registerTicketSales.js';
+import type { FoundTicketSale } from './searchTicketSales.js';
 import { searchTicketSales } from './searchTicketSales.js';
 import { searchUitpasEvents } from './searchUitpasEvents.js';
 import { searchUitpasOrganizers } from './searchUitpasOrganizers.js';
@@ -134,6 +137,10 @@ function getUitpasTicketSales(order: Order): UitpasTicketSale[] {
         }
     }
     return ticketSales;
+}
+
+function hasSameLabel(ticketSale: FoundTicketSale, row: WebshopUitpasNumber) {
+    return ticketSale.basePriceLabel?.trim() === row.basePriceLabel.trim();
 }
 
 function createNotRegisteredError() {
@@ -411,7 +418,9 @@ export class UitpasService {
                     order.organizationId,
                 );
                 const ticketSales = (await searchTicketSales(access_token, uitpasEventUrl)).filter(
-                    (t) => rowsOfEvent.some((row) => row.uitpasNumber === t.uitpasNumber),
+                    (t) =>
+                        t.uitpasNumber === null ||
+                        rowsOfEvent.some((row) => row.uitpasNumber === t.uitpasNumber),
                 );
                 const known =
                     ticketSales.length > 0
@@ -429,13 +438,15 @@ export class UitpasService {
                     const candidates = ticketSales.filter(
                         (t) =>
                             !usedIds.has(t.id) &&
-                            t.uitpasNumber === row.uitpasNumber &&
                             t.basePrice === row.basePrice &&
+                            // UiTPAS returns some ticket sales without a number: that can be this one too
+                            (t.uitpasNumber === row.uitpasNumber ||
+                                (t.uitpasNumber === null && hasSameLabel(t, row))) &&
                             // It is registered before we stopped waiting, or later. Clocks can differ a bit.
                             t.createdAt.getTime() >= since - 2 * 60_000,
                     );
                     const ticketSale = candidates.find(
-                        (t) => t.basePriceLabel?.trim() === row.basePriceLabel.trim(),
+                        (t) => t.uitpasNumber === row.uitpasNumber && hasSameLabel(t, row),
                     );
                     if (ticketSale) {
                         usedIds.add(ticketSale.id);
@@ -600,9 +611,36 @@ export class UitpasService {
         });
     }
 
+    /**
+     * The numbers that UiTPAS registered for this event in a webshop of this organization, or could have registered
+     */
+    static async getRegisteredNumbers(
+        organizationId: string,
+        uitpasNumbers: string[],
+        uitpasEventUrl: string,
+    ): Promise<WebshopUitpasNumber[]> {
+        const webshops = await Webshop.select('id').where('organizationId', organizationId).fetch();
+        if (webshops.length === 0) {
+            return [];
+        }
+        return await WebshopUitpasNumber.select()
+            .where(
+                'webshopId',
+                webshops.map((webshop) => webshop.id),
+            )
+            .where('uitpasNumber', uitpasNumbers)
+            .where('uitpasEventUrl', uitpasEventUrl)
+            .where(
+                SQL.whereNot('ticketSaleId', null).or(
+                    SQL.whereNot('registrationUnknownSince', null),
+                ),
+            )
+            .fetch();
+    }
+
     static async getSocialTariffForUitpasNumbers(
         organizationId: string,
-        requests: { uitpasNumber: string; basePrice: number; isRegistered?: boolean }[],
+        requests: SocialTariffRequest[],
         uitpasEventUrl: string,
     ) {
         // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/list-tariffs
@@ -824,7 +862,7 @@ export class UitpasService {
                         item.uitpasNumbers.map((p, i) => ({
                             uitpasNumber: p.uitpasNumber,
                             basePrice: basePrices[i],
-                            isRegistered: registered[i] !== undefined,
+                            registered: registered[i],
                         })),
                         item.product.uitpasEvent.url,
                     );

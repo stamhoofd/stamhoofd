@@ -6,7 +6,8 @@ const pageSize = 500;
 
 export type FoundTicketSale = {
     id: string;
-    uitpasNumber: string;
+    /** Null for older ticket sales that UiTPAS returns without a number */
+    uitpasNumber: string | null;
     basePrice: number;
     basePriceLabel: string | null;
     reducedPriceUitpas: number | null;
@@ -16,7 +17,7 @@ export type FoundTicketSale = {
 type TicketSaleResponse = {
     id: string;
     creationDate: string;
-    uitpasNumber: string;
+    uitpasNumber?: string | null;
     regularPrice: number;
     regularPriceLabel?: string;
     tariff?: { price?: number };
@@ -30,8 +31,9 @@ function isTicketSale(json: unknown): json is TicketSaleResponse {
         typeof json.id === 'string' &&
         'creationDate' in json &&
         typeof json.creationDate === 'string' &&
-        'uitpasNumber' in json &&
-        typeof json.uitpasNumber === 'string' &&
+        (!('uitpasNumber' in json) ||
+            json.uitpasNumber === null ||
+            typeof json.uitpasNumber === 'string') &&
         'regularPrice' in json &&
         typeof json.regularPrice === 'number'
     );
@@ -102,7 +104,7 @@ export async function searchTicketSales(
         for (const ticketSale of json.member) {
             results.set(ticketSale.id, {
                 id: ticketSale.id,
-                uitpasNumber: ticketSale.uitpasNumber,
+                uitpasNumber: ticketSale.uitpasNumber ?? null,
                 basePrice: toPrice(ticketSale.regularPrice),
                 basePriceLabel: ticketSale.regularPriceLabel ?? null,
                 reducedPriceUitpas:
