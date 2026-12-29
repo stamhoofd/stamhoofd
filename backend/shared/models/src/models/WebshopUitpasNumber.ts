@@ -63,6 +63,12 @@ export class WebshopUitpasNumber extends QueryableModel {
     cancellationFailedAt: Date | null = null;
 
     /**
+     * Set when UiTPAS didn't respond while registering the ticket sale: it can exist at UiTPAS, but we don't know its id.
+     */
+    @column({ type: 'datetime', nullable: true })
+    registrationUnknownSince: Date | null = null;
+
+    /**
      * @returns The numbers that are already used in another order
      */
     static async getUsedUitpasNumbers(

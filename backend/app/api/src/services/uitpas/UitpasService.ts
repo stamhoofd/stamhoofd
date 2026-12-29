@@ -25,7 +25,12 @@ import type {
     RegisterTicketSaleRequest,
     RegisterTicketSaleResponse,
 } from './registerTicketSales.js';
-import { refusedTicketSalesCode, registerTicketSales } from './registerTicketSales.js';
+import {
+    refusedTicketSalesCode,
+    registerTicketSales,
+    unhandledTicketSalesCode,
+} from './registerTicketSales.js';
+import { searchTicketSales } from './searchTicketSales.js';
 import { searchUitpasEvents } from './searchUitpasEvents.js';
 import { searchUitpasOrganizers } from './searchUitpasOrganizers.js';
 
@@ -45,6 +50,7 @@ type InsertUitpasNumber = {
     ticketSaleId: string | null;
     reducedPriceUitpas: number | null;
     registeredAt: Date | null;
+    registrationUnknownSince: Date | null;
     webshopId: string;
     orderId: string;
     productId: string;
@@ -168,6 +174,7 @@ export class UitpasService {
             'ticketSaleId',
             'reducedPriceUitpas',
             'registeredAt',
+            'registrationUnknownSince',
             'webshopId',
             'orderId',
             'productId',
@@ -184,6 +191,7 @@ export class UitpasService {
                 insert.ticketSaleId,
                 insert.reducedPriceUitpas,
                 insert.registeredAt,
+                insert.registrationUnknownSince,
                 insert.webshopId,
                 insert.orderId,
                 insert.productId,
@@ -262,6 +270,7 @@ export class UitpasService {
     ): Promise<Error | null> {
         const toBeCanceled = await this.getWebshopUitpasNumberFromDb(order);
         const toBeRegistered: UitpasTicketSale[] = [];
+        let error = await this.findUnknownTicketSales(order, toBeCanceled);
 
         for (const ticketSale of ticketSales) {
             const i = toBeCanceled.findIndex(
@@ -271,7 +280,9 @@ export class UitpasService {
                     row.basePriceLabel === ticketSale.basePriceLabel &&
                     row.uitpasEventUrl === ticketSale.uitpasEventUrl &&
                     // Otherwise the registration failed: replace it
-                    (row.ticketSaleId !== null || row.uitpasEventUrl === null),
+                    (row.ticketSaleId !== null ||
+                        row.uitpasEventUrl === null ||
+                        row.registrationUnknownSince !== null),
             );
             if (i === -1) {
                 toBeRegistered.push(ticketSale);
@@ -286,9 +297,9 @@ export class UitpasService {
 
         const registeredIds = toBeCanceled.flatMap((row) => row.ticketSaleId ?? []);
         const needsRegistration = toBeRegistered.some((ticketSale) => ticketSale.uitpasEventUrl);
-        let error: Error | null = null;
         let canceledIds: string[] = [];
         let registered = new Map<UitpasTicketSale, RegisterTicketSaleResponse>();
+        let unknown = new Set<UitpasTicketSale>();
 
         // Only when the official flow is or was used
         if (registeredIds.length > 0 || needsRegistration) {
@@ -299,7 +310,7 @@ export class UitpasService {
                 const canceled = await cancelTicketSales(access_token, registeredIds);
                 canceledIds = canceled.canceled;
                 if (canceled.error) {
-                    error = toError(canceled.error);
+                    error ??= toError(canceled.error);
                     logger.emit({
                         severityNumber: SeverityNumber.WARN,
                         body: 'Failed to cancel some UiTPAS ticket sales',
@@ -308,7 +319,9 @@ export class UitpasService {
 
                 // A number that is still registered would be registered twice
                 const stillRegistered = toBeCanceled.filter(
-                    (row) => row.ticketSaleId !== null && !canceledIds.includes(row.ticketSaleId),
+                    (row) =>
+                        row.registrationUnknownSince !== null ||
+                        (row.ticketSaleId !== null && !canceledIds.includes(row.ticketSaleId)),
                 );
                 const result = await this.registerTicketSales(
                     access_token,
@@ -322,6 +335,7 @@ export class UitpasService {
                     ),
                 );
                 registered = result.registered;
+                unknown = result.unknown;
                 error ??= result.error;
                 if (registered.size < toBeRegistered.filter((t) => t.uitpasEventUrl).length) {
                     error ??= createNotRegisteredError();
@@ -339,7 +353,11 @@ export class UitpasService {
 
         const deletedIds: string[] = [];
         for (const row of toBeCanceled) {
-            if (row.ticketSaleId === null || canceledIds.includes(row.ticketSaleId)) {
+            const isCanceled =
+                row.ticketSaleId === null
+                    ? row.registrationUnknownSince === null
+                    : canceledIds.includes(row.ticketSaleId);
+            if (isCanceled) {
                 deletedIds.push(row.id);
             } else {
                 row.cancellationFailedAt = new Date();
@@ -357,6 +375,7 @@ export class UitpasService {
                     ticketSaleId: response?.ticketSaleId ?? null,
                     reducedPriceUitpas: response?.reducedPriceUitpas ?? null,
                     registeredAt: response?.registeredAt ?? null,
+                    registrationUnknownSince: unknown.has(ticketSale) ? new Date() : null,
                     webshopId: order.webshopId,
                     orderId: order.id,
                     productId: ticketSale.productId,
@@ -369,6 +388,87 @@ export class UitpasService {
                 };
             }),
         );
+        return error;
+    }
+
+    /**
+     * Searches the ticket sales of which we don't know whether UiTPAS registered them, so they are not registered twice and
+     * can be canceled. Keeps `registrationUnknownSince` of a row while that is still unknown.
+     *
+     * @returns The error when some are still unknown
+     */
+    private static async findUnknownTicketSales(
+        order: Order,
+        rows: WebshopUitpasNumber[],
+    ): Promise<Error | null> {
+        const unknown = rows.filter((row) => row.registrationUnknownSince !== null);
+        let error: Error | null = null;
+
+        for (const uitpasEventUrl of new Set(unknown.map((row) => row.uitpasEventUrl!))) {
+            const rowsOfEvent = unknown.filter((row) => row.uitpasEventUrl === uitpasEventUrl);
+            try {
+                const access_token = await UitpasTokenRepository.getAccessTokenFor(
+                    order.organizationId,
+                );
+                const ticketSales = (await searchTicketSales(access_token, uitpasEventUrl)).filter(
+                    (t) => rowsOfEvent.some((row) => row.uitpasNumber === t.uitpasNumber),
+                );
+                const known =
+                    ticketSales.length > 0
+                        ? await WebshopUitpasNumber.select()
+                              .where(
+                                  'ticketSaleId',
+                                  ticketSales.map((t) => t.id),
+                              )
+                              .fetch()
+                        : [];
+                const usedIds = new Set(known.map((row) => row.ticketSaleId));
+
+                for (const row of rowsOfEvent) {
+                    const since = row.registrationUnknownSince!.getTime();
+                    const candidates = ticketSales.filter(
+                        (t) =>
+                            !usedIds.has(t.id) &&
+                            t.uitpasNumber === row.uitpasNumber &&
+                            t.basePrice === row.basePrice &&
+                            // It is registered before we stopped waiting, or later. Clocks can differ a bit.
+                            t.createdAt.getTime() >= since - 2 * 60_000,
+                    );
+                    const ticketSale = candidates.find(
+                        (t) => t.basePriceLabel?.trim() === row.basePriceLabel.trim(),
+                    );
+                    if (ticketSale) {
+                        usedIds.add(ticketSale.id);
+                        row.ticketSaleId = ticketSale.id;
+                        row.reducedPriceUitpas = ticketSale.reducedPriceUitpas;
+                        row.registeredAt = ticketSale.createdAt;
+                        row.registrationUnknownSince = null;
+                        await row.save();
+                    } else if (candidates.length > 0) {
+                        // Probably this one, but it could also be sold somewhere else
+                        error ??= createNotRegisteredError();
+                    } else if (since > Date.now() - 5 * 60_000) {
+                        error ??= new SimpleError({
+                            code: 'uitpas_ticket_sale_pending',
+                            message: 'UiTPAS can still be registering the ticket sale',
+                            human: $t(
+                                'UiTPAS antwoordde niet op tijd. Probeer het over enkele minuten opnieuw.',
+                            ),
+                        });
+                    } else {
+                        row.registrationUnknownSince = null;
+                    }
+                }
+            } catch (e) {
+                error ??= toError(e);
+                void reportException({
+                    error: e,
+                    boundary: 'backend.uitpas.search_ticket_sales',
+                    logger,
+                    body: 'Failed to search UiTPAS ticket sales',
+                });
+            }
+        }
         return error;
     }
 
@@ -392,14 +492,27 @@ export class UitpasService {
         }
 
         const registered = new Map<UitpasTicketSale, RegisterTicketSaleResponse>();
+        const unknown = new Set<UitpasTicketSale>();
         let error: Error | null = null;
         const register = async (batch: typeof requests) => {
-            const responses = await registerTicketSales(access_token, batch);
-            for (const request of batch) {
-                const response = responses.get(request);
-                if (response) {
-                    registered.set(request, response);
+            try {
+                const responses = await registerTicketSales(access_token, batch);
+                for (const request of batch) {
+                    const response = responses.get(request);
+                    if (response) {
+                        registered.set(request, response);
+                    } else {
+                        unknown.add(request);
+                    }
                 }
+            } catch (e) {
+                if (
+                    !isSimpleError(e) ||
+                    !(e.hasCode(refusedTicketSalesCode) || e.hasCode(unhandledTicketSalesCode))
+                ) {
+                    batch.forEach((request) => unknown.add(request));
+                }
+                throw e;
             }
         };
 
@@ -431,7 +544,7 @@ export class UitpasService {
                 });
             }
         }
-        return { registered, error };
+        return { registered, unknown, error };
     }
 
     static listen() {
@@ -505,10 +618,6 @@ export class UitpasService {
         // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/get-a-tariff-static
         const access_token = await UitpasTokenRepository.getAccessTokenFor(organizationId);
         return await getSocialTariffForEvent(access_token, basePrice, uitpasEventUrl);
-    }
-
-    static async getTicketSales() {
-        // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/list-ticket-sales
     }
 
     static async registerAttendance() {
@@ -627,9 +736,12 @@ export class UitpasService {
         exisitingOrderId?: string,
         { replaceOutdatedTariffs = false }: { replaceOutdatedTariffs?: boolean } = {},
     ): Promise<Cart> {
-        throwIfTooManyUitpasNumbers(
-            cart.items.reduce((total, item) => total + item.uitpasNumbers.length, 0),
-        );
+        if (exisitingOrderId === undefined) {
+            // Older orders can have more, and an administrator should still be able to edit them
+            throwIfTooManyUitpasNumbers(
+                cart.items.reduce((total, item) => total + item.uitpasNumbers.length, 0),
+            );
+        }
 
         // UiTPAS already accepted these numbers for this order. Checking them again can fail, because the tariff is used now
         // or the pass expired in the meantime.
@@ -692,7 +804,9 @@ export class UitpasService {
 
                 const registered = item.uitpasNumbers.map((p) =>
                     savedForItem.find(
-                        (row) => row.uitpasNumber === p.uitpasNumber && row.ticketSaleId !== null,
+                        (row) =>
+                            row.uitpasNumber === p.uitpasNumber &&
+                            (row.ticketSaleId !== null || row.registrationUnknownSince !== null),
                     ),
                 );
                 let verified: { price: number; uitpasTariffId: string | null }[];

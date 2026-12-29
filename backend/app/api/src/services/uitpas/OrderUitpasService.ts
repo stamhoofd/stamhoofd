@@ -1,7 +1,7 @@
 import { Order, Webshop } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { CartItem } from '@stamhoofd/structures';
-import { AuditLogSource, Webshop as WebshopStruct } from '@stamhoofd/structures';
+import { AuditLogSource } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { OrderService } from '../OrderService.js';
@@ -21,8 +21,8 @@ export class OrderUitpasService {
      * Uses the UiTPAS events that were linked to the products after the order was placed, and registers its UiTPAS numbers.
      *
      * When UiTPAS has another tariff, the total of the order and what is still open or should be refunded changes, like when
-     * an administrator edits the order. That also applies the current discounts and administration fee of the webshop. With
-     * the same tariff, the prices of the order don't change. Other changes to the products are ignored.
+     * an administrator edits the order. Unlike editing, the order keeps its discounts and administration fee, because this is
+     * done for many orders at once. Other changes to the products are ignored too.
      *
      * @returns Whether there was something to register. Then it was already tried, but it can have failed.
      */
@@ -34,7 +34,13 @@ export class OrderUitpasService {
                 // Fetched in the queue, because they can change while we wait
                 const webshop = await Webshop.getByID(webshopId);
                 const order = await Order.getByID(orderId);
-                if (!webshop || !order || !shouldReserveUitpasNumbers(order.status)) {
+                if (
+                    !webshop ||
+                    !order ||
+                    // Not valid yet: the customer is still paying online
+                    order.number === null ||
+                    !shouldReserveUitpasNumbers(order.status)
+                ) {
                     return false;
                 }
 
@@ -52,7 +58,7 @@ export class OrderUitpasService {
                 }
 
                 // Different products can have the same event now
-                data.cart.validateUitpasNumbers();
+                data.cart.validateUitpasNumbers({ allowDuplicatesWithoutEvent: true });
 
                 data.cart = await UitpasService.validateCart(
                     order.organizationId,
@@ -68,7 +74,7 @@ export class OrderUitpasService {
                     ),
                 );
                 if (didChangeTariff) {
-                    data.update(WebshopStruct.create(webshop));
+                    data.calculatePrices();
                 }
 
                 const previousToPay = order.totalToPay;

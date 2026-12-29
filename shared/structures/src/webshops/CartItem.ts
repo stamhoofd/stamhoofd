@@ -929,7 +929,8 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
             // Check all options
             const remainingMenus = this.product.optionMenus.slice();
-            const usedOptionIds = new Set<string>();
+            // By menu: a copied menu has options with the same ids
+            const usedOptions = new Map<string, Set<string>>();
 
             for (const o of this.options) {
                 const index = remainingMenus.findIndex((m) => m.id === o.optionMenu.id);
@@ -952,9 +953,11 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                 }
 
                 const option = menu.options.find((m) => m.id === o.option.id);
+                const usedInMenu = usedOptions.get(menu.id) ?? new Set();
+                usedOptions.set(menu.id, usedInMenu);
 
                 // An option can be chosen only once, also in a multiple choice menu
-                if (!option || usedOptionIds.has(option.id)) {
+                if (!option || usedInMenu.has(option.id)) {
                     errors.addError(
                         new SimpleError({
                             code: 'option_unavailable',
@@ -965,7 +968,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                     continue;
                 }
 
-                usedOptionIds.add(option.id);
+                usedInMenu.add(option.id);
 
                 // Update to latest data
                 o.optionMenu = menu;

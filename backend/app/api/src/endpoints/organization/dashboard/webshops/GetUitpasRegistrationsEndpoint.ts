@@ -78,7 +78,13 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
                     SQL.column(table, 'orderId'),
                 ),
             )
-            .where(SQL.column(table, 'webshopId'), webshop.id);
+            .where(SQL.column(table, 'webshopId'), webshop.id)
+            // The customer is still paying these online, so they are not in the list of orders either
+            .where(
+                SQL.whereNot(SQL.column(Order.table, 'number'), null).or(
+                    SQL.whereNot(SQL.column(table, 'cancellationFailedAt'), null),
+                ),
+            );
 
         if (q.filter) {
             query.where(await compileToSQLFilter(q.filter, filterCompilers));

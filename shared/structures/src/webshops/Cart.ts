@@ -176,7 +176,13 @@ export class Cart extends AutoEncoder {
         errors.throwIfNotEmpty();
     }
 
-    validateUitpasNumbers() {
+    /**
+     * @param options.allowDuplicatesWithoutEvent Accept a number in several items of a product without a UiTPAS event.
+     * Used for administrators, who should be able to edit older orders that have those.
+     */
+    validateUitpasNumbers({
+        allowDuplicatesWithoutEvent = false,
+    }: { allowDuplicatesWithoutEvent?: boolean } = {}) {
         // The units of the bulk order mode are combined in the order, which then checks its items again
         for (const item of this.grouped().items) {
             item.validateUitpasNumbers();
@@ -185,6 +191,9 @@ export class Cart extends AutoEncoder {
         // A UiTPAS number can be used once for every UiTPAS event, or for every product without a UiTPAS event
         const usedNumbers = new Map<string, Set<string>>();
         for (const item of this.items) {
+            if (!item.product.uitpasEvent && allowDuplicatesWithoutEvent) {
+                continue;
+            }
             const key = item.product.uitpasEvent?.url ?? item.product.id;
             const used = usedNumbers.get(key) ?? new Set();
             usedNumbers.set(key, used);
@@ -278,7 +287,7 @@ export class Cart extends AutoEncoder {
         if (errors.errors.length === 0 && validateDetails) {
             // Only validate uitpas usage across items when all items are valid
             try {
-                this.validateUitpasNumbers();
+                this.validateUitpasNumbers({ allowDuplicatesWithoutEvent: asAdmin });
             } catch (e) {
                 if (isSimpleError(e) || isSimpleErrors(e)) {
                     errors.addError(e);

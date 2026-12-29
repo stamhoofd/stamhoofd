@@ -473,6 +473,23 @@ describe('Structure.CartItem', () => {
         );
     });
 
+    it('accepts the same option in a copied menu', () => {
+        const options = [Option.create({ name: 'Water' }), Option.create({ name: 'Cola' })];
+        // Copying a menu in the dashboard only changes the id of the menu
+        const optionMenus = [OptionMenu.create({ options }), OptionMenu.create({ options })];
+        const product = Product.create({ name: 'Meal', optionMenus });
+        const item = CartItem.create({
+            product,
+            productPrice: product.prices[0],
+            options: optionMenus.map((optionMenu) =>
+                CartItemOption.create({ optionMenu, option: options[0] }),
+            ),
+        });
+
+        expect(() => item.refresh(Webshop.create({ products: [product] }))).not.toThrow();
+        expect(item.options).toHaveLength(2);
+    });
+
     describe('refresh with allowCustomPrice', () => {
         const suggestedPrice = 5_00_00;
 

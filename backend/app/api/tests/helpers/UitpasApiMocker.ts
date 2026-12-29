@@ -1,5 +1,6 @@
 import { sleep } from '@stamhoofd/utility';
 import nock from 'nock';
+import { v4 as uuidv4 } from 'uuid';
 import { resetNock } from './resetNock.js';
 
 export type UitpasSocialTariff = {
@@ -126,6 +127,23 @@ export class UitpasMocker {
     /** Makes registering fail after this amount of requests */
     unavailableAfterRequests = Infinity;
 
+    /** Registers the ticket sales, but fails afterwards. Like a response that comes too late. */
+    loseResponses = false;
+
+    /** Makes searching ticket sales fail with this status */
+    searchStatus = 200;
+
+    /** What a search returns: the ticket sales that are not canceled */
+    registeredTicketSales: {
+        id: string;
+        creationDate: string;
+        uitpasNumber: string;
+        eventId: string;
+        regularPrice: number;
+        regularPriceLabel?: string;
+        tariff: { id: string; price: number };
+    }[] = [];
+
     /** Makes requesting the tariff of an event fail */
     staticTariffUnavailable = false;
 
@@ -134,7 +152,6 @@ export class UitpasMocker {
      */
     remaining = 1;
 
-    #ticketSaleCounter = 0;
     #forceFailure = false;
     #requestTimeoutInMs = 0;
 
@@ -147,6 +164,9 @@ export class UitpasMocker {
         this.ticketSaleRequests = 0;
         this.unavailableAfterRequests = Infinity;
         this.staticTariffUnavailable = false;
+        this.loseResponses = false;
+        this.searchStatus = 200;
+        this.registeredTicketSales = [];
         this.remaining = 1;
         this.tariffShare = 0.25;
         this.#forceFailure = false;
@@ -256,8 +276,33 @@ export class UitpasMocker {
                 if (this.ticketSalesUnavailable) {
                     return [503];
                 }
-                this.canceledTicketSaleIds.push(uri.split('/').pop()!);
+                const id = uri.split('/').pop()!;
+                this.canceledTicketSaleIds.push(id);
+                this.registeredTicketSales = this.registeredTicketSales.filter((s) => s.id !== id);
                 return [204];
+            });
+
+        // mock searching ticket sales
+        nock('https://api-test.uitpas.be')
+            .persist()
+            .get('/ticket-sales')
+            .query(true)
+            .reply((uri) => {
+                if (this.searchStatus !== 200) {
+                    return [this.searchStatus];
+                }
+                const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
+                const start = Number(searchParams.get('start'));
+                const found = this.registeredTicketSales.filter(
+                    (s) => s.eventId === searchParams.get('eventId'),
+                );
+                return [
+                    200,
+                    {
+                        totalItems: found.length,
+                        member: found.slice(start, start + Number(searchParams.get('limit'))),
+                    },
+                ];
             });
 
         // mock registering ticket sales
@@ -268,6 +313,7 @@ export class UitpasMocker {
                 const sales = body as {
                     uitpasNumber: string;
                     regularPrice: string;
+                    regularPriceLabel: string;
                     eventId: string;
                     tariff: { id: string };
                 }[];
@@ -297,18 +343,20 @@ export class UitpasMocker {
                         regularPrice,
                     })),
                 );
-                return [
-                    200,
-                    sales.map((sale) => ({
-                        id: `sale-${++this.#ticketSaleCounter}`,
-                        uitpasNumber: sale.uitpasNumber,
-                        eventId: sale.eventId,
-                        tariff: {
-                            id: sale.tariff.id,
-                            price: Number(sale.regularPrice) * this.tariffShare,
-                        },
-                    })),
-                ];
+                const registered = sales.map((sale) => ({
+                    id: `sale-${uuidv4()}`,
+                    creationDate: new Date().toISOString(),
+                    uitpasNumber: sale.uitpasNumber,
+                    eventId: sale.eventId,
+                    regularPrice: Number(sale.regularPrice),
+                    regularPriceLabel: sale.regularPriceLabel,
+                    tariff: {
+                        id: sale.tariff.id,
+                        price: Number(sale.regularPrice) * this.tariffShare,
+                    },
+                }));
+                this.registeredTicketSales.push(...registered);
+                return this.loseResponses ? [504] : [200, registered];
             });
     }
 

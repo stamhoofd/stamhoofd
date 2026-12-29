@@ -9,6 +9,12 @@ const logger = logs.getLogger('@stamhoofd/backend');
  */
 export const refusedTicketSalesCode = 'uitpas_refused_ticket_sales';
 
+/**
+ * UiTPAS didn't handle the request, so nothing is registered. After any other error it is unknown whether UiTPAS
+ * registered the ticket sales.
+ */
+export const unhandledTicketSalesCode = 'unsuccessful_response_registering_ticket_sales';
+
 export type RegisterTicketSaleRequest = {
     basePrice: number;
     uitpasEventUrl: string;
@@ -127,7 +133,9 @@ export async function registerTicketSales(
         throw new SimpleError({
             code: [400, 404, 409, 422].includes(response.status)
                 ? refusedTicketSalesCode
-                : 'unsuccessful_response_registering_ticket_sales',
+                : response.status < 500 || response.status === 503
+                  ? unhandledTicketSalesCode
+                  : 'unknown_result_registering_ticket_sales',
             message: 'Unsuccessful response when registering UiTPAS ticket sales',
             human: endUserMessage ?? $t('%18C'),
         });

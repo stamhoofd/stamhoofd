@@ -9,6 +9,7 @@ import {
     UitpasClientCredential,
     UserFactory,
     WebshopFactory,
+    WebshopUitpasNumber,
 } from '@stamhoofd/models';
 import type { CountResponse, StamhoofdFilter } from '@stamhoofd/structures';
 import {
@@ -17,6 +18,8 @@ import {
     CartItemOption,
     CountFilteredRequest,
     Customer,
+    Discount,
+    GeneralDiscount,
     LimitedFilteredRequest,
     Option,
     OptionMenu,
@@ -406,6 +409,34 @@ describe('Endpoint.UitpasRegistrations', () => {
             expect(uitpasMocker.ticketSales).toHaveLength(0);
         });
 
+        test('Another tariff keeps the discounts and administration fee of the order', async () => {
+            order.data = order.data.clone();
+            order.data.discounts = [
+                Discount.create({
+                    orderDiscount: GeneralDiscount.create({ percentageDiscount: 10_00 }),
+                }),
+            ];
+            order.data.administrationFee = 1_00_00;
+            order.data.calculatePrices();
+            await order.save();
+            expect(order.data.totalPrice).toBe(10_00_00);
+            uitpasMocker.tariffShare = 0.1;
+
+            await retry(order, { inWebshop: unlinked, includeNotRegistered: true });
+
+            // € 4 - 10% + € 1
+            expect((await Order.getByID(order.id))!.data.totalPrice).toBe(4_60_00);
+        });
+
+        test('An order that is still being paid is not listed or registered', async () => {
+            order.number = null;
+            await order.save();
+
+            expect(await getStatuses(null, unlinked)).toEqual({});
+            await retry(order, { inWebshop: unlinked, includeNotRegistered: true });
+            expect(uitpasMocker.ticketSaleRequests).toBe(0);
+        });
+
         test('A failed registration is not sent a second time at once', async () => {
             uitpasMocker.ticketSalesUnavailable = true;
 
@@ -463,6 +494,144 @@ describe('Endpoint.UitpasRegistrations', () => {
         await retry(order);
         expect(uitpasMocker.ticketSales).toHaveLength(2);
         expect(uitpasMocker.canceledTicketSaleIds).toEqual([]);
+    });
+
+    describe('When the response of UiTPAS was lost', () => {
+        let order: Order;
+
+        /** UiTPAS doesn't handle the request anymore after some minutes */
+        async function makeOlder(order: Order) {
+            for (const row of await WebshopUitpasNumber.select()
+                .where('orderId', order.id)
+                .fetch()) {
+                row.registrationUnknownSince = new Date(Date.now() - 6 * 60_000);
+                await row.save();
+            }
+        }
+
+        beforeEach(async () => {
+            uitpasMocker.loseResponses = true;
+            order = await placeOrder();
+            uitpasMocker.loseResponses = false;
+        });
+
+        test('Trying again does not register the numbers twice', async () => {
+            expect(uitpasMocker.registeredTicketSales).toHaveLength(2);
+            expect(await getStatuses(failedFilter)).toEqual({
+                [uitpasNumbers[0]]: RegistrationFailed,
+                [uitpasNumbers[1]]: RegistrationFailed,
+            });
+
+            await retry(order);
+
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+            expect(await getStatuses()).toEqual({
+                [uitpasNumbers[0]]: Registered,
+                [uitpasNumbers[1]]: Registered,
+            });
+        });
+
+        test('Canceling the order cancels them', async () => {
+            await setStatus(order, OrderStatus.Canceled);
+
+            expect(uitpasMocker.registeredTicketSales).toEqual([]);
+            expect(await getStatuses()).toEqual({});
+        });
+
+        test('Only registers what UiTPAS does not know, also after many other ticket sales', async () => {
+            const [first] = uitpasMocker.registeredTicketSales;
+            uitpasMocker.registeredTicketSales = [
+                // Sold to the same person before this order, or for another price
+                { ...first, id: 'older', creationDate: '2020-01-01T10:00:00Z' },
+                { ...first, id: 'other-price', regularPrice: 1 },
+                ...Array.from({ length: 600 }, (_, i) => ({
+                    ...first,
+                    id: `other-${i}`,
+                    uitpasNumber: '0900000031618',
+                })),
+                first,
+            ];
+
+            await expect(retry(order)).rejects.toThrow(
+                STExpect.errorWithCode('uitpas_ticket_sale_pending'),
+            );
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+
+            // Later it is certain that UiTPAS didn't register the other one
+            await makeOlder(order);
+            await retry(order);
+
+            expect(uitpasMocker.ticketSales).toHaveLength(3);
+            expect(uitpasMocker.ticketSales[2].uitpasNumber).not.toBe(first.uitpasNumber);
+            await setStatus(order, OrderStatus.Canceled);
+            expect(uitpasMocker.canceledTicketSaleIds).toContain(first.id);
+            expect(uitpasMocker.canceledTicketSaleIds).not.toContain('older');
+        });
+
+        test('Never registers them when it is unknown whether UiTPAS did', async () => {
+            uitpasMocker.searchStatus = 503;
+
+            await expect(retry(order)).rejects.toThrow(
+                STExpect.errorWithCode('unsuccessful_response_searching_ticket_sales'),
+            );
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+
+            // Can still be canceled later
+            await setStatus(order, OrderStatus.Canceled);
+            expect(await getStatuses()).toEqual({
+                [uitpasNumbers[0]]: CancellationFailed,
+                [uitpasNumbers[1]]: CancellationFailed,
+            });
+            uitpasMocker.searchStatus = 200;
+            await retry(order);
+            expect(uitpasMocker.registeredTicketSales).toEqual([]);
+            expect(await getStatuses()).toEqual({});
+        });
+
+        test('Without permission to search, they are never registered twice or forgotten', async () => {
+            uitpasMocker.searchStatus = 403;
+            await makeOlder(order);
+
+            await expect(retry(order)).rejects.toThrow(
+                STExpect.errorWithCode('unsuccessful_response_searching_ticket_sales'),
+            );
+            await setStatus(order, OrderStatus.Canceled);
+
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+            expect(Object.values(await getStatuses())).toEqual([
+                CancellationFailed,
+                CancellationFailed,
+            ]);
+        });
+
+        test('A ticket sale with another label is not registered again or canceled', async () => {
+            uitpasMocker.registeredTicketSales.forEach((s) => (s.regularPriceLabel = 'Other'));
+            await makeOlder(order);
+
+            await expect(retry(order)).rejects.toThrow(
+                STExpect.errorWithCode('uitpas_ticket_sale_not_registered'),
+            );
+            await setStatus(order, OrderStatus.Canceled);
+
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+            expect(uitpasMocker.canceledTicketSaleIds).toEqual([]);
+        });
+
+        test('The other numbers of the order are still canceled', async () => {
+            const [, lost] = uitpasNumbers;
+            await retry(order);
+            const rows = await WebshopUitpasNumber.select().where('orderId', order.id).fetch();
+            const row = rows.find((r) => r.uitpasNumber === lost)!;
+            row.ticketSaleId = null;
+            row.registrationUnknownSince = new Date();
+            await row.save();
+            uitpasMocker.searchStatus = 503;
+
+            await setStatus(order, OrderStatus.Canceled);
+
+            expect(uitpasMocker.registeredTicketSales.map((s) => s.uitpasNumber)).toEqual([lost]);
+            expect(await getStatuses()).toEqual({ [lost]: CancellationFailed });
+        });
     });
 
     test('One refused number does not stop the registration of the others', async () => {

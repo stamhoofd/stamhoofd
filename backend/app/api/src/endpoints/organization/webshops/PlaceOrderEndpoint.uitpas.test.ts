@@ -39,6 +39,7 @@ import {
 } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { DataValidator } from '@stamhoofd/utility';
 
 import type { UitpasMocker } from '../../../../tests/helpers/UitpasApiMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -451,6 +452,22 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         ).rejects.toThrow(STExpect.errorWithCode('uitpas_number_already_used'));
     });
 
+    test('An administrator can edit an order when it is unknown whether UiTPAS registered its numbers', async () => {
+        uitpasMocker.loseResponses = true;
+        const order = await placeOrder(
+            await createWebshop({ linked: true, reduces: false }),
+            [5_00_00, 5_00_00],
+        );
+        uitpasMocker.remaining = 0;
+
+        const edited = await editOrder(order, (data) => {
+            data.customer.firstName = 'Jane';
+        });
+
+        expect(edited.data.customer.firstName).toBe('Jane');
+        expect(uitpasMocker.ticketSaleRequests).toBe(1);
+    });
+
     test('An administrator can edit an order when UiTPAS would refuse its numbers now', async () => {
         const linked = await placeOrder(
             await createWebshop({ linked: true, reduces: true }),
@@ -528,6 +545,44 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         ).rejects.toThrow(STExpect.errorWithCode('uitpas_social_tariff_price_mismatch'));
     });
 
+    test('An administrator can edit an older order with too many and repeated UiTPAS numbers', async () => {
+        const webshop = await createWebshop({ linked: false, reduces: false });
+        const order = await placeOrder(webshop);
+        webshop.products[0].seatingPlanId = null;
+        await webshop.save();
+        const data = order.data.clone();
+        const [item] = data.cart.items;
+        item.product.seatingPlanId = null;
+        item.seats = [];
+        const valid = Array.from({ length: 1000 }, (_, i) => `09000113${10000 + i}`).filter((n) =>
+            DataValidator.isUitpasNumberValid(n),
+        );
+        const setNumbers = (item: CartItem, numbers: string[]) => {
+            item.amount = numbers.length;
+            item.uitpasNumbers = numbers.map((uitpasNumber) =>
+                UitpasNumberAndPrice.create({ uitpasNumber, price: item.productPrice.price }),
+            );
+        };
+        const other = item.clone();
+        other.id = 'other-item';
+        other.options[0] = CartItemOption.create({
+            optionMenu: other.options[0].optionMenu,
+            option: other.options[0].optionMenu.options[1],
+        });
+        setNumbers(item, valid.slice(0, 51));
+        setNumbers(other, valid.slice(0, 1));
+        data.cart.items.push(other);
+        order.data = data;
+        await order.save();
+
+        const edited = await editOrder(order, (data) => {
+            data.customer.firstName = 'Jane';
+        });
+
+        expect(edited.data.customer.firstName).toBe('Jane');
+        expect(edited.data.cart.items.flatMap((i) => i.uitpasNumbers)).toHaveLength(52);
+    });
+
     test('An order can not have too many UiTPAS numbers', async () => {
         const product = Product.create({ name: 'Play' });
         const item = CartItem.create({
@@ -578,6 +633,19 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
 
             await check();
             await expect(check()).rejects.toThrow(STExpect.errorWithCode('rate_limit'));
+            await expect(check(token.accessToken)).resolves.toMatchObject({ status: 200 });
+        });
+
+        test('Only administrators can check more than 50 numbers, for older orders', async () => {
+            const check = async (accessToken?: string) =>
+                await testServer.test(
+                    priceCheckEndpoint,
+                    buildRequest(Array<string>(51).fill(uitpasNumbers[0]), accessToken),
+                );
+
+            await expect(check()).rejects.toThrow(
+                STExpect.errorWithCode('too_many_uitpas_numbers'),
+            );
             await expect(check(token.accessToken)).resolves.toMatchObject({ status: 200 });
         });
 

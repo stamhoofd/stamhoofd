@@ -110,19 +110,18 @@ export class RetrieveUitpasSocialTariffPricesEndpoint extends Endpoint<
     }
 
     /**
-     * @returns Whether the user is an administrator, who has no rate limit
+     * @returns Whether the user is an administrator, who has no limits: older orders can have more numbers
      */
     private async checkLimits(
         request: DecodedRequest<Params, Query, Body>,
         organization: Organization,
     ): Promise<boolean> {
-        const amount = request.body.uitpasNumbers?.length ?? 0;
-        throwIfTooManyUitpasNumbers(amount);
-
         const { user } = await Context.optionalAuthenticate({ allowWithoutAccount: true });
         if (user && (await Context.auth.hasSomeAccess(organization.id))) {
             return true;
         }
+        const amount = request.body.uitpasNumbers?.length ?? 0;
+        throwIfTooManyUitpasNumbers(amount);
         uitpasNumberIPLimiter.track(request.request.getIP(), amount);
         return false;
     }
