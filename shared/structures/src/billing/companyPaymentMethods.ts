@@ -7,7 +7,8 @@ export function hasCompanyNumber(company: Company | null | undefined) {
 }
 
 /**
- * Stamhoofd only accepts transfers and purchase orders from companies with a company number.
+ * Stamhoofd itself only accepts transfers and purchase orders from companies with a company number. Don't use this for
+ * other sellers or platforms (e.g. Keeo and Ravot): only the settings of their payment methods count.
  */
 export function getCompanyPaymentConfiguration(
     configuration: PaymentConfiguration,

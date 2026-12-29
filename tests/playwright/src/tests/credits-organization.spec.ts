@@ -412,10 +412,10 @@ test.describe('Credits and purchase orders', () => {
             const paymentStep = await gotoPaymentStep(page);
             await expect(paymentStep.getByTestId('purchase-order-needs-credits')).toHaveCount(0);
             await paymentStep.getByTestId('request-pro-forma').click();
-            await expect(paymentStep.getByTestId('purchase-order-needs-credits')).toContainText('minstens € 200');
+            await expect(paymentStep.getByTestId('purchase-order-needs-credits')).toContainText('minstens € 100');
             await expect(paymentStep.getByTestId('save-button')).toBeDisabled();
             await paymentStep.getByTestId('buy-credits-first').click();
-            await expect(page.getByTestId('credits-price').locator('input')).toHaveValue('200');
+            await expect(page.getByTestId('credits-price').locator('input')).toHaveValue('100');
             await expect(paymentStep).toHaveCount(0);
             await gotoPaymentStep(page);
             await expect(paymentStep).toContainText('Vooraf betaald tegoed voor webshops');
@@ -425,7 +425,7 @@ test.describe('Credits and purchase orders', () => {
         await test.step('the credits page mentions the purchase', async () => {
             await gotoBilling(page);
             await page.getByTestId('credits-row').click();
-            await expect(page.getByTestId('pending-credits')).toContainText('€ 200 credits');
+            await expect(page.getByTestId('pending-credits')).toContainText('€ 100 credits');
         });
 
         await test.step('the invoice is the next step after the purchase order number', async () => {
@@ -532,6 +532,6 @@ test.describe('Credits and purchase orders', () => {
         const input = page.getByTestId('credits-price').locator('input');
         await input.fill('50');
         await input.blur();
-        await expect(input).toHaveValue('200');
+        await expect(input).toHaveValue('100');
     });
 });

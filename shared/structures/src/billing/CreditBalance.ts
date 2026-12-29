@@ -13,7 +13,7 @@ import { getVATExcemptReasonName, VATExcemptReason } from '../BalanceItem.js';
 /**
  * Credits are an amount including VAT, stored like every other price (1 euro = 1_0000)
  */
-export const MINIMUM_CREDITS_PURCHASE = 200_0000;
+export const MINIMUM_CREDITS_PURCHASE = 100_0000;
 
 /**
  * Credits needed to activate a package without a saved payment method, because they pay its future fees

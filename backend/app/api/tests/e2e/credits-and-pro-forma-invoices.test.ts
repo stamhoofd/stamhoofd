@@ -36,6 +36,7 @@ import {
     PackagePurchases,
     PaymentCustomer,
     PaymentMethod,
+    PaymentMethodSettings,
     PaymentStatus,
     Permissions,
     STPackageBundle,
@@ -2061,6 +2062,34 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
         );
     });
 
+    test('Other platforms only follow the settings of the payment method for transfers', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const buyer = await createBuyer({ companyNumber: null, enabled: false });
+        const checkout = async () => {
+            const item = await createBalance(buyer.organization, 30);
+            return (await payViaTransfer(buyer, { balances: [item] })).payment;
+        };
+        const { paymentMethodSettings } = seller.meta.registrationPaymentConfiguration;
+        const settings = PaymentMethodSettings.create({});
+        paymentMethodSettings.set(PaymentMethod.Transfer, settings);
+        try {
+            for (const companiesOnly of [false, true]) {
+                settings.companiesOnly = companiesOnly;
+                await seller.save();
+                expect((await checkout()).method).toBe(PaymentMethod.Transfer);
+            }
+
+            settings.minimumAmount = 50 * EURO;
+            await seller.save();
+            await expect(checkout()).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_payment_method' }),
+            );
+        } finally {
+            paymentMethodSettings.delete(PaymentMethod.Transfer);
+            await seller.save();
+        }
+    });
+
     test('Transfers and pro forma invoices require a company number', async () => {
         const buyer = await createBuyer({ companyNumber: null });
         const item = await createBalance(buyer.organization, 30);
@@ -2230,8 +2259,14 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
     test('Less than the minimum amount of credits cannot be bought', async () => {
         const buyer = await createBuyer();
         await expect(
-            createProForma(buyer, buildCheckout(buyer.organization, { credits: 199.99 * EURO })),
+            createProForma(buyer, buildCheckout(buyer.organization, { credits: 99.99 * EURO })),
         ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'credits' }));
+
+        const proForma = await createProForma(
+            buyer,
+            buildCheckout(buyer.organization, { credits: 100 * EURO }),
+        );
+        expect(proForma.credits).toBe(100 * EURO);
     });
 
     describe('Permissions', () => {
