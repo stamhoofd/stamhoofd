@@ -65,6 +65,7 @@
 
 <script setup lang="ts">
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 
 import PromiseView from '#containers/PromiseView.vue';
@@ -133,7 +134,11 @@ async function editMember(memberAdmin: MemberAdmin) {
                 limit: 1,
             }));
             if (!results.length) {
-                return;
+                throw new SimpleError({
+                    code: 'not_found',
+                    message: 'Member with id ' + memberAdmin.id + ' not found',
+                    human: $t('%yX'),
+                });
             }
             const member = results[0] as PlatformMember;
             return new ComponentWithProperties(NavigationController, {
