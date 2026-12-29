@@ -28,7 +28,7 @@
     },
     "devDependencies": {
         "@nuxt/schema": "4.7.1",
-        "vite": "8.4.4"
+        "vite": "8.4.5"
     },
     "peerDependencies": {
         "@nuxt/schema": "^4.7.1",
