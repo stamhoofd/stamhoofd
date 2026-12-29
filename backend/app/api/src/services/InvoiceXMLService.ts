@@ -100,15 +100,14 @@ export class InvoiceXMlService {
             return Formatter.escapeHtml(a);
         }
 
-        function price(price: number, options?: { invert?: boolean; round?: boolean }) {
-            if (options?.round ?? true) {
-                return esc(
-                    (
-                        STMath.round(((options?.invert ? multiplyAmounts : 1) * price) / 100) / 100
-                    ).toFixed(2),
-                );
-            }
-            return esc((((options?.invert ? multiplyAmounts : 1) * price) / 100_00).toString());
+        // The type of a credit note already tells that the amounts are credited, so their sign is inverted
+        function price(price: number) {
+            return esc((STMath.round((multiplyAmounts * price) / 100) / 100).toFixed(2));
+        }
+
+        // Quantities and unit prices are not rounded: multiplied, they have to match the amount of the line
+        function decimal(value: number) {
+            return esc((value / 100_00).toString());
         }
 
         // Docs: https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/
@@ -118,8 +117,6 @@ export class InvoiceXMlService {
         ubl += `<cbc:ID>${esc(invoice.number)}</cbc:ID>`;
         const date = invoice.invoicedAt;
         ubl += `<cbc:IssueDate>${esc(Formatter.dateIso(date))}</cbc:IssueDate>`;
-
-        // PEPPOL allows credit notes as negative invoices, so we always use invoice type code = invoice
 
         if (type === 'Invoice') {
             ubl += `<cbc:DueDate>${esc(Formatter.dateIso(new Date(date.getTime() + 1000 * 60 * 60 * 24 * 30)))}</cbc:DueDate>`;
@@ -349,7 +346,7 @@ export class InvoiceXMlService {
             ubl += `
                 <cac:${type}Line>
                     <cbc:ID>${item.id}</cbc:ID>
-                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${(quantity / 100_00).toString()}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
+                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${decimal(quantity)}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
                     <cbc:LineExtensionAmount currencyID="EUR">${price(totalPrice)}</cbc:LineExtensionAmount>
                     <cac:Item>
                         ${item.description ? `<cbc:Description>${esc(item.description)}</cbc:Description>` : ''}
@@ -363,7 +360,7 @@ export class InvoiceXMlService {
                         </cac:ClassifiedTaxCategory>
                     </cac:Item>
                     <cac:Price>
-                        <cbc:PriceAmount currencyID="EUR">${price(unitPrice, { invert: false, round: false })}</cbc:PriceAmount>
+                        <cbc:PriceAmount currencyID="EUR">${decimal(unitPrice)}</cbc:PriceAmount>
                     </cac:Price>
                 </cac:${type}Line>`;
         }

@@ -3,12 +3,15 @@ import {
     Invoice,
     InvoicedBalanceItem,
     OrganizationFactory,
+    Payment,
 } from '@stamhoofd/models';
 import {
     Address,
     Company,
     File,
     PaymentCustomer,
+    PaymentMethod,
+    PaymentStatus,
     PeppolEndointId,
     VATSubtotal,
 } from '@stamhoofd/structures';
@@ -251,5 +254,99 @@ describe('InvoiceXMlService', () => {
 
         await InvoiceXMlService.generateXml(invoice);
         expect(invoice.xml).toBeNull();
+    });
+
+    /** Changes the invoice to 7 x € 10 minus 3 x € 5, with 1 cent of rounding. The sign -1 credits exactly the same. */
+    const setLines = async (invoice: Invoice, sign: 1 | -1) => {
+        const [first] = await InvoicedBalanceItem.select().where('invoiceId', invoice.id).fetch();
+        first.quantity = 7_00_00;
+        // Either the unit price or the quantity can be negative
+        first.unitPrice = sign * 10_0000;
+        first.totalWithoutVAT = sign * 70_0000;
+        await first.save();
+
+        const second = new InvoicedBalanceItem();
+        second.organizationId = first.organizationId;
+        second.invoiceId = invoice.id;
+        second.balanceItemId = first.balanceItemId;
+        second.name = 'Returned item';
+        second.quantity = sign * -3_00_00;
+        second.unitPrice = 5_0000;
+        second.totalWithoutVAT = sign * -15_0000;
+        second.VATPercentage = 21;
+        await second.save();
+
+        invoice.totalWithoutVAT = sign * 55_0000;
+        invoice.VATTotalAmount = sign * 11_5500;
+        invoice.VATTotal = [
+            VATSubtotal.create({
+                VATPercentage: 21,
+                taxablePrice: sign * 55_0000,
+                VAT: sign * 11_5500,
+            }),
+        ];
+        invoice.payableRoundingAmount = sign * 100;
+        invoice.totalWithVAT = sign * 66_5600;
+        await invoice.save();
+    };
+
+    // The document type of a credit note already tells that the amounts are credited, so they have the same sign as on an
+    // invoice: https://docs.peppol.eu/poacc/billing/3.0/bis/#_negative_invoices_and_credit_notes
+    test.each([
+        { type: 'Invoice', quantity: 'InvoicedQuantity', sign: 1 as const },
+        { type: 'CreditNote', quantity: 'CreditedQuantity', sign: -1 as const },
+    ])('the amounts of a $type match its lines', async ({ type, quantity, sign }) => {
+        const invoice = await buildInvoiceFor(
+            Company.create({
+                name: 'Customer BV',
+                VATNumber: 'BE0123456749',
+                companyNumber: '0123456749',
+                address: belgianAddress(),
+            }),
+        );
+        await setLines(invoice, sign);
+
+        const xml = await InvoiceXMlService.buildXml(invoice);
+        const getAmounts = (tag: string) =>
+            [...xml.matchAll(new RegExp(`<cbc:${tag}[^>]*>([^<]*)<`, 'g'))].map((m) =>
+                Number(m[1]),
+            );
+
+        expect(xml).toContain(`<${type} `);
+        const lines = xml
+            .split(`<cac:${type}Line>`)
+            .slice(1)
+            .map((line) =>
+                [quantity, 'PriceAmount', 'LineExtensionAmount'].map((tag) =>
+                    Number(line.match(new RegExp(`<cbc:${tag}[^>]*>([^<]*)<`))![1]),
+                ),
+            );
+        expect(lines).toHaveLength(2);
+        expect(lines).toEqual(
+            expect.arrayContaining([
+                [7, 10, 70],
+                [-3, 5, -15],
+            ]),
+        );
+        expect(getAmounts('LineExtensionAmount')[0]).toBe(55);
+        expect(getAmounts('TaxExclusiveAmount')).toEqual([55]);
+        expect(getAmounts('TaxableAmount')).toEqual([55]);
+        expect(getAmounts('TaxAmount')).toEqual([11.55, 11.55]);
+        expect(getAmounts('TaxInclusiveAmount')).toEqual([66.55]);
+        expect(getAmounts('PrepaidAmount')).toEqual([66.56]);
+        expect(getAmounts('PayableRoundingAmount')).toEqual([0.01]);
+        expect(getAmounts('PayableAmount')).toEqual([0]);
+
+        const payment = new Payment();
+        payment.organizationId = invoice.organizationId;
+        payment.invoiceId = invoice.id;
+        payment.method = PaymentMethod.Transfer;
+        payment.status = PaymentStatus.Pending;
+        payment.price = invoice.totalWithVAT;
+        await payment.save();
+
+        const unpaidXml = await InvoiceXMlService.buildXml(invoice);
+        expect(unpaidXml).toContain('<cbc:PrepaidAmount currencyID="EUR">0<');
+        expect(unpaidXml).toContain('<cbc:PayableAmount currencyID="EUR">66.56<');
     });
 });
