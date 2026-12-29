@@ -5,7 +5,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Email } from '@stamhoofd/structures';
 import { EmailPreview } from '@stamhoofd/structures';
-import { CenteredMessage } from '../../overlays/CenteredMessage';
+import { confirmMissingUnsubscribeButton } from '../../email/confirmMissingUnsubscribeButton';
 
 export function usePatchEmail() {
     const context = useContext();
@@ -28,21 +28,17 @@ export function usePatchEmail() {
 
     /**
      * Patch the email with a status that sends it. Platform admins can choose to send it without an unsubscribe button.
-     * Returns false if they chose not to.
+     * Pass allowMissingUnsubscribeButton if they already chose that. Returns false if they chose not to.
      */
-    async function sendEmail(email: EmailPreview, patch: AutoEncoderPatchType<EmailPreview> | AutoEncoderPatchType<Email>): Promise<boolean> {
+    async function sendEmail(email: EmailPreview, patch: AutoEncoderPatchType<EmailPreview> | AutoEncoderPatchType<Email>, { allowMissingUnsubscribeButton = false } = {}): Promise<boolean> {
         try {
-            await patchEmail(email, patch);
+            await patchEmail(email, patch, allowMissingUnsubscribeButton ? { allowMissingUnsubscribeButton } : undefined);
         } catch (e) {
             if (!(isSimpleError(e) || isSimpleErrors(e)) || !e.hasCode('missing_unsubscribe_button') || !auth.hasPlatformFullAccess()) {
                 throw e;
             }
 
-            if (!await CenteredMessage.confirm({
-                title: $t('Versturen zonder uitschrijfknop?'),
-                description: $t('Een knop of link om uit te schrijven is verplicht volgens de GDPR-wetgeving. Zonder die knop wordt je e-mail ook sneller als spam gemarkeerd. Je voegt de knop toe via het ‘toverstaf’-icoontje onderaan in je bericht.'),
-                confirmText: $t('Toch versturen'),
-            })) {
+            if (!await confirmMissingUnsubscribeButton({ confirmText: $t('Toch versturen') })) {
                 return false;
             }
 

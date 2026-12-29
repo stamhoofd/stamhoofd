@@ -90,6 +90,19 @@ describe('sending without an unsubscribe button', () => {
         expect(dismiss).not.toHaveBeenCalled();
     });
 
+    test('does not warn again when the choice was already made in the editor', async () => {
+        const messages = answer('destructive');
+        const email = createDraft({ emailRecipientsCount: 5, type: EmailRecipientFilterType.Members });
+        const global = createEmailViewGlobal(email);
+        const request = global.provide.$context.authenticatedServer.request;
+        const screen = render(EmailSendSettingsView, { props: { editEmail: email, willSend: true, allowMissingUnsubscribeButton: true }, global });
+        await clickSend(screen);
+
+        await expect.poll(() => global.provide.reactive_navigation_dismiss.mock.calls.length).toBe(1);
+        expect(messages).toHaveLength(1);
+        expect(request.mock.calls[0][0].query).toEqual({ allowMissingUnsubscribeButton: true });
+    });
+
     test('changing the settings of a sent message does not send it again', async () => {
         const email = createDraft({ emailRecipientsCount: 5, type: EmailRecipientFilterType.Members });
         email.status = EmailStatus.Sent;

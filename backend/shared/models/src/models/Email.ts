@@ -17,6 +17,7 @@ import {
     LimitedFilteredRequest,
     SortItemDirection,
 } from '@stamhoofd/structures';
+import { getLanguagesMissingUnsubscribeButton } from '@stamhoofd/structures/email/getLanguagesMissingUnsubscribeButton.js';
 import type { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { v4 as uuidv4 } from 'uuid';
@@ -365,44 +366,15 @@ export class Email extends QueryableModel {
             return;
         }
 
-        const replacement = '{{unsubscribeUrl}}';
-
-        if (this.html) {
-            // Check email contains an unsubscribe button
-            if (!this.html.includes(replacement)) {
-                throw new SimpleError({
-                    code: 'missing_unsubscribe_button',
-                    message: 'Missing unsubscribe button',
-                    human: $t('%DS'),
-                    field: 'html',
-                });
-            }
-        }
-
-        for (const [language, content] of this.translations) {
-            if (
-                (content.html && !content.html.includes(replacement)) ||
-                (content.text && !content.text.includes(replacement))
-            ) {
-                throw new SimpleError({
-                    code: 'missing_unsubscribe_button',
-                    message: 'Missing unsubscribe button in translation ' + language,
-                    human: $t('%DS'),
-                    field: 'translations',
-                });
-            }
-        }
-
-        if (this.text) {
-            // Check email contains an unsubscribe button
-            if (!this.text.includes(replacement)) {
-                throw new SimpleError({
-                    code: 'missing_unsubscribe_button',
-                    message: 'Missing unsubscribe button',
-                    human: $t('%DS'),
-                    field: 'text',
-                });
-            }
+        const languages = getLanguagesMissingUnsubscribeButton(this);
+        if (languages.length > 0) {
+            throw new SimpleError({
+                code: 'missing_unsubscribe_button',
+                message:
+                    'Missing unsubscribe button in ' +
+                    languages.map((language) => language ?? 'default content').join(', '),
+                human: $t('%DS'),
+            });
         }
     }
 
