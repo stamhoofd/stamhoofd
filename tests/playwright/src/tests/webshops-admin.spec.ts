@@ -6,9 +6,9 @@ setup();
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Organization } from '@stamhoofd/models';
-import { OrganizationFactory, WebshopFactory } from '@stamhoofd/models';
+import { OrderFactory, OrganizationFactory, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions, UserPermissions, WebshopMetaData, WebshopStatus } from '@stamhoofd/structures';
+import { Permissions, SeatingPlan, UserPermissions, WebshopMetaData, WebshopStatus } from '@stamhoofd/structures';
 import { TableHelper, WorkerData } from '../helpers/index.js';
 
 /**
@@ -210,5 +210,45 @@ test.describe('Webshops admin', () => {
 
         // The open webshop should NOT appear (it's now filtered to Closed only)
         await expect(table.getRow(webshopName)).toHaveCount(0);
+    });
+
+    test('@extra filter op zaalplan en aantal bestellingen', async ({ page }) => {
+        const seatingPlans = [SeatingPlan.create({ name: 'Grote zaal' })];
+        const soldName = `Concert ${WorkerData.id}`;
+        const unsoldName = `Toneel ${WorkerData.id}`;
+        const sold = await new WebshopFactory({
+            organizationId: organization.id,
+            name: soldName,
+            meta: WebshopMetaData.create({ name: soldName, seatingPlans }),
+        }).create();
+        await new WebshopFactory({
+            organizationId: organization.id,
+            name: unsoldName,
+            meta: WebshopMetaData.create({ name: unsoldName, seatingPlans }),
+        }).create();
+        await new OrderFactory({ webshop: sold }).create();
+
+        await page.goto(WorkerData.urls.dashboard + '/platform');
+        await navigateToMoreSubTab(page, 'Webshops');
+
+        const table = new TableHelper(page);
+        await expect(table.getRow(webshopName)).toBeVisible({ timeout: 10000 });
+
+        await page.locator('button.button.text').filter({ hasText: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Zaalplan', exact: true }).click();
+        await sheet.getByRole('option', { name: /Ja$/ }).click();
+        await page.keyboard.press('Escape');
+
+        await expect(table.getRow(webshopName)).toHaveCount(0);
+        await expect(table.getRow(soldName)).toBeVisible();
+        await expect(table.getRow(unsoldName)).toBeVisible();
+
+        await sheet.getByRole('option', { name: 'Aantal bestellingen', exact: true }).click();
+        await sheet.getByRole('textbox', { name: 'Aantal bestellingen' }).fill('1');
+        await sheet.getByRole('textbox', { name: 'Aantal bestellingen' }).press('Enter');
+
+        await expect(table.getRow(unsoldName)).toHaveCount(0);
+        await expect(table.getRow(soldName)).toBeVisible();
     });
 });
