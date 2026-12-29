@@ -1,5 +1,5 @@
 <template>
-    <div v-if="own.length" class="container" data-testid="attendance-answer-box">
+    <div v-if="own.length" ref="box" class="container" data-testid="attendance-answer-box">
         <STSeparator />
         <template v-if="own.length === 1 && own[0].isSelf">
             <STStatusPicker
@@ -13,7 +13,7 @@
             <STSecondaryText v-if="own[0].reason" class="below" :label="$t('Reden: {reason}', { reason: own[0].reason })" />
         </template>
         <STList v-else>
-            <STListItem v-for="member of own" :key="member.memberId" left-align="center" data-testid="attendance-answer-row">
+            <STListItem v-for="member of own" :key="member.memberId" :data-member-id="member.memberId" left-align="center" data-testid="attendance-answer-row">
                 <template #left>
                     <AttendanceThumbnail :person="member" />
                 </template>
@@ -40,6 +40,9 @@
 </template>
 
 <script setup lang="ts">
+import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import type { PlatformFamily } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -50,9 +53,8 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { askAttendanceReason } from './askAttendanceReason.ts';
-import { askAttendanceVisibility } from './askAttendanceVisibility.ts';
 import { getAnswerOptions, getAnswerStatus, getOwnAnswerOptions } from './attendanceStatus.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { MemberEventAttendanceManager } from './useMemberEventAttendance.ts';
@@ -60,10 +62,14 @@ import type { MemberEventAttendanceManager } from './useMemberEventAttendance.ts
 /** Where the members of the current user say if they come. */
 const props = defineProps<{
     attendance: MemberEventAttendanceManager;
+    /** The members of the current user */
+    family: PlatformFamily;
     /** Whether the view has a button to register. */
     canRegister: boolean;
 }>();
 
+const { presentPositionableSheet } = usePositionableSheet();
+const box = useTemplateRef<HTMLElement>('box');
 const own = computed(() => props.attendance.data?.own ?? []);
 const canAnswer = computed(() => props.attendance.data?.canAnswer ?? false);
 const allowMaybe = computed(() => props.attendance.data?.allowMaybe ?? true);
@@ -94,7 +100,19 @@ function askVisibility(memberId: string) {
     if (!member || member.showInAttendances !== null || !props.attendance.data || props.attendance.data.visibility === AttendeesVisibility.Hidden) {
         return;
     }
-    askAttendanceVisibility(member, async visible => await props.attendance.setVisibility(memberId, visible));
+    const platformMember = props.family.members.find(m => m.id === memberId);
+    if (!platformMember) {
+        return;
+    }
+    const anchor = box.value?.querySelector(`[data-member-id="${memberId}"]`) ?? box.value;
+    presentPositionableSheet({ currentTarget: anchor } as unknown as MouseEvent, {
+        components: [AsyncComponent(() => import('./AttendanceVisibilityView.vue'), {
+            member: platformMember,
+            isSelf: member.isSelf,
+            canChangePicture: props.attendance.data.canChangePictures,
+            onSaved: async () => await props.attendance.reload(),
+        })],
+    }, { width: 440, padding: 4, minimumHeight: 460 }).catch(console.error);
 }
 
 function askQuestions(member: OwnAttendance, answer: AttendanceAnswer) {

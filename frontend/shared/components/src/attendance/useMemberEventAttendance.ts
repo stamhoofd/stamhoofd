@@ -27,20 +27,25 @@ export class MemberEventAttendanceManager {
     /** Goes away once an answer is saved after all. */
     private errorToast: Toast | null = null;
 
-    constructor(
-        private readonly context: SessionContext,
-        private readonly event: Event,
-        private readonly owner: object,
-        private readonly onVisibilityChanged: (memberId: string, visible: boolean) => void = () => {},
-    ) {
+    constructor(private readonly context: SessionContext, private readonly event: Event, private readonly owner: object) {
         const { attendanceEnabled, attendanceByMembers } = event.meta;
         this.isLoading = !!event.organizationId && attendanceEnabled && attendanceByMembers;
     }
 
     async load() {
-        if (!this.isLoading) {
-            return;
+        if (this.isLoading) {
+            await this.fetch();
+            this.isLoading = false;
         }
+    }
+
+    /** After the details of a member changed */
+    async reload() {
+        await this.queue;
+        await this.fetch();
+    }
+
+    private async fetch() {
         try {
             const response = await getEventServer(this.context, this.event).request({
                 method: 'GET',
@@ -50,7 +55,10 @@ export class MemberEventAttendanceManager {
                 owner: this.owner,
             });
             this.setSaved(response.data);
-            this.setData(response.data);
+            // The response of an answer that is on its way is newer
+            if (this.waiting === 0) {
+                this.setData(response.data);
+            }
         } catch (error) {
             // Not found: the organization does not use attendance. Members can't read its feature flags.
             const isExpected = Request.isNetworkError(error) || ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('not_found'));
@@ -58,7 +66,6 @@ export class MemberEventAttendanceManager {
                 reportBrowserException('browser.attendance.event', error);
             }
         }
-        this.isLoading = false;
     }
 
     /** Shows the answer immediately, and puts the saved one back when saving fails. Throws the error only for a reason, which has its own dialog. */
@@ -83,25 +90,14 @@ export class MemberEventAttendanceManager {
         await this.save(memberId, answer, reason.trim() || null);
     }
 
-    /** Whether other members can see this member, here and for other events. Sent together with the current answer. */
-    async setVisibility(memberId: string, showInAttendances: boolean) {
-        const own = this.data?.own.find(a => a.memberId === memberId);
-        if (!own?.answer) {
-            // Saving the answer failed, so we ask again with the next one
-            return;
-        }
-        await this.save(memberId, own.answer, own.reason, showInAttendances);
-        this.onVisibilityChanged(memberId, showInAttendances);
-    }
-
-    private async save(memberId: string, answer: AttendanceAnswer, reason: string | null, showInAttendances?: boolean) {
+    private async save(memberId: string, answer: AttendanceAnswer, reason: string | null) {
         this.waiting++;
         const request = this.queue.then(async () => {
             try {
                 const response = await getEventServer(this.context, this.event).request({
                     method: 'POST',
                     path: `/events/${this.event.id}/attendance`,
-                    body: AttendanceAnswerRequest.create({ memberId, answer, reason, showInAttendances }),
+                    body: AttendanceAnswerRequest.create({ memberId, answer, reason }),
                     decoder: MemberEventAttendance as Decoder<MemberEventAttendance>,
                     shouldRetry: false,
                 });
@@ -129,13 +125,10 @@ export class MemberEventAttendanceManager {
     }
 }
 
-/**
- * @param options.onVisibilityChanged the user chose whether other members can see a member
- */
-export function useMemberEventAttendance(event: Event, { onVisibilityChanged }: { onVisibilityChanged: (memberId: string, visible: boolean) => void }): MemberEventAttendanceManager {
+export function useMemberEventAttendance(event: Event): MemberEventAttendanceManager {
     const context = useContext();
     const owner = useRequestOwner();
-    const manager = reactive(new MemberEventAttendanceManager(context.value, event, owner, onVisibilityChanged)) as MemberEventAttendanceManager;
+    const manager = reactive(new MemberEventAttendanceManager(context.value, event, owner)) as MemberEventAttendanceManager;
     onMounted(() => manager.load());
     return manager;
 }

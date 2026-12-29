@@ -25,7 +25,7 @@
                     <STDefinitionListItem v-else-if="attendance.isLoading" icon="check-list-filled" :label="$t('Aanwezigheden')" :placeholder="$t('Laden...')" />
                 </EventInfoTable>
 
-                <AttendanceAnswerBox :attendance="attendance" :can-register="canRegister" />
+                <AttendanceAnswerBox :attendance="attendance" :family="memberManager.family" :can-register="canRegister" />
 
                 <template v-if="!$isMobile && canRegister">
                     <hr>
@@ -96,7 +96,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Event, Organization, WebshopPreview } from '@stamhoofd/structures';
-import { BooleanStatus, Webshop } from '@stamhoofd/structures';
+import { Webshop } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref } from 'vue';
@@ -108,15 +108,7 @@ const props = defineProps<{
 const platform = usePlatform();
 const title = computed(() => props.event.name);
 const memberManager = useMemberManager();
-const attendance = useMemberEventAttendance(props.event, {
-    // The details of the member have the same choice
-    onVisibilityChanged(memberId, value) {
-        const member = memberManager.family.members.find(m => m.id === memberId);
-        if (member) {
-            member.member.details.showInAttendances = BooleanStatus.create({ value });
-        }
-    },
-});
+const attendance = useMemberEventAttendance(props.event);
 const groupOrganization = ref<Organization | null>(null) as Ref<Organization | null>;
 const differentOrganization = computed(() => props.event.group && !memberManager.family.checkout.cart.isEmpty && memberManager.family.checkout.singleOrganization?.id !== props.event.group.organizationId);
 const loadedWebshop = ref<Webshop | WebshopPreview | null>(null);

@@ -5,7 +5,7 @@ import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { compileToSQLFilter, SQL, SQLWhereExists } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { Image, StamhoofdFilter } from '@stamhoofd/structures';
-import { BooleanStatus, compileToInMemoryFilter, GroupType } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, GroupType } from '@stamhoofd/structures';
 import type {
     AttendanceAnswerRequest,
     AttendanceChange,
@@ -573,6 +573,11 @@ export class AttendanceService {
         const response = MemberEventAttendance.create({
             canAnswer: event.startDate > new Date(),
             allowMaybe: organization.meta.attendanceMaybe,
+            // In a platform, members save their details without an organization
+            canChangePictures: ProfilePictureService.isEnabled(
+                Context.auth.platform,
+                STAMHOOFD.userMode === 'organization' ? organization : null,
+            ),
             visibility: AttendeesVisibility.Hidden,
         });
         if (own.length === 0) {
@@ -686,7 +691,6 @@ export class AttendanceService {
             memberId: member.id,
             firstName: member.details.firstName,
             lastName: member.details.lastName,
-            publicName: member.details.publicName,
             showInAttendances: member.details.showInAttendances?.value ?? null,
             picture: this.getPicture(member, organization),
             answer: row?.answer ?? null,
@@ -701,7 +705,7 @@ export class AttendanceService {
 
     static async answer(
         eventId: string,
-        { memberId, answer, reason, showInAttendances }: AttendanceAnswerRequest,
+        { memberId, answer, reason }: AttendanceAnswerRequest,
         user: User,
     ): Promise<MemberEventAttendance> {
         const { event, organization } = await this.getEventForMembersOrThrow(eventId);
@@ -726,16 +730,6 @@ export class AttendanceService {
         }
         this.validateAnswer(answer, organization);
         this.validateReason(reason);
-        if (showInAttendances !== undefined) {
-            // Read again, so this does not undo a change of another request
-            const saved = await Member.getByID(member.id);
-            if (saved) {
-                saved.details.showInAttendances = BooleanStatus.create({
-                    value: showInAttendances,
-                });
-                await saved.save();
-            }
-        }
         const row = await Attendance.select()
             .where('eventId', event.id)
             .where('memberId', member.id)

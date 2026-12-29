@@ -122,6 +122,13 @@ describe('AttendanceService', () => {
         return { user, member, registration };
     }
 
+    /** What the member portal saves in the details of the member */
+    async function setVisible({ id }: Member, value: boolean) {
+        const member = (await Member.getByID(id))!;
+        member.details.showInAttendances = BooleanStatus.create({ value });
+        await member.save();
+    }
+
     async function createEvent(
         organization: Organization,
         groups: Group[] | null,
@@ -296,6 +303,8 @@ describe('AttendanceService', () => {
             const amira = await createMember(organization, group, 'Amira');
             const bram = await createMember(organization, group, 'Bram');
             const event = await createEvent(organization, [group]);
+            await setVisible(amira.member, true);
+            await setVisible(bram.member, true);
 
             await answer(
                 event.id,
@@ -305,7 +314,6 @@ describe('AttendanceService', () => {
                     memberId: bram.member.id,
                     answer: AttendanceAnswer.Absent,
                     reason: 'Ziek thuis',
-                    showInAttendances: true,
                 }),
             );
             const response = await answer(
@@ -315,7 +323,6 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: amira.member.id,
                     answer: AttendanceAnswer.Present,
-                    showInAttendances: true,
                 }),
             );
 
@@ -340,7 +347,7 @@ describe('AttendanceService', () => {
             const amira = await createMember(organization, group, 'Amira');
             const bram = await createMember(organization, group, 'Bram');
             const event = await createEvent(organization, [group]);
-            const answerAsBram = async (showInAttendances?: boolean) =>
+            const answerAsBram = async () =>
                 await answer(
                     event.id,
                     bram.user,
@@ -348,7 +355,6 @@ describe('AttendanceService', () => {
                     AttendanceAnswerRequest.create({
                         memberId: bram.member.id,
                         answer: AttendanceAnswer.Present,
-                        showInAttendances,
                     }),
                 );
             const getAsAmira = async () => {
@@ -360,20 +366,16 @@ describe('AttendanceService', () => {
             expect((await answerAsBram()).own[0].showInAttendances).toBeNull();
             expect(await getAsAmira()).toEqual([[], [AttendanceAnswer.Present]]);
 
-            expect((await answerAsBram(true)).own[0].showInAttendances).toBe(true);
+            await setVisible(bram.member, true);
+            expect((await answerAsBram()).own[0].showInAttendances).toBe(true);
             expect(await getAsAmira()).toEqual([['Bram'], []]);
 
             const member = (await Member.getByID(bram.member.id))!;
             member.details.nickname = 'Bever';
             await member.save();
-            // Answering again keeps the choice
-            expect((await answerAsBram()).own[0]).toMatchObject({
-                showInAttendances: true,
-                publicName: 'Bever',
-            });
             expect(await getAsAmira()).toEqual([['Bever'], []]);
 
-            await answerAsBram(false);
+            await setVisible(bram.member, false);
             expect(await getAsAmira()).toEqual([[], [AttendanceAnswer.Present]]);
         });
 
@@ -383,6 +385,7 @@ describe('AttendanceService', () => {
             const bram = await createMember(organization, group, 'Bram');
             const event = await createEvent(organization, [group]);
             for (const { user, member } of [amira, bram]) {
+                await setVisible(member, true);
                 await answer(
                     event.id,
                     user,
@@ -390,7 +393,6 @@ describe('AttendanceService', () => {
                     AttendanceAnswerRequest.create({
                         memberId: member.id,
                         answer: AttendanceAnswer.Present,
-                        showInAttendances: true,
                     }),
                 );
             }
@@ -626,6 +628,7 @@ describe('AttendanceService', () => {
             const context = await init();
             const known = await createMember(context.organization, context.group, 'Known');
             const event = await createEvent(context.organization, [context.group]);
+            await setVisible(known.member, true);
             await answer(
                 event.id,
                 known.user,
@@ -633,7 +636,6 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: known.member.id,
                     answer: AttendanceAnswer.Present,
-                    showInAttendances: true,
                 }),
             );
             const fresh = await createMember(context.organization, context.group, 'Fresh', {
@@ -1220,6 +1222,12 @@ describe('AttendanceService', () => {
             expect(await search('zoë')).toEqual(['Amira']);
             expect(await search('Amira')).toEqual(['Amira']);
             expect(await search('null')).toEqual([]);
+
+            // Nicknames belong to attendance
+            organization.privateMeta.featureFlags = [];
+            await organization.save();
+            expect(await search('bever')).toEqual([]);
+            expect(await search('Amira')).toEqual(['Amira']);
         });
 
         test('Members can not read or change the list of administrators', async () => {
@@ -1424,6 +1432,7 @@ describe('AttendanceService', () => {
 
             const { own } = await getForMember(event.id, user, local.organization);
             expect(own.map((o) => o.memberId)).toEqual([lotte.id]);
+            await setVisible(lotte, true);
             const response = await answer(
                 event.id,
                 user,
@@ -1431,7 +1440,6 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: lotte.id,
                     answer: AttendanceAnswer.Present,
-                    showInAttendances: true,
                 }),
             );
             expect(response).toMatchObject({

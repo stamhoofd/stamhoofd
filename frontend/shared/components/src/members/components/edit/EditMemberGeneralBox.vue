@@ -10,10 +10,10 @@
 
                 <template v-if="showNickname">
                     <STInputBox error-fields="nickname" :error-box="errors.errorBox" :title="$t('Bijnaam (optioneel)')">
-                        <STInput v-model="nickname" :label="$t('Bijnaam')" autocomplete="off" :placeholder="$t('Bijnaam, totem of initialen')" data-testid="member-nickname-input" />
+                        <STInput v-model="nickname" :label="$t('Bijnaam')" autocomplete="off" :placeholder="member.patchedMember.details.firstName" data-testid="member-nickname-input" />
                     </STInputBox>
                     <p class="style-description-small">
-                        {{ $t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden.') }}
+                        {{ $t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden. Initialen mogen ook.') }}
                     </p>
                 </template>
 
@@ -48,7 +48,7 @@
                     </RadioGroup>
                 </STInputBox>
 
-                <STList v-if="showInAttendances !== null">
+                <STList v-if="showNickname && showInAttendances !== null">
                     <STCheckboxListItem v-model="showInAttendances" :title="$t('Andere leden zien of {name} naar activiteiten komt', { name: member.patchedMember.details.publicName })" :description="$t('Met de naam {name}, de profielfoto en het antwoord. Anders is {name} anoniem.', { name: member.patchedMember.details.publicName })" data-testid="member-show-in-attendances" />
                 </STList>
 
@@ -120,8 +120,8 @@ import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { BooleanStatus, Gender, LanguageHelper } from '@stamhoofd/structures';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { useHasNickname } from '../../hooks/useHasNickname';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
@@ -177,9 +177,8 @@ const profilePicture = computed({
     set: profilePicture => props.member.addDetailsPatch({ profilePicture }),
 });
 
-// Members can't read the feature flags of an organization: they get the field once they used attendance
-const showNickname = computed(() => !props.member.isNew
-    && (getFeatureFlag(attendanceFeatureFlag) || !!props.member.member.details.nickname || showInAttendances.value !== null));
+const hasNickname = useHasNickname(() => props.member);
+const showNickname = computed(() => !props.member.isNew && hasNickname.value);
 
 const nickname = computed({
     get: () => props.member.patchedMember.details.nickname ?? '',

@@ -119,10 +119,6 @@ export class AttendanceAnswerRequest extends AutoEncoder {
 
     @field({ decoder: StringDecoder, nullable: true })
     reason: string | null = null;
-
-    /** Whether other members can see this member in attendances from now on. Undefined keeps the current choice. */
-    @field({ decoder: BooleanDecoder, optional: true })
-    showInAttendances?: boolean;
 }
 
 /** Someone who answered and agreed to be visible, as other members see them. Never contains a last name, reason or member id. */
@@ -154,10 +150,6 @@ export class OwnAttendance extends AutoEncoder {
 
     @field({ decoder: StringDecoder })
     lastName = '';
-
-    /** The name other members see, if they can see this member */
-    @field({ decoder: StringDecoder })
-    publicName = '';
 
     /** Whether other members can see this member. Null when nobody was asked yet, which is the same as no. */
     @field({ decoder: BooleanDecoder, nullable: true })
@@ -200,6 +192,10 @@ export class MemberEventAttendance extends AutoEncoder {
 
     @field({ decoder: BooleanDecoder })
     allowMaybe = true;
+
+    /** Whether the user can choose a profile picture for the members */
+    @field({ decoder: BooleanDecoder })
+    canChangePictures = false;
 
     @field({ decoder: new EnumDecoder(AttendeesVisibility) })
     visibility: AttendeesVisibility = AttendeesVisibility.Hidden;

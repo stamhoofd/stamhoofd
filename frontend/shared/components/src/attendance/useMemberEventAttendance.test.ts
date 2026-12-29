@@ -19,8 +19,7 @@ afterEach(() => {
 });
 
 async function init() {
-    const saved = { answer: Maybe as AttendanceAnswer | null, reason: 'Hangt af van mijn werk' as string | null, showInAttendances: null as boolean | null };
-    const onVisibilityChanged = vi.fn();
+    const saved = { answer: Maybe as AttendanceAnswer | null, reason: 'Hangt af van mijn werk' as string | null };
     const getResponse = () => ({ data: MemberEventAttendance.create({ canAnswer: true, own: [OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', ...saved })] }) });
     const requests: { body: AttendanceAnswerRequest; succeed: () => void; fail: () => void }[] = [];
     const request = ({ method, body }: { method: string; body: AttendanceAnswerRequest }) => method === 'GET'
@@ -29,19 +28,19 @@ async function init() {
                 requests.push({
                     body,
                     succeed: () => {
-                        Object.assign(saved, { answer: body.answer, reason: body.reason, ...(body.showInAttendances === undefined ? {} : { showInAttendances: body.showInAttendances }) });
+                        Object.assign(saved, { answer: body.answer, reason: body.reason });
                         resolve(getResponse());
                     },
                     fail: () => reject(new SimpleError({ code: 'network_error', message: 'Network error' })),
                 });
             });
     const event = Event.create({ id: 'event', organizationId: 'organization', typeId: '', meta: EventMeta.create({ attendanceEnabled: true }) });
-    const manager = new MemberEventAttendanceManager({ authenticatedServer: { request } } as unknown as SessionContext, event, {}, onVisibilityChanged);
+    const manager = new MemberEventAttendanceManager({ authenticatedServer: { request } } as unknown as SessionContext, event, {});
     await manager.load();
     const own = () => ({ answer: manager.data!.own[0].answer, reason: manager.data!.own[0].reason });
     const answer = (value: AttendanceAnswer) => manager.answer(manager.data!.own[0], value);
     const waitForRequest = (count: number) => vi.waitFor(() => expect(requests).toHaveLength(count));
-    return { manager, requests, own, answer, waitForRequest, onVisibilityChanged };
+    return { manager, requests, own, answer, waitForRequest };
 }
 
 test('shows an answer before it is saved, and clears the reason once the member comes', async () => {
@@ -120,24 +119,14 @@ test('a reason sends the answer again when saving that answer failed', async () 
     expect(hide).toHaveBeenCalledOnce();
 });
 
-test('sends whether others can see the member together with the current answer', async () => {
-    const { manager, requests, own, waitForRequest, onVisibilityChanged } = await init();
-    const saving = manager.setVisibility('amira', true);
+test('loading again does not replace an answer that is on its way', async () => {
+    const { manager, requests, own, answer, waitForRequest } = await init();
+    const reloading = manager.reload();
+    const answering = answer(Absent);
+    await reloading;
+    expect(own().answer).toBe(Absent);
     await waitForRequest(1);
-    expect(requests[0].body).toMatchObject({ memberId: 'amira', answer: Maybe, reason: 'Hangt af van mijn werk', showInAttendances: true });
     requests[0].succeed();
-    await saving;
-    expect(manager.data!.own[0].showInAttendances).toBe(true);
-    expect(own().answer).toBe(Maybe);
-    expect(onVisibilityChanged).toHaveBeenCalledExactlyOnceWith('amira', true);
-});
-
-test('asks again later when the choice could not be saved', async () => {
-    const { manager, requests, waitForRequest, onVisibilityChanged } = await init();
-    const saving = manager.setVisibility('amira', true);
-    await waitForRequest(1);
-    requests[0].fail();
-    await saving.catch(() => {});
-    expect(manager.data!.own[0].showInAttendances).toBeNull();
-    expect(onVisibilityChanged).not.toHaveBeenCalled();
+    await answering;
+    expect(own().answer).toBe(Absent);
 });

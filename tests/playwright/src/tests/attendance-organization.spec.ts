@@ -99,15 +99,18 @@ test.describe('Attendance', () => {
 
         await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt', exact: true }).check({ force: true });
         // Asked once per child, with the first answer
-        await page.getByRole('button', { name: 'Ja, toon Lotte' }).click();
-        const question = page.getByText('Mogen andere leden zien');
+        const question = page.getByTestId('attendance-visibility-view');
+        await expect(question).toContainText('Mogen andere leden zien of Lotte komt?');
+        await question.getByPlaceholder('Lotte').fill('Otter');
+        await question.getByTestId('attendance-visible').click();
         await expect(question).toHaveCount(0);
+        expect((await MemberModel.getByID(lotte.id))!.details.nickname).toBe('Otter');
         await expect(page.getByTestId('who-is-coming')).toContainText('1 aanwezige');
 
         await rows.filter({ hasText: 'Mats' }).getByRole('radio', { name: 'Komt niet' }).check({ force: true });
         await page.getByRole('textbox', { name: 'Reden' }).fill('Ziek\nTerug op vrijdag');
         await page.getByRole('button', { name: 'Opslaan' }).click();
-        await page.getByRole('button', { name: 'Nee, blijf anoniem' }).click();
+        await question.getByTestId('attendance-anonymous').click();
         await expect(question).toHaveCount(0);
         await expect(rows.filter({ hasText: 'Mats' })).toContainText('Terug op vrijdag');
         await expect.poll(async () => await getVisibility(mats)).toBe(false);
@@ -115,6 +118,7 @@ test.describe('Attendance', () => {
 
         await page.getByTestId('who-is-coming').getByRole('button').click();
         await expect(page.getByText('1 anoniem lid')).toBeVisible();
+        await expect(page.getByText('Otter', { exact: true })).toBeVisible();
         await page.goBack();
         await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt niet' }).check({ force: true });
         await page.getByRole('button', { name: 'Geen reden' }).click();
