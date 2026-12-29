@@ -273,8 +273,8 @@ importers:
         specifier: 1.13.19
         version: 1.13.19
       lru-cache:
-        specifier: 11.6.4
-        version: 11.6.4
+        specifier: 11.6.6
+        version: 11.6.6
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -3508,8 +3508,8 @@ importers:
         specifier: workspace:*
         version: link:../database
       lru-cache:
-        specifier: 11.6.4
-        version: 11.6.4
+        specifier: 11.6.6
+        version: 11.6.6
     devDependencies:
       mysql2:
         specifier: 3.27.0
@@ -12558,8 +12558,8 @@ packages:
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
 
-  lru-cache@11.6.4:
-    resolution: {integrity: sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w==}
+  lru-cache@11.6.6:
+    resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -25314,7 +25314,7 @@ snapshots:
 
   longest-streak@3.1.0: {}
 
-  lru-cache@11.6.4: {}
+  lru-cache@11.6.6: {}
 
   lru-cache@5.1.1:
     dependencies:
@@ -26317,7 +26317,7 @@ snapshots:
       exsolve: 1.2.0
       fnv1a-64: 0.1.2
       lightningcss: 1.33.0
-      lru-cache: 11.6.4
+      lru-cache: 11.6.6
       magic-string: 1.4.5
       magicast: 0.5.5
       mocked-exports: 0.1.1
@@ -27148,7 +27148,7 @@ snapshots:
 
   path-scurry@3.0.0:
     dependencies:
-      lru-cache: 11.6.4
+      lru-cache: 11.6.6
       minipass: 7.1.3
 
   path-to-regexp@8.4.2: {}
@@ -29247,7 +29247,7 @@ snapshots:
       chokidar: 5.0.0
       destr: 2.0.5
       h3: 1.15.11
-      lru-cache: 11.6.4
+      lru-cache: 11.6.6
       node-fetch-native: 1.6.7
       ofetch: 1.5.1
       ufo: 1.6.4
