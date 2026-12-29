@@ -80,6 +80,7 @@ import { Colors } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watchEffect } from 'vue';
 
 import { getSeatMarkingName, seatMarkingIcons } from './masterplan/masterplanIcons.ts';
+import { seatKey } from './masterplan/scene.ts';
 
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -113,6 +114,8 @@ const props = withDefaults(defineProps<{
 const isMobile = useIsMobile();
 const selectedSeats = ref<HTMLButtonElement[]>([]);
 const validHighlightSeats = computed(() => props.highlightSeats.filter((seat): seat is ReservedSeat => seat !== null));
+/** Every seat looks this up on every render: too slow in a large hall when it searches the whole list */
+const reservedKeys = computed(() => new Set(props.reservedSeats.map(s => seatKey(s.section, s.row, s.seat))));
 
 const defaultSizeConfig = computed(() => {
     let config = new SeatingSizeConfiguration({
@@ -220,8 +223,7 @@ function isOccupied(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     if (!props.admin && category?.adminOnly) {
         return true;
     }
-    const reservedSeat = toReservedSeat(row, seat);
-    return props.reservedSeats.some(s => s.equals(reservedSeat));
+    return reservedKeys.value.has(seatKey(props.seatingPlanSection.id, row.label, seat.label));
 }
 
 function getSeatColor(seat: SeatingPlanSeat) {

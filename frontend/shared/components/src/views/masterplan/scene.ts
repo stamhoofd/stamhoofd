@@ -48,8 +48,9 @@ export type SceneZone = {
 
 export type Scene = { zones: SceneZone[]; seats: SceneSeat[] };
 
+/** A label can contain any character that fits on one line, so only a new line keeps row 1 seat 2/3 apart from row 1/2 seat 3 */
 export function seatKey(section: string, row: string, seat: string) {
-    return section + '/' + row + '/' + seat;
+    return section + '\n' + row + '\n' + seat;
 }
 
 export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Scene {
