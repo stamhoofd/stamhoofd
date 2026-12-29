@@ -24,6 +24,8 @@ const auditLogWords: Record<string, () => string> = {
     notes: () => $t('%a7F'),
     name: () => $t('%14R'),
     customPriceIncludesExtraCosts: () => $t('%aU4'),
+    uitpasReducesExtraCosts: () => $t('%aa9'),
+    uitpasExtraCostsDiscount: () => $t('%aZo'),
     description: () => $t('%a3Y'),
     legalForm: () => $t('%aOC'),
     isLocationRequired: () => $t('%a4v'),

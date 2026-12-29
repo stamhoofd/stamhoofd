@@ -212,6 +212,14 @@ export class WebshopOrderFlow {
                 await this.fillBirthDay(cartItemView, options.customer.birthDay);
             }
         }
+        // While the button is below the screen, a hint takes its place: it scrolls to the start of the form, and then to the button
+        const hint = cartItemView.getByTestId('order-hint-button');
+        await expect(async () => {
+            if (await hint.isVisible()) {
+                await hint.click({ timeout: 1000 });
+            }
+            await expect(hint).toBeHidden({ timeout: 1000 });
+        }).toPass({ timeout: 15000 });
         await cartItemView.getByTestId('save-button').click();
 
         if (seats > 0) {

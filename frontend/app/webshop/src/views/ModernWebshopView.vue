@@ -43,7 +43,7 @@
                     <WebshopPlatformFooter />
                 </template>
                 <PreviewOutlet />
-                <WebshopOrderHint v-if="showOrderHint" :text="orderHintText" :target="orderHintTarget" :whole-target="!!embeddedCartItem || !!orderButtonProduct" />
+                <OrderHint v-if="showOrderHint" :text="orderHintText" :target="orderHintTarget" :whole-target="!!embeddedCartItem || !!orderButtonProduct" :get-form-start="getFormStart" />
 
                 <!-- The platform footer is shown right below the ordering part instead -->
                 <LegalFooter :organization="organization" :webshop="webshop" :hide-platform-footer="true" />
@@ -57,6 +57,7 @@
             <WebshopProducts v-else ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
             <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
             <WebshopPlatformFooter />
+            <OrderHint v-if="showColumnOrderHint" :text="orderHintText" :target="orderHintTarget" :whole-target="true" :get-form-start="getFormStart" />
         </template>
     </PreviewPanel>
 </template>
@@ -64,7 +65,7 @@
 <script lang="ts" setup>
 import { RichTextHtmlDirective as vRichTextHtml } from '@stamhoofd/components/directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -80,6 +81,7 @@ import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
 import CartItemView from '@stamhoofd/components/views/CartItemView.vue';
+import OrderHint from '@stamhoofd/components/views/OrderHint.vue';
 import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import type { Payment, Product } from '@stamhoofd/structures';
 import { Cart, CartItem, PaymentStatus, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
@@ -91,7 +93,6 @@ import type { CheckoutStep } from './checkout/CheckoutStepsManager';
 import { CheckoutStepsManager } from './checkout/CheckoutStepsManager';
 import CrowdfundingBar from './components/CrowdfundingBar.vue';
 import WebshopCartButton from './components/WebshopCartButton.vue';
-import WebshopOrderHint from './components/WebshopOrderHint.vue';
 import WebshopPlatformFooter from './components/WebshopPlatformFooter.vue';
 import WebshopProducts from './components/WebshopProducts.vue';
 import { getCartComponent } from './checkout/getCartComponent';
@@ -110,6 +111,8 @@ const webshop = computed(() => webshopManager.webshop);
 const orderMode = computed(() => webshop.value.orderMode);
 const cartEnabled = computed(() => webshop.value.shouldEnableCart);
 const cartCount = computed(() => checkoutManager.cart.count);
+// Before the form on the page adds its item to the cart
+const startedWithEmptyCart = checkoutManager.cart.count === 0;
 const showCartButton = computed(() => cartEnabled.value && cartCount.value > 0);
 const webshopLayout = computed(() => webshop.value.meta.layout);
 // Whether the ordering part fits next to the content
@@ -208,7 +211,7 @@ async function openCart(animated = true, components: ComponentWithProperties[] =
     if (cartEnabled.value) {
         first = [await getCartComponent()];
     } else if (stepProduct.value) {
-        first = [getSingleProductComponent(stepProduct.value)];
+        first = [getSingleProductComponent(stepProduct.value, { completedBefore: components.length > 0 })];
     }
 
     await show({
@@ -237,12 +240,24 @@ function getLiveCartItem(product: Product): CartItem {
     if (existing) {
         try {
             // Only refresh it against the webshop: a half filled in item is kept as is
-            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: false, validateDetails: false });
+            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: CheckoutStepsManager.for(checkoutManager).allSeatsChosen, validateDetails: false });
             saveLiveCartItem(existing);
             return existing;
         } catch (e) {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
+
+            if (isSimpleError(e) && (e.meta as any)?.recoverable) {
+                // E.g. a chosen seat that got taken, or fewer left than chosen: keep the item, the form shows the error
+                existing.cartError = e;
+                if (existing.product.maxPerOrder === 1 && existing.amount > 1) {
+                    // The form has no field to lower the amount
+                    existing.amount = 1;
+                    Toast.fromError(e).show();
+                }
+                saveLiveCartItem(existing);
+                return existing;
+            }
         }
     }
     const item = CartItem.createDefault(product, checkoutManager.cart, webshop.value, { admin: false });
@@ -286,8 +301,10 @@ function openSingleProduct(product: Product, animated = true) {
 
 /**
  * The first step of the checkout: the checkout is pushed on top of it, so the progress can return to it
+ *
+ * @param options.completedBefore Opened below a later step (e.g. after a reload), so the visitor only sees it when returning
  */
-function getSingleProductComponent(product: Product) {
+function getSingleProductComponent(product: Product, options: { completedBefore?: boolean } = {}) {
     const cartItem = getLiveCartItem(product);
     const component = new ComponentWithProperties(NavigationController, {
         root: AsyncComponent(() => import('@stamhoofd/components/views/CartItemView.vue'), {
@@ -299,6 +316,7 @@ function getSingleProductComponent(product: Product) {
             checkout: checkout.value,
             saveHandler: onAddEmbeddedItem,
             liveSaveHandler: saveLiveCartItem,
+            completedBefore: options.completedBefore ?? false,
         }),
     });
     component.provide.reactive_navigation_url = new ReactiveUrl({ url: CheckoutStepsManager.productUrl });
@@ -390,7 +408,7 @@ const showPreview = computed(() => {
 
 /**
  * Below the content, a long description can push the ordering part below the screen: the hint points to it. Not needed when
- * the ordering part is next to the content, or when the cart button already sticks to the bottom of the screen. Not before
+ * the ordering part is next to the content (see showColumnOrderHint), or when the cart button already sticks to the bottom of the screen. Not before
  * the webshop opens: the products can be viewed, but ordering is not pushed forward yet.
  */
 const showOrderHint = computed(() => {
@@ -399,6 +417,12 @@ const showOrderHint = computed(() => {
     }
     return canOrder.value;
 });
+
+/**
+ * Next to the content, the products are always on the screen. The form of one product is not: its photos and description
+ * can push the button below the screen.
+ */
+const showColumnOrderHint = computed(() => showPreview.value && previewWide.value && !!embeddedCartItem.value);
 
 const embeddedForm = useTemplateRef<InstanceType<typeof CartItemView>>('embeddedForm');
 const productsPart = useTemplateRef<InstanceType<typeof WebshopProducts>>('productsPart');
@@ -416,6 +440,10 @@ const orderHintTarget = computed((): HTMLElement | null => {
     }
     return (productsPart.value?.$el as HTMLElement | undefined) ?? null;
 });
+
+function getFormStart() {
+    return embeddedForm.value?.getFormStart() ?? null;
+}
 
 // The same text as the button the hint leads to
 const orderHintText = computed(() => embeddedForm.value?.orderButtonText ?? productsPart.value?.orderButtonText ?? '');
@@ -482,9 +510,7 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 */
 async function check() {
     try {
-        // Bulk: seats and details are only collected during the checkout
-        const bulk = webshop.value.orderMode === WebshopOrderMode.Bulk;
-        if (bulk) {
+        if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
         } else if (webshop.value.orderMode === WebshopOrderMode.Cart) {
             // Combine the units of a cart that was saved in bulk mode again, like adding them to the cart one by one
@@ -493,7 +519,10 @@ async function check() {
                 cart.value.items = grouped.items;
             }
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats: !bulk, validateDetails: !bulk });
+        // Only the items in a cart are always complete. Bulk collects the seats and details during the checkout, and single
+        // edits the item with the form, before the seats are chosen. Once all seats are chosen, one can be taken by someone else.
+        const validateSeats = cartEnabled.value || CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: cartEnabled.value });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
@@ -601,6 +630,14 @@ onMounted(() => {
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
+        // E.g. a link to a checkout step that someone shared: this visitor first has to choose what to order
+        if (startedWithEmptyCart && !cartEnabled.value) {
+            return;
+        }
+        // Single: the seats are chosen before the checkout
+        if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
+            return;
+        }
         resumeStep('/' + path.join('/'), false).catch((e) => {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
@@ -661,6 +698,12 @@ async function resumeStep(destination: string, animated = true) {
         padding-top: 30px;
     }
 
+    // Sticky elements stay above the bottom padding of the scroll area (see main in st-view.scss): move the hint to the
+    // bottom of the screen, so no text shows below it
+    > main > .order-hint {
+        bottom: calc(-1 * max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px), var(--bottom-padding, 0px)));
+    }
+
     // Without a cover photo, the title would touch the bar: same spacing as the top of the column next to the content
     > main > .content:first-child {
         padding-top: 20px;
@@ -694,6 +737,8 @@ async function resumeStep(destination: string, animated = true) {
 // The cart button sticks to the bottom of the column: the bottom padding of the column moves into the preview, so nothing scrolls below the button
 .modern-webshop .preview-panel-column {
     padding-bottom: 0;
+    // The bar of the WebshopController lies over the column: the order hint scrolls the form to below it
+    --st-navigation-bar-correction: var(--st-safe-area-top, 0px);
 
     .preview-panel-preview {
         padding-bottom: var(--preview-panel-padding-bottom);
@@ -703,7 +748,7 @@ async function resumeStep(destination: string, animated = true) {
 // The order hint scrolls to these: an order button ends up where the button of the hint was, not against the bottom of the screen
 .modern-webshop {
     .cart-item-view.embedded button[type="submit"], .webshop-products, .webshop-products .single-order-button {
-        scroll-margin-bottom: calc(15px + var(--st-safe-area-bottom, 0px));
+        scroll-margin-bottom: calc(15px + max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px)) - var(--order-hint-height, 0px));
     }
 }
 

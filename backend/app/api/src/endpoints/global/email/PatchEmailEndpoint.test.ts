@@ -559,6 +559,127 @@ describe('Endpoint.PatchEmailEndpoint', () => {
         );
     });
 
+    describe('Sending without an unsubscribe button', () => {
+        const createEmailWithoutButton = async () => {
+            const email = new Email();
+            email.subject = 'test subject';
+            email.status = EmailStatus.Draft;
+            email.text = 'test email';
+            email.html = '<!DOCTYPE html><html><body><p>test email</p></body></html>';
+            email.json = {};
+            email.userId = user.id;
+            email.organizationId = organization.id;
+            email.senderId = sender.id;
+            await email.save();
+            return email;
+        };
+
+        const sendWithoutButton = async (email: Email, token: Token) => {
+            const request = Request.buildJson(
+                'PATCH',
+                `${baseUrl}/${email.id}?allowMissingUnsubscribeButton=true`,
+                organization.getApiHost(),
+                EmailStruct.patch({ id: email.id, status: EmailStatus.Sending }),
+            );
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return await testServer.test(endpoint, request);
+        };
+
+        const createPlatformAdminToken = async () => {
+            const admin = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            return await SessionService.createSession(admin);
+        };
+
+        const createOrganizationAdminToken = async () => {
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            return await SessionService.createSession(admin);
+        };
+
+        test('A platform admin can send the email', async () => {
+            const adminToken = await createPlatformAdminToken();
+            const email = await createEmailWithoutButton();
+
+            // Still refused as long as the admin did not confirm it, without saving the other changes
+            await expect(
+                patchEmail(
+                    EmailStruct.patch({
+                        id: email.id,
+                        subject: 'Changed',
+                        status: EmailStatus.Sending,
+                    }),
+                    adminToken,
+                    organization,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('missing_unsubscribe_button'));
+            await email.refresh();
+            expect(email.subject).toBe('test subject');
+
+            await sendWithoutButton(email, adminToken);
+            await QueueHandler.awaitAll();
+
+            await email.refresh();
+            expect(email.status).toBe(EmailStatus.Sent);
+            expect(email.allowMissingUnsubscribeButton).toBe(true);
+        });
+
+        test('An organization admin cannot send the email', async () => {
+            const adminToken = await createOrganizationAdminToken();
+            const email = await createEmailWithoutButton();
+
+            await expect(sendWithoutButton(email, adminToken)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+
+            await email.refresh();
+            expect(email.status).toBe(EmailStatus.Draft);
+        });
+
+        test('An organization admin cannot send an approved email again', async () => {
+            const adminToken = await createOrganizationAdminToken();
+            const email = await createEmailWithoutButton();
+            email.status = EmailStatus.Failed;
+            email.allowMissingUnsubscribeButton = true;
+            await email.save();
+
+            await expect(
+                patchEmail(
+                    EmailStruct.patch({ id: email.id, status: EmailStatus.Queued }),
+                    adminToken,
+                    organization,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('missing_unsubscribe_button'));
+        });
+
+        test('The approval expires when an organization admin changes the content', async () => {
+            const adminToken = await createOrganizationAdminToken();
+            const email = await createEmailWithoutButton();
+            email.status = EmailStatus.Sent;
+            email.allowMissingUnsubscribeButton = true;
+            await email.save();
+
+            await patchEmail(
+                EmailStruct.patch({ id: email.id, showInMemberPortal: false }),
+                adminToken,
+                organization,
+            );
+            await email.refresh();
+            expect(email.allowMissingUnsubscribeButton).toBe(true);
+
+            await patchEmail(
+                EmailStruct.patch({ id: email.id, text: 'Other content' }),
+                adminToken,
+                organization,
+            );
+            await email.refresh();
+            expect(email.allowMissingUnsubscribeButton).toBe(false);
+        });
+    });
+
     test('Can send an email', async () => {
         const email = new Email();
         email.subject = 'test subject';

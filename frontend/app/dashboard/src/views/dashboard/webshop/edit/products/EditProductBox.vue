@@ -76,13 +76,14 @@
 
         <template v-if="patchedProduct.uitpasEvent">
             <hr>
-            <h2 class="style-with-button">
-                <div>{{ $t('%1Bp') }}</div>
-                `<button class="button text only-icon-smartphone" type="button" @click="clearUitpasEvent">
-                    <span class="icon unlink" />
-                    <span>{{ $t('%1C0') }}</span>
-                </button>`
-            </h2>
+            <STTitle :level="2">
+                {{ $t('%1Bp') }}
+                <template #actions>
+                    <STButton variant="text" icon="unlink" @click="clearUitpasEvent">
+                        {{ $t('%1C0') }}
+                    </STButton>
+                </template>
+            </STTitle>
             <p class="style-description-small">
                 {{ $t('%1C1') }}
             </p>
@@ -468,6 +469,8 @@
 </template>
 
 <script lang="ts" setup>
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ObjectData, PatchableArray, VersionBoxDecoder } from '@stamhoofd/common-encoding';

@@ -77,6 +77,14 @@ function getIdCheckout({ checkout, admin }: { checkout: RegisterCheckout; admin?
     return idCheckout;
 }
 
+/** Send this after the event that reloads the tables. */
+function emitDeletedRegistrations(checkout: RegisterCheckout) {
+    const registrations = checkout.cart.deleteRegistrations.map(item => item.registration);
+    if (registrations.length) {
+        GlobalEventBus.sendEvent('registrations-deleted', registrations).catch(reportCaughtException('browser.application.event_listener'));
+    }
+}
+
 /**
  * Register without ui
  * @param param0
@@ -109,6 +117,7 @@ async function silentRegister({ checkout, context, admin, members }: { checkout:
             GlobalEventBus.sendEvent('members-deleted', []).catch(reportCaughtException('browser.application.event_listener'));
         }
 
+        emitDeletedRegistrations(checkout);
         checkout.clear();
     };
 
@@ -147,6 +156,7 @@ async function register({ checkout, context, admin, members }: { checkout: Regis
             GlobalEventBus.sendEvent('members-deleted', []).catch(reportCaughtException('browser.application.event_listener'));
         }
 
+        emitDeletedRegistrations(checkout);
         checkout.clear();
     };
 

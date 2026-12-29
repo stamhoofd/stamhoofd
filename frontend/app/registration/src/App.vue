@@ -51,6 +51,7 @@ function getRoot() {
         return new ComponentWithProperties(PromiseView, {
             promise: async () => {
                 await appNavigate(AppRoute.Dashboard, { properties: { organization: context.value.organization, adjustHistory: false } });
+                return null;
             },
         });
     }

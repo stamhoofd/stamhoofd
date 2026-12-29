@@ -30,7 +30,7 @@ const meta = {
                     '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. Met `filled` krijgt het icoon wel een vierkant in de kleur van `variant`, zoals de pakketten na de naam van een vereniging. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
                     '- `large` (36 px) voor de titel van een rij, zoals de vroegere `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item, en `progress` een [STProgressRing](/docs/feedback-stprogressring--docs) met een voortgang van 0 tot 1. Een aantal gaat voor op een badge, en een badge op de voortgang. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
-                    'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
+                    'Voor de look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
                     '',
                     '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw, `variant="transparent"` toont een icoon zonder vierkant. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s. `radius="circle"` is voor personen, zoals de profielfoto of initialen van een lid.',
                     '',
@@ -280,7 +280,7 @@ export const LegacyComparison: Story = {
                     <figure><span class="icon small email" /></figure>
                 </figure>
                 <STThumbnail icon="email" variant="error" size="large" />
-                <span class="note">-</span>
+                <span class="note">Icoon in het midden, legacy 1,5 px naar rechts</span>
 
                 <span>IconContainer (aside-icon)</span>
                 <figure class="style-image-with-icon">
@@ -288,7 +288,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny add" /></aside>
                 </figure>
                 <STThumbnail icon="key" badge="add" size="large" />
-                <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
+                <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895). Icoon in het midden, legacy 1,5 px naar rechts</span>
 
                 <span>IconContainer (aside met small stroke)</span>
                 <figure class="style-image-with-icon error">
@@ -296,7 +296,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon small stroke unlock" /></aside>
                 </figure>
                 <STThumbnail icon="email" variant="error" badge="unlock" badge-variant="error" badge-size="medium" badge-outlined size="large" />
-                <span class="note">-</span>
+                <span class="note">Icoon in het midden, legacy 1,5 px naar rechts</span>
 
                 <span>PaymentMethodIcon (logo)</span>
                 <figure class="style-image-with-icon gray">
@@ -317,7 +317,7 @@ export const LegacyComparison: Story = {
                     <figure><span class="icon bank" /></figure>
                 </figure>
                 <STThumbnail icon="bank" icon-size="large" size="large" />
-                <span class="note">-</span>
+                <span class="note">Icoon in het midden, legacy 1,5 px naar rechts</span>
 
                 <span>PaymentRow (type en status)</span>
                 <figure class="style-image-with-icon gray">
@@ -341,7 +341,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="style-bubble primary">3</span></aside>
                 </figure>
                 <STThumbnail icon="membership-filled" variant="gray" size="large" :count="3" />
-                <span class="note">-</span>
+                <span class="note">Icoon in het midden, legacy 1,5 px naar rechts</span>
             </div>`,
     }),
 };

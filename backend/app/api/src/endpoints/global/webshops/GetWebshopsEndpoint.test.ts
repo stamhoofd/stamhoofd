@@ -21,9 +21,12 @@ import {
     OrderStatus,
     Permissions,
     ResourcePermissions,
+    SeatingPlan,
     SortItemDirection,
     WebshopMetaData,
     WebshopStatus,
+    WebshopTicketType,
+    WebshopType,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -942,6 +945,285 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
             expect(response.status).toBe(200);
             expect(response.body.results).toHaveLength(1);
             expect(response.body.results[0].id).toBe(archivedWebshop.id);
+        });
+    });
+
+    describe('Filtering on dates, type and number of orders', () => {
+        const setup = async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const platformAdmin = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(platformAdmin);
+
+            const createWebshop = async (meta: Partial<WebshopMetaData> = {}) =>
+                await new WebshopFactory({
+                    organizationId: organization.id,
+                    meta: WebshopMetaData.create(meta),
+                }).create();
+
+            const fetchIds = async (filter: StamhoofdFilter) => {
+                const response = await testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        host: 'platform.stamhoofd.app',
+                        query: new LimitedFilteredRequest({
+                            filter: { $and: [{ organizationId: organization.id }, filter] },
+                            limit: 100,
+                        }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                );
+                return response.body.results.map((r) => r.id);
+            };
+
+            return { organization, createWebshop, fetchIds };
+        };
+
+        const march = new Date('2026-03-15T12:00:00Z');
+        const april = new Date('2026-04-15T12:00:00Z');
+        const may = new Date('2026-05-15T12:00:00Z');
+
+        test('Can filter webshops by opening date', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const opensInMarch = await createWebshop({ openAt: march });
+            const opensInMay = await createWebshop({ openAt: may });
+            const withoutOpeningDate = await createWebshop();
+
+            expect(await fetchIds({ openAt: { $gt: april } })).toEqual([opensInMay.id]);
+            // A webshop without an opening date is open from the start
+            expect(await fetchIds({ openAt: { $lt: april } })).toIncludeSameMembers([
+                opensInMarch.id,
+                withoutOpeningDate.id,
+            ]);
+            expect(await fetchIds({ openAt: { $eq: null } })).toEqual([withoutOpeningDate.id]);
+            expect(await fetchIds({ $not: { openAt: { $eq: null } } })).toIncludeSameMembers([
+                opensInMarch.id,
+                opensInMay.id,
+            ]);
+        });
+
+        test('Can filter webshops by closing date', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const closesInMarch = await createWebshop({ availableUntil: march });
+            const closesInMay = await createWebshop({ availableUntil: may });
+            const withoutClosingDate = await createWebshop();
+
+            // A webshop without a closing date never closes, so it is still open after any date
+            expect(await fetchIds({ availableUntil: { $gt: april } })).toIncludeSameMembers([
+                closesInMay.id,
+                withoutClosingDate.id,
+            ]);
+            expect(await fetchIds({ availableUntil: { $lt: april } })).toEqual([closesInMarch.id]);
+            expect(
+                await fetchIds({ $not: { availableUntil: { $lt: april } } }),
+            ).toIncludeSameMembers([closesInMay.id, withoutClosingDate.id]);
+
+            // The filters that the date filter builds for 'is' and 'is not'
+            const startOfDay = new Date('2026-03-15T00:00:00Z');
+            const endOfDay = new Date('2026-03-15T23:59:59Z');
+            expect(
+                await fetchIds({
+                    $and: [
+                        { availableUntil: { $gte: startOfDay } },
+                        { availableUntil: { $lte: endOfDay } },
+                    ],
+                }),
+            ).toEqual([closesInMarch.id]);
+            expect(
+                await fetchIds({
+                    $or: [
+                        { availableUntil: { $lt: startOfDay } },
+                        { availableUntil: { $gt: endOfDay } },
+                    ],
+                }),
+            ).toIncludeSameMembers([closesInMay.id, withoutClosingDate.id]);
+
+            expect(await fetchIds({ availableUntil: { $eq: null } })).toEqual([
+                withoutClosingDate.id,
+            ]);
+            expect(
+                await fetchIds({ $not: { availableUntil: { $eq: null } } }),
+            ).toIncludeSameMembers([closesInMarch.id, closesInMay.id]);
+        });
+
+        test('Can filter webshops by creation date, also together with a filter on the organization', async () => {
+            const { organization, createWebshop, fetchIds } = await setup();
+            const createdInMarch = await createWebshop();
+            createdInMarch.createdAt = march;
+            await createdInMarch.save();
+            const createdInMay = await createWebshop();
+            createdInMay.createdAt = may;
+            await createdInMay.save();
+
+            expect(
+                await fetchIds({
+                    $and: [
+                        { createdAt: { $lt: april } },
+                        { organization: { $elemMatch: { id: organization.id } } },
+                    ],
+                }),
+            ).toEqual([createdInMarch.id]);
+        });
+
+        test('Can filter webshops by type, also when the type is not stored yet', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const donations = await createWebshop({ type: WebshopType.Donations });
+            const performance = await createWebshop({ type: WebshopType.Performance });
+
+            // Webshops saved before the type existed
+            const oldMeta = { ticketType: WebshopTicketType.Tickets };
+            const oldPerformance = await createWebshop({
+                ...oldMeta,
+                seatingPlans: [SeatingPlan.create({ name: 'Zaal' })],
+            });
+            const oldEvent = await createWebshop(oldMeta);
+            const oldWebshop = await createWebshop();
+            for (const webshop of [oldPerformance, oldEvent, oldWebshop]) {
+                await Database.update(
+                    "UPDATE webshops SET meta = JSON_REMOVE(meta, '$.value.type') WHERE id = ?",
+                    [webshop.id],
+                );
+            }
+
+            expect(
+                await fetchIds({ type: { $in: [WebshopType.Performance] } }),
+            ).toIncludeSameMembers([performance.id, oldPerformance.id]);
+            expect(await fetchIds({ type: { $in: [WebshopType.Event] } })).toEqual([oldEvent.id]);
+            expect(
+                await fetchIds({ type: { $in: [WebshopType.Webshop, WebshopType.Donations] } }),
+            ).toIncludeSameMembers([oldWebshop.id, donations.id]);
+        });
+
+        test('Can filter webshops with and without a seating plan', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const withSeatingPlan = await createWebshop({
+                seatingPlans: [SeatingPlan.create({ name: 'Zaal' })],
+            });
+            const withoutSeatingPlan = await createWebshop();
+
+            expect(await fetchIds({ hasSeatingPlan: { $in: [1] } })).toEqual([withSeatingPlan.id]);
+            expect(await fetchIds({ hasSeatingPlan: { $in: [0] } })).toEqual([
+                withoutSeatingPlan.id,
+            ]);
+        });
+
+        test('Can filter webshops by the same number of orders as the returned order count', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const withoutOrders = await createWebshop();
+            const withOrders = await createWebshop();
+
+            await new OrderFactory({ webshop: withOrders }).create();
+            await new OrderFactory({ webshop: withOrders, status: OrderStatus.Canceled }).create();
+            await new OrderFactory({ webshop: withOrders, status: OrderStatus.Deleted }).create();
+            const unfinishedOrder = await new OrderFactory({ webshop: withoutOrders }).create();
+            unfinishedOrder.number = null;
+            await unfinishedOrder.save();
+
+            expect(await fetchIds({ orderCount: { $eq: 0 } })).toEqual([withoutOrders.id]);
+            expect(await fetchIds({ orderCount: { $eq: 2 } })).toEqual([withOrders.id]);
+            expect(await fetchIds({ orderCount: { $gt: 2 } })).toEqual([]);
+            expect(await fetchIds({ orderCount: { $lte: 2 } })).toIncludeSameMembers([
+                withoutOrders.id,
+                withOrders.id,
+            ]);
+        });
+
+        test('An admin limited to a tag cannot derive the number of orders of other webshops', async () => {
+            const tag = await new OrganizationTagFactory({}).create();
+            // With a single tag in the platform, access to that tag equals access to all organizations
+            await new OrganizationTagFactory({}).create();
+            const orgWithTag = await new OrganizationFactory({ tags: [tag.id] }).create();
+            const orgWithoutTag = await new OrganizationFactory({}).create();
+            const accessible = await new WebshopFactory({ organizationId: orgWithTag.id }).create();
+            const inaccessible = await new WebshopFactory({
+                organizationId: orgWithoutTag.id,
+            }).create();
+            await new OrderFactory({ webshop: accessible }).create();
+            await new OrderFactory({ webshop: inaccessible }).create();
+
+            const tagAdmin = await new UserFactory({
+                globalPermissions: Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.OrganizationTags,
+                            new Map([
+                                [
+                                    tag.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Read }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const token = await SessionService.createSession(tagAdmin);
+            const filter: StamhoofdFilter = {
+                $and: [
+                    { id: { $in: [accessible.id, inaccessible.id] } },
+                    { orderCount: { $gt: 0 } },
+                ],
+            };
+            const headers = { authorization: 'Bearer ' + token.accessToken };
+
+            const list = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: 'platform.stamhoofd.app',
+                    query: new LimitedFilteredRequest({ filter, limit: 100 }),
+                    headers,
+                }),
+            );
+            expect(list.body.results.map((r) => r.id)).toEqual([accessible.id]);
+
+            const count = await testServer.test(
+                countEndpoint,
+                Request.get({
+                    path: baseUrl + '/count',
+                    host: 'platform.stamhoofd.app',
+                    query: new CountFilteredRequest({ filter }),
+                    headers,
+                }),
+            );
+            expect(count.body.count).toBe(1);
+        });
+
+        test('An organization admin cannot derive the number of orders of a webshop', async () => {
+            const { organization, createWebshop } = await setup();
+            const webshop = await createWebshop();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Webshops,
+                            new Map([
+                                [
+                                    webshop.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Read }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            await expect(
+                testServer.test(
+                    countEndpoint,
+                    Request.get({
+                        path: baseUrl + '/count',
+                        host: organization.getApiHost(),
+                        query: new CountFilteredRequest({ filter: { orderCount: { $gt: 0 } } }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
         });
     });
 

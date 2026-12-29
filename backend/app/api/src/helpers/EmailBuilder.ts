@@ -93,6 +93,11 @@ export async function getEmailTemplate(data: EmailTemplateOptions) {
         }
     }
 
+    if (data.type === EmailTemplateType.RegistrationConfirmation) {
+        // Not every platform has a default registration confirmation, so no email is sent
+        return;
+    }
+
     void reportException({
         error: new Error(`Missing email template: ${data.type}`),
         boundary: 'backend.email.template',

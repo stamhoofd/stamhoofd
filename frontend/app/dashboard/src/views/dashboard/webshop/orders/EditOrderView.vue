@@ -606,6 +606,13 @@ const selectedSlot = computed({
     },
 });
 
+let didWarnTotalChange = false;
+
+function warnTotalChange() {
+    didWarnTotalChange = true;
+    new Toast($t('%ZpH'), 'warning yellow').setHide(10 * 1000).show();
+}
+
 // Other
 async function save() {
     if (saving.value || signal.aborted || !visible.value) {
@@ -621,6 +628,8 @@ async function save() {
         await nextTick();
 
         const orderData = patchedOrder.value.data;
+        // The administrator only knows about the changes to the total they were warned about
+        const knownTotal = didWarnTotalChange ? orderData.totalPrice : order.data.totalPrice;
         orderData.validate(props.webshopManager.webshop!, organization.value!.meta, I18nController.i18n, true);
 
         saving.value = true;
@@ -665,6 +674,9 @@ async function save() {
         // Move all data to original order
         for (const receivedOrder of orders) {
             if (receivedOrder.id === order.id) {
+                if (!isNew && receivedOrder.data.totalPrice !== knownTotal) {
+                    warnTotalChange();
+                }
                 order.deepSet(receivedOrder);
             }
         }
@@ -699,7 +711,7 @@ async function addProduct() {
                 selectDefaultContactPerson(clone);
 
                 if (!isNew && clone.totalPrice !== patchedOrder.value.data.totalPrice) {
-                    new Toast($t('%ZpH'), 'warning yellow').setHide(10 * 1000).show();
+                    warnTotalChange();
                 }
 
                 patchOrder.value = patchOrder.value.patch({ data: clone });
@@ -740,7 +752,7 @@ async function editCartItem(cartItem: CartItem) {
                         }
 
                         if (clone.totalPrice !== patchedOrder.value.data.totalPrice) {
-                            new Toast($t('%ZpH'), 'warning yellow').setHide(10 * 1000).show();
+                            warnTotalChange();
                         }
 
                         patchOrder.value = patchOrder.value.patch({
@@ -767,7 +779,7 @@ async function deleteItem(cartItem: CartItem) {
     clone.removeItem(cartItem);
 
     if (clone.price !== patchedOrder.value.data.cart.price) {
-        new Toast($t('%ZpH'), 'warning yellow').setHide(10 * 1000).show();
+        warnTotalChange();
     }
 
     addPatch({

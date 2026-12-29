@@ -1481,6 +1481,7 @@ export async function deleteInvitationsForMembers({ members, group, context, own
         RegistrationInvitationEventBus.sendEvent('updated', {
             groupIds: new Set([group.id]),
             origin: wereItemsFetched ? 'members-table-async' : 'members-table-sync',
+            deleted: invitations.getDeletes().map(id => ({ id })),
         }).catch(reportCaughtException('browser.application.event_listener'));
     } catch (e) {
         reportBrowserException('browser.components.member_action_builder', e);

@@ -79,8 +79,31 @@
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
             </p>
 
+            <STMessageBox v-if="uitpasRegistrations.some(r => r.isFailed)" class="uitpas-message" variant="warning" data-testid="uitpas-failed-message">
+                {{ $t('%aZy') }}
+                <template v-if="hasWrite" #button>
+                    <STButton variant="outline" size="small" icon="retry" :loading="retryingUitpas" @click="retryUitpas">
+                        {{ $t('%1EU') }}
+                    </STButton>
+                </template>
+            </STMessageBox>
+            <STMessageBox v-else-if="uitpasLoadingFailed" class="uitpas-message" variant="warning" data-testid="uitpas-loading-failed-message">
+                {{ $t('%aZj') }}
+                <template #button>
+                    <STButton variant="outline" size="small" icon="retry" @click="reloadUitpasRegistrations">
+                        {{ $t('%1EU') }}
+                    </STButton>
+                </template>
+            </STMessageBox>
+
+            <UitpasNotRegisteredMessage v-if="notRegisteredUitpas.length > 0" :count="notRegisteredUitpas.length" :can-register="hasWrite" @register="registerUitpas" />
+
             <STList v-if="webshop">
-                <CartItemRow v-for="cartItem of order.data.cart.items" :key="cartItem.id" :cart-item="cartItem" :cart="order.data.cart" :webshop="webshop" :editable="false" :admin="true" />
+                <CartItemRow v-for="cartItem of order.data.cart.items" :key="cartItem.id" :cart-item="cartItem" :cart="order.data.cart" :webshop="webshop" :editable="false" :admin="true">
+                    <template #details>
+                        <OrderItemUitpasStatus :cart-item="cartItem" :registrations="uitpasRegistrations" />
+                    </template>
+                </CartItemRow>
             </STList>
 
             <hr>
@@ -106,6 +129,7 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { useEmailWarningMessage } from '@stamhoofd/components/hooks/useEmailInformation.ts';
+import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener.ts';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
@@ -121,6 +145,7 @@ import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
 import PaymentMethodName from '@stamhoofd/components/payments/components/PaymentMethodName.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
@@ -129,6 +154,7 @@ import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate } from '@stamhoofd/structures';
+import { UitpasRegistrationStatus } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
@@ -139,6 +165,10 @@ import type { ComputedRef } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import type { OpenTicketHandler } from '../tickets/TicketNavigation';
+import OrderItemUitpasStatus from '../uitpas/OrderItemUitpasStatus.vue';
+import { useOrderUitpasRegistrations } from '../uitpas/useOrderUitpasRegistrations';
+import UitpasNotRegisteredMessage from '../uitpas/UitpasNotRegisteredMessage.vue';
+import { uitpasRegistrationsChangedEvent, useUitpasRegistrationActions } from '../uitpas/useUitpasRegistrationActions';
 import { OrderActionBuilder } from './OrderActionBuilder';
 
 const props = withDefaults(defineProps<{
@@ -528,6 +558,47 @@ function downloadNewTickets() {
     });
 }
 
+// Also without numbers: canceling the registration of a removed item can fail
+const mayHaveUitpasRegistrations = computed(() => order.value.data.cart.items.some(i => i.uitpasNumbers.length > 0)
+    || !!webshop.value?.products.some(p => p.prices.some(price => price.uitpasBaseProductPriceId !== null)));
+const { registrations: uitpasRegistrations, loadingFailed: uitpasLoadingFailed, reload: reloadUitpasRegistrations } = useOrderUitpasRegistrations(
+    props.webshopManager.preview.id,
+    computed(() => canShowOrder.value && mayHaveUitpasRegistrations.value ? order.value : null),
+);
+const uitpasActions = useUitpasRegistrationActions(props.webshopManager.preview.id);
+const retryingUitpas = ref(false);
+
+async function retryUitpas() {
+    retryingUitpas.value = true;
+    try {
+        await uitpasActions.retry(uitpasRegistrations.value);
+    } finally {
+        retryingUitpas.value = false;
+    }
+}
+
+const notRegisteredUitpas = computed(() => uitpasRegistrations.value.filter(r => r.status === UitpasRegistrationStatus.NotRegistered));
+
+async function registerUitpas() {
+    try {
+        await uitpasActions.register(() => notRegisteredUitpas.value);
+    } catch (e) {
+        Toast.fromError(e).show();
+    }
+}
+
+// Registering can change the price, also when it was started from another view
+useGlobalEventListener(uitpasRegistrationsChangedEvent, async () => {
+    if (!canShowOrder.value || !mayHaveUitpasRegistrations.value) {
+        return;
+    }
+    const current = order.value;
+    const updated = await props.webshopManager.orders.fetchById(current.id);
+    if (updated) {
+        current.deepSet({ ...updated, tickets: current.tickets });
+    }
+});
+
 const recordCategories = computed(() => {
     if (!webshop.value) {
         return [];
@@ -575,3 +646,9 @@ function createPayment() {
     }).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>
+
+<style scoped>
+.uitpas-message {
+    margin-bottom: 15px;
+}
+</style>

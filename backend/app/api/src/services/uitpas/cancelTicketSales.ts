@@ -1,4 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
+import { getUitpasEndUserMessage, uitpasRequestTimeout } from './uitpasRequests.js';
 
 async function cancelTicketSale(access_token: string, ticketSaleId: string) {
     // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/delete-a-ticket-sale
@@ -9,33 +10,41 @@ async function cancelTicketSale(access_token: string, ticketSaleId: string) {
     const requestOptions = {
         method: 'DELETE',
         headers: myHeaders,
+        signal: AbortSignal.timeout(uitpasRequestTimeout),
     };
     const response = await fetch(url, requestOptions).catch(() => {
         // Handle network errors
         throw new SimpleError({
-            code: 'uitpas_unreachable_registering_ticket_sales',
-            message: 'Network issue when registering UiTPAS ticket sales',
-            human: $t('%a7I'),
+            code: 'uitpas_unreachable_canceling_ticket_sales',
+            message: 'Network issue when canceling UiTPAS ticket sales',
+            human: $t('%18C'),
         });
     });
-    if (!response.ok) {
+    // Not found: it was already canceled
+    if (!response.ok && response.status !== 404) {
         throw new SimpleError({
-            code: 'unsuccessful_response_registering_ticket_sales',
-            message: 'Unsuccessful response when registering UiTPAS ticket sales',
-            human: $t('%18C'),
+            code: 'unsuccessful_response_canceling_ticket_sales',
+            message: 'Unsuccessful response when canceling UiTPAS ticket sales',
+            human: (await getUitpasEndUserMessage(response)) ?? $t('%18C'),
         });
     }
     return ticketSaleId;
 }
 
 /**
- * Will never throw an error, but will return array of successfully canceled ticket sale ids
+ * Never throws: returns the ids of the canceled ticket sales, and the first error when some couldn't be canceled
  */
-export async function cancelTicketSales(access_token: string, ticketSaleIds: string[]) {
+export async function cancelTicketSales(
+    access_token: string,
+    ticketSaleIds: string[],
+): Promise<{ canceled: string[]; error: unknown }> {
     // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/delete-a-ticket-sale
     const promises = ticketSaleIds.map((ticketSaleId) =>
         cancelTicketSale(access_token, ticketSaleId),
     );
     const results = await Promise.allSettled(promises);
-    return results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+    return {
+        canceled: results.filter((r) => r.status === 'fulfilled').map((r) => r.value),
+        error: results.find((r) => r.status === 'rejected')?.reason ?? null,
+    };
 }

@@ -3,7 +3,7 @@ import { column } from '@stamhoofd/node-database';
 import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import type { PayconiqAccount } from '@stamhoofd/structures';
-import { PaymentStatus, Version } from '@stamhoofd/structures';
+import { PaymentMethod, PaymentMethodHelper, PaymentStatus, Version } from '@stamhoofd/structures';
 import type { IncomingMessage } from 'http';
 import https from 'https';
 import { v4 as uuidv4 } from 'uuid';
@@ -266,28 +266,45 @@ export class PayconiqPayment extends QueryableModel {
             });
         }
 
-        const response = await this.request<PayconiqCheckout>(
-            'POST',
-            '/v3/payments',
-            {
-                reference: payment.id.replaceAll('-', ''), // 36 chars, max length is 35.... The actual id is also in the description
-                amount: Math.round(payment.price / 100), // 4 decimals to 2 decimals
-                currency: 'EUR',
-                callbackUrl:
-                    callbackUrl ??
-                    'https://' +
-                        organization.getApiHost() +
-                        '/v' +
-                        Version +
-                        '/payments/' +
-                        encodeURIComponent(payment.id) +
-                        '?exchange=true',
-                returnUrl,
-                description: Formatter.sepaPaymentSlug(description).substring(0, 140), // Lmimit to 140 chars
-            },
-            apiKey,
-            organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production',
-        );
+        let response: PayconiqCheckout | undefined;
+        try {
+            response = await this.request<PayconiqCheckout>(
+                'POST',
+                '/v3/payments',
+                {
+                    reference: payment.id.replaceAll('-', ''), // 36 chars, max length is 35.... The actual id is also in the description
+                    amount: Math.round(payment.price / 100), // 4 decimals to 2 decimals
+                    currency: 'EUR',
+                    callbackUrl:
+                        callbackUrl ??
+                        'https://' +
+                            organization.getApiHost() +
+                            '/v' +
+                            Version +
+                            '/payments/' +
+                            encodeURIComponent(payment.id) +
+                            '?exchange=true',
+                    returnUrl,
+                    description: Formatter.sepaPaymentSlug(description).substring(0, 140), // Lmimit to 140 chars
+                },
+                apiKey,
+                organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production',
+            );
+        } catch (error) {
+            const { errorType, status: statusCode } = errorDiagnostics(error);
+            void reportException({
+                error,
+                boundary: 'backend.payconiq.create_payment',
+                logger,
+                body: 'Failed to create Payconiq payment',
+                attributes: { errorType, statusCode },
+            });
+            throw new SimpleError({
+                code: 'payment_provider_unavailable',
+                message: 'Failed to create Payconiq payment',
+                human: $t('%aZd', { method: PaymentMethodHelper.getName(PaymentMethod.Payconiq) }),
+            });
+        }
 
         if (!response) throw new Error('Missing Payconiq checkout response');
         const payconiqPayment = new PayconiqPayment();
@@ -378,6 +395,9 @@ export class PayconiqPayment extends QueryableModel {
                     finish?.(paymentProviderHttpOutcome(response.statusCode ?? 0));
                     const chunks: Buffer[] = [];
 
+                    // The connection can still drop while the response is being received
+                    response.on('error', reject);
+
                     response.on('data', (chunk: Buffer) => {
                         chunks.push(chunk);
                     });
@@ -396,6 +416,19 @@ export class PayconiqPayment extends QueryableModel {
                             }
 
                             const failed = response.statusCode < 200 || response.statusCode >= 300;
+                            if (failed) {
+                                // Only log the text of Payconiq: errors can reach the customer
+                                logger.emit({
+                                    severityNumber: SeverityNumber.WARN,
+                                    body: 'Payconiq request failed',
+                                    attributes: {
+                                        method,
+                                        statusCode: response.statusCode,
+                                        response: body.slice(0, 1000),
+                                    },
+                                });
+                            }
+
                             let json: T;
                             try {
                                 json = JSON.parse(body);

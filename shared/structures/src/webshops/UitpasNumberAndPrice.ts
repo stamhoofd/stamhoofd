@@ -9,6 +9,13 @@ export class UitpasNumberAndPrice extends AutoEncoder {
     @field({ ...upgradePriceFrom2To4DecimalPlaces })
     price: number;
 
+    /**
+     * The price without social tariff, including options and seat, that UiTPAS calculated `price` for.
+     * Null when `price` is only the social tariff of the base price.
+     */
+    @field({ decoder: IntegerDecoder, nullable: true, version: 433 })
+    regularPrice: number | null = null;
+
     @field({ decoder: StringDecoder, nullable: true })
     uitpasTariffId: string | null = null;
 }

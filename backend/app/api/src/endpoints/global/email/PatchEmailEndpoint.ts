@@ -11,19 +11,26 @@ import {
 } from '@stamhoofd/structures';
 
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
-import { patchObject } from '@stamhoofd/common-encoding';
+import { AutoEncoder, BooleanDecoder, field, patchObject } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Context } from '../../../helpers/Context.js';
 import { EmailPreviewService } from '../../../services/EmailPreviewService.js';
 import { EmailSendService } from '../../../services/EmailSendService.js';
 
 type Params = { id: string };
-type Query = undefined;
+class Query extends AutoEncoder {
+    /**
+     * Send the email without an unsubscribe button. Only for admins with full access to the platform.
+     */
+    @field({ decoder: BooleanDecoder, defaultValue: () => false })
+    allowMissingUnsubscribeButton: boolean;
+}
 type Body = AutoEncoderPatchType<EmailStruct>;
 type ResponseBody = EmailPreview;
 
 export class PatchEmailEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     bodyDecoder = EmailStruct.patchType() as Decoder<AutoEncoderPatchType<EmailStruct>>;
+    queryDecoder = Query as Decoder<Query>;
 
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'PATCH') {
@@ -58,6 +65,10 @@ export class PatchEmailEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         }
 
         if (!(await Context.auth.canAccessEmail(model, PermissionLevel.Write))) {
+            throw Context.auth.error();
+        }
+
+        if (request.query.allowMissingUnsubscribeButton && !Context.auth.hasPlatformFullAccess()) {
             throw Context.auth.error();
         }
 
@@ -207,6 +218,27 @@ export class PatchEmailEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             model.deletedAt = request.body.deletedAt;
         }
 
+        const contentChanged =
+            request.body.html !== undefined ||
+            request.body.text !== undefined ||
+            // Always defined in a patch, but empty without changes
+            !!request.body.translations?.size;
+        if (contentChanged && !Context.auth.hasPlatformFullAccess()) {
+            // The platform admin approved the previous content
+            model.allowMissingUnsubscribeButton = false;
+        }
+
+        const shouldSend =
+            request.body.status === EmailStatus.Sending ||
+            request.body.status === EmailStatus.Sent ||
+            request.body.status === EmailStatus.Queued;
+
+        if (shouldSend) {
+            // Check before saving, so a refused request does not change anything
+            model.allowMissingUnsubscribeButton = request.query.allowMissingUnsubscribeButton;
+            model.throwIfNoUnsubscribeButton();
+        }
+
         await model.save();
 
         if (rebuild) {
@@ -214,11 +246,7 @@ export class PatchEmailEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             await model.updateCount();
         }
 
-        if (
-            request.body.status === EmailStatus.Sending ||
-            request.body.status === EmailStatus.Sent ||
-            request.body.status === EmailStatus.Queued
-        ) {
+        if (shouldSend) {
             if (!(await Context.auth.canSendEmail(model))) {
                 throw Context.auth.error({
                     message: 'Cannot send emails from this sender',

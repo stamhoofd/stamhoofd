@@ -458,10 +458,9 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-icon-size: 10px;
     }
 
-    // The sizes and the visual correction (1.5 px to the right) of the icons in the legacy avatars
+    // The sizes of the icons in the legacy avatars
     &[data-size='large'] > .fallback-icon {
         --st-icon-size: 20px;
-        margin-right: -3px;
 
         @media (max-width: 350px) {
             --st-icon-size: 14px;
@@ -480,12 +479,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
-    // The size of an STIcon, but without the visual correction of the icon font. As specific as that correction.
-    &[data-size] > .own-icon {
+    // The size of an STIcon
+    > .own-icon {
         display: flex;
         width: var(--st-icon-size, 16px);
         height: var(--st-icon-size, 16px);
-        margin-right: 0;
     }
 
     // The same in both themes, like the photo below it

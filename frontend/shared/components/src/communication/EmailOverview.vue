@@ -156,7 +156,7 @@ const sender = computed(() => {
     return fromName || sendingOrganization?.name || fromAddress;
 });
 const navigate = useNavigate();
-const { patchEmail } = usePatchEmail();
+const { patchEmail, sendEmail } = usePatchEmail();
 const present = usePresent();
 const user = useUser();
 const organization = useOrganization();
@@ -287,7 +287,7 @@ async function retrySending() {
 
     isRetryingEmail.value = true;
     try {
-        await patchEmail(props.email, EmailPreview.patch({
+        await sendEmail(props.email, EmailPreview.patch({
             id: props.email.id,
             status: EmailStatus.Queued,
         }));

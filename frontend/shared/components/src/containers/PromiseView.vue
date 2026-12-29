@@ -17,8 +17,11 @@ import LoadingViewTransition from './LoadingViewTransition.vue';
 
 const props = withDefaults(
     defineProps<{
-        /** Invoked on mount and reload; resolves to the view wrapper, not an import promise. Rejections render an ErrorBox. */
-        promise: () => Promise<ComponentWithProperties>;
+        /**
+         * Invoked on mount and reload; resolves to the view wrapper, not an import promise. Rejections render an ErrorBox.
+         * Resolve to `null` after navigating to another route instead: the loading view stays behind it.
+         */
+        promise: () => Promise<ComponentWithProperties | null>;
         view?: boolean;
     }>(),
     {
@@ -68,6 +71,10 @@ function applyContentChange(change: () => void) {
 function run() {
     errorBox.value = null;
     props.promise().then(async (value) => {
+        if (value === null) {
+            return;
+        }
+
         if (!value) {
             console.error('Promise view did not return a component.', props.promise);
             throw new Error('Missing component in promise');

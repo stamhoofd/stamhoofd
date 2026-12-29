@@ -12,6 +12,8 @@
                     :placeholder="placeholder"
                     :model-value="getForLanguage(language)"
                     @update:model-value="setForLanguage($event, language)"
+                    @blur="dropEmptyLanguage(language)"
+                    @change="dropEmptyLanguage(language)"
                 />
                 <span v-if="language">
                     {{ language.toUpperCase() }}
@@ -43,6 +45,8 @@ if (typeof value.value === 'string') {
 
 const { hasLanguages } = useSwitchLanguage();
 registerTranslateableComponent(value);
+
+const editedLanguages = new Set<Language>();
 
 withDefaults(
     defineProps<{
@@ -78,8 +82,29 @@ function setForLanguage(val: string, lang: Language | null) {
         return;
     }
 
+    // An emptied language is only dropped once the field is left, so it stays while retyping
+    editedLanguages.add(lang);
     value.value = value.value.patch({
-        [lang]: val || null,
+        [lang]: val,
     });
+}
+
+function dropEmptyLanguage(lang: Language | null) {
+    if (lang === null || !hasLanguages) {
+        return;
+    }
+
+    // Only a language the user emptied themselves is dropped, not one TInputButton just added
+    const wasEdited = editedLanguages.delete(lang);
+    if (!wasEdited || value.value.getIfExists(lang)) {
+        return;
+    }
+
+    const patched = value.value.patch({
+        [lang]: null,
+    });
+
+    // Nothing left to translate, so drop back to an untranslated value like TInputButton does
+    value.value = patched.languages.length === 0 ? value.value.patch('') : patched;
 }
 </script>

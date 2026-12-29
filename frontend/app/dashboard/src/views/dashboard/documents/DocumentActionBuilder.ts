@@ -21,14 +21,15 @@ export class DocumentActionBuilder {
     navigationActions: NavigationActions;
     template: DocumentTemplatePrivate;
     addDocument?: (document: DocumentStruct) => void;
-    onDocumentsDeleted?: () => void;
+    /** Documents of a published template still exist after a deletion, with a different status. */
+    onDocumentsDeleted?: (documents: DocumentStruct[], existing: DocumentStruct[]) => void;
     $context: SessionContext;
 
     constructor(settings: {
         navigationActions: NavigationActions;
         template: DocumentTemplatePrivate;
         addDocument?: (document: DocumentStruct) => void;
-        onDocumentsDeleted?: () => void;
+        onDocumentsDeleted?: (documents: DocumentStruct[], existing: DocumentStruct[]) => void;
         $context: SessionContext;
     }) {
         this.navigationActions = settings.navigationActions;
@@ -217,7 +218,7 @@ export class DocumentActionBuilder {
                     originalDocument.deepSet(d);
                 }
             }
-            this.onDocumentsDeleted?.();
+            this.onDocumentsDeleted?.(documents, response.data);
             new Toast(documents.length === 1 ? $t('%KN') : $t('%KF', { count: documents.length.toString() }), 'success').show();
         } catch (e) {
             Toast.fromError(e).show();

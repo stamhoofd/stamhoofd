@@ -20,7 +20,7 @@
             </STInputBox>
             <div v-if="isRegistered && isNetherlands">
                 <VATNumberInput v-model="VATNumber" :country="country" :validator="validator" :required="false" :title="$t('%1CK')" />
-                <STSecondaryText class="field-description" :label="$t('Enkel verplicht voor wie BTW-plichtig is')" />
+                <STSecondaryText class="field-description" :label="$t('%aZ5')" />
             </div>
         </STSplitInputs>
 
@@ -328,7 +328,7 @@ async function chooseDetails(): Promise<boolean> {
         return true;
     }
     const choice = await CenteredMessage.show({
-        title: $t('De gegevens verschillen van de KBO'),
+        title: $t('%aZ9'),
         description: $t('%aKP'),
         diff: { beforeLabel: $t('%aLg'), afterLabel: $t('%aKR'), items: differences.value },
         buttons: [

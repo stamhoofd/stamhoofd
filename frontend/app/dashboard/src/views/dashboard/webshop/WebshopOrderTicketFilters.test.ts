@@ -213,11 +213,10 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     });
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     const opened = mode.startsWith('export') ? await selection.buildMenuSelection() : undefined;
-    const collapse = () => table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
+    const collapse = () => table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, closed: true });
     const delayed = pause();
     const generation = table.groupCountGeneration;
     if (mode === 'late count') {
-        const original = table.firstPageVersionCheck;
         const count = fetcher.fetchCount.bind(fetcher);
         const ready = pause();
         vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (...args) => {
@@ -228,7 +227,6 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
         });
         collapse();
         await ready.pending;
-        await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
         await expect.poll(() => table.fetchingData).toBe(false);
     }
 
@@ -423,13 +421,13 @@ it.each(['collapsed', 'expanded', 'columns', 'after sorting', 'after expanding']
     if (layout === 'after sorting' || layout === 'after expanding') {
         const original = table.firstPageVersionCheck;
         if (collapsed) {
-            table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+            table.setCollapsedFilter(null, { key: OrderStatus.Created, closed: false });
         } else {
             table.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping);
         }
         await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
-        expect(table.firstPageVersionCheck).not.toBe(original);
         if (layout === 'after sorting') {
+            expect(table.firstPageVersionCheck).not.toBe(original);
             selection.isAllSelected.value = true;
         }
     }
@@ -633,7 +631,7 @@ it.each([false, true].flatMap(swap => [
         }
         await manager.tickets.eventBus.sendEvent('fetched', changes);
     });
-    table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
+    table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, closed: true });
     await expect.poll(() => sync.mock.calls.length).toBe(2);
     await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
     await expect.poll(() => table.fetchingData).toBe(false);
@@ -1614,7 +1612,6 @@ it.each([false, true])('rechecks a zero count when the first page arrives before
     } else {
         table.setCollapsedFilter(collapsed);
     }
-    const original = table.firstPageVersionCheck;
     const generation = table.groupCountGeneration;
     const delayed = pause();
     const headingReady = pause();
@@ -1629,9 +1626,9 @@ it.each([false, true])('rechecks a zero count when the first page arrives before
     try {
         await headingReady.pending;
         if (restart) {
-            expect(original).toBeDefined();
-            table.setCollapsedFilter(collapsed, { key: OrderStatus.Prepared, start: 0 });
-            await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+            expect(table.firstPageVersionCheck).toBeDefined();
+            table.setCollapsedFilter(collapsed, { key: OrderStatus.Prepared, closed: true });
+            await waitForRows(table, () => table.objects, []);
             expect(table.groupCountGeneration).toBe(generation);
         } else {
             expect(table.firstPageVersionCheck).toBeUndefined();
@@ -4044,7 +4041,7 @@ it.each(['retain', 'reload', 'collapse'])('releases pending ticket headings afte
         await counts.requestGroupCount(OrderStatus.Prepared);
         expect(counts.groupCounts.get(OrderStatus.Prepared)).toBeNull();
         if (mode === 'collapse') {
-            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: 0 });
+            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, closed: true });
         } else if (mode === 'reload') {
             table.reset(false, false);
         }

@@ -3,7 +3,7 @@
         <li v-for="category of categories" :key="category.id">
             <span class="color" :class="{ colored: !!category.color }" :style="{ '--color': category.color || undefined }" />
             <span>{{ category.name }}</span>
-            <span v-if="!hidePrice && category.price !== 0" class="price">{{ formatPriceChange(category.price) }}</span>
+            <span v-if="category.price !== 0" class="price">{{ formatPriceChange(category.price) }}</span>
         </li>
     </ul>
 </template>
@@ -16,12 +16,12 @@ const props = withDefaults(defineProps<{
     seatingPlan: SeatingPlan;
     admin?: boolean;
     /**
-     * Don't mention the extra price of a category, because it is not charged
+     * What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0.
      */
-    hidePrice?: boolean;
+    getExtraCost?: (price: number) => number;
 }>(), {
     admin: false,
-    hidePrice: false,
+    getExtraCost: (price: number) => price,
 });
 
 const categories = computed(() => {
@@ -29,7 +29,7 @@ const categories = computed(() => {
     const usedIds = new Set(props.seatingPlan.sections.flatMap(s => s.rows).flatMap(r => r.seats).filter(s => s.isValidSeat).map(s => s.category));
     const rows = categories
         .filter(c => usedIds.has(c.id) && (props.admin || !c.adminOnly))
-        .map(c => ({ id: c.id, name: c.name || $t('%CL'), price: c.price, color: props.seatingPlan.getCategoryColor(c.id) }));
+        .map(c => ({ id: c.id, name: c.name || $t('%CL'), price: props.getExtraCost(c.price), color: props.seatingPlan.getCategoryColor(c.id) }));
 
     // Seats keep the id of a deleted category: they have no color and no extra price
     const hasOtherSeats = [...usedIds].some(id => !categories.some(c => c.id === id));
@@ -39,7 +39,7 @@ const categories = computed(() => {
     return rows;
 });
 
-const visible = computed(() => categories.value.length > 1 || (!props.hidePrice && categories.value.some(c => c.price !== 0)));
+const visible = computed(() => categories.value.length > 1 || categories.value.some(c => c.price !== 0));
 </script>
 
 <style lang="scss">

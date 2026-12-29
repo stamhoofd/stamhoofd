@@ -2,7 +2,7 @@
     <div class="st-view invoice-view">
         <STNavigationBar :title="title">
             <template #right>
-                <button v-if="invoice.xml && invoice.pdf" v-tooltip="$t('Download PDF in plaats van XML (niet officieel)')" type="button" class="button icon color-pdf file-pdf" @click="downloadInvoicePdf(invoice)" />
+                <button v-if="invoice.xml && invoice.pdf" v-tooltip="$t('%aZK')" type="button" class="button icon color-pdf file-pdf" @click="downloadInvoicePdf(invoice)" />
                 <button v-if="invoice.xml || invoice.pdf" type="button" class="button icon download gray" @click="downloadInvoice(invoice)" />
 
                 <button v-if="showBackForward" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />

@@ -26,7 +26,7 @@
                 <template v-if="entry.item.productPrice.uitpasBaseProductPriceId !== null && entry.item.uitpasNumbers[0]">
                     <hr v-if="hasQuestionsAboveUitpas(entry.item)" class="style-hr">
                     <h3>{{ $t('%wF') }}</h3>
-                    <UitpasNumberInput v-model="entry.item.uitpasNumbers[0].uitpasNumber" :placeholder="$t('%Zzz')" class="max" :validator="entry.errors.validator" :required="true" error-fields="uitpasNumbers.0" :error-box="entry.errors.errorBox" />
+                    <UitpasNumberInput :model-value="entry.item.uitpasNumbers[0].uitpasNumber" :placeholder="$t('%Zzz')" class="max" :validator="entry.errors.validator" :required="true" error-fields="uitpasNumbers.0" :error-box="entry.errors.errorBox" @update:model-value="entry.item.setUitpasNumber(0, $event)" />
                 </template>
             </STCard>
         </template>
@@ -246,7 +246,10 @@ async function goNext() {
     // One request per item with UiTPAS numbers, at the same time
     await Promise.all(validEntries.map(async (entry) => {
         try {
-            await validateUitpasNumbers(entry.item, webshopManager.optionalAuthenticatedServer, owner);
+            if (!await validateUitpasNumbers(entry.item, webshopManager.optionalAuthenticatedServer, owner, { confirmPriceChange: true })) {
+                valid = false;
+                return;
+            }
             setItemError(entry, null);
         } catch (e) {
             reportBrowserException('browser.webshop.bulk_item_details_view', e);

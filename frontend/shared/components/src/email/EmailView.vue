@@ -137,6 +137,8 @@ import { Formatter, sleep, throttle } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
+import { getLanguagesMissingUnsubscribeButton } from '@stamhoofd/structures/email/getLanguagesMissingUnsubscribeButton.js';
+import { confirmMissingUnsubscribeButton } from './confirmMissingUnsubscribeButton';
 import { usePatchEmail } from '../communication/hooks/usePatchEmail';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import EditorView from '../editor/EditorView.vue';
@@ -583,7 +585,7 @@ async function createEmail() {
 }
 
 const doThrottledPatch = throttle(() => patchEmail(true), 1000);
-const { patchEmail: doPatchEmail } = usePatchEmail();
+const { patchEmail: doPatchEmail, sendEmail } = usePatchEmail();
 
 async function waitForSave(timeout = 5_000) {
     // Listen for savingPAtch becomes null
@@ -717,13 +719,31 @@ async function confirmStaleTranslations(): Promise<boolean> {
     });
 }
 
+/**
+ * The languages of the message that miss an unsubscribe button, including the last changes in the editor.
+ */
+async function getLanguagesWithoutUnsubscribeButton() {
+    const derived = await contentLanguage.getDerivedContent();
+    if (!patchedEmail.value || !sendAsEmail.value) {
+        return [];
+    }
+    return getLanguagesMissingUnsubscribeButton(derived ? patchedEmail.value.patch(contentLanguage.patchDerivedContent(Email.patch({}), derived)) : patchedEmail.value);
+}
+
+let isPreparingToSend = false;
 async function send() {
+    if (isPreparingToSend) {
+        // A second click would ask every confirmation twice
+        return;
+    }
+    isPreparingToSend = true;
     touchedByUser = true;
     autoSaveSuspended.value = true;
     let done = false;
     try {
         done = await doSend();
     } finally {
+        isPreparingToSend = false;
         if (!done) {
             autoSaveSuspended.value = false;
         }
@@ -768,6 +788,16 @@ async function doSend(): Promise<boolean> {
         return false;
     }
 
+    // Warn here, where the button can still be added. Others get the error of the backend.
+    const languagesWithoutButton = auth.hasPlatformFullAccess() ? await getLanguagesWithoutUnsubscribeButton() : [];
+    const allowMissingUnsubscribeButton = languagesWithoutButton.length > 0;
+    if (allowMissingUnsubscribeButton && !await confirmMissingUnsubscribeButton({
+        confirmText: $t('%aaA'),
+        languages: patchedEmail.value?.translations.size ? languagesWithoutButton.filter(language => language !== null) : [],
+    })) {
+        return false;
+    }
+
     if (hasMoreSettings.value) {
         // Just save the patch
         try {
@@ -786,6 +816,7 @@ async function doSend(): Promise<boolean> {
                 AsyncComponent(() => import('./EmailSendSettingsView.vue'), {
                     editEmail: patchedEmail.value,
                     willSend: willSend.value,
+                    allowMissingUnsubscribeButton,
                 }),
             ],
         });
@@ -831,16 +862,11 @@ async function doSend(): Promise<boolean> {
             // Merge the derived html/text/json into the language that is currently in the editor
             body = contentLanguage.patchDerivedContent(body, derived);
         }
-        const response = await context.value.authenticatedServer.request({
-            method: 'PATCH',
-            path: '/email/' + email.value.id,
-            body,
-            decoder: EmailPreview as Decoder<EmailPreview>,
-            owner,
-            shouldRetry: false,
-        });
+        if (!await sendEmail(email.value, body, { allowMissingUnsubscribeButton })) {
+            sending.value = false;
+            return false;
+        }
 
-        email.value.deepSet(response.data);
         if (email.value.sendAsEmail) {
             Toast.success($t('%vJ')).show();
         } else {

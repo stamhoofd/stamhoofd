@@ -5,7 +5,7 @@ type RegistrationInvitationEventName = 'updated';
 
 // makes it possible for the listener to decide to do something depending on the origin
 export type RegistrationInvitationEvenOrigin = 'invitations-table' | 'members-table-sync' | 'members-table-async';
-type RegistrationInvitationEventNameValue = { groupIds: Set<string>; origin?: RegistrationInvitationEvenOrigin };
+type RegistrationInvitationEventNameValue = { groupIds: Set<string>; origin?: RegistrationInvitationEvenOrigin; deleted?: { id: string }[] };
 
 export const RegistrationInvitationEventBus = new EventBus<RegistrationInvitationEventName, RegistrationInvitationEventNameValue>();
 

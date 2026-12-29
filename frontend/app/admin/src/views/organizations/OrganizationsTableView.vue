@@ -124,8 +124,8 @@ function getRequiredFilter(): StamhoofdFilter | null {
     return null;
 }
 
-useGlobalEventListener('organizations-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('organizations-deleted', (deleted: Organization[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted);
 });
 
 const objectFetcher = useOrganizationsObjectFetcher({
@@ -436,7 +436,7 @@ async function removeTagFromOrganizations(organizations: Organization[], tag: Or
     await applyTagsPatchToOrganizations(toUpdate, tagsPatch);
 
     if (props.tag && tagsToRemove.includes(props.tag.id)) {
-        tableObjectFetcher.reset(true, true);
+        tableObjectFetcher.reloadAfterDelete(toUpdate);
     }
 }
 

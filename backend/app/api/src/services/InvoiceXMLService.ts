@@ -18,6 +18,7 @@ import {
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, STMath } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
+import { InvoicePaymentHelper } from '../helpers/InvoicePaymentHelper.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { UploadedFileService } from './UploadedFileService.js';
@@ -77,10 +78,17 @@ export class InvoiceXMlService {
             company.VATNumber ? company.VATNumber.substring(2) : companyNumberOrVAT
         ).replace(/\D+/g, '');
 
-        const payments = await Payment.select().where('invoiceId', invoice.id).fetch();
-        // Credits are lines on the invoice, so the other payment tells how the total is paid
-        const payment =
-            payments.find((p) => p.method !== PaymentMethod.Credits) ?? payments[0] ?? null;
+        // Credits are lines on the invoice, so the other payments tell how the total is paid
+        const payments = InvoicePaymentHelper.withoutCredits(
+            await Payment.select().where('invoiceId', invoice.id).orderBy('createdAt').fetch(),
+        );
+        const succeeded = payments.filter((p) => p.status === PaymentStatus.Succeeded);
+        const payment = InvoicePaymentHelper.getMainPayment(payments);
+        const paidPrice =
+            succeeded.length === payments.length
+                ? invoice.totalWithVAT
+                : succeeded.reduce((sum, p) => sum + p.price, 0);
+        const unpaidPrice = invoice.totalWithVAT - paidPrice;
 
         const pdfBuffer = await InvoicePdfService.downloadPdf(invoice);
         if (!pdfBuffer) {
@@ -107,15 +115,14 @@ export class InvoiceXMlService {
             return Formatter.escapeHtml(a);
         }
 
-        function price(price: number, options?: { invert?: boolean; round?: boolean }) {
-            if (options?.round ?? true) {
-                return esc(
-                    (
-                        STMath.round(((options?.invert ? multiplyAmounts : 1) * price) / 100) / 100
-                    ).toFixed(2),
-                );
-            }
-            return esc((((options?.invert ? multiplyAmounts : 1) * price) / 100_00).toString());
+        // The type of a credit note already tells that the amounts are credited, so their sign is inverted
+        function price(price: number) {
+            return esc((STMath.round((multiplyAmounts * price) / 100) / 100).toFixed(2));
+        }
+
+        // Quantities and unit prices are not rounded: multiplied, they have to match the amount of the line
+        function decimal(value: number) {
+            return esc((value / 100_00).toString());
         }
 
         // Docs: https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/
@@ -125,8 +132,6 @@ export class InvoiceXMlService {
         ubl += `<cbc:ID>${esc(invoice.number)}</cbc:ID>`;
         const date = invoice.invoicedAt;
         ubl += `<cbc:IssueDate>${esc(Formatter.dateIso(date))}</cbc:IssueDate>`;
-
-        // PEPPOL allows credit notes as negative invoices, so we always use invoice type code = invoice
 
         if (type === 'Invoice') {
             ubl += `<cbc:DueDate>${esc(Formatter.dateIso(new Date(date.getTime() + 1000 * 60 * 60 * 24 * 30)))}</cbc:DueDate>`;
@@ -278,9 +283,7 @@ export class InvoiceXMlService {
                 ),
         );
         const totalWithoutVAT = invoice.totalWithoutVAT + usedVouchers;
-        const prepaidPrice =
-            (!payment || payment.status === PaymentStatus.Succeeded ? invoice.totalWithVAT : 0) +
-            usedVouchers;
+        const prepaidPrice = paidPrice + usedVouchers;
 
         // Required for reverse charged VAT. The invoice of a Belgian customer only has it for credits that were bought before
         // the customer moved to Belgium.
@@ -326,18 +329,24 @@ export class InvoiceXMlService {
                 // in other cases we might transfer it manually or it will not have been paid already
             } else {
                 if (payment.method === PaymentMethod.Transfer) {
-                    ubl += `<cac:PaymentMeans>
+                    const organization = await Organization.getByID(invoice.organizationId, true);
+                    const { iban, creditor } = InvoicePaymentHelper.getTransferSettings(
+                        payment,
+                        organization,
+                    );
+
+                    // PEPPOL refuses a transfer without an account
+                    if (iban) {
+                        ubl += `<cac:PaymentMeans>
                                 <cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>
-                                <cbc:PaymentID>${esc(payment.transferDescription ?? '')}</cbc:PaymentID>
+                                ${payment.transferDescription ? `<cbc:PaymentID>${esc(payment.transferDescription)}</cbc:PaymentID>` : ''}
                                 <cac:PayeeFinancialAccount>
-                                    <cbc:ID>BE93733058873067</cbc:ID>
-                                    <cbc:Name>Stamhoofd</cbc:Name>
+                                    <cbc:ID>${esc(iban.replace(/\s+/g, ''))}</cbc:ID>
+                                    <cbc:Name>${esc(creditor ?? seller.name)}</cbc:Name>
                                 </cac:PayeeFinancialAccount>
                             </cac:PaymentMeans>`;
-                } else if (
-                    payment.status === PaymentStatus.Succeeded &&
-                    payment.method !== PaymentMethod.Credits
-                ) {
+                    }
+                } else if (payment.status === PaymentStatus.Succeeded) {
                     const code = 48; // card - don't specify more
 
                     ubl += `<cac:PaymentMeans>
@@ -382,7 +391,7 @@ export class InvoiceXMlService {
             <cbc:TaxInclusiveAmount currencyID="EUR">${price(invoice.totalWithVAT + usedVouchers - invoice.payableRoundingAmount)}</cbc:TaxInclusiveAmount>
             <cbc:PrepaidAmount currencyID="EUR">${prepaidPrice ? price(prepaidPrice) : '0'}</cbc:PrepaidAmount>
             <cbc:PayableRoundingAmount currencyID="EUR">${price(invoice.payableRoundingAmount)}</cbc:PayableRoundingAmount>
-            <cbc:PayableAmount currencyID="EUR">${!payment || payment.status === PaymentStatus.Succeeded ? '0' : price(invoice.totalWithVAT)}</cbc:PayableAmount>
+            <cbc:PayableAmount currencyID="EUR">${unpaidPrice ? price(unpaidPrice) : '0'}</cbc:PayableAmount>
         </cac:LegalMonetaryTotal>`;
 
         // Invoice lines
@@ -409,7 +418,7 @@ export class InvoiceXMlService {
             ubl += `
                 <cac:${type}Line>
                     <cbc:ID>${item.id}</cbc:ID>
-                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${(quantity / 100_00).toString()}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
+                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${decimal(quantity)}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
                     <cbc:LineExtensionAmount currencyID="EUR">${price(totalPrice)}</cbc:LineExtensionAmount>
                     <cac:Item>
                         ${item.description ? `<cbc:Description>${esc(item.description)}</cbc:Description>` : ''}
@@ -423,7 +432,7 @@ export class InvoiceXMlService {
                         </cac:ClassifiedTaxCategory>
                     </cac:Item>
                     <cac:Price>
-                        <cbc:PriceAmount currencyID="EUR">${price(unitPrice, { invert: false, round: false })}</cbc:PriceAmount>
+                        <cbc:PriceAmount currencyID="EUR">${decimal(unitPrice)}</cbc:PriceAmount>
                     </cac:Price>
                 </cac:${type}Line>`;
         }

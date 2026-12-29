@@ -50,7 +50,8 @@ function isExpectedRejection(error: SimpleError): boolean {
         error.code !== '' &&
         error.code !== 'buckaroo_error' &&
         error.code !== 'not_configured' &&
-        error.code !== 'payment_provider_not_configured'
+        error.code !== 'payment_provider_not_configured' &&
+        error.code !== 'payment_provider_unavailable'
     );
 }
 

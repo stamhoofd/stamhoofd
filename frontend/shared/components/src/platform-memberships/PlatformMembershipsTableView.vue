@@ -28,7 +28,7 @@ import { usePlatform } from '#hooks/usePlatform.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
-import type { PlatformMembership, StamhoofdFilter } from '@stamhoofd/structures';
+import type { PlatformMember, PlatformMembership, StamhoofdFilter } from '@stamhoofd/structures';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import { usePlatformMemberhipsObjectFetcher } from '../fetchers/usePlatformMembershipsObjectFetcher';
@@ -72,8 +72,8 @@ const defaultFilter: StamhoofdFilter = {
     },
 };
 
-useGlobalEventListener('members-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('members-deleted', (deleted: PlatformMember[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted, row => row.memberId);
 });
 useGlobalEventListener('members-registered', async () => {
     tableObjectFetcher.reset(true, true);

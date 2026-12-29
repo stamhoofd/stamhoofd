@@ -57,10 +57,10 @@
             <BillingWarningBox filter-types="webshops" class="data-table-prefix" />
             <PaymentAccountWarningBox v-if="hasReadPermissions" :config="webshopManager.preview.meta.paymentConfiguration" :private-config="webshopManager.preview.privateMeta.paymentConfiguration" @open="$navigate(Routes.PaymentAccounts)" />
 
-            <STList class="illustration-list">
+            <STList>
                 <STListItem v-if="hasReadPermissions" :selectable="true" class="left-center" data-testid="open-orders-button" @click="$navigate(Routes.Orders)">
                     <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/cart.svg">
+                        <STIllustration :src="cartIllustration" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%1JX') }}
@@ -75,7 +75,7 @@
 
                 <STListItem v-if="hasSeating && hasReadPermissions" :selectable="true" class="left-center" data-testid="open-seating-button" @click="$navigate(Routes.Seating)">
                     <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/seating-plan.svg">
+                        <STIllustration :src="seatingPlanIllustration" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%aXs') }}
@@ -90,7 +90,7 @@
 
                 <STListItem v-if="hasTickets && hasScanPermissions" :selectable="true" class="left-center" data-testid="scan-tickets-button" @click="$navigate(Routes.Tickets)">
                     <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/scanner.svg">
+                        <STIllustration :src="scannerIllustration" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%1j') }}
@@ -105,7 +105,7 @@
 
                 <STListItem v-if="hasReadPermissions" :selectable="true" class="left-center" data-testid="open-statistics-button" @click="$navigate(Routes.Statistics)">
                     <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/diagram.svg">
+                        <STIllustration :src="diagramIllustration" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%Pa') }}
@@ -118,9 +118,20 @@
                     </template>
                 </STListItem>
 
+                <STListItem v-if="hasUitpas && hasReadPermissions" selectable left-align="center" data-testid="open-uitpas-registrations-button" @click="$navigate(Routes.UitpasRegistrations)">
+                    <template #left>
+                        <STIllustration :src="uitpasIllustration" />
+                    </template>
+                    <STListItemTitle :title="$t('%aZl')" :level="2" />
+                    <STSecondaryText :label="$t('%aa2')" />
+                    <template #right>
+                        <STListItemArrow />
+                    </template>
+                </STListItem>
+
                 <STListItem :selectable="true" class="left-center" element-name="a" :href="'https://'+webshopUrl" target="_blank">
                     <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/earth.svg">
+                        <STIllustration :src="earthIllustration" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%Pc') }}
@@ -389,6 +400,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import PaymentAccountWarningBox from '@stamhoofd/components/payments/PaymentAccountWarningBox.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STIllustration from '@stamhoofd/ui/typography/STIllustration.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import cartIllustration from '@stamhoofd/assets/images/illustrations/cart.svg';
+import diagramIllustration from '@stamhoofd/assets/images/illustrations/diagram.svg';
+import earthIllustration from '@stamhoofd/assets/images/illustrations/earth.svg';
+import scannerIllustration from '@stamhoofd/assets/images/illustrations/scanner.svg';
+import seatingPlanIllustration from '@stamhoofd/assets/images/illustrations/seating-plan.svg';
+import uitpasIllustration from '@stamhoofd/assets/images/illustrations/uitpas.svg';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
@@ -417,6 +436,7 @@ enum Routes {
     Seating = 'zaalplan',
     Tickets = 'tickets-scannen',
     Statistics = 'statistieken',
+    UitpasRegistrations = 'uitpas',
     EditGeneral = 'algemeen',
     EditPage = 'vormgeving',
     EditLink = 'link',
@@ -464,6 +484,12 @@ defineRoute({
 defineRoute({
     url: Routes.Statistics,
     component: async () => (await import('./statistics/WebshopStatisticsView.vue')).default,
+    defaultProperties: () => ({ webshopManager: webshopManager.value }),
+});
+
+defineRoute({
+    url: Routes.UitpasRegistrations,
+    component: async () => (await import('./uitpas/UitpasRegistrationsTableView.vue')).default,
     defaultProperties: () => ({ webshopManager: webshopManager.value }),
 });
 
@@ -687,6 +713,7 @@ const hasScanPermissions = computed(() => auth.canAccessWebshopTickets(props.pre
 const isTicketsOnly = computed(() => webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets);
 const hasTickets = computed(() => webshopManager.value.preview.meta.ticketType !== WebshopTicketType.None);
 const hasSeating = computed(() => webshopManager.value.preview.meta.seatingPlans.length > 0 && (!webshop.value || !!webshop.value?.products?.find(p => p.seatingPlanId !== null)));
+const hasUitpas = computed(() => webshop.value?.products.some(p => p.prices.some(price => price.uitpasBaseProductPriceId !== null)) ?? false);
 // Not for every webshop with tickets: only the ones that use a seating plan, or are likely to need one
 const canManageSeatingPlans = computed(() => webshopManager.value.preview.meta.seatingPlans.length > 0 || webshopManager.value.preview.meta.type === WebshopType.Performance);
 

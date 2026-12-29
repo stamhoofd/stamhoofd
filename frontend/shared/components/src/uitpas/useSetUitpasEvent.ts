@@ -6,6 +6,7 @@ import type { Ref } from 'vue';
 import { nextTick } from 'vue';
 import { useGetOfficialUitpasSocialTariff } from './useGetOfficialUitpasSocialTariff';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { Formatter } from '@stamhoofd/utility';
 
 type EventResponse = {
     '@id': string;
@@ -101,9 +102,7 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
     };
 
     const setUitpasEvent = async (uitpasEvent: UitpasEventResponse | null): Promise<void> => {
-        // store the new details
-        addProductPatch({ uitpasEvent });
-        await nextTick();
+        const productPatch = Product.patch({ id: patchedProduct.value.id, uitpasEvent });
 
         if (uitpasEvent) {
             const uitpasTariffs = patchedProduct.value.prices.filter(p => !!p.uitpasBaseProductPriceId);
@@ -120,19 +119,29 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
                 if (p.price !== newReducedPrice) {
                     Toast.warning($t('%Zbk', { tariffName: p.name })).setHide(null).show();
                 }
-                const patch = ProductPrice.patch({ id: p.id, price: newReducedPrice });
-                const produchtPatch = Product.patch({ id: patchedProduct.value.id });
-                produchtPatch.prices.addPatch(patch);
-                addProductPatch(produchtPatch);
-                await nextTick();
+                productPatch.prices.addPatch(ProductPrice.patch({ id: p.id, price: newReducedPrice }));
             }
         }
+
+        // Only now, so the event isn't linked without its tariffs when UiTPAS is unreachable
+        addProductPatch(productPatch);
+        await nextTick();
     };
 
     const clearUitpasEvent = async () => {
         // remove uitpas event
         addProductPatch({ uitpasEvent: null });
         await nextTick();
+
+        const hasExtraCosts = patchedProduct.value.optionMenus.length > 0 || patchedProduct.value.seatingPlanId !== null;
+        for (const p of patchedProduct.value.prices) {
+            if (hasExtraCosts && p.reducesExtraCosts) {
+                Toast.warning($t('%aZQ', {
+                    tariffName: p.name,
+                    percentage: Formatter.percentage(p.uitpasExtraCostsDiscount),
+                })).setHide(null).show();
+            }
+        }
     };
 
     return {

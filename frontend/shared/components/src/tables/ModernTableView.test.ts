@@ -206,6 +206,38 @@ test('retains selection across recycled rows and opens details in sorted order',
     expect(properties.getNext(properties.item)).toEqual(items[77]);
 });
 
+test.each([1200, 390])('keeps the rows, count and selection at %ipx while the table loads again', async (width) => {
+    const items = ['A', 'B', 'C'].map(id => ({ id }));
+    const { table, tableObjectFetcher } = await useTestTable(width, items);
+    const labels = () => [...table.querySelectorAll<HTMLElement>('.table-body .table-row')].filter(row => row.style.display !== 'none')
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+        .map(row => row.querySelector('.placeholder-skeleton') ? 'loading' : row.textContent!.match(/Item (.)/)?.[1]);
+    const count = () => document.querySelector('h1 .title-suffix')?.textContent?.trim();
+    await expect.poll(labels).toEqual(['A', 'B', 'C']);
+    await expect.poll(count).toBe('3');
+
+    items.splice(0, 1);
+    const fetch = tableObjectFetcher.objectFetcher.fetch;
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => release = resolve);
+    tableObjectFetcher.objectFetcher.fetch = async (...args) => {
+        await ready;
+        return fetch(...args);
+    };
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => seen.add(labels().join() + ' ' + count()));
+    observer.observe(document.querySelector('[data-testid=table]')!, { childList: true, subtree: true, characterData: true, attributes: true });
+    onTestFinished(() => observer.disconnect());
+    tableObjectFetcher.reset(true, true);
+    await nextTick();
+    expect(labels()).toEqual(['A', 'B', 'C']);
+    expect(count()).toBe('3');
+    release();
+    await expect.poll(labels).toEqual(['B', 'C']);
+    await expect.poll(count).toBe('2');
+    expect([...seen].filter(state => state.includes('loading'))).toEqual([]);
+});
+
 test.each([1200, 390])('sorts on the first column by default at %ipx, also when a phone shows it as the prefix', async (width) => {
     const { table, tableObjectFetcher } = await useTestTable(width, [{ id: 'A' }], { prefixIndex: 0 });
     expect(table.querySelector('.prefix-column') !== null).toBe(width < 600);

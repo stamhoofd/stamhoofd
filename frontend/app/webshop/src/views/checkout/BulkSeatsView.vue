@@ -17,7 +17,7 @@
 
             <STErrorsDefault :error-box="errorBox" />
 
-            <SeatCategoryLegend :seating-plan="seatingPlan" :hide-price="hideSeatPrice" />
+            <SeatCategoryLegend :seating-plan="seatingPlan" :get-extra-cost="getExtraCost" />
 
             <div v-for="(seatingPlanSection, index) of seatingPlan.sections" :key="seatingPlanSection.id" class="container">
                 <hr v-if="index > 0">
@@ -71,7 +71,6 @@ const items = computed(() => checkoutManager.cart.items.filter(i => i.product.id
 const amount = computed(() => items.value.length);
 const seats = ref<CartReservedSeat[]>(items.value.flatMap(i => i.seats));
 const selectedAmount = computed(() => seats.value.length);
-const hideSeatPrice = computed(() => items.value.every(i => i.productPrice.includesExtraCosts));
 const seatingPlan = computed(() => webshop.value.meta.seatingPlans.find(p => p.id === product.value.seatingPlanId));
 
 const title = computed(() => getSeatSelectionTitle(amount.value, selectedAmount.value) + '.');
@@ -94,6 +93,22 @@ const reservedSeats = computed(() => {
     const ownReserved = items.value.flatMap(i => i.reservedSeats);
     return product.value.reservedSeats.filter(r => !ownReserved.find(rr => rr.equals(r)));
 });
+
+// The full price when not all items pay the same for a seat
+function getExtraCost(price: number) {
+    const costs = items.value.map(i => i.getExtraCost(price));
+    return costs.length > 0 && costs.every(c => c === costs[0]) ? costs[0] : price;
+}
+
+// The seat selection drops the seats that got taken since they were chosen: tell which ones
+const takenSeats = seats.value.filter(s => seatingPlan.value && !seatingPlan.value.isValidSeat(s, reservedSeats.value));
+if (takenSeats.length > 0) {
+    errorBox.value = new ErrorBox(new SimpleError({
+        code: 'seats_unavailable',
+        message: 'Seats unavailable',
+        human: $t('%sK') + ' ' + takenSeats.map(s => s.getNameString(webshop.value, product.value)).join(', '),
+    }));
+}
 
 function setSeats(newSeats: ReservedSeat[]) {
     seats.value = newSeats.map(s => CartReservedSeat.create(s));

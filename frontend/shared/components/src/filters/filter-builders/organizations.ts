@@ -68,7 +68,12 @@ const getOrganizationAdminUIFilterBuilders: () => UIFilterBuilders = () => {
     return builders;
 };
 
-export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: boolean } = { onlyBaseFilters: false }) {
+export function useGetOrganizationUIFilterBuilders(options: {
+    /** Only the filters every user that can reach the organization may use. */
+    onlyBaseFilters?: boolean;
+    /** Leaves out the filters that can reveal data of people: members, administrators, billing details and documents. */
+    hidePersonalData?: boolean;
+} = {}) {
     const platform = usePlatform();
     const _user = useUser();
     const auth = useAuth();
@@ -91,6 +96,14 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
         }
 
         return filter;
+    }
+
+    function ifPersonalData(filter: UIFilterBuilder | null) {
+        if (options.hidePersonalData) {
+            return null;
+        }
+
+        return ifNotBase(filter);
     }
 
     function ifNotPlatform(filter: UIFilterBuilder | null) {
@@ -362,7 +375,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                         icon: 'link',
                         key: 'uri',
                     }),
-                    ifNotBase(new GroupUIFilterBuilder({
+                    ifPersonalData(new GroupUIFilterBuilder({
                         name: $t('%1EH'),
                         icon: 'links',
                         description: $t('%aFH'),
@@ -373,7 +386,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             },
                         },
                     })),
-                    ifNotPlatform(ifNotBase(new GroupUIFilterBuilder({
+                    ifNotPlatform(ifPersonalData(new GroupUIFilterBuilder({
                         name: $t('%K5'),
                         icon: 'links',
                         description: $t('%aFG'),
@@ -384,7 +397,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             },
                         },
                     }))),
-                    ifNotBase(new GroupUIFilterBuilder({
+                    ifPersonalData(new GroupUIFilterBuilder({
                         name: $t('%1Ke'),
                         icon: 'links',
                         description: $t('%aGD'),
@@ -395,7 +408,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             },
                         },
                     })),
-                    ifFullAccess(ifNotBase(new GroupUIFilterBuilder({
+                    ifFullAccess(ifPersonalData(new GroupUIFilterBuilder({
                         name: $t('%tw'),
                         icon: 'links',
                         description: $t('%aFS'),

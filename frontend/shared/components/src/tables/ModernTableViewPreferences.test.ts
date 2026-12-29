@@ -1415,7 +1415,7 @@ test('navigates through grouped orders in both directions without opening headin
     expect(properties.getNext(next)).toBeNull();
 });
 
-test('keeps the heading at row 10,000 in place during both delayed page requests without loading earlier rows again', async () => {
+test('keeps the heading at row 10,000 in place and only loads the rows of an opened group', async () => {
     const items = [{ id: '00000' }];
     const { extra, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
     const list = document.querySelector<HTMLElement>('[data-testid=table-list]')!;
@@ -1427,7 +1427,7 @@ test('keeps the heading at row 10,000 in place during both delayed page requests
         items.push({ id: String(i).padStart(5, '0') });
     }
 
-    let delay: Promise<void> | undefined;
+    let ready = Promise.resolve();
     const pages: { after?: string; results: Item[] }[] = [];
     // Like the orders fetcher, associate the stored sort key with the exact request.
     const cursors = new WeakMap<LimitedFilteredRequest, string>();
@@ -1436,7 +1436,7 @@ test('keeps the heading at row 10,000 in place during both delayed page requests
         const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
         const results = items.filter(item => (!after || item.id > after) && matches(item)).slice(0, request.limit);
         pages.push({ after, results });
-        await delay;
+        await ready;
         if (results.length < request.limit) {
             return { results };
         }
@@ -1465,27 +1465,30 @@ test('keeps the heading at row 10,000 in place during both delayed page requests
     table.minimumLimit = 5;
     table.fetchMargin = tail;
 
-    for (const expanded of [false, true]) {
-        pages.length = 0;
-        let release!: () => void;
-        delay = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-        heading()!.click();
-        await expect.poll(() => pages.length).toBe(1);
-        await afterPaint();
-        expect(top()).toBe(originalTop);
-        expect(heading()?.getAttribute('aria-expanded')).toBe(String(expanded));
-        expect(table.objects).toHaveLength(prefix);
-        expect(table.objects[0]).toBe(first);
-        expect(pages[0].after).toBe('09939');
-        release();
-        const expected = items.slice(expanded ? prefix : prefix + 1);
-        await expect.poll(() => table.objects.slice(prefix)).toEqual(expected);
-        expect(pages.flatMap(p => p.results)).toEqual(expected);
-        await afterPaint();
-        expect(top()).toBe(originalTop);
-    }
+    pages.length = 0;
+    heading()!.click();
+    await afterPaint();
+    expect(top()).toBe(originalTop);
+    expect(heading()?.getAttribute('aria-expanded')).toBe('false');
+    expect(table.objects.slice(prefix)).toEqual(items.slice(prefix + 1));
+    expect(pages).toEqual([]);
+
+    let release!: () => void;
+    ready = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    heading()!.click();
+    await expect.poll(() => pages.length).toBe(1);
+    await afterPaint();
+    expect(top()).toBe(originalTop);
+    expect(heading()?.getAttribute('aria-expanded')).toBe('true');
+    expect(table.objects.slice(prefix)).toEqual(items.slice(prefix + 1));
+    release();
+    await expect.poll(() => table.objects.slice(prefix)).toEqual(items.slice(prefix));
+    expect(table.objects[0]).toBe(first);
+    expect(pages.flatMap(p => p.results)).toEqual([items[prefix]]);
+    await afterPaint();
+    expect(top()).toBe(originalTop);
 });
 
 test('keeps collapsed groups ordered, including the last and only groups, across reloads and filters', async () => {

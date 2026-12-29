@@ -342,10 +342,13 @@ export class TicketBuilder {
         }
 
         const price = ticket.getPrice(this.order);
-        if (!dryRun) {
-            this.document.text(Formatter.price(price).replace(/\xa0/g, ' ').replace(/,00/g, ''), PAGE_MARGIN, y + height, { align: 'left', width: COLUMN_MAX_WIDTH - 5 * MM });
+        if (price !== null) {
+            const text = Formatter.price(price).replace(/\xa0/g, ' ').replace(/,00/g, '');
+            if (!dryRun) {
+                this.document.text(text, PAGE_MARGIN, y + height, { align: 'left', width: COLUMN_MAX_WIDTH - 5 * MM });
+            }
+            height += this.document.heightOfString(text, { align: 'left', width: COLUMN_MAX_WIDTH - 5 * MM });
         }
-        height += this.document.heightOfString(Formatter.price(price).replace(/\xa0/g, ' ').replace(/,00/g, ''), { align: 'left', width: COLUMN_MAX_WIDTH - 5 * MM });
 
         // END LEFT COLUMN
         MAX_COLUMN_HEIGHT = height - initialColumnHeight;

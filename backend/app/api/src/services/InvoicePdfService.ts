@@ -27,6 +27,7 @@ import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
 import { rendererPostUrl, requestRenderedPdf } from './RendererClient.js';
+import { InvoicePaymentHelper } from '../helpers/InvoicePaymentHelper.js';
 import { UploadedFileService } from './UploadedFileService.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend');
@@ -75,9 +76,9 @@ export class InvoicePdfService {
     }) {
         const organization = await Organization.getByID(invoice.organizationId, true);
         const platform = await Platform.getShared();
-        // Credits are lines on the invoice, so the other payment tells how the total is paid
-        const payment =
-            payments.find((p) => p.method !== PaymentMethod.Credits) ?? payments[0] ?? null;
+        // Credits are lines on the invoice, so the other payments tell how the total is paid
+        const otherPayments = InvoicePaymentHelper.withoutCredits(payments);
+        const payment = InvoicePaymentHelper.getMainPayment(otherPayments) ?? payments[0] ?? null;
         const purchaseOrderNote = isProForma
             ? await this.getPurchaseOrderNote(invoice.payingOrganizationId)
             : null;
@@ -149,26 +150,48 @@ export class InvoicePdfService {
             !!invoice.number && totalPrice >= 0 && !invoice.isReceipt && !isProForma;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
 
+        const isDeducted =
+            otherPayments.length > 0 &&
+            otherPayments.every(
+                (p) =>
+                    p.method === PaymentMethod.AccountDeductions &&
+                    p.status === PaymentStatus.Succeeded,
+            );
+
+        // With one line, or only deductions from the Stripe balance, a sentence without an amount is enough
+        const allPaymentLines =
+            !showPayments && !isDeducted && totalPrice >= 0
+                ? InvoicePaymentHelper.getLines(otherPayments, organization)
+                : [];
+        const paymentLines = allPaymentLines.length > 1 ? allPaymentLines : [];
+        const hasPaymentLines = paymentLines.length > 0;
+
         const showPaidMessage =
             !showPayments &&
+            !hasPaymentLines &&
+            !isDeducted &&
             !!payment &&
             payment.method !== null &&
             payment.status === PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showTransferMessage =
             !showPayments &&
+            !hasPaymentLines &&
             !!payment &&
             payment.method === PaymentMethod.Transfer &&
             payment.status !== PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showDirectDebitMessage =
             !showPayments &&
+            !hasPaymentLines &&
             !!payment &&
             payment.method === PaymentMethod.DirectDebit &&
             payment.status !== PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showStripeMessage =
-            !showPayments && !payment && !!invoice.stripeAccountId && totalPrice >= 0;
+            !showPayments &&
+            (isDeducted || (!payment && !!invoice.stripeAccountId)) &&
+            totalPrice >= 0;
 
         const customerName =
             customer.firstName && customer.lastName
@@ -194,7 +217,7 @@ export class InvoicePdfService {
                 address: formatAddress(seller.address, false),
                 vatNumber: seller.VATNumber ?? '',
                 bankAccount:
-                    organization.meta.registrationPaymentConfiguration.transferSettings.iban ?? '',
+                    InvoicePaymentHelper.getTransferSettings(payment, organization).iban ?? '',
             },
 
             invoice: {
@@ -277,6 +300,7 @@ export class InvoicePdfService {
                   }
                 : null,
             purchaseOrderLabel: $t('Bestelbon'),
+            paymentLines,
             showDueDate,
             dueDate,
             showCompanyNumber,

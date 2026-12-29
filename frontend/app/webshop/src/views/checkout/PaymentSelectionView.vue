@@ -40,7 +40,7 @@
 </template>
 
 <script lang="ts" setup>
-import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ReactiveUrl } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -151,12 +151,8 @@ const confirmText = computed(() => {
 const confirmIcon = computed(() => isOnlinePayment.value ? 'card' : 'success');
 
 async function goToOrder(id: string, args: NavigationActions) {
-    // Force reload webshop (stock will have changed: prevent invalidating the cart)
-    // Update stock in background
-    webshopManager.reload().catch((e) => {
-        reportBrowserException('browser.webshop.payment_selection_view', e);
-        console.error(e);
-    });
+    // The order view clears the cart and then reloads the webshop. Not earlier: the form on the page would show the seats of
+    // this order as taken, because they are still in the cart.
 
     // The steps are on the navigation controller of the webshop: go back to the shop and show the order on top.
     // Not with replace: going back would restore the steps of the placed order.

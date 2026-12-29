@@ -39,7 +39,7 @@ function getCartItemArticles(item: CartItem): OrderArticle[] {
         name: optionMenu.name + ': ' + option.name,
         description: item.product.name,
         icon: 'add',
-        price: item.productPrice.includesExtraCosts ? 0 : option.price * item.amount,
+        price: item.getExtraCost(option.price) * item.amount,
         quantity: item.amount,
     }));
 

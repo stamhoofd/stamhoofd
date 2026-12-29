@@ -50,11 +50,11 @@ const objectFetcher = useDiscountCodesObjectFetcher(props.webshop.id);
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const filterBuilders: UIFilterBuilders = getDiscountCodesUIFilterBuilders();
 
-function refreshTable(discountCodes: PrivateDiscountCode[] = []) {
+function refreshTable(discountCodes: PrivateDiscountCode[], deleted: { id: string }[] = []) {
     for (const discountCode of discountCodes) {
         tableObjectFetcher.cacheBeforeReset(discountCode);
     }
-    tableObjectFetcher.reset(true, true);
+    tableObjectFetcher.reloadAfterDelete(deleted);
 }
 
 const actionBuilder = computed(() => new DiscountCodeActionBuilder({
