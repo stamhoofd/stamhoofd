@@ -92,7 +92,7 @@
             <STTitle :level="2">
                 {{ $t('Toegankelijkheid') }}
             </STTitle>
-            <p>{{ $t('Wie zo\'n plaats kiest, krijgt één keer deze uitleg en kan dan doorgaan of annuleren.') }}</p>
+            <p>{{ $t(`Wie zo'n plaats kiest, krijgt één keer deze uitleg en kan dan doorgaan of annuleren.`) }}</p>
             <STInputBox v-for="marking of patchedSeatingPlan.accessibility" :key="marking" :title="getSeatMarkingName(marking)" error-fields="accessibility" :error-box="errors.errorBox" class="max">
                 <STTextarea :model-value="getAccessibilityPolicy(patchedSeatingPlan, marking)" :label="getSeatMarkingName(marking)" size="small" :placeholder="getDefaultAccessibilityPolicy(marking)" :data-testid="'accessibility-policy-' + marking" @update:model-value="setPolicy(marking, $event ?? '')" />
             </STInputBox>

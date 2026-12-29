@@ -22,6 +22,8 @@ const files = import.meta.glob<string>('./fixtures/*.plan', { query: '?url', imp
 const computer = { width: 1200, height: 700 };
 const phone = { width: 390, height: 700 };
 
+const textStyle = document.createElement('style');
+
 beforeEach(() => {
     // After the tests of another file, the mouse can still be where a tab comes
     document.body.style.pointerEvents = 'none';
@@ -29,8 +31,16 @@ beforeEach(() => {
     // Without the graphics card, the shapes are the same on every computer
     const getContext = HTMLCanvasElement.prototype.getContext;
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, type: string, options?: object) {
-        return getContext.call(this, type, { ...options, willReadFrequently: true });
+        const context = getContext.call(this, type, { ...options, willReadFrequently: true });
+        if (context && 'textRendering' in context) {
+            context.textRendering = 'geometricPrecision';
+        }
+        return context;
     } as typeof getContext);
+
+    // Linux places letters on whole pixels, which moves the numbers in the seats. This gives them the same place as on a Mac.
+    textStyle.textContent = '* { text-rendering: geometricPrecision !important; }';
+    document.head.append(textStyle);
 
     // The plan moves to a zone at once. The start of the animation is so slow that it can look finished.
     const matchMedia = window.matchMedia.bind(window);
@@ -39,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks();
+    textStyle.remove();
     document.body.className = '';
     document.body.style.pointerEvents = '';
 });
