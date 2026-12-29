@@ -413,6 +413,20 @@ describe('getEmailTemplate', () => {
         expect(await getTemplateId()).toBeUndefined();
         expect(report).toHaveBeenCalledExactlyOnceWith('backend.email.template', expect.any(Error));
     });
+
+    test('Does not report a missing registration confirmation', async ({ onTestFinished }) => {
+        const type = EmailTemplateType.RegistrationConfirmation;
+        await Database.delete('DELETE FROM `email_templates` WHERE `type` = ?', [type]);
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
+
+        expect(await getEmailTemplate({ type, organizationId: organization.id })).toBeUndefined();
+        expect(report).not.toHaveBeenCalled();
+
+        const template = await new EmailTemplateFactory({ type, organization }).create();
+        const found = await getEmailTemplate({ type, organizationId: organization.id });
+        expect(found?.id).toBe(template.id);
+    });
 });
 
 describe('Email.getCombinedHtml', () => {
