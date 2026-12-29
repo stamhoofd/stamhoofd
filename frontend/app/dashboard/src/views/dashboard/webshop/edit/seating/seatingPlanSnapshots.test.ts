@@ -22,6 +22,11 @@ const files = import.meta.glob<string>('./fixtures/*.plan', { query: '?url', imp
 const computer = { width: 1200, height: 700 };
 const phone = { width: 390, height: 700 };
 
+/**
+ * macOS and Linux draw letters with other libraries, so the same letter has other pixels at its edge. The browser itself draws
+ * an outline, which is the same everywhere: in these images every letter has one in its own color, that covers its edge.
+ */
+const letterEdge = 1.5;
 const textStyle = document.createElement('style');
 
 beforeEach(() => {
@@ -30,6 +35,16 @@ beforeEach(() => {
 
     // Without the graphics card, the shapes are the same on every computer
     const getContext = HTMLCanvasElement.prototype.getContext;
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    vi.spyOn(CanvasRenderingContext2D.prototype, 'fillText').mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+        fillText.apply(this, args);
+        this.save();
+        this.strokeStyle = this.fillStyle;
+        this.lineWidth = letterEdge;
+        this.lineJoin = 'round';
+        this.strokeText(...args);
+        this.restore();
+    });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, type: string, options?: object) {
         const context = getContext.call(this, type, { ...options, willReadFrequently: true });
         if (context && 'textRendering' in context) {
@@ -38,8 +53,11 @@ beforeEach(() => {
         return context;
     } as typeof getContext);
 
-    // Linux also places letters on whole pixels, which moves the numbers in the seats. This gives them the same place as on a Mac.
-    textStyle.textContent = '* { text-rendering: geometricPrecision !important; }';
+    // Icons already look the same, and would become too thick
+    textStyle.textContent = `
+        * { text-rendering: geometricPrecision !important; -webkit-text-stroke: ${letterEdge}px currentColor; }
+        .icon { -webkit-text-stroke: 0 !important; }
+    `;
     document.head.append(textStyle);
 
     // The plan moves to a zone at once. The start of the animation is so slow that it can look finished.
@@ -82,6 +100,12 @@ async function renderHall(plan: SeatingPlan, { width, height }: typeof computer,
     const view = container as HTMLElement;
     view.dataset.testid = 'hall';
     Object.assign(view.style, { display: 'flex', flexDirection: 'column', boxSizing: 'border-box', width: `${width}px`, minHeight: `${height}px`, padding: '0 var(--st-horizontal-padding)', overflow: 'hidden' });
+    // Linux can place a line of text one pixel higher when the font has a part below the line
+    for (const face of document.fonts) {
+        if (face.family.includes('Metropolis')) {
+            Object.assign(face, { ascentOverride: '70%', descentOverride: '0%', lineGapOverride: '0%' });
+        }
+    }
     await Promise.all(['500', '600', '700'].map(weight => document.fonts.load(`${weight} 14px Metropolis`)));
     await document.fonts.ready;
     // A masterplan is only drawn once it knows its size
@@ -93,7 +117,7 @@ async function renderHall(plan: SeatingPlan, { width, height }: typeof computer,
 
 async function expectSnapshot(name: string) {
     await expect.element(page.getByTestId('hall')).toMatchScreenshot(name, {
-        // Letters are drawn a bit differently on a Mac than on the Linux of the CI, a seat or label that moves is a lot more
+        // Small differences between a Mac and the Linux of the CI. A seat or label that moves is a lot more.
         comparatorOptions: { threshold: 0.2, allowedMismatchedPixels: 60 },
         timeout: 10_000,
     });

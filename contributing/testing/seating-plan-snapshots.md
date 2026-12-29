@@ -4,7 +4,7 @@ Halls that associations built have to look the same after every change of our co
 
 ## When the test fails
 
-The error names three images: the approved one, the new one and the difference in red. In CI they are in the `different-screenshots` artifact. CI stops at the first difference, so run the test locally to see all of them:
+The error names three images: the approved one, the new one and the difference in red. In CI they are in the `different-screenshots` artifact. Run the test locally with:
 
 ```bash
 pnpm stam test components seatingPlanSnapshots
@@ -16,6 +16,8 @@ pnpm stam test components seatingPlanSnapshots
 ```bash
 pnpm stam test components seatingPlanSnapshots --update
 ```
+
+The letters in the images are thicker than in the app: macOS and Linux draw the edge of a letter differently, so the test covers it with an outline.
 
 ## Add a plan
 
