@@ -15,6 +15,7 @@ import {
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, STMath } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
+import { InvoicePaymentHelper } from '../helpers/InvoicePaymentHelper.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { UploadedFileService } from './UploadedFileService.js';
@@ -72,8 +73,17 @@ export class InvoiceXMlService {
             company.VATNumber ? company.VATNumber.substring(2) : companyNumberOrVAT
         ).replace(/\D+/g, '');
 
-        const payments = await Payment.select().where('invoiceId', invoice.id).fetch();
-        const payment = payments[0] ?? null;
+        const payments = await Payment.select()
+            .where('invoiceId', invoice.id)
+            .orderBy('createdAt')
+            .fetch();
+        const succeeded = payments.filter((p) => p.status === PaymentStatus.Succeeded);
+        const payment = InvoicePaymentHelper.getMainPayment(payments);
+        const paidPrice =
+            succeeded.length === payments.length
+                ? invoice.totalWithVAT
+                : succeeded.reduce((sum, p) => sum + p.price, 0);
+        const unpaidPrice = invoice.totalWithVAT - paidPrice;
 
         const pdfBuffer = await InvoicePdfService.downloadPdf(invoice);
         if (!pdfBuffer) {
@@ -262,14 +272,23 @@ export class InvoiceXMlService {
                 // in other cases we might transfer it manually or it will not have been paid already
             } else {
                 if (payment.method === PaymentMethod.Transfer) {
-                    ubl += `<cac:PaymentMeans>
+                    const organization = await Organization.getByID(invoice.organizationId, true);
+                    const { iban, creditor } = InvoicePaymentHelper.getTransferSettings(
+                        payment,
+                        organization,
+                    );
+
+                    // PEPPOL refuses a transfer without an account
+                    if (iban) {
+                        ubl += `<cac:PaymentMeans>
                                 <cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>
-                                <cbc:PaymentID>${esc(payment.transferDescription ?? '')}</cbc:PaymentID>
+                                ${payment.transferDescription ? `<cbc:PaymentID>${esc(payment.transferDescription)}</cbc:PaymentID>` : ''}
                                 <cac:PayeeFinancialAccount>
-                                    <cbc:ID>BE93733058873067</cbc:ID>
-                                    <cbc:Name>Stamhoofd</cbc:Name>
+                                    <cbc:ID>${esc(iban.replace(/\s+/g, ''))}</cbc:ID>
+                                    <cbc:Name>${esc(creditor ?? seller.name)}</cbc:Name>
                                 </cac:PayeeFinancialAccount>
                             </cac:PaymentMeans>`;
+                    }
                 } else if (payment.status === PaymentStatus.Succeeded) {
                     const code = 48; // card - don't specify more
 
@@ -313,9 +332,9 @@ export class InvoiceXMlService {
             <cbc:LineExtensionAmount currencyID="EUR">${price(invoice.totalWithoutVAT)}</cbc:LineExtensionAmount>
             <cbc:TaxExclusiveAmount currencyID="EUR">${price(invoice.totalWithoutVAT)}</cbc:TaxExclusiveAmount>
             <cbc:TaxInclusiveAmount currencyID="EUR">${price(invoice.totalWithVAT - invoice.payableRoundingAmount)}</cbc:TaxInclusiveAmount>
-            <cbc:PrepaidAmount currencyID="EUR">${!payment || payment.status === PaymentStatus.Succeeded ? price(invoice.totalWithVAT) : '0'}</cbc:PrepaidAmount>
+            <cbc:PrepaidAmount currencyID="EUR">${paidPrice ? price(paidPrice) : '0'}</cbc:PrepaidAmount>
             <cbc:PayableRoundingAmount currencyID="EUR">${price(invoice.payableRoundingAmount)}</cbc:PayableRoundingAmount>
-            <cbc:PayableAmount currencyID="EUR">${!payment || payment.status === PaymentStatus.Succeeded ? '0' : price(invoice.totalWithVAT)}</cbc:PayableAmount>
+            <cbc:PayableAmount currencyID="EUR">${unpaidPrice ? price(unpaidPrice) : '0'}</cbc:PayableAmount>
         </cac:LegalMonetaryTotal>`;
 
         // Invoice lines

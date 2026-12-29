@@ -2,6 +2,7 @@ import {
     BalanceItemFactory,
     Invoice,
     InvoicedBalanceItem,
+    Organization,
     OrganizationFactory,
     Payment,
 } from '@stamhoofd/models';
@@ -11,8 +12,11 @@ import {
     File,
     PaymentCustomer,
     PaymentMethod,
+    PaymentMethodHelper,
     PaymentStatus,
+    PaymentType,
     PeppolEndointId,
+    TransferSettings,
     VATSubtotal,
 } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
@@ -106,6 +110,344 @@ describe('InvoiceXMlService', () => {
 
         return invoice;
     };
+
+    describe('Payment information', () => {
+        const buildPaidInvoice = async (
+            payments: {
+                method: PaymentMethod;
+                status: PaymentStatus;
+                euro: number;
+                transferSettings?: TransferSettings;
+                transferDescription?: string;
+                type?: PaymentType;
+            }[],
+        ) => {
+            const invoice = await buildInvoiceFor(
+                Company.create({
+                    name: 'Customer BV',
+                    VATNumber: 'BE0123456749',
+                    companyNumber: '0123456749',
+                    address: belgianAddress(),
+                }),
+            );
+            invoice.totalWithoutVAT = 100_0000;
+            invoice.VATTotalAmount = 21_0000;
+            invoice.totalWithVAT = 121_0000;
+            await invoice.save();
+
+            for (const [
+                index,
+                { method, status, euro, transferSettings, transferDescription, type },
+            ] of payments.entries()) {
+                const payment = new Payment();
+                payment.organizationId = invoice.organizationId;
+                payment.invoiceId = invoice.id;
+                payment.method = method;
+                payment.status = status;
+                payment.type = type ?? PaymentType.Payment;
+                payment.price = euro * 1_0000;
+                payment.transferSettings = transferSettings ?? null;
+                payment.transferDescription =
+                    transferDescription === undefined
+                        ? 'Payment ' + (index + 1)
+                        : transferDescription;
+                payment.createdAt = new Date(2026, 0, 1 + index);
+                await payment.save();
+            }
+            return invoice;
+        };
+
+        const getAmounts = (xml: string) =>
+            ['PrepaidAmount', 'PayableAmount'].map((tag) =>
+                Number(xml.match(new RegExp(`<cbc:${tag}[^>]*>([^<]*)<`))![1]),
+            );
+
+        const transfer = {
+            method: PaymentMethod.Transfer,
+            status: PaymentStatus.Pending,
+            euro: 121,
+        };
+        const paidOnline = {
+            method: PaymentMethod.Bancontact,
+            status: PaymentStatus.Succeeded,
+            euro: 121,
+        };
+
+        test('a transfer goes to the account of the payment', async () => {
+            const invoice = await buildPaidInvoice([
+                {
+                    ...transfer,
+                    transferSettings: TransferSettings.create({
+                        iban: 'BE56 5871 2795 2688',
+                        creditor: 'Chess club & co',
+                    }),
+                },
+            ]);
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).toContain('<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>');
+            expect(xml).toContain('<cbc:PaymentID>Payment 1</cbc:PaymentID>');
+            expect(xml).toContain('<cbc:ID>BE56587127952688</cbc:ID>');
+            expect(xml).toContain('<cbc:Name>Chess club &amp; co</cbc:Name>');
+            expect(getAmounts(xml)).toEqual([0, 121]);
+        });
+
+        test('a transfer without its own account goes to the account of the organization', async () => {
+            const invoice = await buildPaidInvoice([transfer]);
+            const organization = await Organization.getByID(invoice.organizationId, true);
+            organization.meta.transferSettings.iban = 'BE68539007547034';
+            await organization.save();
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).toContain('<cbc:ID>BE68539007547034</cbc:ID>');
+            expect(xml).toContain(`<cbc:Name>${organization.name}</cbc:Name>`);
+        });
+
+        // PEPPOL refuses a transfer without an account (BR-61)
+        test('a transfer without an account has no payment instructions', async () => {
+            const invoice = await buildPaidInvoice([transfer]);
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).not.toContain('<cac:PaymentMeans>');
+            expect(getAmounts(xml)).toEqual([0, 121]);
+        });
+
+        test('only the payments that succeeded are prepaid', async () => {
+            const parts = [
+                { ...paidOnline, euro: 21 },
+                {
+                    ...transfer,
+                    euro: 100,
+                    transferSettings: TransferSettings.create({ iban: 'BE56587127952688' }),
+                },
+            ];
+            for (const payments of [parts, parts.toReversed()]) {
+                const xml = await InvoiceXMlService.buildXml(await buildPaidInvoice(payments));
+                expect(getAmounts(xml)).toEqual([21, 100]);
+                // How to pay the rest
+                expect(xml).toContain('<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>');
+                expect(xml).toContain('<cbc:ID>BE56587127952688</cbc:ID>');
+            }
+        });
+
+        test('the PDF in the XML has the same account, and is not paid when a part is still open', async () => {
+            const invoice = await buildPaidInvoice([
+                { ...paidOnline, euro: 21 },
+                {
+                    ...transfer,
+                    euro: 100,
+                    transferSettings: TransferSettings.create({ iban: 'BE56587127952688' }),
+                },
+            ]);
+            const organization = await Organization.getByID(invoice.organizationId, true);
+            organization.meta.transferSettings.iban = 'BE68539007547034';
+            await organization.save();
+
+            const html = await InvoicePdfService.generateHtml(invoice);
+            expect(html).toContain('BE56587127952688');
+            expect(html).toContain('Payment 2');
+            expect(html).not.toContain('BE68539007547034');
+        });
+
+        const getMessages = async (payments: Parameters<typeof buildPaidInvoice>[0]) => {
+            const html = (await InvoicePdfService.generateHtml(await buildPaidInvoice(payments)))!;
+            const messages = html.slice(html.indexOf('<div class="messages">'));
+            return [...messages.matchAll(/<span class="text"\s*>([\s\S]*?)<\/span\s*>/g)]
+                .map((m) =>
+                    m[1]
+                        .replace(/<br\s*\/>/g, ' | ')
+                        .replace(/\s+/g, ' ')
+                        .trim(),
+                )
+                .slice(1); // Archive notice
+        };
+        const transferSettings = TransferSettings.create({ iban: 'BE56587127952688' });
+
+        test('the PDF lists what is paid, and how to pay the rest', async () => {
+            expect(
+                await getMessages([
+                    { ...transfer, euro: 100, transferSettings },
+                    { ...paidOnline, euro: 21 },
+                ]),
+            ).toEqual([
+                `€ 21 al betaald via ${PaymentMethodHelper.getName(PaymentMethod.Bancontact)}`,
+                [
+                    '€ 100 nog te betalen via overschrijving',
+                    'Op rekeningnummer BE56587127952688',
+                    'Met mededeling Payment 1',
+                ].join(' | '),
+            ]);
+        });
+
+        test('the PDF adds up what is paid per payment method, but keeps every open transfer', async () => {
+            const messages = await getMessages([
+                { ...paidOnline, euro: 20 },
+                { ...paidOnline, euro: 30 },
+                { ...paidOnline, euro: -4 },
+                { method: PaymentMethod.PointOfSale, status: PaymentStatus.Pending, euro: 5 },
+                { ...transfer, euro: 60, transferSettings },
+                { ...transfer, euro: 10, transferSettings },
+            ]);
+            expect(messages.map((m) => m.split(' via ')[0])).toEqual([
+                '€ 50 al betaald',
+                '€ 4 terugbetaald',
+                `€ 5 nog te betalen ${PaymentMethodHelper.getName(PaymentMethod.PointOfSale)}`,
+                '€ 60 nog te betalen',
+                '€ 10 nog te betalen',
+            ]);
+            expect(messages[3]).toContain('Payment 5');
+            expect(messages[4]).toContain('Payment 6');
+        });
+
+        test('the PDF tells how every other payment is handled', async () => {
+            const { Refund, Chargeback } = PaymentType;
+            const { DirectDebit, Unknown } = PaymentMethod;
+            const [method, directDebit] = [PaymentMethod.Bancontact, DirectDebit].map((m) =>
+                PaymentMethodHelper.getName(m),
+            );
+            expect(
+                await getMessages([
+                    { ...paidOnline, euro: 100 },
+                    { method: DirectDebit, status: PaymentStatus.Succeeded, euro: 40 },
+                    {
+                        method: DirectDebit,
+                        status: PaymentStatus.Succeeded,
+                        euro: -10,
+                        type: Refund,
+                    },
+                    {
+                        method: DirectDebit,
+                        status: PaymentStatus.Succeeded,
+                        euro: -20,
+                        type: Chargeback,
+                    },
+                    { method: DirectDebit, status: PaymentStatus.Pending, euro: 9 },
+                    { ...paidOnline, status: PaymentStatus.Pending, euro: -3, type: Refund },
+                    { method: Unknown, status: PaymentStatus.Pending, euro: 5 },
+                ]),
+            ).toEqual([
+                `€ 100 al betaald via ${method}`,
+                `€ 40 al betaald via ${directDebit}`,
+                `€ 10 terugbetaald via ${directDebit}`,
+                `€ 20 teruggevorderd via ${directDebit}`,
+                `€ 9 wordt automatisch betaald via ${directDebit}`,
+                `€ 3 nog terug te betalen via ${method}`,
+                '€ 5 nog te betalen',
+            ]);
+        });
+
+        test('the reference of a transfer is not changed in the PDF', async () => {
+            const [, message] = await getMessages([
+                { ...paidOnline, euro: 21 },
+                {
+                    ...transfer,
+                    euro: 100,
+                    transferSettings,
+                    transferDescription: 'Kamp $$ $& <2026>',
+                },
+            ]);
+            expect(message).toContain('Kamp $$ $&amp; &lt;2026&gt;');
+        });
+
+        test('a payment of zero and a credit note do not add lines to the PDF', async () => {
+            const messages = await getMessages([paidOnline, { ...transfer, euro: 0 }]);
+            expect(messages).toHaveLength(1);
+            expect(messages[0]).not.toContain('€');
+
+            const invoice = await buildPaidInvoice([
+                { ...paidOnline, euro: -100 },
+                { ...transfer, euro: -21 },
+            ]);
+            invoice.totalWithVAT = -121_0000;
+            await invoice.save();
+            const html = await InvoicePdfService.generateHtml(invoice);
+            expect(html).not.toContain('terugbetaald');
+            expect(html).not.toContain('nog terug te betalen');
+        });
+
+        test('the PDF needs no amounts for deductions from the balance, also after a refund', async () => {
+            const deduction = {
+                method: PaymentMethod.AccountDeductions,
+                status: PaymentStatus.Succeeded,
+            };
+            const message = 'Het bedrag werd reeds ingehouden van jouw Stripe balans.';
+            expect(await getMessages([{ ...deduction, euro: 121 }])).toEqual([message]);
+            expect(
+                await getMessages([
+                    { ...deduction, euro: 125 },
+                    { ...deduction, euro: -4, type: PaymentType.Refund },
+                ]),
+            ).toEqual([message]);
+        });
+
+        test('the PDF needs no amounts for one payment method', async () => {
+            for (const payments of [
+                [paidOnline],
+                [
+                    { ...paidOnline, euro: 21 },
+                    { ...paidOnline, euro: 100 },
+                ],
+                [{ ...transfer, transferSettings }],
+            ]) {
+                const messages = await getMessages(payments);
+                expect(messages).toHaveLength(1);
+                expect(messages[0]).not.toContain('€');
+            }
+        });
+
+        test('a transfer is explained when another payment is older', async () => {
+            const invoice = await buildPaidInvoice([
+                { method: PaymentMethod.PointOfSale, status: PaymentStatus.Pending, euro: 21 },
+                {
+                    ...transfer,
+                    euro: 100,
+                    transferSettings: TransferSettings.create({ iban: 'BE56587127952688' }),
+                },
+            ]);
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).toContain('<cbc:PaymentID>Payment 2</cbc:PaymentID>');
+            expect(getAmounts(xml)).toEqual([0, 121]);
+        });
+
+        test('a refund that is not paid back yet does not ask for a transfer', async () => {
+            const invoice = await buildPaidInvoice([
+                {
+                    ...transfer,
+                    euro: -21,
+                    transferSettings: TransferSettings.create({ iban: 'BE56587127952688' }),
+                },
+                { ...paidOnline, euro: 142 },
+            ]);
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).not.toContain('<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>');
+            expect(getAmounts(xml)).toEqual([142, -21]);
+        });
+
+        // PEPPOL refuses empty elements (R008)
+        test('a transfer without a description has no empty reference', async () => {
+            const invoice = await buildPaidInvoice([
+                {
+                    ...transfer,
+                    transferSettings: TransferSettings.create({ iban: 'BE56587127952688' }),
+                    transferDescription: '',
+                },
+            ]);
+            const xml = await InvoiceXMlService.buildXml(invoice);
+            expect(xml).toContain('<cbc:ID>BE56587127952688</cbc:ID>');
+            expect(xml).not.toContain('<cbc:PaymentID>');
+        });
+
+        test('an invoice is prepaid when all payments succeeded, or without payments', async () => {
+            for (const payments of [
+                [],
+                [paidOnline],
+                [
+                    { ...paidOnline, euro: 21 },
+                    { ...paidOnline, euro: 100 },
+                ],
+            ]) {
+                const xml = await InvoiceXMlService.buildXml(await buildPaidInvoice(payments));
+                expect(getAmounts(xml)).toEqual([121, 0]);
+            }
+        });
+    });
 
     test('generates XML for a Belgian company with a VAT number', async () => {
         const company = Company.create({
