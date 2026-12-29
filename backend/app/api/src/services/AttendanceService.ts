@@ -3,11 +3,13 @@ import type { MemberWithUsersRegistrationsAndGroups, Organization, User } from '
 import { Event, Group, Member, RegistrationPeriod, Registration } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { compileToSQLFilter, SQL, SQLWhereExists } from '@stamhoofd/node-sql';
+import { QueueHandler } from '@stamhoofd/queues';
 import type { Image, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, GroupType } from '@stamhoofd/structures';
+import { BooleanStatus, compileToInMemoryFilter, GroupType } from '@stamhoofd/structures';
 import type {
     AttendanceAnswerRequest,
     AttendanceChange,
+    AttendanceChanges,
 } from '@stamhoofd/structures/attendance/Attendance.js';
 import {
     AttendanceAnswer,
@@ -16,7 +18,6 @@ import {
     EventAttendance,
     EventAttendanceList,
     EventAttendee,
-    getAttendanceResult,
     MemberAttendance,
     MemberEventAttendance,
     OwnAttendance,
@@ -52,13 +53,17 @@ type Change = {
 type Values = Record<string, string | Date | null>;
 
 const maximumReasonLength = 1000;
+const notPresent = [AttendanceResult.Absent, AttendanceResult.Excused];
 const answerOrder = [AttendanceAnswer.Present, AttendanceAnswer.Maybe, AttendanceAnswer.Absent];
+/** Which result to keep when two members are merged */
+const resultOrder = [AttendanceResult.Present, AttendanceResult.Excused, AttendanceResult.Absent];
 
 /**
  * Who is coming to an event, and who was there.
  *
  * The answer of before the event and the recorded result are stored apart in one row per member. Every change only
- * writes its own columns of one row, so administrators can record the attendance together.
+ * writes its own columns of one row, so administrators can record the attendance together. Once someone is present,
+ * everyone in the list has a result, so members who register or leave later don't change the attendance of past events.
  */
 export class AttendanceService {
     static isEnabled(event: Event, organization: Organization): event is OrganizationEvent {
@@ -196,6 +201,14 @@ export class AttendanceService {
 
     // ---- Administrators
 
+    private static async getListWhere(event: OrganizationEvent) {
+        const filter = getEventAttendanceListFilter(event, await this.getPeriodId(event));
+        const where = await compileToSQLFilter(filter, internalAudienceFilterCompilers);
+        return STAMHOOFD.userMode === 'organization'
+            ? where.and(SQL.column('members', 'organizationId'), event.organizationId)
+            : where;
+    }
+
     /**
      * The members in the attendance list that the current administrator can access
      */
@@ -206,18 +219,10 @@ export class AttendanceService {
         const query = Member.select()
             .setMaxExecutionTime(15 * 1000)
             .from(SQL.table('members'))
-            .where(
-                await compileToSQLFilter(
-                    getEventAttendanceListFilter(event, await this.getPeriodId(event)),
-                    internalAudienceFilterCompilers,
-                ),
-            );
+            .where(await this.getListWhere(event));
 
         if (memberIds) {
             query.where('id', memberIds);
-        }
-        if (STAMHOOFD.userMode === 'organization') {
-            query.where('organizationId', event.organizationId);
         }
 
         const hasAllMembers =
@@ -266,6 +271,7 @@ export class AttendanceService {
                     id: member.id,
                     firstName: member.details.firstName,
                     lastName: member.details.lastName,
+                    nickname: member.details.nickname,
                     picture: this.getPicture(member, organization),
                     groups: groups.get(member.id) ?? [],
                     answer: row?.answer ?? null,
@@ -326,12 +332,12 @@ export class AttendanceService {
     }
 
     /**
-     * Returns the changed members
+     * Returns the changed members, or everyone if this recorded a result for everyone
      */
     static async change(
         event: OrganizationEvent,
         organization: Organization,
-        changes: AttendanceChange[],
+        { changes, recordEveryone }: AttendanceChanges,
         user: User,
     ): Promise<EventAttendanceList> {
         const memberIds = Formatter.uniqueArray(changes.map((c) => c.memberId));
@@ -345,13 +351,94 @@ export class AttendanceService {
             throw Context.auth.memberNotFoundOrNoAccess();
         }
 
-        for (const { answer } of changes) {
+        for (const { answer, reason } of changes) {
             if (answer) {
                 this.validateAnswer(answer, organization);
             }
+            this.validateReason(reason);
         }
-        await this.save(event, user, changes);
-        return await this.getList(event, organization, memberIds);
+
+        // One at a time, so two administrators who start together don't clear each other's results
+        const isRecordingEveryone = await QueueHandler.schedule({
+            queue: 'event-attendance',
+            id: event.id,
+            handler: async () => {
+                const isRecordingEveryone =
+                    changes.some((c) => c.result === AttendanceResult.Present) &&
+                    (recordEveryone || !(await this.isTaken(event)));
+                if (isRecordingEveryone) {
+                    await this.recordEveryone(event, user);
+                }
+                await this.save(event, user, changes);
+                return isRecordingEveryone;
+            },
+        });
+        return await this.getList(event, organization, isRecordingEveryone ? undefined : memberIds);
+    }
+
+    /**
+     * Gives everyone in the list without a result one, also the members this administrator has no access to. This decides
+     * for whom the event counts, so it does not depend on who registers or leaves afterwards.
+     */
+    private static async recordEveryone(event: OrganizationEvent, user: User) {
+        if (!(await this.isTaken(event))) {
+            // Someone was marked and unmarked before: who left since then should not be absent
+            await Attendance.update()
+                .set('result', null)
+                .set('resultAt', null)
+                .set('resultBy', null)
+                .where('eventId', event.id)
+                .where('result', notPresent)
+                .update();
+        }
+
+        const members = await SQL.select(SQL.column('members', 'id'))
+            .from(SQL.table('members'))
+            .where(await this.getListWhere(event))
+            .fetch();
+        const memberIds = members.map((row) => row['members']['id'] as string).sort();
+        if (memberIds.length === 0) {
+            return;
+        }
+
+        const now = new Date();
+        now.setMilliseconds(0);
+        await SQL.insert(Attendance.table)
+            .columns('id', 'eventId', 'memberId', 'createdAt', 'updatedAt')
+            .values(...memberIds.map((memberId) => [uuidv4(), event.id, memberId, now, now]))
+            .as('v')
+            // Someone who answered already has a row
+            .onDuplicateKeyUpdate(SQL.assignment('eventId', SQL.column('v', 'eventId')))
+            .insert();
+
+        await this.updateNotPresent(event, user, memberIds, null);
+    }
+
+    /**
+     * Who is not marked as present is excused when they said they would not come, and absent otherwise.
+     */
+    private static async updateNotPresent(
+        event: OrganizationEvent,
+        user: User,
+        memberIds: string[],
+        /** Only changes members who have this result now */
+        currentResult: AttendanceResult[] | null,
+    ) {
+        const now = new Date();
+        now.setMilliseconds(0);
+        await Attendance.update()
+            .set(
+                'result',
+                SQL.if('answer', AttendanceAnswer.Absent)
+                    .then(AttendanceResult.Excused)
+                    .else(AttendanceResult.Absent),
+            )
+            .set('resultAt', now)
+            .set('resultBy', user.id)
+            .where('eventId', event.id)
+            .where('memberId', memberIds)
+            .where('result', currentResult)
+            .update();
     }
 
     private static validateAnswer(answer: AttendanceAnswer, organization: Organization) {
@@ -361,6 +448,18 @@ export class AttendanceService {
                 field: 'answer',
                 message: 'Maybe is disabled for this organization',
                 human: $t("Je kan niet meer 'misschien' antwoorden"),
+                statusCode: 400,
+            });
+        }
+    }
+
+    private static validateReason(reason: string | null | undefined) {
+        if ((reason?.trim() ?? '').length > maximumReasonLength) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'reason',
+                message: 'Reason is too long',
+                human: $t('Deze reden is te lang'),
                 statusCode: 400,
             });
         }
@@ -407,6 +506,14 @@ export class AttendanceService {
                 )
                 .insert();
         }
+
+        // Another answer also changes the result of who is not present
+        const undecided = changes
+            .filter((c) => c.result === null || (c.result === undefined && c.answer !== undefined))
+            .map((c) => c.memberId);
+        if (undecided.length) {
+            await this.updateNotPresent(event, user, undecided, notPresent);
+        }
     }
 
     private static getValues(change: Change, user: User, now: Date): Values {
@@ -418,24 +525,16 @@ export class AttendanceService {
             values.answeredBy = change.answer === null ? null : user.id;
         }
         if (change.result !== undefined) {
-            values.result = change.result;
-            values.resultAt = change.result === null ? null : now;
-            values.resultBy = change.result === null ? null : user.id;
+            // Null becomes excused afterwards when that is the answer
+            values.result = change.result ?? AttendanceResult.Absent;
+            values.resultAt = now;
+            values.resultBy = user.id;
         }
         if (change.answer === AttendanceAnswer.Present) {
             values.reason = null;
             values.reasonBy = null;
         } else if (change.reason !== undefined) {
             const reason = change.reason?.trim() ?? '';
-            if (reason.length > maximumReasonLength) {
-                throw new SimpleError({
-                    code: 'invalid_field',
-                    field: 'reason',
-                    message: 'Reason is too long',
-                    human: $t('Deze reden is te lang'),
-                    statusCode: 400,
-                });
-            }
             values.reason = reason || null;
             values.reasonBy = reason ? user.id : null;
         }
@@ -482,7 +581,19 @@ export class AttendanceService {
             return response;
         }
 
-        const rows = await Attendance.select().where('eventId', event.id).fetch();
+        const showAttendees =
+            event.meta.showAttendances &&
+            // Who was at an event is nobody else's business afterwards
+            event.endDate > new Date() &&
+            (await this.canShowAttendees(event.organizationId));
+        const query = Attendance.select().where('eventId', event.id);
+        if (!showAttendees) {
+            query.where(
+                'memberId',
+                own.map((m) => m.id),
+            );
+        }
+        const rows = await query.fetch();
         response.own = own.map((m) =>
             this.getOwnStructure(
                 event,
@@ -493,10 +604,7 @@ export class AttendanceService {
             ),
         );
 
-        if (
-            !organization.meta.showAttendances ||
-            !(await this.canShowAttendees(event.organizationId))
-        ) {
+        if (!showAttendees) {
             return response;
         }
         if ((await MemberTrustService.getTrusted(own, event.organizationId)).size === 0) {
@@ -522,12 +630,17 @@ export class AttendanceService {
                 // Left the group after answering
                 continue;
             }
+            const answer = answered.find((r) => r.memberId === member.id)!.answer!;
+            if (!member.details.showInAttendances?.value) {
+                response.anonymousAnswers.push(answer);
+                continue;
+            }
             response.attendees.push(
                 EventAttendee.create({
-                    name: member.details.name,
+                    name: member.details.publicName,
                     picture: this.getPicture(member, organization),
                     groups: this.getGroupNames(registrations),
-                    answer: answered.find((r) => r.memberId === member.id)!.answer!,
+                    answer,
                 }),
             );
         }
@@ -536,6 +649,8 @@ export class AttendanceService {
                 answerOrder.indexOf(a.answer) - answerOrder.indexOf(b.answer) ||
                 a.name.localeCompare(b.name),
         );
+        // Without the order of the database, which tells that an answer is of the same member as before
+        response.anonymousAnswers.sort((a, b) => answerOrder.indexOf(a) - answerOrder.indexOf(b));
         return response;
     }
 
@@ -571,6 +686,8 @@ export class AttendanceService {
             memberId: member.id,
             firstName: member.details.firstName,
             lastName: member.details.lastName,
+            publicName: member.details.publicName,
+            showInAttendances: member.details.showInAttendances?.value ?? null,
             picture: this.getPicture(member, organization),
             answer: row?.answer ?? null,
             // What an administrator wrote is not meant for the member
@@ -584,7 +701,7 @@ export class AttendanceService {
 
     static async answer(
         eventId: string,
-        { memberId, answer, reason }: AttendanceAnswerRequest,
+        { memberId, answer, reason, showInAttendances }: AttendanceAnswerRequest,
         user: User,
     ): Promise<MemberEventAttendance> {
         const { event, organization } = await this.getEventForMembersOrThrow(eventId);
@@ -608,7 +725,26 @@ export class AttendanceService {
             });
         }
         this.validateAnswer(answer, organization);
-        await this.save(event, user, [{ memberId: member.id, answer, reason }]);
+        this.validateReason(reason);
+        if (showInAttendances !== undefined) {
+            // Read again, so this does not undo a change of another request
+            const saved = await Member.getByID(member.id);
+            if (saved) {
+                saved.details.showInAttendances = BooleanStatus.create({
+                    value: showInAttendances,
+                });
+                await saved.save();
+            }
+        }
+        const row = await Attendance.select()
+            .where('eventId', event.id)
+            .where('memberId', member.id)
+            .first(false);
+        // The member does not see the reason of an administrator, so sending none does not remove it
+        const hasHiddenReason = !!row?.reason && !member.users.some((u) => u.id === row.reasonBy);
+        await this.save(event, user, [
+            { memberId: member.id, answer, ...(!reason && hasHiddenReason ? {} : { reason }) },
+        ]);
         return await this.getForUser(event.id);
     }
 
@@ -686,16 +822,29 @@ export class AttendanceService {
     // ---- The attendance of one member
 
     /**
-     * Events with recorded attendance that were meant for the member when they took place
+     * Events for which a result is recorded for the member
      */
     static async getForMember(
-        member: LoadedMember,
+        member: Member,
         organization: Organization,
     ): Promise<MemberAttendance[]> {
+        const rows = await Attendance.select()
+            .where('memberId', member.id)
+            .whereNot('result', null)
+            .fetch();
+        if (rows.length === 0) {
+            return [];
+        }
+
         const events = await Event.select()
+            .where(
+                'id',
+                rows.map((r) => r.eventId),
+            )
             .where('organizationId', organization.id)
             .where('startDate', '<=', new Date())
             .where(
+                // Without anyone present, the attendance is not recorded (anymore)
                 new SQLWhereExists(
                     SQL.select()
                         .from(SQL.table(Attendance.table))
@@ -705,7 +854,6 @@ export class AttendanceService {
             )
             .orderBy('startDate', 'DESC')
             .fetch();
-        const rows = await Attendance.select().where('memberId', member.id).fetch();
         const getPeriodId = await this.getPeriodIdFinder([organization.id]);
         const result: MemberAttendance[] = [];
 
@@ -713,26 +861,18 @@ export class AttendanceService {
             if (!this.isEnabled(event, organization) || !(await Context.auth.canReadEvent(event))) {
                 continue;
             }
-            const row = rows.find((r) => r.eventId === event.id);
-            const periodId = getPeriodId(event);
-            if (
-                !row?.result &&
-                this.getAudienceRegistrations(event, periodId ?? '', member).length === 0
-            ) {
-                continue;
-            }
-            const answer = row?.answer ?? null;
+            const row = rows.find((r) => r.eventId === event.id)!;
             result.push(
                 MemberAttendance.create({
                     id: event.id,
                     name: event.name,
                     typeId: event.typeId,
-                    periodId,
+                    periodId: getPeriodId(event),
                     startDate: event.startDate,
                     endDate: event.endDate,
-                    answer,
-                    result: getAttendanceResult({ answer, result: row?.result ?? null }),
-                    reason: row?.reason ?? null,
+                    answer: row.answer,
+                    result: row.result!,
+                    reason: row.reason,
                 }),
             );
         }
@@ -742,7 +882,7 @@ export class AttendanceService {
     // ---- Maintenance
 
     /**
-     * Run before `other` is deleted. For the same event the recorded result wins, and otherwise the last answer.
+     * Run before `other` is deleted. For the same event it keeps the best result and the last answer.
      */
     static async merge(baseId: string, otherId: string) {
         const rows = await Attendance.select().where('memberId', [baseId, otherId]).fetch();
@@ -753,7 +893,11 @@ export class AttendanceService {
                 await row.save();
                 continue;
             }
-            if (!existing.result && row.result) {
+            if (
+                row.result &&
+                (!existing.result ||
+                    resultOrder.indexOf(row.result) < resultOrder.indexOf(existing.result))
+            ) {
                 existing.result = row.result;
                 existing.resultAt = row.resultAt;
                 existing.resultBy = row.resultBy;
@@ -772,29 +916,5 @@ export class AttendanceService {
             await existing.save();
             await row.delete();
         }
-    }
-
-    /**
-     * A reason can be about health, so it is only kept for a year after the event.
-     */
-    static async clearOldReasons(now: Date): Promise<number> {
-        const before = Formatter.luxon(now).minus({ years: 1 }).toJSDate();
-        const result = await Attendance.update()
-            .set('reason', null)
-            .set('reasonBy', null)
-            .where('reason', '!=', null)
-            .where(
-                new SQLWhereExists(
-                    SQL.select()
-                        .from(SQL.table(Event.table))
-                        .where(
-                            SQL.column(Event.table, 'id'),
-                            SQL.column(Attendance.table, 'eventId'),
-                        )
-                        .where(SQL.column(Event.table, 'endDate'), '<', before),
-                ),
-            )
-            .update();
-        return result.changedRows;
     }
 }

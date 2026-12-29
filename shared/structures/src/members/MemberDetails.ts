@@ -295,6 +295,19 @@ export class MemberDetails extends AutoEncoder {
     profilePicture: Image | null = null;
 
     /**
+     * Shown to other members instead of the first name, such as a nickname, a totem or initials
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    nickname: string | null = null;
+
+    /**
+     * Whether other members see that this member is coming to an activity. Null means nobody was asked yet. Until someone
+     * agrees, the member is anonymous.
+     */
+    @field({ decoder: BooleanStatus, nullable: true, ...NextVersion })
+    showInAttendances: BooleanStatus | null = null;
+
+    /**
      * Call this to clean up capitals in all the available data
      */
     cleanData() {
@@ -313,6 +326,10 @@ export class MemberDetails extends AutoEncoder {
             Formatter.removeDuplicateSpaces(this.firstName.trim()),
         );
         this.lastName = Formatter.removeDuplicateSpaces(this.lastName.trim());
+
+        if (this.nickname !== null) {
+            this.nickname = Formatter.removeDuplicateSpaces(this.nickname.trim()) || null;
+        }
 
         if (this.lastName === this.lastName.toLocaleLowerCase()) {
             // Add auto capitals
@@ -483,6 +500,13 @@ export class MemberDetails extends AutoEncoder {
             return this.firstName;
         }
         return this.firstName + ' ' + this.lastName;
+    }
+
+    /**
+     * The name that other members see. Never contains the last name.
+     */
+    get publicName() {
+        return this.nickname || this.firstName;
     }
 
     getDiffCensoredProperties(): (keyof MemberDetails)[] {
@@ -821,6 +845,17 @@ export class MemberDetails extends AutoEncoder {
 
         if (other.profilePicture) {
             this.profilePicture = other.profilePicture;
+        }
+
+        if (other.nickname) {
+            this.nickname = other.nickname;
+        }
+
+        if (
+            other.showInAttendances &&
+            (!this.showInAttendances || this.showInAttendances.date < other.showInAttendances.date)
+        ) {
+            this.showInAttendances = other.showInAttendances;
         }
 
         if (other.parents.length > 0) {

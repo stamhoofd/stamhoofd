@@ -97,6 +97,17 @@ export const memberFilterCompilers = (
             }),
         ],
         [
+            'nickname',
+            createColumnFilter({
+                expression: SQL.jsonExtract(
+                    SQL.column(membersTable, 'details'),
+                    '$.value.nickname',
+                ),
+                type: SQLValueType.JSONString,
+                nullable: true,
+            }),
+        ],
+        [
             'age',
             createColumnFilter({
                 expression: new SQLAge(SQL.column(membersTable, 'birthDay')),

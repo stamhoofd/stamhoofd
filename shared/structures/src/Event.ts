@@ -95,6 +95,12 @@ export class EventMeta extends AutoEncoder {
      */
     @field({ decoder: BooleanDecoder, ...NextVersion })
     attendanceByMembers = true;
+
+    /**
+     * Members see which other members are coming. Only used when members can answer.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    showAttendances = true;
 }
 
 export class Event extends AutoEncoder {

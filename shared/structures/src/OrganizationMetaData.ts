@@ -611,7 +611,7 @@ export class OrganizationMetaData extends AutoEncoder {
     platformEventTypes: PlatformEventTypeSettings[] = [];
 
     /**
-     * Members see which other members are coming to an event
+     * Default for new events: members see which other members are coming
      */
     @field({ decoder: BooleanDecoder, ...NextVersion })
     showAttendances = true;

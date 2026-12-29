@@ -16,28 +16,14 @@ export enum AttendanceAnswer {
     Absent = 'Absent',
 }
 
-/** What an administrator recorded: who was really there. */
+/**
+ * What is recorded: who was really there. The first time someone is marked as present, everyone the event is meant for
+ * gets a result: excused after the answer 'absent', and otherwise absent.
+ */
 export enum AttendanceResult {
     Present = 'Present',
     Absent = 'Absent',
     Excused = 'Excused',
-}
-
-/**
- * As soon as one member is recorded as present, everyone who was not marked is absent. The answer of before the event
- * then only tells who was excused.
- */
-export function getAttendanceResult({
-    answer,
-    result,
-}: {
-    answer: AttendanceAnswer | null;
-    result: AttendanceResult | null;
-}): AttendanceResult {
-    if (result) {
-        return result;
-    }
-    return answer === AttendanceAnswer.Absent ? AttendanceResult.Excused : AttendanceResult.Absent;
 }
 
 /** One member in the attendance list of an event, for administrators. */
@@ -52,6 +38,9 @@ export class EventAttendance extends AutoEncoder {
     @field({ decoder: StringDecoder })
     lastName = '';
 
+    @field({ decoder: StringDecoder, nullable: true })
+    nickname: string | null = null;
+
     @field({ decoder: Image, nullable: true })
     picture: Image | null = null;
 
@@ -62,6 +51,7 @@ export class EventAttendance extends AutoEncoder {
     @field({ decoder: new EnumDecoder(AttendanceAnswer), nullable: true })
     answer: AttendanceAnswer | null = null;
 
+    /** Null when nothing is recorded, such as for someone who registered after the attendance was recorded */
     @field({ decoder: new EnumDecoder(AttendanceResult), nullable: true })
     result: AttendanceResult | null = null;
 
@@ -70,6 +60,10 @@ export class EventAttendance extends AutoEncoder {
 
     get name() {
         return (this.firstName + ' ' + this.lastName).trim();
+    }
+
+    get nameWithNickname() {
+        return this.nickname ? `${this.name} (${this.nickname})` : this.name;
     }
 }
 
@@ -94,11 +88,25 @@ export class AttendanceChange extends AutoEncoder {
     @field({ decoder: new EnumDecoder(AttendanceAnswer), nullable: true, optional: true })
     answer?: AttendanceAnswer | null;
 
+    /** Null is not present: the answer of before the event decides whether the member is excused or absent */
     @field({ decoder: new EnumDecoder(AttendanceResult), nullable: true, optional: true })
     result?: AttendanceResult | null;
 
     @field({ decoder: StringDecoder, nullable: true, optional: true })
     reason?: string | null;
+}
+
+/** What an administrator changes in the attendance of an event. */
+export class AttendanceChanges extends AutoEncoder {
+    @field({ decoder: new ArrayDecoder(AttendanceChange) })
+    changes: AttendanceChange[] = [];
+
+    /**
+     * Also record who has no result yet as excused or absent. Always happens for the first member who is present. Then the
+     * response has everyone instead of only the changed members.
+     */
+    @field({ decoder: BooleanDecoder })
+    recordEveryone = false;
 }
 
 /** An answer of a member in the member portal. */
@@ -111,10 +119,15 @@ export class AttendanceAnswerRequest extends AutoEncoder {
 
     @field({ decoder: StringDecoder, nullable: true })
     reason: string | null = null;
+
+    /** Whether other members can see this member in attendances from now on. Undefined keeps the current choice. */
+    @field({ decoder: BooleanDecoder, optional: true })
+    showInAttendances?: boolean;
 }
 
-/** Someone else who answered, as other members see them. Never contains a reason or a member id. */
+/** Someone who answered and agreed to be visible, as other members see them. Never contains a last name, reason or member id. */
 export class EventAttendee extends AutoEncoder {
+    /** The nickname, or otherwise the first name */
     @field({ decoder: StringDecoder })
     name: string;
 
@@ -142,6 +155,14 @@ export class OwnAttendance extends AutoEncoder {
     @field({ decoder: StringDecoder })
     lastName = '';
 
+    /** The name other members see, if they can see this member */
+    @field({ decoder: StringDecoder })
+    publicName = '';
+
+    /** Whether other members can see this member. Null when nobody was asked yet, which is the same as no. */
+    @field({ decoder: BooleanDecoder, nullable: true })
+    showInAttendances: boolean | null = null;
+
     @field({ decoder: Image, nullable: true })
     picture: Image | null = null;
 
@@ -162,7 +183,7 @@ export class OwnAttendance extends AutoEncoder {
 
 export enum AttendeesVisibility {
     Visible = 'Visible',
-    /** The organization does not show members who is coming */
+    /** Members do not see who is coming to this event, or the event is over */
     Hidden = 'Hidden',
     /** The organization still has to confirm the members of this user */
     NotTrusted = 'NotTrusted',
@@ -186,6 +207,10 @@ export class MemberEventAttendance extends AutoEncoder {
     /** Empty unless visibility is Visible */
     @field({ decoder: new ArrayDecoder(EventAttendee) })
     attendees: EventAttendee[] = [];
+
+    /** The answers of the members who are anonymous. Empty unless visibility is Visible. */
+    @field({ decoder: new ArrayDecoder(new EnumDecoder(AttendanceAnswer)) })
+    anonymousAnswers: AttendanceAnswer[] = [];
 }
 
 /** The recorded attendance of one member at one event, for the member view of administrators. */

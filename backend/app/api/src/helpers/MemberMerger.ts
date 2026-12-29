@@ -319,6 +319,8 @@ export function mergeMemberDetails(base: Member, other: Member): void {
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'firstName');
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'lastName');
 
+    mergeStringIfBaseNotSet(baseDetails, otherDetails, 'nickname');
+
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'memberNumber');
 
     if (typeof baseDetails.nationalRegisterNumber !== 'string') {
@@ -354,6 +356,8 @@ export function mergeMemberDetails(base: Member, other: Member): void {
     mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'dataPermissions');
 
     mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'parentsHaveAccess');
+
+    mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'showInAttendances');
 
     // address
     mergeAddress(baseDetails, otherDetails, baseDetails);

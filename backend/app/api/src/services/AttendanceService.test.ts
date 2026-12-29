@@ -22,6 +22,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     BalanceItemType,
+    BooleanStatus,
     EventMeta,
     GroupType,
     IDRegisterCart,
@@ -41,6 +42,7 @@ import {
     AttendanceAnswer,
     AttendanceAnswerRequest,
     AttendanceChange,
+    AttendanceChanges,
     AttendanceResult,
     AttendeesVisibility,
 } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -64,7 +66,6 @@ import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTru
 import { PostMemberTrustEndpoint } from '../endpoints/global/members/PostMemberTrustEndpoint.js';
 import { RegisterMembersEndpoint } from '../endpoints/global/registration/RegisterMembersEndpoint.js';
 import { mergeTwoMembers } from '../helpers/MemberMerger.js';
-import { AttendanceService } from './AttendanceService.js';
 import { MemberTrustService } from './MemberTrustService.js';
 import { SessionService } from './SessionService.js';
 
@@ -186,12 +187,13 @@ describe('AttendanceService', () => {
         user: User,
         organization: Organization,
         changes: AttendanceChange[],
+        { recordEveryone = false } = {},
     ) {
         const request = Request.patch({
             path: `/organization/events/${eventId}/attendances`,
             host: organization.getApiHost(),
             headers: await headers(user),
-            body: changes,
+            body: AttendanceChanges.create({ changes, recordEveryone }),
         });
         return (await testServer.test(new PatchEventAttendancesEndpoint(), request)).body;
     }
@@ -303,6 +305,7 @@ describe('AttendanceService', () => {
                     memberId: bram.member.id,
                     answer: AttendanceAnswer.Absent,
                     reason: 'Ziek thuis',
+                    showInAttendances: true,
                 }),
             );
             const response = await answer(
@@ -312,6 +315,7 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: amira.member.id,
                     answer: AttendanceAnswer.Present,
+                    showInAttendances: true,
                 }),
             );
 
@@ -323,12 +327,90 @@ describe('AttendanceService', () => {
                 }),
             ]);
             expect(response.attendees.map((a) => [a.name, a.answer, a.groups])).toEqual([
-                ['Amira Test', AttendanceAnswer.Present, ['Sopranen']],
-                ['Bram Test', AttendanceAnswer.Absent, ['Sopranen']],
+                ['Amira', AttendanceAnswer.Present, ['Sopranen']],
+                ['Bram', AttendanceAnswer.Absent, ['Sopranen']],
             ]);
             const encoded = JSON.stringify(response.encode({ version: Version }));
             expect(encoded).not.toContain('Ziek thuis');
             expect(encoded).not.toContain(bram.member.id);
+        });
+
+        test('A member is anonymous until someone agrees, and other members never see a last name', async () => {
+            const { organization, group } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            const answerAsBram = async (showInAttendances?: boolean) =>
+                await answer(
+                    event.id,
+                    bram.user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: bram.member.id,
+                        answer: AttendanceAnswer.Present,
+                        showInAttendances,
+                    }),
+                );
+            const getAsAmira = async () => {
+                const response = await getForMember(event.id, amira.user, organization);
+                expect(JSON.stringify(response.attendees)).not.toContain('Test');
+                return [response.attendees.map((a) => a.name), response.anonymousAnswers];
+            };
+
+            expect((await answerAsBram()).own[0].showInAttendances).toBeNull();
+            expect(await getAsAmira()).toEqual([[], [AttendanceAnswer.Present]]);
+
+            expect((await answerAsBram(true)).own[0].showInAttendances).toBe(true);
+            expect(await getAsAmira()).toEqual([['Bram'], []]);
+
+            const member = (await Member.getByID(bram.member.id))!;
+            member.details.nickname = 'Bever';
+            await member.save();
+            // Answering again keeps the choice
+            expect((await answerAsBram()).own[0]).toMatchObject({
+                showInAttendances: true,
+                publicName: 'Bever',
+            });
+            expect(await getAsAmira()).toEqual([['Bever'], []]);
+
+            await answerAsBram(false);
+            expect(await getAsAmira()).toEqual([[], [AttendanceAnswer.Present]]);
+        });
+
+        test('Members can not see who came once the event is over, administrators can', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            for (const { user, member } of [amira, bram]) {
+                await answer(
+                    event.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Present,
+                        showInAttendances: true,
+                    }),
+                );
+            }
+
+            event.startDate = new Date(Date.now() - 1000);
+            event.endDate = new Date(Date.now() + day);
+            await event.save();
+            const during = await getForMember(event.id, amira.user, organization);
+            expect(during.attendees.map((a) => a.name)).toEqual(['Amira', 'Bram']);
+
+            event.endDate = new Date(Date.now() - 1);
+            await event.save();
+            const after = await getForMember(event.id, amira.user, organization);
+            expect(after).toMatchObject({
+                visibility: AttendeesVisibility.Hidden,
+                attendees: [],
+                anonymousAnswers: [],
+                own: [{ memberId: amira.member.id, answer: AttendanceAnswer.Present }],
+            });
+            expect((await getList(event.id, admin, organization)).attendances).toHaveLength(2);
         });
 
         test('A member sees the own reason, but not what an administrator wrote', async () => {
@@ -361,6 +443,27 @@ describe('AttendanceService', () => {
             expect((await getList(event.id, admin, organization)).attendances[0].reason).toBe(
                 'Derde keer niet verwittigd',
             );
+
+            // The member does not know about that reason, so another answer does not remove it
+            const { Maybe, Present } = AttendanceAnswer;
+            for (const [next, reason] of [
+                [Maybe, 'Derde keer niet verwittigd'],
+                [Present, null],
+            ] as const) {
+                await answer(
+                    event.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: next,
+                        reason: null,
+                    }),
+                );
+                expect((await getList(event.id, admin, organization)).attendances[0].reason).toBe(
+                    reason,
+                );
+            }
         });
 
         test('A family always gets its members in the same order', async () => {
@@ -530,6 +633,7 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: known.member.id,
                     answer: AttendanceAnswer.Present,
+                    showInAttendances: true,
                 }),
             );
             const fresh = await createMember(context.organization, context.group, 'Fresh', {
@@ -818,11 +922,17 @@ describe('AttendanceService', () => {
             );
         });
 
-        test('An organization can hide who is coming from its members', async () => {
+        test('An event can hide who is coming from its members', async () => {
             const { organization, group, event } = await initNewMember();
             const { user } = await createMember(organization, group, 'Old');
+            // Only the default for new events
             organization.meta.showAttendances = false;
             await organization.save();
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                AttendeesVisibility.Visible,
+            );
+            event.meta.showAttendances = false;
+            await event.save();
             const response = await getForMember(event.id, user, organization);
             expect(response.visibility).toBe(AttendeesVisibility.Hidden);
             expect(response.attendees).toEqual([]);
@@ -853,7 +963,8 @@ describe('AttendanceService', () => {
                     result: AttendanceResult.Present,
                 }),
             ]);
-            expect(changed.attendances.map((a) => a.id)).toEqual([amira.member.id]);
+            // The first one records everyone, also who was not marked
+            expect(changed.attendances.map((a) => a.id)).toEqual([amira.member.id, bram.member.id]);
 
             const after = await getList(event.id, admin, organization);
             expect(after.isTaken).toBe(true);
@@ -862,10 +973,126 @@ describe('AttendanceService', () => {
                 expect.objectContaining({ answer: null, result: AttendanceResult.Present }),
                 expect.objectContaining({
                     answer: AttendanceAnswer.Absent,
-                    result: null,
+                    result: AttendanceResult.Excused,
                     reason: 'Ziek',
                 }),
             ]);
+        });
+
+        test('Another answer changes the result of who was not there', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            const getResults = async () =>
+                (await getList(event.id, admin, organization)).attendances.map((a) => a.result);
+            const { Present, Absent, Excused } = AttendanceResult;
+
+            const changeOne = async (
+                { member }: typeof amira,
+                values: { answer?: AttendanceAnswer; result?: AttendanceResult | null },
+            ) =>
+                (
+                    await change(event.id, admin, organization, [
+                        AttendanceChange.create({ memberId: member.id, ...values }),
+                    ])
+                ).attendances.map((a) => a.id);
+
+            // Nothing is recorded before someone is present
+            await changeOne(bram, { answer: AttendanceAnswer.Maybe });
+            expect(await getResults()).toEqual([null, null]);
+
+            await changeOne(amira, { result: Present });
+            expect(await getResults()).toEqual([Present, Absent]);
+            expect(await changeOne(bram, { answer: AttendanceAnswer.Absent })).toEqual([
+                bram.member.id,
+            ]);
+            expect(await getResults()).toEqual([Present, Excused]);
+            await changeOne(bram, { answer: AttendanceAnswer.Present });
+            expect(await getResults()).toEqual([Present, Absent]);
+
+            // Who is present stays present, until that is undone
+            await changeOne(amira, { answer: AttendanceAnswer.Absent });
+            expect(await getResults()).toEqual([Present, Absent]);
+            await changeOne(amira, { result: null });
+            expect(await getResults()).toEqual([Excused, Absent]);
+            expect((await getList(event.id, admin, organization)).isTaken).toBe(false);
+        });
+
+        test('Who registers or leaves afterwards does not change the attendance', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(
+                organization,
+                [group],
+                {},
+                { startDate: new Date(Date.now() - 1000), endDate: new Date(Date.now() + day) },
+            );
+            const markAmira = async (options?: { recordEveryone: boolean }) =>
+                await change(
+                    event.id,
+                    admin,
+                    organization,
+                    [
+                        AttendanceChange.create({
+                            memberId: amira.member.id,
+                            result: AttendanceResult.Present,
+                        }),
+                    ],
+                    options,
+                );
+            const getResults = async () =>
+                (await getList(event.id, admin, organization)).attendances.map((a) => [
+                    a.firstName,
+                    a.result,
+                ]);
+            await markAmira();
+
+            // Bram left before the event, as far as the audience is concerned
+            bram.registration!.deactivatedAt = new Date(Date.now() - 2 * day);
+            await bram.registration!.save();
+            const chris = await createMember(organization, group, 'Chris', {
+                registeredDaysAgo: 0,
+            });
+            expect(await getResults()).toEqual([
+                ['Amira', AttendanceResult.Present],
+                ['Bram', AttendanceResult.Absent],
+                ['Chris', null],
+            ]);
+            expect(await getMemberAttendances(chris.member.id, admin, organization)).toEqual([]);
+            expect(await getMemberAttendances(bram.member.id, admin, organization)).toEqual([
+                expect.objectContaining({ result: AttendanceResult.Absent }),
+            ]);
+
+            // Another tap leaves it like that, unless the administrator opened the list again
+            await markAmira();
+            expect((await getResults())[2]).toEqual(['Chris', null]);
+            await markAmira({ recordEveryone: true });
+            expect(await getResults()).toEqual([
+                ['Amira', AttendanceResult.Present],
+                ['Bram', AttendanceResult.Absent],
+                ['Chris', AttendanceResult.Absent],
+            ]);
+        });
+
+        test('Starts again when everyone was unmarked', async () => {
+            const { organization, group, admin } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            const mark = async (result: AttendanceResult | null) =>
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({ memberId: amira.member.id, result }),
+                ]);
+            await mark(AttendanceResult.Present);
+            await mark(null);
+            bram.registration!.deactivatedAt = new Date();
+            await bram.registration!.save();
+
+            await mark(AttendanceResult.Present);
+            const { attendances } = await getList(event.id, admin, organization);
+            expect(attendances.map((a) => a.id)).toEqual([amira.member.id]);
         });
 
         test('Recording the same member at the same time keeps one row', async () => {
@@ -912,12 +1139,12 @@ describe('AttendanceService', () => {
             expect(
                 (await getList(event.id, limited, organization)).attendances.map((a) => a.id),
             ).toEqual([amira.member.id]);
-            // Everyone without a result is absent as soon as another administrator recorded the other group
+            // Everyone is absent as soon as another administrator recorded the other group
             const present = { memberId: bram.member.id, result: AttendanceResult.Present };
             await change(event.id, admin, organization, [AttendanceChange.create(present)]);
             expect(await getList(event.id, limited, organization)).toMatchObject({
                 isTaken: true,
-                attendances: [{ id: amira.member.id, result: null }],
+                attendances: [{ id: amira.member.id, result: AttendanceResult.Absent }],
             });
             await expect(
                 change(event.id, limited, organization, [
@@ -971,6 +1198,28 @@ describe('AttendanceService', () => {
             await expect(
                 find(other.admin, other.organization, { eventId: event.id, ...answered }),
             ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
+        });
+
+        test('Finds members on a part of their nickname', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Amira');
+            await createMember(organization, group, 'Bram');
+            member.details.nickname = 'Zoë Bever';
+            await member.save();
+            const search = async (search: string) => {
+                const request = Request.get({
+                    path: '/members',
+                    host: organization.getApiHost(),
+                    query: new LimitedFilteredRequest({ search, limit: 10 }),
+                    headers: await headers(admin),
+                });
+                const { body } = await testServer.test(new GetMembersEndpoint(), request);
+                return body.results.members.map((m) => m.firstName);
+            };
+            expect(await search('bever')).toEqual(['Amira']);
+            expect(await search('zoë')).toEqual(['Amira']);
+            expect(await search('Amira')).toEqual(['Amira']);
+            expect(await search('null')).toEqual([]);
         });
 
         test('Members can not read or change the list of administrators', async () => {
@@ -1055,7 +1304,7 @@ describe('AttendanceService', () => {
             ).toEqual(['Guest', 'Left']);
         });
 
-        test('Someone who was present stays in the list after leaving the group', async () => {
+        test('Everyone with a result stays in the list after leaving the group', async () => {
             const { organization, group, admin } = await init();
             const present = await createMember(organization, group, 'Present');
             const absent = await createMember(organization, group, 'Absent');
@@ -1076,7 +1325,7 @@ describe('AttendanceService', () => {
             }
             const getNames = async () =>
                 (await getList(event.id, admin, organization)).attendances.map((a) => a.firstName);
-            expect(await getNames()).toEqual(['Present']);
+            expect(await getNames()).toEqual(['Absent', 'Present']);
 
             await change(event.id, admin, organization, [
                 AttendanceChange.create({
@@ -1084,7 +1333,7 @@ describe('AttendanceService', () => {
                     result: AttendanceResult.Excused,
                 }),
             ]);
-            expect(await getNames()).toEqual(['Present']);
+            expect(await getNames()).toEqual(['Absent', 'Present']);
         });
 
         test('The member view only counts events with recorded attendance that were meant for the member', async () => {
@@ -1128,13 +1377,7 @@ describe('AttendanceService', () => {
                 }),
             ]);
 
-            const request = Request.get({
-                path: `/organization/members/${amira.member.id}/attendances`,
-                host: organization.getApiHost(),
-                headers: await headers(admin),
-            });
-            const response = await testServer.test(new GetMemberAttendancesEndpoint(), request);
-            expect(response.body).toEqual([
+            expect(await getMemberAttendances(amira.member.id, admin, organization)).toEqual([
                 expect.objectContaining({
                     id: recorded.id,
                     periodId: organization.periodId,
@@ -1188,11 +1431,12 @@ describe('AttendanceService', () => {
                 AttendanceAnswerRequest.create({
                     memberId: lotte.id,
                     answer: AttendanceAnswer.Present,
+                    showInAttendances: true,
                 }),
             );
             expect(response).toMatchObject({
                 visibility: AttendeesVisibility.Visible,
-                attendees: [expect.objectContaining({ name: 'Lotte Test' })],
+                attendees: [expect.objectContaining({ name: 'Lotte' })],
             });
 
             const createAdmin = async (organization: Organization) =>
@@ -1262,11 +1506,18 @@ describe('AttendanceService', () => {
                     answer: AttendanceAnswer.Present,
                 }),
             ]);
+            base.member.details.nickname = 'Mira';
+            other.member.details.showInAttendances = BooleanStatus.create({ value: true });
+            await other.member.save();
             await decideTrust(base.member.id, admin, organization, true);
             await decideTrust(other.member.id, admin, organization, false);
 
             await mergeTwoMembers(base.member, (await Member.getByID(other.member.id))!);
 
+            expect(base.member.details).toMatchObject({
+                nickname: 'Mira',
+                showInAttendances: { value: true },
+            });
             const rows = await Attendance.select().where('memberId', base.member.id).fetch();
             expect(rows).toHaveLength(2);
             expect(rows.find((r) => r.eventId === first.id)).toMatchObject({
@@ -1282,25 +1533,6 @@ describe('AttendanceService', () => {
                     reason: MemberTrustReason.Admin,
                 }),
             ]);
-        });
-
-        test('Clears a reason a year after the event', async () => {
-            const { organization, group, admin } = await init();
-            const { member } = await createMember(organization, group, 'Amira');
-            const event = await createEvent(organization, [group]);
-            await change(event.id, admin, organization, [
-                AttendanceChange.create({
-                    memberId: member.id,
-                    answer: AttendanceAnswer.Absent,
-                    reason: 'Ziek',
-                }),
-            ]);
-            await AttendanceService.clearOldReasons(new Date(Date.now() + 300 * day));
-            const get = async () =>
-                (await Attendance.select().where('eventId', event.id).fetch())[0];
-            expect((await get()).reason).toBe('Ziek');
-            await AttendanceService.clearOldReasons(new Date(Date.now() + 400 * day));
-            expect(await get()).toMatchObject({ reason: null, answer: AttendanceAnswer.Absent });
         });
     });
 });

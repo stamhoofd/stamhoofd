@@ -8,11 +8,11 @@ CREATE TABLE `attendances` (
   `answeredAt` datetime DEFAULT NULL,
   `answeredBy` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
 
-  -- Can be about health, so it is cleared a year after the event. Members only see a reason of their own account.
+  -- Can be about health. Members only see a reason of their own account.
   `reason` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
   `reasonBy` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
 
-  -- What an administrator recorded. Null means nothing is recorded for this member.
+  -- What is recorded. Null means nothing is recorded for this member.
   `result` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
   `resultAt` datetime DEFAULT NULL,
   `resultBy` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,

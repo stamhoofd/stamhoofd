@@ -231,9 +231,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             } as any as StamhoofdFilter;
         } else {
             searchFilter = {
-                name: {
-                    $contains: search,
-                },
+                $or: [{ name: { $contains: search } }, { nickname: { $contains: search } }],
             };
         }
 

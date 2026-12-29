@@ -1,22 +1,22 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type { EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceChanges } from '@stamhoofd/structures/attendance/Attendance.js';
 import { Context } from '../../../helpers/Context.js';
 import { AttendanceService } from '../../../services/AttendanceService.js';
 
 type Params = { id: string };
 type Query = undefined;
-type Body = AttendanceChange[];
+type Body = AttendanceChanges;
 type ResponseBody = EventAttendanceList;
 
 /**
- * An administrator records who is present, or changes an answer. Returns the changed members.
+ * An administrator records who is present, or changes an answer. Returns the changed members, or everyone when that
+ * recorded a result for everyone.
  */
 export class PatchEventAttendancesEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
-    bodyDecoder = new ArrayDecoder(AttendanceChange as Decoder<AttendanceChange>);
+    bodyDecoder = AttendanceChanges as Decoder<AttendanceChanges>;
 
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'PATCH') {

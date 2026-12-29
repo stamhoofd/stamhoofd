@@ -12,24 +12,12 @@ import { PermissionRoleDetailed } from '../PermissionRole.js';
 import { Permissions } from '../Permissions.js';
 import { Platform, PlatformConfig, PlatformEventType } from '../Platform.js';
 import { ResourcePermissions } from '../ResourcePermissions.js';
-import { AttendanceAnswer, AttendanceResult, getAttendanceResult } from './Attendance.js';
 import type { AudienceMember } from './audienceInMemoryFilterCompilers.js';
 import { audienceInMemoryFilterCompilers } from './audienceInMemoryFilterCompilers.js';
 import { EventTypeDefaults, PlatformEventTypeSettings } from './EventTypeSettings.js';
 import { getEventAudienceFilter } from './getEventAudienceFilter.js';
 
 describe('Attendance', () => {
-    test.each([
-        [AttendanceAnswer.Absent, null, AttendanceResult.Excused],
-        [AttendanceAnswer.Present, null, AttendanceResult.Absent],
-        [AttendanceAnswer.Maybe, null, AttendanceResult.Absent],
-        [null, null, AttendanceResult.Absent],
-        [AttendanceAnswer.Absent, AttendanceResult.Present, AttendanceResult.Present],
-        [AttendanceAnswer.Absent, AttendanceResult.Absent, AttendanceResult.Absent],
-    ])('Answer %s and result %s is %s', (answer, result, expected) => {
-        expect(getAttendanceResult({ answer, result })).toBe(expected);
-    });
-
     describe('getEventAudienceFilter', () => {
         const event = {
             id: 'event',
