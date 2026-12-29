@@ -62,7 +62,8 @@ these OpenTelemetry records.
 Provider HTTP status and fixed classifications such as error type are useful log
 attributes. Use `errorDiagnostics(error)` from `@stamhoofd/common-errors` to extract
 them from exceptions. Do not print SDK responses, raw exceptions, request URLs,
-signed values or loaded models.
+signed values or loaded models. The exception is a failed Payconiq request: the log
+has the first 1000 characters of the response, because the HTTP status alone doesn't explain why.
 Delivery callbacks and provider callers still get the original errors; these paths
 are separate from logging.
 

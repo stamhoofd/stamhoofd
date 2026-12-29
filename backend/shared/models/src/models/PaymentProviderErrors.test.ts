@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import { setExceptionReporter } from '@stamhoofd/common-errors';
 import { PayconiqAccount } from '@stamhoofd/structures';
 import type { IncomingMessage, RequestOptions } from 'node:http';
@@ -6,11 +7,24 @@ import { Readable } from 'node:stream';
 import { MollieToken } from './MollieToken.js';
 import { Organization } from './Organization.js';
 import { PayconiqPayment } from './PayconiqPayment.js';
+import { Payment } from './Payment.js';
 
 const privateText = 'private-provider-token';
 
-function reply(statusCode: number, body: string) {
-    const response = Object.assign(Readable.from([Buffer.from(body)]), {
+const emit = vi.fn();
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+beforeEach(() => {
+    emit.mockClear();
+});
+afterAll(() => {
+    logs.disable();
+});
+
+function reply(statusCode: number, body: string | Readable) {
+    const stream = typeof body === 'string' ? Readable.from([Buffer.from(body)]) : body;
+    const response = Object.assign(stream, {
         statusCode,
         statusMessage: privateText,
     }) as IncomingMessage;
@@ -131,4 +145,63 @@ test('reports Payconiq test request errors without private request details', asy
         'backend.payconiq.test_payment',
         expect.objectContaining({ message: 'Payconiq test payment request failed' }),
     );
+});
+
+test.each([401, 502])(
+    'reports a refused Payconiq payment and shows a safe message to the customer (HTTP %s)',
+    async (status) => {
+        reply(status, JSON.stringify({ message: privateText }));
+        const report = vi.fn<(boundary: string, error: Error) => void>();
+        setExceptionReporter(report);
+        const organization = new Organization();
+        organization.privateMeta.payconiqAccounts = [
+            PayconiqAccount.create({ apiKey: 'test-api-key' }),
+        ];
+        vi.spyOn(organization, 'getApiHost').mockReturnValue('example.invalid');
+        const payment = new Payment();
+        payment.id = 'test-payment';
+        payment.price = 120000;
+
+        const error: unknown = await PayconiqPayment.createPayment(
+            payment,
+            organization,
+            'Test',
+        ).catch((error: unknown) => error);
+
+        expect(error).toMatchObject({ code: 'payment_provider_unavailable' });
+        expect(JSON.stringify(error)).not.toContain(privateText);
+        expect(emit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: 'Payconiq request failed',
+                attributes: {
+                    method: 'POST',
+                    statusCode: status,
+                    response: JSON.stringify({ message: privateText }),
+                },
+            }),
+        );
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+            'backend.payconiq.create_payment',
+            expect.objectContaining({ message: 'Payconiq request failed', statusCode: status }),
+        );
+    },
+);
+
+test('fails when the connection with Payconiq drops halfway through the response', async () => {
+    reply(
+        200,
+        new Readable({
+            read() {
+                this.destroy(new Error('aborted'));
+            },
+        }),
+    );
+    const organization = new Organization();
+    organization.privateMeta.payconiqAccounts = [
+        PayconiqAccount.create({ apiKey: 'test-api-key' }),
+    ];
+    const payment = new PayconiqPayment();
+    payment.payconiqId = 'test-payment';
+
+    await expect(payment.cancel(organization)).resolves.toBe(false);
 });

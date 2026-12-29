@@ -105,6 +105,11 @@ it.each([
         'technical_failure',
     ],
     [
+        'webshop',
+        new SimpleError({ code: 'payment_provider_unavailable', message: 'provider' }),
+        'technical_failure',
+    ],
+    [
         'registration',
         new SimpleError({ code: 'internal', message: 'error', statusCode: 500 }),
         'technical_failure',
