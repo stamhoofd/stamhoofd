@@ -35,6 +35,19 @@ describe('assignSeatsToItems', () => {
         expect(items[1].seats).toEqual([vip]);
     });
 
+    it('gives the most expensive seat to the item that pays the most for it', () => {
+        const uitpas = ProductPrice.create({
+            price: 3_00_00,
+            uitpasBaseProductPriceId: regular.id,
+            uitpasReducesExtraCosts: true,
+        });
+        const items = createItems([uitpas, regular]);
+
+        assignSeatsToItems(items, [vip, normal]);
+
+        expect(items.map((item) => item.seats)).toEqual([[normal], [vip]]);
+    });
+
     it('keeps the selected order when all items pay the extra costs', () => {
         const items = createItems([regular, regular]);
 

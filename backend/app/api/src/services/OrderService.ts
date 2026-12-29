@@ -2,19 +2,25 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, Payment, Ticket } from '@stamhoofd/models';
-import { Order, Webshop, WebshopCounter } from '@stamhoofd/models';
+import { BalanceItem, Order, Webshop, WebshopCounter } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import {
+    BalanceItemRelation,
+    BalanceItemRelationType,
+    BalanceItemStatus,
+    BalanceItemType,
     EmailTemplateType,
     OrderStatus,
     PaymentMethod,
     Recipient,
     Replacement,
+    TranslatedString,
     WebshopPreview,
     WebshopStatus,
     WebshopTicketType,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { BalanceItemService } from './BalanceItemService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -39,6 +45,61 @@ export class OrderService {
 
     static hasDeletedNumber(order: Order) {
         return order.number !== null && order.number >= this.deletedNumberStart;
+    }
+
+    /**
+     * Updates the balance items after the total price of an order changed. Does not save the order.
+     */
+    static async updateBalanceItems(order: Order, webshop: Webshop) {
+        const items = await BalanceItem.where({ orderId: order.id });
+        if (items.length >= 1) {
+            order.markUpdated();
+
+            const paidItem =
+                items.find((i) => i.status === BalanceItemStatus.Due && i.pricePaid !== 0) ??
+                items[0];
+
+            BalanceItemService.setFullOrderPrice(paidItem, order);
+
+            if (order.isDue) {
+                paidItem.status = BalanceItemStatus.Due;
+            } else {
+                paidItem.status = BalanceItemStatus.Canceled;
+            }
+            // Never put the random number a deleted order got in the name
+            if (!this.hasDeletedNumber(order)) {
+                paidItem.name = order.generateBalanceDescription(webshop);
+            }
+            await paidItem.save();
+
+            // Zero out the other items
+            const otherItems = items.filter((i) => i.id !== paidItem.id);
+            await BalanceItem.deleteItems(otherItems);
+
+            // priceOpen is only updated by this query
+            await BalanceItemService.updatePaidAndPending(items);
+        } else if (order.totalToPay > 0) {
+            order.markUpdated();
+            const balanceItem = new BalanceItem();
+            balanceItem.orderId = order.id;
+            balanceItem.type = BalanceItemType.Order;
+            balanceItem.unitPrice = order.data.totalPrice;
+            balanceItem.amount = 1;
+            balanceItem.status = BalanceItemStatus.Due;
+            balanceItem.name = order.generateBalanceDescription(webshop);
+            balanceItem.pricePaid = 0;
+            balanceItem.organizationId = webshop.organizationId;
+            balanceItem.relations = new Map([
+                [
+                    BalanceItemRelationType.Webshop,
+                    BalanceItemRelation.create({
+                        id: webshop.id,
+                        name: new TranslatedString(webshop.meta.name),
+                    }),
+                ],
+            ]);
+            await balanceItem.save();
+        }
     }
 
     /**

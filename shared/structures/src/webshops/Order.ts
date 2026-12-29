@@ -162,6 +162,7 @@ export class OrderData extends Checkout {
             item.fieldAnswers = [];
             item.customer = null;
             item.recordAnswers = new Map();
+            item.uitpasNumbers = [];
         }
 
         this.recordAnswers = new Map();

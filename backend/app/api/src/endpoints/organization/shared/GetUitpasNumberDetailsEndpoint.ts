@@ -6,6 +6,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { uitpasApiResponseToSocialTariff } from '../../../helpers/updateMemberDetailsUitpasNumber.js';
 import { throwIfInvalidUitpasNumber } from '../../../services/uitpas/checkUitpasNumbers.js';
+import { uitpasNumberIPLimiter } from '../../../services/uitpas/uitpasNumberLimiter.js';
 import { UitpasService } from '../../../services/uitpas/UitpasService.js';
 
 type Params = Record<string, never>;
@@ -41,6 +42,8 @@ export class GetUitpasNumberDetailsEndpoint extends Endpoint<Params, Query, Body
             });
         }
 
+        uitpasNumberIPLimiter.track(request.request.getIP(), uitpasNumbers.length);
+
         const results: UitpasNumberDetails[] = [];
         const simpleErrors = new SimpleErrors();
 
@@ -51,6 +54,7 @@ export class GetUitpasNumberDetailsEndpoint extends Endpoint<Params, Query, Body
                 throwIfInvalidUitpasNumber(uitpasNumber);
                 const result = await UitpasService.getPassByUitpasNumber(uitpasNumber);
                 const socialTariff = uitpasApiResponseToSocialTariff(result);
+                socialTariff.endDate = null; // Personal, and anyone can request this
                 results.push(
                     UitpasNumberDetails.create({
                         uitpasNumber,

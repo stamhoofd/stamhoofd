@@ -404,9 +404,16 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         const prices: CartItemPrice[] = [];
         const unitPrice = this.calculateUnitPrice(cart);
         for (let i = 0; i < this.amount; i++) {
+            if (this.product.uitpasEvent && this.productPrice.reducesExtraCosts) {
+                // Already includes the options and seat
+                prices.push(CartItemPrice.create({ price: this.getExpectedUitpasTariff(i) }));
+                continue;
+            }
+
+            const uitpasTariff = this.getUitpasTariff(i);
             let p: number;
-            if (i < this.uitpasNumbers.length && this.product.uitpasEvent) {
-                p = this.calculateOptionsPrice(cart, this.uitpasNumbers[i].price);
+            if (uitpasTariff !== null) {
+                p = this.calculateOptionsPrice(cart, uitpasTariff);
             } else {
                 p = unitPrice;
             }
@@ -418,7 +425,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                 );
             } else if (this.product.seatingPlanId && i < this.seats.length) {
                 // Seat data on a cart item only affects pricing when the product has a seating plan.
-                const seatPrice = p + this.seats[i].price;
+                const seatPrice = p + this.getExtraCost(this.seats[i].price);
 
                 prices.push(
                     CartItemPrice.create({
@@ -437,12 +444,144 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         this.calculatedPrices = prices;
     }
 
+    /**
+     * What this item pays for an option or seat with the given extra price.
+     *
+     * With a UiTPAS event this is an estimate, until UiTPAS calculated the tariff of the full price.
+     */
+    getExtraCost(price: number): number {
+        if (this.productPrice.includesExtraCosts) {
+            return 0;
+        }
+        if (!this.productPrice.reducesExtraCosts) {
+            return price;
+        }
+        if (!this.product.uitpasEvent) {
+            const percentage = 100_00 - this.productPrice.uitpasExtraCostsDiscount;
+            return 100 * Math.round((price * percentage) / 100_00_00);
+        }
+        const getCost = (index: number | null) =>
+            100 * Math.round((price * this.getUitpasShare(index)) / 100);
+        const costs = Formatter.uniqueArray(this.uitpasNumbers.map((_, index) => getCost(index)));
+        return costs.length === 1 ? costs[0] : getCost(null);
+    }
+
+    /**
+     * The part of the regular price that is paid with the social tariff: of the UiTPAS number at this index if UiTPAS
+     * already calculated a tariff for it, otherwise of the social tariff in general.
+     */
+    private getUitpasShare(index: number | null): number {
+        const uitpasNumber = index === null ? undefined : this.uitpasNumbers[index];
+        if (uitpasNumber?.regularPrice) {
+            return uitpasNumber.price / uitpasNumber.regularPrice;
+        }
+        const basePrice = this.uitpasBaseProductPrice?.price;
+        return basePrice ? this.productPrice.price / basePrice : 1;
+    }
+
+    get uitpasBaseProductPrice(): ProductPrice | null {
+        return (
+            this.product.prices.find((p) => p.id === this.productPrice.uitpasBaseProductPriceId) ??
+            null
+        );
+    }
+
+    /**
+     * The price without social tariff that the UiTPAS number at this index gets a reduction on.
+     */
+    getUitpasRegularPrice(index: number): number | null {
+        const basePrice = this.uitpasBaseProductPrice;
+        if (!basePrice) {
+            return null;
+        }
+        if (!this.productPrice.reducesExtraCosts) {
+            return basePrice.price;
+        }
+
+        let price = basePrice.price;
+        for (const option of this.options) {
+            price += option.option.price;
+        }
+        if (this.product.seatingPlanId && index < this.seats.length) {
+            price += this.seats[index].price;
+        }
+        return Math.max(0, price);
+    }
+
+    /**
+     * The tariff UiTPAS calculated for the number at this index. Null without a UiTPAS event, or when it was calculated
+     * for a different price: the options, seat or settings of the product can change afterwards.
+     */
+    getUitpasTariff(index: number): number | null {
+        if (!this.product.uitpasEvent || index >= this.uitpasNumbers.length) {
+            return null;
+        }
+        const { uitpasNumber, price, regularPrice } = this.uitpasNumbers[index];
+        if (uitpasNumber === '') {
+            return null;
+        }
+        const calculatedFor = regularPrice ?? this.uitpasBaseProductPrice?.price ?? null;
+        return calculatedFor === this.getUitpasRegularPrice(index) ? price : null;
+    }
+
+    /**
+     * The part of the tariff that is for the ticket itself, without options and seat. Null as long as UiTPAS didn't
+     * calculate a tariff for the number at this index.
+     */
+    getUitpasBaseTariff(index: number): number | null {
+        const basePrice = this.uitpasBaseProductPrice?.price;
+        if (!this.productPrice.reducesExtraCosts || !basePrice) {
+            return this.getUitpasTariff(index);
+        }
+        if (!this.product.uitpasEvent || !this.uitpasNumbers[index]?.regularPrice) {
+            return null;
+        }
+        return 100 * Math.round((basePrice * this.getUitpasShare(index)) / 100);
+    }
+
+    /**
+     * Change a UiTPAS number. The tariff of the previous number doesn't count for the new one.
+     */
+    setUitpasNumber(index: number, uitpasNumber: string) {
+        const current = this.uitpasNumbers[index];
+        if (current.uitpasNumber === uitpasNumber) {
+            return;
+        }
+        current.uitpasNumber = uitpasNumber;
+        current.price = this.productPrice.price;
+        current.regularPrice = null;
+        current.uitpasTariffId = null;
+    }
+
+    /**
+     * The tariff UiTPAS calculated for the number at this index, or an estimate as long as that is not known.
+     */
+    getExpectedUitpasTariff(index: number): number {
+        const tariff = this.getUitpasTariff(index);
+        if (tariff !== null) {
+            return tariff;
+        }
+        const regularPrice = this.getUitpasRegularPrice(index);
+        if (!this.productPrice.reducesExtraCosts || regularPrice === null) {
+            return this.productPrice.price;
+        }
+        return 100 * Math.round((regularPrice * this.getUitpasShare(index)) / 100);
+    }
+
     private calculateUnitPrice(cart: Cart): number {
         const amount = this.getTotalAmount(cart);
         let price = this.productPrice.price;
+        if (
+            this.product.uitpasEvent &&
+            this.productPrice.reducesExtraCosts &&
+            this.uitpasBaseProductPrice
+        ) {
+            price = this.getExtraCost(this.uitpasBaseProductPrice.price);
+        }
 
         if (
             this.productPrice.discountPrice !== null &&
+            this.productPrice.uitpasBaseProductPriceId === null &&
             amount >= this.productPrice.discountAmount
         ) {
             price = this.productPrice.discountPrice;
@@ -458,7 +597,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
         let price = priceBeforeOptions;
         for (const option of this.options) {
-            price += option.option.price;
+            price += this.getExtraCost(option.option.price);
         }
         if (this.productPrice.price >= 0) {
             price = Math.max(0, price);
@@ -554,7 +693,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     getDiffValue() {
-        return this.formattedAmount + 'x ' + this.description;
+        return this.formattedAmount + 'x ' + this.getDescription({ maskUitpasNumbers: true });
     }
 
     private priceCombinationToString(priceCombinations: Map<number, number>) {
@@ -651,7 +790,19 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     get description(): string {
+        return this.getDescription();
+    }
+
+    /**
+     * @param options.maskUitpasNumbers Only keep the last digits of the UiTPAS numbers, for texts that are kept longer than
+     * the order itself, such as audit logs
+     */
+    private getDescription({ maskUitpasNumbers = false } = {}): string {
         const descriptions: string[] = [this.descriptionWithoutDate];
+        const formatUitpasNumber = ({ uitpasNumber }: UitpasNumberAndPrice) =>
+            maskUitpasNumbers
+                ? '•••' + uitpasNumber.slice(-3)
+                : DataValidator.formatUitpasNumber(uitpasNumber);
 
         if (
             (this.product.type === ProductType.Ticket ||
@@ -677,18 +828,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
         if (this.uitpasNumbers.length) {
             if (this.uitpasNumbers.length === 1) {
-                descriptions.push(
-                    $t('%wF') +
-                        ': ' +
-                        DataValidator.formatUitpasNumber(this.uitpasNumbers[0].uitpasNumber),
-                );
+                descriptions.push($t('%wF') + ': ' + formatUitpasNumber(this.uitpasNumbers[0]));
             } else {
                 descriptions.push(
-                    $t('%1B4') +
-                        ': ' +
-                        this.uitpasNumbers
-                            .map((item) => DataValidator.formatUitpasNumber(item.uitpasNumber))
-                            .join(', '),
+                    $t('%1B4') + ': ' + this.uitpasNumbers.map(formatUitpasNumber).join(', '),
                 );
             }
         }
@@ -786,6 +929,8 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
             // Check all options
             const remainingMenus = this.product.optionMenus.slice();
+            // By menu: a copied menu has options with the same ids
+            const usedOptions = new Map<string, Set<string>>();
 
             for (const o of this.options) {
                 const index = remainingMenus.findIndex((m) => m.id === o.optionMenu.id);
@@ -808,8 +953,11 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                 }
 
                 const option = menu.options.find((m) => m.id === o.option.id);
+                const usedInMenu = usedOptions.get(menu.id) ?? new Set();
+                usedOptions.set(menu.id, usedInMenu);
 
-                if (!option) {
+                // An option can be chosen only once, also in a multiple choice menu
+                if (!option || usedInMenu.has(option.id)) {
                     errors.addError(
                         new SimpleError({
                             code: 'option_unavailable',
@@ -819,6 +967,8 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                     );
                     continue;
                 }
+
+                usedInMenu.add(option.id);
 
                 // Update to latest data
                 o.optionMenu = menu;
@@ -926,9 +1076,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         });
 
         const errors = uitpasNumbers
-            .filter((num) => !DataValidator.isUitpasNumberValid(num))
+            .map((num, i) => ({ num, i }))
+            .filter(({ num }) => !DataValidator.isUitpasNumberValid(num))
             .map(
-                (value, i) =>
+                ({ i }) =>
                     new SimpleError({
                         code: 'invalid_uitpas_number',
                         message: 'Invalid uitpas number',

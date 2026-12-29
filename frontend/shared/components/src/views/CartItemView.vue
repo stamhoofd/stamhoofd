@@ -66,11 +66,12 @@
                             {{ price.name || $t('%CL') }}
                         </h4>
 
-                        <p v-if="price.discountPrice" class="style-description-small">
-                            {{ price.discountAmount === 1
+                        <STSecondaryText
+                            v-if="price.discountPrice && !price.uitpasBaseProductPriceId"
+                            :label="price.discountAmount === 1
                                 ? $t('%ZkK', { price: formatPrice(price.discountPrice), amount: price.discountAmount.toString() })
-                                : $t('%Zkc', { price: formatPrice(price.discountPrice), amount: price.discountAmount.toString() }) }}
-                        </p>
+                                : $t('%Zkc', { price: formatPrice(price.discountPrice), amount: price.discountAmount.toString() })"
+                        />
 
                         <p v-if="getPriceStockText(price)" class="style-description-small">
                             {{ getPriceStockText(price) }}
@@ -116,26 +117,24 @@
                 <h2>{{ cartItem.amount < 2 ? $t('%wF') : $t('%1B4') }}</h2>
                 <div v-for="(value, index) in uitpasNumbers" :key="index">
                     <UitpasNumberInput
-                        v-model="uitpasNumbers[index].uitpasNumber"
+                        :model-value="uitpasNumbers[index].uitpasNumber"
                         :placeholder="index === 0 ? $t('%aNE') : $t('%aSr', { number: (index + 1).toString() })"
                         :class="'max uitpas-number-input'"
                         :validator="errors.validator"
                         :required="true"
                         :error-fields="'uitpasNumbers.' + index"
                         :error-box="errors.errorBox"
+                        @update:model-value="cartItem.setUitpasNumber(index, $event)"
                     />
 
-                    <p
-                        v-if="originalSelectedPriceId === cartItem.productPrice.id
-                            && cartItem.calculatedPrices[index]
-                            && cartItem.calculatedPrices[index].price !== cartItem.productPrice.price"
-                        class="style-description-small"
-                    >
-                        {{ $t('%1DT', {
-                            specificPrice: formatPrice(cartItem.calculatedPrices[index].price),
-                            generalPrice: formatPrice(cartItem.productPrice.price)
-                        }) }}
-                    </p>
+                    <STSecondaryText
+                        v-if="(cartItem.getUitpasBaseTariff(index) ?? cartItem.productPrice.price) !== cartItem.productPrice.price"
+                        :label="$t('%1DT', {
+                            specificPrice: formatPrice(cartItem.getUitpasBaseTariff(index)!),
+                            generalPrice: formatPrice(cartItem.productPrice.price),
+                        })"
+                        data-testid="uitpas-tariff-difference"
+                    />
                 </div>
             </template>
 
@@ -198,6 +197,7 @@ import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
@@ -267,7 +267,6 @@ const owner = useRequestOwner();
 
 const willNeedSeats = computed(() => withSeats.value);
 const cart = computed(() => props.checkout.cart);
-const originalSelectedPriceId = ref('');
 
 // Match on id: the cart item price can differ from the product price when allowCustomPrice is enabled
 const selectedPrice = computed({
@@ -278,13 +277,18 @@ const selectedPrice = computed({
         }
         // Clone: the cart item owns its own instance, so a custom price never mutates the webshop structure
         props.cartItem.productPrice = price.clone();
+        for (const uitpasNumber of uitpasNumbers.value) {
+            // Calculated for the previous price
+            uitpasNumber.price = price.price;
+            uitpasNumber.regularPrice = null;
+            uitpasNumber.uitpasTariffId = null;
+        }
     },
 });
 
 onMounted(() => {
     onChangeItem();
     handleNewAmount(props.cartItem.amount);
-    originalSelectedPriceId.value = props.cartItem.productPrice.id;
     // Snapshot after the setup above: handleNewAmount pads uitpasNumbers and the customer watcher creates an empty customer
     originalEncodedItem = encodeItem(props.cartItem);
 });
@@ -329,6 +333,15 @@ function onChangeItem() {
 const formattedPriceWithDiscount = computed(() => pricedItem.value.getFormattedPriceWithDiscount());
 const formattedPriceWithoutDiscount = computed(() => pricedItem.value.getFormattedPriceWithoutDiscount());
 
+/**
+ * An administrator can edit an order with a pass that expired after ordering. Saving the order checks this as well.
+ */
+function hasCheckedUitpasNumbers() {
+    const { admin, cartItem, oldItem } = props;
+    return admin && !cartItem.product.uitpasEvent && oldItem !== null && oldItem.product.id === cartItem.product.id
+        && cartItem.uitpasNumbers.every(({ uitpasNumber }) => oldItem.uitpasNumbers.some(old => old.uitpasNumber === uitpasNumber));
+}
+
 async function validate() {
     try {
         const clonedCart = cart.value.clone();
@@ -345,8 +358,13 @@ async function validate() {
             validateSeats: false,
         });
 
-        if (props.cartItem.productPrice.uitpasBaseProductPriceId !== null) {
-            await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner);
+        if (props.cartItem.productPrice.uitpasBaseProductPriceId !== null && !hasCheckedUitpasNumbers()) {
+            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner, {
+                // The price is only shown after choosing the seats
+                confirmPriceChange: !willNeedSeats.value,
+            })) {
+                return false;
+            }
         }
     } catch (e) {
         reportBrowserException('browser.components.cart_item_view', e);
@@ -502,7 +520,7 @@ const suffix = computed(() => {
 const images = computed(() => props.cartItem.product.images);
 const product = computed(() => props.cartItem.product);
 const remainingReduced = computed(() => {
-    if (props.cartItem.productPrice.discountPrice === null) {
+    if (props.cartItem.productPrice.discountPrice === null || props.cartItem.productPrice.uitpasBaseProductPriceId !== null) {
         return 0;
     }
     return props.cartItem.productPrice.discountAmount - count.value;

@@ -32,11 +32,12 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { DataValidator } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
 import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
+import STInputBox from './STInputBox.vue';
 
 const props = withDefaults(
     defineProps<{
@@ -82,9 +83,12 @@ watch(model, (value) => {
     uitpasNumberRaw.value = value ? DataValidator.formatUitpasNumber(value) : '';
 }, { immediate: true });
 
+/** The error of the view is about the number before it was corrected */
+const outdatedErrorBox = shallowRef<ErrorBox | null>(null);
+
 const errorBoxes = computed(() => {
     const arr: ErrorBox[] = [];
-    if (props.errorBox) {
+    if (props.errorBox && props.errorBox !== outdatedErrorBox.value) {
         arr.push(props.errorBox);
     }
     if (errors.errorBox) {
@@ -98,6 +102,9 @@ watch(errorBoxes, (value) => {
 }, { immediate: true });
 
 function onTyping() {
+    outdatedErrorBox.value = props.errorBox;
+    errors.errorBox = null;
+
     // Silently send modelValue to parents, but don't show visible errors yet
     validate(false, true);
 }

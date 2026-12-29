@@ -16,6 +16,7 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/common-networking';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -60,31 +61,45 @@ function addPricePatch(patch: AutoEncoderPatchType<ProductPrice>, productPriceId
     addPatch(p);
 }
 
+function getUitpasBasePrice(product: Product, productPrice: ProductPrice) {
+    return product.prices.find(p => p.id === productPrice.uitpasBaseProductPriceId)?.price;
+}
+
+/** The social tariffs that UiTPAS has to calculate again, because the event or the base price changed */
+function getOutdatedUitpasTariffs() {
+    const { product } = props;
+    return patched.value.prices.filter((productPrice) => {
+        if (!productPrice.uitpasBaseProductPriceId) {
+            return false;
+        }
+        const original = product.prices.find(p => p.id === productPrice.id);
+        return patched.value.uitpasEvent?.url !== product.uitpasEvent?.url
+            || original?.uitpasBaseProductPriceId !== productPrice.uitpasBaseProductPriceId
+            || getUitpasBasePrice(product, productPrice) !== getUitpasBasePrice(patched.value, productPrice);
+    });
+}
+
 async function save() {
     const isValid = await errors.validator.validate();
     if (!isValid) {
         return;
     }
 
-    // if price changed and this is an UiTPAS base price we need to update the other product prices
-    if (patched.value.uitpasEvent) {
+    const outdatedTariffs = getOutdatedUitpasTariffs();
+    if (patched.value.uitpasEvent && outdatedTariffs.length > 0) {
         saveLoading.value = true;
         const uitpasEventUrl = patched.value.uitpasEvent.url;
         try {
-            for (const productPrice of patched.value.prices.filter(p => !!p.uitpasBaseProductPriceId)) {
-                let basePrice: number;
-                if (productPrice.uitpasBaseProductPriceId === patchedProductPrice.value.id) {
-                    // this is a UiTPAS base price, we need to update the social tariff prices
-                    basePrice = patchedProductPrice.value.price;
-                } else {
-                    // also an update needed as the eventUrl might have been set
-                    basePrice = patched.value.prices.find(p => p.id === productPrice.uitpasBaseProductPriceId)?.price ?? 0;
-                }
-                const newReducedPrice = await getOfficialUitpasSocialTariff(uitpasEventUrl, basePrice);
+            for (const productPrice of outdatedTariffs) {
+                const newReducedPrice = await getOfficialUitpasSocialTariff(uitpasEventUrl, getUitpasBasePrice(patched.value, productPrice) ?? 0);
                 addPricePatch(ProductPrice.patch({ id: productPrice.id, price: newReducedPrice }), productPrice.id);
             }
         } catch (e) {
-            Toast.fromError(e).show();
+            // Saving without the social tariff would sell it for the wrong price
+            if (!Request.isAbortError(e)) {
+                Toast.fromError(e).show();
+            }
+            return;
         } finally {
             saveLoading.value = false;
         }

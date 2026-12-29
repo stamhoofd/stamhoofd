@@ -169,9 +169,6 @@ export class OrganizationAnonymizationService {
             order.data.removePersonalData();
             order.data.address = null;
             order.data.comments = '';
-            for (const item of order.data.cart.items) {
-                item.uitpasNumbers = [];
-            }
             order.userId = null;
             await order.save();
         }

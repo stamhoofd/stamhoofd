@@ -14,7 +14,7 @@
 
             <STErrorsDefault :error-box="errorBox" />
 
-            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :hide-price="cartItem.productPrice.includesExtraCosts" />
+            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="price => cartItem.getExtraCost(price)" />
 
             <div v-for="(seatingPlanSection, index) of seatingPlan.sections" :key="seatingPlanSection.id" class="container">
                 <hr v-if="index > 0">
@@ -28,11 +28,13 @@
 
         <STToolbar>
             <template #right>
-                <button class="button primary" type="submit" :disabled="selectedAmount !== amount" data-testid="confirm-seats-button">
-                    <span>{{ $t('%X9') }}</span>
-                    <span v-if="buttonPrice" class="button-total">{{ formatPrice(buttonPrice) }}</span>
-                    <span class="icon arrow-right" />
-                </button>
+                <LoadingButton :loading="loading">
+                    <button class="button primary" type="submit" :disabled="selectedAmount !== amount" data-testid="confirm-seats-button">
+                        <span>{{ $t('%X9') }}</span>
+                        <span v-if="buttonPrice" class="button-total">{{ formatPrice(buttonPrice) }}</span>
+                        <span class="icon arrow-right" />
+                    </button>
+                </LoadingButton>
             </template>
         </STToolbar>
     </form>
@@ -42,6 +44,9 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useContext } from '#hooks/useContext.ts';
+import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import STToolbar from '#navigation/STToolbar.vue';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -54,6 +59,7 @@ import { getCartItemButtonPrice, priceCartItem } from '#helpers/priceCartItem.ts
 import { getSeatSelectionDescription, getSeatSelectionTitle } from '#helpers/seatSelectionText.ts';
 import SeatCategoryLegend from './SeatCategoryLegend.vue';
 import SeatSelectionBox from './SeatSelectionBox.vue';
+import { validateUitpasNumbers } from './validateUitpasNumbers';
 
 const props = withDefaults(defineProps<{
     admin?: boolean;
@@ -73,6 +79,9 @@ const props = withDefaults(defineProps<{
 
 const dismiss = useDismiss();
 const canDismiss = useCanDismiss();
+const context = useContext();
+const owner = useRequestOwner();
+const loading = ref(false);
 const errorBox = ref<ErrorBox | null>(null);
 const amount = computed(() => props.cartItem.amount);
 const selectedAmount = computed(() => props.cartItem.seats.length);
@@ -84,6 +93,10 @@ const title = computed(() => getSeatSelectionTitle(amount.value, selectedAmount.
 const description = computed(() => getSeatSelectionDescription(amount.value));
 
 function setSeats(seats: ReservedSeat[]) {
+    if (loading.value) {
+        // The seats are being confirmed
+        return;
+    }
     props.cartItem.seats = seats.map(s => CartReservedSeat.create(s));
 }
 
@@ -108,7 +121,7 @@ const buttonPrice = computed(() => {
     return getCartItemButtonPrice({ ...priceCartItem(props), webshop: props.webshop });
 });
 
-function validate() {
+async function validate() {
     try {
         const clonedCart = cart.value.clone();
         if (!cartEnabled.value) {
@@ -121,6 +134,13 @@ function validate() {
             admin: props.admin,
             validateSeats: true,
         });
+
+        if (props.cartItem.product.uitpasEvent && props.cartItem.productPrice.reducesExtraCosts) {
+            // The tariff depends on the price of the chosen seats
+            if (!await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner, { confirmPriceChange: true })) {
+                return false;
+            }
+        }
     } catch (e) {
         reportBrowserException('browser.components.choose_seats_view', e);
         console.error(e);
@@ -131,7 +151,11 @@ function validate() {
     return true;
 }
 
-function save() {
+async function save() {
+    if (loading.value) {
+        return;
+    }
+
     if (seatingPlan.value?.requireOptimalReservation && !props.admin) {
         const adjusted = seatingPlan.value.adjustSeatsForBetterFit(props.cartItem.seats, reservedSeats.value);
 
@@ -145,7 +169,10 @@ function save() {
         }
     }
 
-    if (!validate()) {
+    loading.value = true;
+    const isValid = await validate();
+    loading.value = false;
+    if (!isValid) {
         return;
     }
 

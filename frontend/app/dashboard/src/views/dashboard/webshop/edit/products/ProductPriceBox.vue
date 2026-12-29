@@ -112,12 +112,17 @@
                     </p>
                 </STInputBox>
             </STListItem>
+
+            <STCheckboxListItem v-if="enableUitpasSocialTariff && hasExtraCosts" v-model="uitpasReducesExtraCosts" :title="$t(`Kansentarief ook toepassen op keuzemenu's en zetels`)" :description="uitpasReducesExtraCostsDescription" data-testid="uitpas-extra-costs-checkbox">
+                <PermyriadInputBox v-if="!product.uitpasEvent" v-model="uitpasExtraCostsDiscount" error-fields="uitpasExtraCostsDiscount" :error-box="errorBox" :title="$t('Korting op de meerprijs')" :validator="errors.validator" />
+            </STCheckboxListItem>
         </STList>
     </div>
 </template>
 
 <script lang="ts" setup>
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/common-networking';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -125,6 +130,7 @@ import type { Validator } from '@stamhoofd/components/errors/Validator';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
+import PermyriadInputBox from '@stamhoofd/components/inputs/PermyriadInputBox.vue';
 import PriceInput from '@stamhoofd/components/inputs/PriceInput.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
@@ -137,7 +143,9 @@ import type { NavigationActions } from '@stamhoofd/components/types/NavigationAc
 import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/useGetOfficialUitpasSocialTariff.ts';
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
 import { Product, ProductPrice } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import useUitpasAvailable from '../../../../../composables/useUitpasAvailable.ts';
 
@@ -306,6 +314,35 @@ const uitpasBaseProductPriceId = computed({
             useDiscount.value = false; // Disable discount if uitpas social tariff is enabled
         }
         addPricePatch(ProductPrice.patch({ uitpasBaseProductPriceId: value }));
+        if (value === null) {
+            uitpasReducesExtraCosts.value = false;
+        }
+    },
+});
+
+const hasExtraCosts = computed(() => patchedProduct.value.optionMenus.length > 0 || patchedProduct.value.seatingPlanId !== null);
+
+const uitpasReducesExtraCosts = computed({
+    get: () => patchedProductPrice.value.reducesExtraCosts,
+    set: (uitpasReducesExtraCosts: boolean) => {
+        addPricePatch(ProductPrice.patch({ uitpasReducesExtraCosts }));
+    },
+});
+
+const uitpasReducesExtraCostsDescription = computed(() => {
+    if (patchedProduct.value.uitpasEvent) {
+        return $t('UiTPAS berekent het kansentarief dan op de volledige prijs, inclusief de meerprijs van keuzes en zetels.');
+    }
+    if (uitpasReducesExtraCosts.value) {
+        return $t('Iemand met kansentarief krijgt {percentage} korting op de meerprijs van keuzes en zetels.', { percentage: Formatter.percentage(uitpasExtraCostsDiscount.value) });
+    }
+    return $t('Iemand met kansentarief krijgt dan ook korting op de meerprijs van keuzes en zetels.');
+});
+
+const uitpasExtraCostsDiscount = computed({
+    get: () => patchedProductPrice.value.uitpasExtraCostsDiscount,
+    set: (uitpasExtraCostsDiscount: number) => {
+        addPricePatch(ProductPrice.patch({ uitpasExtraCostsDiscount }));
     },
 });
 
@@ -323,7 +360,9 @@ async function updateUitpasSocialTariff() {
         try {
             price.value = await getOfficialUitpasSocialTariff(patchedProduct.value.uitpasEvent.url, basePrice);
         } catch (e) {
-            Toast.fromError(e).show();
+            if (!Request.isAbortError(e)) {
+                Toast.fromError(e).show();
+            }
         } finally {
             uitpasSocialTariffLoading.value = false;
         }

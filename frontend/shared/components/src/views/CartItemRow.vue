@@ -12,6 +12,8 @@
         <p v-if="cartItem.description" class="description" v-text="cartItem.description" />
         <p v-if="participantDetails.length > 0" class="description" data-testid="participant-details" v-text="participantDetails.join('\n')" />
 
+        <slot name="details" />
+
         <p v-if="labels.length > 0" class="discount-tags">
             <span v-for="discount of labels" :key="discount.id" class="style-tag discount">
                 {{ discount.cartLabel }}
@@ -76,6 +78,11 @@ const props = withDefaults(defineProps<{
     admin: false,
     editable: false,
 });
+
+defineSlots<{
+    /** More lines below the description */
+    details?(): any;
+}>();
 
 const emit = defineEmits<{
     edit: [];

@@ -31,19 +31,21 @@ export function useGoToUitpasConfiguration(patchedProduct: Ref<Product>, addProd
             await goToUitpasEventSearch(true, onFixed);
         } else { // !hasUrl && !isOk && !hasOtherUitpasPrices
             // ask for non-official or offcial flow
-            const useNonOfficial = await CenteredMessage.confirm({
+            const choice = await CenteredMessage.show({
                 title: $t('%1C5'),
-                confirmText: $t('%1C6'),
                 description: $t('%1C7'),
-                cancelText: $t('%1C8'),
-                destructive: false,
+                buttons: [
+                    { text: $t('%1C6'), value: 'non-official', type: 'primary' },
+                    { text: $t('%1C8'), value: 'settings', type: 'secundary' },
+                    { text: $t('%1Lh'), value: null, type: 'secundary' },
+                ],
             });
 
-            if (useNonOfficial) {
+            if (choice === 'non-official') {
                 await onFixed();
-                return;
+            } else if (choice === 'settings') {
+                await goToUitpasSettings(onFixed);
             }
-            await goToUitpasSettings(onFixed);
         }
     };
 
@@ -55,7 +57,9 @@ export function useGoToUitpasConfiguration(patchedProduct: Ref<Product>, addProd
                     selectEvent: async (event: UitpasEventResponse | null, navigationActions: NavigationActions) => {
                         await setUitpasEvent(event);
                         await onFixed(navigationActions);
-                        new Toast($t('%1C9'), 'success green').show();
+                        if (event) {
+                            new Toast($t('%1C9'), 'success green').show();
+                        }
                     },
                     showNoteAboutNonOfficialFlow: showNoteAboutNonOfficialFlow,
                 }),

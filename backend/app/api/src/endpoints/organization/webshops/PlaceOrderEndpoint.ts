@@ -49,6 +49,7 @@ import { BalanceItemService } from '../../../services/BalanceItemService.js';
 import { MollieService } from '../../../services/MollieService.js';
 import { OrderService } from '../../../services/OrderService.js';
 import { PaymentService } from '../../../services/PaymentService.js';
+import { uitpasNumberIPLimiter } from '../../../services/uitpas/uitpasNumberLimiter.js';
 import { UitpasService } from '../../../services/uitpas/UitpasService.js';
 import { WebshopAuthHelper } from './WebshopAuthHelper.js';
 
@@ -135,6 +136,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         // Before the stock queue, so rejected requests don't delay other customers
         await Context.optionalAuthenticate();
         trackCustomerOrder(request.params.id, request);
+        uitpasNumberIPLimiter.track(
+            request.request.getIP(),
+            request.body.cart.items.reduce((total, item) => total + item.uitpasNumbers.length, 0),
+        );
 
         // Read + validate + update stock in one go, to prevent race conditions
         const { webshop, order } = await QueueHandler.schedule({
