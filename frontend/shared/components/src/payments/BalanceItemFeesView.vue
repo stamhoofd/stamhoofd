@@ -16,7 +16,7 @@
                 <STDefinitionListItem :label="$t('%wX')" :value="fees.balanceItem.itemDescription" :description="fees.balanceItem.description" />
             </STDefinitionList>
 
-            <template v-if="fees.count > 0 && fees.amount !== fees.chargedAmount">
+            <template v-if="fees.count > 0 && fees.amount !== fees.chargedAmount && !isExplainedByCorrection">
                 <STSeparator />
 
                 <STMessageBox variant="warning">
@@ -24,11 +24,11 @@
                 </STMessageBox>
             </template>
 
-            <template v-if="isPartlyCovered">
+            <template v-if="differenceMessage">
                 <STSeparator />
 
                 <STMessageBox>
-                    {{ $t('De lijn die je opende, gaat over {amount} van deze kosten (incl. btw). Hieronder zie je de betalingen voor het volledige bedrag.', { amount: formatPrice(Math.abs(coveredAmount ?? 0)) }) }}
+                    {{ differenceMessage }}
                 </STMessageBox>
             </template>
 
@@ -103,11 +103,13 @@ const props = withDefaults(defineProps<{
     /**
      * How much of the balance item is on the invoice or payment this view was opened from, including VAT.
      * Fees that are charged later are added to the balance item of the same day, also when it is already
-     * invoiced, so this can be less than the total.
+     * invoiced, so this can be less than the total. It is more when the fees were lowered afterwards.
      */
     coveredAmount?: number | null;
+    openedFrom?: 'invoice' | 'payment' | null;
 }>(), {
     coveredAmount: null,
+    openedFrom: null,
 });
 
 const context = useContext();
@@ -130,12 +132,50 @@ const VATDescription = computed(() => {
         : $t('Excl. btw ({price} incl. btw)', { price: Formatter.price(balanceItem.priceWithVAT) });
 });
 
-// Negative on a credit note or refund
-const isPartlyCovered = computed(() => {
-    if (!fees.value?.count || props.coveredAmount === null) {
+/**
+ * The payments keep their original fee when the total is lowered. A credit note, a refund or an invoice or
+ * payment that is higher than the total shows that this happened, so we know why the payments add up to more.
+ */
+const isExplainedByCorrection = computed(() => {
+    if (!fees.value || props.coveredAmount === null) {
         return false;
     }
-    return Math.abs(props.coveredAmount) !== Math.abs(fees.value.balanceItem.priceWithVAT);
+    return fees.value.amount > fees.value.chargedAmount
+        && (props.coveredAmount < 0 || props.coveredAmount > fees.value.balanceItem.priceWithVAT);
+});
+
+/**
+ * Explains why the opened invoice or payment has another amount than the total.
+ */
+const differenceMessage = computed(() => {
+    if (!fees.value?.count || props.coveredAmount === null) {
+        return null;
+    }
+
+    const covered = props.coveredAmount;
+    const total = fees.value.balanceItem.priceWithVAT;
+    if (covered === total) {
+        return null;
+    }
+
+    const prices = { amount: Formatter.price(Math.abs(covered)), total: Formatter.price(total) };
+    const isInvoice = props.openedFrom === 'invoice';
+
+    // A credit note or refund
+    if (covered < 0) {
+        return $t('Dit is een correctie van {amount} (incl. btw) op eerder aangerekende kosten. Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices);
+    }
+
+    // The fees were too high and lowered afterwards
+    if (covered > total) {
+        return isInvoice
+            ? $t('Deze factuur dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices)
+            : $t('Deze betaling dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices);
+    }
+
+    return isInvoice
+        ? $t('Deze factuur dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.', prices)
+        : $t('Deze betaling dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.', prices);
 });
 
 async function load() {

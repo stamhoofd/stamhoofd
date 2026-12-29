@@ -24,10 +24,10 @@ export function useShowBalanceItemFees() {
     /**
      * @param coveredAmount How much of the balance item the opened invoice or payment covers, including VAT
      */
-    function showFees({ balanceItemId, title, coveredAmount = null }: { balanceItemId: string; title: string; coveredAmount?: number | null }) {
+    function showFees({ balanceItemId, title, coveredAmount = null, openedFrom = null }: { balanceItemId: string; title: string; coveredAmount?: number | null; openedFrom?: 'invoice' | 'payment' | null }) {
         show({
             components: [
-                AsyncComponent(() => import('#payments/BalanceItemFeesView.vue'), { balanceItemId, title, coveredAmount }),
+                AsyncComponent(() => import('#payments/BalanceItemFeesView.vue'), { balanceItemId, title, coveredAmount, openedFrom }),
             ],
         }).catch(reportCaughtException('browser.navigation.show'));
     }
