@@ -279,7 +279,7 @@ export class CreditPaymentService {
 
     static async linkOtherPayment(reserved: Payment, other: Payment, organization: Organization) {
         await SQL.update(CreditMutation.table)
-            .set('otherPaymentId', other.id)
+            .set('dependingOnPaymentId', other.id)
             .where('paymentId', reserved.id)
             .update();
         // It can be finished already, e.g. with a saved card
@@ -327,7 +327,9 @@ export class CreditPaymentService {
             ? [proForma.transferPaymentId, proForma.onlinePaymentId].filter((id) => id !== null)
             : [payment.id];
 
-        const mutation = await CreditMutation.select().where('otherPaymentId', ids).first(false);
+        const mutation = await CreditMutation.select()
+            .where('dependingOnPaymentId', ids)
+            .first(false);
         const reserved = mutation?.paymentId ? await Payment.getByID(mutation.paymentId) : null;
         if (reserved) {
             await this.syncReservation(
@@ -345,11 +347,11 @@ export class CreditPaymentService {
      */
     private static async syncReservation(
         reserved: Payment,
-        otherPaymentIds: string[],
+        dependingOnPaymentIds: string[],
         organization: Organization,
         isReplacingPayment = false,
     ) {
-        const others = await Payment.getByIDs(...otherPaymentIds);
+        const others = await Payment.getByIDs(...dependingOnPaymentIds);
         const status = others.some((p) => p.status === PaymentStatus.Succeeded)
             ? PaymentStatus.Succeeded
             : isReplacingPayment || others.some((p) => p.status !== PaymentStatus.Failed)
@@ -403,10 +405,10 @@ export class CreditPaymentService {
         for (const reserved of pending) {
             const mutation = await CreditMutation.select()
                 .where('paymentId', reserved.id)
-                .whereNot('otherPaymentId', null)
+                .whereNot('dependingOnPaymentId', null)
                 .first(false);
-            const other = mutation?.otherPaymentId
-                ? await Payment.getByID(mutation.otherPaymentId)
+            const other = mutation?.dependingOnPaymentId
+                ? await Payment.getByID(mutation.dependingOnPaymentId)
                 : null;
             if (other) {
                 await this.updateReservation(other, sellingOrganization);

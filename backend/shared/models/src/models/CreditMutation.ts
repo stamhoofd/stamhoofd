@@ -44,10 +44,17 @@ export class CreditMutation extends QueryableModel {
     paymentId: string | null = null;
 
     /**
-     * The payment of the other part, when these credits only pay a part. The credits are returned when it fails.
+     * Only set when the credits pay a part of an amount: the payment of the rest, on which these credits depend.
+     *
+     * E.g. € 150 is paid with € 100 of credits and € 50 via Bancontact. That gives two payments: `paymentId` is the
+     * payment of € 100 (with method Credits), `dependingOnPaymentId` is the payment of € 50.
+     *
+     * - The credits stay reserved until that payment succeeds, and are returned when it fails.
+     * - Reserved credits without this payment are returned too: the checkout was interrupted before it was created.
+     * - Both payments are placed on the same invoice.
      */
     @column({ type: 'string', nullable: true })
-    otherPaymentId: string | null = null;
+    dependingOnPaymentId: string | null = null;
 
     /**
      * Null for bought credits that are not paid yet. Those are not part of the balance.

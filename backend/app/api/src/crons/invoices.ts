@@ -193,10 +193,10 @@ async function getOtherParts(payments: Payment[], uninvoiced: () => SQLSelect<Pa
     }
     const ids = payments.map((payment) => payment.id);
     const mutations = await CreditMutation.select()
-        .where(SQL.where('paymentId', ids).or('otherPaymentId', ids))
-        .whereNot('otherPaymentId', null)
+        .where(SQL.where('paymentId', ids).or('dependingOnPaymentId', ids))
+        .whereNot('dependingOnPaymentId', null)
         .fetch();
-    const otherIds = mutations.flatMap((m) => [m.paymentId!, m.otherPaymentId!]);
+    const otherIds = mutations.flatMap((m) => [m.paymentId!, m.dependingOnPaymentId!]);
     return otherIds.length ? await uninvoiced().where('id', otherIds).fetch() : [];
 }
 

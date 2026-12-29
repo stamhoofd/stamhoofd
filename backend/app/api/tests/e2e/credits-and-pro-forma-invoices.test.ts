@@ -2949,7 +2949,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await checkoutPart(data, PaymentMethod.Bancontact);
             const reserved = await getCreditsPayment(data.buyer);
             await SQL.update(CreditMutation.table)
-                .set('otherPaymentId', null)
+                .set('dependingOnPaymentId', null)
                 .where('paymentId', reserved.id)
                 .update();
 
