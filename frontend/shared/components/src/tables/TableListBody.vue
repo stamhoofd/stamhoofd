@@ -1,5 +1,5 @@
 <template>
-    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.header && !row.value)">
+    <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="fetcher.isToggling || rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
             <div v-if="row.header" :key="collapsedKeys ? row.itemId : row.id" :style="{ paddingBottom: row.header.gap + 'px' }" :data-scroll-index="row.scrollIndex">
                 <STTableGroupHeader
@@ -79,7 +79,7 @@ const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
     const row: VisibleRow<Value> = {
         id: key,
         currentIndex: item.objectIndex,
-        value: props.fetcher.objects[item.objectIndex] ?? null,
+        value: item.isLoading ? null : props.fetcher.objects[item.objectIndex] ?? null,
         cachedSelectionValue: false,
         y: 0,
         skeletonPercentage: 1,

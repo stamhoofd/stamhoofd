@@ -597,17 +597,8 @@ const collapsedFilter = computed(() => {
 });
 
 function setCollapsed(key: unknown, closed: boolean) {
-    const grouping = preferences?.grouping.value;
-    const column = grouping?.column;
-    if (!preferences || !grouping || !column?.group || !column.compare) {
-        return;
-    }
-
-    const direction = grouping.direction === SortItemDirection.DESC ? -1 : 1;
-    const { compare, group } = column;
-    const start = values.value.findIndex(row => direction * compare(group.getKey(row), key) >= 0);
-    preferences.setCollapsed(key, closed);
-    props.tableObjectFetcher.setCollapsedFilter(collapsedFilter.value, { key, start: start < 0 ? values.value.length : start });
+    preferences?.setCollapsed(key, closed);
+    props.tableObjectFetcher.setCollapsedFilter(collapsedFilter.value, { key, closed });
 }
 
 watchEffect(() => {
