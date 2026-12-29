@@ -15,7 +15,7 @@
                 <ImageComponent :image="image" :auto-height="true" :loading="index > 0 ? 'lazy' : null" />
             </figure>
         </div>
-        <div v-if="images.length > 1" class="image-gallery-actions">
+        <div v-if="images.length > 1" ref="thumbnailsContainer" class="image-gallery-actions">
             <div class="thumbnails-container">
                 <div class="thumbnails">
                     <div
@@ -23,7 +23,7 @@
                         :key="index"
                         ref="thumbnails"
                         :class="['thumbnail', currentImage === index ? 'active' : '']"
-                        @click="currentImage = index"
+                        @click="selectImage(index)"
                     >
                         <ImageComponent :image="image" :loading="index > 4 ? 'lazy' : null" />
                     </div>
@@ -35,7 +35,7 @@
 
 <script lang="ts" setup>
 import type { Image } from '@stamhoofd/structures';
-import { computed, ref, watch } from 'vue';
+import { computed, onActivated, ref, watch } from 'vue';
 import ImageComponent from '#views/ImageComponent.vue';
 import { ViewportHelper } from '#ViewportHelper.ts';
 import { useScrollListener } from '#hooks/useScrollListener.ts';
@@ -51,34 +51,45 @@ const currentImage = ref(0);
 const imagesContainer = ref<HTMLElement>();
 const imageBoxes = ref<HTMLElement[]>();
 const thumbnails = ref<HTMLElement[]>();
-let updatingCurrentImageFromScroll = false;
+const thumbnailsContainer = ref<HTMLElement>();
 let automatedScrollTarget: number | null = null;
 
 function stopAutomatedScroll() {
     automatedScrollTarget = null;
 }
 
-watch(currentImage, (index, old) => {
-    if (!updatingCurrentImageFromScroll && imageBoxes.value && imagesContainer.value) {
-        automatedScrollTarget = index;
-        const offset = imageBoxes.value[currentImage.value]?.offsetLeft ?? 0;
-        imagesContainer.value.scroll({
-            left: offset,
-            behavior: 'smooth',
-        });
-    }
+function selectImage(index: number) {
+    currentImage.value = index;
 
-    if (old !== index && thumbnails.value) {
-        // Scroll to
-        if (index === -1) {
-            return;
-        }
-        const el = thumbnails.value[index];
-        if (el) {
-            ViewportHelper.scrollXIntoView(el, 'center', false);
-        }
+    const box = imageBoxes.value?.[index];
+    if (!box || !imagesContainer.value) {
+        return;
+    }
+    // There is no scroll event that clears the target when the image is already in place
+    const inPlace = Math.abs(imagesContainer.value.scrollLeft - box.offsetLeft) < 1;
+    automatedScrollTarget = inPlace ? null : index;
+    imagesContainer.value.scroll({ left: box.offsetLeft, behavior: 'smooth' });
+}
+
+watch(currentImage, (index) => {
+    const thumbnail = thumbnails.value?.[index];
+    if (thumbnail) {
+        ViewportHelper.scrollXIntoView(thumbnail, 'center', false);
     }
 }, { flush: 'sync' });
+
+// The browser resets the scroll positions when the navigation takes the view out of the document
+onActivated(() => {
+    stopAutomatedScroll();
+    const box = imageBoxes.value?.[currentImage.value];
+    if (box && imagesContainer.value) {
+        imagesContainer.value.scrollLeft = box.offsetLeft;
+    }
+    const thumbnail = thumbnails.value?.[currentImage.value];
+    if (thumbnail && thumbnailsContainer.value) {
+        thumbnailsContainer.value.scrollLeft = thumbnail.offsetLeft - (thumbnailsContainer.value.clientWidth - thumbnail.offsetWidth) / 2;
+    }
+});
 
 let tick = false;
 function updateVisible() {
@@ -128,9 +139,7 @@ function updateVisible() {
         }
 
         if (visibleIndex !== -1 && visibleIndex !== currentImage.value) {
-            updatingCurrentImageFromScroll = true;
             currentImage.value = visibleIndex;
-            updatingCurrentImageFromScroll = false;
         }
     });
 }
@@ -286,7 +295,6 @@ useScrollListener(computed(() => imagesContainer.value ?? null), () => {
                 img {
                     object-fit: contain;
                     border-radius: $border-radius - 5px;
-                    touch-action: none;
                     -webkit-touch-callout: none;
                     -webkit-user-select: none;
                     user-select: none;
