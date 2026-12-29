@@ -746,10 +746,30 @@ export class BalanceItemService {
     }
 
     /**
+     * What can be used as a discount without counting on payments that are still pending
+     */
+    static getReceivedDiscount(item: BalanceItem) {
+        return Math.max(0, Math.min(-item.priceOpen, -item.priceOpen - item.pricePending));
+    }
+
+    /**
+     * The received discount from payments that are invoiced. Other discounts have to be on the same invoice as the
+     * payment they come from, which isn't possible when they are used by a payment without an invoice.
+     */
+    static getInvoicedDiscount(item: BalanceItem) {
+        return Math.max(
+            0,
+            Math.min(this.getReceivedDiscount(item), item.priceInvoiced - item.priceDue),
+        );
+    }
+
+    /**
      * Apply discounts to the balance a user is going to checkout
      */
     static async applyDiscountsToCheckout({
         minimumAmount,
+        onlyReceived = false,
+        onlyInvoiced = false,
         totalPrice,
         balanceItems,
         sellingOrganizationId,
@@ -759,6 +779,10 @@ export class BalanceItemService {
         balanceItems: Map<BalanceItem, number>;
         totalPrice: number;
         minimumAmount?: number;
+        /** Ignore discounts that depend on pending payments */
+        onlyReceived?: boolean;
+        /** Ignore discounts from payments without an invoice: those have to be on the same invoice */
+        onlyInvoiced?: boolean;
         sellingOrganizationId: string;
         payingOrganizationId?: string | null | undefined;
         payingUserId?: string | null | undefined;
@@ -794,7 +818,15 @@ export class BalanceItemService {
         }
 
         for (const item of items) {
-            const remove = Math.min(totalPrice - (minimumAmount ?? 0), -item.priceOpen);
+            const discount = onlyInvoiced
+                ? this.getInvoicedDiscount(item)
+                : onlyReceived
+                  ? this.getReceivedDiscount(item)
+                  : -item.priceOpen;
+            if (discount <= 0) {
+                continue;
+            }
+            const remove = Math.min(totalPrice - (minimumAmount ?? 0), discount);
             if (remove === 0) {
                 break;
             }

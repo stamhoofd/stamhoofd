@@ -1,7 +1,5 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
@@ -11,17 +9,17 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { ViewStepsManager } from '@stamhoofd/components/steps/ViewStepsManager';
 import type { DisplayOptions, NavigationActions } from '@stamhoofd/components/types/NavigationActions';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions';
-import { PaymentHandler } from '@stamhoofd/components/views/PaymentHandler';
-import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
-import type { BaseOrganization, CheckoutResponse, DetailedPayableBalance, OrganizationCheckout, OrganizationPackagesStatus } from '@stamhoofd/structures';
-import { Organization, PaymentStatus } from '@stamhoofd/structures';
+import type { BaseOrganization, DetailedPayableBalance, OrganizationCheckout, OrganizationPackagesStatus } from '@stamhoofd/structures';
+import { Organization } from '@stamhoofd/structures';
 import { useLoadPayableBalance } from '../hooks/useLoadPayableBalance';
+import { handleCheckoutResponse } from './handleCheckoutResponse';
 import { useCheckoutOrganizationCheckout } from './hooks/useCheckoutOrganizationCheckout';
 import { useOrganizationPackages } from './hooks/useOrganizationPackages';
 import type { PayBalanceMode } from './OrganizationCheckoutViewModel';
 import { OrganizationCheckoutViewModel } from './OrganizationCheckoutViewModel';
 import { BalanceSelectionStep } from './steps/BalanceSelectionStep';
+import { BuyCreditsStep } from './steps/BuyCreditsStep';
 import { PackageOverviewStep } from './steps/PackageOverviewStep';
 import { PaymentCustomerStep } from './steps/PaymentCustomerStep';
 import { PaymentSelectionWithMandatesStep } from './steps/PaymentSelectionWithMandatesStep';
@@ -127,6 +125,7 @@ export function useStartOrganizationCheckout() {
         model.validate();
 
         let steps = [
+            new BuyCreditsStep({ model }),
             new PackageOverviewStep({ model }),
             new PaymentCustomerStep({ model }),
             new BalanceSelectionStep({ model }),
@@ -163,56 +162,4 @@ export function useStartOrganizationCheckout() {
             Toast.fromError(e).show();
         }
     };
-}
-
-async function handleCheckoutResponse({ response, sellingOrganization, context, navigate }: {
-    response: CheckoutResponse;
-    sellingOrganization: BaseOrganization;
-    context: SessionContext;
-    navigate: NavigationActions;
-}) {
-    const payment = response.payment;
-    const server = context.getOptionalAuthenticatedServerForOrganization(sellingOrganization.id);
-
-    if (payment && payment.status !== PaymentStatus.Succeeded) {
-        await PaymentHandler.handlePayment({
-            server,
-            organization: sellingOrganization,
-            payment,
-            paymentUrl: response.paymentUrl,
-            paymentQRCode: response.paymentQRCode,
-            navigate,
-            transferSettings: sellingOrganization.meta.registrationPaymentConfiguration.transferSettings,
-            type: 'registration',
-        }, async (payment, navigate: NavigationActions) => {
-            await navigate.show({
-                components: [
-                    AsyncComponent(() => import('@stamhoofd/components/payments/PaymentSuccessView.vue'), {
-                        payment,
-                    }),
-                ],
-                replace: 100, // autocorrects to all
-                force: true,
-            });
-        }, () => {
-            // Silently ignore for now
-            console.log(payment);
-        }, () => {
-            // todo
-        });
-        return;
-    }
-
-    await navigate.show({
-        components: [
-            AsyncComponent(() => import('@stamhoofd/components/payments/PaymentSuccessView.vue'), {
-                payment,
-                fallback: {
-                    title: $t('%1cZ'),
-                },
-            }),
-        ],
-        replace: 100, // autocorrects to all
-        force: true,
-    });
 }

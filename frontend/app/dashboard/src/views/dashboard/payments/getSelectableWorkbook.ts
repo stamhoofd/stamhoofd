@@ -254,13 +254,13 @@ function getPaymentProviderColumns() {
                     new SelectableColumn({
                         id: 'serviceFeeManual',
                         name: $t('%1dO'),
-                        description: $t('%1Xh'),
+                        description: $t('Deze kosten houden we niet in van je uitbetaling, maar rekenen we later aan.'),
                         category: $t('%wX'),
                     }),
                     new SelectableColumn({
                         id: 'serviceFeePayout',
                         name: $t('%1VD'),
-                        description: $t('%1Wa'),
+                        description: $t('Deze kosten houden we meteen in van je uitbetaling via Stripe.'),
                         category: $t('%wX'),
                     }),
                 ]

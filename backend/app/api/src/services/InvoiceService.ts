@@ -11,7 +11,13 @@ import {
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import type { Invoice as InvoiceStruct } from '@stamhoofd/structures';
-import { EmailTemplateType, PaymentStatus, Recipient, Replacement } from '@stamhoofd/structures';
+import {
+    EmailTemplateType,
+    PaymentMethod,
+    PaymentStatus,
+    Recipient,
+    Replacement,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { ViesService } from '@stamhoofd/vies';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
@@ -25,6 +31,32 @@ import { VATService } from './VATService.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoiceService {
+    /** Throws when no invoice can be created for the customer */
+    static async validateCustomer({
+        customer,
+        seller,
+        items,
+    }: Pick<InvoiceStruct, 'customer' | 'seller' | 'items'>) {
+        if (!customer.company) {
+            return;
+        }
+
+        await ViesService.checkCompany(customer.company, null, {
+            alwaysValidatePeppolId: true,
+            // Reverse charged VAT needs a VAT number
+            convertVATNumberToCompanyNumberWhenNotLiable: !VATService.isReverseCharged(items),
+        });
+
+        if (customer.company.isSameEntity(seller)) {
+            throw new SimpleError({
+                code: 'invalid_customer',
+                message: 'Cannot self invoice',
+                human: $t('%ZaI'),
+                statusCode: 400,
+            });
+        }
+    }
+
     static async createFrom(
         organization: Organization,
         struct: InvoiceStruct,
@@ -84,13 +116,7 @@ export class InvoiceService {
             await this.assertReceiptAllowed(struct);
         }
 
-        if (model.customer.company) {
-            await ViesService.checkCompany(model.customer.company, null, {
-                alwaysValidatePeppolId: true,
-                // Reverse charged VAT needs a VAT number
-                convertVATNumberToCompanyNumberWhenNotLiable: !isReverseCharged,
-            });
-        }
+        await this.validateCustomer(struct);
 
         if (isReverseCharged) {
             // The check above can fill in the VAT number of a company number
@@ -110,15 +136,6 @@ export class InvoiceService {
                 code: 'invalid_price_decimals',
                 message: 'Unexpected invoice total price with more than two decimals',
                 statusCode: 500,
-            });
-        }
-
-        if (struct.customer.company && struct.customer.company.isSameEntity(struct.seller)) {
-            throw new SimpleError({
-                code: 'invalid_customer',
-                message: 'Cannot self invoice',
-                human: $t('%ZaI'),
-                statusCode: 400,
             });
         }
 
@@ -174,6 +191,16 @@ export class InvoiceService {
                 throw new SimpleError({
                     code: 'already_invoiced',
                     message: 'You cannot invoice a payment multiple times',
+                });
+            }
+
+            if (payment.method === PaymentMethod.Credits) {
+                throw new SimpleError({
+                    code: 'paid_with_credits',
+                    message: 'The credits of this payment have already been invoiced',
+                    human: $t(
+                        'Deze betaling gebeurde met credits. Die zijn al gefactureerd bij de aankoop.',
+                    ),
                 });
             }
 
@@ -368,6 +395,7 @@ export class InvoiceService {
         } catch (e) {
             try {
                 await model.delete();
+                await BalanceItemService.updateInvoiced(balanceItemIds);
             } catch (ee) {
                 void reportException({
                     error: ee,

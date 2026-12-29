@@ -269,6 +269,10 @@ function getReplacements() {
             token: 'invoiceNumber',
             value: '000152',
         }),
+        credits: Replacement.create({
+            token: 'credits',
+            value: '€ 20',
+        }),
         transferDescription: Replacement.create({
             token: 'transferDescription',
             value: '+++111/111/111+++',

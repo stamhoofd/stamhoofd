@@ -59,6 +59,7 @@ describe('PaymentFilterBuilders', () => {
             [PaymentMethod.Payconiq]: { icon: 'card', src: bancontactPay },
             [PaymentMethod.CreditCard]: { icon: 'card' },
             [PaymentMethod.AccountDeductions]: { icon: 'arrow-swap' },
+            [PaymentMethod.Credits]: { icon: 'ticket' },
         };
 
         expect(PaymentFilterBuilders.methodForMembershipOrganization.multipleChoiceOptions.map(o => [o.value, { icon: o.icon, src: o.src }])).toEqual(

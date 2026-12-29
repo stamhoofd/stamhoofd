@@ -12,9 +12,21 @@ import {
     MollieOnboarding,
     MollieStatus,
     PaymentMethod,
+    PaymentStatus,
     PaymentType,
 } from '@stamhoofd/structures';
+import {
+    CREDITS_FEATURE_FLAG,
+    CreditMutationType,
+    CreditType,
+} from '@stamhoofd/structures/billing/CreditBalance.js';
+import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
+import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
+import { QueueHandler } from '@stamhoofd/queues';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { vi } from 'vitest';
+import { CreditPaymentService } from '../../../../services/CreditPaymentService.js';
+import { PaymentMandateService } from '../../../../services/PaymentMandateService.js';
 import { MollieMocker } from '../../../../../tests/helpers/MollieMocker.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { initAdmin, initPlatformAdmin } from '../../../../../tests/init/index.js';
@@ -97,12 +109,15 @@ describe('Endpoint.ChargeReceivableBalancesEndpoint', () => {
             : null;
         await payingOrganization.save();
 
-        await new BalanceItemFactory({
+        const item = await new BalanceItemFactory({
             organizationId: sellingOrganization.id,
             payingOrganizationId: payingOrganization.id,
             amount: 1,
             unitPrice: 50_0000,
         }).create();
+        item.VATPercentage = 21;
+        item.VATIncluded = true;
+        await item.save();
         await CachedBalance.updateForOrganizations(sellingOrganization.id, [payingOrganization.id]);
 
         return { payingOrganization, mandate, otherMandate };
@@ -162,5 +177,75 @@ describe('Endpoint.ChargeReceivableBalancesEndpoint', () => {
 
         expect(await getPayments(payingOrganization)).toHaveLength(0);
         expect(mollieMocker.payments).toHaveLength(0);
+    });
+
+    test('Credits are used first, and only the remaining amount is charged on the mandate', async () => {
+        const { payingOrganization, mandate } = await init();
+        payingOrganization.privateMeta.featureFlags = [CREDITS_FEATURE_FLAG];
+        await payingOrganization.save();
+
+        const account = await CreditAccount.getOrCreateFor({
+            organizationId: sellingOrganization.id,
+            payingOrganizationId: payingOrganization.id,
+            type: CreditType.VAT21,
+        });
+        const mutation = new CreditMutation();
+        mutation.accountId = account.id;
+        mutation.type = CreditMutationType.Purchase;
+        mutation.amount = 20_0000;
+        await mutation.save();
+        await CreditAccount.updateBalance(account.id);
+
+        const response = await charge();
+        expect(response.status).toBe(201);
+
+        const payments = await getPayments(payingOrganization);
+        expect(payments).toHaveLength(2);
+        expect(payments.find((p) => p.method === PaymentMethod.Credits)).toMatchObject({
+            status: PaymentStatus.Succeeded,
+            price: 20_0000,
+            mandateId: null,
+        });
+        expect(payments.find((p) => p.method !== PaymentMethod.Credits)).toMatchObject({
+            price: 30_0000,
+            mandateId: mandate!.id,
+        });
+    });
+
+    test('New credits wait until the amounts are charged on the mandate', async () => {
+        const { payingOrganization } = await init();
+        const events: string[] = [];
+        const getMandates = PaymentMandateService.getMandates.bind(PaymentMandateService);
+        const credits: Promise<void>[] = [];
+        const spy = vi
+            .spyOn(PaymentMandateService, 'getMandates')
+            .mockImplementation(async (options) => {
+                if (options.payingOrganization?.id !== payingOrganization.id) {
+                    return await getMandates(options);
+                }
+                credits.push(
+                    QueueHandler.outsideQueues(() =>
+                        CreditPaymentService.runLocked(
+                            sellingOrganization,
+                            payingOrganization,
+                            async () => {
+                                events.push('credits');
+                                await Promise.resolve();
+                            },
+                        ),
+                    ),
+                );
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                events.push('mandates');
+                return await getMandates(options);
+            });
+        try {
+            await charge();
+            await Promise.all(credits);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(events[0]).toBe('mandates');
+        expect(events.at(-1)).toBe('credits');
     });
 });

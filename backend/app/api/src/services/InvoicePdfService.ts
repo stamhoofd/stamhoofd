@@ -4,16 +4,20 @@ import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { reportException, shouldReportError, SimpleError } from '@stamhoofd/common-errors';
 import { signInternal } from '@stamhoofd/backend-env';
 import type { Invoice } from '@stamhoofd/models';
+import type { ProFormaInvoice } from '@stamhoofd/models/models/ProFormaInvoice.js';
 import { Image, InvoicedBalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
 import { putObject } from '@stamhoofd/node-s3';
 import type { Address } from '@stamhoofd/structures';
 import {
+    BalanceItemType,
     CountryHelper,
     File,
     getVATExcemptInvoiceNote,
     getVATExcemptReasonName,
     InvoicedBalanceItem as InvoicedBalanceItemStruct,
+    InvoiceStruct,
+    OrganizationType,
     PaymentMethod,
     PaymentMethodHelper,
     PaymentStatus,
@@ -30,17 +34,49 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoicePdfService {
     static async generateHtml(invoice: Invoice) {
-        const organization = await Organization.getByID(invoice.organizationId, true);
-        const platform = await Platform.getShared();
         const payments = await Payment.select()
             .where('invoiceId', invoice.id)
             .orderBy('createdAt')
             .fetch();
-        const payment = payments[0] ?? null;
 
         const invoicedItems = InvoicedBalanceItemStruct.sort(
             await InvoicedBalanceItem.select().where('invoiceId', invoice.id).fetch(),
         );
+
+        return await this.renderHtml({ invoice, invoicedItems, payments });
+    }
+
+    static async generateProFormaHtml(proForma: ProFormaInvoice) {
+        const payment = proForma.paymentId ? await Payment.getByID(proForma.paymentId) : null;
+
+        return await this.renderHtml({
+            invoice: Object.assign(InvoiceStruct.create(proForma.invoice), {
+                number: proForma.number,
+                invoicedAt: proForma.createdAt,
+            }),
+            invoicedItems: proForma.invoice.items,
+            payments: payment ? [payment] : [],
+            isProForma: true,
+        });
+    }
+
+    private static async renderHtml({
+        invoice,
+        invoicedItems,
+        payments,
+        isProForma = false,
+    }: {
+        invoice: Invoice | InvoiceStruct;
+        invoicedItems: (InvoicedBalanceItem | InvoicedBalanceItemStruct)[];
+        payments: Payment[];
+        isProForma?: boolean;
+    }) {
+        const organization = await Organization.getByID(invoice.organizationId, true);
+        const platform = await Platform.getShared();
+        const payment = payments[0] ?? null;
+        const purchaseOrderNote = isProForma
+            ? await this.getPurchaseOrderNote(invoice.payingOrganizationId)
+            : null;
 
         // Without items no goods or services moved: list the payments that cancel each other out instead
         const showPayments = invoicedItems.length === 0;
@@ -53,7 +89,9 @@ export class InvoicePdfService {
             if (!address) {
                 return '';
             }
-            const arr = [`${address.street} ${address.number}, ${address.city}`];
+            const arr = [
+                `${address.street} ${address.number}, ${address.postalCode} ${address.city}`,
+            ];
             if (includeCountry) {
                 arr.push(CountryHelper.getName(address.country));
             }
@@ -103,7 +141,8 @@ export class InvoicePdfService {
             !!company?.companyNumber &&
             (!company.VATNumber || company.address?.country !== Country.Belgium);
 
-        const showDueDate = !!invoice.number && totalPrice >= 0 && !invoice.isReceipt;
+        const showDueDate =
+            !!invoice.number && totalPrice >= 0 && !invoice.isReceipt && !isProForma;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
 
         const showPaidMessage =
@@ -158,6 +197,7 @@ export class InvoicePdfService {
                 id: invoice.id,
                 number: invoice.number,
                 comments: invoice.comments,
+                reference: invoice.reference,
                 meta: {
                     date,
                     items: invoicedItems.map((item) => ({
@@ -214,6 +254,25 @@ export class InvoicePdfService {
             isCreditNote,
             isReceipt,
             isRefundReceipt,
+            proForma: isProForma
+                ? {
+                      title: $t('Pro forma factuur'),
+                      note: showTransferMessage
+                          ? $t(
+                                'Dit is geen factuur. Betaal met de gegevens hieronder, dan ontvang je de factuur na je betaling.',
+                            )
+                          : $t(
+                                'Dit is geen factuur. Open deze pro forma in Stamhoofd om te betalen of om eerst een factuur te krijgen.',
+                            ),
+                      purchaseOrderNote,
+                      creditsNote: invoicedItems.some(
+                          (item) => item.type === BalanceItemType.CreditPurchase,
+                      )
+                          ? $t('Credits betalen we niet terug.')
+                          : null,
+                  }
+                : null,
+            purchaseOrderLabel: $t('Bestelbon'),
             showDueDate,
             dueDate,
             showCompanyNumber,
@@ -229,8 +288,24 @@ export class InvoicePdfService {
         return renderedHtml;
     }
 
+    private static async getPurchaseOrderNote(payingOrganizationId: string | null) {
+        const payingOrganization = payingOrganizationId
+            ? await Organization.getByID(payingOrganizationId)
+            : null;
+        return payingOrganization?.meta.type === OrganizationType.School
+            ? $t(
+                  'Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je school. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.',
+              )
+            : $t(
+                  'Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je organisatie. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.',
+              );
+    }
+
     @instrument('invoice.upload', { tracer })
-    static async uploadPdf(invoice: Invoice, fileContent: Buffer) {
+    static async uploadPdf(
+        { name, organizationId }: { name: string; organizationId: string },
+        fileContent: Buffer,
+    ) {
         const fileId = uuidv4();
 
         let prefix = STAMHOOFD.SPACES_PREFIX ?? '';
@@ -251,7 +326,7 @@ export class InvoicePdfService {
             server: 'https://' + STAMHOOFD.SPACES_BUCKET + '.' + STAMHOOFD.SPACES_ENDPOINT,
             path: key,
             size: fileContent.byteLength,
-            name: invoice.number ?? invoice.id,
+            name,
             isPrivate: true,
             contentType: 'application/pdf',
         });
@@ -276,7 +351,7 @@ export class InvoicePdfService {
         }
 
         await UploadedFileService.register(fileStruct, {
-            organizationId: invoice.organizationId,
+            organizationId,
             userId: null,
         });
 
@@ -321,16 +396,48 @@ export class InvoicePdfService {
     }
 
     static async generatePdf(invoice: Invoice) {
-        const html = await this.generateHtml(invoice);
+        invoice.pdf = await this.renderPdf({
+            html: await this.generateHtml(invoice),
+            cacheId: 'invoice-' + invoice.id,
+            timestamp: invoice.updatedAt,
+            name: invoice.number ?? invoice.id,
+            organizationId: invoice.organizationId,
+        });
+        await withSpan('invoice.persist', () => invoice.save(), { tracer });
+    }
+
+    static async generateProFormaPdf(proForma: ProFormaInvoice) {
+        proForma.pdf = await this.renderPdf({
+            html: await this.generateProFormaHtml(proForma),
+            cacheId: 'pro-forma-invoice-' + proForma.id,
+            timestamp: proForma.updatedAt,
+            name: proForma.number,
+            organizationId: proForma.organizationId,
+        });
+        await proForma.save();
+    }
+
+    private static async renderPdf({
+        html,
+        cacheId,
+        timestamp,
+        name,
+        organizationId,
+    }: {
+        html: string | null;
+        cacheId: string;
+        timestamp: Date;
+        name: string;
+        organizationId: string;
+    }): Promise<File> {
         if (!html) {
-            throw new Error('Failed to render invoice ' + invoice.id);
+            throw new Error('Failed to render ' + cacheId);
         }
         const form = new FormData();
 
         // File field
 
         // Sign fields
-        const cacheId = 'invoice-' + invoice.id;
         logger.emit({
             severityNumber: SeverityNumber.INFO,
             body: 'html length',
@@ -345,35 +452,32 @@ export class InvoicePdfService {
         const grant = signInternal(
             'html-to-pdf',
             cacheId,
-            invoice.updatedAt.getTime().toString(),
+            timestamp.getTime().toString(),
             expires,
             html,
         );
         form.append('signature', grant);
-        form.append('timestamp', invoice.updatedAt.getTime().toString());
+        form.append('timestamp', timestamp.getTime().toString());
 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 30_000);
 
         try {
             if (STAMHOOFD.environment === 'test') {
-                const file = new File({
+                return new File({
                     id: uuidv4(),
                     server: 'https://' + STAMHOOFD.SPACES_BUCKET + '.' + STAMHOOFD.SPACES_ENDPOINT,
                     path: 'test.pdf',
                     size: 0,
-                    name: invoice.number ?? invoice.id,
+                    name,
                     isPrivate: false,
                     contentType: 'application/pdf',
                 });
-                invoice.pdf = file;
-                await invoice.save();
-            } else {
-                const url = rendererPostUrl(STAMHOOFD);
-                const buffer = await requestRenderedPdf(url, form, controller.signal);
-                invoice.pdf = await this.uploadPdf(invoice, buffer);
-                await withSpan('invoice.persist', () => invoice.save(), { tracer });
             }
+
+            const url = rendererPostUrl(STAMHOOFD);
+            const buffer = await requestRenderedPdf(url, form, controller.signal);
+            return await this.uploadPdf({ name, organizationId }, buffer);
         } catch (err) {
             const aborted = err instanceof DOMException && err.name === 'AbortError';
             const unexpected = !aborted && shouldReportError(err);

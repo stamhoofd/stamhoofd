@@ -60,12 +60,15 @@ import { ViesService } from '@stamhoofd/vies';
 import { AuditLogService } from './AuditLogService.js';
 import { BalanceItemPaymentService } from './BalanceItemPaymentService.js';
 import { BalanceItemService } from './BalanceItemService.js';
+import { CreditPaymentService } from './CreditPaymentService.js';
+import { CreditService } from './CreditService.js';
 import { MollieService } from './MollieService.js';
 import { PaymentMandateService } from './PaymentMandateService.js';
 import { ReferralService } from './ReferralService.js';
 import { VATService } from './VATService.js';
 import { STPackageService } from './STPackageService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+import { ProFormaInvoiceService } from './ProFormaInvoiceService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 /** Only payments still awaiting a result can expire manually. */
@@ -167,6 +170,12 @@ export class PaymentService {
         change?: (balanceItemPayment: LoadedBalanceItemPayment) => Promise<void>,
     ) {
         await this.withLockedBalanceItemPayments(payment, async (balanceItemPayments) => {
+            // First, so credits are never used for free when a change below fails
+            await CreditService.syncUsage(
+                payment,
+                balanceItemPayments.map((p) => p.balanceItem),
+            );
+
             if (change) {
                 for (const balanceItemPayment of balanceItemPayments) {
                     await change(balanceItemPayment);
@@ -176,6 +185,8 @@ export class PaymentService {
             await BalanceItemService.updatePaidAndPending(
                 balanceItemPayments.map((p) => p.balanceItem),
             );
+
+            await CreditService.syncPurchases(balanceItemPayments.map((p) => p.balanceItem));
 
             // Make sure clients refetch the orders these balance items belong to
             await BalanceItemService.markOrdersUpdated(
@@ -283,6 +294,8 @@ export class PaymentService {
                     if (payment.type === PaymentType.Chargeback) {
                         await this.handleChargebackCreated(payment, organization);
                     }
+                    await ProFormaInvoiceService.handlePaymentStatusUpdated(payment, organization);
+                    await CreditPaymentService.handlePaymentStatusUpdated(payment, organization);
                     return;
                 }
 
@@ -332,6 +345,8 @@ export class PaymentService {
                             BalanceItemPaymentService.undoFailed(balanceItemPayment, organization),
                     );
                 }
+                await ProFormaInvoiceService.handlePaymentStatusUpdated(payment, organization);
+                await CreditPaymentService.handlePaymentStatusUpdated(payment, organization);
             },
         );
     }
@@ -1167,10 +1182,13 @@ export class PaymentService {
         user,
         checkout,
         payingOrganization,
+        hasTrustedCompany = false,
     }: {
         user: User | null;
         checkout: Pick<Checkoutable<never>, 'customer'>;
         payingOrganization?: Organization | null;
+        /** The company was already validated before, and can differ from the current companies of the organization */
+        hasTrustedCompany?: boolean;
     }) {
         // Fill in customer default value
         const customer = PaymentCustomer.create({
@@ -1203,7 +1221,9 @@ export class PaymentService {
             // Search company id
             // this avoids needing to check the VAT number every time
             const id = checkout.customer.company.id;
-            let foundCompany = payingOrganization.meta.companies.find((c) => c.id === id);
+            let foundCompany = hasTrustedCompany
+                ? checkout.customer.company
+                : payingOrganization.meta.companies.find((c) => c.id === id);
 
             if (!foundCompany) {
                 if (payingOrganization.meta.companies.length > 0) {
@@ -1836,6 +1856,8 @@ export class PaymentService {
         paymentConfiguration,
         privatePaymentConfiguration,
         adminUserId,
+        skipTransferEmail = false,
+        hasTrustedCompany = false,
     }: {
         balanceItems: Map<BalanceItem, number>;
         organization: Organization;
@@ -1852,6 +1874,9 @@ export class PaymentService {
         paymentConfiguration: PaymentConfiguration;
         privatePaymentConfiguration: PrivatePaymentConfiguration;
         adminUserId?: string | null;
+        skipTransferEmail?: boolean;
+        /** See validateCustomer */
+        hasTrustedCompany?: boolean;
     }) {
         // Balance items that aren't due yet and that aren't being paid now (amount 0) are not part of
         // this payment: a registration in its trial period is the main example, nothing is due during
@@ -1898,6 +1923,7 @@ export class PaymentService {
             user,
             checkout,
             payingOrganization,
+            hasTrustedCompany,
         });
         this.validateVATRates({
             customer,
@@ -2040,7 +2066,14 @@ export class PaymentService {
             if (payment.method === PaymentMethod.Transfer) {
                 // Send a small reminder email
                 try {
-                    await this.sendTransferEmail(customer, user?.id ?? null, organization, payment);
+                    if (!skipTransferEmail) {
+                        await this.sendTransferEmail(
+                            customer,
+                            user?.id ?? null,
+                            organization,
+                            payment,
+                        );
+                    }
                 } catch (error) {
                     void reportException({
                         error,

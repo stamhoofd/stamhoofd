@@ -135,6 +135,10 @@ export class InvoiceXMlService {
         ubl += '<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>';
         ubl += `<cbc:BuyerReference>${esc(invoice.organizationId ?? invoice.id)}</cbc:BuyerReference>`;
 
+        if (invoice.reference) {
+            ubl += `<cac:OrderReference><cbc:ID>${esc(invoice.reference)}</cbc:ID></cac:OrderReference>`;
+        }
+
         // Attachments
         const filename = invoice.generateCustomerFilename('pdf');
         const base64 = pdfBuffer.toString('base64'); // No escaping needed for invoice charset

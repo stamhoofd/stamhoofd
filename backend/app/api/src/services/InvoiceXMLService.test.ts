@@ -114,6 +114,12 @@ describe('InvoiceXMlService', () => {
         const invoice = await buildInvoiceFor(company);
 
         const xml = await InvoiceXMlService.buildXml(invoice);
+        expect(xml).not.toContain('OrderReference');
+
+        invoice.reference = 'BB & 15';
+        expect(await InvoiceXMlService.buildXml(invoice)).toContain(
+            '</cbc:BuyerReference><cac:OrderReference><cbc:ID>BB &amp; 15</cbc:ID></cac:OrderReference>',
+        );
 
         expect(xml).toContain('<cbc:Name>Customer BV</cbc:Name>');
         // The legal form is mandatory on an invoice

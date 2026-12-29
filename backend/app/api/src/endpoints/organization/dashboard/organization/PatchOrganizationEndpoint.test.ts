@@ -43,6 +43,7 @@ import { SessionService } from '../../../../services/SessionService.js';
 
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
+import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
@@ -326,7 +327,8 @@ describe('Endpoint.PatchOrganization', () => {
             { action: 'disable', initial: ['table-list-view'], flags: [] },
             { action: 'add', initial: [], flags: add },
             { action: 'remove', initial: ['table-list-view'], flags: remove },
-        ])('An organization admin cannot $action table-list-view', async ({ initial, flags }) => {
+            { action: 'enable', initial: [], flags: [CREDITS_FEATURE_FLAG] },
+        ])('An organization admin cannot $action $flags', async ({ initial, flags }) => {
             const organization = await new OrganizationFactory({}).create();
             organization.privateMeta.featureFlags = initial;
             await organization.save();

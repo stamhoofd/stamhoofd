@@ -21,7 +21,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Een lijst waarvan de kolommen over alle rijen uitgelijnd zijn, zoals de items van een betaling met hun aantal en prijs. Elke rij is een `STGridItem` met de slots `left`, `default`, `middleRight` en `right`. Gebruik `STList` voor rijen zonder uitgelijnde kolommen.',
+                    'Een lijst waarvan de kolommen over alle rijen uitgelijnd zijn, zoals de items van een betaling met hun aantal en prijs. Elke rij is een `STGridItem` met de slots `left`, `default`, `middleRight`, `right` en `footer`. Gebruik `STList` voor rijen zonder uitgelijnde kolommen.',
                     '',
                     'Verhuisd uit `@stamhoofd/components`. De varianten zijn nog klassen op `STGridItem`: `price-grid` lijnt de twee rechtse kolommen rechts uit, `header` maakt de tekst vet, `right-stack` centreert de rechtse kolommen verticaal en `no-border` verbergt de lijn. `split` op `STGrid` geeft de rechtse kolom evenveel ruimte als de middelste.',
                 ].join('\n'),

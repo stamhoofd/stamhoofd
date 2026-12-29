@@ -128,6 +128,9 @@ export class DatabaseHelper {
     async clearBilling() {
         const Database = await this.getDatabase();
         await Database.delete('DELETE FROM `stamhoofd_packages`');
+        await Database.delete('DELETE FROM `pro_forma_invoices`');
+        await Database.delete('DELETE FROM `credit_mutations`');
+        await Database.delete('DELETE FROM `credit_accounts`');
         await Database.delete('DELETE FROM `balance_item_payments`');
 
         // invoiced_balance_items restricts deletion of balance_items, so delete invoices first

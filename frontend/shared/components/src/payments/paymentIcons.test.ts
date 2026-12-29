@@ -17,6 +17,7 @@ describe('getPaymentThumbnail', () => {
         [PaymentMethod.Transfer, { icon: 'bank' }],
         [PaymentMethod.DirectDebit, { icon: 'bank', variant: 'gray' }],
         [PaymentMethod.AccountDeductions, { icon: 'bank', variant: 'gray' }],
+        [PaymentMethod.Credits, { icon: 'ticket' }],
         [PaymentMethod.Unknown, { icon: 'bank' }],
     ])('shows the logo or icon of %s', (method, expected) => {
         expect(getPaymentThumbnail({ method, type: PaymentType.Payment, status: PaymentStatus.Succeeded })).toEqual({ ...expected, iconSize: 'large' });

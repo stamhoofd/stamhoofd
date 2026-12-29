@@ -1145,7 +1145,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BO'),
-                    icon: 'receipt',
+                    icon: 'bill',
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BO'), true),
                         new MultipleChoiceUIFilterOption($t('%1OR'), false),
@@ -1244,7 +1244,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BP'),
-                    icon: 'receipt',
+                    icon: 'bill',
                     description: $t('%aFU'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BR'), true),

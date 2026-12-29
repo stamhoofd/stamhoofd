@@ -18,6 +18,7 @@ import {
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
 import { InvoiceService } from '../services/InvoiceService.js';
+import { ProFormaInvoiceService } from '../services/ProFormaInvoiceService.js';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { useSavedIterator } from './helpers/useSavedIterator.js';
 import { OrganizationAdminService } from '../services/OrganizationAdminService.js';
@@ -206,6 +207,9 @@ export async function createInvoicesFor(
         return;
     }
 
+    // Tried again tomorrow: invoicing them below would lose the purchase order number
+    const failedProFormas = await ProFormaInvoiceService.createMissingInvoices(organization);
+
     const cutoffs = getInvoiceCutoffs(now);
 
     // Failed invoices are retried every day. A failure is emailed the first time, and after that on Monday and on the
@@ -219,7 +223,13 @@ export async function createInvoicesFor(
         query
             .where('organizationId', organization.id)
             .where('status', PaymentStatus.Succeeded)
+            // Credits are invoiced when they are bought
+            .where('method', '!=', PaymentMethod.Credits)
             .where('invoiceId', null)
+            .whereNot(
+                'id',
+                failedProFormas.map(({ payment }) => payment.id),
+            )
             .where('customer', '!=', null)
             .where('payingOrganizationId', '!=', null)
             .where('price', '!=', 0);
@@ -259,6 +269,50 @@ export async function createInvoicesFor(
     const failedPaymentIds: string[] = [];
     let errorsCount = 0;
     const invoices: Invoice[] = [];
+    const addError = (payments: Payment[], e: unknown) => {
+        const customer = payments[0].customer!.dynamicName;
+        errorsCount++;
+        void reportException({
+            error: e,
+            boundary: 'backend.invoice.create',
+            logger,
+            body: 'Failed to create invoice from payments',
+        });
+
+        if (!remindErrors && payments.every((payment) => emailedPaymentIds.has(payment.id))) {
+            return;
+        }
+        failedPaymentIds.push(...payments.map((payment) => payment.id));
+
+        const prefix =
+            customer +
+            ' (' +
+            payments
+                .map(
+                    (p) =>
+                        '<a href="' +
+                        Formatter.escapeHtml(
+                            'https://' +
+                                organization.getDashboardHost() +
+                                '/boekhouding/betalingen/' +
+                                p.id,
+                        ) +
+                        '">' +
+                        Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
+                        '</a>',
+                )
+                .join(', ') +
+            '): ';
+
+        if (isSimpleError(e) || isSimpleErrors(e)) {
+            errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
+        } else {
+            errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
+        }
+    };
+    for (const { payment, error } of failedProFormas) {
+        addError([payment], error);
+    }
 
     for (const payingOrganizationId of payingOrganizationIds) {
         const groups = new Map<string, Payment[]>();
@@ -294,7 +348,6 @@ export async function createInvoicesFor(
 
             // Group from last to newest (so we use the last customer details if the address changed during the month)
             payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
-            const customer = payments[0].customer!.dynamicName;
             const finish = invoiceWorker.start();
             let outcome: 'success' | 'skipped' | 'error' = 'error';
             try {
@@ -327,47 +380,7 @@ export async function createInvoicesFor(
                 invoices.push(model);
                 outcome = 'success';
             } catch (e) {
-                errorsCount++;
-                void reportException({
-                    error: e,
-                    boundary: 'backend.invoice.create',
-                    logger,
-                    body: 'Failed to create invoice from payments',
-                });
-
-                if (
-                    !remindErrors &&
-                    payments.every((payment) => emailedPaymentIds.has(payment.id))
-                ) {
-                    continue;
-                }
-                failedPaymentIds.push(...payments.map((payment) => payment.id));
-
-                const prefix =
-                    customer +
-                    ' (' +
-                    payments
-                        .map(
-                            (p) =>
-                                '<a href="' +
-                                Formatter.escapeHtml(
-                                    'https://' +
-                                        organization.getDashboardHost() +
-                                        '/boekhouding/betalingen/' +
-                                        p.id,
-                                ) +
-                                '">' +
-                                Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
-                                '</a>',
-                        )
-                        .join(', ') +
-                    '): ';
-
-                if (isSimpleError(e) || isSimpleErrors(e)) {
-                    errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
-                } else {
-                    errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
-                }
+                addError(payments, e);
             } finally {
                 finish?.(outcome);
             }

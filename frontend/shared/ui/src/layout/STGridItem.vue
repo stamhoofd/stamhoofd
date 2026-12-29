@@ -30,6 +30,9 @@
         <div v-if="showArrow" class="arrow">
             <STListItemArrow />
         </div>
+        <div v-if="$slots.footer" class="footer">
+            <slot name="footer" />
+        </div>
 
         <div class="line" />
     </component>
@@ -82,6 +85,8 @@ defineSlots<{
     middleRight?(): any;
     /** The last column, such as a price or a button. */
     right?(): any;
+    /** Below the other columns, over their full width without the left column, like the footer of STListItem. */
+    footer?(): any;
 }>();
 
 const emit = defineEmits<{
@@ -224,6 +229,17 @@ button.st-grid-item {
         align-self: end;
 
         margin-bottom: calc(-1 * var(--st-list-padding, 15px));
+    }
+
+    > .footer {
+        grid-row: 2;
+        grid-column: 3 / 7;
+        min-width: 0;
+        padding-top: 10px;
+
+        ~ .line {
+            grid-row: 2;
+        }
     }
 
     &:last-child, &.no-border {

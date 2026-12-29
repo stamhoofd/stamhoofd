@@ -15,6 +15,11 @@ export enum PaymentMethod {
      * A wallet to wallet transfer
      */
     AccountDeductions = 'AccountDeducations',
+
+    /**
+     * Paid with credits that were bought (and invoiced) earlier
+     */
+    Credits = 'Credits',
 }
 
 /**
@@ -27,7 +32,14 @@ export const OFFLINE_PAYMENT_METHODS = [
     PaymentMethod.Unknown,
     // Moving money between two balances doesn't bring anything in
     PaymentMethod.AccountDeductions,
+    // The money came in when the credits were bought
+    PaymentMethod.Credits,
 ];
+
+/**
+ * Methods that move money between two balances: no new money is received.
+ */
+export const INTERNAL_PAYMENT_METHODS = [PaymentMethod.AccountDeductions, PaymentMethod.Credits];
 
 export enum PaymentMethodV150 {
     Unknown = 'Unknown',
@@ -88,6 +100,8 @@ export class PaymentMethodHelper {
                 return $t('%1cA');
             case PaymentMethod.AccountDeductions:
                 return $t('%1cq');
+            case PaymentMethod.Credits:
+                return $t('credits');
         }
     }
 
@@ -113,6 +127,8 @@ export class PaymentMethodHelper {
                     return $t('%1VE');
                 case PaymentMethod.AccountDeductions:
                     return $t('%1cq');
+                case PaymentMethod.Credits:
+                    return $t('credits');
             }
         }
 
@@ -148,6 +164,8 @@ export class PaymentMethodHelper {
                 return $t('%1P4');
             case PaymentMethod.AccountDeductions:
                 return $t('%1Ym');
+            case PaymentMethod.Credits:
+                return $t('credits');
         }
     }
 

@@ -81,7 +81,7 @@ export class TestBilling {
         if (organization.meta.companies.length === 0) {
             organization.meta.companies.push(Company.create({
                 name: organization.name,
-                companyNumber: '0123456789',
+                companyNumber: '0123456749',
                 address: organization.address,
             }));
             await organization.save();

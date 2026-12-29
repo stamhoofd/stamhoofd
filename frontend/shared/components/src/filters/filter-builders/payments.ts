@@ -1,7 +1,7 @@
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import type { WrapperFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, getApplicableBalanceItemTypes, getBalanceItemTypeName, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
+import { FilterWrapperMarker, INTERNAL_PAYMENT_METHODS, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, getApplicableBalanceItemTypes, getBalanceItemTypeName, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { DateFilterBuilder } from '../DateUIFilter';
 import { getCustomerUIFilterBuilder, useBalanceItemRelationFilterBuilders } from '../filterBuilders';
@@ -22,7 +22,7 @@ export class PaymentFilterBuilders {
         return new MultipleChoiceFilterBuilder({
             name: $t('%M7'),
             icon: 'card',
-            options: Object.values(PaymentMethod).filter(m => m !== PaymentMethod.AccountDeductions).map((method) => {
+            options: Object.values(PaymentMethod).filter(m => !INTERNAL_PAYMENT_METHODS.includes(m)).map((method) => {
                 return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, getPaymentMethodVisual(method));
             }),
             wrapper: {
@@ -80,7 +80,7 @@ export class PaymentFilterBuilders {
     static get invoiced() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1JO'),
-            icon: 'receipt',
+            icon: 'invoice',
             options: [
                 new MultipleChoiceUIFilterOption($t('%1JB'), null),
             ],

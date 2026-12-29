@@ -42,7 +42,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 if (product.prices.length > 1) {
                     filters.push(new MultipleChoiceFilterBuilder({
                         name: $t('%61'),
-                        icon: 'receipt',
+                        icon: 'bill',
                         options: product.prices.map((price) => {
                             return new MultipleChoiceUIFilterOption(price.name, price.id);
                         }),

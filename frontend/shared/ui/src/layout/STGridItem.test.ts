@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { defineComponent, h, nextTick, ref } from 'vue';
+import STGrid from './STGrid.vue';
 import STGridItem from './STGridItem.vue';
 
 test('only renders the columns that have a slot', () => {
@@ -9,6 +10,29 @@ test('only renders the columns that have a slot', () => {
     const item = screen.container.querySelector('.st-grid-item')!;
     expect(item.tagName).toBe('ARTICLE');
     expect([...item.children].map(child => child.className)).toEqual(['middle', 'line']);
+});
+
+test('the footer uses the width of all columns except the left one, without changing them', () => {
+    const wide = () => h('div', { style: 'width: 250px; height: 40px' }, 'Melding');
+    const row = (footer: boolean) => h(STGridItem, null, {
+        left: () => 'A',
+        default: () => 'Kaart',
+        right: () => h('div', { style: 'width: 60px; height: 20px' }),
+        ...(footer ? { footer: wide } : {}),
+    });
+    const width = (footer: boolean) => {
+        const { container } = render(() => h('div', { style: 'width: 300px' }, h(STGrid, null, { default: () => [row(footer), row(false)] })));
+        const item = container.querySelector('.st-grid-item')!;
+        const rect = (name: string) => item.querySelector(`:scope > .${name}`)?.getBoundingClientRect();
+        return { middle: rect('middle')!, right: rect('right')!, footer: rect('footer'), line: rect('line')! };
+    };
+    const without = width(false);
+    const { middle, right, footer, line } = width(true);
+    expect(right.right).toBeCloseTo(without.right.right, 0);
+    expect(footer!.left).toBeCloseTo(middle.left, 0);
+    expect(footer!.right).toBeCloseTo(right.right, 0);
+    expect(footer!.top).toBeGreaterThanOrEqual(right.bottom);
+    expect(line.top).toBeGreaterThanOrEqual(footer!.bottom);
 });
 
 test('a selectable row is a button that emits click, also with the keyboard', async () => {

@@ -390,6 +390,8 @@ export class StripeHelper {
         const directCharge = stripeAccount.meta.type === 'standard';
         const fee = directCharge ? 0 : Math.round(payment.transferFee / 100);
         const serviceFee = Math.round(payment.serviceFeePayout / 100);
+        // Nothing is withheld when credits pay the fees
+        const applicationFee = fee + serviceFee || undefined;
 
         const fullMetadata = {
             ...(metadata ?? {}),
@@ -432,7 +434,7 @@ export class StripeHelper {
                 statement_descriptor: Formatter.slug(statementDescriptor)
                     .substring(0, 22)
                     .toUpperCase(),
-                application_fee_amount: fee + serviceFee,
+                application_fee_amount: applicationFee,
                 on_behalf_of: !directCharge ? stripeAccount.accountId : undefined,
                 confirm: true,
                 return_url: redirectUrl,
@@ -515,7 +517,7 @@ export class StripeHelper {
                 locale: i18n.language as 'nl',
                 payment_intent_data: {
                     on_behalf_of: !directCharge ? stripeAccount.accountId : undefined,
-                    application_fee_amount: fee + serviceFee,
+                    application_fee_amount: applicationFee,
                     transfer_data: !directCharge
                         ? {
                               destination: stripeAccount.accountId,

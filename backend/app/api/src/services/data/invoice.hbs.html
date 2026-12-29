@@ -481,11 +481,12 @@
 
                         <div class="invoice-title-row">
                             <span class="label">
-                                {{#if invoice.number}} {{#if isReceipt}}{{$t "%ZqH"}}{{else if
-                                isRefundReceipt}}{{$t "%ZqP"}}{{else if isCreditNote}}{{$t
-                                "%1aE"}}{{else}}{{$t "%1Zw"}}{{/if}} {{else}} {{#if isReceipt}}{{$t
-                                "%Zr5"}}{{else if isRefundReceipt}}{{$t "%ZrZ"}}{{else if
-                                isCreditNote}}{{$t "%Zrq"}}{{else}}{{$t "%ZrB"}}{{/if}} {{/if}}
+                                {{#if proForma}}{{proForma.title}}{{else if invoice.number}} {{#if
+                                isReceipt}}{{$t "%ZqH"}}{{else if isRefundReceipt}}{{$t
+                                "%ZqP"}}{{else if isCreditNote}}{{$t "%1aE"}}{{else}}{{$t
+                                "%1Zw"}}{{/if}} {{else}} {{#if isReceipt}}{{$t "%Zr5"}}{{else if
+                                isRefundReceipt}}{{$t "%ZrZ"}}{{else if isCreditNote}}{{$t
+                                "%Zrq"}}{{else}}{{$t "%ZrB"}}{{/if}} {{/if}}
                             </span>
                             {{#if invoice.number}}
                             <span class="number">{{invoice.number}}</span>
@@ -502,6 +503,11 @@
                             <span class="label">{{$t "%1J7"}}</span>
                             <span class="value">{{formatDate dueDate}}</span>
                         </div>
+                        {{/if}} {{#if invoice.reference}}
+                        <div class="date-row">
+                            <span class="label">{{purchaseOrderLabel}}</span>
+                            <span class="value">{{invoice.reference}}</span>
+                        </div>
                         {{/if}}
                     </div>
 
@@ -513,9 +519,10 @@
                         </div>
 
                         <div class="customer-label">
-                            {{#if invoice.number}} {{#if isCreditNote}}{{$t "%b7"}}{{else if
-                            isReceipt}}{{$t "%b7"}}{{else if isRefundReceipt}}{{$t
-                            "%b7"}}{{else}}{{$t "%Zrl"}}{{/if}} {{else}} {{$t "%b7"}} {{/if}}
+                            {{#if invoice.number}} {{#if proForma}}{{$t "%b7"}}{{else if
+                            isCreditNote}}{{$t "%b7"}}{{else if isReceipt}}{{$t "%b7"}}{{else if
+                            isRefundReceipt}}{{$t "%b7"}}{{else}}{{$t "%Zrl"}}{{/if}} {{else}} {{$t
+                            "%b7"}} {{/if}}
                         </div>
                         <div class="customer-details">
                             <p>{{invoice.customer.name}}</p>
@@ -689,22 +696,54 @@
                     {{!-- Always-visible archive notice (varies by document type) --}}
                     <div class="message archive">
                         <svg class="icon" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
+                            {{#if proForma}}
+                            <path
+                                fill-rule="evenodd"
+                                clip-rule="evenodd"
+                                d="M6 0a6 6 0 1 0 0 12A6 6 0 0 0 6 0Zm.75 9.25h-1.5v-4h1.5v4Zm0-5h-1.5v-1.5h1.5v1.5Z"
+                            />
+                            {{else}}
                             <path
                                 fill-rule="evenodd"
                                 clip-rule="evenodd"
                                 d="M3.67327 2.52862C1.50134 4.01571 1.21296 6.95436 2.11388 8.30055C4.78725 6.67111 6.69703 5.33679 8.70409 3.72095C8.46387 4.06251 8.14127 4.46052 7.74941 4.90029C7.12008 5.60656 6.34856 6.38067 5.54204 7.14116C3.92626 8.66473 2.20363 10.1022 1.26444 10.7931C0.967076 11.0118 0.903352 11.4303 1.12211 11.7276C1.34087 12.025 1.75928 12.0887 2.05665 11.87C2.70394 11.3938 3.67804 10.6022 4.73273 9.68002C9.48876 10.8971 12.1197 6.08032 11.5772 0.148376C9.9992 0.814142 8.7907 0.987292 7.69217 1.14468C6.34654 1.33748 5.16591 1.50664 3.67327 2.52862Z"
                             />
+                            {{/if}}
                         </svg>
                         <span class="text">
-                            {{#unless invoice.number}} {{#if isReceipt}} {{$t "%ZrV"}} {{else if
-                            isRefundReceipt}} {{$t "%Zr9"}} {{else}} {{$t "%Zrs"}} {{/if}} {{else}}
-                            {{#if isReceipt}} {{$t "%Zrk"}} {{else if isRefundReceipt}} {{$t
-                            "%Zqw"}} {{else if isCreditNote}} {{$t "%ZrU"}} {{else}} {{$t "%Zrw"}}
-                            {{/if}} {{/unless}}
+                            {{#if proForma}} {{proForma.note}} {{else}} {{#unless invoice.number}}
+                            {{#if isReceipt}} {{$t "%ZrV"}} {{else if isRefundReceipt}} {{$t
+                            "%Zr9"}} {{else}} {{$t "%Zrs"}} {{/if}} {{else}} {{#if isReceipt}} {{$t
+                            "%Zrk"}} {{else if isRefundReceipt}} {{$t "%Zqw"}} {{else if
+                            isCreditNote}} {{$t "%ZrU"}} {{else}} {{$t "%Zrw"}} {{/if}} {{/unless}}
+                            {{/if}}
                         </span>
                     </div>
 
-                    {{!-- Payment status messages (mutually exclusive) --}} {{#if showPaidMessage}}
+                    {{#if proForma}}
+                    <div class="message purchase-order">
+                        <svg class="icon" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
+                            <path
+                                fill-rule="evenodd"
+                                clip-rule="evenodd"
+                                d="M2.5 0C1.67157 0 1 0.671573 1 1.5V10.5C1 11.3284 1.67157 12 2.5 12H9.5C10.3284 12 11 11.3284 11 10.5V4L7 0H2.5ZM3 6H9V7H3V6ZM3 8.5H7V9.5H3V8.5Z"
+                            />
+                        </svg>
+                        <span class="text">{{proForma.purchaseOrderNote}}</span>
+                    </div>
+                    {{#if proForma.creditsNote}}
+                    <div class="message credits">
+                        <svg class="icon" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
+                            <path
+                                fill-rule="evenodd"
+                                clip-rule="evenodd"
+                                d="M6 0a6 6 0 1 0 0 12A6 6 0 0 0 6 0Zm.75 9.25h-1.5v-4h1.5v4Zm0-5h-1.5v-1.5h1.5v1.5Z"
+                            />
+                        </svg>
+                        <span class="text">{{proForma.creditsNote}}</span>
+                    </div>
+                    {{/if}} {{/if}} {{!-- Payment status messages (mutually exclusive) --}} {{#if
+                    showPaidMessage}}
                     <div class="message paid">
                         <svg class="icon" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
                             <path

@@ -4,6 +4,7 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { BaseOrganization, Organization, Payment, TransferSettings } from '@stamhoofd/structures';
 import { PaymentMethod, PaymentProvider, PaymentStatus } from '@stamhoofd/structures';
+import type { ProFormaInvoice } from '@stamhoofd/structures/billing/ProFormaInvoice.js';
 
 import type { NavigationActions } from '../types/NavigationActions';
 
@@ -67,6 +68,8 @@ export class PaymentHandler {
             transferSettings: TransferSettings | null;
             navigate: NavigationActions;
             type: 'order' | 'registration' | 'packages';
+            /** Can be downloaded next to the transfer instructions */
+            proFormaInvoice?: ProFormaInvoice | null;
         },
         successHandler: (payment: Payment, navigate: NavigationActions) => void | Promise<void>,
         failedHandler: (payment: Payment | null) => void | Promise<void>,
@@ -88,6 +91,7 @@ export class PaymentHandler {
                 organization,
                 payment,
                 settings: transferSettings,
+                proFormaInvoice: settings.proFormaInvoice ?? null,
                 finishedHandler: (payment: Payment, navigate: NavigationActions) => {
                     // Always go to success
                     successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));

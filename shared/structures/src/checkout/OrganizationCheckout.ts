@@ -3,8 +3,10 @@ import {
     AutoEncoder,
     EnumDecoder,
     field,
+    IntegerDecoder,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
+import { CreditPurpose } from '../billing/CreditBalance.js';
 import { STPackageBundle, STPackageBundleHelper } from '../billing/STPackageBundle.js';
 import { Checkoutable } from './Checkoutable.js';
 import type { OrganizationPackagesStatus } from '../billing/OrganizationPackagesStatus.js';
@@ -28,8 +30,24 @@ export class PackagePurchases extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(StringDecoder) })
     renewPackageIds: string[] = [];
 
+    /**
+     * Price of the credits to buy, including VAT
+     */
+    @field({ decoder: IntegerDecoder, ...NextVersion })
+    credits = 0;
+
+    /**
+     * Mentioned on the invoice of the credits
+     */
+    @field({ decoder: new ArrayDecoder(new EnumDecoder(CreditPurpose)), ...NextVersion })
+    creditPurposes: CreditPurpose[] = [];
+
     get empty() {
-        return this.packageBundles.length === 0 && this.renewPackageIds.length === 0;
+        return (
+            this.packageBundles.length === 0 &&
+            this.renewPackageIds.length === 0 &&
+            this.credits === 0
+        );
     }
 
     /**
@@ -114,4 +132,11 @@ export class PackagePurchases extends AutoEncoder {
 export class OrganizationCheckout extends Checkoutable<PackagePurchases> {
     @field({ decoder: PackagePurchases })
     purchases: PackagePurchases;
+
+    /**
+     * The part of the price that is paid with credits. The payment method or mandate pays the remaining part. Zero when
+     * credits pay everything: use PaymentMethod.Credits for that.
+     */
+    @field({ decoder: IntegerDecoder, ...NextVersion })
+    creditsPrice = 0;
 }

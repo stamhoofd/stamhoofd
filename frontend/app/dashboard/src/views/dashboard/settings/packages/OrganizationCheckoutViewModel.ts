@@ -75,8 +75,4 @@ export class OrganizationCheckoutViewModel {
     get allowExistingMandates() {
         return !this.forceNewMandate;
     }
-
-    get paymentConfiguration() {
-        return this.sellingOrganization.meta.registrationPaymentConfiguration;
-    }
 }

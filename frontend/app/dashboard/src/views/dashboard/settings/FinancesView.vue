@@ -299,6 +299,7 @@ import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountW
 import StripeWarningBox from '@stamhoofd/components/stripe/StripeWarningBox.vue';
 
 import { openTransfersDefaultFilter, transferMethods } from '../payments/openTransfersFilters';
+import { PRO_FORMA_INVOICES_CHANGED } from './credits/useProFormaInvoices';
 import { useFinancesCounts } from './hooks/useFinancesCounts';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
 
@@ -573,10 +574,12 @@ async function updateBalance() {
     }
 }
 
-useGlobalEventListener('payment-succeeded', async () => {
-    if (canManageFinances.value) {
-        void loadBalance();
-    }
-});
+for (const event of ['payment-succeeded', PRO_FORMA_INVOICES_CHANGED]) {
+    useGlobalEventListener(event, async () => {
+        if (canManageFinances.value) {
+            void loadBalance();
+        }
+    });
+}
 
 </script>

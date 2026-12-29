@@ -116,6 +116,11 @@ export enum BalanceItemType {
      * Discount by referral
      */
     ReferralDiscount = 'ReferralDiscount',
+
+    /**
+     * Buying credits. The credits themselves are kept in a separate credit account.
+     */
+    CreditPurchase = 'CreditPurchase',
 }
 
 export function getBalanceItemTypeVATType(type: BalanceItemType): 'services' | 'goods' | null {
@@ -165,6 +170,8 @@ export function getBalanceItemTypeName(type: BalanceItemType): string {
             return $t('%wZ');
         case BalanceItemType.ReferralDiscount:
             return $t('%1Uz');
+        case BalanceItemType.CreditPurchase:
+            return $t('Aankoop credits');
     }
 }
 
@@ -194,6 +201,8 @@ export function getBalanceItemTypeIcon(type: BalanceItemType): string {
             return 'calculator';
         case BalanceItemType.ReferralDiscount:
             return 'label';
+        case BalanceItemType.CreditPurchase:
+            return 'ticket';
     }
 }
 
@@ -310,6 +319,7 @@ export function getApplicableBalanceItemTypes(
         switch (type) {
             case BalanceItemType.STPackage:
             case BalanceItemType.ReferralDiscount:
+            case BalanceItemType.CreditPurchase:
             case BalanceItemType.TransferFee:
             case BalanceItemType.ServiceFee:
                 return showStamhoofdBilling;
@@ -407,6 +417,7 @@ export const NAME_TITLED_BALANCE_ITEM_TYPES: ReadonlySet<BalanceItemType> = new 
     BalanceItemType.AdministrationFee,
     BalanceItemType.Other,
     BalanceItemType.ReferralDiscount,
+    BalanceItemType.CreditPurchase,
 ]);
 
 function getArticleNameCode(item: BalanceItem): string {
@@ -982,6 +993,8 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1Wb');
             case BalanceItemType.ReferralDiscount:
                 return $t('%1VM');
+            case BalanceItemType.CreditPurchase:
+                return $t('Credits');
         }
     }
 
@@ -1033,6 +1046,8 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1Wb');
             case BalanceItemType.ReferralDiscount:
                 return $t('%1VM');
+            case BalanceItemType.CreditPurchase:
+                return $t('Credits');
         }
     }
 

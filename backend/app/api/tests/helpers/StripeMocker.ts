@@ -9,7 +9,12 @@ import { StripeHelper } from '../../src/helpers/StripeHelper.js';
 import { testServer } from './TestServer.js';
 import { resetNock } from './resetNock.js';
 
-export type PaymentIntent = { id: string; return_url?: string };
+export type PaymentIntent = {
+    id: string;
+    return_url?: string;
+    /** In cents */
+    application_fee_amount?: number;
+};
 
 /**
  * Loose Stripe API object: the mocker serves back exactly what a test built, so only the id is
@@ -538,12 +543,16 @@ export class StripeMocker {
     }
 
     #createPaymentIntent(body: string) {
-        const decoded = this.decodeBody(body) as { return_url?: string };
+        const decoded = this.decodeBody(body) as {
+            return_url?: string;
+            application_fee_amount?: number;
+        };
         const intent = {
             object: 'payment_intent',
             id: this.createId('pi'),
             status: 'requires_action',
             return_url: decoded.return_url,
+            application_fee_amount: decoded.application_fee_amount,
             next_action: {
                 redirect_to_url: {
                     url: 'https://paymenturl',
