@@ -113,8 +113,8 @@
                 </STInputBox>
             </STListItem>
 
-            <STCheckboxListItem v-if="enableUitpasSocialTariff && hasExtraCosts" v-model="uitpasReducesExtraCosts" :title="$t(`Kansentarief ook toepassen op keuzemenu's en zetels`)" :description="uitpasReducesExtraCostsDescription" data-testid="uitpas-extra-costs-checkbox">
-                <PermyriadInputBox v-if="!product.uitpasEvent" v-model="uitpasExtraCostsDiscount" error-fields="uitpasExtraCostsDiscount" :error-box="errorBox" :title="$t('Korting op de meerprijs')" :validator="errors.validator" />
+            <STCheckboxListItem v-if="enableUitpasSocialTariff && hasExtraCosts" v-model="uitpasReducesExtraCosts" :title="$t(`%aa9`)" :description="uitpasReducesExtraCostsDescription" data-testid="uitpas-extra-costs-checkbox">
+                <PermyriadInputBox v-if="!product.uitpasEvent" v-model="uitpasExtraCostsDiscount" error-fields="uitpasExtraCostsDiscount" :error-box="errorBox" :title="$t('%aZN')" :validator="errors.validator" />
             </STCheckboxListItem>
         </STList>
     </div>
@@ -331,12 +331,12 @@ const uitpasReducesExtraCosts = computed({
 
 const uitpasReducesExtraCostsDescription = computed(() => {
     if (patchedProduct.value.uitpasEvent) {
-        return $t('UiTPAS berekent het kansentarief dan op de volledige prijs, inclusief de meerprijs van keuzes en zetels.');
+        return $t('%aZP');
     }
     if (uitpasReducesExtraCosts.value) {
-        return $t('Iemand met kansentarief krijgt {percentage} korting op de meerprijs van keuzes en zetels.', { percentage: Formatter.percentage(uitpasExtraCostsDiscount.value) });
+        return $t('%aZb', { percentage: Formatter.percentage(uitpasExtraCostsDiscount.value) });
     }
-    return $t('Iemand met kansentarief krijgt dan ook korting op de meerprijs van keuzes en zetels.');
+    return $t('%aZS');
 });
 
 const uitpasExtraCostsDiscount = computed({

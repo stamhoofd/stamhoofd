@@ -462,9 +462,7 @@ export class UitpasService {
                         error ??= new SimpleError({
                             code: 'uitpas_ticket_sale_pending',
                             message: 'UiTPAS can still be registering the ticket sale',
-                            human: $t(
-                                'UiTPAS antwoordde niet op tijd. Probeer het over enkele minuten opnieuw.',
-                            ),
+                            human: $t('%aZm'),
                         });
                     } else {
                         row.registrationUnknownSince = null;
@@ -810,13 +808,10 @@ export class UitpasService {
                 throw new SimpleError({
                     code: 'uitpas_number_already_used',
                     message: 'One or more uitpas numbers are already used',
-                    human: $t(
-                        'Het UiTPAS-nummer dat eindigt op {digits} is al gebruikt voor {product}. Je kan elk nummer maar één keer gebruiken.',
-                        {
-                            digits: item.uitpasNumbers[usedIndex].uitpasNumber.slice(-3),
-                            product: item.product.name,
-                        },
-                    ),
+                    human: $t('%aZv', {
+                        digits: item.uitpasNumbers[usedIndex].uitpasNumber.slice(-3),
+                        product: item.product.name,
+                    }),
                     field: 'uitpasNumbers.' + usedIndex.toString(),
                 });
             }

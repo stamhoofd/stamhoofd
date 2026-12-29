@@ -122,8 +122,8 @@
                     <template #left>
                         <STIllustration :src="uitpasIllustration" />
                     </template>
-                    <STListItemTitle :title="$t('UiTPAS-registraties')" :level="2" />
-                    <STSecondaryText :label="$t('Bekijk welke UiTPAS-nummers gebruikt zijn en of ze geregistreerd zijn bij UiTPAS.')" />
+                    <STListItemTitle :title="$t('%aZl')" :level="2" />
+                    <STSecondaryText :label="$t('%aa2')" />
                     <template #right>
                         <STListItemArrow />
                     </template>

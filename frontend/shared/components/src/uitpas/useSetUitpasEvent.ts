@@ -136,7 +136,7 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
         const hasExtraCosts = patchedProduct.value.optionMenus.length > 0 || patchedProduct.value.seatingPlanId !== null;
         for (const p of patchedProduct.value.prices) {
             if (hasExtraCosts && p.reducesExtraCosts) {
-                Toast.warning($t('Het tarief {tariffName} geeft nu {percentage} korting op de meerprijs van keuzes en zetels. Je kan dit percentage aanpassen bij het tarief.', {
+                Toast.warning($t('%aZQ', {
                     tariffName: p.name,
                     percentage: Formatter.percentage(p.uitpasExtraCostsDiscount),
                 })).setHide(null).show();

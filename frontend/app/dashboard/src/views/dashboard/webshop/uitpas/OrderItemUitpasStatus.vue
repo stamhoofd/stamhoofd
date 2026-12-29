@@ -37,15 +37,15 @@ const lines = computed(() => props.cartItem.uitpasNumbers.flatMap(({ uitpasNumbe
 function getStatus(status: UitpasRegistrationStatus): { value: string; icon: string; iconVariant?: IconVariant } {
     switch (status) {
         case UitpasRegistrationStatus.Registered:
-            return { value: $t('Geregistreerd bij UiTPAS'), icon: 'success', iconVariant: 'success' };
+            return { value: $t('%aZT'), icon: 'success', iconVariant: 'success' };
         case UitpasRegistrationStatus.RegistrationFailed:
-            return { value: $t('Registreren bij UiTPAS mislukt'), icon: 'warning', iconVariant: 'warning' };
+            return { value: $t('%aa4'), icon: 'warning', iconVariant: 'warning' };
         case UitpasRegistrationStatus.CancellationFailed:
-            return { value: $t('Annuleren bij UiTPAS mislukt'), icon: 'warning', iconVariant: 'warning' };
+            return { value: $t('%aZh'), icon: 'warning', iconVariant: 'warning' };
         case UitpasRegistrationStatus.NotLinked:
-            return { value: $t('Niet geregistreerd bij UiTPAS, want er was geen UiTPAS-evenement gekoppeld'), icon: 'info-circle' };
+            return { value: $t('%aZX'), icon: 'info-circle' };
         case UitpasRegistrationStatus.NotRegistered:
-            return { value: $t('Nog niet geregistreerd bij UiTPAS'), icon: 'info-circle' };
+            return { value: $t('%aZY'), icon: 'info-circle' };
     }
 }
 </script>

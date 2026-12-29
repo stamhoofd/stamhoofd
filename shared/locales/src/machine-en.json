@@ -3163,14 +3163,6 @@
     "original": "Deze webshop heeft geregistreerde verkopen bij UiTPAS. Je kan de webshop enkel archiveren.",
     "translation": "This webshop has sales registered with UiTPAS. You can only archive the webshop."
   },
-  "%1DM": {
-    "original": "Eén of meerdere UiTPAS-nummers zijn al gebruikt voor dit UiTPAS-evenement.",
-    "translation": "One or more UiTPAS numbers have already been used for this UiTPAS event."
-  },
-  "%1DN": {
-    "original": "Het kansentarief voor sommige UiTPAS-nummers kon niet worden opgehaald.",
-    "translation": "The reduced rate for some UiTPAS numbers could not be retrieved."
-  },
   "%1DO": {
     "original": "Het kansentarief voor deze UiTPAS is {correctPrice} in plaats van {orderPrice}.",
     "translation": "The reduced rate for this UiTPAS is {correctPrice} instead of {orderPrice}."
@@ -29075,9 +29067,229 @@
     "original": "Aantal betalingen",
     "translation": "Number of payments"
   },
+  "%aZM": {
+    "original": "Op rekeningnummer {iban}",
+    "translation": "To account number {iban}"
+  },
+  "%aZN": {
+    "original": "Korting op de meerprijs",
+    "translation": "Discount on additional charges"
+  },
+  "%aZO": {
+    "original": "{price} teruggevorderd {method}",
+    "translation": "{price} reclaimed {method}"
+  },
+  "%aZP": {
+    "original": "UiTPAS berekent het kansentarief dan op de volledige prijs, inclusief de meerprijs van keuzes en zetels.",
+    "translation": "UiTPAS will then calculate the reduced rate based on the full price, including any additional charges for options and seats."
+  },
+  "%aZQ": {
+    "original": "Het tarief {tariffName} geeft nu {percentage} korting op de meerprijs van keuzes en zetels. Je kan dit percentage aanpassen bij het tarief.",
+    "translation": "The {tariffName} tariff now gives a {percentage} discount on additional charges for options and seats. You can change this percentage in the tariff settings."
+  },
+  "%aZR": {
+    "original": "onbekende vereniging",
+    "translation": "unknown association"
+  },
+  "%aZS": {
+    "original": "Iemand met kansentarief krijgt dan ook korting op de meerprijs van keuzes en zetels.",
+    "translation": "Anyone eligible for the reduced rate will then also receive a discount on additional charges for options and seats."
+  },
+  "%aZT": {
+    "original": "Geregistreerd bij UiTPAS",
+    "translation": "Registered with UiTPAS"
+  },
+  "%aZU": {
+    "original": "UiTPAS rekent voor al je tickets samen een kansentarief van {price} aan in plaats van {expectedPrice}. Kijk de prijs na en ga verder.",
+    "translation": "UiTPAS charges a reduced rate of {price} instead of {expectedPrice} for all your tickets combined. Check the price and continue."
+  },
+  "%aZV": {
+    "original": "onbekende verenigingen",
+    "translation": "unknown associations"
+  },
+  "%aZW": {
+    "original": "{count} kansentarieven zijn nog niet geregistreerd, omdat het UiTPAS-evenement pas later gekoppeld is.",
+    "translation": "{count} reduced rates have not yet been registered because the UiTPAS event was only connected later."
+  },
+  "%aZX": {
+    "original": "Niet geregistreerd bij UiTPAS, want er was geen UiTPAS-evenement gekoppeld",
+    "translation": "Not registered with UiTPAS because no UiTPAS event was connected"
+  },
+  "%aZY": {
+    "original": "Nog niet geregistreerd bij UiTPAS",
+    "translation": "Not yet registered with UiTPAS"
+  },
+  "%aZZ": {
+    "original": "Geregistreerd",
+    "translation": "Registered"
+  },
+  "%aZa": {
+    "original": "{price} al betaald {method}",
+    "translation": "{price} already paid {method}"
+  },
+  "%aZb": {
+    "original": "Iemand met kansentarief krijgt {percentage} korting op de meerprijs van keuzes en zetels.",
+    "translation": "Anyone eligible for the reduced rate receives a {percentage} discount on additional charges for options and seats."
+  },
+  "%aZc": {
+    "original": "Annuleren mislukt",
+    "translation": "Cancellation failed"
+  },
+  "%aZd": {
+    "original": "Betalen via {method} lukt momenteel niet. Kies een andere betaalmethode of probeer het later opnieuw.",
+    "translation": "Payments via {method} are currently unavailable. Choose another payment method or try again later."
+  },
+  "%aZe": {
+    "original": "Een knop of link om uit te schrijven is verplicht volgens de GDPR-wetgeving. Zonder die knop wordt je e-mail ook sneller als spam gemarkeerd. Je voegt de knop toe via het ‘toverstaf’-icoontje onderaan in je bericht.",
+    "translation": "An unsubscribe button or link is required under the GDPR. Without it, your email is also more likely to be marked as spam. You can add the button using the ‘magic wand’ icon at the bottom of your message."
+  },
+  "%aZf": {
+    "original": "Rekent UiTPAS een ander kansentarief aan dan wat betaald is? Dan past de prijs van de bestelling zich aan. Je ziet bij de bestelling hoeveel je nog moet ontvangen of terugbetalen.",
+    "translation": "Does UiTPAS charge a different reduced rate than the amount paid? The order total will be adjusted accordingly. The order will show how much you still need to collect or refund."
+  },
+  "%aZg": {
+    "original": "Versturen zonder uitschrijfknop?",
+    "translation": "Send without an unsubscribe button?"
+  },
+  "%aZh": {
+    "original": "Annuleren bij UiTPAS mislukt",
+    "translation": "Cancellation with UiTPAS failed"
+  },
+  "%aZi": {
+    "original": "De knop ontbreekt in: {languages}.",
+    "translation": "The button is missing in: {languages}."
+  },
+  "%aZj": {
+    "original": "We konden niet nakijken of de kansentarieven geregistreerd zijn bij UiTPAS.",
+    "translation": "We couldn't check whether the reduced rates have been registered with UiTPAS."
+  },
+  "%aZk": {
+    "original": "Er zijn nog geen bestellingen met een UiTPAS-nummer.",
+    "translation": "There are no orders with a UiTPAS number yet."
+  },
+  "%aZl": {
+    "original": "UiTPAS-registraties",
+    "translation": "UiTPAS registrations"
+  },
+  "%aZm": {
+    "original": "UiTPAS antwoordde niet op tijd. Probeer het over enkele minuten opnieuw.",
+    "translation": "UiTPAS didn't respond in time. Try again in a few minutes."
+  },
+  "%aZn": {
+    "original": "Registreren mislukt",
+    "translation": "Registration failed"
+  },
+  "%aZo": {
+    "original": "Korting op keuzemenu's en zetels",
+    "translation": "Discount on options and seats"
+  },
+  "%aZp": {
+    "original": "Toch versturen",
+    "translation": "Send anyway"
+  },
+  "%aZq": {
+    "original": "1 kansentarief is nog niet geregistreerd, omdat het UiTPAS-evenement pas later gekoppeld is.",
+    "translation": "1 reduced rate has not yet been registered because the UiTPAS event was only connected later."
+  },
+  "%aZr": {
+    "original": "via {method}",
+    "translation": "via {method}"
+  },
+  "%aZs": {
+    "original": "Opnieuw proberen bij UiTPAS",
+    "translation": "Try again with UiTPAS"
+  },
+  "%aZt": {
+    "original": "{price} wordt automatisch betaald {method}",
+    "translation": "{price} will be paid automatically {method}"
+  },
+  "%aZu": {
+    "original": "Registreren",
+    "translation": "Register"
+  },
+  "%aZv": {
+    "original": "Het UiTPAS-nummer dat eindigt op {digits} is al gebruikt voor {product}. Je kan elk nummer maar één keer gebruiken.",
+    "translation": "The UiTPAS number ending in {digits} has already been used for {product}. You can only use each number once."
+  },
+  "%aZw": {
+    "original": "Gelukt! Alles is in orde bij UiTPAS.",
+    "translation": "Success! Everything is in order with UiTPAS."
+  },
+  "%aZx": {
+    "original": "Bij {failed} van de {total} bestellingen is het niet gelukt.",
+    "translation": "This failed for {failed} out of {total} orders."
+  },
+  "%aZy": {
+    "original": "Niet alle kansentarieven zijn in orde bij UiTPAS.",
+    "translation": "There are issues with some reduced rates in UiTPAS."
+  },
+  "%aZz": {
+    "original": "Deze bestelling is verwijderd.",
+    "translation": "This order has been deleted."
+  },
   "%aa": {
     "original": "Bijlage toevoegen",
     "translation": "Add attachment"
+  },
+  "%aa0": {
+    "original": "UiTPAS rekent een kansentarief van {price} aan in plaats van {expectedPrice}. Kijk de prijs na en ga verder.",
+    "translation": "UiTPAS charges a reduced rate of {price} instead of {expectedPrice}. Check the price and continue."
+  },
+  "%aa1": {
+    "original": "Prijs zonder kansentarief",
+    "translation": "Price without the reduced rate"
+  },
+  "%aa2": {
+    "original": "Bekijk welke UiTPAS-nummers gebruikt zijn en of ze geregistreerd zijn bij UiTPAS.",
+    "translation": "See which UiTPAS numbers have been used and whether they have been registered with UiTPAS."
+  },
+  "%aa3": {
+    "original": "{price} nog terug te betalen {method}",
+    "translation": "{price} still to be refunded {method}"
+  },
+  "%aa4": {
+    "original": "Registreren bij UiTPAS mislukt",
+    "translation": "Registration with UiTPAS failed"
+  },
+  "%aa6": {
+    "original": "Je kan maximaal {maximum} UiTPAS-nummers per bestelling gebruiken.",
+    "translation": "You can use up to {maximum} UiTPAS numbers per order."
+  },
+  "%aa7": {
+    "original": "Registreren bij UiTPAS?",
+    "translation": "Register with UiTPAS?"
+  },
+  "%aa8": {
+    "original": "{price} terugbetaald {method}",
+    "translation": "{price} refunded {method}"
+  },
+  "%aa9": {
+    "original": "Kansentarief ook toepassen op keuzemenu's en zetels",
+    "translation": "Also apply the reduced rate to options and seats"
+  },
+  "%aaA": {
+    "original": "Toch doorgaan",
+    "translation": "Continue anyway"
+  },
+  "%aaB": {
+    "original": "Alles is al in orde bij UiTPAS.",
+    "translation": "Everything is already in order with UiTPAS."
+  },
+  "%aaC": {
+    "original": "Nog niet geregistreerd",
+    "translation": "Not yet registered"
+  },
+  "%aaD": {
+    "original": "{price} nog te betalen {method}",
+    "translation": "{price} still to be paid {method}"
+  },
+  "%aaE": {
+    "original": "Registreren bij UiTPAS",
+    "translation": "Register with UiTPAS"
+  },
+  "%aaF": {
+    "original": "We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na.",
+    "translation": "We don't have access to the registrations with UiTPAS. Check the access rights for the UiTPAS integration."
   },
   "%ab": {
     "original": "Sjablonen",

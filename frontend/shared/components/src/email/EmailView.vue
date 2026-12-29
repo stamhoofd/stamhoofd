@@ -792,7 +792,7 @@ async function doSend(): Promise<boolean> {
     const languagesWithoutButton = auth.hasPlatformFullAccess() ? await getLanguagesWithoutUnsubscribeButton() : [];
     const allowMissingUnsubscribeButton = languagesWithoutButton.length > 0;
     if (allowMissingUnsubscribeButton && !await confirmMissingUnsubscribeButton({
-        confirmText: $t('Toch doorgaan'),
+        confirmText: $t('%aaA'),
         languages: patchedEmail.value?.translations.size ? languagesWithoutButton.filter(language => language !== null) : [],
     })) {
         return false;

@@ -4,7 +4,7 @@
         :filter-builders="filterBuilders"
         :default-sort-column="allColumns.find(c => c.id === 'orderedAt')"
         :default-sort-direction="SortItemDirection.DESC"
-        :title="$t('UiTPAS-registraties')"
+        :title="$t('%aZl')"
         column-configuration-id="uitpas-registrations"
         :actions="actions"
         :all-columns="allColumns"
@@ -15,7 +15,7 @@
         <UitpasNotRegisteredMessage v-if="notRegisteredCount > 0" :count="notRegisteredCount" @register="registerAll" />
 
         <template #empty>
-            {{ $t('Er zijn nog geen bestellingen met een UiTPAS-nummer.') }}
+            {{ $t('%aZk') }}
         </template>
     </ModernTableView>
 </template>
@@ -173,7 +173,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, number>({
         id: 'basePrice',
-        name: $t('Prijs zonder kansentarief'),
+        name: $t('%aa1'),
         getValue: object => object.basePrice,
         format: value => Formatter.price(value),
         minimumWidth: 80,
@@ -254,7 +254,7 @@ async function openOrder(registration: ObjectType) {
     try {
         const order = await props.webshopManager.orders.fetchById(registration.orderId);
         if (!order) {
-            Toast.info($t('Deze bestelling is verwijderd.')).show();
+            Toast.info($t('%aZz')).show();
             return;
         }
         await present({

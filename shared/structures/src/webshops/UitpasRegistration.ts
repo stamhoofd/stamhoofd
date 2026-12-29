@@ -86,15 +86,15 @@ export class UitpasRegistration extends AutoEncoder {
 export function getUitpasRegistrationStatusName(status: UitpasRegistrationStatus): string {
     switch (status) {
         case UitpasRegistrationStatus.Registered:
-            return $t('Geregistreerd');
+            return $t('%aZZ');
         case UitpasRegistrationStatus.RegistrationFailed:
-            return $t('Registreren mislukt');
+            return $t('%aZn');
         case UitpasRegistrationStatus.CancellationFailed:
-            return $t('Annuleren mislukt');
+            return $t('%aZc');
         case UitpasRegistrationStatus.NotLinked:
-            return $t('Niet gekoppeld');
+            return $t('%L1');
         case UitpasRegistrationStatus.NotRegistered:
-            return $t('Nog niet geregistreerd');
+            return $t('%aaC');
     }
 }
 

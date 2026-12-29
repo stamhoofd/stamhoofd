@@ -14,7 +14,7 @@ export function throwIfTooManyUitpasNumbers(amount: number) {
             statusCode: 400,
             code: 'too_many_uitpas_numbers',
             message: `More than ${maximumUitpasNumbers} UiTPAS numbers`,
-            human: $t('Je kan maximaal {maximum} UiTPAS-nummers per bestelling gebruiken.', {
+            human: $t('%aa6', {
                 maximum: maximumUitpasNumbers.toString(),
             }),
             field: 'cart.items.uitpasNumbers',

@@ -302,10 +302,7 @@ export class PayconiqPayment extends QueryableModel {
             throw new SimpleError({
                 code: 'payment_provider_unavailable',
                 message: 'Failed to create Payconiq payment',
-                human: $t(
-                    'Betalen via {method} lukt momenteel niet. Kies een andere betaalmethode of probeer het later opnieuw.',
-                    { method: PaymentMethodHelper.getName(PaymentMethod.Payconiq) },
-                ),
+                human: $t('%aZd', { method: PaymentMethodHelper.getName(PaymentMethod.Payconiq) }),
             });
         }
 

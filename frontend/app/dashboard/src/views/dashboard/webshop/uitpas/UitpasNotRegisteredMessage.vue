@@ -1,11 +1,11 @@
 <template>
     <STMessageBox class="uitpas-not-registered-message" data-testid="uitpas-not-registered-message">
         {{ count === 1
-            ? $t('1 kansentarief is nog niet geregistreerd, omdat het UiTPAS-evenement pas later gekoppeld is.')
-            : $t('{count} kansentarieven zijn nog niet geregistreerd, omdat het UiTPAS-evenement pas later gekoppeld is.', { count: count.toString() }) }}
+            ? $t('%aZq')
+            : $t('%aZW', { count: count.toString() }) }}
         <template v-if="canRegister" #button>
             <STButton variant="outline" size="small" @click="emit('register')">
-                {{ $t('Registreren bij UiTPAS') }}
+                {{ $t('%aaE') }}
             </STButton>
         </template>
     </STMessageBox>

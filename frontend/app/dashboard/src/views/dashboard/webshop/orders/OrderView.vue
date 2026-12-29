@@ -80,7 +80,7 @@
             </p>
 
             <STMessageBox v-if="uitpasRegistrations.some(r => r.isFailed)" class="uitpas-message" variant="warning" data-testid="uitpas-failed-message">
-                {{ $t('Niet alle kansentarieven zijn in orde bij UiTPAS.') }}
+                {{ $t('%aZy') }}
                 <template v-if="hasWrite" #button>
                     <STButton variant="outline" size="small" icon="retry" :loading="retryingUitpas" @click="retryUitpas">
                         {{ $t('%1EU') }}
@@ -88,7 +88,7 @@
                 </template>
             </STMessageBox>
             <STMessageBox v-else-if="uitpasLoadingFailed" class="uitpas-message" variant="warning" data-testid="uitpas-loading-failed-message">
-                {{ $t('We konden niet nakijken of de kansentarieven geregistreerd zijn bij UiTPAS.') }}
+                {{ $t('%aZj') }}
                 <template #button>
                     <STButton variant="outline" size="small" icon="retry" @click="reloadUitpasRegistrations">
                         {{ $t('%1EU') }}

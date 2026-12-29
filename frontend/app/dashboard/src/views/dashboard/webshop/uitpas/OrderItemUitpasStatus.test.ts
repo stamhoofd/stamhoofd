@@ -46,7 +46,7 @@ test('shows which number has which status, without the numbers of other products
         { uitpasNumber: '0900011354819', status: UitpasRegistrationStatus.Registered },
         { uitpasNumber: '0900011354819', status: UitpasRegistrationStatus.RegistrationFailed, productId: 'other' },
     ])).toEqual([
-        '0900 011 354 819: ' + $t('Geregistreerd bij UiTPAS'),
-        '0900 011 354 829: ' + $t('Registreren bij UiTPAS mislukt'),
+        '0900 011 354 819: ' + $t('%aZT'),
+        '0900 011 354 829: ' + $t('%aa4'),
     ]);
 });

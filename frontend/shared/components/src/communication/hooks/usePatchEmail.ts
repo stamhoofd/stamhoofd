@@ -38,7 +38,7 @@ export function usePatchEmail() {
                 throw e;
             }
 
-            if (!await confirmMissingUnsubscribeButton({ confirmText: $t('Toch versturen') })) {
+            if (!await confirmMissingUnsubscribeButton({ confirmText: $t('%aZp') })) {
                 return false;
             }
 

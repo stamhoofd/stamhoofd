@@ -26,7 +26,7 @@ export function useUitpasRegistrationActions(webshopId: string) {
     async function sendOrders(registrations: UitpasRegistration[], message: string, includeNotRegistered: boolean) {
         const orderIds = Formatter.uniqueArray(registrations.map(r => r.orderId));
         if (orderIds.length === 0) {
-            Toast.info($t('Alles is al in orde bij UiTPAS.')).show();
+            Toast.info($t('%aaB')).show();
             return;
         }
 
@@ -59,33 +59,33 @@ export function useUitpasRegistrationActions(webshopId: string) {
         GlobalEventBus.sendEvent(uitpasRegistrationsChangedEvent, null).catch(reportCaughtException('browser.application.event_listener'));
 
         if (failed === 0) {
-            Toast.success($t('Gelukt! Alles is in orde bij UiTPAS.')).show();
+            Toast.success($t('%aZw')).show();
         } else if (failed === orderIds.length) {
             Toast.fromError(lastError).show();
         } else {
-            Toast.warning($t('Bij {failed} van de {total} bestellingen is het niet gelukt.', { failed: failed.toString(), total: orderIds.length.toString() })).show();
+            Toast.warning($t('%aZx', { failed: failed.toString(), total: orderIds.length.toString() })).show();
         }
     }
 
     return {
         /** Tries again what failed. Everything that failed for an order is tried at once. */
         async retry(registrations: UitpasRegistration[]) {
-            await sendOrders(registrations.filter(r => r.isFailed), $t('Opnieuw proberen bij UiTPAS'), false);
+            await sendOrders(registrations.filter(r => r.isFailed), $t('%aZs'), false);
         },
 
         /** Registers the numbers of orders that were placed before the UiTPAS event was linked. This can change the price of the orders. */
         async register(getRegistrations: () => Promise<UitpasRegistration[]> | UitpasRegistration[]): Promise<void> {
             const confirmed = await CenteredMessage.confirm({
-                title: $t('Registreren bij UiTPAS?'),
-                description: $t('Rekent UiTPAS een ander kansentarief aan dan wat betaald is? Dan past de prijs van de bestelling zich aan. Je ziet bij de bestelling hoeveel je nog moet ontvangen of terugbetalen.'),
-                confirmText: $t('Registreren'),
+                title: $t('%aa7'),
+                description: $t('%aZf'),
+                confirmText: $t('%aZu'),
                 destructive: false,
             });
             if (!confirmed) {
                 return;
             }
             const registrations = await getRegistrations();
-            await sendOrders(registrations.filter(r => r.status === UitpasRegistrationStatus.NotRegistered), $t('Registreren bij UiTPAS'), true);
+            await sendOrders(registrations.filter(r => r.status === UitpasRegistrationStatus.NotRegistered), $t('%aaE'), true);
         },
     };
 }

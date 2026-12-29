@@ -92,12 +92,7 @@ export async function searchTicketSales(
             throw new SimpleError({
                 code: 'unsuccessful_response_searching_ticket_sales',
                 message: `Unsuccessful response when searching UiTPAS ticket sales: ${response.status}`,
-                human:
-                    response.status === 403
-                        ? $t(
-                              'We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na.',
-                          )
-                        : $t('%1BX'),
+                human: response.status === 403 ? $t('%aaF') : $t('%1BX'),
             });
         }
 

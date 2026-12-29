@@ -73,7 +73,7 @@ export class InvoicePaymentHelper {
         const { iban } = this.getTransferSettings(payment, organization);
         const description = payment.transferDescription;
         return [
-            ...(iban ? [$t('Op rekeningnummer {iban}', { iban })] : []),
+            ...(iban ? [$t('%aZM', { iban })] : []),
             // Not a replacement in the text: a $ has a meaning there
             ...(description ? [$t('%Zr7') + ' ' + description] : []),
         ];
@@ -87,7 +87,7 @@ export class InvoicePaymentHelper {
             case PaymentMethod.PointOfSale:
                 return name;
             default:
-                return $t('via {method}', { method: name });
+                return $t('%aZr', { method: name });
         }
     }
 
@@ -97,20 +97,18 @@ export class InvoicePaymentHelper {
         const method = this.getMethodDescription(payment.method);
 
         if (payment.type === PaymentType.Chargeback) {
-            return $t('{price} teruggevorderd {method}', { price, method });
+            return $t('%aZO', { price, method });
         }
         if (total < 0) {
-            return isPaid
-                ? $t('{price} terugbetaald {method}', { price, method })
-                : $t('{price} nog terug te betalen {method}', { price, method });
+            return isPaid ? $t('%aa8', { price, method }) : $t('%aa3', { price, method });
         }
         if (isPaid) {
-            return $t('{price} al betaald {method}', { price, method });
+            return $t('%aZa', { price, method });
         }
         if (payment.method === PaymentMethod.DirectDebit) {
-            return $t('{price} wordt automatisch betaald {method}', { price, method });
+            return $t('%aZt', { price, method });
         }
-        return $t('{price} nog te betalen {method}', { price, method });
+        return $t('%aaD', { price, method });
     }
 
     /** The account can be different per payment, e.g. for a webshop with its own account */

@@ -78,8 +78,8 @@ export async function validateUitpasNumbers(cartItem: CartItem, server: Server, 
                 code: 'uitpas_social_tariff_changed',
                 message: 'UiTPAS calculated a different social tariff than expected',
                 human: cartItem.uitpasNumbers.length === 1
-                    ? $t('UiTPAS rekent een kansentarief van {price} aan in plaats van {expectedPrice}. Kijk de prijs na en ga verder.', prices)
-                    : $t('UiTPAS rekent voor al je tickets samen een kansentarief van {price} aan in plaats van {expectedPrice}. Kijk de prijs na en ga verder.', prices),
+                    ? $t('%aa0', prices)
+                    : $t('%aZU', prices),
             });
         }
         return true;

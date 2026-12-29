@@ -395,7 +395,7 @@ function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditi
         case EmailRecipientFilterType.Documents:
             return { count: amount => Formatter.pluralText(amount, $t('%aKU'), $t('%aNb')), readers: [readDocumentCondition] };
         case EmailRecipientFilterType.Organizations:
-            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('%aM1')), getRow: (id, context) => context.objects.organization(id), unknownRow: { singular: $t('onbekende vereniging'), plural: $t('onbekende verenigingen') }, readers: [readOrganizationCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('%aM1')), getRow: (id, context) => context.objects.organization(id), unknownRow: { singular: $t('%aZR'), plural: $t('%aZV') }, readers: [readOrganizationCondition] };
         case EmailRecipientFilterType.WebshopDiscountCodes:
             return { count: amount => Formatter.pluralText(amount, $t('%aRH'), $t('%aJG')), readers: [readDiscountCodeCondition] };
         case EmailRecipientFilterType.Payment:
