@@ -34,11 +34,13 @@ function getOrgScopedRoot(organization: Organization) {
         noPermissionsRoot: wrapWithModalStack(new ComponentWithProperties(PromiseView, {
             promise: async () => {
                 await appNavigate(AppRoute.OrgScopedRegistration, { properties: { organization }, checkRoutes, adjustHistory: false });
+                return null;
             },
         })),
         root: wrapWithModalStack(new ComponentWithProperties(PromiseView, {
             promise: async () => {
                 await appNavigate(AppRoute.Dashboard, { properties: { organization }, checkRoutes, adjustHistory: false });
+                return null;
             },
         })),
         loginRoot: wrapWithModalStack(getLoginRoot()),
@@ -51,6 +53,7 @@ function getUnscopedRootInPlatformMode() {
             promise: async () => {
                 if (context.value.auth.userPermissions?.isEmpty !== false && !context.value.auth.hasSomePlatformAccess()) {
                     await appNavigate(AppRoute.UnscopedRegistration, { checkRoutes, adjustHistory: false });
+                    return null;
                 } else {
                     return getSelectorView();
                 }

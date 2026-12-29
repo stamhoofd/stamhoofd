@@ -110,12 +110,19 @@ async function testRoute({ page, ...spec }: {
     user: User | null;
     page: Page;
     url: string;
-    expectedUrl: string;
+    expectedUrl: string | RegExp;
     expectedScope: Organization | null;
     expectedLocator: string;
     /** use `false` if nothing is expected and `undefined` if no check is needed */
     expectedTopLeft?: 'organization-logo' | 'platform-logo' | Switcher | false;
 }) {
+    const emptyPromiseViews: string[] = [];
+    page.on('console', (message) => {
+        if (message.text().startsWith('Promise view did not return a component')) {
+            emptyPromiseViews.push(message.text());
+        }
+    });
+
     await page.goto(spec.url + '?initial=true'); // nav framework should remove this param
 
     await expect(page).toHaveURL(spec.expectedUrl, { timeout: 20_000 });
@@ -123,6 +130,9 @@ async function testRoute({ page, ...spec }: {
     // Settings view should be visible
     await expect(page.locator(spec.expectedLocator)).toBeVisible();
     await checkScopedTo({ page, organization: spec.expectedScope });
+
+    // A view that only redirects should not be reported as a failure to load
+    expect(emptyPromiseViews).toEqual([]);
 
     if (spec.expectedTopLeft === undefined) {
         return;
@@ -1014,6 +1024,31 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
+            test('/leden/<uri> should redirect to the dashboard without the members package', async ({ page }) => {
+                const webshopOrganization = await new OrganizationFactory({
+                    packages: [STPackageBundle.Webshops],
+                }).create();
+                await STPackageService.updateOrganizationPackages(webshopOrganization.id);
+                await webshopOrganization.refresh();
+
+                user = await new UserFactory({
+                    organization: webshopOrganization,
+                    permissions: Permissions.create({
+                        level: PermissionLevel.Full,
+                    }),
+                }).create();
+                await loginAs({ user, page });
+
+                await testRoute({
+                    page,
+                    user,
+                    url: domain + '/leden/' + webshopOrganization.uri,
+                    expectedUrl: new RegExp('/nl-BE/beheerders/' + webshopOrganization.uri + '(/|$)'),
+                    expectedScope: webshopOrganization,
+                    expectedLocator: '[data-testid="tab-button"] >> nth=0',
+                });
+            });
+
             test('/leden/<uri>/activiteiten/<year>/<name>/<id>', async ({ page }) => {
                 const event = await new EventFactory({ organization }).create();
 
@@ -1530,7 +1565,7 @@ test.describe('Routing on page load @routing', () => {
                     await testRoute({
                         page,
                         user,
-                        url: domain + '/leden/start',
+                        url: domain,
                         expectedUrl: domain + '/nl-BE/leden/start',
                         expectedScope,
                         expectedLocator: '[data-testid="members-start-view"]',
