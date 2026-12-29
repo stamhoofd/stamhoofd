@@ -91,6 +91,26 @@ test.describe('Login', () => {
         );
     });
 
+    test('opens an organization with one tap while the keyboard of a phone still composes the word', async ({ page, pages }) => {
+        await pages.dashboard.goto();
+
+        const searchInput = page.getByTestId('organization-search-input');
+        await searchInput.click();
+        await searchInput.pressSequentially('Test ');
+        const result = page.getByTestId('organization-button').filter({ hasText: organizationName });
+        await expect(result).toBeVisible();
+
+        // The word only ends when the field loses the focus, during the tap on the result
+        const session = await page.context().newCDPSession(page);
+        await session.send('Input.imeSetComposition', { text: 'Organization', selectionStart: 12, selectionEnd: 12 });
+        await expect(searchInput).toHaveValue(organizationName);
+        await expect(result).toBeVisible();
+        // Longer than the delay before a search starts
+        await page.waitForTimeout(1500);
+        await result.click();
+        await expect(page.getByTestId('email-input')).toBeVisible();
+    });
+
     test('shows an error at the password field when the password is empty', async ({ page, pages }) => {
         await pages.dashboard.goto();
 

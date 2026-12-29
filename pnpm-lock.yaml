@@ -186,7 +186,7 @@ overrides:
   axios: 1.22.0
   cookie: 2.0.2
   node-forge: 1.6.0
-  nodemailer: 10.6.8
+  nodemailer: 10.6.10
   semver: 7.8.6
   sharp: 0.35.6
   tar: 8.0.2
@@ -613,8 +613,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       mailparser:
-        specifier: 3.15.6
-        version: 3.15.6
+        specifier: 3.15.7
+        version: 3.15.7
       mockdate:
         specifier: 3.0.5
         version: 3.0.5
@@ -1058,8 +1058,8 @@ importers:
         specifier: 3.27.0
         version: 3.27.0(@types/node@22.20.4)
       nodemailer:
-        specifier: 10.6.8
-        version: 10.6.8
+        specifier: 10.6.10
+        version: 10.6.10
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -12604,8 +12604,8 @@ packages:
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
 
-  mailparser@3.15.6:
-    resolution: {integrity: sha512-9cHZQF+MSB/5oFAxvXcsYbrUgW7MXUFaTk+RNecTXK3UawvOHdVojBbHvrfJn8Dj47VknOXC4OxiciS70qs5OQ==}
+  mailparser@3.15.7:
+    resolution: {integrity: sha512-qWU/h9NAMTICSW5RICE+tRNUrCwJOW8PzdJiGJcK8otaP8KEQGxZN4ZNcAjZChyO2ZdZY4wWJBaHgFUxJmXW3g==}
     engines: {node: '>=20.0.0'}
 
   make-dir@4.0.0:
@@ -13020,8 +13020,8 @@ packages:
     resolution: {integrity: sha512-9qSnw99WpaCPWOgOumlO22JhUhp4Gj+SrbSl1RyhacraW225kGc/tFiiVNl8Kj4eAnskSVbjCHnug72gl/a1wQ==}
     engines: {node: '>=20'}
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@10.6.10:
+    resolution: {integrity: sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==}
     engines: {node: '>=20.0.0'}
 
   nodemon@3.1.14:
@@ -20977,7 +20977,7 @@ snapshots:
 
   '@types/mailparser@3.10.0':
     dependencies:
-      mailparser: 3.15.6
+      mailparser: 3.15.7
 
   '@types/mdast@4.0.4':
     dependencies:
@@ -25378,7 +25378,7 @@ snapshots:
       '@babel/types': 7.29.11
       source-map-js: 1.2.2
 
-  mailparser@3.15.6:
+  mailparser@3.15.7:
     dependencies:
       '@zone-eu/mailsplit': 5.4.32
       he: 1.2.0
@@ -25386,7 +25386,7 @@ snapshots:
       htmlparser2: 10.1.0
       libmime: 5.6.5
       linkify-it: 6.1.2
-      nodemailer: 10.6.8
+      nodemailer: 10.6.10
       punycode.js: 2.3.1
       tlds: 1.261.0
 
@@ -26193,7 +26193,7 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
 
-  nodemailer@10.6.8: {}
+  nodemailer@10.6.10: {}
 
   nodemon@3.1.14:
     dependencies:
