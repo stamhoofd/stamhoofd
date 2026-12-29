@@ -69,19 +69,31 @@ export class GetJudicialRecordsEndpoint extends Endpoint<Params, Query, Body, Re
 
         if (organization) {
             // A platform reviewer reads every member, but an organization's list is about its own
-            query.where(
-                await compileToSQLFilter(
-                    {
-                        member: {
-                            registrations: { $elemMatch: { organizationId: organization.id } },
+            if (STAMHOOFD.userMode === 'organization') {
+                // Not through the registrations: a member can still hold a function that asks for an
+                // extract after the last registration ended, and nobody would see that extract
+                query.where(SQL.column(Member.table, 'organizationId'), organization.id);
+            } else {
+                query.where(
+                    await compileToSQLFilter(
+                        {
+                            member: {
+                                registrations: { $elemMatch: { organizationId: organization.id } },
+                            },
                         },
-                    },
-                    filterCompilers,
-                ),
-            );
+                        filterCompilers,
+                    ),
+                );
+            }
         }
 
-        if (!Context.auth.canAccessAllPlatformMembers(PermissionLevel.Read)) {
+        const canReadEveryMember =
+            Context.auth.canAccessAllPlatformMembers(PermissionLevel.Read) ||
+            (STAMHOOFD.userMode === 'organization' &&
+                organization !== undefined &&
+                (await Context.auth.hasFullAccess(organization.id, PermissionLevel.Read)));
+
+        if (!canReadEveryMember) {
             const scopeFilter = await getMemberScopeFilter(PermissionLevel.Read);
 
             if (scopeFilter) {

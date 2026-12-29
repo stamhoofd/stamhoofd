@@ -1,6 +1,7 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization } from '@stamhoofd/models';
 import {
+    GroupFactory,
     JudicialRecord,
     MemberFactory,
     OrganizationFactory,
@@ -12,12 +13,16 @@ import {
     JudicialRecordReviewDecision,
     LimitedFilteredRequest,
     MemberDetails,
+    PermissionRoleDetailed,
     Permissions,
+    ResourcePermissions,
     SortItemDirection,
 } from '@stamhoofd/structures';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetJudicialRecordsCountEndpoint } from './GetJudicialRecordsCountEndpoint.js';
@@ -35,6 +40,7 @@ describe('Endpoint.GetJudicialRecords', () => {
         organization: Organization,
         lastName: string,
         reviewDecision: JudicialRecordReviewDecision | null,
+        { registered = true } = {},
     ) {
         const member = await new MemberFactory({
             organization,
@@ -44,7 +50,9 @@ describe('Endpoint.GetJudicialRecords', () => {
                 birthDay: new Date(Date.UTC(1990, 3, 5)),
             }),
         }).create();
-        await new RegistrationFactory({ member, organization }).create();
+        if (registered) {
+            await new RegistrationFactory({ member, organization }).create();
+        }
 
         if (reviewDecision !== null) {
             const record = new JudicialRecord();
@@ -114,6 +122,41 @@ describe('Endpoint.GetJudicialRecords', () => {
         const token = await createToken(organization);
 
         expect(await list(organization, token)).toEqual(['Adams', 'Baert']);
+    });
+
+    /** A function outlives the last registration for a while, and still asks for an extract then. */
+    test('lists the record of a member without a registration, unless the administrator only reads some groups', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const other = await new OrganizationFactory({}).create();
+        const waiting = JudicialRecordReviewDecision.UnderReview;
+
+        await createMember(organization, 'Adams', waiting, { registered: false });
+        await createMember(other, 'Baert', waiting, { registered: false });
+
+        expect(await list(organization, await createToken(organization))).toEqual(['Adams']);
+
+        const group = await new GroupFactory({ organization }).create();
+        const role = PermissionRoleDetailed.create({
+            name: 'Reviewer of one group',
+            accessRights: [AccessRight.MemberReviewJudicialRecord],
+            resources: new Map([
+                [
+                    PermissionsResourceType.Groups,
+                    new Map([
+                        [group.id, ResourcePermissions.create({ level: PermissionLevel.Read })],
+                    ]),
+                ],
+            ]),
+        });
+        organization.privateMeta.roles.push(role);
+        await organization.save();
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.None, roles: [role] }),
+        }).create();
+        const token = (await SessionService.createSession(user)).accessToken;
+
+        expect(await list(organization, token)).toEqual([]);
     });
 
     test('filters on the decision and searches on the name of the member', async () => {
