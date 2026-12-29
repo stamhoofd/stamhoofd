@@ -14,9 +14,10 @@
                             {{ product.name }}
                             <button v-if="!product.description.isEmpty || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="bulk-product-info" @click.stop.prevent="showProductInfo(product)" />
                         </h3>
-                        <p v-if="getProductListDescription(product, getPriceText(product))" class="style-description-small">
-                            {{ getProductListDescription(product, getPriceText(product)) }}
+                        <p v-if="getProductListDetails(product, getPriceText(product))" class="style-description-small">
+                            {{ getProductListDetails(product, getPriceText(product)) }}
                         </p>
+                        <p v-else-if="!product.description.isEmpty" class="style-description-small pre-wrap style-limit-lines" v-text="getProductShortDescription(product)" />
 
                         <div v-if="getStockTag(product)" class="tags-without-background">
                             <p class="style-tag small" :class="getStockTag(product)!.style">
@@ -79,6 +80,7 @@ import StepperInput from '@stamhoofd/components/inputs/StepperInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { getProductShortDescription } from '@stamhoofd/components/helpers/productShortDescription.ts';
 import { getProductStockTag } from '@stamhoofd/components/views/productStockTag.ts';
 import type { Product } from '@stamhoofd/structures';
 import { Cart, CartItem, CartStockHelper, ProductPrice } from '@stamhoofd/structures';
@@ -90,7 +92,7 @@ import { computed, onMounted, ref, useId } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useWebshopManager } from '../../composables/useWebshopManager';
 import type { ProductListGroup } from './productList';
-import { canOrderProduct, getProductListDescription, getProductListGroups, useShowProductInfo } from './productList';
+import { canOrderProduct, getProductListDetails, getProductListGroups, useShowProductInfo } from './productList';
 import { getVisibleProducts } from './visibleProducts';
 
 const props = defineProps<{
