@@ -3455,6 +3455,8 @@ const headingCounts = (list: HTMLElement) => [...list.querySelectorAll('button[a
 test('keeps the rows, headings and scroll position during a reload', async () => {
     const { viewport, list, all, find, top, reload, labels, release } = await mountPagedGroups(40);
     viewport.scrollTop = 1500;
+    // Otherwise the headings from before the scroll can still be checked below
+    await afterScroll();
     await expect.poll(() => labels()).not.toContain('loading');
     // Headings outside the viewport have no count yet
     const counted = () => headingCounts(list).filter(count => count !== null).length;
