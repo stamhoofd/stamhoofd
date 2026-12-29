@@ -176,6 +176,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await page.getByTestId('steps-compact').click();
         await page.getByTestId('steps-menu').getByRole('button', { name: 'Leveringsadres' }).click();
         await expect(page.getByTestId('address-step')).toBeVisible();
+        await expect(page.getByTestId('customer-step')).toHaveCount(0);
         await expect(page.getByTestId('steps-compact')).toHaveText('Stap 2 van 4');
         await page.getByTestId('steps-compact').click();
         await page.getByTestId('steps-menu').getByRole('button', { name: 'Contactgegevens' }).click();
