@@ -133,4 +133,29 @@ describe('Endpoint.RetryEmailRecipient', () => {
         await recipient.refresh();
         expect(recipient.replacements.find((r) => r.token === 'loginDetails')).toBeUndefined();
     });
+
+    test('Can retry a recipient of an email that was approved without unsubscribe button', async () => {
+        const email = new Email();
+        email.subject = 'No button';
+        email.status = EmailStatus.Sent;
+        email.recipientsStatus = EmailRecipientsStatus.Created;
+        email.html = '<p>Content</p>';
+        email.text = 'Content';
+        email.json = {};
+        email.fromAddress = sender.email;
+        email.organizationId = organization.id;
+        email.senderId = sender.id;
+        email.sentAt = new Date();
+        email.allowMissingUnsubscribeButton = true;
+        await email.save();
+
+        const recipient = new EmailRecipient();
+        recipient.emailId = email.id;
+        recipient.organizationId = organization.id;
+        recipient.email = 'retry-without-button@example.com';
+        await recipient.save();
+
+        const response = await retry(recipient);
+        expect(response.body.sentAt).toBeInstanceOf(Date);
+    });
 });

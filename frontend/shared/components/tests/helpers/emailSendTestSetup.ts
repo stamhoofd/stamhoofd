@@ -37,7 +37,7 @@ export function createEmailViewGlobal(email: EmailPreview) {
             $context: {
                 organization,
                 platform: Platform.create({}),
-                auth: { hasFullAccess: () => true, hasResourceAccessRight: () => true, hasPlatformFullAccess: () => false },
+                auth: { hasFullAccess: () => true, hasResourceAccessRight: () => true, hasPlatformFullAccess: () => false, canManageEmailTemplates: () => false },
                 authenticatedServer: { request: vi.fn().mockResolvedValue({ data: email }) },
             },
             reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
