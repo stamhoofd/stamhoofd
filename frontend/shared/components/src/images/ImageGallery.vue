@@ -41,14 +41,12 @@ import { ViewportHelper } from '#ViewportHelper.ts';
 import { useScrollListener } from '#hooks/useScrollListener.ts';
 import { realThrottle } from '@stamhoofd/utility';
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
     images: Image[];
 }>(), {
     images: () => [],
 });
 
-const imageResolutions = computed(() => props.images.map(i => i.getResolutionForSize(600, undefined)));
-const imagesSrc = computed(() => imageResolutions.value.map(i => i.file.getPublicPath()));
 const currentImage = ref(0);
 const imagesContainer = ref<HTMLElement>();
 const imageBoxes = ref<HTMLElement[]>();
@@ -181,10 +179,6 @@ useScrollListener(computed(() => imagesContainer.value ?? null), () => {
                 > .sizer {
                     width: 100%;
                 }
-
-                img {
-                    max-height: 60vh;
-                }
             }
 
             > div {
@@ -194,8 +188,6 @@ useScrollListener(computed(() => imagesContainer.value ?? null), () => {
             }
 
             img {
-                height: auto;
-                max-width: 100%;
                 border-radius: $border-radius;
             }
         }
