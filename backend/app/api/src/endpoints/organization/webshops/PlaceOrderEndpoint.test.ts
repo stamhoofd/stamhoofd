@@ -27,6 +27,7 @@ import {
     OrderData,
     PaymentConfiguration,
     PaymentMethod,
+    PaymentMethodHelper,
     PaymentProvider,
     PaymentStatus,
     Permissions,
@@ -61,6 +62,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
 
 import { MollieMocker } from '../../../../tests/helpers/MollieMocker.js';
+import { PayconiqMocker } from '../../../../tests/helpers/PayconiqMocker.js';
 import { StripeMocker } from '../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { PatchWebshopOrdersEndpoint } from '../dashboard/webshops/PatchWebshopOrdersEndpoint.js';
@@ -922,6 +924,56 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
             const orderModel = (await Order.getByID(orderStruct.id))!;
             expect(orderModel.validAt).toBeNull();
+        });
+    });
+
+    describe('Payconiq payments', () => {
+        afterEach(async () => {
+            organization.privateMeta.payconiqAccounts = [];
+            await organization.save();
+        });
+
+        test('A payment that Payconiq refuses asks the customer to choose another payment method', async () => {
+            const account = PayconiqMocker.generateTestAccount();
+            account.apiKey = PayconiqMocker.invalidApiKey;
+            organization.privateMeta.payconiqAccounts = [account];
+            await organization.save();
+            webshop.meta.paymentConfiguration.paymentMethods.push(PaymentMethod.Payconiq);
+            await webshop.save();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                OrderData.create({
+                    paymentMethod: PaymentMethod.Payconiq,
+                    checkoutMethod: onSiteMethod,
+                    timeSlot: slot4,
+                    cart: Cart.create({
+                        items: [
+                            CartItem.create({
+                                product,
+                                productPrice: productPrice1,
+                                amount: 1,
+                            }),
+                        ],
+                    }),
+                    customer,
+                }),
+            );
+
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                expect.objectContaining({
+                    code: 'payment_provider_unavailable',
+                    human: expect.stringContaining(
+                        PaymentMethodHelper.getName(PaymentMethod.Payconiq),
+                    ),
+                }),
+            );
+
+            // The reserved stock is released again
+            await refreshAll();
+            expect(productPrice1.usedStock).toEqual(0);
         });
     });
 
