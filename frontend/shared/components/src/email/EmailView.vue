@@ -583,7 +583,7 @@ async function createEmail() {
 }
 
 const doThrottledPatch = throttle(() => patchEmail(true), 1000);
-const { patchEmail: doPatchEmail } = usePatchEmail();
+const { patchEmail: doPatchEmail, sendEmail } = usePatchEmail();
 
 async function waitForSave(timeout = 5_000) {
     // Listen for savingPAtch becomes null
@@ -831,16 +831,11 @@ async function doSend(): Promise<boolean> {
             // Merge the derived html/text/json into the language that is currently in the editor
             body = contentLanguage.patchDerivedContent(body, derived);
         }
-        const response = await context.value.authenticatedServer.request({
-            method: 'PATCH',
-            path: '/email/' + email.value.id,
-            body,
-            decoder: EmailPreview as Decoder<EmailPreview>,
-            owner,
-            shouldRetry: false,
-        });
+        if (!await sendEmail(email.value, body)) {
+            sending.value = false;
+            return false;
+        }
 
-        email.value.deepSet(response.data);
         if (email.value.sendAsEmail) {
             Toast.success($t('%vJ')).show();
         } else {

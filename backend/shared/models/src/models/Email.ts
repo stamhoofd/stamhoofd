@@ -231,6 +231,13 @@ export class Email extends QueryableModel {
     @column({ type: 'datetime', nullable: true })
     queuedAt: Date | null = null;
 
+    /**
+     * Set when a platform admin chose to send this email without an unsubscribe button. Stored, because the content is
+     * checked again when the email is sent, resumed or retried. Reset when someone else changes the content or sends again.
+     */
+    @column({ type: 'boolean' })
+    allowMissingUnsubscribeButton = false;
+
     @column({
         type: 'datetime',
         nullable: true,
@@ -345,6 +352,10 @@ export class Email extends QueryableModel {
     }
 
     throwIfNoUnsubscribeButton() {
+        if (this.allowMissingUnsubscribeButton) {
+            return;
+        }
+
         if (this.sendAsEmail === false) {
             return;
         }
