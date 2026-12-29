@@ -5,8 +5,8 @@
                 <img :src="backgroundPhoto" alt="">
             </div>
             <ViewNavigationBar :title="title instanceof TranslatedString ? title.toString() : title" :actions="actions" :show-title="showTitle" :disable-pop="true" :disable-dismiss="true">
-                <template v-if="canPop || closeOnLeft" #left>
-                    <BackButton v-if="canPop" @click="pop()" />
+                <template v-if="canGoBack || closeOnLeft" #left>
+                    <BackButton v-if="canGoBack" @click="back ? back() : pop()" />
                     <button v-else class="button icon close" type="button" :aria-label="$t('%9b')" data-testid="close-button" @click="canDismiss ? dismiss() : pop()" />
                 </template>
 
@@ -103,6 +103,7 @@ const hasToolbar = computed(() => !props.hideToolbar && !inNavigationBar.value);
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
+const canGoBack = computed(() => !!props.back || canPop.value);
 const isStep = computed(() => props.action.type === 'next' || props.action.type === 'finish');
 const hasTouchKeyboard = useCoarsePointer();
 // Leaves the little room above the keyboard to the form of a step
@@ -110,7 +111,7 @@ const behindKeyboard = computed(() => isStep.value && hasTouchKeyboard.value);
 // Android always has it on the left, and only shows the back button when there is one, like STNavigationBar. The steps of a
 // flow do the same on every platform: only the first step can be closed. On iOS it also moves to the left when the main
 // button is on the right.
-const closeOnLeft = computed(() => !canPop.value && (inNavigationBar.value || (canDismiss.value && (barStyle === 'android' || isStep.value))));
+const closeOnLeft = computed(() => !canGoBack.value && (inNavigationBar.value || (canDismiss.value && (barStyle === 'android' || isStep.value))));
 const dismiss = useDismiss();
 const pop = usePop();
 const emit = defineEmits(['save', 'delete']);

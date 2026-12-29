@@ -1,0 +1,78 @@
+<template>
+    <div class="seating-plan-chooser" :class="{ 'on-masterplan': !!masterplan }">
+        <!-- The masterplan is a drawing, so with a keyboard or screen reader you choose from the list. Only visible when it has the focus. -->
+        <STButton v-if="seatingPlan.completeMasterplan" variant="text" class="seat-list-button" :class="{ active: showList }" data-testid="seat-list-button" @click="showList = !showList">
+            {{ showList ? $t('Kies je plaatsen op de plattegrond') : $t('Kies je plaatsen in een lijst') }}
+        </STButton>
+
+        <SeatingMasterplanBox v-if="masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" :set-seats="setSeats" :admin="admin" :hide-price="hidePrice" />
+
+        <template v-else>
+            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :hide-price="hidePrice" />
+            <div v-for="(section, index) of seatingPlan.sections" :key="section.id" class="container">
+                <STSeparator v-if="index > 0" />
+                <STTitle v-if="seatingPlan.sections.length > 1 && section.name" :level="2">
+                    {{ section.name }}
+                </STTitle>
+
+                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="section" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" :set-seats="setSeats" :admin="admin" />
+            </div>
+        </template>
+    </div>
+</template>
+
+<script lang="ts" setup>
+import type { ReservedSeat, SeatingPlan } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { computed, ref } from 'vue';
+
+import SeatingMasterplanBox from './masterplan/SeatingMasterplanBox.vue';
+import SeatCategoryLegend from './SeatCategoryLegend.vue';
+import SeatSelectionBox from './SeatSelectionBox.vue';
+
+/** Choose seats on the masterplan, or from the rows of every zone below each other */
+const props = withDefaults(defineProps<{
+    seatingPlan: SeatingPlan;
+    seats: ReservedSeat[];
+    amount: number;
+    reservedSeats: ReservedSeat[];
+    /** Taken by the customer in another item of the cart */
+    highlightSeats?: ReservedSeat[];
+    setSeats: (seats: ReservedSeat[]) => void;
+    admin?: boolean;
+    /** Don't mention the extra price of a category, because it is not charged */
+    hidePrice?: boolean;
+}>(), {
+    highlightSeats: () => [],
+    admin: false,
+    hidePrice: false,
+});
+
+const showList = ref(false);
+const masterplan = computed(() => showList.value ? null : props.seatingPlan.completeMasterplan);
+</script>
+
+<style lang="scss">
+.seating-plan-chooser {
+    &.on-masterplan {
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    > .seat-list-button {
+        align-self: flex-start;
+        margin-bottom: 15px;
+
+        &:not(:focus-visible, .active) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+    }
+}
+</style>

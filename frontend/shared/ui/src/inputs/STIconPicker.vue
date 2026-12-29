@@ -21,15 +21,13 @@
 </template>
 
 <script setup lang="ts">
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, ref, useTemplateRef } from 'vue';
-import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
+import { computed, useTemplateRef } from 'vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import { getPickerIcons } from './getPickerIcons.ts';
-import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
+import type { IconOption, PickedIcon, SvgIconOption } from './PickedIcon.ts';
 import { getPickedIconProps } from './PickedIcon.ts';
-import STIconPickerMenu from './STIconPickerMenu.vue';
+import { useIconPickerMenu } from './useIconPickerMenu.ts';
 
 const props = withDefaults(defineProps<{
     /** Accessible name, and the title of the bottom sheet on a phone. Defaults to “Icoon”. */
@@ -49,6 +47,11 @@ const props = withDefaults(defineProps<{
     /** Shows a spinner over the icon, such as while the image of the `upload` event is uploading. */
     loading?: boolean;
     /**
+     * Icons of the Stamhoofd icon set that fit well here. They show first, and can also be icons that other places do not offer, such
+     * as an arrow for a map.
+     */
+    suggestions?: IconOption[];
+    /**
      * Loads the icons of another icon set. Called the first time a user searches, so they are not in memory before that.
      * They show below the results of the Stamhoofd icon set. Choosing one sets the model to its svg.
      */
@@ -62,6 +65,7 @@ const props = withDefaults(defineProps<{
     placeholderColor: null,
     disabled: false,
     loading: false,
+    suggestions: () => [],
     loadMoreIcons: undefined,
     dataTestid: undefined,
 });
@@ -88,12 +92,11 @@ const accessibleName = computed(() => {
         return undefined;
     }
     const icon = shownIcon.value;
-    const name = icon && ('icon' in icon ? getPickerIcons($t).find(option => option.name === icon.icon)?.label : $t('%aWF'));
+    const name = icon && ('icon' in icon ? [...props.suggestions, ...getPickerIcons($t)].find(option => option.name === icon.icon)?.label : $t('%aWF'));
     return [visibleLabel.value, name && !model.value ? $t('%aUe', { icon: name }) : name].filter(Boolean).join(': ');
 });
-const { presentPositionableSheet } = usePositionableSheet();
+const { open, show: showMenu } = useIconPickerMenu();
 const trigger = useTemplateRef('trigger');
-const open = ref(false);
 
 async function show(event: MouseEvent) {
     if (open.value) {
@@ -101,15 +104,14 @@ async function show(event: MouseEvent) {
     }
     // Safari doesn't focus a button when it is clicked. The sheet gives the focus back when it closes.
     trigger.value?.focus();
-    // Not loaded asynchronously: the menu is small and opens without waiting
-    // eslint-disable-next-line stamhoofd/async-component-with-properties
-    const root = new ComponentWithProperties(STIconPickerMenu, {
+    await showMenu(event, {
         label: visibleLabel.value,
         getIcon: () => model.value,
         getColor: () => color.value,
         optional: props.optional,
         placeholder: props.placeholder,
         placeholderColor: props.placeholderColor,
+        suggestions: props.suggestions,
         loadMoreIcons: props.loadMoreIcons,
         chooseHandler: (icon: PickedIcon | null) => {
             model.value = icon;
@@ -121,16 +123,6 @@ async function show(event: MouseEvent) {
             emit('upload', file);
         },
     });
-    const menu = new ComponentWithProperties(NavigationController, {
-        root,
-        onVnodeBeforeMount: () => {
-            open.value = true;
-        },
-        onVnodeUnmounted: () => {
-            open.value = false;
-        },
-    });
-    await presentPositionableSheet(event, { components: [menu] }, { width: 360, padding: 6, align: 'start', minimumHeight: 380 });
 }
 </script>
 

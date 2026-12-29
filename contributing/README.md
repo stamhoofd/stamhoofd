@@ -9,6 +9,8 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Testing on iOS](testing/ios.md)
 
+[Screenshots of seating plans](testing/seating-plan-snapshots.md)
+
 ## Stack
 
 - Node.js + TypeScript backend. We use our own routing engine as a replacement for Express.js or something similar. This library is documented in [this](../packages/node/endpoints/docs/endpoints.md) guide

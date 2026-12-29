@@ -23,6 +23,8 @@ export type SaveViewProps = {
     fill?: boolean;
     /** Fades out the navigation bar and the toolbar for a moment, such as while the user moves a photo. They keep their place. */
     hideBars?: boolean;
+    /** For a view that shows several steps itself: goes to the previous one. Replaces going back to the previous view. */
+    back?: (() => void) | null;
     cancelText?: string | null;
     mainClass?: string;
     /** Hides the toolbar at the bottom, for a view that shows its save button somewhere else (e.g. in the actions of a PreviewPanel) */
@@ -42,6 +44,7 @@ export const SaveViewDefaults = {
     backgroundPhoto: null,
     fill: false,
     hideBars: false,
+    back: null,
     cancelText: () => $t('%1Lh'),
     mainClass: '',
     hideToolbar: false,

@@ -16,7 +16,7 @@
                 role="tab"
                 :aria-selected="index === selectedIndex"
                 :tabindex="index === tabIndex ? 0 : -1"
-                @click="selectItem(index)"
+                @click="index === selectedIndex ? emit('reselect', item) : selectItem(index)"
                 @keydown="onKeydown($event, index)"
             >
                 <STIcon v-if="icons?.[index]" :name="icons[index]!" size="small" />
@@ -40,6 +40,11 @@ import STIcon from '../typography/STIcon.vue';
 
 /** The selected value: one of the items. No tab is selected for another value. */
 const model = defineModel<T>({ required: true });
+
+const emit = defineEmits<{
+    /** A click on the tab that is already selected, for example to go back to where it starts */
+    reselect: [value: T];
+}>();
 
 const props = withDefaults(defineProps<{
     /** The value of every tab, in order. */

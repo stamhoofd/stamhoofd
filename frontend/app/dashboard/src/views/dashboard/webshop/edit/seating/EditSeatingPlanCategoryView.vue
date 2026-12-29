@@ -40,6 +40,8 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
@@ -111,6 +113,17 @@ function addCategoryPatch(patch: AutoEncoderPatchType<SeatingPlanCategory>) {
 }
 
 async function save() {
+    errors.errorBox = null;
+    if (!name.value.trim()) {
+        // Customers see the name next to its color
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            field: 'name',
+            message: 'Empty name',
+            human: $t('Geef deze categorie een naam.'),
+        }));
+        return;
+    }
     if (!await errors.validator.validate()) {
         return;
     }

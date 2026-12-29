@@ -1,5 +1,5 @@
 <template>
-    <div class="float-input input st-number-input" :class="{ error: !isValid || invalid, disabled }">
+    <div class="float-input input st-number-input" :class="{ error: !isValid || invalid, disabled }" :data-size="size">
         <div class="clear">
             <div class="left">
                 <!--
@@ -74,6 +74,8 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** Shows the error border, e.g. when the parent rejects the value. Out of range or invalid text always shows it. */
     invalid?: boolean;
+    /** Small for a side panel with many fields next to each other. Its padding is `--st-number-input-padding`, for a mark on top of the field. */
+    size?: 'small' | 'medium';
     /** Leaves arrow up and down to the parent instead of stepping, e.g. in an `STMenu` that moves to its options. */
     ignoreArrowKeys?: boolean;
 }>(), {
@@ -89,6 +91,7 @@ const props = withDefaults(defineProps<{
     autoFix: true,
     label: undefined,
     invalid: false,
+    size: 'medium',
     ignoreArrowKeys: false,
 });
 
@@ -194,6 +197,37 @@ defineExpose({
 
             &:empty {
                 display: none;
+            }
+        }
+    }
+}
+
+.st-number-input.input[data-size='small'] {
+    width: 100%;
+    max-width: none;
+    height: 32px;
+    min-height: 0;
+    box-sizing: border-box;
+    border-radius: 7px;
+
+    .clear {
+        min-width: 0;
+
+        > .left {
+            height: 30px;
+
+            > input, > div {
+                box-sizing: border-box;
+                height: 30px;
+                line-height: 30px;
+                padding: var(--st-number-input-padding, 0 8px);
+                font-size: 13px;
+                font-variant-numeric: tabular-nums;
+
+                // iOS zooms in on a field with smaller text
+                @media (max-width: 450px) {
+                    font-size: 16px;
+                }
             }
         }
     }

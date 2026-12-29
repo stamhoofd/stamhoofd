@@ -1,3 +1,4 @@
+import type { ReservedSeat, SeatingPlan } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 function formatSeats(amount: number) {
@@ -20,4 +21,19 @@ export function getSeatSelectionTitle(amount: number, selectedAmount: number): s
 
 export function getSeatSelectionDescription(amount: number): string {
     return $t('%12Z') + ' ' + formatSeats(amount) + ' ' + $t('%12a');
+}
+
+/** Which seats are chosen, e.g. 'Balkon, rij A, zetel 1, 2' */
+export function describeSeats(seatingPlan: SeatingPlan, seats: ReservedSeat[]): string {
+    const rows = new Map<string, ReservedSeat[]>();
+    for (const seat of seats) {
+        const key = JSON.stringify([seat.section, seat.row]);
+        rows.set(key, [...(rows.get(key) ?? []), seat]);
+    }
+    return [...rows.values()].map((inRow) => {
+        const { section, row } = inRow[0];
+        const zone = seatingPlan.sections.length > 1 ? seatingPlan.sections.find(s => s.id === section)?.name : undefined;
+        const numbers = inRow.map(s => s.seat).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ');
+        return zone ? $t('{zone}, rij {row}, zetel {seats}', { zone, row, seats: numbers }) : $t('Rij {row}, zetel {seats}', { row, seats: numbers });
+    }).join(' • ');
 }

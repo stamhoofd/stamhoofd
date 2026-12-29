@@ -166,6 +166,15 @@ test('disabled', async () => {
     expect(root().classList.contains('disabled')).toBe(true);
 });
 
+test('small is lower and has room for a mark on top of the field', () => {
+    const { root, input } = renderNumberInput({ size: 'small' }, 100);
+    expect(root().getBoundingClientRect().height).toBe(32);
+    expect(getComputedStyle(input.element()).paddingLeft).toBe('8px');
+
+    (root() as HTMLElement).style.setProperty('--st-number-input-padding', '0 8px 0 26px');
+    expect(getComputedStyle(input.element()).paddingLeft).toBe('26px');
+});
+
 test('focus() focuses the input', () => {
     const field = ref<InstanceType<typeof STNumberInput> | null>(null);
     const screen = render(() => h(STNumberInput, { ref: field, label: 'Aantal' }));

@@ -5,7 +5,7 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Organization } from '@stamhoofd/models';
 import { Webshop } from '@stamhoofd/models';
-import { GetWebshopFromDomainResult, Webshop as WebshopStruct } from '@stamhoofd/structures';
+import { GetWebshopFromDomainResult } from '@stamhoofd/structures';
 import { GoogleTranslateHelper, Sorter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 type Params = Record<string, never>;
@@ -85,7 +85,7 @@ export class GetWebshopFromDomainEndpoint extends Endpoint<Params, Query, Body, 
                     return new Response(
                         GetWebshopFromDomainResult.create({
                             organization: organization.getBaseStructure(),
-                            webshop: WebshopStruct.create(webshop),
+                            webshop: AuthenticatedStructures.publicWebshop(webshop),
                         }),
                     );
                 }
@@ -137,7 +137,7 @@ export class GetWebshopFromDomainEndpoint extends Endpoint<Params, Query, Body, 
             return new Response(
                 GetWebshopFromDomainResult.create({
                     organization: organization.getBaseStructure(),
-                    webshop: WebshopStruct.create(webshop),
+                    webshop: AuthenticatedStructures.publicWebshop(webshop),
                 }),
             );
         }
@@ -209,7 +209,7 @@ export class GetWebshopFromDomainEndpoint extends Endpoint<Params, Query, Body, 
         return new Response(
             GetWebshopFromDomainResult.create({
                 organization: organization.getBaseStructure(),
-                webshop: WebshopStruct.create(webshop),
+                webshop: AuthenticatedStructures.publicWebshop(webshop),
             }),
         );
     }

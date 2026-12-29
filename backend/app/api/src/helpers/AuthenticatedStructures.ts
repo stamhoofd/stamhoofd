@@ -76,6 +76,7 @@ import {
     RegistrationWithMemberBlob,
     TicketPrivate,
     UserWithMembers,
+    WebshopMetaData,
     WebshopPreview,
     WebshopPrivateMetaData,
     Webshop as WebshopStruct,
@@ -404,7 +405,29 @@ export class AuthenticatedStructures {
         if (await Context.optionalAuth?.canAccessWebshop(webshop)) {
             return PrivateWebshop.create(webshop);
         }
-        return WebshopStruct.create(webshop);
+        return this.publicWebshop(webshop);
+    }
+
+    static publicWebshop(webshop: Webshop): WebshopStruct {
+        const struct = WebshopStruct.create(webshop);
+        struct.meta = this.publicWebshopMeta(struct.meta);
+        return struct;
+    }
+
+    /**
+     * A floor plan that is only used to trace a hall is not meant for customers
+     */
+    private static publicWebshopMeta(meta: WebshopMetaData): WebshopMetaData {
+        if (!meta.seatingPlans.some((p) => p.masterplan?.elements.some((e) => e.onlyInEditor))) {
+            return meta;
+        }
+        const cloned = meta.clone();
+        for (const { masterplan } of cloned.seatingPlans) {
+            if (masterplan) {
+                masterplan.elements = masterplan.elements.filter((e) => !e.onlyInEditor);
+            }
+        }
+        return cloned;
     }
 
     static async organization(organization: Organization): Promise<OrganizationStruct> {
@@ -415,6 +438,7 @@ export class AuthenticatedStructures {
         const preview = WebshopPreview.create(webshop);
         if (!(await Context.optionalAuth?.canAccessWebshop(webshop))) {
             preview.privateMeta = WebshopPrivateMetaData.create({});
+            preview.meta = this.publicWebshopMeta(preview.meta);
         }
         return preview;
     }

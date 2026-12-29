@@ -9,6 +9,9 @@
             }"
         >
             <div class="padding-container">
+                <p v-if="stageName" class="stage-name">
+                    {{ stageName }}
+                </p>
                 <div
                     class="seating-plan-seats"
                 >
@@ -35,7 +38,7 @@
                                 class="seat"
                                 :class="{
                                     space: seat.isSpace,
-                                    disabledPerson: isDisabledPersonSeat(seat),
+                                    disabledPerson: !!seat.markings.length,
                                     colored: !!getSeatColor(seat),
                                     selected: isSelected(row, seat),
                                     highlighted: isHighlighted(row, seat) && !isSelected(row, seat),
@@ -51,11 +54,15 @@
                                     '--color-contrast': isSelected(row, seat) ? getContrastColor(seat) : undefined,
                                 }"
                                 data-testid="seat-button"
+                                :aria-label="seat.isSpace ? undefined : getSeatName(row, seat)"
+                                :aria-pressed="setSeats && !seat.isSpace ? isSelected(row, seat) : undefined"
+                                :aria-hidden="seat.isSpace ? 'true' : undefined"
+                                :tabindex="seat.isSpace ? -1 : undefined"
                                 @click="onClick(row, seat)"
                                 @mouseover="onHover(row, seat)"
                             >
                                 <span class="nr">{{ seat.label }}</span>
-                                <span v-if="isDisabledPersonSeat(seat)" class="icon disabled-person" />
+                                <span v-if="seat.markings.length" class="icon" :class="seatingPlan.masterplan ? seatMarkingIcons[seat.markings[0]] : 'disabled-person'" />
                             </button>
                         </div>
                     </div>
@@ -68,9 +75,11 @@
 <script lang="ts" setup>
 import { useIsMobile } from '#hooks/useIsMobile.ts';
 import type { SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
-import { ReservedSeat, SeatingSizeConfiguration, SeatMarkings } from '@stamhoofd/structures';
+import { ReservedSeat, SeatingSizeConfiguration } from '@stamhoofd/structures';
 import { Colors } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watchEffect } from 'vue';
+
+import { getSeatMarkingName, seatMarkingIcons } from './masterplan/masterplanIcons.ts';
 
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -135,6 +144,12 @@ const defaultSizeConfig = computed(() => {
 
 const sizeConfig = computed(() => props.sizeConfig ?? defaultSizeConfig.value);
 const rows = computed(() => props.seatingPlanSection.rows);
+/** The first row of a zone on the masterplan is the closest to the stage, which has no row of its own there */
+const stageName = computed(() => {
+    const { masterplan } = props.seatingPlan;
+    const isPlaced = masterplan?.zones.some(z => z.sectionId === props.seatingPlanSection.id);
+    return isPlaced ? masterplan!.elements.find(e => e.landmark && e.label)?.label : undefined;
+});
 const size = computed(() => props.seatingPlanSection.calculateSize(sizeConfig.value));
 
 /**
@@ -179,8 +194,15 @@ function toReservedSeat(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     });
 }
 
-function isDisabledPersonSeat(seat: SeatingPlanSeat) {
-    return seat.markings.includes(SeatMarkings.DisabledPerson);
+/** For screen readers, that do not see the row and the color of a seat. */
+function getSeatName(row: SeatingPlanRow, seat: SeatingPlanSeat) {
+    const category = props.seatingPlan.categories.length > 1 && props.seatingPlan.categories.find(c => c.id === seat.category)?.name;
+    return [
+        $t('Rij {row}, zetel {seat}', { row: row.label, seat: seat.label }),
+        ...(seat.accessibility ? [props.seatingPlan.masterplan ? getSeatMarkingName(seat.accessibility) : $t('%a8l')] : []),
+        ...(isOccupied(row, seat) && !isSelected(row, seat) ? [$t('bezet')] : []),
+        ...(category ? [category] : []),
+    ].join(', ');
 }
 
 function isSelected(row: SeatingPlanRow, seat: SeatingPlanSeat) {
@@ -291,6 +313,14 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
         @media (max-width: 800px) {
             padding: 15px calc(25px + var(--st-horizontal-padding));
         }
+    }
+
+    .stage-name {
+        padding-bottom: 15px;
+        font-size: 14px;
+        font-weight: $font-weight-medium;
+        text-align: center;
+        color: $color-gray-text;
     }
 
     .row-label {

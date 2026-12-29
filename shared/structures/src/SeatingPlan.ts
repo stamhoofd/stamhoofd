@@ -5,10 +5,12 @@ import {
     EnumDecoder,
     field,
     IntegerDecoder,
+    NumberDecoder,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 
+import { Image } from './files/Image.js';
 import { upgradePriceFrom2To4DecimalPlaces } from './upgradePriceFrom2To4DecimalPlaces.js';
 import type { Product } from './webshops/Product.js';
 import type { Webshop, WebshopPreview } from './webshops/Webshop.js';
@@ -25,7 +27,15 @@ export class SeatingSizeConfiguration {
 }
 
 export enum SeatMarkings {
+    /**
+     * A place for a wheelchair. Seating plans without a masterplan also use it for people that have trouble walking.
+     */
     DisabledPerson = 'dp',
+
+    /**
+     * A normal seat that is easy to reach, for people that have trouble walking or can not use stairs. Only with a masterplan.
+     */
+    LimitedMobility = 'lm',
 }
 
 export enum SeatType {
@@ -57,9 +67,16 @@ export class SeatingPlanSeat extends AutoEncoder {
     category: string | null;
 
     /**
-     * Default block width = 2, which equals 1 seat -> allow to jump in halves
+     * Default block width = 2, which equals 1 seat. An aisle can have any width.
      */
     @field({ decoder: IntegerDecoder, field: 'w', optional: true })
+    @field({
+        decoder: NumberDecoder,
+        field: 'w',
+        optional: true,
+        ...NextVersion,
+        downgrade: (width: number) => Math.max(1, Math.round(width)),
+    })
     blockWidth = 2;
 
     /**
@@ -72,10 +89,26 @@ export class SeatingPlanSeat extends AutoEncoder {
     type = SeatType.Seat;
 
     @field({ decoder: new ArrayDecoder(new EnumDecoder(SeatMarkings)), optional: true, field: 'm' })
+    @field({
+        decoder: new ArrayDecoder(new EnumDecoder(SeatMarkings)),
+        optional: true,
+        field: 'm',
+        ...NextVersion,
+        // Older versions can not read this marking
+        downgrade: (markings: SeatMarkings[]) =>
+            markings.filter((m) => m !== SeatMarkings.LimitedMobility),
+    })
     markings: SeatMarkings[] = [];
 
     get isSpace() {
         return this.type === SeatType.Space;
+    }
+
+    /**
+     * For whom this seat is meant, when it is not for everybody
+     */
+    get accessibility(): SeatMarkings | null {
+        return this.isValidSeat ? (this.markings[0] ?? null) : null;
     }
 
     get isValidSeat() {
@@ -287,6 +320,244 @@ export class SeatingPlanCategory extends AutoEncoder {
     color: string | null = null;
 }
 
+/**
+ * Distances on the masterplan have no real unit, as most plans are not to scale: two normal seats next to each other are 30 apart. This is the
+ * distance between the dots of the grid, two seats next to each other.
+ */
+export const seatingGridSize = 62;
+
+/**
+ * Where a zone stands on the masterplan. The zone keeps its own rows and seats: only its place and real size are here.
+ */
+export class SeatingMasterplanZone extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    sectionId: string;
+
+    /**
+     * Position of the middle of the front edge (the side of the stage), so extra rows at the back move nothing.
+     */
+    @field({ decoder: NumberDecoder })
+    x = 0;
+
+    @field({ decoder: NumberDecoder })
+    y = 0;
+
+    /**
+     * Clockwise, in degrees. At 0 the zone looks up.
+     */
+    @field({ decoder: NumberDecoder })
+    rotation = 0;
+
+    /**
+     * Curved rows: distance from the front edge to the middle of the circle, which is in front of the zone. Rows further back
+     * are longer. Straight rows when null.
+     */
+    @field({ decoder: NumberDecoder, nullable: true })
+    radius: number | null = null;
+
+    /**
+     * Slanted rows, in degrees clockwise: how far the rows are turned while the sides of the zone keep their direction. Not
+     * used for curved rows.
+     */
+    @field({ decoder: NumberDecoder })
+    skew = 0;
+
+    /**
+     * Size of the block of seats, without a margin. The seats fill it: the width decides how large they are, and the height how
+     * far the rows are apart. The width is the length of the front edge, also when it is curved.
+     */
+    @field({ decoder: NumberDecoder })
+    width = 620;
+
+    @field({ decoder: NumberDecoder })
+    height = 372;
+
+    /**
+     * Space between two seats next to each other, as a percentage of the width of a seat
+     */
+    @field({ decoder: NumberDecoder })
+    seatGap = 12;
+}
+
+export enum SeatingMasterplanElementType {
+    Image = 'image',
+    Rectangle = 'rectangle',
+    Ellipse = 'ellipse',
+    Line = 'line',
+    Stairs = 'stairs',
+    Text = 'text',
+    Icon = 'icon',
+}
+
+export enum SeatingMasterplanLabelVisibility {
+    Always = 'always',
+    ZoomedIn = 'zoomed',
+}
+
+export class SeatingMasterplanPoint extends AutoEncoder {
+    @field({ decoder: NumberDecoder })
+    x = 0;
+
+    @field({ decoder: NumberDecoder })
+    y = 0;
+
+    /**
+     * How far the line to the next corner bends: 0 is straight, 1 is half a circle clockwise and -1 half a circle the other way
+     */
+    @field({ decoder: NumberDecoder })
+    bulge = 0;
+}
+
+/**
+ * An image, figure or text on the masterplan. Its label finds its own place around the middle of the element.
+ */
+export class SeatingMasterplanElement extends AutoEncoder {
+    @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
+    id: string;
+
+    @field({ decoder: new EnumDecoder(SeatingMasterplanElementType) })
+    type = SeatingMasterplanElementType.Rectangle;
+
+    @field({ decoder: Image, nullable: true })
+    image: Image | null = null;
+
+    /**
+     * Middle of the element
+     */
+    @field({ decoder: NumberDecoder })
+    x = 0;
+
+    @field({ decoder: NumberDecoder })
+    y = 0;
+
+    @field({ decoder: NumberDecoder })
+    width = 186;
+
+    @field({ decoder: NumberDecoder })
+    height = 124;
+
+    @field({ decoder: NumberDecoder })
+    rotation = 0;
+
+    /**
+     * Slanted, in degrees: the sides keep their direction, like the skew of a zone
+     */
+    @field({ decoder: NumberDecoder })
+    skew = 0;
+
+    /**
+     * An image that is mirrored from left to right. Other elements change their own shape.
+     */
+    @field({ decoder: BooleanDecoder })
+    mirrored = false;
+
+    @field({ decoder: StringDecoder })
+    color = '#e4e4e7';
+
+    /**
+     * Only the outline is drawn when this is false. An open line and stairs are never filled.
+     */
+    @field({ decoder: BooleanDecoder })
+    filled = true;
+
+    @field({ decoder: NumberDecoder })
+    lineWidth = 6.2;
+
+    /**
+     * Rounded corners of a rectangle, as a percentage of half its shortest side
+     */
+    @field({ decoder: NumberDecoder })
+    roundness = 6;
+
+    /**
+     * The corners of a line, around the middle of the element
+     */
+    @field({ decoder: new ArrayDecoder(SeatingMasterplanPoint) })
+    points: SeatingMasterplanPoint[] = [];
+
+    /**
+     * The last corner of a line is connected to the first one
+     */
+    @field({ decoder: BooleanDecoder })
+    closed = false;
+
+    /**
+     * Only visible while drawing the masterplan, such as a floor plan to trace
+     */
+    @field({ decoder: BooleanDecoder })
+    onlyInEditor = false;
+
+    /**
+     * An image that is mostly white: light and dark are swapped in dark mode, the colors stay
+     */
+    @field({ decoder: BooleanDecoder })
+    invertInDarkMode = false;
+
+    /**
+     * Drawn above the seats instead of below them
+     */
+    @field({ decoder: BooleanDecoder })
+    overlay = false;
+
+    @field({ decoder: BooleanDecoder })
+    locked = false;
+
+    @field({ decoder: StringDecoder })
+    label = '';
+
+    @field({ decoder: new EnumDecoder(SeatingMasterplanLabelVisibility) })
+    labelVisibility = SeatingMasterplanLabelVisibility.Always;
+
+    /**
+     * An arrow points to it when it is outside of the screen
+     */
+    @field({ decoder: BooleanDecoder })
+    landmark = false;
+
+    /**
+     * Only for a text: a part of the drawing, that stays on its place. Its height decides how large it is. Otherwise it always has
+     * the same size on the screen, and moves away from the seats.
+     */
+    @field({ decoder: BooleanDecoder })
+    fixed = false;
+
+    /**
+     * Name in the icon set of Stamhoofd, only for an icon. Empty for an own icon.
+     */
+    @field({ decoder: StringDecoder })
+    icon = '';
+
+    /**
+     * Markup of the icon, also for one of the icon set. It can come from a user: only draw it with parseSvgIcon.
+     */
+    @field({ decoder: StringDecoder })
+    svg = '';
+
+    /**
+     * Only for an icon or fixed text: becomes larger and smaller together with the plan. Otherwise it keeps the size that it has
+     * when the whole plan is visible.
+     */
+    @field({ decoder: BooleanDecoder })
+    scales = false;
+
+    /**
+     * Only for an icon: when it is outside of the screen, a small version at the edge shows in which direction it is
+     */
+    @field({ decoder: BooleanDecoder })
+    showDirection = false;
+}
+
+export class SeatingMasterplan extends AutoEncoder {
+    @field({ decoder: new ArrayDecoder(SeatingMasterplanZone) })
+    zones: SeatingMasterplanZone[] = [];
+
+    /**
+     * From back to front
+     */
+    @field({ decoder: new ArrayDecoder(SeatingMasterplanElement) })
+    elements: SeatingMasterplanElement[] = [];
+}
+
 export class SeatingPlan extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;
@@ -305,6 +576,50 @@ export class SeatingPlan extends AutoEncoder {
 
     @field({ decoder: new ArrayDecoder(SeatingPlanCategory), version: 214 })
     categories: SeatingPlanCategory[] = [];
+
+    @field({ decoder: SeatingMasterplan, nullable: true, ...NextVersion })
+    masterplan: SeatingMasterplan | null = null;
+
+    /**
+     * What customers have to confirm when they choose a place for a wheelchair. Empty for the default text.
+     */
+    @field({ decoder: StringDecoder, ...NextVersion })
+    wheelchairPolicy = '';
+
+    /**
+     * The same for a seat for people that have trouble walking
+     */
+    @field({ decoder: StringDecoder, ...NextVersion })
+    limitedMobilityPolicy = '';
+
+    /**
+     * The kinds of accessible seats in this hall
+     */
+    get accessibility(): SeatMarkings[] {
+        const used = new Set(
+            this.sections.flatMap((s) =>
+                s.rows.flatMap((r) => r.seats.map((seat) => seat.accessibility)),
+            ),
+        );
+        return Object.values(SeatMarkings).filter((m) => used.has(m));
+    }
+
+    getAccessibility(reserved: ReservedSeat): SeatMarkings | null {
+        return this.getSeat(reserved)?.accessibility ?? null;
+    }
+
+    /**
+     * The masterplan for customers. Without it while some zones have no place yet, because these seats could not be chosen.
+     */
+    get completeMasterplan() {
+        const { masterplan } = this;
+        return masterplan &&
+            this.sections.every(
+                (s) => !s.seatCount || masterplan.zones.some((z) => z.sectionId === s.id),
+            )
+            ? masterplan
+            : null;
+    }
 
     get seatCount() {
         let count = 0;
@@ -510,7 +825,8 @@ export class SeatingPlan extends AutoEncoder {
                         seat: seat.label,
                     });
 
-                    if (selectedSeats.find((s) => s.equals(rSeat))) {
+                    // Never moved: another seat would not be suited for this person
+                    if (!seat.accessibility && selectedSeats.find((s) => s.equals(rSeat))) {
                         if (emptySeatStack.length >= 1) {
                             allowRightSwap = true;
                         }
@@ -522,7 +838,7 @@ export class SeatingPlan extends AutoEncoder {
                         selectedSeatStack.push(rSeat);
                     } else if (
                         !seat.isValidSeat ||
-                        seat.markings.includes(SeatMarkings.DisabledPerson) ||
+                        seat.accessibility ||
                         (reservedSeats.find((s) => s.equals(rSeat)) &&
                             !allowedSeats.find((s) => s.equals(rSeat))) ||
                         (!asAdmin && this.isAdminSeat(rSeat))

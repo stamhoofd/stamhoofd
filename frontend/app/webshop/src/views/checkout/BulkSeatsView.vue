@@ -1,5 +1,5 @@
 <template>
-    <SaveView class="bulk-seats-view shade" data-testid="bulk-seats-view" :title="product.name" :loading="loading" :disabled="selectedAmount !== amount" :action="{ type: 'next' }" @save="save">
+    <SaveView class="bulk-seats-view shade" :class="{ 'has-masterplan': !!seatingPlan?.completeMasterplan }" data-testid="bulk-seats-view" :title="product.name" :loading="loading" :disabled="selectedAmount !== amount" :action="{ type: 'next' }" @save="save">
         <template v-if="seatingPlan">
             <h1>
                 {{ $t('%Zz4', { product: product.name }) }}
@@ -17,16 +17,7 @@
 
             <STErrorsDefault :error-box="errorBox" />
 
-            <SeatCategoryLegend :seating-plan="seatingPlan" :hide-price="hideSeatPrice" />
-
-            <div v-for="(seatingPlanSection, index) of seatingPlan.sections" :key="seatingPlanSection.id" class="container">
-                <hr v-if="index > 0">
-                <h2 v-if="seatingPlan.sections.length > 1 && seatingPlanSection.name">
-                    {{ seatingPlanSection.name }}
-                </h2>
-
-                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="setSeats" />
-            </div>
+            <SeatingPlanChooser :seating-plan="seatingPlan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :set-seats="chooseSeats" :hide-price="hideSeatPrice" />
         </template>
     </SaveView>
 </template>
@@ -37,11 +28,11 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { getSeatSelectionDescription, getSeatSelectionTitle } from '@stamhoofd/components/helpers/seatSelectionText.ts';
+import { useConfirmAccessibleSeats } from '@stamhoofd/components/helpers/useConfirmAccessibleSeats.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
-import SeatCategoryLegend from '@stamhoofd/components/views/SeatCategoryLegend.vue';
-import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
+import SeatingPlanChooser from '@stamhoofd/components/views/SeatingPlanChooser.vue';
 import type { Product, ReservedSeat } from '@stamhoofd/structures';
 import { CartReservedSeat } from '@stamhoofd/structures';
 import { assignSeatsToItems } from '@stamhoofd/structures/webshops/assignSeatsToItems.js';
@@ -94,6 +85,12 @@ const reservedSeats = computed(() => {
     const ownReserved = items.value.flatMap(i => i.reservedSeats);
     return product.value.reservedSeats.filter(r => !ownReserved.find(rr => rr.equals(r)));
 });
+
+const confirmAccessibleSeats = useConfirmAccessibleSeats(() => seatingPlan.value);
+
+function chooseSeats(newSeats: ReservedSeat[]) {
+    confirmAccessibleSeats(seats.value, newSeats, () => setSeats(newSeats));
+}
 
 function setSeats(newSeats: ReservedSeat[]) {
     seats.value = newSeats.map(s => CartReservedSeat.create(s));
@@ -169,5 +166,14 @@ async function save() {
     width: max-content !important;
     min-width: min(100vw, var(--st-sheet-width, 400px));
     max-width: 100vw;
+}
+
+.sheet .bulk-seats-view.has-masterplan, .popup .bulk-seats-view.has-masterplan {
+    --st-sheet-width: 1100px;
+    width: min(100vw, 1100px) !important;
+}
+
+.bulk-seats-view.has-masterplan .seating-masterplan-box > .view {
+    min-height: max(300px, calc(100dvh - 430px));
 }
 </style>

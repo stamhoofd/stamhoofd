@@ -913,6 +913,7 @@ pnpm stam test api --json-report /reports/api.json    # keep console output and 
 pnpm stam test api --clear                           # reset the test databases before running
 pnpm stam test api --mysql shared                    # use the shared stamhoofd-mysql container for this run
 pnpm stam test components ImageComponent             # frontend browser tests (vitest browser mode)
+pnpm stam test components seatingPlanSnapshots -u    # approve the new screenshots of the seating plans
 pnpm stam test platform                              # browser/native platform metadata
 pnpm stam test session                               # session infrastructure
 pnpm stam test notifications                         # shared toast service

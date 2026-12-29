@@ -1,4 +1,8 @@
-import { SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { SeatingMasterplan, SeatingMasterplanElement, seatingGridSize, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+
+/** Only organizations with this feature can draw their hall on a masterplan. Customers always see the masterplan of a hall that has one. */
+export const seatingMasterplanFeatureFlag = 'seating-masterplan';
 
 /**
  * A new seating plan to start editing from: two rows with one seat, in front of the stage
@@ -60,4 +64,19 @@ export function createSeatingPlan() {
  */
 export function withNewId(seatingPlan: SeatingPlan) {
     return seatingPlan.patch({ id: SeatingPlan.create({}).id });
+}
+
+/**
+ * A masterplan with a stage. A new seating plan starts without zones, because these are drawn on the masterplan first.
+ * The zones of an existing seating plan still have to be placed.
+ */
+export function createMasterplan(seatingPlan: SeatingPlan, isNew: boolean): AutoEncoderPatchType<SeatingPlan> {
+    const stage = SeatingMasterplanElement.create({ width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('Podium'), landmark: true });
+    const patch = SeatingPlan.patch({ masterplan: SeatingMasterplan.create({ elements: [stage] }) });
+    // Only the example has a stage between its rows, not a small zone that was already on a masterplan
+    const hasStageRow = seatingPlan.sections[0]?.rows.at(-1)?.seats[0]?.isSpace;
+    if (isNew && seatingPlan.sections.length === 1 && seatingPlan.seatCount <= 2 && hasStageRow) {
+        patch.sections.addDelete(seatingPlan.sections[0].id);
+    }
+    return patch;
 }
