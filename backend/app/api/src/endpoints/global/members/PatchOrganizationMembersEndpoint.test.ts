@@ -2367,6 +2367,65 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             });
         });
 
+        test('A platform admin without organization scope can only set records of the organization of the member in userMode organization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            const createOrganization = async () => {
+                const record = RecordSettings.create({
+                    name: TranslatedString.create('Opmerkingen'),
+                });
+                const organization = await new OrganizationFactory({
+                    meta: OrganizationMetaData.create({
+                        recordsConfiguration: OrganizationRecordsConfiguration.create({
+                            recordCategories: [
+                                RecordCategory.create({
+                                    name: TranslatedString.create('Medische fiche'),
+                                    records: [record],
+                                }),
+                            ],
+                        }),
+                    }),
+                }).create();
+                return { organization, record };
+            };
+            const { organization, record } = await createOrganization();
+            const { record: otherRecord } = await createOrganization();
+            const member = await new MemberFactory({ organization }).create();
+
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const setAnswer = async (settings: RecordSettings) => {
+                const recordAnswers = new PatchMap() as PatchAnswers;
+                recordAnswers.set(
+                    settings.id,
+                    RecordTextAnswer.create({ settings, value: 'Some comments' }),
+                );
+                const arr: Body = new PatchableArray();
+                arr.addPatch(
+                    MemberWithRegistrationsBlob.patch({
+                        id: member.id,
+                        details: MemberDetails.patch({ recordAnswers }),
+                    }),
+                );
+                const request = Request.buildJson('PATCH', baseUrl, undefined, arr);
+                request.headers.authorization = 'Bearer ' + token.accessToken;
+                return await testServer.test(endpoint, request);
+            };
+
+            const response = await setAnswer(record);
+            expect(response.status).toBe(200);
+            expect(response.body.members[0].details.recordAnswers.get(record.id)).toMatchObject({
+                value: 'Some comments',
+            });
+
+            await expect(setAnswer(otherRecord)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+        });
+
         test('It is not possible to set a different settings id for a given record', async () => {
             const commentsRecord = RecordSettings.create({
                 name: TranslatedString.create('Opmerkingen'),

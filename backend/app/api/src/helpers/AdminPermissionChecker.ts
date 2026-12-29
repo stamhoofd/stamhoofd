@@ -2607,13 +2607,7 @@ export class AdminPermissionChecker {
             let organization = this.organization;
 
             if (!organization) {
-                // normally this should not happen
-                void reportException({
-                    error: new Error('Record settings access was checked without an organization'),
-                    boundary: 'backend.permissions.record_settings_without_organization',
-                    logger,
-                    body: 'loopRecordAnswerSettingsAccess called without an organization set',
-                });
+                // Platform admins can read and edit members without an organization scope
                 let organizationId = member.organizationId;
 
                 if (!organizationId) {
