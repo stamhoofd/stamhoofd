@@ -609,6 +609,8 @@ test.each(['open window', 'single PDF', 'all PDFs', 'before saving'])('protects 
         second.closeDatabase();
         await manager.database.delete();
     });
+    // On a busy machine, the first load of this module can take longer than expect.poll waits
+    await import('@stamhoofd/ticket-builder');
     downloadPdf.mockClear();
     vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(false);
     const pop = vi.fn().mockResolvedValue(undefined);
