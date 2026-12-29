@@ -29291,6 +29291,14 @@
     "original": "We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na.",
     "translation": "We don't have access to the registrations with UiTPAS. Check the access rights for the UiTPAS integration."
   },
+  "%aaG": {
+    "original": "Sluitingsdatum",
+    "translation": "Closing date"
+  },
+  "%aaH": {
+    "original": "Openingsdatum",
+    "translation": "Opening date"
+  },
   "%ab": {
     "original": "Sjablonen",
     "translation": "Templates"

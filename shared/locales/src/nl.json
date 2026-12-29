@@ -8899,5 +8899,7 @@
   "%aaC": "Nog niet geregistreerd",
   "%aaD": "{price} nog te betalen {method}",
   "%aaE": "Registreren bij UiTPAS",
-  "%aaF": "We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na."
+  "%aaF": "We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na.",
+  "%aaG": "Sluitingsdatum",
+  "%aaH": "Openingsdatum"
 }

@@ -70,13 +70,13 @@ export function useGetWebshopUIFilterBuilders() {
                 {
                     builders: [
                         new DateFilterBuilder({
-                            name: $t('Openingsdatum'),
+                            name: $t('%aaH'),
                             icon: 'calendar',
                             key: 'openAt',
                             nullable: true,
                         }),
                         new DateFilterBuilder({
-                            name: $t('Sluitingsdatum'),
+                            name: $t('%aaG'),
                             icon: 'calendar',
                             key: 'availableUntil',
                             nullable: true,

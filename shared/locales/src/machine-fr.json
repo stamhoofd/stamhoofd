@@ -29483,6 +29483,14 @@
     "original": "We hebben geen toegang tot de registraties bij UiTPAS. Kijk de rechten van de UiTPAS-koppeling na.",
     "translation": "Nous n’avons pas accès aux enregistrements auprès d’UiTPAS. Vérifie les droits de l’intégration UiTPAS."
   },
+  "%aaG": {
+    "original": "Sluitingsdatum",
+    "translation": "Date de clôture"
+  },
+  "%aaH": {
+    "original": "Openingsdatum",
+    "translation": "Date d'ouverture"
+  },
   "%ab": {
     "original": "Sjablonen",
     "translation": "Modèles"
