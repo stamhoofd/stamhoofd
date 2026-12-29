@@ -105,6 +105,11 @@ export class InvoiceXMlService {
             return esc((STMath.round((multiplyAmounts * price) / 100) / 100).toFixed(2));
         }
 
+        // Quantities and unit prices are not rounded: multiplied, they have to match the amount of the line
+        function decimal(value: number) {
+            return esc((value / 100_00).toString());
+        }
+
         // Docs: https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/
         // Note: order is important
 
@@ -341,7 +346,7 @@ export class InvoiceXMlService {
             ubl += `
                 <cac:${type}Line>
                     <cbc:ID>${item.id}</cbc:ID>
-                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${(quantity / 100_00).toString()}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
+                    <cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity unitCode="EA">${decimal(quantity)}</cbc:${type === 'Invoice' ? 'Invoiced' : 'Credited'}Quantity>
                     <cbc:LineExtensionAmount currencyID="EUR">${price(totalPrice)}</cbc:LineExtensionAmount>
                     <cac:Item>
                         ${item.description ? `<cbc:Description>${esc(item.description)}</cbc:Description>` : ''}
@@ -355,7 +360,7 @@ export class InvoiceXMlService {
                         </cac:ClassifiedTaxCategory>
                     </cac:Item>
                     <cac:Price>
-                        <cbc:PriceAmount currencyID="EUR">${(unitPrice / 100_00).toString()}</cbc:PriceAmount>
+                        <cbc:PriceAmount currencyID="EUR">${decimal(unitPrice)}</cbc:PriceAmount>
                     </cac:Price>
                 </cac:${type}Line>`;
         }
