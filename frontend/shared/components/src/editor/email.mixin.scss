@@ -153,10 +153,6 @@ $color-discount: #ff4747;
         font-weight: bold;
         text-box-trim: none; // Breaks line height trick
 
-        &.full-width {
-            display: block !important;
-        }
-
         &:active {
             transform: none;
         }

@@ -12,14 +12,15 @@ function ask(reason: string | null, save = vi.fn().mockResolvedValue(undefined))
     let result!: ReturnType<typeof render>;
     const listener = {};
     const pop = vi.fn().mockResolvedValue(undefined);
+    const onClosed = vi.fn();
     CenteredMessage.addListener(listener, (centeredMessage) => {
         result = render(() => h(KeepAlive, () => h(CenteredMessageView, { centeredMessage })), {
             global: { provide: { reactive_navigation_pop: pop }, config: { globalProperties: { $t: (key: string) => $t(key) } as any } },
         });
     });
     onTestFinished(() => CenteredMessage.removeListener(listener));
-    askAttendanceReason(OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', answer: AttendanceAnswer.Absent, reason, isSelf: true }), { save, skip });
-    return { save, skip, pop, noReason: result.getByRole('button', { name: 'Geen reden' }), field: result.getByRole('textbox', { name: 'Reden' }), confirm: result.getByRole('button', { name: 'Opslaan' }) };
+    askAttendanceReason(OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', answer: AttendanceAnswer.Absent, reason, isSelf: true }), { save, skip, onClosed });
+    return { save, skip, pop, onClosed, noReason: result.getByRole('button', { name: 'Geen reden' }), field: result.getByRole('textbox', { name: 'Reden' }), confirm: result.getByRole('button', { name: 'Opslaan' }) };
 }
 
 test('Enter starts a new line in the reason instead of saving it', async () => {
@@ -44,9 +45,11 @@ test('a saved reason can be removed', async () => {
 });
 
 test('without a reason, the answer can still be sent again', async () => {
-    const { save, skip, pop, noReason } = ask(null);
+    const { save, skip, pop, onClosed, noReason } = ask(null);
     await noReason.click();
     expect(skip).toHaveBeenCalledOnce();
     expect(save).not.toHaveBeenCalled();
     await expect.poll(() => pop.mock.calls.length).toBe(1);
+    // The next question
+    expect(onClosed).toHaveBeenCalledOnce();
 });

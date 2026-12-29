@@ -1,6 +1,8 @@
-import { OrganizationPrivateMetaData, Platform } from '@stamhoofd/structures';
+import type { MemberDetails } from '@stamhoofd/structures';
+import { BooleanStatus, OrganizationPrivateMetaData, Platform } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { expect, test } from 'vitest';
+import { nextTick } from 'vue';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import Checkbox from '#inputs/Checkbox.vue';
@@ -13,9 +15,10 @@ import type { TaxCertificateMemberOptions } from '../../testing/createTaxCertifi
 import { createTaxCertificateMember } from '../../testing/createTaxCertificateMember';
 import EditMemberGeneralBox from './EditMemberGeneralBox.vue';
 
-function renderBox(options: TaxCertificateMemberOptions & { featureFlags?: string[]; app?: string } = {}) {
+function renderBox(options: TaxCertificateMemberOptions & { featureFlags?: string[]; app?: string; details?: Partial<Pick<MemberDetails, 'nickname' | 'showInAttendances'>> } = {}) {
     const { member, organization } = createTaxCertificateMember(options);
     organization.language = Language.Dutch;
+    Object.assign(member.member.details, options.details);
     organization.privateMeta = OrganizationPrivateMetaData.create({ featureFlags: options.featureFlags ?? [] });
 
     render(EditMemberGeneralBox, {
@@ -120,4 +123,32 @@ test('clearing the member number removes it', async () => {
 
     await userEvent.clear(memberNumberInput()!);
     expect(member.patchedMember.details.memberNumber).toBeNull();
+});
+
+const nicknameInput = () => document.querySelector<HTMLInputElement>('[data-testid="member-nickname-input"]');
+const visibilityCheckbox = () => document.querySelector<HTMLInputElement>('[data-testid="member-show-in-attendances"] input');
+
+test('hides the nickname and the visibility of someone who does not use attendance', () => {
+    renderBox({ app: 'registration' });
+
+    expect(nicknameInput()).toBeNull();
+    expect(visibilityCheckbox()).toBeNull();
+});
+
+test('a member can replace a nickname that an administrator filled in', async () => {
+    const { member } = renderBox({ app: 'registration', details: { nickname: 'Bever' } });
+
+    await userEvent.clear(nicknameInput()!);
+    expect(member.patchedMember.details.nickname).toBeNull();
+    await userEvent.fill(nicknameInput()!, 'Otter');
+    expect(member.patchedMember.details.nickname).toBe('Otter');
+});
+
+test('someone who was asked before can change whether other members see them', async () => {
+    const { member } = renderBox({ app: 'registration', details: { showInAttendances: BooleanStatus.create({ value: true }) } });
+
+    expect(visibilityCheckbox()!.checked).toBe(true);
+    visibilityCheckbox()!.click();
+    await nextTick();
+    expect(member.patchedMember.details.showInAttendances?.value).toBe(false);
 });

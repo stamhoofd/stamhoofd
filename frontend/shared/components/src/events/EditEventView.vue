@@ -107,6 +107,7 @@
                 <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
                 <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" data-testid="attendance-by-members" />
                 <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
+                <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible && attendanceByMembers" v-model="showAttendances" :title="$t('Leden zien van elkaar wie er komt')" :description="$t('Tot het einde van de activiteit. Wie daar niet mee instemt, is anoniem.')" data-testid="show-attendances" />
             </STList>
         </template>
 
@@ -688,6 +689,8 @@ const attendanceEnabled = computed({
     set: attendanceEnabled => addPatch({
         meta: EventMeta.patch({
             attendanceEnabled,
+            // An event of before starts with the default of the organization
+            ...(attendanceEnabled && !props.event.meta.attendanceEnabled ? { showAttendances: externalOrganization.value?.meta.showAttendances ?? true } : {}),
         }),
     }),
 });
@@ -697,6 +700,15 @@ const attendanceByMembers = computed({
     set: attendanceByMembers => addPatch({
         meta: EventMeta.patch({
             attendanceByMembers,
+        }),
+    }),
+});
+
+const showAttendances = computed({
+    get: () => patched.value.meta.showAttendances,
+    set: showAttendances => addPatch({
+        meta: EventMeta.patch({
+            showAttendances,
         }),
     }),
 });

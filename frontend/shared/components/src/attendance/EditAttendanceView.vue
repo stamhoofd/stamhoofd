@@ -26,7 +26,7 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer, AttendanceChange, AttendanceResult, getAttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STStatusPicker from '@stamhoofd/ui/inputs/STStatusPicker.vue';
@@ -37,6 +37,7 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
 import { getAnswerOptions, getResultOptions } from './attendanceStatus.ts';
 import type { EventAttendances } from './useEventAttendances.ts';
+import { createResultChange } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -53,8 +54,10 @@ const bottomSheet = useBottomSheet();
 
 // What this sheet edits stays the same while it is open, also when someone else starts recording
 const isTaken = props.attendances.isTaken;
-const answer = ref(props.attendance.answer);
-const result = ref<AttendanceResult | null>(getAttendanceResult(props.attendance));
+const originalAnswer = props.attendance.answer;
+const originalResult = props.attendance.result;
+const answer = ref(originalAnswer);
+const result = ref(originalResult);
 const originalReason = props.attendance.reason ?? '';
 const reason = ref(originalReason);
 const saving = ref(false);
@@ -71,12 +74,18 @@ async function save() {
     saving.value = true;
     errors.errorBox = null;
     try {
-        await props.attendances.change([AttendanceChange.create({
-            memberId: props.attendance.id,
-            ...(isTaken ? { result: result.value } : { answer: answer.value }),
-            // Not sent when it is the same: members only see a reason that they wrote themselves
-            ...(hasReason.value && reason.value !== originalReason ? { reason: reason.value } : {}),
-        })], { owner });
+        // Only what changed: someone else can record the same person in the meantime
+        const change = isTaken && result.value !== originalResult
+            ? createResultChange(props.attendance, result.value)
+            : AttendanceChange.create({ memberId: props.attendance.id });
+        if (!isTaken && answer.value !== originalAnswer) {
+            change.answer = answer.value;
+        }
+        if (hasReason.value && reason.value !== originalReason) {
+            // Members only see a reason that they wrote themselves
+            change.reason = reason.value;
+        }
+        await props.attendances.change([change], { owner });
         props.onSaved?.();
         await pop({ force: true });
     } catch (error) {

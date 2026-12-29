@@ -1,13 +1,12 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Deze instellingen gelden voor alle activiteiten waarbij leden laten weten of ze komen.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STList>
-            <STCheckboxListItem v-model="showAttendances" :title="$t('Leden zien van elkaar wie er komt')" :description="$t('Naam, foto en antwoord. Een reden zien enkel beheerders.')" data-testid="show-attendances" />
-            <STCheckboxListItem v-model="attendanceMaybe" :title="$t(`Leden kunnen 'misschien' antwoorden`)" :description="$t('Zonder deze optie kiezen leden enkel of ze komen of niet.')" data-testid="attendance-maybe" />
+            <STCheckboxListItem v-model="showAttendances" :title="$t('Leden zien van elkaar wie er komt')" :description="$t('De standaard voor nieuwe activiteiten. Je kan het bij elke activiteit aanpassen.')" data-testid="show-attendances" />
+            <STCheckboxListItem v-model="attendanceMaybe" :title="$t(`Leden kunnen 'misschien' antwoorden`)" :description="$t('Voor alle activiteiten. Zonder deze optie kiezen leden enkel of ze komen of niet.')" data-testid="attendance-maybe" />
         </STList>
     </SaveView>
 </template>

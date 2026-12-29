@@ -8,7 +8,7 @@
                 <STButton v-else-if="canInvite" variant="text" icon="email" data-testid="attendance-invite" @click="emit('invite', $event)">
                     {{ $t('Uitnodigen') }}
                 </STButton>
-                <STButton v-if="canTake" variant="text" icon="check-list" data-testid="attendance-take" @click="emit('take')">
+                <STButton v-if="canTake" variant="text" icon="check-list-filled" data-testid="attendance-take" @click="emit('take')">
                     {{ $t('Opnemen') }}
                 </STButton>
             </template>
@@ -52,7 +52,6 @@ import { computed, onMounted } from 'vue';
 import { getAttendeeCountText, getMemberCountText } from './attendanceStatus.ts';
 import AttendeePictures from './AttendeePictures.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
-import { wasAsked } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -72,9 +71,9 @@ const isPhone = useIsPhone();
 // Most past events have recorded attendance, so the label stays the same while loading
 const isTaken = computed(() => props.attendances.list ? props.attendances.isTaken : props.attendances.event.endDate < new Date());
 const countText = computed(() => {
-    const { isTaken, attendees, attendances } = props.attendances;
+    const { isTaken, attendees, attendances, event } = props.attendances;
     // Without answers everyone is expected
-    return isTaken || wasAsked(props.attendances) ? getAttendeeCountText(attendees.length) : getMemberCountText(attendances.length);
+    return isTaken || event.meta.attendanceByMembers ? getAttendeeCountText(attendees.length) : getMemberCountText(attendances.length);
 });
 
 async function load() {

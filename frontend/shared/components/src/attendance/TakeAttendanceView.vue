@@ -1,5 +1,13 @@
 <template>
     <STView :title="$t('Aanwezigheden opnemen')" data-testid="take-attendance-view">
+        <template #title>
+            <STTitle>
+                {{ $t('Aanwezigheden opnemen') }}
+                <template v-if="people.length" #suffix>
+                    <span data-testid="attendance-count">{{ $t('{count} van {total} aanwezig', { count: count.toString(), total: people.length.toString() }) }}</span>
+                </template>
+            </STTitle>
+        </template>
         <STErrorsDefault :error-box="errors.errorBox" />
         <LoadingBox v-if="!attendances.list && !errors.errorBox" />
         <template v-if="attendances.list">
@@ -7,7 +15,12 @@
                 {{ $t('Er zijn geen leden voor wie deze activiteit bedoeld is.') }}
             </STMessageBox>
             <template v-else>
-                <STSecondaryText class="intro" :label="$t('{count} van {total} aanwezig. Alles wordt meteen bewaard. Wie je niet aanduidt, telt als afwezig of verontschuldigd.', { count: count.toString(), total: people.length.toString() })" />
+                <STSecondaryText
+                    class="intro"
+                    :label="$isIOS || $isAndroid
+                        ? $t('Tik op wie er is, of houd ingedrukt voor andere opties. De rest telt als afwezig of verontschuldigd. Alles wordt meteen bewaard.')
+                        : $t('Klik op wie er is, of klik met de rechtermuisknop voor andere opties. De rest telt als afwezig of verontschuldigd. Alles wordt meteen bewaard.')"
+                />
                 <STSearchBar v-model="query" class="search" />
                 <STMessageBox v-if="!groups.length">
                     {{ $t('Geen leden gevonden') }}
@@ -31,12 +44,14 @@
                         <STCheckTile
                             v-for="person of group.people"
                             :key="person.id"
+                            v-long-press="(event: MouseEvent) => showMenu(person.id, event)"
                             :model-value="recorder.isPresent(person.id)"
-                            :title="person.firstName || person.lastName"
-                            :description="person.firstName ? person.lastName : undefined"
+                            :title="person.nickname || person.firstName || person.lastName"
+                            :description="person.nickname ? person.name : (person.firstName ? person.lastName : undefined)"
                             :error="recorder.hasFailed(person.id) ? $t('Nog niet bewaard') : null"
                             data-testid="attendance-tile"
                             @update:model-value="toggle(person, $event)"
+                            @contextmenu.prevent="showMenu(person.id, $event)"
                         >
                             <AttendanceThumbnail :person="person" variant="success" :pixels="64" />
                         </STCheckTile>
@@ -54,10 +69,11 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
+import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckTile from '@stamhoofd/ui/inputs/STCheckTile.vue';
@@ -67,13 +83,14 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { StringCompare } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { askReason } from './askAttendanceReason.ts';
 import { AttendanceRecorder } from './AttendanceRecorder.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
-import { wasAsked } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
+    allowMaybe: boolean;
 }>();
 
 const errors = useErrors();
@@ -94,22 +111,79 @@ const hasFailed = computed(() => people.value.some(p => recorder.hasFailed(p.id)
 const unsavedToast = Toast.warning($t('Nog niet alles is bewaard. We proberen het opnieuw zodra je terug verbinding hebt.')).setHide(null).setTestId('attendance-unsaved');
 watch(hasFailed, failed => failed ? unsavedToast.show() : unsavedToast.hide());
 
-const groups = computed(() => (wasAsked(props.attendances)
-    ? [
-            { key: AttendanceAnswer.Present, name: $t('Zou komen'), canMarkAll: true },
-            { key: AttendanceAnswer.Maybe, name: $t('Misschien'), canMarkAll: false },
-            { key: null, name: $t('Nog geen antwoord'), canMarkAll: false },
-            { key: AttendanceAnswer.Absent, name: $t('Komt niet'), canMarkAll: false },
-        ]
-    : [{ key: null, name: $t('Leden'), canMarkAll: true }]
-).map(group => ({
-    ...group,
-    people: people.value.filter(p => p.answer === group.key && (!query.value || StringCompare.contains(p.name, query.value))),
-})).filter(group => group.people.length));
+const groups = computed(() => {
+    const membersCouldAnswer = props.attendances.event.meta.attendanceByMembers;
+    return [
+        { key: AttendanceAnswer.Present, name: $t('Zou komen'), canMarkAll: true },
+        { key: AttendanceAnswer.Maybe, name: $t('Misschien'), canMarkAll: false },
+        // Without answers of members, everyone is expected
+        { key: null, name: membersCouldAnswer ? $t('Nog geen antwoord') : $t('Leden'), canMarkAll: !membersCouldAnswer },
+        { key: AttendanceAnswer.Absent, name: $t('Verontschuldigd'), canMarkAll: false },
+    ].map(group => ({
+        ...group,
+        people: people.value.filter(p => p.answer === group.key && (!query.value || StringCompare.contains(p.nameWithNickname, query.value))),
+    })).filter(group => group.people.length);
+});
 
 function toggle(person: EventAttendance, isPresent: boolean) {
     markedTogether.value = [];
     recorder.set([person.id], isPresent);
+}
+
+/** What someone said before the event decides whether they are absent or excused. By id: the list can load again before a long press. */
+async function showMenu(memberId: string, event: MouseEvent) {
+    const person = people.value.find(p => p.id === memberId);
+    if (!person) {
+        return;
+    }
+    const answerItem = (answer: AttendanceAnswer | null, name: string) => new ContextMenuItem({
+        name,
+        selected: person.answer === answer,
+        action: async () => await setAnswer(person, answer),
+    });
+    const canHaveReason = person.answer === AttendanceAnswer.Maybe || person.answer === AttendanceAnswer.Absent;
+
+    await new ContextMenu([
+        [
+            answerItem(AttendanceAnswer.Present, $t('Zou komen')),
+            ...(props.allowMaybe ? [answerItem(AttendanceAnswer.Maybe, $t('Misschien'))] : []),
+            answerItem(AttendanceAnswer.Absent, $t('Verontschuldigd')),
+            // To undo a choice for the wrong person
+            answerItem(null, $t('Geen antwoord')),
+        ],
+        canHaveReason
+            ? [new ContextMenuItem({
+                    name: person.reason ? $t('Reden aanpassen') : $t('Reden invullen'),
+                    description: person.reason ?? undefined,
+                    icon: 'edit',
+                    action: () => askReasonOf(person),
+                })]
+            : [],
+    ]).show({ clickEvent: event });
+}
+
+async function setAnswer(person: EventAttendance, answer: AttendanceAnswer | null) {
+    const isExcused = answer === AttendanceAnswer.Absent;
+    try {
+        await recorder.change(AttendanceChange.create({
+            memberId: person.id,
+            answer,
+            // Someone who is excused is not there. Before the first person is present, nobody has a result.
+            ...(isExcused && (props.attendances.isTaken || recorder.isPresent(person.id)) ? { result: null } : {}),
+        }));
+    } catch (error) {
+        Toast.fromError(error).show();
+        return;
+    }
+    if (isExcused) {
+        askReasonOf(person);
+    }
+}
+
+function askReasonOf(person: EventAttendance) {
+    askReason($t('Waarom is {name} er niet bij?', { name: person.firstName }), person.reason, {
+        save: async reason => await recorder.change(AttendanceChange.create({ memberId: person.id, reason })),
+    });
 }
 
 function getUnmarked(group: EventAttendance[]) {

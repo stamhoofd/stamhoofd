@@ -8,6 +8,15 @@
             <div>
                 <PersonNameInput v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%1Os`)" :validator="validator" />
 
+                <template v-if="showNickname">
+                    <STInputBox error-fields="nickname" :error-box="errors.errorBox" :title="$t('Bijnaam (optioneel)')">
+                        <STInput v-model="nickname" :label="$t('Bijnaam')" autocomplete="off" :placeholder="$t('Bijnaam, totem of initialen')" data-testid="member-nickname-input" />
+                    </STInputBox>
+                    <p class="style-description-small">
+                        {{ $t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden.') }}
+                    </p>
+                </template>
+
                 <BirthDayInput v-if="isPropertyEnabled('birthDay') || birthDay" v-model="birthDay" :title="isPropertyRequired('birthDay', true) ? $t(`%17w`) : $t(`%fN`)" :validator="validator" :required="isPropertyRequired('birthDay')">
                     <template v-if="!trackingYear && isAdmin" #right>
                         <button class="button icon more-horizontal small gray" type="button" @click="showBirthDayMenu" />
@@ -38,6 +47,10 @@
                         </Radio>
                     </RadioGroup>
                 </STInputBox>
+
+                <STList v-if="showInAttendances !== null">
+                    <STCheckboxListItem v-model="showInAttendances" :title="$t('Andere leden zien of {name} naar activiteiten komt', { name: member.patchedMember.details.publicName })" :description="$t('Met de naam {name}, de profielfoto en het antwoord. Anders is {name} anoniem.', { name: member.patchedMember.details.publicName })" data-testid="member-show-in-attendances" />
+                </STList>
 
                 <STInputBox v-if="canEditMemberNumber" error-fields="details.memberNumber" :error-box="errors.errorBox" :title="$t('%19j')">
                     <input v-model.trim="memberNumber" class="input" data-testid="member-number-input" type="text" autocomplete="off" :placeholder="$t('%a34')">
@@ -106,8 +119,12 @@ import { useShowMemberLanguage } from '#members/hooks/useShowMemberLanguage.ts';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { Gender, LanguageHelper } from '@stamhoofd/structures';
+import { BooleanStatus, Gender, LanguageHelper } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
+import STInput from '@stamhoofd/ui/inputs/STInput.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
 import { computed } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { ErrorBox } from '../../../errors/ErrorBox';
@@ -158,6 +175,21 @@ const showProfilePicture = computed(() => !props.member.isNew && getFeatureFlag(
 const profilePicture = computed({
     get: () => showProfilePicture.value ? props.member.patchedMember.details.profilePicture : undefined,
     set: profilePicture => props.member.addDetailsPatch({ profilePicture }),
+});
+
+// Members can't read the feature flags of an organization: they get the field once they used attendance
+const showNickname = computed(() => !props.member.isNew
+    && (getFeatureFlag(attendanceFeatureFlag) || !!props.member.member.details.nickname || showInAttendances.value !== null));
+
+const nickname = computed({
+    get: () => props.member.patchedMember.details.nickname ?? '',
+    set: (nickname: string) => props.member.addDetailsPatch({ nickname: nickname || null }),
+});
+
+/** Null until someone was asked, together with the first answer for an activity */
+const showInAttendances = computed({
+    get: () => props.member.patchedMember.details.showInAttendances?.value ?? null,
+    set: (value: boolean | null) => props.member.addDetailsPatch({ showInAttendances: BooleanStatus.create({ value: !!value }) }),
 });
 
 const memberNumber = computed({

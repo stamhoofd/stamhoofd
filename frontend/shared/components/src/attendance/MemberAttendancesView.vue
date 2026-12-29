@@ -1,5 +1,5 @@
 <template>
-    <div class="container" data-testid="member-attendance-tab">
+    <STView :title="title" data-testid="member-attendances-view">
         <STErrorsDefault :error-box="errors.errorBox" />
         <LoadingBox v-if="!attendances && !errors.errorBox" />
         <template v-if="attendances">
@@ -11,7 +11,7 @@
                 {{ attendances.length ? $t('Geen aanwezigheden gevonden met deze filters.') : $t('Er zijn nog geen aanwezigheden opgenomen voor dit lid.') }}
             </STMessageBox>
             <template v-else>
-                <STProportionBar class="proportions" :value="count(AttendanceResult.Present)" :title="$t('van de {total} keer aanwezig', { total: filtered.length.toString() })" :items="proportions" />
+                <STProportionBar class="proportions" v-bind="getAttendanceProportions(filtered)" />
                 <STList>
                     <STListItem v-for="attendance of filtered" :key="attendance.id" selectable left-align="center" right-layout="stack" data-testid="member-attendance" @click="open(attendance)">
                         <template #left>
@@ -27,7 +27,7 @@
                 </STList>
             </template>
         </template>
-    </div>
+    </STView>
 </template>
 
 <script setup lang="ts">
@@ -46,19 +46,16 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '#filt
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
-import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
-import type { Decoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, LimitedFilteredRequest } from '@stamhoofd/structures';
-import { AttendanceAnswer, AttendanceResult, MemberAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import type { MemberAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { getEventTypes } from '@stamhoofd/structures/helpers/getEventTypes.js';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -67,45 +64,40 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STView from '@stamhoofd/ui/layout/STView.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STStatusIcon from '@stamhoofd/ui/typography/STStatusIcon.vue';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { getAnswerStatus, getResultStatus } from './attendanceStatus.ts';
+import { getAttendanceProportions } from './getAttendanceProportions.ts';
+import { useMemberAttendances } from './useMemberAttendances.ts';
 
 const props = defineProps<{
     member: PlatformMember;
 }>();
 
-const context = useContext();
 const organization = useOrganization();
 const platform = usePlatform();
-const owner = useRequestOwner();
 const errors = useErrors();
 const present = usePresent();
 const eventsFetcher = useEventsObjectFetcher();
+const { load: loadAttendances } = useMemberAttendances();
 const attendances = ref(null) as Ref<MemberAttendance[] | null>;
+const title = computed(() => $t('Aanwezigheden van {name}', { name: props.member.patchedMember.details.firstName }));
 
-watch(() => props.member.id, async () => {
-    attendances.value = null;
-    await load();
-}, { immediate: true });
+onMounted(load);
 
 async function load() {
-    const id = props.member.id;
     errors.errorBox = null;
     try {
-        const response = await context.value.authenticatedServer.request({
-            method: 'GET',
-            path: `/organization/members/${id}/attendances`,
-            decoder: new ArrayDecoder(MemberAttendance as Decoder<MemberAttendance>),
-            shouldRetry: false,
-            owner,
-        });
-        if (id === props.member.id) {
-            attendances.value = response.data;
+        const loaded = await loadAttendances(props.member);
+        if (loaded.length && !loaded.some(a => a.periodId === organization.value?.period.period.id)) {
+            // Nothing yet in the current period, so show what there is
+            filter.filters = [];
         }
+        attendances.value = loaded;
     } catch (error) {
         if (!Request.isAbortError(error)) {
             errors.errorBox = new ErrorBox(error);
@@ -151,12 +143,6 @@ const filtered = computed(() => {
     const matches = compileToInMemoryFilter(filter.build(), compilers);
     return (attendances.value ?? []).filter(attendance => matches(attendance));
 });
-const count = (result: AttendanceResult) => filtered.value.filter(a => a.result === result).length;
-const proportions = computed(() => [
-    { key: 'present', label: $t('aanwezig'), result: AttendanceResult.Present },
-    { key: 'excused', label: $t('verontschuldigd'), result: AttendanceResult.Excused },
-    { key: 'absent', label: $t('afwezig'), result: AttendanceResult.Absent },
-].map(({ key, label, result }) => ({ key, label, value: count(result), variant: getResultStatus(result).variant })));
 
 function getDescription(attendance: MemberAttendance) {
     // Why someone was missing, or that they had said they would come

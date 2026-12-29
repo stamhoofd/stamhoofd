@@ -88,6 +88,9 @@ export class CenteredMessage {
 
     doHide: (() => void) | null = null;
 
+    /** Called once the message is gone, for example to show the next one. */
+    onClosed: (() => void) | null = null;
+
     constructor(title: string, description = '', type = 'none') {
         this.title = title;
         this.description = description;

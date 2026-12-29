@@ -3,8 +3,8 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Event } from '@stamhoofd/structures';
-import type { AttendanceChange, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer, AttendanceResult, EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
+import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange, AttendanceChanges, AttendanceResult, EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
 import { reactive } from 'vue';
 
 /** The server of the organization of an event: in a platform, an administrator or member can open events of others. */
@@ -77,12 +77,16 @@ export class EventAttendances {
         return list;
     }
 
-    /** Only sends the changes, so administrators who record at the same time don't overwrite each other. */
-    async change(changes: AttendanceChange[], { owner }: { owner?: object } = {}) {
+    /**
+     * Only sends the changes, so administrators who record at the same time don't overwrite each other.
+     *
+     * @param options.recordEveryone also record who has no result yet as absent or excused
+     */
+    async change(changes: AttendanceChange[], { recordEveryone = false, owner }: { recordEveryone?: boolean; owner?: object } = {}) {
         const response = await getEventServer(this.context, this.event).request({
             method: 'PATCH',
             path: `/organization/events/${this.event.id}/attendances`,
-            body: changes,
+            body: AttendanceChanges.create({ changes, recordEveryone }),
             decoder: EventAttendanceList as Decoder<EventAttendanceList>,
             shouldRetry: false,
             owner,
@@ -94,8 +98,12 @@ export class EventAttendances {
             const changed = new Map(response.data.attendances.map(a => [a.id, a]));
             const sent = new Set(changes.map(c => c.memberId));
             this.list.isTaken = response.data.isTaken;
-            // Who is not in the response is no longer in the list
-            this.list.attendances = this.list.attendances.filter(a => !sent.has(a.id) || changed.has(a.id)).map(a => changed.get(a.id) ?? a);
+            const known = new Set(this.list.attendances.map(a => a.id));
+            this.list.attendances = [
+                // Who is not in the response is no longer in the list
+                ...this.list.attendances.filter(a => !sent.has(a.id) || changed.has(a.id)).map(a => changed.get(a.id) ?? a),
+                ...response.data.attendances.filter(a => !known.has(a.id)),
+            ];
         }
     }
 }
@@ -105,7 +113,11 @@ export function useEventAttendances(event: Event): EventAttendances {
     return reactive(new EventAttendances(context.value, event)) as EventAttendances;
 }
 
-/** Whether members could say if they come, or an administrator did that for them. */
-export function wasAsked({ event, attendances }: EventAttendances) {
-    return event.meta.attendanceByMembers || attendances.some(a => a.answer);
+/** Someone who is excused does not come: while recording, people are grouped by their answer. */
+export function createResultChange({ id, answer }: EventAttendance, result: AttendanceResult | null) {
+    return AttendanceChange.create({
+        memberId: id,
+        result,
+        ...(result === AttendanceResult.Excused && answer !== AttendanceAnswer.Absent ? { answer: AttendanceAnswer.Absent } : {}),
+    });
 }

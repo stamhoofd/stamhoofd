@@ -105,15 +105,14 @@ export class EmailStyler {
         // Replace all buttons with tables
         const buttons = element.querySelectorAll('.button.primary');
         for (const el of buttons) {
-            const isFullWidth = el.classList.contains('full-width');
-            (el as any).setAttribute('style', isFullWidth ? buttonCSS + ' display: block;' : buttonCSS); // style.cssText doesn't work reliably (skips some properties)
+            (el as any).setAttribute('style', buttonCSS); // style.cssText doesn't work reliably (skips some properties)
 
             // Old e-mail client fix for buttons
             // eslint-disable-next-line no-unsanitized/method -- Wraps existing schema-generated button markup in a fixed email-layout table.
             el.insertAdjacentHTML('beforebegin', `<table width="100%" cellspacing="0" cellpadding="0" style="margin: 5px 0;">
 <tr>
     <td>
-        <table${isFullWidth ? ' width="100%"' : ''} cellspacing="0" cellpadding="0">
+        <table cellspacing="0" cellpadding="0">
             <tr>
                 <td style="border-radius: 7px;" bgcolor="${primaryColor}">
                 ${el.outerHTML}

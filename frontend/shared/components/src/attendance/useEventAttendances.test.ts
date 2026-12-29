@@ -1,9 +1,9 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Event } from '@stamhoofd/structures';
-import { AttendanceChange, AttendanceResult, EventAttendance, EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange, AttendanceResult, EventAttendance, EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
 import { expect, test } from 'vitest';
-import { EventAttendances } from './useEventAttendances.ts';
+import { createResultChange, EventAttendances } from './useEventAttendances.ts';
 
 const { Present } = AttendanceResult;
 const list = (...attendances: { id: string; result?: AttendanceResult }[]) => EventAttendanceList.create({ attendances: attendances.map(a => EventAttendance.create(a)) });
@@ -32,6 +32,26 @@ test('a list that was read before a change does not undo that change', async () 
     requests[1].respond(list({ id: 'amira' }, { id: 'bram' }));
     await loading;
     expect(results()).toEqual([['amira', Present], ['bram', null]]);
+});
+
+test('adds everyone who was recorded together with a change', async () => {
+    const { attendances, requests, results } = init();
+    const loading = attendances.load();
+    requests[0].respond(list({ id: 'amira' }));
+    await loading;
+    const changing = attendances.change([AttendanceChange.create({ memberId: 'amira', result: Present })], { recordEveryone: true });
+    requests[1].respond(list({ id: 'amira', result: Present }, { id: 'bram', result: AttendanceResult.Absent }));
+    await changing;
+    expect(results()).toEqual([['amira', Present], ['bram', AttendanceResult.Absent]]);
+});
+
+test('who is excused afterwards is no longer expected', () => {
+    const { Absent, Excused } = AttendanceResult;
+    const create = (answer: AttendanceAnswer, result: AttendanceResult) => createResultChange(EventAttendance.create({ id: 'amira', answer }), result);
+    expect(create(AttendanceAnswer.Present, Excused)).toMatchObject({ memberId: 'amira', result: Excused, answer: AttendanceAnswer.Absent });
+    expect(create(AttendanceAnswer.Present, Absent).answer).toBeUndefined();
+    // Their own answer stays theirs
+    expect(create(AttendanceAnswer.Absent, Excused).answer).toBeUndefined();
 });
 
 test('removes a member who is no longer in the list after a change', async () => {

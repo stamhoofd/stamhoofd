@@ -37,8 +37,10 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
+import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
+import { useMemberAttendances } from '../attendance/useMemberAttendances.ts';
 import { useMemberTrust } from '../attendance/useMemberTrust.ts';
 import NewMemberNotice from '../attendance/NewMemberNotice.vue';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
@@ -107,13 +109,6 @@ const tabs = computed(() => {
         });
     }
 
-    if (showAttendance.value && auth.canAccessMemberOfOrganization(member.value)) {
-        base.push({
-            name: $t('Aanwezigheden'),
-            component: AsyncComponent(() => import('../attendance/MemberAttendanceTab.vue'), {}),
-        });
-    }
-
     if (organization.value && auth.hasAccessRight(AccessRight.MemberReadFinancialData)) {
         base.push({
             name: $t('%zN'),
@@ -138,11 +133,12 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
-const canTrust = computed(() => !!organization.value?.meta.showAttendances
+const canTrust = computed(() => !!organization.value
     && showAttendance.value
     && auth.canAccessMemberOfOrganization(member.value, PermissionLevel.Write)
     && member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value.id }).length > 0);
 const trust = useMemberTrust(member, canTrust);
+const attendances = useMemberAttendances();
 const buildActions = useMemberActions();
 
 function getBuilder() {
@@ -162,6 +158,17 @@ async function showContextMenu(event: MouseEvent) {
 
     const actions = await getBuilder().getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
     actions.push(...trust.getActions());
+    if (attendances.canView(member.value)) {
+        // Next to the history
+        actions.push(new InMemoryTableAction<PlatformMember>({
+            name: $t('Aanwezigheden'),
+            icon: 'check-list-filled',
+            priority: 2,
+            groupIndex: 7,
+            singleSelection: true,
+            handler: async () => await attendances.open(member.value),
+        }));
+    }
 
     const selection: TableActionSelection<PlatformMember> = {
         filter: new LimitedFilteredRequest({

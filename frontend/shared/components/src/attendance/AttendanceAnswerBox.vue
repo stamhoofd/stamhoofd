@@ -8,7 +8,7 @@
                 :label="$t('Kom je?')"
                 :disabled="!canAnswer"
                 @update:model-value="answer(own[0], $event)"
-                @choose="askReason(own[0], $event)"
+                @choose="askQuestions(own[0], $event)"
             />
             <STSecondaryText v-if="own[0].reason" class="below" :label="$t('Reden: {reason}', { reason: own[0].reason })" />
         </template>
@@ -27,7 +27,7 @@
                         :label="$t('Komt {name}?', { name: member.firstName })"
                         :disabled="!canAnswer"
                         @update:model-value="answer(member, $event)"
-                        @choose="askReason(member, $event)"
+                        @choose="askQuestions(member, $event)"
                     />
                 </template>
             </STListItem>
@@ -41,7 +41,7 @@
 
 <script setup lang="ts">
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STStatusPicker from '@stamhoofd/ui/inputs/STStatusPicker.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
@@ -52,6 +52,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { askAttendanceReason } from './askAttendanceReason.ts';
+import { askAttendanceVisibility } from './askAttendanceVisibility.ts';
 import { getAnswerOptions, getAnswerStatus, getOwnAnswerOptions } from './attendanceStatus.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { MemberEventAttendanceManager } from './useMemberEventAttendance.ts';
@@ -87,8 +88,18 @@ function answer(member: OwnAttendance, answer: AttendanceAnswer | null) {
     }
 }
 
-function askReason(member: OwnAttendance, answer: AttendanceAnswer) {
+/** Whether other members can see this member, once per member. Not when nobody sees who is coming. */
+function askVisibility(memberId: string) {
+    const member = own.value.find(a => a.memberId === memberId);
+    if (!member || member.showInAttendances !== null || !props.attendance.data || props.attendance.data.visibility === AttendeesVisibility.Hidden) {
+        return;
+    }
+    askAttendanceVisibility(member, async visible => await props.attendance.setVisibility(memberId, visible));
+}
+
+function askQuestions(member: OwnAttendance, answer: AttendanceAnswer) {
     if (answer === AttendanceAnswer.Present) {
+        askVisibility(member.memberId);
         return;
     }
     askAttendanceReason({ ...member, answer } as OwnAttendance, {
@@ -100,6 +111,7 @@ function askReason(member: OwnAttendance, answer: AttendanceAnswer) {
                 await props.attendance.answer(current, answer);
             }
         },
+        onClosed: () => askVisibility(member.memberId),
     });
 }
 </script>

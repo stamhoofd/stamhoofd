@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import type { ProportionBarItem } from './ProportionBarItem.ts';
@@ -50,4 +50,11 @@ test('keeps a very small item visible', () => {
 test('wraps the legend in a narrow container', () => {
     const { container } = renderBar([9, 2, 1], 280);
     expect(container.firstElementChild!.scrollWidth).toBe(280);
+});
+
+test('is one button when it opens the details', async () => {
+    const onClick = vi.fn();
+    const screen = render(STProportionBar, { props: { value: 9, title: 'van de 12 keer aanwezig', items: [{ key: 'present', label: 'aanwezig', value: 9 }], selectable: true, onClick } });
+    await screen.getByRole('button', { name: /^9 van de 12 keer aanwezig/ }).click();
+    expect(onClick).toHaveBeenCalledOnce();
 });

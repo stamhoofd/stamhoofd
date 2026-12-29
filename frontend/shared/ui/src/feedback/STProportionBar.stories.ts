@@ -59,6 +59,11 @@ export const OneItem: Story = {
     },
 };
 
+/** Opens the details, such as every activity. */
+export const Selectable: Story = {
+    args: { selectable: true },
+};
+
 /** Without a total, the bar stays gray. */
 export const Empty: Story = {
     args: {

@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Member, Organization, User } from '@stamhoofd/models';
-import { EventFactory, GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { appToUri, EventMeta, MemberDetails, NamedObject, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -66,12 +66,16 @@ test.describe('Attendance', () => {
         await WorkerData.resetDatabase();
     });
 
-    async function openEvent(page: Page, user: User, url: string) {
+    async function signIn(page: Page, user: User) {
         const token = await SessionService.createSession(user);
         await page.addInitScript(({ id, token }) => window.localStorage.setItem('token-' + id, token), {
             id: organization.id,
             token: JSON.stringify(new TokenStruct(token).encode({ version: Version })),
         });
+    }
+
+    async function openEvent(page: Page, user: User, url: string) {
+        await signIn(page, user);
         await page.goto(url);
         await page.getByText('Repetitie', { exact: true }).first().click();
     }
@@ -84,21 +88,43 @@ test.describe('Attendance', () => {
         return attendance ? { answer: attendance.answer, reason: attendance.reason, result: attendance.result } : null;
     }
 
+    async function getVisibility(member: Member) {
+        return (await MemberModel.getByID(member.id))!.details.showInAttendances?.value ?? null;
+    }
+
     test('a parent answers for both children, and gives a reason', async ({ page }) => {
         await openAsParent(page);
         const rows = page.getByTestId('attendance-answer-row');
         await expect(rows).toHaveCount(2);
 
         await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt', exact: true }).check({ force: true });
+        // Asked once per child, with the first answer
+        await page.getByRole('button', { name: 'Ja, toon Lotte' }).click();
+        const question = page.getByText('Mogen andere leden zien');
+        await expect(question).toHaveCount(0);
         await expect(page.getByTestId('who-is-coming')).toContainText('1 aanwezige');
 
         await rows.filter({ hasText: 'Mats' }).getByRole('radio', { name: 'Komt niet' }).check({ force: true });
         await page.getByRole('textbox', { name: 'Reden' }).fill('Ziek\nTerug op vrijdag');
         await page.getByRole('button', { name: 'Opslaan' }).click();
+        await page.getByRole('button', { name: 'Nee, blijf anoniem' }).click();
+        await expect(question).toHaveCount(0);
         await expect(rows.filter({ hasText: 'Mats' })).toContainText('Terug op vrijdag');
+        await expect.poll(async () => await getVisibility(mats)).toBe(false);
+        expect(await getVisibility(lotte)).toBe(true);
+
+        await page.getByTestId('who-is-coming').getByRole('button').click();
+        await expect(page.getByText('1 anoniem lid')).toBeVisible();
+        await page.goBack();
+        await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt niet' }).check({ force: true });
+        await page.getByRole('button', { name: 'Geen reden' }).click();
+        await expect(page.getByRole('button', { name: 'Geen reden' })).toHaveCount(0);
+        await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt', exact: true }).check({ force: true });
+        await expect(page.getByTestId('who-is-coming')).toContainText('1 aanwezige');
+        await expect(question).toHaveCount(0);
 
         await expect.poll(async () => await getSaved(mats)).toEqual({ answer: AttendanceAnswer.Absent, reason: 'Ziek\nTerug op vrijdag', result: null });
-        expect(await getSaved(lotte)).toEqual({ answer: AttendanceAnswer.Present, reason: null, result: null });
+        await expect.poll(async () => await getSaved(lotte)).toEqual({ answer: AttendanceAnswer.Present, reason: null, result: null });
     });
 
     test('an administrator records who is present, also after losing the connection', async ({ page }) => {
@@ -115,6 +141,19 @@ test.describe('Attendance', () => {
         await page.unroute('**/attendances');
         await expect(page.getByTestId('attendance-unsaved')).toHaveCount(0);
         await expect.poll(async () => await getSaved(lotte)).toEqual({ answer: null, reason: null, result: AttendanceResult.Present });
+        // Everyone else is recorded too
+        await expect.poll(async () => await getSaved(mats)).toEqual({ answer: null, reason: null, result: AttendanceResult.Absent });
+        await expect(page.getByTestId('attendance-count')).toHaveText('1 van 2 aanwezig');
+
+        // More choices, with the right mouse button on a computer
+        await tile('Lotte').click({ button: 'right' });
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Verontschuldigd' }).click();
+        await page.getByRole('textbox', { name: 'Reden' }).fill('Naar huis');
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        await expect(tile('Lotte')).not.toBeChecked();
+        await expect.poll(async () => await getSaved(lotte)).toEqual({ answer: AttendanceAnswer.Absent, reason: 'Naar huis', result: AttendanceResult.Excused });
+        await tile('Lotte').click();
+        await expect.poll(async () => (await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
 
         await page.goBack();
         await expect(page.getByTestId('attendance-overview')).toContainText('1 aanwezige');
@@ -136,10 +175,52 @@ test.describe('Attendance', () => {
         await expect(page.getByText('Op kamp')).toBeVisible();
         expect(await getSaved(mats)).toEqual({ answer: AttendanceAnswer.Absent, reason: 'Op kamp', result: null });
 
-        await page.locator('button.icon.check-list:visible').click();
+        await page.locator('button.icon.check-list-filled:visible').click();
         await page.getByRole('checkbox', { name: /Lotte/ }).click();
         await page.goBack();
         await expect(page.getByText('Verontschuldigd', { exact: true }).first()).toBeVisible();
         expect((await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
+    });
+
+    test('an administrator finds a member by nickname, and opens the attendance of that member', async ({ page }) => {
+        mats.details.nickname = 'Bever';
+        await mats.save();
+        const event = (await Event.getByID(eventId))!;
+        event.startDate = new Date(Date.now() - 2 * hour);
+        event.endDate = new Date(Date.now() - hour);
+        await event.save();
+        for (const [member, result] of [[mats, AttendanceResult.Present], [lotte, null]] as const) {
+            const attendance = new Attendance();
+            Object.assign(attendance, { eventId, memberId: member.id, answer: AttendanceAnswer.Present, result });
+            await attendance.save();
+        }
+        await signIn(page, admin);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
+
+        const openMember = async (search: string, name: string) => {
+            await page.getByPlaceholder('Zoeken').first().fill(search);
+            await page.getByRole('button', { name: `Open ${name}` }).click();
+        };
+        await openMember('bever', 'Mats Peeters');
+        const box = page.getByTestId('member-attendance-box');
+        await expect(box).toContainText('1 van de 1 keer aanwezig');
+        await box.getByRole('button').click();
+        const view = page.getByTestId('member-attendances-view');
+        await expect(view).toContainText('Repetitie');
+        await page.keyboard.press('Escape');
+        await expect(view).toHaveCount(0);
+
+        // Also through the menu
+        await page.locator('.popup .button.icon.more:visible').first().click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Aanwezigheden' }).click();
+        await expect(view).toContainText('Repetitie');
+        await page.keyboard.press('Escape');
+        await expect(view).toHaveCount(0);
+        await page.keyboard.press('Escape');
+
+        // Nothing was recorded yet
+        await openMember('lotte', 'Lotte Peeters');
+        await expect(page.getByRole('heading', { name: 'Lotte' }).last()).toBeVisible();
+        await expect(box).toHaveCount(0);
     });
 });

@@ -3,6 +3,7 @@
         <div>
             <ViewMemberWarningsBox v-if="isMobile" :member="member" />
             <ViewMemberGeneralBox :member="member" />
+            <ViewMemberAttendanceBox :member="member" />
             <ViewMemberResponsibilitiesBox :member="member" />
             <ViewMemberRegistrationsBox :member="member" />
             <ViewMemberUnverifiedBox :member="member" />
@@ -33,6 +34,7 @@ import type { PlatformMember } from '@stamhoofd/structures';
 import { onMounted } from 'vue';
 import ViewMemberAccountsBox from '#members/components/view/ViewMemberAccountsBox.vue';
 import ViewMemberAdministrativeBox from '#members/components/view/ViewMemberAdministrativeBox.vue';
+import ViewMemberAttendanceBox from '#members/components/view/ViewMemberAttendanceBox.vue';
 import ViewMemberEmergencyContactsBox from '#members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberFamilyBox from '#members/components/view/ViewMemberFamilyBox.vue';
 import ViewMemberGeneralBox from '#members/components/view/ViewMemberGeneralBox.vue';

@@ -2,7 +2,7 @@ import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { CountFilteredRequest, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, SortItemDirection } from '@stamhoofd/structures';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer, AttendanceResult, getAttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 import type { EventAttendances } from './useEventAttendances.ts';
 
@@ -21,10 +21,10 @@ const filterCompilers = new Map([
 function getValues(attendance: EventAttendance) {
     return {
         id: attendance.id,
-        name: attendance.name,
+        name: attendance.nameWithNickname,
         groups: Formatter.joinLast(attendance.groups, ', ', ' ' + $t('en') + ' '),
         answer: attendance.answer,
-        result: getAttendanceResult(attendance),
+        result: attendance.result,
         reason: attendance.reason ?? '',
     };
 }
@@ -34,7 +34,7 @@ function compare(a: EventAttendance, b: EventAttendance, key: string): number {
         return answerKeys.indexOf(a.answer) - answerKeys.indexOf(b.answer);
     }
     if (key === 'result') {
-        return resultKeys.indexOf(getAttendanceResult(a)) - resultKeys.indexOf(getAttendanceResult(b));
+        return resultKeys.indexOf(a.result!) - resultKeys.indexOf(b.result!);
     }
     const field = key as 'id' | 'name' | 'groups' | 'reason';
     return getValues(a)[field].localeCompare(getValues(b)[field]);
@@ -45,7 +45,12 @@ export function createAttendancesObjectFetcher(attendances: EventAttendances): O
     async function filter(request: LimitedFilteredRequest | CountFilteredRequest) {
         const list = await attendances.load({ maxAge });
         const matches = compileToInMemoryFilter(request.filter, filterCompilers);
-        return list.attendances.filter(a => matches(getValues(a)) && (!request.search || StringCompare.contains(a.name, request.search)));
+        return list.attendances.filter(a =>
+            // Once attendance is recorded, someone without a result was added afterwards
+            (!list.isTaken || a.result)
+            && matches(getValues(a))
+            && (!request.search || StringCompare.contains(a.nameWithNickname, request.search)),
+        );
     }
 
     return {

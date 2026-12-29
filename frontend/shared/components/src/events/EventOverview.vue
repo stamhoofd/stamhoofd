@@ -507,7 +507,7 @@ defineRoute({
 defineRoute({
     url: Routes.TakeAttendance,
     component: async () => (await import('../attendance/TakeAttendanceView.vue')).default,
-    defaultProperties: () => ({ attendances }),
+    defaultProperties: () => ({ attendances, allowMaybe: eventOrganization.value?.meta.attendanceMaybe ?? true }),
 });
 
 const { getRequiredRegistrationsFilter } = useRequiredRegistrationsFilter();
@@ -890,7 +890,7 @@ async function createGroup() {
 }
 
 const eventActions = computed<SecondaryViewAction[]>(() => [
-    { name: $t('Aanwezigheden opnemen'), icon: 'check-list', enabled: hasAttendance.value && canWriteEvent.value && !attendances.isForbidden, action: takeAttendance },
+    { name: $t('Aanwezigheden opnemen'), icon: 'check-list-filled', enabled: hasAttendance.value && canWriteEvent.value && !attendances.isForbidden, action: takeAttendance },
     { name: $t('Uitnodigen via e-mail'), icon: 'email', enabled: canInvite.value, action: invite },
     { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
     { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },

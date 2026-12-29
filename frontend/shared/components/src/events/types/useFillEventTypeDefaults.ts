@@ -5,7 +5,7 @@ import type { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTy
 import type { Ref } from 'vue';
 import { ref, watch } from 'vue';
 
-type DefaultValues = Pick<EventTypeDefaults, 'attendanceEnabled' | 'attendanceByMembers' | 'visible' | 'location'>;
+type DefaultValues = Pick<EventTypeDefaults, 'attendanceEnabled' | 'attendanceByMembers' | 'visible' | 'location'> & Pick<EventMeta, 'showAttendances'>;
 
 function isSameLocation(a: DefaultValues['location'], b: DefaultValues['location']) {
     const [encodedA, encodedB] = [a, b].map(location => JSON.stringify(location?.encode({ version: Version }) ?? null));
@@ -18,7 +18,7 @@ function isSameEvent(a: Event, b: Event) {
 }
 
 /**
- * Fills in the defaults of the type in a new event, again every time it gets another type. A value that differs from
+ * Fills in the defaults of the type and the organization in a new event, again every time those change. A value that differs from
  * what we filled in was changed by the user, so it stays.
  */
 export function useFillEventTypeDefaults({ event, organization, addPatch }: {
@@ -27,8 +27,8 @@ export function useFillEventTypeDefaults({ event, organization, addPatch }: {
     organization: Ref<Organization | null>;
     addPatch: (patch: AutoEncoderPatchType<Event> | { meta: AutoEncoderPatchType<EventMeta> }) => void;
 }) {
-    const { attendanceEnabled, attendanceByMembers, visible, location } = event.value.meta;
-    const filled: DefaultValues = { attendanceEnabled, attendanceByMembers, visible, location };
+    const { attendanceEnabled, attendanceByMembers, showAttendances, visible, location } = event.value.meta;
+    const filled: DefaultValues = { attendanceEnabled, attendanceByMembers, showAttendances, visible, location };
     /** How many times we changed the location */
     const locationFillCount = ref(0);
 
@@ -38,10 +38,12 @@ export function useFillEventTypeDefaults({ event, organization, addPatch }: {
         }
 
         const { meta, typeId, organizationId } = event.value;
-        const defaults = getEventTypeDefaults(typeId, organizationId === null ? null : organization.value);
+        const eventOrganization = organizationId === null ? null : organization.value;
+        const { attendanceEnabled, attendanceByMembers, visible, location } = getEventTypeDefaults(typeId, eventOrganization);
+        const defaults: DefaultValues = { attendanceEnabled, attendanceByMembers, visible, location, showAttendances: eventOrganization?.meta.showAttendances ?? true };
         const patch = EventMeta.patch({});
 
-        for (const key of ['attendanceEnabled', 'attendanceByMembers', 'visible'] as const) {
+        for (const key of ['attendanceEnabled', 'attendanceByMembers', 'showAttendances', 'visible'] as const) {
             if (meta[key] === filled[key]) {
                 patch[key] = defaults[key];
                 filled[key] = defaults[key];

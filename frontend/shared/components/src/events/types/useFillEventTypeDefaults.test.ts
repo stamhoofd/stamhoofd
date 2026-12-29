@@ -44,6 +44,7 @@ function setup({ typeId = rehearsal.id, organizationId = organization.id as stri
             const { attendanceEnabled, attendanceByMembers, visible, location } = patched.value.meta;
             return { attendanceEnabled, attendanceByMembers, visible, location: location?.name ?? null };
         },
+        showAttendances: () => patched.value.meta.showAttendances,
         change: (meta: Partial<Pick<EventMeta, 'attendanceEnabled' | 'attendanceByMembers' | 'visible' | 'location'>>) => addPatch({ meta: EventMeta.patch(meta) }),
         chooseType: async (type: { id: string }) => {
             addPatch({ typeId: type.id });
@@ -99,6 +100,12 @@ test('does not change the location of the type', async () => {
 
 test('uses what the organization chose for a built-in type', () => {
     expect(setup({ typeId: 'camp' }).values().attendanceEnabled).toBe(true);
+});
+
+test('starts with whether the organization shows who is coming', () => {
+    expect(setup().showAttendances()).toBe(true);
+    const hidden = organization.patch({ meta: OrganizationMetaData.patch({ showAttendances: false }) });
+    expect(setup({ loaded: hidden }).showAttendances()).toBe(false);
 });
 
 test('waits until the organization is loaded', async () => {

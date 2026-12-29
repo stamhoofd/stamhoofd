@@ -38,13 +38,14 @@ import { useShow } from '@stamhoofd/browser-navigation';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceAnswer, AttendanceChange, AttendanceResult, getAttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { Formatter } from '@stamhoofd/utility';
 import { createAttendancesObjectFetcher, resultKeys, answerKeys } from './attendancesObjectFetcher.ts';
 import { getAnswerOptions, getAnswerStatus, getResultOptions, getResultStatus } from './attendanceStatus.ts';
 import { confirmTakeAttendance } from './confirmTakeAttendance.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
+import { createResultChange } from './useEventAttendances.ts';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -59,14 +60,14 @@ const { presentPositionableSheet } = usePositionableSheet();
 // Decides the columns, which can't change while the table is open
 const isTaken = props.attendances.isTaken;
 const fetcher = useTableObjectFetcher<EventAttendance>(createAttendancesObjectFetcher(props.attendances));
-const getResult = (attendance: EventAttendance) => getResultStatus(getAttendanceResult(attendance));
+const getResult = (attendance: EventAttendance) => getResultStatus(attendance.result!);
 
 const compareText = (a: string, b: string) => a.localeCompare(b);
 const statusColumn = isTaken
     ? new Column<EventAttendance, number>({
             id: 'result',
             name: $t('Aanwezigheid'),
-            getValue: a => resultKeys.indexOf(getAttendanceResult(a)),
+            getValue: a => resultKeys.indexOf(a.result!),
             format: index => getResultStatus(resultKeys[index]).label,
             compare: (a, b) => a - b,
             group: {
@@ -97,7 +98,7 @@ function getGroupStyle({ icon, variant }: { icon: string; variant: string }) {
 }
 
 const columns: Column<EventAttendance, any>[] = [
-    new Column<EventAttendance, string>({ id: 'name', name: $t('Naam'), getValue: a => a.name, compare: compareText }),
+    new Column<EventAttendance, string>({ id: 'name', name: $t('Naam'), getValue: a => a.nameWithNickname, compare: compareText }),
     new Column<EventAttendance, string>({
         id: 'groups',
         name: $t('Groep'),
@@ -114,7 +115,7 @@ const columns: Column<EventAttendance, any>[] = [
 ];
 
 const listRow: ListRow<EventAttendance> = {
-    getTitle: a => a.name,
+    getTitle: a => a.nameWithNickname,
     titleFields: ['name'],
     isDefaultField: () => true,
     getContent(a, fields) {
@@ -122,7 +123,7 @@ const listRow: ListRow<EventAttendance> = {
         if (isTaken) {
             if (fields.has('result')) {
                 pills.push({ ...getResultPill(a), filled: true });
-            } else if (getAttendanceResult(a) === AttendanceResult.Absent && a.answer) {
+            } else if (a.result === AttendanceResult.Absent && a.answer && a.answer !== AttendanceAnswer.Absent) {
                 // Only what differs from what the member said
                 pills.push({ ...getPill(getAnswerStatus(a.answer)), label: a.answer === AttendanceAnswer.Present ? $t('Zou komen') : $t('Zou misschien komen'), filled: true });
             }
@@ -130,7 +131,7 @@ const listRow: ListRow<EventAttendance> = {
             pills.push({ ...getPill(getAnswerStatus(a.answer)), filled: true });
         }
         // Someone who was there anyway had no reason to be absent
-        const wasPresent = isTaken && getAttendanceResult(a) === AttendanceResult.Present;
+        const wasPresent = isTaken && a.result === AttendanceResult.Present;
         // Always read, because the row adds the fields that are not read
         const reason = fields.text('reason');
         return { facts: [fields.text('groups'), wasPresent ? '' : reason], pills };
@@ -149,13 +150,13 @@ const builders: UIFilterBuilder[] = [
     isTaken
         ? new MultipleChoiceFilterBuilder({
                 name: $t('Aanwezigheid'),
-                icon: 'check-list',
+                icon: 'check-list-filled',
                 options: getResultOptions().map(({ label, value }) => new MultipleChoiceUIFilterOption(label, value)),
                 wrapper: { result: { $in: FilterWrapperMarker } },
             })
         : new MultipleChoiceFilterBuilder({
                 name: $t('Antwoord'),
-                icon: 'check-list',
+                icon: 'check-list-filled',
                 options: answerKeys.map(answer => new MultipleChoiceUIFilterOption(getAnswerStatus(answer).label, answer)),
                 wrapper: { answer: { $in: FilterWrapperMarker } },
             }),
@@ -167,7 +168,7 @@ const filterBuilders = [new GroupUIFilterBuilder({ builders }), ...builders];
 const actions: TableAction<EventAttendance>[] = [
     new InMemoryTableAction<EventAttendance>({
         name: isTaken ? $t('Aanwezigheden aanpassen') : $t('Aanwezigheden opnemen'),
-        icon: 'check-list',
+        icon: 'check-list-filled',
         priority: 10,
         needsSelection: false,
         enabled: () => props.canWrite,
@@ -175,7 +176,7 @@ const actions: TableAction<EventAttendance>[] = [
             if (!await confirmTakeAttendance(props.attendances.event)) {
                 return;
             }
-            await show({ components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), { attendances: props.attendances })] });
+            await show({ components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), { attendances: props.attendances, allowMaybe: props.allowMaybe })] });
         },
     }),
     new InMemoryTableAction<EventAttendance>({
@@ -203,10 +204,10 @@ const actions: TableAction<EventAttendance>[] = [
 
 async function changeAll(attendances: EventAttendance[], value: AttendanceAnswer | AttendanceResult) {
     try {
-        await props.attendances.change(attendances.map(({ id }) => AttendanceChange.create({
-            memberId: id,
-            ...(isTaken ? { result: value as AttendanceResult } : { answer: value as AttendanceAnswer }),
-        })));
+        await props.attendances.change(attendances.map(attendance => isTaken
+            ? createResultChange(attendance, value as AttendanceResult)
+            : AttendanceChange.create({ memberId: attendance.id, answer: value as AttendanceAnswer }),
+        ));
         fetcher.reset(true, true);
     } catch (error) {
         Toast.fromError(error).show();

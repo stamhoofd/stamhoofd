@@ -88,6 +88,9 @@ const status = computed(() => props.loading ? props.loadingLabel : props.error);
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    // A long press can open a menu, instead of the one of the browser for the photo
+    -webkit-touch-callout: none;
+    user-select: none;
 
     &[data-error] {
         --tile-ring: #{$color-status-warning};

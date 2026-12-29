@@ -3,12 +3,14 @@
         <hr>
         <STDefinitionList :aria-label="$t('%YI')">
             <STDefinitionListItem icon="user" :label="$t('%1Os')" :value="details.name" copyable />
+            <STDefinitionListItem v-if="details.nickname" icon="label" :label="$t('Bijnaam')" :value="details.nickname" copyable />
             <STDefinitionListItem icon="smartphone" :label="$t('%2k')" :value="details.phone" copyable />
             <STDefinitionListItem v-if="emails.length" icon="email" :label="$t('%1FK')">
                 <EmailAddresses :emails="emails" />
             </STDefinitionListItem>
             <STDefinitionListItem v-if="details.address" icon="location" :label="$t('%Cn')" :value="formatAddress(details.address)" copyable />
             <STDefinitionListItem v-if="details.birthDay" icon="calendar" :label="$t('%17w')" :value="details.birthDayFormatted" :description="details.age === null ? null : $t('%aR2', {age: details.age.toString()})" />
+            <STDefinitionListItem v-if="details.showInAttendances" icon="check-list-filled" :label="$t('Bij activiteiten')" :value="details.showInAttendances.value ? $t('Zichtbaar voor andere leden') : $t('Anoniem voor andere leden')" />
         </STDefinitionList>
     </div>
 </template>

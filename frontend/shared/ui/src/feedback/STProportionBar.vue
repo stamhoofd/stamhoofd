@@ -1,7 +1,10 @@
 <template>
-    <STCard>
+    <STCard :selectable="selectable" @click="emit('click', $event)">
+        <template v-if="selectable" #title>
+            <span class="headline"><strong class="value">{{ value }}</strong> {{ title }}</span>
+        </template>
         <div class="st-proportion-bar">
-            <p class="headline">
+            <p v-if="!selectable" class="headline">
                 <strong class="value">{{ value }}</strong> {{ title }}
             </p>
             <!-- The legend says the same in text -->
@@ -30,6 +33,12 @@ const props = defineProps<{
     title: string;
     /** The parts of the bar, from left to right. The bar stays gray while their total is zero. */
     items: ProportionBarItem[];
+    /** The whole bar is one button with an arrow, to open the details. */
+    selectable?: boolean;
+}>();
+
+const emit = defineEmits<{
+    click: [event: MouseEvent];
 }>();
 
 const segments = computed(() => props.items.filter(item => item.value > 0));

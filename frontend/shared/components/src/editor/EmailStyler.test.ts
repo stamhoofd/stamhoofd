@@ -34,7 +34,9 @@ test('a table with information and a link button keep their styles and link in t
 
     const button = page.querySelector<HTMLAnchorElement>('a.button')!;
     expect(button.getAttribute('href')).toBe(link);
-    expect(button.style.display).toBe('block');
+    // As wide as the text, also on a computer
+    expect(button.style.display).not.toBe('block');
+    expect(button.closest('table')!.getAttribute('width')).toBeNull();
 });
 
 test('the text version puts every value on its own line', async () => {

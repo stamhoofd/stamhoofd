@@ -221,6 +221,7 @@ async function close() {
     }
     isClosing.value = true;
     await pop({ force: true });
+    props.centeredMessage.onClosed?.();
 }
 
 onActivated(() => {

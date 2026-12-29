@@ -23,6 +23,8 @@ export class AttendanceRecorder {
     private readonly failed = new Set<string>();
     private saving: Promise<void> | null = null;
     private retryTimer: ReturnType<typeof setTimeout> | null = null;
+    /** The first time someone is present, everyone else is recorded too: also who was added since the last time. */
+    private hasRecordedEveryone = false;
 
     constructor(
         private readonly attendances: EventAttendances,
@@ -56,11 +58,42 @@ export class AttendanceRecorder {
                 }
                 this.pending.set(id, AttendanceResult.Present);
             } else {
-                // Without a result, the answer of before the event tells whether someone is excused
+                // Without a result, the server uses the answer of before the event: excused or absent
                 this.pending.set(id, this.previous.get(id) ?? null);
             }
         }
         void this.save();
+    }
+
+    /** Another change than a tap: taps wait for it, so an older response never replaces a newer one. Throws when it can't be saved. */
+    async change(change: AttendanceChange): Promise<void> {
+        const id = change.memberId;
+        await this.save();
+        while (this.saving) {
+            await this.saving;
+        }
+
+        // Without a connection a tap can still wait here
+        const unsaved = change.result === undefined ? undefined : this.pending.get(id);
+        if (unsaved !== undefined) {
+            this.pending.delete(id);
+        }
+        const request = this.attendances.change([change]).then(() => {
+            this.failed.delete(id);
+            if (change.answer !== undefined) {
+                // The answer decides what someone becomes who is not present after all
+                this.previous.delete(id);
+            }
+        }, (error) => {
+            if (unsaved !== undefined && !this.pending.has(id)) {
+                this.pending.set(id, unsaved);
+            }
+            throw error;
+        });
+        this.saving = request.catch(() => {}).then(async () => await this.savePending()).finally(() => {
+            this.saving = null;
+        });
+        await request;
     }
 
     /** Resolves once everything is saved, or when it can't be saved now. */
@@ -95,7 +128,9 @@ export class AttendanceRecorder {
     /** Throws after everything that can be saved is saved. */
     private async send(results: Results) {
         try {
-            await this.attendances.change([...results].map(([memberId, result]) => AttendanceChange.create({ memberId, result })));
+            const recordEveryone = !this.hasRecordedEveryone && [...results.values()].includes(AttendanceResult.Present);
+            await this.attendances.change([...results].map(([memberId, result]) => AttendanceChange.create({ memberId, result })), { recordEveryone });
+            this.hasRecordedEveryone ||= recordEveryone;
             this.forget(results);
         } catch (error) {
             if (isTemporaryError(error)) {

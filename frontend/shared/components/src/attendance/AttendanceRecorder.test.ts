@@ -1,6 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
-import { AttendanceResult, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceAnswer, AttendanceChange, AttendanceResult, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AttendanceRecorder } from './AttendanceRecorder.ts';
 import type { EventAttendances } from './useEventAttendances.ts';
@@ -17,12 +16,13 @@ const networkError = () => new SimpleError({ code: 'network_error', message: 'Ne
 
 function init() {
     const attendances = [EventAttendance.create({ id: 'amira' }), EventAttendance.create({ id: 'bram' })];
-    const requests: { changes: AttendanceChange[]; resolve: () => void; reject: (error: unknown) => void }[] = [];
-    const change = (changes: AttendanceChange[]) => new Promise<void>((resolve, reject) => {
+    const requests: { changes: AttendanceChange[]; recordEveryone: boolean; resolve: () => void; reject: (error: unknown) => void }[] = [];
+    const change = (changes: AttendanceChange[], { recordEveryone = false }: { recordEveryone?: boolean } = {}) => new Promise<void>((resolve, reject) => {
         requests.push({
             changes,
+            recordEveryone,
             resolve: () => {
-                for (const { memberId, result } of changes) {
+                for (const { memberId, result } of changes.filter(c => c.result !== undefined)) {
                     attendances.find(a => a.id === memberId)!.result = result ?? null;
                 }
                 resolve();
@@ -151,6 +151,58 @@ test('one person who can not be saved does not lose the others', async () => {
     expect(recorder.isPresent('bram')).toBe(true);
     expect(onError).toHaveBeenCalledExactlyOnceWith(error);
     expect(recorder.hasUnsavedChanges).toBe(false);
+});
+
+test('the first person who is present records everyone, until that is saved', async () => {
+    const { recorder, requests } = init();
+    recorder.set(['amira'], true);
+    requests[0].reject(networkError());
+    await vi.advanceTimersByTimeAsync(3000);
+    requests[1].resolve();
+    await settle();
+    recorder.set(['bram'], true);
+    requests[2].resolve();
+    await settle();
+    expect(requests.map(r => r.recordEveryone)).toEqual([true, true, false]);
+});
+
+test('someone who gets another answer does not go back to the result of before', async () => {
+    const { attendances, recorder, requests, sent } = init();
+    attendances[0].result = AttendanceResult.Excused;
+    recorder.set(['amira'], true);
+    requests[0].resolve();
+    await settle();
+    const changing = recorder.change(AttendanceChange.create({ memberId: 'amira', answer: AttendanceAnswer.Present }));
+    await settle();
+    // Waits for the change
+    recorder.set(['bram'], true);
+    await settle();
+    expect(requests).toHaveLength(2);
+    requests[1].resolve();
+    await changing;
+    await settle();
+    requests[2].resolve();
+    await settle();
+    recorder.set(['amira'], false);
+    expect(sent().slice(2)).toEqual([[['bram', AttendanceResult.Present]], [['amira', null]]]);
+});
+
+test('a change that fails without a connection does not lose the tap of before', async () => {
+    const { recorder, requests } = init();
+    recorder.set(['amira'], true);
+    requests[0].reject(networkError());
+    await settle();
+
+    const changing = recorder.change(AttendanceChange.create({ memberId: 'amira', answer: AttendanceAnswer.Absent, result: null }));
+    const failed = expect(changing).rejects.toThrow('Network error');
+    await settle();
+    requests[1].reject(networkError());
+    await settle();
+    requests[2].reject(networkError());
+    await failed;
+    await settle();
+    expect(recorder.isPresent('amira')).toBe(true);
+    expect(recorder.hasUnsavedChanges).toBe(true);
 });
 
 test('undoing gives back what was recorded before', async () => {

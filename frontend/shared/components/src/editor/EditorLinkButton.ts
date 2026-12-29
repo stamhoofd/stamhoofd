@@ -26,7 +26,7 @@ export const LinkButton = Node.create({
 
     renderHTML({ node }) {
         // A span in the editor, like a smart button, so a click on it edits the text. EmailStyler makes it a link.
-        return ['div', { 'data-type': 'linkButton' }, ['span', { href: node.attrs.href as string, class: 'button primary full-width' }, 0]];
+        return ['div', { 'data-type': 'linkButton' }, ['span', { href: node.attrs.href as string, class: 'button primary' }, 0]];
     },
 });
 
