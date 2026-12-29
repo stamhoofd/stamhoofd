@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException } from '@stamhoofd/common-errors';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { BalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
 import {
     BalanceItemStatus,
@@ -19,7 +19,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
 // Charge manual service fees every night
 registerRootTenantCron('service-fees', chargeServiceFees);
 
-async function chargeServiceFees() {
+export async function chargeServiceFees() {
     if (
         STAMHOOFD.environment !== 'development' &&
         (new Date().getHours() > 5 || new Date().getHours() < 2)
@@ -161,31 +161,29 @@ async function chargeServiceFees() {
                     .where('endDate', endOfDay)
                     .first(false);
 
-                if (existing) {
-                    existing.unitPrice += totalFees;
-                    await existing.save();
-                    BalanceItemService.scheduleUpdate(existing);
-                } else {
-                    await item.save();
-                    BalanceItemService.scheduleUpdate(item);
-                }
+                // Together, so an interrupted run or two runs at the same time never charge the same payments twice
+                await Database.beginTransaction(async () => {
+                    if (existing) {
+                        existing.unitPrice += totalFees;
+                        await existing.save();
+                        BalanceItemService.scheduleUpdate(existing);
+                    } else {
+                        await item.save();
+                        BalanceItemService.scheduleUpdate(item);
+                    }
 
-                const { changedRows } = await Payment.update()
-                    .where(
-                        'id',
-                        payments.map((p) => p.id),
-                    )
-                    .set('serviceFeeManualCharged', SQL.column('serviceFeeManual'))
-                    .update();
-                if (changedRows !== payments.length) {
-                    void reportException({
-                        error: new Error('Updated fewer manual service fees than expected'),
-                        boundary: 'backend.payment.incomplete_service_fee_update',
-                        logger,
-                        body: 'Updated fewer manual service fees than expected',
-                        attributes: { expectedCount: payments.length, changedRows },
-                    });
-                }
+                    const { changedRows } = await Payment.update()
+                        .where(
+                            'id',
+                            payments.map((p) => p.id),
+                        )
+                        .where('serviceFeeManualCharged', 0)
+                        .set('serviceFeeManualCharged', SQL.column('serviceFeeManual'))
+                        .update();
+                    if (changedRows !== payments.length) {
+                        throw new Error('Some service fees are already charged');
+                    }
+                });
             }
         }
     }

@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException } from '@stamhoofd/common-errors';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { BalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
 import type { PaymentProvider } from '@stamhoofd/structures';
 import {
@@ -200,34 +200,29 @@ export async function chargeTransferFees() {
                               (e) => !e.relations.has(BalanceItemRelationType.PaymentProvider),
                           );
 
-                    if (existing) {
-                        existing.unitPrice += totalFees;
-                        await existing.save();
-                        BalanceItemService.scheduleUpdate(existing);
-                    } else {
-                        await item.save();
-                        BalanceItemService.scheduleUpdate(item);
-                    }
+                    // Together, so an interrupted run or two runs at the same time never charge the same payments twice
+                    await Database.beginTransaction(async () => {
+                        if (existing) {
+                            existing.unitPrice += totalFees;
+                            await existing.save();
+                            BalanceItemService.scheduleUpdate(existing);
+                        } else {
+                            await item.save();
+                            BalanceItemService.scheduleUpdate(item);
+                        }
 
-                    const { changedRows } = await Payment.update()
-                        .where(
-                            'id',
-                            payments.map((p) => p.id),
-                        )
-                        .set('transferFeeManualCharged', SQL.column('transferFeeManual'))
-                        .update();
-                    if (changedRows !== payments.length) {
-                        void reportException({
-                            error: new Error('Updated fewer manual transfer fees than expected'),
-                            boundary: 'backend.payment.incomplete_transfer_fee_update',
-                            logger,
-                            body: 'Updated fewer manual transfer fees than expected',
-                            attributes: {
-                                expectedCount: payments.length,
-                                changedRows,
-                            },
-                        });
-                    }
+                        const { changedRows } = await Payment.update()
+                            .where(
+                                'id',
+                                payments.map((p) => p.id),
+                            )
+                            .where('transferFeeManualCharged', 0)
+                            .set('transferFeeManualCharged', SQL.column('transferFeeManual'))
+                            .update();
+                        if (changedRows !== payments.length) {
+                            throw new Error('Some transfer fees are already charged');
+                        }
+                    });
                 }
             }
         }
