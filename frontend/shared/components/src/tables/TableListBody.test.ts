@@ -3641,7 +3641,8 @@ test('keeps known group counts including zero during a delayed toggle', async ()
     await afterScroll();
     expect(counts()).toEqual(['0', '2']);
     // Only the heading that came into view is counted
-    expect(count.mock.calls.map(([filter]) => filter)).toEqual([0, 1, 2].map(key => ({ group: { $eq: key } })));
+    await expect.poll(() => count.mock.calls.map(([filter]) => filter)).toEqual([0, 1, 2].map(key => ({ group: { $eq: key } })));
+    expect(counts()).toEqual(['0', '2']);
     release();
     await afterScroll();
     expect(counts().slice(0, 2)).toEqual(['0', '2']);
