@@ -77,7 +77,7 @@ function openItem(item: InvoicedBalanceItem) {
         .filter(i => i.balanceItemId === item.balanceItemId)
         .reduce((sum, i) => sum + i.balanceInvoicedAmount, 0);
 
-    showFees({ balanceItemId: item.balanceItemId, title: item.name, coveredAmount });
+    showFees({ balanceItemId: item.balanceItemId, title: item.name, coveredAmount, openedFrom: 'invoice' });
 }
 
 async function showVATDetails(event: MouseEvent) {

@@ -50,7 +50,7 @@ test.describe('Payments behind service and transaction fees', () => {
         return item;
     }
 
-    async function seed({ paidFees = 7800 } = {}) {
+    async function seed({ paidFees = 7800, feePrice = 7800 } = {}) {
         const runId = `${WorkerData.id}-${Date.now()}`;
         const seller = await new OrganizationFactory({ name: 'Ledenplatform', uri: `seller-${runId}` }).create();
         seller.meta.invoicesEnabled = true;
@@ -97,7 +97,7 @@ test.describe('Payments behind service and transaction fees', () => {
         const occurredAt = new Date(Date.UTC(2026, 11, 10, 15));
         const feeItem = await createFeeItem(seller, organization, {
             type: BalanceItemType.TransferFee,
-            unitPrice: 7800,
+            unitPrice: feePrice,
             VATIncluded: true,
             status: BalanceItemStatus.Hidden,
             startDate: day,
@@ -238,18 +238,32 @@ test.describe('Payments behind service and transaction fees', () => {
         await expect(feeRows(page)).toHaveCount(2);
         await expect(feeRows(page).filter({ hasText: 'Emma Peeters' })).toContainText(/€\s0,44/);
         await expect(feeRows(page).filter({ hasText: 'Noor Peeters' })).toContainText(/€\s0,34/);
-        await expect(page.getByText(/De lijn die je opende/)).toHaveCount(0);
+        await expect(page.getByText(/Deze factuur dekt/)).toHaveCount(0);
     });
 
-    test('opens the payments of transaction fees from a payment that covers a part of them', async ({ page }) => {
-        await openFinances(page, { paidFees: 5000 });
+    async function openFeesFromPayment(page: Page, options: Parameters<typeof seed>[0]) {
+        await openFinances(page, options);
         await page.getByRole('heading', { name: 'Facturen en betaalinstellingen' }).click();
         await page.getByRole('button', { name: /^Betalingen Een overzicht/ }).click();
         await page.getByRole('heading', { name: 'Afhouding van je balans' }).click();
-        await expect(page.getByTestId('payment-view')).toBeVisible();
-
         await page.getByTestId('payment-view').getByRole('button', { name: /Transactiekosten op 10 december 2026/ }).click();
-        await expect(page.getByText(/gaat over €\s0,50 van deze kosten/)).toBeVisible();
         await expect(feeRows(page)).toHaveCount(2);
+    }
+
+    test('opens the payments of transaction fees from a payment that covers a part of them', async ({ page }) => {
+        await openFeesFromPayment(page, { paidFees: 5000 });
+        await expect(page.getByText(/Deze betaling dekt €\s0,50 van de €\s0,78/)).toBeVisible();
+    });
+
+    test('mentions a correction when a payment covers more than the fees', async ({ page }) => {
+        await openFeesFromPayment(page, { feePrice: 5000 });
+        await expect(page.getByText(/Deze betaling dekt €\s0,78, maar de kosten zijn achteraf gecorrigeerd naar €\s0,50/)).toBeVisible();
+        await expect(page.getByText(/tellen samen op tot/)).toHaveCount(0);
+    });
+
+    test('mentions a correction when the opened payment is a refund', async ({ page }) => {
+        await openFeesFromPayment(page, { feePrice: 5000, paidFees: -5000 });
+        await expect(page.getByText(/Dit is een correctie van €\s0,50/)).toBeVisible();
+        await expect(page.getByText(/tellen samen op tot/)).toHaveCount(0);
     });
 });

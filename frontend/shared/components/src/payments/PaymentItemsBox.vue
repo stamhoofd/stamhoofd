@@ -52,11 +52,15 @@ const present = usePresent();
 const { canShowFees, showFees } = useShowBalanceItemFees();
 const sortedItems = computed(() => sortBalanceItemPayments(props.payment.balanceItemPayments));
 
-async function openItem({ balanceItem, price }: BalanceItemPaymentDetailed) {
+async function openItem({ balanceItem }: BalanceItemPaymentDetailed) {
     if (props.canWrite) {
         await editBalanceItem(balanceItem);
     } else if (canShowFees(balanceItem)) {
-        showFees({ balanceItemId: balanceItem.id, title: balanceItem.itemTitle, coveredAmount: price });
+        // A payment can have more than one line for the same balance item
+        const coveredAmount = props.payment.balanceItemPayments
+            .filter(p => p.balanceItem.id === balanceItem.id)
+            .reduce((sum, p) => sum + p.price, 0);
+        showFees({ balanceItemId: balanceItem.id, title: balanceItem.itemTitle, coveredAmount, openedFrom: 'payment' });
     }
 }
 
