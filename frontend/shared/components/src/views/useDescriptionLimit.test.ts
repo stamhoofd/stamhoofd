@@ -91,7 +91,7 @@ test('shows the whole description when everything fits or when there is no form'
     const screen = fits.mount();
     await settle();
     expect(fits.state.limit).toBeNull();
-    screen.unmount();
+    await screen.unmount();
 
     const withoutForm = createForm({ description: 1000, form: 50, hasForm: false });
     withoutForm.mount();
