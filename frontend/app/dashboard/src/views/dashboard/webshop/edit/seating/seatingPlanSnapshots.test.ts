@@ -38,7 +38,7 @@ beforeEach(() => {
         return context;
     } as typeof getContext);
 
-    // Linux places letters on whole pixels, which moves the numbers in the seats. This gives them the same place as on a Mac.
+    // Linux also places letters on whole pixels, which moves the numbers in the seats. This gives them the same place as on a Mac.
     textStyle.textContent = '* { text-rendering: geometricPrecision !important; }';
     document.head.append(textStyle);
 

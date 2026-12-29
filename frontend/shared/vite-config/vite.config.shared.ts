@@ -200,6 +200,8 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
                 },
                 provider: playwright({
                     actionTimeout: 5_000,
+                    // Linux moves the edges of letters to whole pixels, so screenshots would differ from the ones made on a Mac
+                    launchOptions: { args: ['--font-render-hinting=none'] },
                 }),
                 enabled: true,
                 headless: true,
