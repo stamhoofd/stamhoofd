@@ -35,6 +35,7 @@ test.each([
     { status: UitpasRegistrationStatus.RegistrationFailed, text: 'Registreren bij UiTPAS mislukt' },
     { status: UitpasRegistrationStatus.CancellationFailed, text: 'Annuleren bij UiTPAS mislukt' },
     { status: UitpasRegistrationStatus.NotLinked, text: 'Niet geregistreerd bij UiTPAS, want er was geen UiTPAS-evenement gekoppeld' },
+    { status: UitpasRegistrationStatus.NotRegistered, text: 'Nog niet geregistreerd bij UiTPAS' },
 ])('shows the status of a single number ($status)', ({ status, text }) => {
     expect(getLines(['0900011354819'], [{ uitpasNumber: '0900011354819', status }])).toEqual([$t(text)]);
 });

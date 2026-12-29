@@ -14,7 +14,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Context } from '../../../../helpers/Context.js';
 import { getNextPageRequest } from '../../../../helpers/getNextPageRequest.js';
 import { LimitedFilteredRequestHelper } from '../../../../helpers/LimitedFilteredRequestHelper.js';
-import { uitpasRegistrationFilterCompilers } from '../../../../sql-filters/uitpas-registrations.js';
+import { getUitpasRegistrationFilterCompilers } from '../../../../sql-filters/uitpas-registrations.js';
 import { uitpasRegistrationSorters } from '../../../../sql-sorters/uitpas-registrations.js';
 
 type Params = { id: string };
@@ -23,6 +23,10 @@ type Body = undefined;
 type ResponseBody = PaginatedResponse<UitpasRegistration[], LimitedFilteredRequest>;
 
 const table = WebshopUitpasNumber.table;
+
+function getLinkedProductIds(webshop: Webshop) {
+    return webshop.products.filter((p) => p.uitpasEvent !== null).map((p) => p.id);
+}
 
 /**
  * The UiTPAS numbers that were used in the orders of a webshop, and whether UiTPAS knows about them
@@ -65,6 +69,7 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
     }
 
     static async buildQuery(webshop: Webshop, q: CountFilteredRequest | LimitedFilteredRequest) {
+        const filterCompilers = getUitpasRegistrationFilterCompilers(getLinkedProductIds(webshop));
         const query = SQL.select(SQL.wildcard(table))
             .from(SQL.table(table))
             .join(
@@ -76,7 +81,7 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
             .where(SQL.column(table, 'webshopId'), webshop.id);
 
         if (q.filter) {
-            query.where(await compileToSQLFilter(q.filter, uitpasRegistrationFilterCompilers));
+            query.where(await compileToSQLFilter(q.filter, filterCompilers));
         }
 
         if (q.search) {
@@ -89,16 +94,14 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
                             { customerName: { $contains: q.search } },
                         ],
                     },
-                    uitpasRegistrationFilterCompilers,
+                    filterCompilers,
                 ),
             );
         }
 
         if (q instanceof LimitedFilteredRequest) {
             if (q.pageFilter) {
-                query.where(
-                    await compileToSQLFilter(q.pageFilter, uitpasRegistrationFilterCompilers),
-                );
+                query.where(await compileToSQLFilter(q.pageFilter, filterCompilers));
             }
 
             q.sort = assertSort(q.sort, [{ key: 'id' }]);
@@ -114,6 +117,7 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
 
         const query = await GetUitpasRegistrationsEndpoint.buildQuery(webshop, request.query);
         const results = await this.getStructures(
+            webshop,
             WebshopUitpasNumber.fromRows(await query.fetch(), table),
         );
 
@@ -125,7 +129,11 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
         );
     }
 
-    private async getStructures(rows: WebshopUitpasNumber[]): Promise<UitpasRegistration[]> {
+    private async getStructures(
+        webshop: Webshop,
+        rows: WebshopUitpasNumber[],
+    ): Promise<UitpasRegistration[]> {
+        const linkedProductIds = getLinkedProductIds(webshop);
         const orderIds = [...new Set(rows.map((row) => row.orderId))];
         const orders = new Map(
             (orderIds.length > 0 ? await Order.getByIDs(...orderIds) : []).map((o) => [o.id, o]),
@@ -139,7 +147,7 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
             }
             return UitpasRegistration.create({
                 id: row.id,
-                status: this.getStatus(row),
+                status: this.getStatus(row, linkedProductIds),
                 uitpasNumber: row.uitpasNumber,
                 productId: row.productId,
                 label: row.basePriceLabel,
@@ -153,15 +161,21 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
         });
     }
 
-    private getStatus(row: WebshopUitpasNumber): UitpasRegistrationStatus {
+    private getStatus(
+        row: WebshopUitpasNumber,
+        linkedProductIds: string[],
+    ): UitpasRegistrationStatus {
         if (row.cancellationFailedAt) {
             return UitpasRegistrationStatus.CancellationFailed;
         }
         if (row.ticketSaleId) {
             return UitpasRegistrationStatus.Registered;
         }
-        return row.uitpasEventUrl
-            ? UitpasRegistrationStatus.RegistrationFailed
+        if (row.uitpasEventUrl) {
+            return UitpasRegistrationStatus.RegistrationFailed;
+        }
+        return linkedProductIds.includes(row.productId)
+            ? UitpasRegistrationStatus.NotRegistered
             : UitpasRegistrationStatus.NotLinked;
     }
 }

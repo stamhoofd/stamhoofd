@@ -3,7 +3,7 @@ import { setup, test } from '../test-fixtures/base.js';
 setup();
 
 // other imports
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService, UitpasMocker } from '@stamhoofd/backend/tests/helpers';
@@ -104,6 +104,27 @@ async function enableReducedExtraCosts(page: Page, webshop: Webshop, { discount 
     await expect(productView).toHaveCount(0);
     await productList.getByTestId('save-button').click();
     await expect(productList).toHaveCount(0, { timeout: 15_000 });
+}
+
+/**
+ * A visitor orders one ticket with the social tariff
+ */
+async function orderSocialTariff(browser: Browser, webshop: Webshop, uitpasNumber = '0900011354819') {
+    const visitorContext = await browser.newContext();
+    const visitorPage = await visitorContext.newPage();
+    const flow = new WebshopOrderFlow(visitorPage, { cartEnabled: true });
+    await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+    await visitorPage.getByTestId('product-box').filter({ hasText: 'Voorstelling' }).click();
+    const cartItemView = visitorPage.getByTestId('cart-item-view');
+    await cartItemView.locator('label').filter({ hasText: 'Kansentarief' }).click();
+    await cartItemView.getByTestId('uitpas-input').fill(uitpasNumber);
+    await cartItemView.getByTestId('save-button').click();
+    await expect(visitorPage.getByTestId('cart-added-toast').first()).toBeVisible();
+    await flow.goToCheckout();
+    await flow.fillCustomer();
+    await flow.confirmPayment();
+    await flow.expectOrderConfirmed();
+    await visitorContext.close();
 }
 
 test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', () => {
@@ -268,26 +289,68 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         expect(saved!.products[0].prices.map(p => p.price)).toEqual([30_00_00, 6_00_00]);
     });
 
+    test('an administrator registers orders from before the UiTPAS event was linked', async ({ page, browser }) => {
+        const { organization, webshop } = await createWebshop({ linked: false, seats: false });
+        uitpasMocker.tariffShare = 0.1;
+        await orderSocialTariff(browser, webshop);
+        await orderSocialTariff(browser, webshop, '0900011354829');
+
+        await loginAsAdmin(page, organization);
+        const dashboard = new DashboardPage(page);
+        const openRegistrations = async () => {
+            await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+            await dashboard.openTab(DashboardTab.Webshops);
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+            await page.getByTestId('open-uitpas-registrations-button').click();
+        };
+        const registration = page.getByTestId('table-row').filter({ hasText: '0900 011 354 819', visible: true });
+        const message = page.getByTestId('uitpas-not-registered-message');
+        await openRegistrations();
+        await expect(registration).toContainText('Niet gekoppeld');
+        await expect(message).toHaveCount(0);
+
+        const model = (await Webshop.getByID(webshop.id))!;
+        model.products[0].uitpasEvent = UitpasEventResponse.create({ url: 'https://io-test.uitdatabank.be/event/test-event', name: 'Voorstelling' });
+        await model.save();
+        await openRegistrations();
+        await expect(registration).toContainText('Nog niet geregistreerd');
+        await expect(message).toContainText('2 kansentarieven');
+
+        // The order has the same button. UiTPAS asks € 2 instead of € 4
+        await registration.click();
+        const orderView = page.getByTestId('order-view');
+        await expect(orderView.getByTestId('order-item-uitpas-status')).toHaveText('Nog niet geregistreerd bij UiTPAS');
+        await expect(orderView).toContainText('€ 4');
+        await orderView.getByTestId('uitpas-not-registered-message').getByRole('button').click();
+        await page.getByTestId('centered-message').getByRole('button', { name: 'Registreren' }).click();
+        await expect(page.getByTestId('toast-box')).toContainText('Gelukt');
+        await expect(orderView.getByTestId('order-item-uitpas-status')).toHaveText('Geregistreerd bij UiTPAS');
+        await expect(orderView).toContainText('€ 2');
+        await expect(orderView).not.toContainText('€ 4');
+        await page.keyboard.press('Escape');
+        await expect(registration).toContainText('Geregistreerd');
+
+        // All other orders at once
+        const other = page.getByTestId('table-row').filter({ hasText: '0900 011 354 829', visible: true });
+        await expect(other).toContainText('Nog niet geregistreerd');
+        await expect(message).toContainText('1 kansentarief');
+        await message.getByRole('button').click();
+        await page.getByTestId('centered-message').getByRole('button', { name: 'Registreren' }).click();
+        await expect(message).toHaveCount(0);
+        await expect(other).not.toContainText('Nog niet');
+        await expect(other).toContainText('Geregistreerd');
+        expect(uitpasMocker.ticketSales).toEqual([
+            { uitpasNumber: '0900011354819', regularPrice: '20.00' },
+            { uitpasNumber: '0900011354829', regularPrice: '20.00' },
+        ]);
+    });
+
     test('an administrator registers a social tariff again after UiTPAS was unavailable', async ({ page, browser }) => {
         const { organization, webshop } = await createWebshop({ linked: true, seats: false });
         uitpasMocker.ticketSalesUnavailable = true;
         uitpasMocker.tariffShare = 0.2;
 
-        const visitorContext = await browser.newContext();
-        const visitorPage = await visitorContext.newPage();
-        const flow = new WebshopOrderFlow(visitorPage, { cartEnabled: true });
-        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
-        await visitorPage.getByTestId('product-box').filter({ hasText: 'Voorstelling' }).click();
-        const cartItemView = visitorPage.getByTestId('cart-item-view');
-        await cartItemView.locator('label').filter({ hasText: 'Kansentarief' }).click();
-        await cartItemView.getByTestId('uitpas-input').fill('0900011354819');
-        await cartItemView.getByTestId('save-button').click();
-        await expect(visitorPage.getByTestId('cart-added-toast').first()).toBeVisible();
-        await flow.goToCheckout();
-        await flow.fillCustomer();
-        await flow.confirmPayment();
-        await flow.expectOrderConfirmed();
-        await visitorContext.close();
+        await orderSocialTariff(browser, webshop);
 
         await loginAsAdmin(page, organization);
         const dashboard = new DashboardPage(page);

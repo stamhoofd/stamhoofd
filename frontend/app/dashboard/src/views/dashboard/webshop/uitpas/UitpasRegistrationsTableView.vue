@@ -12,6 +12,8 @@
         :list-row="uitpasRegistrationListRow"
         @click="openOrder"
     >
+        <UitpasNotRegisteredMessage v-if="notRegisteredCount > 0" :count="notRegisteredCount" @register="registerAll" />
+
         <template #empty>
             {{ $t('Er zijn nog geen bestellingen met een UiTPAS-nummer.') }}
         </template>
@@ -32,18 +34,22 @@ import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEve
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { FilterWrapperMarker, PrivateOrderWithTickets, SortItemDirection } from '@stamhoofd/structures';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { CountFilteredRequest, FilterWrapperMarker, LimitedFilteredRequest, PrivateOrderWithTickets, SortItemDirection } from '@stamhoofd/structures';
 import type { UitpasRegistration } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import { getUitpasRegistrationStatusName, UitpasRegistrationStatus } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
+import { computed, ref, watch } from 'vue';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import type { WebshopManager } from '../WebshopManager';
+import UitpasNotRegisteredMessage from './UitpasNotRegisteredMessage.vue';
 import { uitpasRegistrationListRow } from './uitpasRegistrationListRow';
-import { uitpasRegistrationsChangedEvent, useRetryUitpasRegistrations } from './useRetryUitpasRegistrations';
+import { uitpasRegistrationsChangedEvent, useUitpasRegistrationActions } from './useUitpasRegistrationActions';
 import { useUitpasRegistrationsObjectFetcher } from './useUitpasRegistrationsObjectFetcher';
 
 type ObjectType = UitpasRegistration;
@@ -56,12 +62,46 @@ const props = defineProps<{
 }>();
 
 const auth = useAuth();
-const retryUitpasRegistrations = useRetryUitpasRegistrations(props.webshopManager.preview.id);
+const { retry, register } = useUitpasRegistrationActions(props.webshopManager.preview.id);
 const present = usePresent();
 const webshopId = props.webshopManager.preview.id;
-const tableObjectFetcher = useTableObjectFetcher<ObjectType>(useUitpasRegistrationsObjectFetcher(webshopId));
+const objectFetcher = useUitpasRegistrationsObjectFetcher(webshopId);
+const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 
-useGlobalEventListener(uitpasRegistrationsChangedEvent, () => tableObjectFetcher.reset(true, true));
+useGlobalEventListener(uitpasRegistrationsChangedEvent, () => {
+    tableObjectFetcher.reset(true, true);
+    updateNotRegisteredCount().catch(reportCaughtException('browser.dashboard.uitpas_registrations'));
+});
+
+const canWrite = computed(() => auth.canAccessWebshop(props.webshopManager.preview, PermissionLevel.Write));
+const notRegisteredFilter: StamhoofdFilter = { status: UitpasRegistrationStatus.NotRegistered };
+const notRegisteredCount = ref(0);
+let countRequests = 0;
+
+/** Only webshops with a linked UiTPAS event can have orders from before the event was linked */
+const mayHaveNotRegistered = computed(() => canWrite.value && !!props.webshopManager.webshop?.products.some(p => p.uitpasEvent !== null));
+
+async function updateNotRegisteredCount() {
+    const request = ++countRequests;
+    const count = mayHaveNotRegistered.value ? await objectFetcher.fetchCount(new CountFilteredRequest({ filter: notRegisteredFilter })) : 0;
+    if (request === countRequests) {
+        notRegisteredCount.value = count;
+    }
+}
+
+// The table doesn't wait for this
+watch(mayHaveNotRegistered, () => {
+    updateNotRegisteredCount().catch(reportCaughtException('browser.dashboard.uitpas_registrations'));
+}, { immediate: true });
+props.webshopManager.loadWebshopIfNeeded().catch(reportCaughtException('browser.dashboard.uitpas_registrations'));
+
+async function registerAll() {
+    try {
+        await register(async () => await fetchAll(new LimitedFilteredRequest({ filter: notRegisteredFilter, limit: 100 }), objectFetcher));
+    } catch (e) {
+        Toast.fromError(e).show();
+    }
+}
 
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
@@ -69,7 +109,7 @@ const allColumns: Column<ObjectType, any>[] = [
         name: $t('%wF'),
         getValue: object => object.uitpasNumber,
         format: value => DataValidator.formatUitpasNumber(value),
-        minimumWidth: 130,
+        minimumWidth: 150,
         recommendedWidth: 180,
     }),
 
@@ -82,11 +122,12 @@ const allColumns: Column<ObjectType, any>[] = [
             switch (value) {
                 case UitpasRegistrationStatus.Registered: return 'success';
                 case UitpasRegistrationStatus.NotLinked: return 'gray';
+                case UitpasRegistrationStatus.NotRegistered: return 'warn';
                 default: return 'error';
             }
         },
-        minimumWidth: 170,
-        recommendedWidth: 180,
+        minimumWidth: 185,
+        recommendedWidth: 190,
         allowSorting: false,
     }),
 
@@ -203,9 +244,9 @@ const actions: TableAction<ObjectType>[] = [
         groupIndex: 1,
         needsSelection: true,
         allowAutoSelectAll: true,
-        enabled: () => auth.canAccessWebshop(props.webshopManager.preview, PermissionLevel.Write),
+        enabled: () => canWrite.value,
         disableIfAll: registration => !registration.isFailed,
-        handler: retryUitpasRegistrations,
+        handler: retry,
     }),
 ];
 

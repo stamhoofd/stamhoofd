@@ -6,6 +6,7 @@ import { RetryUitpasRegistrationRequest } from '@stamhoofd/structures/webshops/U
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { Context } from '../../../../helpers/Context.js';
+import { OrderUitpasService } from '../../../../services/uitpas/OrderUitpasService.js';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
 import { GetUitpasRegistrationsEndpoint } from './GetUitpasRegistrationsEndpoint.js';
 
@@ -15,7 +16,8 @@ type Body = RetryUitpasRegistrationRequest;
 type ResponseBody = undefined;
 
 /**
- * Registers and cancels the ticket sales of an order at UiTPAS again, when that failed before
+ * Registers and cancels the ticket sales of an order at UiTPAS again, when that failed before or when the UiTPAS event was
+ * linked after the order was placed
  */
 export class RetryUitpasRegistrationEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     bodyDecoder = RetryUitpasRegistrationRequest as Decoder<RetryUitpasRegistrationRequest>;
@@ -48,7 +50,15 @@ export class RetryUitpasRegistrationEndpoint extends Endpoint<Params, Query, Bod
             throw Context.auth.notFoundOrNoAccess();
         }
 
-        await UitpasService.retryTicketSales(order.id);
+        if (
+            request.body.includeNotRegistered &&
+            (await OrderUitpasService.linkEvents(webshop.id, order.id))
+        ) {
+            // Don't try again at once: after a timeout, UiTPAS can still be registering the numbers
+            await UitpasService.throwIfNotRegistered(order);
+        } else {
+            await UitpasService.retryTicketSales(order.id);
+        }
         return new Response(undefined);
     }
 }

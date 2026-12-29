@@ -130,6 +130,14 @@ function getUitpasTicketSales(order: Order): UitpasTicketSale[] {
     return ticketSales;
 }
 
+function createNotRegisteredError() {
+    return new SimpleError({
+        code: 'uitpas_ticket_sale_not_registered',
+        message: 'Not all UiTPAS ticket sales are registered',
+        human: $t('%1BX'),
+    });
+}
+
 function toError(e: unknown): Error {
     return e instanceof Error ? e : new Error('Unknown UiTPAS error', { cause: e });
 }
@@ -229,6 +237,22 @@ export class UitpasService {
     }
 
     /**
+     * Throws when registering or canceling a ticket sale of this order failed the last time
+     */
+    static async throwIfNotRegistered(order: Order): Promise<void> {
+        const rows = await this.getWebshopUitpasNumberFromDb(order);
+        if (
+            rows.some(
+                (row) =>
+                    row.cancellationFailedAt !== null ||
+                    (row.uitpasEventUrl !== null && row.ticketSaleId === null),
+            )
+        ) {
+            throw createNotRegisteredError();
+        }
+    }
+
+    /**
      * @returns The first error when UiTPAS didn't register or cancel everything. The rows in the database keep track of
      * what failed.
      */
@@ -300,11 +324,7 @@ export class UitpasService {
                 registered = result.registered;
                 error ??= result.error;
                 if (registered.size < toBeRegistered.filter((t) => t.uitpasEventUrl).length) {
-                    error ??= new SimpleError({
-                        code: 'uitpas_ticket_sale_not_registered',
-                        message: 'Not all UiTPAS ticket sales are registered',
-                        human: $t('%1BX'),
-                    });
+                    error ??= createNotRegisteredError();
                 }
             } catch (e) {
                 error ??= toError(e);
@@ -598,7 +618,7 @@ export class UitpasService {
 
     /**
      * @param options.replaceOutdatedTariffs Store the new tariff when the options, seats or settings changed since UiTPAS
-     * calculated it, instead of throwing. The prices of the order need to be updated afterwards.
+     * calculated it, or when the event was linked afterwards, instead of throwing. The prices of the order need to be updated afterwards.
      */
     static async validateCart(
         organizationId: string,
@@ -696,6 +716,14 @@ export class UitpasService {
                     );
                 }
                 for (let i = 0; i < verified.length; i++) {
+                    // The price is no tariff of UiTPAS when the event was linked after the order was placed
+                    const wasNotLinked = savedNumbers.some(
+                        (row) =>
+                            row.productId === item.product.id &&
+                            row.uitpasNumber === item.uitpasNumbers[i].uitpasNumber &&
+                            row.uitpasEventUrl === null,
+                    );
+                    const isOutdated = wasNotLinked || item.getUitpasTariff(i) === null;
                     if (item.uitpasNumbers[i].uitpasTariffId !== verified[i].uitpasTariffId) {
                         // silently update
                         item.uitpasNumbers[i].uitpasTariffId = verified[i].uitpasTariffId;
@@ -704,7 +732,7 @@ export class UitpasService {
                     const orderPrice = item.productPrice.reducesExtraCosts
                         ? item.calculatedPrices[i].price
                         : (item.getUitpasTariff(i) ?? item.productPrice.price);
-                    const canReplace = replaceOutdatedTariffs && item.getUitpasTariff(i) === null;
+                    const canReplace = replaceOutdatedTariffs && isOutdated;
                     if (orderPrice !== verified[i].price && !canReplace) {
                         throw new SimpleError({
                             code: 'uitpas_social_tariff_price_mismatch',

@@ -415,56 +415,7 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                         model.status !== OrderStatus.Deleted &&
                         previousToPay !== model.totalToPay
                     ) {
-                        const items = await BalanceItem.where({ orderId: model.id });
-                        if (items.length >= 1) {
-                            model.markUpdated();
-
-                            const paidItem =
-                                items.find(
-                                    (i) => i.status === BalanceItemStatus.Due && i.pricePaid !== 0,
-                                ) ?? items[0];
-
-                            BalanceItemService.setFullOrderPrice(paidItem, model);
-
-                            if (model.isDue) {
-                                paidItem.status = BalanceItemStatus.Due;
-                            } else {
-                                paidItem.status = BalanceItemStatus.Canceled;
-                            }
-                            // Never put the random number a deleted order got in the name
-                            if (!OrderService.hasDeletedNumber(model)) {
-                                paidItem.name = model.generateBalanceDescription(webshop);
-                            }
-                            await paidItem.save();
-
-                            // Zero out the other items
-                            const otherItems = items.filter((i) => i.id !== paidItem.id);
-                            await BalanceItem.deleteItems(otherItems);
-
-                            // priceOpen is only updated by this query
-                            await BalanceItemService.updatePaidAndPending(items);
-                        } else if (items.length === 0 && model.totalToPay > 0) {
-                            model.markUpdated();
-                            const balanceItem = new BalanceItem();
-                            balanceItem.orderId = model.id;
-                            balanceItem.type = BalanceItemType.Order;
-                            balanceItem.unitPrice = model.data.totalPrice;
-                            balanceItem.amount = 1;
-                            balanceItem.status = BalanceItemStatus.Due;
-                            balanceItem.name = model.generateBalanceDescription(webshop);
-                            balanceItem.pricePaid = 0;
-                            balanceItem.organizationId = organization.id;
-                            balanceItem.relations = new Map([
-                                [
-                                    BalanceItemRelationType.Webshop,
-                                    BalanceItemRelation.create({
-                                        id: webshop.id,
-                                        name: new TranslatedString(webshop.meta.name),
-                                    }),
-                                ],
-                            ]);
-                            await balanceItem.save();
-                        }
+                        await OrderService.updateBalanceItems(model, webshop);
                     }
 
                     await AuditLogService.setContext(

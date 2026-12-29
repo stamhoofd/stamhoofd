@@ -7,7 +7,7 @@ import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { UitpasRegistration } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import type { Ref } from 'vue';
 import { ref, shallowRef, watch } from 'vue';
-import { uitpasRegistrationsChangedEvent } from './useRetryUitpasRegistrations';
+import { uitpasRegistrationsChangedEvent } from './useUitpasRegistrationActions';
 import { useUitpasRegistrationsObjectFetcher } from './useUitpasRegistrationsObjectFetcher';
 
 /**

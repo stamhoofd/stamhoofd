@@ -2,8 +2,10 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, Token, Webshop } from '@stamhoofd/models';
 import {
+    BalanceItem,
     Order,
     OrganizationFactory,
+    Payment,
     UitpasClientCredential,
     UserFactory,
     WebshopFactory,
@@ -12,13 +14,17 @@ import type { CountResponse, StamhoofdFilter } from '@stamhoofd/structures';
 import {
     Cart,
     CartItem,
+    CartItemOption,
     CountFilteredRequest,
     Customer,
     LimitedFilteredRequest,
+    Option,
+    OptionMenu,
     OrderData,
     OrderStatus,
     PaymentConfiguration,
     PaymentMethod,
+    PaymentStatus,
     Permissions,
     PrivateOrder,
     Product,
@@ -40,6 +46,7 @@ import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceTyp
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import type { UitpasMocker } from '../../../../../tests/helpers/UitpasApiMocker.js';
 import { initUitpasApi } from '../../../../../tests/init/initUitpasApi.js';
+import { PaymentService } from '../../../../services/PaymentService.js';
 import { SessionService } from '../../../../services/SessionService.js';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
 import { PlaceOrderEndpoint } from '../../webshops/PlaceOrderEndpoint.js';
@@ -49,7 +56,8 @@ import { PatchWebshopOrdersEndpoint } from './PatchWebshopOrdersEndpoint.js';
 import { RetryUitpasRegistrationEndpoint } from './RetryUitpasRegistrationEndpoint.js';
 
 const uitpasNumbers = ['0900011354819', '0900011354829'];
-const { Registered, RegistrationFailed, CancellationFailed, NotLinked } = UitpasRegistrationStatus;
+const { Registered, RegistrationFailed, CancellationFailed, NotLinked, NotRegistered } =
+    UitpasRegistrationStatus;
 const failedFilter = { status: { $in: [RegistrationFailed, CancellationFailed] } };
 
 describe('Endpoint.UitpasRegistrations', () => {
@@ -93,7 +101,13 @@ describe('Endpoint.UitpasRegistrations', () => {
         return await SessionService.createSession(user);
     }
 
-    async function createWebshop({ linked }: { linked: boolean }) {
+    async function createWebshop({
+        linked,
+        reduces = false,
+    }: {
+        linked: boolean;
+        reduces?: boolean;
+    }) {
         const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
         return await new WebshopFactory({
             organizationId: organization.id,
@@ -112,8 +126,17 @@ describe('Endpoint.UitpasRegistrations', () => {
                             name: 'UiTPAS',
                             price: 5_00_00,
                             uitpasBaseProductPriceId: basePrice.id,
+                            uitpasReducesExtraCosts: reduces,
+                            uitpasExtraCostsDiscount: 75_00,
                         }),
                     ],
+                    optionMenus: reduces
+                        ? [
+                              OptionMenu.create({
+                                  options: [Option.create({ name: 'Dinner', price: 10_00_00 })],
+                              }),
+                          ]
+                        : [],
                     uitpasEvent: linked
                         ? UitpasEventResponse.create({
                               url: 'https://io-test.uitdatabank.be/event/test-event',
@@ -130,6 +153,9 @@ describe('Endpoint.UitpasRegistrations', () => {
         const item = CartItem.create({
             product,
             productPrice: product.prices[1],
+            options: product.optionMenus.map((optionMenu) =>
+                CartItemOption.create({ optionMenu, option: optionMenu.options[0] }),
+            ),
             amount: numbers.length,
             uitpasNumbers: numbers.map((uitpasNumber) =>
                 UitpasNumberAndPrice.create({ uitpasNumber, price: 5_00_00 }),
@@ -192,12 +218,15 @@ describe('Endpoint.UitpasRegistrations', () => {
         return Object.fromEntries(results.map((r) => [r.uitpasNumber, r.status]));
     }
 
-    async function retry(order: Order, { token = admin, inWebshop = webshop } = {}) {
+    async function retry(
+        order: Order,
+        { token = admin, inWebshop = webshop, includeNotRegistered = false } = {},
+    ) {
         const r = Request.buildJson(
             'POST',
             `/webshop/${inWebshop.id}/uitpas-registrations/retry`,
             organization.getApiHost(),
-            RetryUitpasRegistrationRequest.create({ orderId: order.id }),
+            RetryUitpasRegistrationRequest.create({ orderId: order.id, includeNotRegistered }),
         );
         r.headers.authorization = 'Bearer ' + token.accessToken;
         await testServer.test(retryEndpoint, r);
@@ -256,6 +285,156 @@ describe('Endpoint.UitpasRegistrations', () => {
             [uitpasNumbers[0]]: NotLinked,
         });
         expect(await getStatuses(failedFilter, unlinked)).toEqual({});
+    });
+
+    describe('When the event is linked after the order was placed', () => {
+        let unlinked: Webshop;
+        let order: Order;
+
+        beforeEach(async () => {
+            unlinked = await createWebshop({ linked: false });
+            order = await placeOrder(uitpasNumbers, unlinked);
+            unlinked.products[0].uitpasEvent = webshop.products[0].uitpasEvent;
+            // Not a reason to change the price of the order
+            unlinked.products[0].prices[0].price = 40_00_00;
+            await unlinked.save();
+        });
+
+        async function getBalance() {
+            const items = await BalanceItem.where({ orderId: order.id });
+            return items.map((i) => [i.unitPrice, i.priceOpen]);
+        }
+
+        test('The numbers are only registered when asked for', async () => {
+            const notRegistered = {
+                [uitpasNumbers[0]]: NotRegistered,
+                [uitpasNumbers[1]]: NotRegistered,
+            };
+            expect(await getStatuses({ status: NotRegistered }, unlinked)).toEqual(notRegistered);
+            expect(await getStatuses({ status: NotLinked }, unlinked)).toEqual({});
+            expect(await getStatuses(failedFilter, unlinked)).toEqual({});
+
+            await retry(order, { inWebshop: unlinked });
+            expect(await getStatuses(null, unlinked)).toEqual(notRegistered);
+
+            await retry(order, { inWebshop: unlinked, includeNotRegistered: true });
+            expect(await getStatuses(null, unlinked)).toEqual({
+                [uitpasNumbers[0]]: Registered,
+                [uitpasNumbers[1]]: Registered,
+            });
+            expect(uitpasMocker.ticketSales.map((s) => s.regularPrice)).toEqual(['20.00', '20.00']);
+            expect((await Order.getByID(order.id))!.data.totalPrice).toBe(10_00_00);
+        });
+
+        test.each([
+            { name: 'lower', tariffShare: 0.1, total: 4_00_00, open: -6_00_00 },
+            { name: 'higher', tariffShare: 0.3, total: 12_00_00, open: 2_00_00 },
+        ])(
+            'A $name tariff changes the price of the order',
+            async ({ tariffShare, total, open }) => {
+                const [item] = await BalanceItem.where({ orderId: order.id });
+                const payment = (await Payment.getByID(order.paymentId!))!;
+                await PaymentService.handlePaymentStatusUpdate({
+                    payment,
+                    organization,
+                    status: PaymentStatus.Succeeded,
+                });
+                expect(item.unitPrice).toBe(10_00_00);
+                expect(await getBalance()).toEqual([[10_00_00, 0]]);
+
+                uitpasMocker.tariffShare = tariffShare;
+                await retry(order, { inWebshop: unlinked, includeNotRegistered: true });
+
+                expect((await Order.getByID(order.id))!.data.totalPrice).toBe(total);
+                expect(await getBalance()).toEqual([[total, open]]);
+                expect(uitpasMocker.ticketSales).toHaveLength(2);
+            },
+        );
+
+        test.each([
+            { name: 'the same', tariffShare: 0.25, total: 15_00_00 },
+            { name: 'another', tariffShare: 0.1, total: 6_00_00 },
+        ])(
+            'With $name tariff for the full price, including options',
+            async ({ tariffShare, total }) => {
+                const inWebshop = await createWebshop({ linked: false, reduces: true });
+                const withOption = await placeOrder(uitpasNumbers, inWebshop);
+                expect(withOption.data.totalPrice).toBe(15_00_00);
+                inWebshop.products[0].uitpasEvent = UitpasEventResponse.create({
+                    url: 'https://io-test.uitdatabank.be/event/other-event',
+                    name: 'Play',
+                });
+                await inWebshop.save();
+                uitpasMocker.tariffShare = tariffShare;
+
+                await retry(withOption, { inWebshop, includeNotRegistered: true });
+
+                expect((await Order.getByID(withOption.id))!.data.totalPrice).toBe(total);
+                expect(uitpasMocker.ticketSales.map((s) => s.regularPrice)).toEqual([
+                    '30.00',
+                    '30.00',
+                ]);
+            },
+        );
+
+        test('Compares the tariff with what was charged, not with the price stored with the number', async () => {
+            order.data = order.data.clone();
+            order.data.cart.items[0].uitpasNumbers.forEach((n) => (n.price = 2_00_00));
+            await order.save();
+            uitpasMocker.tariffShare = 0.1;
+
+            await retry(order, { inWebshop: unlinked, includeNotRegistered: true });
+
+            expect((await Order.getByID(order.id))!.data.totalPrice).toBe(4_00_00);
+        });
+
+        test('A number can not be registered twice for products with the same event', async () => {
+            order.data = order.data.clone();
+            const other = order.data.cart.items[0].clone();
+            other.id = 'other-item';
+            other.product.id = 'other-product';
+            order.data.cart.items.push(other);
+            await order.save();
+            const product = unlinked.products[0].clone();
+            product.id = 'other-product';
+            unlinked.products.push(product);
+            await unlinked.save();
+
+            await expect(
+                retry(order, { inWebshop: unlinked, includeNotRegistered: true }),
+            ).rejects.toThrow(STExpect.errorWithCode('duplicate_uitpas_numbers'));
+            expect(uitpasMocker.ticketSales).toHaveLength(0);
+        });
+
+        test('A failed registration is not sent a second time at once', async () => {
+            uitpasMocker.ticketSalesUnavailable = true;
+
+            await expect(
+                retry(order, { inWebshop: unlinked, includeNotRegistered: true }),
+            ).rejects.toThrow(STExpect.errorWithCode('uitpas_ticket_sale_not_registered'));
+
+            expect(uitpasMocker.ticketSaleRequests).toBe(1);
+            expect(Object.values(await getStatuses(null, unlinked))).toEqual([
+                RegistrationFailed,
+                RegistrationFailed,
+            ]);
+        });
+
+        test('Nothing changes when UiTPAS does not give the tariff', async () => {
+            uitpasMocker.remaining = 0;
+            uitpasMocker.tariffShare = 0.1;
+
+            await expect(
+                retry(order, { inWebshop: unlinked, includeNotRegistered: true }),
+            ).rejects.toThrow('no_remaining_social_tariff');
+
+            expect(await getStatuses({ status: NotRegistered }, unlinked)).toHaveProperty(
+                uitpasNumbers[0],
+            );
+            const saved = (await Order.getByID(order.id))!;
+            expect(saved.data.totalPrice).toBe(10_00_00);
+            expect(saved.data.cart.items[0].product.uitpasEvent).toBeNull();
+        });
     });
 
     test('A failed registration can be tried again', async () => {

@@ -43,6 +43,8 @@ function getStatus(status: UitpasRegistrationStatus): { label: string; icon: str
             return { label: $t('Annuleren bij UiTPAS mislukt'), icon: 'warning', variant: 'warning' };
         case UitpasRegistrationStatus.NotLinked:
             return { label: $t('Niet geregistreerd bij UiTPAS, want er was geen UiTPAS-evenement gekoppeld'), icon: 'info-circle' };
+        case UitpasRegistrationStatus.NotRegistered:
+            return { label: $t('Nog niet geregistreerd bij UiTPAS'), icon: 'info-circle' };
     }
 }
 </script>

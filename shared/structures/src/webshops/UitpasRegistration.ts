@@ -1,5 +1,6 @@
 import {
     AutoEncoder,
+    BooleanDecoder,
     DateDecoder,
     EnumDecoder,
     field,
@@ -24,9 +25,14 @@ export enum UitpasRegistrationStatus {
     CancellationFailed = 'CancellationFailed',
 
     /**
-     * Only used to check the pass, because no UiTPAS event was linked
+     * Only used to check the pass, because no UiTPAS event is linked
      */
     NotLinked = 'NotLinked',
+
+    /**
+     * Only used to check the pass, but the product was linked to a UiTPAS event after the order was placed
+     */
+    NotRegistered = 'NotRegistered',
 }
 
 /**
@@ -87,6 +93,8 @@ export function getUitpasRegistrationStatusName(status: UitpasRegistrationStatus
             return $t('Annuleren mislukt');
         case UitpasRegistrationStatus.NotLinked:
             return $t('Niet gekoppeld');
+        case UitpasRegistrationStatus.NotRegistered:
+            return $t('Nog niet geregistreerd');
     }
 }
 
@@ -96,4 +104,10 @@ export class RetryUitpasRegistrationRequest extends AutoEncoder {
      */
     @field({ decoder: StringDecoder })
     orderId: string;
+
+    /**
+     * Also register the numbers with status NotRegistered. The order then gets the price of the tariff of UiTPAS.
+     */
+    @field({ decoder: BooleanDecoder })
+    includeNotRegistered = false;
 }

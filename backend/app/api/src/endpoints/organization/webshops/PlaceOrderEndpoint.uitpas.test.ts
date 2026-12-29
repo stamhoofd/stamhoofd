@@ -496,6 +496,38 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         ]);
     });
 
+    test('Editing an order after linking an event with another tariff uses that tariff', async () => {
+        const webshop = await createWebshop({ linked: false, reduces: false });
+        const order = await placeOrder(webshop);
+        webshop.products[0].uitpasEvent = UitpasEventResponse.create({
+            url: 'https://io-test.uitdatabank.be/event/test-event',
+            name: 'Play',
+        });
+        await webshop.save();
+
+        const edited = await editOrder(order, (data) => {
+            data.customer.firstName = 'Jane';
+        });
+
+        // From € 4 to € 5 for both tickets
+        expect(edited.data.totalPrice).toBe(order.data.totalPrice + 2_00_00);
+        expect(uitpasMocker.ticketSales).toHaveLength(2);
+    });
+
+    test('An administrator can not save another price than the tariff of a new number', async () => {
+        const webshop = await createWebshop({ linked: true, reduces: false });
+        const order = await placeOrder(webshop, [5_00_00, 5_00_00]);
+
+        await expect(
+            editOrder(order, (data) => {
+                const [number] = data.cart.items[0].uitpasNumbers;
+                number.uitpasNumber = '0900011354839';
+                number.price = 4_00_00;
+                number.uitpasTariffId = null;
+            }),
+        ).rejects.toThrow(STExpect.errorWithCode('uitpas_social_tariff_price_mismatch'));
+    });
+
     test('An order can not have too many UiTPAS numbers', async () => {
         const product = Product.create({ name: 'Play' });
         const item = CartItem.create({
