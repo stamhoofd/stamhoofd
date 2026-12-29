@@ -13,7 +13,7 @@ export class UitpasNumberAndPrice extends AutoEncoder {
      * The price without social tariff, including options and seat, that UiTPAS calculated `price` for.
      * Null when `price` is only the social tariff of the base price.
      */
-    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: IntegerDecoder, nullable: true, version: 433 })
     regularPrice: number | null = null;
 
     @field({ decoder: StringDecoder, nullable: true })

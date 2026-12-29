@@ -29,7 +29,7 @@ export class UitpasPriceCheckRequest extends AutoEncoder {
     /**
      * The base price of every UiTPAS number, when they can differ (e.g. because of their seats). Replaces basePrice.
      */
-    @field({ decoder: new ArrayDecoder(IntegerDecoder), nullable: true, ...NextVersion })
+    @field({ decoder: new ArrayDecoder(IntegerDecoder), nullable: true, version: 433 })
     basePrices: number[] | null = null;
 }
 
