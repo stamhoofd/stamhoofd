@@ -108,7 +108,7 @@ Components that no view uses yet can get a test page in `frontend/app/web-app/pl
 
 ## Android and iOS tests (real keyboard)
 
-Files ending in `.android.spec.ts` run in a browser in an Android emulator, and files ending in `.ios.spec.ts` in Safari in an iOS simulator, with the real keyboard and real taps. They check that the keyboard does not cover the field the user types in or the button of a step, which no other test can: the other browsers have no keyboard. New versions of these browsers sometimes change this.
+Files ending in `.android.spec.ts` run in a browser in an Android emulator, and files ending in `.ios.spec.ts` in Safari in an iOS simulator, with the real keyboard and real taps. Files ending in `.android-app.spec.ts` and `.ios-app.spec.ts` do the same with our own app, which gets the height of the keyboard in another way. They check that the keyboard does not cover the field the user types in or the button of a step, which no other test can: the other browsers have no keyboard. New versions of these browsers sometimes change this.
 
 The weekly run in CI runs them, and reports a failure in Slack. Run them on a pull request with the label `ci: run weekly tests`, or on a branch with `gh workflow run ci.yml --ref <branch>`.
 
@@ -145,11 +145,24 @@ tests/playwright/scripts/start-ios-simulator.sh newest
 PLAYWRIGHT_IOS_DEVICE=<id> pnpm stam test e2e --workers 1
 ```
 
-With this variable, only the iOS tests run. Remove the iPhone afterwards with `xcrun simctl delete <id>`.
+With this variable, only the iOS tests run. To run only one of the tests, add for example `--grep "iOS app"`. Remove the iPhone afterwards with `xcrun simctl delete <id>`.
 
-Playwright cannot control Safari on iOS. The `.ios.spec.ts` file creates the webshop, and starts a UI test of the Xcode project in `ios/`, which has the steps and the checks. Use `Safari.tap()` and not `XCUIElement.tap()`: that one first scrolls to the element, which hides that our page did not.
+### Run the tests of our own app
 
-Safari only shows texts to that test, no test ids. The webshop of `createPhoneWebshop()` therefore gives buttons and fields their test id as label.
+Build the shared packages, build the app, and add the variable that the script prints to one of the commands above:
+
+```bash
+pnpm run build:shared
+tests/playwright/scripts/build-app.sh android   # or ios. Android needs Java 21 in JAVA_HOME
+```
+
+The app has no backend until a test gives it one with `phone.openApp()` or `iPhone.installApp()`. Use an emulator with Android 14 or later: the web view of older ones is too old for the app. Nothing tests the keyboard on Android 10 and older, where the app uses another method (`receiveKeyboardInsets` in `MainActivity.java`).
+
+### Write iOS tests
+
+Playwright cannot control Safari on iOS. The `.ios.spec.ts` or `.ios-app.spec.ts` file creates the data, and starts a UI test of the Xcode project in `ios/`, which has the steps and the checks. Use `Phone.tap()` and not `XCUIElement.tap()`: that one first scrolls to the element, which hides that our page did not.
+
+iOS only shows texts to that test, no test ids. The webshop of `createPhoneWebshop()` therefore gives buttons and fields their test id as label. The test of our own app searches the Dutch texts.
 
 ## Error resolving
 

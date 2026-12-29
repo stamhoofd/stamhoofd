@@ -8,7 +8,7 @@
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <form class="search-box input-icon-container icon search small gray" @submit.prevent>
-                <input ref="input" v-model="query" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%3u`)" data-testid="organization-search-input">
+                <input ref="input" :value="query" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%3u`)" data-testid="organization-search-input" @input="onInput">
             </form>
 
             <Spinner v-if="loadingResults" class="gray center" />
@@ -69,6 +69,10 @@ const props = withDefaults(
 const navigationActions = useNavigationActions();
 const loadingResults = ref(false);
 const query = ref('');
+/** Not `v-model`: that waits until the keyboard finishes the word, on Android sometimes only during a tap on a result. */
+const onInput = (event: Event) => {
+    query.value = (event.target as HTMLInputElement).value;
+};
 const results = ref([]) as Ref<Organization[]>;
 const owner = useRequestOwner();
 const defaultCountry = I18nController.shared.countryCode;

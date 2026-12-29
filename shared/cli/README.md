@@ -955,7 +955,7 @@ pnpm stam test e2e --clear
 ```
 
 Use `--workers <number>` to override Playwright's default worker count for a run.
-Use `--extra` to include tests tagged `@extra`, or `--extra --grep @extra` to run only those. Every other run skips them, also in CI. Use the tag for slow tests that mostly overlap with cheaper tests, or whose failure has little impact. In phone tests (`*.phone.spec.ts`), `@extra-chromium` and `@extra-webkit` skip the test in that browser only. Android tests (`*.android.spec.ts`) only run when `PLAYWRIGHT_ANDROID_BROWSER` is set, and iOS tests (`*.ios.spec.ts`) when `PLAYWRIGHT_IOS_DEVICE` is set, see the [Playwright README](../../tests/playwright/README.md#android-and-ios-tests-real-keyboard).
+Use `--extra` to include tests tagged `@extra`, or `--extra --grep @extra` to run only those. Every other run skips them, also in CI. Use the tag for slow tests that mostly overlap with cheaper tests, or whose failure has little impact. In phone tests (`*.phone.spec.ts`), `@extra-chromium` and `@extra-webkit` skip the test in that browser only. Android tests (`*.android.spec.ts`) only run when `PLAYWRIGHT_ANDROID_BROWSER` is set, and iOS tests (`*.ios.spec.ts`) when `PLAYWRIGHT_IOS_DEVICE` is set. The tests of our own app (`*.android-app.spec.ts` and `*.ios-app.spec.ts`) also need `PLAYWRIGHT_ANDROID_APP` or `PLAYWRIGHT_IOS_APP`, see the [Playwright README](../../tests/playwright/README.md#android-and-ios-tests-real-keyboard).
 
 Desktop tests run with `prefers-reduced-motion`, so without animations. Set `PLAYWRIGHT_ANIMATIONS=1` to run them with animations.
 
