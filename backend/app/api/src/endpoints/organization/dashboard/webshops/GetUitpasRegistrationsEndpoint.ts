@@ -141,6 +141,7 @@ export class GetUitpasRegistrationsEndpoint extends Endpoint<Params, Query, Body
                 id: row.id,
                 status: this.getStatus(row),
                 uitpasNumber: row.uitpasNumber,
+                productId: row.productId,
                 label: row.basePriceLabel,
                 basePrice: row.basePrice,
                 reducedPrice: row.reducedPrice,

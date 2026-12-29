@@ -42,6 +42,9 @@ export class UitpasRegistration extends AutoEncoder {
     @field({ decoder: StringDecoder })
     uitpasNumber: string;
 
+    @field({ decoder: StringDecoder })
+    productId: string;
+
     /**
      * The name of the product and its price without social tariff
      */

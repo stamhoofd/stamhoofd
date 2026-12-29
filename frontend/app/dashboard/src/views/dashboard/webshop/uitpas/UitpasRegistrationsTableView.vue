@@ -20,8 +20,6 @@
 
 <script lang="ts" setup>
 import { usePresent } from '@stamhoofd/browser-navigation';
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
-import { Request } from '@stamhoofd/common-networking';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { DateFilterBuilder } from '@stamhoofd/components/filters/DateUIFilter.ts';
@@ -29,9 +27,8 @@ import { GroupUIFilterBuilder } from '@stamhoofd/components/filters/GroupUIFilte
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '@stamhoofd/components/filters/MultipleChoiceUIFilter.ts';
 import { StringFilterBuilder } from '@stamhoofd/components/filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '@stamhoofd/components/filters/UIFilter.ts';
-import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
-import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener.ts';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
@@ -40,12 +37,13 @@ import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { FilterWrapperMarker, PrivateOrderWithTickets, SortItemDirection } from '@stamhoofd/structures';
 import type { UitpasRegistration } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
-import { getUitpasRegistrationStatusName, RetryUitpasRegistrationRequest, UitpasRegistrationStatus } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
+import { getUitpasRegistrationStatusName, UitpasRegistrationStatus } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import type { WebshopManager } from '../WebshopManager';
 import { uitpasRegistrationListRow } from './uitpasRegistrationListRow';
+import { uitpasRegistrationsChangedEvent, useRetryUitpasRegistrations } from './useRetryUitpasRegistrations';
 import { useUitpasRegistrationsObjectFetcher } from './useUitpasRegistrationsObjectFetcher';
 
 type ObjectType = UitpasRegistration;
@@ -58,11 +56,12 @@ const props = defineProps<{
 }>();
 
 const auth = useAuth();
-const context = useContext();
-const owner = useRequestOwner();
+const retryUitpasRegistrations = useRetryUitpasRegistrations(props.webshopManager.preview.id);
 const present = usePresent();
 const webshopId = props.webshopManager.preview.id;
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(useUitpasRegistrationsObjectFetcher(webshopId));
+
+useGlobalEventListener(uitpasRegistrationsChangedEvent, () => tableObjectFetcher.reset(true, true));
 
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
@@ -206,62 +205,9 @@ const actions: TableAction<ObjectType>[] = [
         allowAutoSelectAll: true,
         enabled: () => auth.canAccessWebshop(props.webshopManager.preview, PermissionLevel.Write),
         disableIfAll: registration => !registration.isFailed,
-        handler: retry,
+        handler: retryUitpasRegistrations,
     }),
 ];
-
-function isUitpasUnreachable(error: unknown) {
-    const errors = isSimpleErrors(error) ? error.errors : isSimpleError(error) ? [error] : [];
-    return errors.some(({ code }) => code.startsWith('uitpas_unreachable'));
-}
-
-/** Tries again to register or cancel what failed. Everything that failed for an order is tried at once. */
-async function retry(registrations: ObjectType[]) {
-    const orderIds = Formatter.uniqueArray(registrations.filter(r => r.isFailed).map(r => r.orderId));
-    if (orderIds.length === 0) {
-        Toast.info($t('Alles is al in orde bij UiTPAS.')).show();
-        return;
-    }
-
-    const toast = new Toast($t('Opnieuw proberen bij UiTPAS'), 'spinner').setHide(null).show();
-    let failed = 0;
-    let lastError: unknown = null;
-    for (const [index, orderId] of orderIds.entries()) {
-        try {
-            await context.value.authenticatedServer.request({
-                method: 'POST',
-                path: '/webshop/' + encodeURIComponent(webshopId) + '/uitpas-registrations/retry',
-                body: RetryUitpasRegistrationRequest.create({ orderId }),
-                shouldRetry: false,
-                owner,
-                timeout: 60 * 1000,
-            });
-        } catch (e) {
-            if (Request.isAbortError(e)) {
-                // The view was closed
-                toast.hide();
-                return;
-            }
-            failed++;
-            lastError = e;
-            if (isUitpasUnreachable(e)) {
-                // Would also fail for the other orders
-                failed += orderIds.length - index - 1;
-                break;
-            }
-        }
-    }
-    toast.hide();
-
-    if (failed === 0) {
-        Toast.success($t('Gelukt! Alles is in orde bij UiTPAS.')).show();
-    } else if (failed === orderIds.length) {
-        Toast.fromError(lastError).show();
-    } else {
-        Toast.warning($t('Bij {failed} van de {total} bestellingen is het opnieuw niet gelukt.', { failed: failed.toString(), total: orderIds.length.toString() })).show();
-    }
-    tableObjectFetcher.reset(true, true);
-}
 
 async function openOrder(registration: ObjectType) {
     try {

@@ -211,6 +211,7 @@ describe('Endpoint.UitpasRegistrations', () => {
         expect(results).toHaveLength(2);
         expect(results.find((r) => r.uitpasNumber === uitpasNumbers[0])).toMatchObject({
             status: Registered,
+            productId: webshop.products[0].id,
             label: 'Play - Regular',
             basePrice: 20_00_00,
             reducedPrice: 5_00_00,
@@ -221,12 +222,13 @@ describe('Endpoint.UitpasRegistrations', () => {
     });
 
     test('Returns all registrations over several pages and searches on the number', async () => {
-        await placeOrder([uitpasNumbers[0]]);
+        const order = await placeOrder([uitpasNumbers[0]]);
         await placeOrder([uitpasNumbers[1]]);
 
         const first = await getPage({ limit: 1 });
         const second = await getPage(first.next);
         const found = await getPage({ search: '0900 011 354 829' });
+        const ofOrder = await getPage({ filter: { orderId: order.id } });
         const count = await testServer.test<CountResponse>(
             new GetUitpasRegistrationsCountEndpoint(),
             Request.get({
@@ -241,6 +243,7 @@ describe('Endpoint.UitpasRegistrations', () => {
             uitpasNumbers,
         );
         expect(found.results.map((r) => r.uitpasNumber)).toEqual([uitpasNumbers[1]]);
+        expect(ofOrder.results.map((r) => r.uitpasNumber)).toEqual([uitpasNumbers[0]]);
         expect(count.body.count).toBe(2);
     });
 

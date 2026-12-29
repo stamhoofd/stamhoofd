@@ -79,8 +79,29 @@
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
             </p>
 
+            <STMessageBox v-if="uitpasRegistrations.some(r => r.isFailed)" variant="warning" data-testid="uitpas-failed-message">
+                {{ $t('Niet alle kansentarieven zijn in orde bij UiTPAS.') }}
+                <template v-if="hasWrite" #button>
+                    <STButton variant="outline" size="small" icon="retry" :loading="retryingUitpas" @click="retryUitpas">
+                        {{ $t('%1EU') }}
+                    </STButton>
+                </template>
+            </STMessageBox>
+            <STMessageBox v-else-if="uitpasLoadingFailed" variant="warning" data-testid="uitpas-loading-failed-message">
+                {{ $t('We konden niet nakijken of de kansentarieven geregistreerd zijn bij UiTPAS.') }}
+                <template #button>
+                    <STButton variant="outline" size="small" icon="retry" @click="reloadUitpasRegistrations">
+                        {{ $t('%1EU') }}
+                    </STButton>
+                </template>
+            </STMessageBox>
+
             <STList v-if="webshop">
-                <CartItemRow v-for="cartItem of order.data.cart.items" :key="cartItem.id" :cart-item="cartItem" :cart="order.data.cart" :webshop="webshop" :editable="false" :admin="true" />
+                <CartItemRow v-for="cartItem of order.data.cart.items" :key="cartItem.id" :cart-item="cartItem" :cart="order.data.cart" :webshop="webshop" :editable="false" :admin="true">
+                    <template #details>
+                        <OrderItemUitpasStatus :cart-item="cartItem" :registrations="uitpasRegistrations" />
+                    </template>
+                </CartItemRow>
             </STList>
 
             <hr>
@@ -121,6 +142,7 @@ import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
 import PaymentMethodName from '@stamhoofd/components/payments/components/PaymentMethodName.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
@@ -139,6 +161,9 @@ import type { ComputedRef } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import type { OpenTicketHandler } from '../tickets/TicketNavigation';
+import OrderItemUitpasStatus from '../uitpas/OrderItemUitpasStatus.vue';
+import { useOrderUitpasRegistrations } from '../uitpas/useOrderUitpasRegistrations';
+import { useRetryUitpasRegistrations } from '../uitpas/useRetryUitpasRegistrations';
 import { OrderActionBuilder } from './OrderActionBuilder';
 
 const props = withDefaults(defineProps<{
@@ -526,6 +551,25 @@ function downloadNewTickets() {
             }
         }
     });
+}
+
+// Also without numbers: canceling the registration of a removed item can fail
+const mayHaveUitpasRegistrations = computed(() => order.value.data.cart.items.some(i => i.uitpasNumbers.length > 0)
+    || !!webshop.value?.products.some(p => p.prices.some(price => price.uitpasBaseProductPriceId !== null)));
+const { registrations: uitpasRegistrations, loadingFailed: uitpasLoadingFailed, reload: reloadUitpasRegistrations } = useOrderUitpasRegistrations(
+    props.webshopManager.preview.id,
+    computed(() => canShowOrder.value && mayHaveUitpasRegistrations.value ? order.value : null),
+);
+const retryUitpasRegistrations = useRetryUitpasRegistrations(props.webshopManager.preview.id);
+const retryingUitpas = ref(false);
+
+async function retryUitpas() {
+    retryingUitpas.value = true;
+    try {
+        await retryUitpasRegistrations(uitpasRegistrations.value);
+    } finally {
+        retryingUitpas.value = false;
+    }
 }
 
 const recordCategories = computed(() => {

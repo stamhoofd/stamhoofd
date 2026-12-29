@@ -29,6 +29,14 @@ export const uitpasRegistrationFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'orderId',
+        createColumnFilter({
+            expression: SQL.column(table, 'orderId'),
+            type: SQLValueType.String,
+            nullable: false,
+        }),
+    ],
+    [
         'uitpasNumber',
         createColumnFilter({
             expression: SQL.column(table, 'uitpasNumber'),

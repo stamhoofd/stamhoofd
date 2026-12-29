@@ -306,14 +306,17 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         await expect(page.getByTestId('toast-box')).toContainText('Er is een fout opgetreden');
         await expect(registration).toContainText('Registreren mislukt');
 
+        // The order shows the same, and can also try again
+        await registration.click();
+        const orderView = page.getByTestId('order-view');
+        await expect(orderView.getByTestId('order-item-uitpas-status')).toHaveText('Registreren bij UiTPAS mislukt');
         uitpasMocker.ticketSalesUnavailable = false;
-        await retry();
+        await orderView.getByTestId('uitpas-failed-message').getByRole('button').click();
         await expect(page.getByTestId('toast-box')).toContainText('Gelukt');
+        await expect(orderView.getByTestId('order-item-uitpas-status')).toHaveText('Geregistreerd bij UiTPAS');
+        await expect(orderView.getByTestId('uitpas-failed-message')).toHaveCount(0);
         await expect(registration).toHaveCount(1);
         await expect(registration).not.toContainText('mislukt');
         expect(uitpasMocker.ticketSales).toEqual([{ uitpasNumber: '0900011354819', regularPrice: '20.00' }]);
-
-        await registration.click();
-        await expect(page.getByText('0900 011 354 819').last()).toBeVisible();
     });
 });
