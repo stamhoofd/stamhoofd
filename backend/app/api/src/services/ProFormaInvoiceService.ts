@@ -27,6 +27,7 @@ import { ProFormaInvoice as ProFormaInvoiceStruct } from '@stamhoofd/structures/
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
+import { sendCreditsCopy } from '../helpers/sendCreditsCopy.js';
 import { BalanceItemService } from './BalanceItemService.js';
 import { CreditPaymentService } from './CreditPaymentService.js';
 import { CreditService } from './CreditService.js';
@@ -316,6 +317,7 @@ export class ProFormaInvoiceService {
                 throw e;
             }
         }
+        await this.sendCopy(proForma);
         return proForma;
     }
 
@@ -361,6 +363,7 @@ export class ProFormaInvoiceService {
             proForma.invoice = invoice;
             proForma.transferPaymentId = payment.id;
             await this.saveWithPdf(proForma, sellingOrganization);
+            await this.sendCopy(proForma);
             return proForma;
         } catch (error) {
             if (
@@ -388,6 +391,19 @@ export class ProFormaInvoiceService {
             await proForma.delete();
             throw e;
         }
+    }
+
+    private static async sendCopy(proForma: ProFormaInvoice) {
+        await sendCreditsCopy({
+            title: 'Pro forma',
+            number: proForma.number,
+            customer: proForma.invoice.customer,
+            items: proForma.invoice.items,
+            price: proForma.invoice.totalWithVAT,
+            reference: proForma.purchaseOrderNumber,
+            pdf: proForma.pdf,
+            filename: proForma.number + '.pdf',
+        });
     }
 
     private static async saveWithNumber(proForma: ProFormaInvoice, organization: Organization) {

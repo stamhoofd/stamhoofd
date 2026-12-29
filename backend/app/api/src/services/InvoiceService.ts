@@ -9,6 +9,7 @@ import {
     Payment,
 } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
+import { sendCreditsCopy } from '../helpers/sendCreditsCopy.js';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import type { Invoice as InvoiceStruct } from '@stamhoofd/structures';
 import {
@@ -434,6 +435,21 @@ export class InvoiceService {
             }
             throw e;
         }
+
+        await sendCreditsCopy({
+            title: model.isReceipt
+                ? 'Aankoopbewijs'
+                : model.totalWithVAT < 0
+                  ? 'Creditnota'
+                  : 'Factuur',
+            number: model.number ?? '',
+            customer: model.customer,
+            items: struct.items,
+            price: model.totalWithVAT,
+            reference: model.reference,
+            pdf: model.pdf,
+            filename: model.generateCustomerFilename('pdf'),
+        });
 
         try {
             // The deduction charges of application fees billed by these payments now link to a

@@ -22,6 +22,7 @@ import { EmailMocker } from '@stamhoofd/email';
 import { SQL } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import {
+    File,
     Address,
     BalanceItemStatus,
     BalanceItemType,
@@ -58,6 +59,7 @@ import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
+import { v4 as uuidv4 } from 'uuid';
 import { MollieMocker } from '../helpers/MollieMocker.js';
 import { ViesMocker } from '../helpers/ViesMocker.js';
 import { testServer } from '../helpers/TestServer.js';
@@ -402,6 +404,106 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
         await expect(convert(buyer, proForma.id, 'BB-2')).rejects.toThrow(
             STExpect.simpleError({ code: 'already_converted' }),
         );
+    });
+
+    describe('Copies for Stamhoofd', () => {
+        const getCopies = async ({ organization }: { organization: Organization }) =>
+            (await EmailMocker.transactional.getSucceededEmails()).filter(
+                (e) => e.to.includes('hallo@stamhoofd.be') && e.subject.includes(organization.name),
+            );
+
+        /** Like in production: tests get a public file without a signature */
+        const createSignedPdf = async () => {
+            const file = new File({
+                id: uuidv4(),
+                server: 'https://' + STAMHOOFD.SPACES_BUCKET + '.' + STAMHOOFD.SPACES_ENDPOINT,
+                path: 'invoices/test.pdf',
+                size: 1,
+                isPrivate: true,
+                contentType: 'application/pdf',
+            });
+            await file.sign();
+            return file;
+        };
+
+        test('Get the pro forma invoice and the invoice for credits', async ({
+            onTestFinished,
+        }) => {
+            const originalRender = InvoicePdfService['renderPdf'];
+            const originalSignedUrl = File.getWithSignedUrl;
+            InvoicePdfService['renderPdf'] = createSignedPdf;
+            File.getWithSignedUrl = async (file) => {
+                file.signedUrl = 'https://signed.example.com/test.pdf';
+                return await Promise.resolve(file);
+            };
+            onTestFinished(() => {
+                InvoicePdfService['renderPdf'] = originalRender;
+                File.getWithSignedUrl = originalSignedUrl;
+            });
+            const buyer = await createBuyer();
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 200 * EURO }),
+            );
+            const name = buyer.organization.name;
+            expect(await getCopies(buyer)).toMatchObject([
+                {
+                    subject: `Pro forma ${proForma.number} voor credits: ${name}`,
+                    attachments: [
+                        {
+                            filename: proForma.number + '.pdf',
+                            href: 'https://signed.example.com/test.pdf',
+                        },
+                    ],
+                },
+            ]);
+
+            const { invoice } = await convert(buyer, proForma.id, 'BB-1');
+            const [, copy, ...others] = await getCopies(buyer);
+            expect(others).toHaveLength(0);
+            expect(copy).toMatchObject({
+                subject: `Factuur ${invoice.number} voor credits: ${name}`,
+                text: expect.stringContaining('Bestelbonnummer: BB-1'),
+                attachments: [{ contentType: 'application/pdf' }],
+            });
+        });
+
+        test('Get the pro forma invoice of a transfer for credits', async () => {
+            const buyer = await createBuyer();
+            const { proFormaInvoice } = await payViaTransfer(buyer, { credits: 200 * EURO });
+            expect(await getCopies(buyer)).toMatchObject([
+                { subject: expect.stringContaining(proFormaInvoice.number) },
+            ]);
+        });
+
+        test('Do not get other pro forma invoices and invoices', async () => {
+            const buyer = await createBuyer();
+            const item = await createBalance(buyer.organization, 30);
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { balances: [item] }),
+            );
+            await convert(buyer, proForma.id, 'BB-1');
+            expect(await getInvoices(buyer)).toHaveLength(1);
+            expect(await getCopies(buyer)).toHaveLength(0);
+        });
+    });
+
+    test('Credits and pro forma invoices are not available on other platforms, also with the feature flag', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const buyer = await createBuyer();
+        const item = await createBalance(buyer.organization, 30);
+        const error = STExpect.simpleError({ code: 'unavailable' });
+        for (const options of [{ credits: 200 * EURO }, { balances: [item] }]) {
+            await expect(
+                createProForma(buyer, buildCheckout(buyer.organization, options)),
+            ).rejects.toThrow(error);
+        }
+        await expect(payViaTransfer(buyer, { credits: 200 * EURO })).rejects.toThrow(error);
+
+        const { payment, proFormaInvoice } = await payViaTransfer(buyer, { balances: [item] });
+        expect(payment.method).toBe(PaymentMethod.Transfer);
+        expect(proFormaInvoice).toBeNull();
     });
 
     test('Outstanding amounts can be paid with a purchase order', async () => {
