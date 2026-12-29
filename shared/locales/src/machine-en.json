@@ -25903,10 +25903,6 @@
     "original": "Importeren en synchroniseren",
     "translation": "Import and sync"
   },
-  "%aLv": {
-    "original": "Enkel verplicht als je BTW-plichtig bent",
-    "translation": "Only required if you're subject to VAT"
-  },
   "%aLw": {
     "original": "Bancontact Pay | Wero loskoppelen?",
     "translation": "Disconnect Bancontact Pay | Wero?"
@@ -26314,10 +26310,6 @@
   "%aNg": {
     "original": "Foto verwijderen",
     "translation": "Delete photo"
-  },
-  "%aNh": {
-    "original": "Je gegevens verschillen van de KBO",
-    "translation": "Your data does not match the KBO records"
   },
   "%aNi": {
     "original": "Je hebt geen toestemming om tickets te scannen voor deze webshop.",
@@ -27118,10 +27110,6 @@
   "%aR6": {
     "original": "1 bestelling",
     "translation": "1 order"
-  },
-  "%aR7": {
-    "original": "{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.",
-    "translation": "According to the Crossroads Bank for Enterprises (CBE), {name} has ceased operations. Check your enterprise number."
   },
   "%aR8": {
     "original": "Kinderopvang",
@@ -29018,6 +29006,74 @@
   "%aZ4": {
     "original": "Bier",
     "translation": "Beer"
+  },
+  "%aZ5": {
+    "original": "Enkel verplicht voor wie BTW-plichtig is",
+    "translation": "Only required if you are subject to VAT"
+  },
+  "%aZ6": {
+    "original": "Dit is een correctie van {amount} (incl. btw) op eerder aangerekende kosten. Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "This is an adjustment of {amount} (incl. VAT) to previously charged fees. Below are the payments to which these fees were applied."
+  },
+  "%aZ7": {
+    "original": "Incl. btw ({price} excl. btw)",
+    "translation": "Incl. VAT ({price} excl. VAT)"
+  },
+  "%aZ8": {
+    "original": "Onbekende betaling",
+    "translation": "Unknown payment"
+  },
+  "%aZ9": {
+    "original": "De gegevens verschillen van de KBO",
+    "translation": "The data does not match the records in the Crossroads Bank for Enterprises (CBE)"
+  },
+  "%aZA": {
+    "original": "Deze factuur dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.",
+    "translation": "This invoice covers {amount} of the total of {total} (incl. VAT). Below are all the payments to which the full fees were applied."
+  },
+  "%aZB": {
+    "original": "We konden de betalingen niet laden. Probeer het opnieuw.",
+    "translation": "We couldn't load the payments. Please try again."
+  },
+  "%aZC": {
+    "original": "Deze betaling dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.",
+    "translation": "This payment covers {amount} of the total of {total} (incl. VAT). Below are all the payments to which the full fees were applied."
+  },
+  "%aZD": {
+    "original": "We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.",
+    "translation": "We can't access this camera. Switch cameras again to continue scanning."
+  },
+  "%aZE": {
+    "original": "Deze factuur dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "This invoice covers {amount}, but the fees were subsequently adjusted to {total} (incl. VAT). Below are the payments to which these fees were applied."
+  },
+  "%aZF": {
+    "original": "We weten niet op welke betalingen deze kosten aangerekend zijn. Neem contact met ons op als je hier vragen over hebt.",
+    "translation": "We don't know which payments these fees were applied to. Contact us if you have any questions about this."
+  },
+  "%aZG": {
+    "original": "Excl. btw ({price} incl. btw)",
+    "translation": "Excl. VAT ({price} incl. VAT)"
+  },
+  "%aZH": {
+    "original": "Deze betaling dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.",
+    "translation": "This payment covers {amount}, but the fees were subsequently adjusted to {total} (incl. VAT). Below are the payments to which these fees were applied."
+  },
+  "%aZI": {
+    "original": "De kosten van de betalingen hieronder tellen samen op tot {amount}, maar er is {chargedAmount} aangerekend. We weten dus niet exact welke betalingen bij dit bedrag horen. Neem contact met ons op als je hier vragen over hebt.",
+    "translation": "The fees for the payments below add up to {amount}, but {chargedAmount} was charged. As a result, we don't know exactly which payments this amount relates to. Contact us if you have any questions about this."
+  },
+  "%aZJ": {
+    "original": "{name} is stopgezet volgens de KBO. Kijk het ondernemingsnummer na.",
+    "translation": "According to the Crossroads Bank for Enterprises (CBE), {name} has ceased operations. Check the enterprise number."
+  },
+  "%aZK": {
+    "original": "Download PDF in plaats van XML (niet officieel)",
+    "translation": "Download PDF instead of XML (unofficial)"
+  },
+  "%aZL": {
+    "original": "Aantal betalingen",
+    "translation": "Number of payments"
   },
   "%aa": {
     "original": "Bijlage toevoegen",

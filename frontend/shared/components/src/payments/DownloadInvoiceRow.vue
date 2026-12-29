@@ -10,7 +10,7 @@
         <p v-if="description" class="style-description pre-wrap" v-text="description" />
 
         <template #right>
-            <button v-if="invoice.xml && invoice.pdf" v-tooltip="$t('Download PDF in plaats van XML (niet officieel)')" type="button" class="button icon color-pdf file-pdf" @click.stop="downloadInvoicePdf(invoice)" />
+            <button v-if="invoice.xml && invoice.pdf" v-tooltip="$t('%aZK')" type="button" class="button icon color-pdf file-pdf" @click.stop="downloadInvoicePdf(invoice)" />
             <STButton v-if="invoice.xml || invoice.pdf" v-tooltip="$t('%1B7')" variant="icon" icon="download" :label="$t('%1B7')" @click.stop="downloadInvoice(invoice)" />
             <STListItemArrow />
         </template>

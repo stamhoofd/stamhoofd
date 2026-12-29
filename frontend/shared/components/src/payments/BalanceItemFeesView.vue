@@ -12,7 +12,7 @@
         <template v-else-if="fees">
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem :label="$t('%xL')" :value="formatPrice(fees.chargedAmount)" :description="VATDescription" />
-                <STDefinitionListItem v-if="fees.count > 0" :label="$t('Aantal betalingen')" :value="formatInteger(fees.count)" />
+                <STDefinitionListItem v-if="fees.count > 0" :label="$t('%aZL')" :value="formatInteger(fees.count)" />
                 <STDefinitionListItem :label="$t('%wX')" :value="fees.balanceItem.itemDescription" :description="fees.balanceItem.description" />
             </STDefinitionList>
 
@@ -20,7 +20,7 @@
                 <STSeparator />
 
                 <STMessageBox variant="warning">
-                    {{ $t('De kosten van de betalingen hieronder tellen samen op tot {amount}, maar er is {chargedAmount} aangerekend. We weten dus niet exact welke betalingen bij dit bedrag horen. Neem contact met ons op als je hier vragen over hebt.', { amount: formatPrice(fees.amount), chargedAmount: formatPrice(fees.chargedAmount) }) }}
+                    {{ $t('%aZI', { amount: formatPrice(fees.amount), chargedAmount: formatPrice(fees.chargedAmount) }) }}
                 </STMessageBox>
             </template>
 
@@ -40,7 +40,7 @@
                         <STThumbnail v-bind="fee.payment ? getPaymentThumbnail(fee.payment) : { icon: getBalanceItemTypeIcon(fees.balanceItem.type), variant: 'gray' }" size="large" />
                     </template>
 
-                    <STListItemTitle :title="fee.payment ? (fee.payment.customer?.dynamicName || fee.payment.title) : $t('Onbekende betaling')" />
+                    <STListItemTitle :title="fee.payment ? (fee.payment.customer?.dynamicName || fee.payment.title) : $t('%aZ8')" />
                     <STSecondaryText v-if="fee.payment?.getShortDescription()" :label="fee.payment.getShortDescription()" />
                     <STSecondaryText :label="formatDate(fee.occurredAt, true)" />
                     <STSecondaryText v-if="fee.payment" :label="$t('%hs', { price: formatPrice(fee.payment.price) })" />
@@ -52,7 +52,7 @@
                 </STListItem>
             </STList>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t('We weten niet op welke betalingen deze kosten aangerekend zijn. Neem contact met ons op als je hier vragen over hebt.')" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t('%aZF')" />
         </template>
         <STSpinner v-else />
     </STView>
@@ -128,8 +128,8 @@ const VATDescription = computed(() => {
     }
     // An invoice shows prices without VAT and a payment with VAT, so mention both
     return balanceItem.VATIncluded
-        ? $t('Incl. btw ({price} excl. btw)', { price: Formatter.price(balanceItem.priceWithoutVAT) })
-        : $t('Excl. btw ({price} incl. btw)', { price: Formatter.price(balanceItem.priceWithVAT) });
+        ? $t('%aZ7', { price: Formatter.price(balanceItem.priceWithoutVAT) })
+        : $t('%aZG', { price: Formatter.price(balanceItem.priceWithVAT) });
 });
 
 /**
@@ -163,19 +163,19 @@ const differenceMessage = computed(() => {
 
     // A credit note or refund
     if (covered < 0) {
-        return $t('Dit is een correctie van {amount} (incl. btw) op eerder aangerekende kosten. Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices);
+        return $t('%aZ6', prices);
     }
 
     // The fees were too high and lowered afterwards
     if (covered > total) {
         return isInvoice
-            ? $t('Deze factuur dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices)
-            : $t('Deze betaling dekt {amount}, maar de kosten zijn achteraf gecorrigeerd naar {total} (incl. btw). Hieronder zie je de betalingen waarop ze aangerekend zijn.', prices);
+            ? $t('%aZE', prices)
+            : $t('%aZH', prices);
     }
 
     return isInvoice
-        ? $t('Deze factuur dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.', prices)
-        : $t('Deze betaling dekt {amount} van de {total} (incl. btw). Hieronder zie je alle betalingen waarop de volledige kosten aangerekend zijn.', prices);
+        ? $t('%aZA', prices)
+        : $t('%aZC', prices);
 });
 
 async function load() {
@@ -192,7 +192,7 @@ async function load() {
         fees.value = response.data;
     } catch (e) {
         // A failing server or proxy can answer without a message
-        errorMessage.value = new ErrorBox(e).errors.getHuman() || $t('We konden de betalingen niet laden. Probeer het opnieuw.');
+        errorMessage.value = new ErrorBox(e).errors.getHuman() || $t('%aZB');
     }
 }
 

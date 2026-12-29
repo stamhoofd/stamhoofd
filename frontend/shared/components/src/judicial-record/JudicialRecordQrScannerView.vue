@@ -33,7 +33,7 @@
                         {{ $t('%aB6') }}
                     </p>
                     <p v-else-if="switchFailed" class="error" data-testid="judicial-record-qr-switch-error">
-                        {{ $t('We kunnen deze camera niet openen. Wissel nog eens van camera om verder te scannen.') }}
+                        {{ $t('%aZD') }}
                     </p>
                     <p v-else-if="errorMessage" class="error" data-testid="judicial-record-qr-error">
                         {{ errorMessage }}
