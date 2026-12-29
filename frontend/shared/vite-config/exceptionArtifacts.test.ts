@@ -55,6 +55,39 @@ it('requires a UUID before using a chunk debug ID as an archive filename', async
     }
 });
 
+it('keeps the debug ID of every archived chunk on its own line', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'errors-chunks-'));
+    try {
+        const root = path.join(tmp, 'app');
+        const privateRoot = path.join(tmp, 'maps');
+        mkdirSync(root);
+        mkdirSync(privateRoot, { mode: 0o700 });
+        const entry = path.join(root, 'entry.js');
+        // Only the entry gets the lookup table, which starts on a new line. The lazy chunk doesn't.
+        writeFileSync(entry, [
+            'export const load = () => import("./lazy.js");',
+            'export function lookup(url) { return __STAM_OWNED_EXCEPTION_ARTIFACT__(url); }',
+        ].join('\n'));
+        writeFileSync(path.join(root, 'lazy.js'), 'export function fail() { throw new Error("canary"); }');
+        await build({
+            root, configFile: false, logLevel: 'silent',
+            plugins: [exceptionArtifacts({ privateRoot, release: 'test' })],
+            build: { lib: { entry, formats: ['es'], fileName: () => 'app.mjs' } },
+        });
+        const archive = path.join(privateRoot, readdirSync(privateRoot)[0]);
+        const scripts = readdirSync(archive).filter(file => file.endsWith('.js'));
+        expect(scripts).toHaveLength(2);
+        for (const file of scripts) {
+            // sentry-cli uploads a script without its debug ID when anything follows it on the line.
+            const lines = readFileSync(path.join(archive, file), 'utf8').split('\n');
+            expect(lines).toContain(`//# debugId=${path.basename(file, '.js')}`);
+            expect(lines).toContain(`//# sourceMappingURL=${file}.map`);
+        }
+    } finally {
+        rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
 it('keeps maps outside distributable assets and resolves real generated coordinates using the private map', async () => {
     const root = mkdtempSync(path.join(import.meta.dirname, 'errors-build-'));
     const privateRoot = mkdtempSync(path.join(os.tmpdir(), 'errors-maps-'));
