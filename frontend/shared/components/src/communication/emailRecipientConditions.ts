@@ -23,6 +23,7 @@ export type RecipientFilterObjects = {
     registration: (id: string) => RecipientObject | null;
     /** The customer of an order. */
     order: (id: string) => RecipientObject | null;
+    organization: (id: string) => RecipientObject | null;
 };
 
 /** The objects a table can be limited to, or the rows that were selected one by one. */
@@ -394,7 +395,7 @@ function getTypeConditions(type: EmailRecipientFilterType): RecipientTypeConditi
         case EmailRecipientFilterType.Documents:
             return { count: amount => Formatter.pluralText(amount, $t('%aKU'), $t('%aNb')), readers: [readDocumentCondition] };
         case EmailRecipientFilterType.Organizations:
-            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('%aM1')), readers: [readOrganizationCondition] };
+            return { count: amount => Formatter.pluralText(amount, $t('%78'), $t('%aM1')), getRow: (id, context) => context.objects.organization(id), unknownRow: { singular: $t('onbekende vereniging'), plural: $t('onbekende verenigingen') }, readers: [readOrganizationCondition] };
         case EmailRecipientFilterType.WebshopDiscountCodes:
             return { count: amount => Formatter.pluralText(amount, $t('%aRH'), $t('%aJG')), readers: [readDiscountCodeCondition] };
         case EmailRecipientFilterType.Payment:

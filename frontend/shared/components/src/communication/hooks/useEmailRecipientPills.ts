@@ -13,6 +13,7 @@ import { useDocumentTemplatesObjectFetcher } from '../../fetchers/useDocumentTem
 import { useEventsObjectFetcher } from '../../fetchers/useEventsObjectFetcher';
 import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
 import { useMembersObjectFetcher } from '../../fetchers/useMembersObjectFetcher';
+import { useOrganizationsObjectFetcher } from '../../fetchers/useOrganizationsObjectFetcher';
 import { useRegistrationsObjectFetcher } from '../../fetchers/useRegistrationsObjectFetcher';
 import { useWebshopOrdersObjectFetcher } from '../../fetchers/useWebshopOrdersObjectFetcher';
 import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../../filters/filter-builders/members';
@@ -24,7 +25,7 @@ import { getCachedOutstandingBalanceUIFilterBuilders, getDiscountCodesUIFilterBu
 import type { UIFilterBuilder } from '../../filters/UIFilter';
 import { withoutWaitingListPrefix } from '../../filters/relation-fetchers/groups';
 import { getGroupSquarePhoto } from '../../thumbnails/groupSquarePhoto';
-import { getGroupInitials } from '../../thumbnails/thumbnailInitials';
+import { getGroupInitials, getOrganizationInitials } from '../../thumbnails/thumbnailInitials';
 import type { RecipientConditionContext, RecipientFilterObjects } from '../emailRecipientConditions';
 import { readIds } from '../emailRecipientConditions';
 import type { EmailRecipientSelection } from '../emailRecipientPills';
@@ -38,7 +39,7 @@ function getMemberObject(member: PlatformMember): RecipientObject {
 }
 
 /**
- * The groups, periods, webshops, document templates, tags, responsibilities, members and orders a recipient filter refers to.
+ * The groups, periods, webshops, document templates, tags, responsibilities, members, orders and organizations a recipient filter refers to.
  * What the session does not have, such as an activity or a group of another period, loads when it is asked for.
  */
 function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterObjects & { isOtherOrganization: ComputedRef<boolean>; loading: ComputedRef<boolean> } {
@@ -57,6 +58,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
         return groupId ? { groupId } : null;
     });
     const loadedOrders = useObjectsById(useWebshopOrdersObjectFetcher(), 'id', order => order.id);
+    const loadedOrganizations = useObjectsById(useOrganizationsObjectFetcher(), 'id', organization => organization.id);
     const fetchRegistrationPeriods = useFetchRegistrationPeriods();
     const otherPeriods = shallowRef<RegistrationPeriod[] | null>(null);
     let requestedPeriods = false;
@@ -80,7 +82,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
 
     return {
         isOtherOrganization,
-        loading: computed(() => loadingPeriods.value || [loadedGroups, loadedActivities, loadedTemplates, loadedMembers, loadedRegistrations, loadedOrders].some(objects => objects.loading.value)),
+        loading: computed(() => loadingPeriods.value || [loadedGroups, loadedActivities, loadedTemplates, loadedMembers, loadedRegistrations, loadedOrders, loadedOrganizations].some(objects => objects.loading.value)),
         group(id) {
             const group = organization.value?.period.groups.find(g => g.id === id) ?? loadedGroups.get(id);
             if (!group) {
@@ -147,6 +149,10 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
                 initials: letters ? { letters, color: ColorHelper.getColorForId(order.id) } : null,
                 parentName: organization.value?.webshops.find(w => w.id === order.webshopId)?.meta.name,
             };
+        },
+        organization(id) {
+            const organization = loadedOrganizations.get(id);
+            return organization ? { name: organization.name, icon: 'group', image: organization.meta.squareLogo, initials: getOrganizationInitials(organization) } : null;
         },
     };
 }
