@@ -3455,6 +3455,8 @@ const headingCounts = (list: HTMLElement) => [...list.querySelectorAll('button[a
 test('keeps the rows, headings and scroll position during a reload', async () => {
     const { viewport, list, all, find, top, reload, labels, release } = await mountPagedGroups(40);
     viewport.scrollTop = 1500;
+    // Otherwise the headings from before the scroll can still be checked below
+    await afterScroll();
     await expect.poll(() => labels()).not.toContain('loading');
     // Headings outside the viewport have no count yet
     const counted = () => headingCounts(list).filter(count => count !== null).length;
@@ -3639,7 +3641,8 @@ test('keeps known group counts including zero during a delayed toggle', async ()
     await afterScroll();
     expect(counts()).toEqual(['0', '2']);
     // Only the heading that came into view is counted
-    expect(count.mock.calls.map(([filter]) => filter)).toEqual([0, 1, 2].map(key => ({ group: { $eq: key } })));
+    await expect.poll(() => count.mock.calls.map(([filter]) => filter)).toEqual([0, 1, 2].map(key => ({ group: { $eq: key } })));
+    expect(counts()).toEqual(['0', '2']);
     release();
     await afterScroll();
     expect(counts().slice(0, 2)).toEqual(['0', '2']);
