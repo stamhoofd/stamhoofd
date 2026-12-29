@@ -45,14 +45,14 @@
 
                         <div>
                             <div
-                                v-for="seat of row.seats" :key="seat.uuid" v-long-press="(e: MouseEvent | TouchEvent) => openContextMenu(e, seat)" class="seat" :class="{error: isSeatInvalid(row, seat), space: seat.isSpace, disabledPerson: isDisabledPersonSeat(seat), selected: isSeatSelected(seat)}" :style="{
+                                v-for="seat of row.seats" :key="seat.uuid" v-long-press="(e: MouseEvent | TouchEvent) => openContextMenu(e, seat)" class="seat" :class="{error: isSeatInvalid(seat), space: seat.isSpace, disabledPerson: isDisabledPersonSeat(seat), selected: isSeatSelected(seat)}" :style="{
                                     '--w': seat.width + 'px',
                                     '--h': seat.height + 'px',
                                     ...getSeatPlace(seat),
                                     '--color': getSeatColor(seat)
                                 }" @click.left="selectSeat(seat, $event)" @pointerdown.left="preventIfNotSelected(seat, $event)" @contextmenu.prevent.stop="openContextMenu($event, seat)"
                             >
-                                <input :ref="(el) => storeSeatEl(el as HTMLInputElement | null, seat.uuid)" :style="zone && seat.label.length > 2 ? { fontSize: 12 * getNumberScale(seat.label) + 'px' } : undefined" :data-uuid="seat.uuid" data-seat="true" :value="seat.label" :class="{error: isSeatInvalid(row, seat), space: seat.isSpace, disabledPerson: isDisabledPersonSeat(seat), selected: isSeatSelected(seat)}" @input="setSeat(row, seat, ($event as any).target.value)" @keydown.enter.prevent.stop="insertSeat(row, seat, $event)" @keydown.tab="selectNextSeat(seat, $event)"><span v-if="isDisabledPersonSeat(seat)" class="icon" :class="zone && seat.markings.length ? seatMarkingIcons[seat.markings[0]] : 'disabled-person'" />
+                                <input :ref="(el) => storeSeatEl(el as HTMLInputElement | null, seat.uuid)" :style="zone && seat.label.length > 2 ? { fontSize: 12 * getNumberScale(seat.label) + 'px' } : undefined" :data-uuid="seat.uuid" data-seat="true" :value="seat.label" :class="{error: isSeatInvalid(seat), space: seat.isSpace, disabledPerson: isDisabledPersonSeat(seat), selected: isSeatSelected(seat)}" @input="setSeat(row, seat, ($event as any).target.value)" @keydown.enter.prevent.stop="insertSeat(row, seat, $event)" @keydown.tab="selectNextSeat(seat, $event)"><span v-if="isDisabledPersonSeat(seat)" class="icon" :class="zone && seat.markings.length ? seatMarkingIcons[seat.markings[0]] : 'disabled-person'" />
                             </div>
                         </div>
                     </div>
@@ -116,6 +116,8 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatingSizeConfiguration, SeatMarkings, SeatType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
+
+import { getInvalidSeats } from './numbering.ts';
 
 const props = defineProps<{
     seatingPlan: SeatingPlan;
@@ -322,7 +324,7 @@ function validate() {
             }));
         } else {
             for (const [seatIndex, seat] of row.seats.entries()) {
-                if (isSeatInvalid(row, seat)) {
+                if (isSeatInvalid(seat)) {
                     se.addError(new SimpleError({
                         code: 'invalid_seat',
                         message: 'Seat without a unique label',
@@ -1125,8 +1127,11 @@ function isRowInvalid(row: SeatingPlanRow) {
     return clonedSeatingPlanSection.value.rows.filter(r => Formatter.slug(r.label) === slug).length > 1; // Row is also included, so should be 1
 }
 
-function isSeatInvalid(row: SeatingPlanRow, seat: SeatingPlanSeat) {
-    return !seat.isSpace && (Formatter.slug(seat.label).length === 0 || row.seats.filter(s => !s.isSpace && Formatter.slug(s.label) === Formatter.slug(seat.label)).length > 1);
+/** Every seat looks this up on every render: too slow in a large zone when it searches its whole row */
+const invalidSeats = computed(() => getInvalidSeats(rows.value));
+
+function isSeatInvalid(seat: SeatingPlanSeat) {
+    return invalidSeats.value.has(seat.uuid);
 }
 
 function setSeat(_row: SeatingPlanRow, seat: SeatingPlanSeat, value: string) {

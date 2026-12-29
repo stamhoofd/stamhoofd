@@ -1,5 +1,6 @@
 import { getLocalSeats } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import type { SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSection } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 
 /**
  * `middle` has odd numbers on one side of the middle and even numbers on the other side, starting in the middle. `outside`
@@ -27,6 +28,26 @@ export type RowNumbering = {
 };
 
 export const defaultSeatNumbering: SeatNumbering = { order: 'all', fromRight: false, start: 1, starts: null, afterSectionId: null };
+
+/** The uuid of every seat without a number, or with one that another seat in its row has too */
+export function getInvalidSeats(rows: SeatingPlanRow[]) {
+    const invalid = new Set<string>();
+    for (const row of rows) {
+        const seats = new Map<string, string>();
+        for (const { uuid, label } of row.seats.filter(s => !s.isSpace)) {
+            const slug = Formatter.slug(label);
+            const same = seats.get(slug);
+            if (!slug || same) {
+                invalid.add(uuid);
+            }
+            if (same) {
+                invalid.add(same);
+            }
+            seats.set(slug, uuid);
+        }
+    }
+    return invalid;
+}
 
 // -- Rows
 

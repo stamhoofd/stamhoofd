@@ -30,9 +30,9 @@
                     <STTitle :level="2">
                         {{ $t('Zones') }}
                     </STTitle>
-                    <LayerRow v-for="{ zone, section } of zones" :key="zone.sectionId" :name="section.name || $t('Zone')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
+                    <LayerRow v-for="{ zone, section, seatCount } of zones" :key="zone.sectionId" :name="section.name || $t('Zone')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
                         <template #right>
-                            <span class="count">{{ section.seatCount }}</span>
+                            <span class="count">{{ seatCount }}</span>
                         </template>
                     </LayerRow>
                 </template>
@@ -84,7 +84,7 @@
                                 <MasterplanFigure :element="element" :scale="camera.scale" :dark="dark" />
                             </g>
 
-                            <g v-for="{ zone, section, outline } of zones" :key="zone.sectionId" data-item="zone" :data-id="zone.sectionId" :transform="`translate(${zone.x} ${zone.y}) rotate(${zone.rotation})`" class="zone" :class="{ empty: !section.seatCount }">
+                            <g v-for="{ zone, seatCount, outline } of zones" :key="zone.sectionId" data-item="zone" :data-id="zone.sectionId" :transform="`translate(${zone.x} ${zone.y}) rotate(${zone.rotation})`" class="zone" :class="{ empty: !seatCount }">
                                 <path :d="outline" class="area" />
                             </g>
                             <g v-for="element of layers.figures.filter(e => !e.overlay)" :key="element.id" data-item="element" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
@@ -233,7 +233,7 @@
                     </section>
 
                     <section v-if="selectedZone && selectedSection" data-testid="zone-seats-summary">
-                        <template v-if="selectedSection.seatCount">
+                        <template v-if="selectedSeatCount">
                             <STTitle :level="3">
                                 {{ $t('Zetels') }}
                             </STTitle>
@@ -253,8 +253,8 @@
                             </STTitle>
                             <InspectorField icon="seat" :label="$t('Ruimte tussen de zetels, in procent van de breedte van een zetel')" :model-value="selectedZone.seatGap" :min="0" :max="100" suffix="%" data-testid="seat-gap-input" @update:model-value="setSeatGap($event, selectedZone.sectionId)" />
                         </template>
-                        <STButton :variant="selectedSection.seatCount ? 'secondary' : 'primary'" size="medium" width="full" icon="seat" data-testid="edit-seats-button" @click="openSeats">
-                            {{ selectedSection.seatCount ? $t('Zetels bewerken') : $t('Zetels plaatsen') }}
+                        <STButton :variant="selectedSeatCount ? 'secondary' : 'primary'" size="medium" width="full" icon="seat" data-testid="edit-seats-button" @click="openSeats">
+                            {{ selectedSeatCount ? $t('Zetels bewerken') : $t('Zetels plaatsen') }}
                         </STButton>
                     </section>
 
@@ -469,13 +469,15 @@ function updateZone(change: (zone: SeatingMasterplanZone) => void) {
 const selection = ref<{ kind: Kind; id: string } | null>(props.selectedSectionId ? { kind: 'zone', id: props.selectedSectionId } : null);
 
 const layers = computed(() => splitBackground(masterplan.value.elements));
+/** Counted again after a change, not for every movement of a drag */
+const seatCounts = computed(() => new Map(patched.value.sections.map(s => [s.id, s.seatCount])));
 const zones = computed(() => masterplan.value.zones.flatMap((zone) => {
     const section = patched.value.sections.find(s => s.id === zone.sectionId);
     if (!section) {
         return [];
     }
     const { box, seatsOutline, zoneOutline } = getZoneShapes(zone, section);
-    return [{ zone, section, box, outline: seatsOutline && !isSelected('zone', zone.sectionId) ? seatsOutline : zoneOutline }];
+    return [{ zone, section, seatCount: seatCounts.value.get(section.id)!, box, outline: seatsOutline && !isSelected('zone', zone.sectionId) ? seatsOutline : zoneOutline }];
 }));
 
 type ZoneShapes = { section: SeatingPlanSection; box: Box; seatsOutline: string | null; zoneOutline: string; /** The middle of every seat on the plan */ seats: Point[] };
@@ -501,6 +503,7 @@ const unplaced = computed(() => patched.value.sections.filter(s => !masterplan.v
 
 const selectedZone = computed(() => selection.value?.kind === 'zone' ? masterplan.value.zones.find(z => z.sectionId === selection.value!.id) ?? null : null);
 const selectedSection = computed(() => selectedZone.value ? patched.value.sections.find(s => s.id === selectedZone.value!.sectionId) ?? null : null);
+const selectedSeatCount = computed(() => seatCounts.value.get(selectedSection.value?.id ?? '') ?? 0);
 const selectedElement = computed(() => selection.value?.kind === 'element' ? masterplan.value.elements.find(e => e.id === selection.value!.id) ?? null : null);
 const selectedLocked = computed(() => selectedElement.value?.locked ?? false);
 const isLine = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.Line);
@@ -625,7 +628,7 @@ const elementColor = computed({ get: () => selectedElement.value?.color ?? null,
 const seatsSummary = computed(() => {
     const labels = getSeatRows(selectedSection.value!).map(r => r.label);
     const [first, last] = [labels[0], labels[labels.length - 1]];
-    return formatSeatCount(selectedSection.value!.seatCount) + ', ' + (labels.length > 1 ? $t('rij {first} tot {last}', { first, last }) : $t('rij {row}', { row: first ?? '' }));
+    return formatSeatCount(selectedSeatCount.value) + ', ' + (labels.length > 1 ? $t('rij {first} tot {last}', { first, last }) : $t('rij {row}', { row: first ?? '' }));
 });
 
 // -- Place and size
@@ -704,7 +707,7 @@ function resize(kind: Kind, id: string, size: { width: number; height: number },
 
 /** The selected zone did not become as small as asked, because of its seats */
 function isLargerThan(size: { width: number; height: number }) {
-    const box = selectedZone.value && selectedSection.value?.seatCount ? selectedBox.value : null;
+    const box = selectedZone.value && selectedSeatCount.value ? selectedBox.value : null;
     return !!box && (box.width > size.width + 2 || box.height > size.height + 2);
 }
 
@@ -967,8 +970,8 @@ async function showMenu(event: MouseEvent, point?: Point, layers: Layer[] = []) 
     const element = selectedElement.value;
     await new ContextMenu([
         [
-            ...(selectedZone.value ? [new ContextMenuItem({ name: selectedSection.value!.seatCount ? $t('Zetels bewerken') : $t('Zetels plaatsen'), icon: 'seat', action: openSeats })] : []),
-            ...(selectedSection.value?.seatCount ? [new ContextMenuItem({ name: $t('Prijscategorie'), icon: 'category', childMenu: new ContextMenu([categoryOptions.value.map(o => new ContextMenuItem({ name: o.label, icon: o.icon, selected: o.value === zoneCategory.value, action: () => setZoneCategory(o.value) }))]) })] : []),
+            ...(selectedZone.value ? [new ContextMenuItem({ name: selectedSeatCount.value ? $t('Zetels bewerken') : $t('Zetels plaatsen'), icon: 'seat', action: openSeats })] : []),
+            ...(selectedSeatCount.value ? [new ContextMenuItem({ name: $t('Prijscategorie'), icon: 'category', childMenu: new ContextMenu([categoryOptions.value.map(o => new ContextMenuItem({ name: o.label, icon: o.icon, selected: o.value === zoneCategory.value, action: () => setZoneCategory(o.value) }))]) })] : []),
             ...(isLine.value && element!.points.length > 2 ? [new ContextMenuItem({ name: $t('Punten bewerken'), icon: 'edit', action: () => editingPoints.value = true })] : []),
         ],
         layers.length > 1 ? [new ContextMenuItem({ name: $t('Selecteer'), childMenu: new ContextMenu([layers.map(getLayerItem)]) })] : [],
@@ -1526,7 +1529,7 @@ async function deleteSection(section: SeatingPlanSection) {
 }
 
 /** Every zone on the plan has seats */
-const isReady = computed(() => zones.value.length > 0 && zones.value.every(z => z.section.seatCount));
+const isReady = computed(() => zones.value.length > 0 && zones.value.every(z => z.seatCount));
 
 function openPreview() {
     present({
@@ -1784,8 +1787,8 @@ const tagOffsets = new Map<string, Point & { covered: number }>();
 
 const zoneTags = computed(() => {
     // The name of the selected zone is in the panel, and its handles need the room
-    const all = zones.value.filter(({ zone, section }) => !section.seatCount || !isSelected('zone', zone.sectionId)).map(({ zone, section }) => {
-        const detail = section.seatCount ? null : $t('Nog geen zetels');
+    const all = zones.value.filter(({ zone, seatCount }) => !seatCount || !isSelected('zone', zone.sectionId)).map(({ zone, section, seatCount }) => {
+        const detail = seatCount ? null : $t('Nog geen zetels');
         const name = section.name || $t('Zone');
         const width = Math.max(measureText(name, 13), detail ? measureText(detail, 12) : 0) + 20;
         return { id: section.id, zone, section, name, detail, width, height: detail ? 40 : 26, ...toScreen(getZoneMiddle(zone)) };
@@ -2054,7 +2057,7 @@ function moveDrag({ kind, id, box, start, handle }: Drag, point: Point, shift: b
         const next = shift || keepRatio ? { width, height } : { width: roundSize(width), height: roundSize(height) };
         draft.value = resize(kind, id, next, { x: -x, y: -y });
         // Without a picture the seats get their normal size when they are close to it, like in the other zones
-        const scale = selectedZone.value && selectedSection.value?.seatCount && !traced.value ? getNormalScale(selectedSection.value, selectedZone.value) : 1;
+        const scale = selectedZone.value && selectedSection.value && selectedSeatCount.value && !traced.value ? getNormalScale(selectedSection.value, selectedZone.value) : 1;
         if (!shift && scale !== 1 && Math.abs(scale - 1) < 0.06) {
             draft.value = resize(kind, id, { ...next, width: next.width * scale }, { x: -x, y: -y });
         }
@@ -2327,7 +2330,7 @@ async function save() {
         keepVisible();
         return;
     }
-    const empty = zones.value.filter(z => !z.section.seatCount);
+    const empty = zones.value.filter(z => !z.seatCount);
     if ((empty.length || !patched.value.seatCount) && !await CenteredMessage.confirm({
         title: !empty.length ? $t('Er zijn nog geen zetels') : empty.length === 1 ? $t('{name} heeft nog geen zetels', { name: empty[0].section.name }) : $t('{count} zones hebben nog geen zetels', { count: empty.length.toString() }),
         description: $t('Bestellers kunnen er nog geen plaats kiezen. Je kan de zetels later nog plaatsen.'),

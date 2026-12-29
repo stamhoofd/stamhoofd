@@ -2,7 +2,7 @@ import { SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, Se
 import { describe, expect, test } from 'vitest';
 
 import type { SeatNumbering } from './numbering.ts';
-import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getRowLabels } from './numbering.ts';
+import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getInvalidSeats, getRowLabels } from './numbering.ts';
 
 /** '-' is a seat and ' ' is an aisle of one seat wide */
 function createSection(rows: string[], name = 'Parterre') {
@@ -23,6 +23,16 @@ function number(section: SeatingPlanSection, numbering: Partial<SeatNumbering>, 
         detected: detectSeatNumbering(section, zone, seatingPlan),
     };
 }
+
+test('a seat needs a number that no other seat in its row has', () => {
+    const { rows } = createSection(['--- ---', '--']);
+    const labels = [['1', 'a', '', '', 'A', '2', 'a'], ['1', '3']];
+    rows.forEach((row, r) => row.seats.forEach((seat, s) => seat.label = labels[r][s]));
+
+    const invalid = getInvalidSeats(rows);
+    // The aisle has no number either, and the 1 of the other row does not count
+    expect(rows.map(row => row.seats.map(seat => invalid.has(seat.uuid)))).toEqual([[false, true, true, false, true, false, true], [false, false]]);
+});
 
 describe('rows', () => {
     test('when every letter is skipped the rows stay empty, so they are marked as wrong', () => {
