@@ -362,6 +362,21 @@ describe('InvoiceXMlService', () => {
             expect(html).not.toContain('nog terug te betalen');
         });
 
+        test('the PDF needs no amounts for deductions from the balance, also after a refund', async () => {
+            const deduction = {
+                method: PaymentMethod.AccountDeductions,
+                status: PaymentStatus.Succeeded,
+            };
+            const message = 'Het bedrag werd reeds ingehouden van jouw Stripe balans.';
+            expect(await getMessages([{ ...deduction, euro: 121 }])).toEqual([message]);
+            expect(
+                await getMessages([
+                    { ...deduction, euro: 125 },
+                    { ...deduction, euro: -4, type: PaymentType.Refund },
+                ]),
+            ).toEqual([message]);
+        });
+
         test('the PDF needs no amounts for one payment method', async () => {
             for (const payments of [
                 [paidOnline],

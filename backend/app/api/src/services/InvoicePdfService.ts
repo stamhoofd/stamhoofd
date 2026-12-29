@@ -107,9 +107,17 @@ export class InvoicePdfService {
         const showDueDate = !!invoice.number && totalPrice >= 0 && !invoice.isReceipt;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
 
-        // With one line, a sentence without an amount is enough
+        const isDeducted =
+            payments.length > 0 &&
+            payments.every(
+                (p) =>
+                    p.method === PaymentMethod.AccountDeductions &&
+                    p.status === PaymentStatus.Succeeded,
+            );
+
+        // With one line, or only deductions from the Stripe balance, a sentence without an amount is enough
         const allPaymentLines =
-            !showPayments && totalPrice >= 0
+            !showPayments && !isDeducted && totalPrice >= 0
                 ? InvoicePaymentHelper.getLines(payments, organization)
                 : [];
         const paymentLines = allPaymentLines.length > 1 ? allPaymentLines : [];
@@ -118,6 +126,7 @@ export class InvoicePdfService {
         const showPaidMessage =
             !showPayments &&
             !hasPaymentLines &&
+            !isDeducted &&
             !!payment &&
             payment.method !== null &&
             payment.status === PaymentStatus.Succeeded &&
@@ -137,7 +146,9 @@ export class InvoicePdfService {
             payment.status !== PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showStripeMessage =
-            !showPayments && !payment && !!invoice.stripeAccountId && totalPrice >= 0;
+            !showPayments &&
+            (isDeducted || (!payment && !!invoice.stripeAccountId)) &&
+            totalPrice >= 0;
 
         const customerName =
             customer.firstName && customer.lastName
