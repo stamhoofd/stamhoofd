@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { Migration } from '@stamhoofd/node-database';
+import { Database, Migration } from '@stamhoofd/node-database';
 import { BalanceItem, Payment } from '@stamhoofd/models';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import {
@@ -18,24 +18,22 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The transfer fees of Buckaroo payments were stored including VAT, and VAT was added again on the
- * balance item. Lowers the unit price of those balance items to the fees excluding VAT. The VAT
- * settings stay the same, because the balance item can already be invoiced.
+ * balance item. Lowers the unit price of those balance items, and the charged fees of their payments,
+ * to the fees excluding VAT. The VAT settings stay the same, because the balance item can already be
+ * invoiced.
  *
  * Organizations that were exempt from VAT at the time of the payment were charged correctly. Their
  * exemption can have changed since, so this is checked per payment, not on the balance item.
  *
- * A balance item is only changed if its price is exactly the sum of the charged fees of that day.
- * After the correction that is no longer the case, so running this again changes nothing and logs
- * the corrected balance items as skipped.
+ * A balance item is only changed if its price is exactly the sum of the charged fees of that day. The
+ * balance item and its payments are changed in one transaction, so that stays the case when this
+ * stops halfway, and running it again counts the corrected balance items as already correct.
  *
  * A payment that is not invoiced yet can't be invoiced as long as it is higher than the corrected
  * price. That is intended: the invoice is created after the difference is refunded or settled.
  *
- * Balance items with a pending payment are not changed. The balance would end below zero when that
- * payment succeeds, while an earlier failed payment is only cleared at a balance of exactly zero.
- *
  * Payments that are not charged yet get the fee excluding VAT, so the transfer-fees cron charges the
- * correct amount. Payments that are already charged are not changed.
+ * correct amount.
  */
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
@@ -86,9 +84,9 @@ async function fixUnchargedPayments() {
 
 async function fixBalanceItems() {
     let fixed = 0;
+    let fixedPayments = 0;
     let correct = 0;
     let skipped = 0;
-    let pending = 0;
     let difference = 0;
 
     await SeedTools.loopBatched({
@@ -111,8 +109,8 @@ async function fixBalanceItems() {
                 }
 
                 await BalanceItemService.runLocked([id], async ([item]) => {
-                    const unitPrice = await getCorrectUnitPrice(item);
-                    if (unitPrice === null) {
+                    const payments = await getChargedPayments(item);
+                    if (payments === null) {
                         logger.emit({
                             severityNumber: SeverityNumber.WARN,
                             body: 'Skipped transfer fee balance item: price does not match its payments',
@@ -122,26 +120,34 @@ async function fixBalanceItems() {
                         return;
                     }
 
-                    if (unitPrice === item.unitPrice) {
+                    const wrongPayments = payments.filter(
+                        (p) => p.transferFeeManualCharged !== getFeeWithoutVAT(p),
+                    );
+                    if (wrongPayments.length === 0) {
                         correct++;
                         return;
                     }
 
-                    if (item.pricePending !== 0) {
-                        logger.emit({
-                            severityNumber: SeverityNumber.WARN,
-                            body: 'Skipped transfer fee balance item: it has a pending payment',
-                            attributes: { balanceItemId: item.id },
-                        });
-                        pending++;
-                        return;
-                    }
+                    const oldUnitPrice = item.unitPrice;
+                    item.unitPrice = payments.reduce((sum, p) => sum + getFeeWithoutVAT(p), 0);
 
-                    difference += item.unitPrice - unitPrice;
-                    item.unitPrice = unitPrice;
-                    await item.save();
+                    await Database.beginTransaction(async () => {
+                        await item.save();
+
+                        for (const payment of wrongPayments) {
+                            const fee = getFeeWithoutVAT(payment);
+                            await Payment.update()
+                                .where('id', payment.id)
+                                .set('transferFeeManual', fee)
+                                .set('transferFeeManualCharged', fee)
+                                .update();
+                        }
+                    });
+
                     BalanceItemService.scheduleUpdate(item);
+                    difference += oldUnitPrice - item.unitPrice;
                     fixed++;
+                    fixedPayments += wrongPayments.length;
                 });
             }
         },
@@ -149,14 +155,14 @@ async function fixBalanceItems() {
 
     logger.emit({
         severityNumber: SeverityNumber.INFO,
-        body: `Finished fixing double VAT on transfer fees: ${fixed} fixed (${Formatter.price(difference)} excl. VAT), ${correct} already correct, ${pending} skipped because of a pending payment, ${skipped} skipped because the price does not match.`,
+        body: `Finished fixing double VAT on transfer fees: ${fixed} fixed (${Formatter.price(difference)} excl. VAT) with ${fixedPayments} payments, ${correct} already correct, ${skipped} skipped because the price does not match.`,
     });
 }
 
 /**
- * The sum of the fees excluding VAT, or null if the balance item can't be matched with its payments.
+ * The payments whose fees are charged in the balance item, or null if they do not match its price.
  */
-async function getCorrectUnitPrice(item: BalanceItem): Promise<number | null> {
+async function getChargedPayments(item: BalanceItem): Promise<Payment[] | null> {
     if (!item.payingOrganizationId || !item.startDate || item.quantity !== 1) {
         return null;
     }
@@ -170,7 +176,6 @@ async function getCorrectUnitPrice(item: BalanceItem): Promise<number | null> {
         .fetch();
 
     let charged = 0;
-    let correct = 0;
 
     for (const payment of payments) {
         const fee = getFeeWithoutVAT(payment);
@@ -182,10 +187,9 @@ async function getCorrectUnitPrice(item: BalanceItem): Promise<number | null> {
         }
 
         charged += payment.transferFeeManualCharged;
-        correct += fee;
     }
 
-    return item.unitPrice === charged ? correct : null;
+    return item.unitPrice === charged ? payments : null;
 }
 
 /**
