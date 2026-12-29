@@ -278,6 +278,9 @@ export class InvoiceXMlService {
                 ),
         );
         const totalWithoutVAT = invoice.totalWithoutVAT + usedVouchers;
+        const prepaidPrice =
+            (!payment || payment.status === PaymentStatus.Succeeded ? invoice.totalWithVAT : 0) +
+            usedVouchers;
 
         // Required for reverse charged VAT. The invoice of a Belgian customer only has it for credits that were bought before
         // the customer moved to Belgium.
@@ -377,7 +380,7 @@ export class InvoiceXMlService {
             <cbc:LineExtensionAmount currencyID="EUR">${price(totalWithoutVAT)}</cbc:LineExtensionAmount>
             <cbc:TaxExclusiveAmount currencyID="EUR">${price(totalWithoutVAT)}</cbc:TaxExclusiveAmount>
             <cbc:TaxInclusiveAmount currencyID="EUR">${price(invoice.totalWithVAT + usedVouchers - invoice.payableRoundingAmount)}</cbc:TaxInclusiveAmount>
-            <cbc:PrepaidAmount currencyID="EUR">${price((!payment || payment.status === PaymentStatus.Succeeded ? invoice.totalWithVAT : 0) + usedVouchers)}</cbc:PrepaidAmount>
+            <cbc:PrepaidAmount currencyID="EUR">${prepaidPrice ? price(prepaidPrice) : '0'}</cbc:PrepaidAmount>
             <cbc:PayableRoundingAmount currencyID="EUR">${price(invoice.payableRoundingAmount)}</cbc:PayableRoundingAmount>
             <cbc:PayableAmount currencyID="EUR">${!payment || payment.status === PaymentStatus.Succeeded ? '0' : price(invoice.totalWithVAT)}</cbc:PayableAmount>
         </cac:LegalMonetaryTotal>`;
