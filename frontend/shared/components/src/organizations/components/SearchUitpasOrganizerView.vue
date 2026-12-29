@@ -7,7 +7,7 @@
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <form class="search-box input-icon-container icon search small gray" @submit.prevent>
-                <input ref="input" v-model="name" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t('%1Ca')">
+                <input ref="input" :value="name" :autofocus="true" class="input" name="search" inputmode="search" type="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t('%1Ca')" @input="onInput">
             </form>
 
             <Spinner v-if="loadingResults || (loadingAfterOrganizerSelect && !selectedOrganizerId)" class="gray center" />
@@ -58,6 +58,10 @@ const context = useContext();
 const navigationActions = useNavigationActions();
 const loadingResults = ref(false);
 const name = ref('');
+/** Not `v-model`: that waits until the keyboard finishes the word, on Android sometimes only during a tap on a result. */
+const onInput = (event: Event) => {
+    name.value = (event.target as HTMLInputElement).value;
+};
 const results = ref([]) as Ref<UitpasOrganizerResponse[]>;
 const owner = useRequestOwner();
 const errors = useErrors();

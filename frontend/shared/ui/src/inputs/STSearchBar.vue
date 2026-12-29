@@ -4,7 +4,7 @@
             <form novalidate class="input-icon-container icon search small gray" role="search" @submit.prevent="blur">
                 <input
                     ref="input"
-                    v-model="model"
+                    :value="model"
                     class="input"
                     name="search"
                     type="search"
@@ -17,6 +17,7 @@
                     :placeholder="label"
                     :aria-label="label"
                     data-testid="search-input"
+                    @input="onInput"
                 >
             </form>
         </div>
@@ -46,6 +47,11 @@ defineSlots<{
 
 const model = defineModel<string>({ default: '' });
 const input = useTemplateRef('input');
+
+/** Not `v-model`: many keyboards on Android only finish a word later, and `v-model` waits for that. */
+function onInput(event: Event) {
+    model.value = (event.target as HTMLInputElement).value;
+}
 
 /** Submitting only closes the keyboard: the results already follow the model. */
 function blur() {

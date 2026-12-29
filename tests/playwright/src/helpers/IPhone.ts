@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { copyFile, mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,33 @@ const project = fileURLToPath(new URL('../../../ios/SafariTests.xcodeproj', impo
 
 /** Building and starting take a few minutes on the runners in CI. */
 const timeoutMinutes = 18;
+
+/** Runs in the app. Only text is visible for the UI tests of Xcode. */
+function countInput() {
+    const counters = document.createElement('div');
+    // Halfway: iOS can move the top of the page off the screen while the keyboard is open
+    counters.style.cssText = 'position: fixed; top: 50%; left: 0; font-size: 1px; color: transparent; pointer-events: none;';
+
+    for (const [name, event] of [['Touches', 'touchstart'], ['Keys', 'keydown']]) {
+        let count = 0;
+        const counter = document.createElement('div');
+        counter.textContent = `${name}: 0`;
+        counters.append(counter);
+        window.addEventListener(event, () => {
+            count++;
+            counter.textContent = `${name}: ${count}`;
+        }, { capture: true, passive: true });
+    }
+
+    // While a sheet is open, iOS only sees what is in that sheet
+    setInterval(() => {
+        const sheet = '[aria-modal="true"]';
+        const parent = document.activeElement?.closest(sheet) ?? [...document.querySelectorAll(sheet)].at(-1) ?? document.body;
+        if (parent && counters.parentElement !== parent) {
+            parent.append(counters);
+        }
+    }, 100);
+}
 
 /**
  * An iPhone in the iOS simulator. Playwright cannot control Safari on iOS, and only a tap from Xcode opens the real keyboard.
@@ -32,6 +59,31 @@ export class IPhone {
     /** Has the video and steps of the test. Open it with Xcode. */
     private get resultPath() {
         return path.join(this.folder, 'safari.xcresult');
+    }
+
+    /**
+     * Installs our own app, without the data of an earlier test. It counts the touches and keys that it gets, see `Phone.swift`.
+     *
+     * @param app The folder of the app that Xcode built for the simulator
+     * @param script Runs before the scripts of the app
+     */
+    async installApp(app: string, script: string) {
+        const folder = await mkdtemp(path.join(os.tmpdir(), 'app-'));
+        try {
+            const copy = path.join(folder, 'App.app');
+            await cp(app, copy, { recursive: true, verbatimSymlinks: true });
+            const index = path.join(copy, 'public/index.html');
+            const html = await readFile(index, 'utf8');
+            if (!html.includes('<body')) {
+                throw new Error(`${index} has no body`);
+            }
+            await writeFile(index, html.replace('<body', '<script src="/test-environment.js"></script><body'));
+            await writeFile(path.join(copy, 'public/test-environment.js'), `${script}\n(${countInput.toString()})();`);
+            await exec('xcrun', ['simctl', 'uninstall', this.device, 'com.stamhoofd.stamhoofd']);
+            await exec('xcrun', ['simctl', 'install', this.device, copy]);
+        } finally {
+            await rm(folder, { recursive: true });
+        }
     }
 
     /**
@@ -76,7 +128,7 @@ export class IPhone {
         });
         await writeFile(path.join(this.folder, 'xcodebuild.log'), output);
         if (timedOut) {
-            throw new Error(`The test in Safari did not end in ${timeoutMinutes} minutes:\n${output.slice(-3000)}`);
+            throw new Error(`The test on the iPhone did not end in ${timeoutMinutes} minutes:\n${output.slice(-3000)}`);
         }
         if (code !== 0) {
             // <file>:<line>: error: -[<test>] : <message>
