@@ -54,7 +54,10 @@ export class VATService {
                 .whereNot('status', BalanceItemStatus.Hidden)
                 .whereNot('priceOpen', 0)
                 .where('priceInvoiced', 0)
-                .whereNot('VATExcempt', null)
+                .where('VATExcempt', [
+                    VATExcemptReason.IntraCommunityGoods,
+                    VATExcemptReason.IntraCommunityServices,
+                ])
                 .fetch();
 
             for (const item of items) {

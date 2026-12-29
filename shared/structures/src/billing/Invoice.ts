@@ -15,9 +15,11 @@ import type { BalanceItem } from '../BalanceItem.js';
 import { BalanceItemType, getVATExcemptInvoiceNote, VATExcemptReason } from '../BalanceItem.js';
 import { Company } from '../Company.js';
 import { PaymentCustomer } from '../PaymentCustomer.js';
+import { PaymentMethod } from '../PaymentMethod.js';
 import type { PriceBreakdown, PriceBreakdownAction } from '../PriceBreakdown.js';
 import { File } from '../files/File.js';
 import { PaymentGeneral } from '../members/PaymentGeneral.js';
+import { CreditUsage } from './CreditBalance.js';
 import { getPeppolCategoryCode, InvoicedBalanceItem } from './InvoicedBalanceItem.js';
 
 export class VATSubtotal extends AutoEncoder {
@@ -134,8 +136,29 @@ export class Invoice extends AutoEncoder {
         return this.items.reduce((sum, item) => sum + item.balanceInvoicedAmount, 0);
     }
 
+    /**
+     * Without payments with credits: those are lines on the invoice, see CreditUsage
+     */
     get totalPaymentsAmount() {
-        return this.payments.reduce((sum, item) => sum + item.price, 0);
+        return this.payments
+            .filter((payment) => payment.method !== PaymentMethod.Credits)
+            .reduce((sum, item) => sum + item.price, 0);
+    }
+
+    /**
+     * Paid (partially) with credits, so the total can be zero
+     */
+    get hasCredits() {
+        return this.items.some((item) => item.type === BalanceItemType.CreditUsage);
+    }
+
+    /**
+     * Every payment with credits is rounded to a cent, but is not part of the total
+     */
+    get creditsRoundingAmount() {
+        return this.payments
+            .filter((payment) => payment.method === PaymentMethod.Credits)
+            .reduce((sum, payment) => sum + Math.abs(payment.roundingAmount), 0);
     }
 
     /**
@@ -256,8 +279,15 @@ export class Invoice extends AutoEncoder {
             }
         }
 
+        // Credits have the VAT of when they were bought, and the VAT of a multi-purpose voucher is due when it is used
+        const items = this.items.filter(
+            (item) =>
+                item.type !== BalanceItemType.CreditUsage &&
+                item.VATExcempt !== VATExcemptReason.MultiPurposeVoucher,
+        );
+
         if (intra) {
-            for (const item of this.items) {
+            for (const item of items) {
                 if (
                     item.VATExcempt !== VATExcemptReason.IntraCommunityServices &&
                     item.VATExcempt !== VATExcemptReason.IntraCommunityGoods
@@ -270,7 +300,7 @@ export class Invoice extends AutoEncoder {
                 }
             }
         } else {
-            for (const item of this.items) {
+            for (const item of items) {
                 if (
                     item.VATExcempt === VATExcemptReason.IntraCommunityServices ||
                     item.VATExcempt === VATExcemptReason.IntraCommunityGoods
@@ -371,8 +401,9 @@ export class Invoice extends AutoEncoder {
         // Calculate difference between the invoice price and the payments price
         const difference =
             this.totalPaymentsAmount - (this.totalWithVAT - this.payableRoundingAmount);
-        if (this.payments.length > 0 && Math.abs(difference) < 3_00) {
-            // Correct maximum 2 cents
+        // The VAT is rounded per rate: maximum 2 cents, or 1 cent per rate, on top of the rounding of payments with credits
+        const maximum = Math.max(2, this.VATTotal.length) * 1_00 + this.creditsRoundingAmount;
+        if (this.payments.length > 0 && Math.abs(difference) < maximum + 1_00) {
             this.payableRoundingAmount = difference;
         } else {
             this.payableRoundingAmount = 0;
@@ -541,6 +572,24 @@ export class Invoice extends AutoEncoder {
         }
     }
 
+    /** One line per purchase of the used credits */
+    private createCreditItems() {
+        const usages = new Map<string, CreditUsage>();
+        for (const usage of this.payments.flatMap((payment) => payment.creditUsages)) {
+            const existing = usages.get(usage.balanceItemId);
+            usages.set(
+                usage.balanceItemId,
+                CreditUsage.create({
+                    ...usage,
+                    amount: usage.amount + (existing?.amount ?? 0),
+                }),
+            );
+        }
+        return [...usages.values()]
+            .filter((usage) => usage.amount !== 0)
+            .map((usage) => InvoicedBalanceItem.createForCredits(usage));
+    }
+
     /**
      * Call this method after changing the payments related to an invoice.
      */
@@ -584,7 +633,7 @@ export class Invoice extends AutoEncoder {
             }
         }
 
-        const invoicedItems: InvoicedBalanceItem[] = [];
+        const invoicedItems = this.createCreditItems();
 
         for (const item of balanceItemsMap.values()) {
             if (item.amount === 0) {

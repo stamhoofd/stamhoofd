@@ -512,8 +512,11 @@ test.describe('Credits and purchase orders', () => {
         expect(await getCreditPayments()).toHaveLength(0);
 
         await test.step('pay with the credits after all', async () => {
+            const loaded = page.waitForResponse('**/checkout');
             await paymentStep.getByTestId('use-credits').getByText('Betalen met credits').click();
+            await loaded;
             await expect(paymentStep.getByText('Bancontact')).toHaveCount(0);
+            await expect(paymentStep.locator('.loading-button.loading')).toHaveCount(0);
             await paymentStep.getByTestId('save-button').click();
             await expect(paymentStep).toHaveCount(0);
             expect(await getCreditPayments()).toHaveLength(1);

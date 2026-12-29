@@ -4,6 +4,7 @@ import type { CreditBalance } from '@stamhoofd/structures/billing/CreditBalance.
 
 import { Context } from '../../../../helpers/Context.js';
 import { CreditService } from '../../../../services/CreditService.js';
+import { ProFormaInvoiceService } from '../../../../services/ProFormaInvoiceService.js';
 import { OrganizationCheckoutService } from '../../../../services/OrganizationCheckoutService.js';
 
 type Params = { sellingOrganizationId: string };
@@ -45,6 +46,18 @@ export class GetCreditsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         );
         await CreditService.assertEnabled(sellingOrganization, organization);
 
-        return new Response(await CreditService.getStructure(sellingOrganization, organization));
+        const proFormas = await ProFormaInvoiceService.getOpen(
+            sellingOrganization.id,
+            organization.id,
+        );
+        return new Response(
+            await CreditService.getStructure({
+                sellingOrganization,
+                payingOrganization: organization,
+                openPurchaseIds: proFormas.flatMap((proForma) =>
+                    proForma.invoice.items.map((item) => item.balanceItemId),
+                ),
+            }),
+        );
     }
 }

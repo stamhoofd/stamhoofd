@@ -1,11 +1,11 @@
 import { EnumDecoder } from '@stamhoofd/common-encoding';
-import { column } from '@stamhoofd/node-database';
+import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import { CreditMutationType } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
- * A change of the balance of a CreditAccount. Never edited or deleted: a correction is a new mutation.
+ * A change of the balance of a CreditAccount. Never edited or deleted once it is valid: a correction is a new mutation.
  */
 export class CreditMutation extends QueryableModel {
     static table = 'credit_mutations';
@@ -32,7 +32,7 @@ export class CreditMutation extends QueryableModel {
     description = '';
 
     /**
-     * The balance item these credits were bought with
+     * The balance item these credits were bought with. Used credits also refer to it, so their VAT and invoice are known.
      */
     @column({ type: 'string', nullable: true })
     balanceItemId: string | null = null;
@@ -49,6 +49,12 @@ export class CreditMutation extends QueryableModel {
     @column({ type: 'string', nullable: true })
     otherPaymentId: string | null = null;
 
+    /**
+     * Null for bought credits that are not paid yet. Those are not part of the balance.
+     */
+    @column({ type: 'datetime', nullable: true })
+    validAt: Date | null = null;
+
     @column({
         type: 'datetime',
         beforeSave(old?: any) {
@@ -61,4 +67,28 @@ export class CreditMutation extends QueryableModel {
         },
     })
     createdAt: Date;
+
+    /**
+     * What is left of every purchase, the oldest first. Negative when the purchase was refunded after using the credits.
+     */
+    static async getRemaining(accountIds: string[]) {
+        if (accountIds.length === 0) {
+            return [];
+        }
+        const [rows] = await Database.select(
+            `SELECT accountId, balanceItemId, SUM(amount) AS remaining, MIN(validAt) AS firstValidAt
+            FROM credit_mutations
+            WHERE accountId IN (?) AND validAt IS NOT NULL
+            GROUP BY accountId, balanceItemId
+            ORDER BY firstValidAt, balanceItemId`,
+            [accountIds],
+        );
+        return rows.map((row) => {
+            const { accountId, balanceItemId } = row['credit_mutations'] as {
+                accountId: string;
+                balanceItemId: string | null;
+            };
+            return { accountId, balanceItemId, remaining: Number(row['']['remaining']) };
+        });
+    }
 }

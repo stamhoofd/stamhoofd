@@ -3,11 +3,11 @@ import {
     DateDecoder,
     EnumDecoder,
     field,
-    IntegerDecoder,
     StringDecoder,
     URLDecoder,
 } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
+import { BalanceItemType } from '../BalanceItem.js';
 import { File } from '../files/File.js';
 import { PaymentMandate } from '../PaymentMandate.js';
 import { PaymentMethod } from '../PaymentMethod.js';
@@ -34,12 +34,6 @@ export class ProFormaInvoice extends AutoEncoder {
     @field({ decoder: Invoice })
     invoice: Invoice;
 
-    /**
-     * Price of the credits that are bought with this pro forma invoice, next to the existing balance items
-     */
-    @field({ decoder: IntegerDecoder })
-    credits = 0;
-
     @field({ decoder: StringDecoder, nullable: true })
     purchaseOrderNumber: string | null = null;
 
@@ -54,6 +48,15 @@ export class ProFormaInvoice extends AutoEncoder {
 
     @field({ decoder: DateDecoder })
     createdAt: Date = new Date();
+
+    /**
+     * The credits that are bought with this pro forma invoice, next to the existing balance items
+     */
+    get credits() {
+        return this.invoice.items
+            .filter((item) => item.type === BalanceItemType.CreditPurchase)
+            .reduce((sum, item) => sum + Math.max(0, item.balanceInvoicedAmount), 0);
+    }
 }
 
 export class PatchProFormaInvoiceRequest extends AutoEncoder {

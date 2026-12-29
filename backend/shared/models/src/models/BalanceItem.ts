@@ -644,7 +644,8 @@ export class BalanceItem extends QueryableModel {
                 invoiced_balance_items
                 LEFT JOIN invoices ON invoices.id = invoiced_balance_items.invoiceId
             WHERE
-                invoices.number is not null${firstWhere}
+                invoices.number is not null
+                AND invoiced_balance_items.type != '${BalanceItemType.CreditUsage}'${firstWhere}
             GROUP BY
                 balanceItemId
             ) invoiced ON invoiced.balanceItemId = balance_items.id

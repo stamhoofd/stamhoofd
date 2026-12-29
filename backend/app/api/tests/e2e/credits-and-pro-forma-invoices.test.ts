@@ -26,6 +26,7 @@ import {
     BalanceItemStatus,
     BalanceItemType,
     Company,
+    InvoicedBalanceItem as InvoicedBalanceItemStruct,
     InvoiceStruct,
     EmailTemplateType,
     MollieOnboarding,
@@ -45,7 +46,6 @@ import {
 import {
     CREDITS_FEATURE_FLAG,
     CreditPurpose,
-    CreditType,
 } from '@stamhoofd/structures/billing/CreditBalance.js';
 import {
     ConvertProFormaInvoiceRequest,
@@ -69,9 +69,9 @@ import { PaymentReallocationService } from '../../src/services/PaymentReallocati
 import { CreditPaymentService } from '../../src/services/CreditPaymentService.js';
 import { CreditService } from '../../src/services/CreditService.js';
 import { AuthenticatedStructures } from '../../src/helpers/AuthenticatedStructures.js';
-import { WebmasterReport } from '../../src/helpers/WebmasterReport.js';
 import { InvoiceService } from '../../src/services/InvoiceService.js';
 import { InvoicePdfService } from '../../src/services/InvoicePdfService.js';
+import { InvoiceXMlService } from '../../src/services/InvoiceXMLService.js';
 import { PaymentService } from '../../src/services/PaymentService.js';
 import { ConvertProFormaInvoiceEndpoint } from '../../src/endpoints/organization/dashboard/billing/ConvertProFormaInvoiceEndpoint.js';
 import { CreateProFormaInvoiceEndpoint } from '../../src/endpoints/organization/dashboard/billing/CreateProFormaInvoiceEndpoint.js';
@@ -225,6 +225,18 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             status,
         });
     };
+
+    const payOutstanding = async ({ organization }: { organization: Organization }) =>
+        await CreditPaymentService.payOutstanding({
+            sellingOrganization: seller,
+            payingOrganization: organization,
+        });
+
+    /** Creates all invoices, including the monthly ones */
+    const invoiceLater = async () =>
+        await createInvoicesFor(await Organization.getByID(seller.id, true), {
+            now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+        });
 
     const getCredits = async (buyer: { organization: Organization; token: Token }) =>
         (await request(new GetCreditsEndpoint(), 'GET', 'credits', buyer)).balance;
@@ -656,7 +668,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
         const createUninvoicedDiscount = async (buyer: Awaited<ReturnType<typeof createBuyer>>) => {
             const paid = await createBalance(buyer.organization, 100);
             const { payment } = await payViaTransfer(buyer, { balances: [paid] });
-            await ProFormaInvoice.delete().where('paymentId', payment.id);
+            await ProFormaInvoice.delete().where('transferPaymentId', payment.id);
             await setStatus(payment.id, PaymentStatus.Succeeded);
             const lowered = await BalanceItem.getByID(paid.id, true);
             lowered.unitPrice = 80 * EURO;
@@ -677,7 +689,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             expect(invoice.totalWithVAT).toBe(200 * EURO);
         });
 
-        test('Credits never use a discount from a payment without an invoice', async () => {
+        test('Credits use a discount from a payment without an invoice, on the same invoice', async () => {
             // Like in production
             const reallocate = vi
                 .spyOn(PaymentReallocationService, 'reallocate')
@@ -699,14 +711,12 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
                         proForma,
                     }),
                 );
-            expect(await checkout(undefined, true)).toMatchObject({
-                payment: { price: 30 * EURO },
-                canPayAllWithCredits: false,
-            });
-            expect(await checkout(PaymentMethod.Credits, true)).toMatchObject({
-                payment: { price: 50 * EURO },
-                canPayAllWithCredits: true,
-            });
+            for (const method of [undefined, PaymentMethod.Credits]) {
+                expect(await checkout(method, true)).toMatchObject({
+                    payment: { price: 30 * EURO },
+                    canPayAllWithCredits: true,
+                });
+            }
 
             await CreditPaymentService.payOutstanding({
                 sellingOrganization: seller,
@@ -714,7 +724,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             });
             expect(await getCredits(buyer)).toBe(170 * EURO);
 
-            // The discount is still there for the next payment with an invoice
+            // The discount is used only once
             const next = await createBalance(buyer.organization, 40);
             const { payment } = await payViaTransfer(buyer, {
                 balances: [await BalanceItem.getByID(item.id, true), next],
@@ -894,98 +904,425 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             return await BalanceItem.getByID(item.id, true);
         };
 
-        const payOutstanding = async ({ organization }: { organization: Organization }) =>
-            await CreditPaymentService.payOutstanding({
-                sellingOrganization: seller,
-                payingOrganization: organization,
-            });
+        const createBalanceWithVAT = async (
+            organization: Organization,
+            euro: number,
+            VATPercentage: number,
+        ) => {
+            const item = await createBalance(organization, euro);
+            item.VATPercentage = VATPercentage;
+            await item.save();
+            return item;
+        };
 
         const getPriceOpen = async (item: BalanceItem) =>
             (await BalanceItem.getByID(item.id, true)).priceOpen;
 
-        test('Credits bought with reverse charged VAT pay charges with reverse charged VAT', async () => {
-            const buyer = await createBuyer();
-            await moveToNetherlands(buyer);
-            await buyCredits(buyer);
-            expect(await getInvoices(buyer)).toMatchObject([
-                { totalWithoutVAT: 200 * EURO, totalWithVAT: 200 * EURO },
-            ]);
-            const item = await createReversedBalance(buyer.organization, 30);
-            await payOutstanding(buyer);
-            expect(await getPriceOpen(item)).toBe(0);
-            expect(await getCredits(buyer)).toBe(170 * EURO);
-        });
-
-        test('Remaining credits are blocked and reported when the VAT changes', async () => {
-            const buyer = await createBuyer();
-            await buyCredits(buyer);
-            await moveToNetherlands(buyer);
-            const item = await createReversedBalance(buyer.organization, 30);
-            const report = vi.spyOn(WebmasterReport, 'report').mockImplementation(() => {});
-            try {
-                const [account] = await CreditService.getAccounts(seller, buyer.organization);
-                await useCredits(account);
-                expect(report).toHaveBeenCalledExactlyOnceWith(
-                    expect.stringContaining(buyer.organization.name),
-                    expect.stringContaining('200'),
-                );
-            } finally {
-                report.mockRestore();
-            }
-            expect(await getPriceOpen(item)).toBe(30 * EURO);
-            expect(await CreditService.getStructure(seller, buyer.organization)).toMatchObject({
-                balance: 0,
-                blockedBalance: 200 * EURO,
-            });
-
-            // They still pay what is due with the same VAT
-            const old = await createBalance(buyer.organization, 20);
-            await payOutstanding(buyer);
-            expect(await getPriceOpen(old)).toBe(0);
-            expect(await getPriceOpen(item)).toBe(30 * EURO);
-        });
-
-        test('Credits only pay the part with the same VAT', async () => {
-            const buyer = await createBuyer();
-            await buyCredits(buyer);
-            const balanceItems = new Map([
-                [await createBalance(buyer.organization, 40), 40 * EURO],
-                [await createReversedBalance(buyer.organization, 60), 60 * EURO],
-            ]);
-            const options = {
-                balanceItems,
-                sellingOrganization: seller,
-                payingOrganization: buyer.organization,
-            };
-            expect(await CreditPaymentService.getUsable({ ...options, price: 100 * EURO })).toEqual(
-                {
-                    creditsBalance: 200 * EURO,
-                    usableCreditsPrice: 40 * EURO,
-                    canPayAllWithCredits: false,
-                },
+        const getAccounts = async ({ organization }: { organization: Organization }) =>
+            (await CreditService.getAccounts(seller, organization)).sort(
+                (a, b) => b.VATPercentage - a.VATPercentage,
             );
-            await expect(
-                CreditPaymentService.pay({ ...options, customer: PaymentCustomer.create({}) }),
-            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_payment_method' }));
-            expect(await getCredits(buyer)).toBe(200 * EURO);
+
+        const withMultiPurposeCredits = async (handler: () => Promise<void>) => {
+            seller.privateMeta.invoiceSettings.multiPurposeCredits = true;
+            await seller.save();
+            try {
+                await handler();
+            } finally {
+                seller.privateMeta.invoiceSettings.multiPurposeCredits = false;
+                await seller.save();
+            }
+        };
+
+        /** Creates the invoices, and returns the invoice of what the credits paid */
+        const getUsageInvoice = async (buyer: { organization: Organization }) => {
+            await createInvoicesFor(await Organization.getByID(seller.id, true), {
+                now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+            });
+            const structures = await AuthenticatedStructures.invoices(await getInvoices(buyer));
+            const invoices = structures.filter((invoice) => invoice.hasCredits);
+            expect(invoices).toHaveLength(1);
+            return invoices[0];
+        };
+
+        const buildXml = async (invoiceId: string) => {
+            const pdf = vi
+                .spyOn(InvoicePdfService, 'downloadPdf')
+                .mockResolvedValue(Buffer.from('pdf'));
+            try {
+                return await InvoiceXMlService.buildXml(await Invoice.getByID(invoiceId, true));
+            } finally {
+                pdf.mockRestore();
+            }
+        };
+
+        const getLines = (invoice: InvoiceStruct) =>
+            InvoicedBalanceItemStruct.sort(invoice.items).map((item) => [
+                item.type,
+                item.VATExcempt ?? item.VATPercentage,
+                item.totalWithoutVAT,
+            ]);
+
+        const getVAT = (invoice: InvoiceStruct) =>
+            Object.fromEntries(
+                invoice.VATTotal.map((v) => [v.VATExcempt ?? v.VATPercentage, v.VAT]),
+            );
+
+        test('A company that bought credits with reverse charged VAT uses them for a purchase with VAT', async () => {
+            const buyer = await createBuyer();
+            const belgianCompanies = buyer.organization.meta.companies;
+            await moveToNetherlands(buyer);
+            await buyCredits(buyer);
+            const [purchase] = await getInvoices(buyer);
+            expect(purchase).toMatchObject({ totalWithVAT: 200 * EURO, VATTotalAmount: 0 });
+            expect(await getAccounts(buyer)).toMatchObject([
+                {
+                    VATPercentage: 0,
+                    VATExcempt: VATExcemptReason.IntraCommunityServices,
+                    balance: 200 * EURO,
+                },
+            ]);
+
+            // The company moves to Belgium
+            buyer.organization.meta.companies = belgianCompanies;
+            await buyer.organization.save();
+            await createBalance(buyer.organization, 121);
+            await payOutstanding(buyer);
+            expect(await getCredits(buyer)).toBe(79 * EURO);
+
+            // The VAT is due now, and paid with the credits
+            const invoice = await getUsageInvoice(buyer);
+            expect(invoice).toMatchObject({ totalWithVAT: 0, VATTotalAmount: 21 * EURO });
+            expect(getLines(invoice)).toEqual([
+                [BalanceItemType.ServiceFee, 21, 100 * EURO],
+                [BalanceItemType.CreditUsage, VATExcemptReason.IntraCommunityServices, -121 * EURO],
+            ]);
+            const credits = invoice.items.find((i) => i.type === BalanceItemType.CreditUsage)!;
+            expect(credits.description).toContain(purchase.number);
+
+            // PEPPOL requires the country of the reverse charged VAT
+            const xml = await buildXml(invoice.id);
+            expect(xml).toMatch(/<cac:Delivery>[\s\S]*>NL<[\s\S]*<\/cac:Delivery>/);
+            expect(xml).toContain('VATEX-EU-IC');
+            expect(xml).toContain('<cbc:TaxAmount currencyID="EUR">21.00<');
         });
 
-        test('Returned credits go back to the same balance after the VAT changed', async () => {
+        test('Multi-purpose credits have a receipt, and the VAT is due when they are used', async () => {
+            await withMultiPurposeCredits(async () => {
+                const buyer = await createBuyer();
+                await buyCredits(buyer);
+                const [purchase] = await getInvoices(buyer);
+                expect(purchase).toMatchObject({
+                    isReceipt: true,
+                    totalWithoutVAT: 200 * EURO,
+                    totalWithVAT: 200 * EURO,
+                });
+                const receiptHtml = await InvoicePdfService.generateHtml(purchase);
+                expect(receiptHtml).toContain('artikel 22ter, § 2');
+
+                await createBalanceWithVAT(buyer.organization, 5, 6);
+                await createBalanceWithVAT(buyer.organization, 10, 12);
+                await payOutstanding(buyer);
+                expect(await getCredits(buyer)).toBe(185 * EURO);
+
+                const invoice = await getUsageInvoice(buyer);
+                expect(invoice).toMatchObject({ isReceipt: false, totalWithVAT: 0 });
+                expect(getLines(invoice)).toEqual(
+                    expect.arrayContaining([
+                        [BalanceItemType.ServiceFee, 6, 4_7200],
+                        [BalanceItemType.ServiceFee, 12, 8_9300],
+                        [
+                            BalanceItemType.CreditUsage,
+                            VATExcemptReason.MultiPurposeVoucher,
+                            -15 * EURO,
+                        ],
+                    ]),
+                );
+                expect(getVAT(invoice)).toEqual({ 6: 2800, 12: 1_0700, MultiPurposeVoucher: 0 });
+                const credits = invoice.items.find((i) => i.type === BalanceItemType.CreditUsage)!;
+                expect(credits.description).toContain(purchase.number);
+            });
+        });
+
+        test('Credits with 21% VAT that pay 6% and 12% VAT correct the VAT that was paid', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            const [purchase] = await getInvoices(buyer);
+            await createBalanceWithVAT(buyer.organization, 5, 6);
+            await createBalanceWithVAT(buyer.organization, 10, 12);
+            await payOutstanding(buyer);
+            expect(await getCredits(buyer)).toBe(185 * EURO);
+
+            const invoice = await getUsageInvoice(buyer);
+            expect(invoice.totalWithVAT).toBe(0);
+            expect(getLines(invoice)).toEqual(
+                expect.arrayContaining([
+                    [BalanceItemType.ServiceFee, 6, 4_7200],
+                    [BalanceItemType.ServiceFee, 12, 8_9300],
+                    [BalanceItemType.CreditUsage, 21, -12_4000],
+                ]),
+            );
+            expect(getVAT(invoice)).toEqual({ 6: 2800, 12: 1_0700, 21: -2_6000 });
+            const credits = invoice.items.find((i) => i.type === BalanceItemType.CreditUsage)!;
+            expect(credits.description).toContain('21');
+            expect(credits.description).toContain(purchase.number);
+            expect(credits.balanceItemId).not.toBeNull();
+
+            // The purchase itself is still invoiced completely
+            expect(await BalanceItem.getByID(credits.balanceItemId, true)).toMatchObject({
+                priceInvoiced: 200 * EURO,
+            });
+        });
+
+        test('Every purchase has its own line, and the credits with the same VAT are used first', async () => {
+            const buyer = await createBuyer();
+            await withMultiPurposeCredits(async () => await buyCredits(buyer));
+            await buyCredits(buyer);
+            await createBalance(buyer.organization, 250);
+            await payOutstanding(buyer);
+            expect(
+                (await getAccounts(buyer)).map((account) => [
+                    account.VATExcempt ?? account.VATPercentage,
+                    account.balance,
+                ]),
+            ).toEqual([
+                [21, 0],
+                [VATExcemptReason.MultiPurposeVoucher, 150 * EURO],
+            ]);
+
+            const invoice = await getUsageInvoice(buyer);
+            expect(getLines(invoice)).toEqual(
+                expect.arrayContaining([
+                    [BalanceItemType.ServiceFee, 21, 206_6100],
+                    [BalanceItemType.CreditUsage, 21, -165_2900],
+                    [BalanceItemType.CreditUsage, VATExcemptReason.MultiPurposeVoucher, -50 * EURO],
+                ]),
+            );
+            expect(invoice.totalWithVAT).toBe(0);
+
+            // One payment is one line in the history
+            const { mutations } = await request(new GetCreditsEndpoint(), 'GET', 'credits', buyer);
+            expect(mutations.map((m: { amount: number }) => m.amount)).toEqual(
+                expect.arrayContaining([-250 * EURO, 200 * EURO, 200 * EURO]),
+            );
+            expect(mutations).toHaveLength(3);
+        });
+
+        test('Returned credits go back to the purchase they came from', async () => {
             const buyer = await createBuyer();
             await buyCredits(buyer);
             const paid = await createBalance(buyer.organization, 30);
             await payOutstanding(buyer);
-            await moveToNetherlands(buyer);
+            await createInvoicesFor(await Organization.getByID(seller.id, true), {
+                now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+            });
+            await withMultiPurposeCredits(async () => await buyCredits(buyer));
             const canceled = await BalanceItem.getByID(paid.id, true);
             canceled.status = BalanceItemStatus.Canceled;
-            canceled.VATExcempt = VATExcemptReason.IntraCommunityServices;
             await canceled.save();
             await BalanceItemService.updatePaidAndPending([canceled]);
 
             await CreditPaymentService.refundOverpaid(seller, buyer.organization);
-            expect(await CreditService.getAccounts(seller, buyer.organization)).toMatchObject([
-                { type: CreditType.VAT21, balance: 200 * EURO },
+            expect(await getAccounts(buyer)).toMatchObject([
+                { VATPercentage: 21, balance: 200 * EURO },
+                { VATPercentage: 0, balance: 200 * EURO },
             ]);
+
+            // The refund is invoiced with the same VAT
+            await createInvoicesFor(await Organization.getByID(seller.id, true), {
+                now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+            });
+            const invoices = (
+                await AuthenticatedStructures.invoices(await getInvoices(buyer))
+            ).filter((invoice) => invoice.hasCredits);
+            expect(invoices).toHaveLength(2);
+            for (const invoice of invoices) {
+                expect(getVAT(invoice)).toEqual({ 21: 0 });
+                expect(invoice.totalWithVAT).toBe(0);
+            }
+            expect((await BalanceItem.getByID(paid.id, true)).priceInvoiced).toBe(0);
+        });
+
+        test('An invoice only has the other part to pay when credits pay a part', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            const item = await createBalance(buyer.organization, 250);
+            const { payment } = await request(
+                new OrganizationCheckoutEndpoint(),
+                'POST',
+                'checkout',
+                buyer,
+                buildCheckout(buyer.organization, {
+                    balances: [item],
+                    creditsPrice: 200 * EURO,
+                    paymentMethod: PaymentMethod.Bancontact,
+                }),
+            );
+            await setStatus(payment.id, PaymentStatus.Succeeded);
+            expect(await getCredits(buyer)).toBe(0);
+
+            const invoice = await getUsageInvoice(buyer);
+            expect(invoice).toMatchObject({
+                totalWithVAT: 50 * EURO,
+                totalPaymentsAmount: 50 * EURO,
+            });
+            expect(invoice.payments).toHaveLength(2);
+            expect(getLines(invoice)).toEqual([
+                [BalanceItemType.ServiceFee, 21, 206_6100],
+                [BalanceItemType.CreditUsage, 21, -165_2900],
+            ]);
+        });
+
+        test('Many small payments with credits fit on one invoice', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            for (let i = 0; i < 12; i++) {
+                const item = await createBalance(buyer.organization, 1);
+                item.unitPrice = 1_0100;
+                item.VATIncluded = false;
+                await item.save();
+                await BalanceItemService.updatePaidAndPending([item]);
+                await payOutstanding(buyer);
+            }
+            const invoice = await getUsageInvoice(buyer);
+            expect(invoice.totalWithVAT).toBe(0);
+            expect(invoice.payments).toHaveLength(12);
+        });
+
+        test('Credits cannot pay amounts without a VAT rate', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            const item = await createBalance(buyer.organization, 40);
+            item.VATPercentage = null;
+            await item.save();
+            await payOutstanding(buyer);
+            expect(await getPriceOpen(item)).toBe(40 * EURO);
+            await expect(
+                CreditPaymentService.pay({
+                    balanceItems: new Map([[item, 40 * EURO]]),
+                    customer: PaymentCustomer.create({}),
+                    sellingOrganization: seller,
+                    payingOrganization: buyer.organization,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_payment_method' }));
+        });
+
+        test('The credits on an invoice cannot be changed', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            await createBalance(buyer.organization, 30);
+            await payOutstanding(buyer);
+            const payment = await Payment.select()
+                .where('payingOrganizationId', buyer.organization.id)
+                .where('method', PaymentMethod.Credits)
+                .first(true);
+            const build = async () => {
+                const invoice = InvoiceStruct.create({
+                    seller: seller.meta.companies[0],
+                    customer: payment.customer!,
+                    payments: await AuthenticatedStructures.paymentsGeneral([payment], false),
+                });
+                invoice.buildFromPayments();
+                return invoice;
+            };
+            const wrongVAT = await build();
+            wrongVAT.items.find((i) => i.type === BalanceItemType.CreditUsage)!.VATPercentage = 6;
+            const withoutCredits = await build();
+            withoutCredits.payments[0].creditUsages = [];
+            withoutCredits.items = withoutCredits.items.filter(
+                (i) => i.type !== BalanceItemType.CreditUsage,
+            );
+            const organization = await Organization.getByID(seller.id, true);
+            for (const invoice of [wrongVAT, withoutCredits]) {
+                await expect(InvoiceService.createFrom(organization, invoice)).rejects.toThrow();
+            }
+            expect(await InvoiceService.createFrom(organization, await build())).toMatchObject({
+                totalWithVAT: 0,
+            });
+        });
+
+        test('PEPPOL gets a multi-purpose voucher as an amount that is already paid', async () => {
+            await withMultiPurposeCredits(async () => {
+                const buyer = await createBuyer();
+                await buyCredits(buyer);
+                await createBalanceWithVAT(buyer.organization, 5, 6);
+                await payOutstanding(buyer);
+                const { id } = await getUsageInvoice(buyer);
+                const xml = await buildXml(id);
+                expect(xml).toContain('<cbc:TaxInclusiveAmount currencyID="EUR">5.00<');
+                expect(xml).toContain('<cbc:PrepaidAmount currencyID="EUR">5.00<');
+                expect(xml).toContain('<cbc:PayableAmount currencyID="EUR">0<');
+                expect(xml.match(/<cac:InvoiceLine>/g)).toHaveLength(1);
+                expect(xml).not.toContain('<cbc:ID>O</cbc:ID>');
+            });
+        });
+
+        test('Multi-purpose credits are bought separately, because they have a receipt', async () => {
+            await withMultiPurposeCredits(async () => {
+                const buyer = await createBuyer();
+                const item = await createBalance(buyer.organization, 100);
+                const checkout = buildCheckout(buyer.organization, {
+                    credits: 200 * EURO,
+                    balances: [item],
+                });
+                await expect(createProForma(buyer, checkout)).rejects.toThrow(
+                    STExpect.simpleError({ code: 'unavailable' }),
+                );
+
+                // An invoiced discount stays available for something else
+                const { payment } = await payViaTransfer(buyer, { balances: [item] });
+                await setStatus(payment.id, PaymentStatus.Succeeded);
+                await invoiceLater();
+                const lowered = await BalanceItem.getByID(item.id, true);
+                lowered.unitPrice = 80 * EURO;
+                await lowered.save();
+                await BalanceItemService.updatePaidAndPending([lowered]);
+                expect(BalanceItemService.getInvoicedDiscount(lowered)).toBe(20 * EURO);
+                const { invoice } = await createProForma(
+                    buyer,
+                    buildCheckout(buyer.organization, { credits: 200 * EURO }),
+                );
+                expect(invoice.totalWithVAT).toBe(200 * EURO);
+            });
+        });
+
+        test('Requested credits are pending until they are paid', async () => {
+            const buyer = await createBuyer();
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 200 * EURO }),
+            );
+            expect(proForma.credits).toBe(200 * EURO);
+            const get = async () =>
+                await request(new GetCreditsEndpoint(), 'GET', 'credits', buyer);
+            expect(await get()).toMatchObject({
+                balance: 0,
+                pendingBalance: 200 * EURO,
+                mutations: [],
+            });
+            const [{ balanceItemId }] = proForma.invoice.items;
+            expect(await BalanceItem.getByID(balanceItemId, true)).toMatchObject({
+                status: BalanceItemStatus.Hidden,
+                priceOpen: 0,
+            });
+            const getMutations = async () =>
+                await CreditMutation.select().where('balanceItemId', balanceItemId).fetch();
+            expect(await getMutations()).toMatchObject([{ amount: 200 * EURO, validAt: null }]);
+
+            const { payment } = await convert(buyer, proForma.id, 'BB-1');
+            await setStatus(payment.id, PaymentStatus.Succeeded);
+            expect(await getMutations()).toMatchObject([
+                { amount: 200 * EURO, validAt: expect.any(Date) },
+            ]);
+            expect(await get()).toMatchObject({ balance: 200 * EURO, pendingBalance: 0 });
+
+            const canceled = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 300 * EURO }),
+            );
+            expect(await get()).toMatchObject({ pendingBalance: 300 * EURO });
+            await cancel(buyer, canceled.id);
+            expect(await get()).toMatchObject({ balance: 200 * EURO, pendingBalance: 0 });
         });
     });
 
@@ -1026,6 +1363,45 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
                     cancelUrl: new URL('https://example.com/cancel'),
                 }),
             );
+
+        const payOnline = async (
+            buyer: { organization: Organization; token: Token },
+            item: BalanceItem,
+            creditsPrice = 0,
+        ) =>
+            await request(
+                new OrganizationCheckoutEndpoint(),
+                'POST',
+                'checkout',
+                buyer,
+                buildCheckout(buyer.organization, {
+                    balances: [await BalanceItem.getByID(item.id, true)],
+                    paymentMethod: PaymentMethod.Bancontact,
+                    creditsPrice,
+                }),
+            );
+
+        const getPurchase = async (buyer: { organization: Organization }) =>
+            await BalanceItem.select()
+                .where('payingOrganizationId', buyer.organization.id)
+                .where('type', BalanceItemType.CreditPurchase)
+                .first(true);
+
+        const cancelBalance = async (item: BalanceItem) => {
+            const canceled = await BalanceItem.getByID(item.id, true);
+            canceled.status = BalanceItemStatus.Canceled;
+            await canceled.save();
+            await BalanceItemService.updatePaidAndPending([canceled]);
+        };
+
+        const countWithoutInvoice = async (buyer: { organization: Organization }) =>
+            (
+                await Payment.select()
+                    .where('payingOrganizationId', buyer.organization.id)
+                    .where('status', PaymentStatus.Succeeded)
+                    .where('invoiceId', null)
+                    .fetch()
+            ).length;
 
         test('An unfinished online payment cannot be used to buy credits', async () => {
             const buyer = await createBuyer();
@@ -1106,6 +1482,132 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             expect((await BalanceItem.getByID(item.id, true)).priceOpen).toBe(30 * EURO);
         });
 
+        test('A purchase that is paid twice is invoiced together with the payment that got the discount', async () => {
+            // Like in production
+            const reallocate = vi
+                .spyOn(PaymentReallocationService, 'reallocate')
+                .mockResolvedValue(undefined);
+            const buyer = await createBuyer();
+            await buyCreditsDirectly(buyer);
+            await mollieMocker.succeedPayment();
+            const purchase = await getPurchase(buyer);
+            const second = await createPendingPayment(purchase, 200 * EURO);
+            second.customer = PaymentCustomer.create({
+                company: buyer.organization.meta.companies[0],
+            });
+            await second.save();
+            await setStatus(second.id, PaymentStatus.Succeeded);
+            await QueueHandler.awaitAll();
+
+            const item = await createBalance(buyer.organization, 250);
+            const { payment } = await payOnline(buyer, item);
+            expect(payment.price).toBe(50 * EURO);
+            await mollieMocker.succeedPayment();
+            await invoiceLater();
+            expect(await getInvoices(buyer)).toMatchObject([{ totalWithVAT: 450 * EURO }]);
+            reallocate.mockRestore();
+        });
+
+        test('Credits are not bought with a discount from a payment without an invoice', async () => {
+            // Like in production
+            const reallocate = vi
+                .spyOn(PaymentReallocationService, 'reallocate')
+                .mockResolvedValue(undefined);
+            const buyer = await createBuyer();
+            const item = await createBalance(buyer.organization, 50);
+            await payOnline(buyer, item);
+            await mollieMocker.succeedPayment();
+            await cancelBalance(item);
+
+            const { payment } = await buyCreditsDirectly(buyer);
+            expect(payment.price).toBe(200 * EURO);
+            await mollieMocker.succeedPayment();
+            await createBalance(buyer.organization, 60);
+            await payOutstanding(buyer);
+            await invoiceLater();
+            const invoices = await getInvoices(buyer);
+            // The discount of 50 is used now, so the credits only pay 10
+            expect(await getCredits(buyer)).toBe(190 * EURO);
+            expect(invoices.map((invoice) => invoice.totalWithVAT).sort((a, b) => a - b)).toEqual([
+                50 * EURO,
+                200 * EURO,
+            ]);
+            expect(await countWithoutInvoice(buyer)).toBe(0);
+            reallocate.mockRestore();
+        });
+
+        test('A refund of something that was paid together with credits is on the invoice of the credits', async () => {
+            const buyer = await createBuyer();
+            const item = await createBalance(buyer.organization, 50);
+            const { payment } = await buyCreditsDirectly(buyer, [item]);
+            expect(payment.price).toBe(250 * EURO);
+            await mollieMocker.succeedPayment();
+            await cancelBalance(item);
+            const refund = await createPendingPayment(item, -50 * EURO);
+            refund.type = PaymentType.Refund;
+            refund.customer = PaymentCustomer.create({
+                company: buyer.organization.meta.companies[0],
+            });
+            await refund.save();
+            await setStatus(refund.id, PaymentStatus.Succeeded);
+
+            await invoiceLater();
+            expect(await getInvoices(buyer)).toMatchObject([{ totalWithVAT: 200 * EURO }]);
+            expect(await countWithoutInvoice(buyer)).toBe(0);
+        });
+
+        test('Used credits without an invoice wait for it, without blocking other payments', async () => {
+            const buyer = await createBuyer();
+            const { payment } = await buyCreditsDirectly(buyer);
+            await mollieMocker.succeedPayment();
+            await createBalance(buyer.organization, 60);
+            await payOutstanding(buyer);
+            await setStatus(payment.id, PaymentStatus.Failed);
+
+            const item = await createBalance(buyer.organization, 70);
+            await payOnline(buyer, item);
+            await mollieMocker.succeedPayment();
+            await invoiceLater();
+            expect(await getInvoices(buyer)).toMatchObject([{ totalWithVAT: 70 * EURO }]);
+            expect(await countWithoutInvoice(buyer)).toBe(1);
+
+            // The credits are paid after all
+            await payOnline(buyer, await getPurchase(buyer));
+            await mollieMocker.succeedPayment();
+            await invoiceLater();
+            const invoices = await getInvoices(buyer);
+            expect(invoices.map((i) => i.totalWithVAT).sort((a, b) => a - b)).toEqual([
+                0,
+                70 * EURO,
+                200 * EURO,
+            ]);
+            expect(await countWithoutInvoice(buyer)).toBe(0);
+        });
+
+        test('Credits are not invoiced while the other part is not paid', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            const item = await createBalance(buyer.organization, 250);
+            const { payment } = await payOnline(buyer, item, 200 * EURO);
+            const reserved = await Payment.select()
+                .where('payingOrganizationId', buyer.organization.id)
+                .where('method', PaymentMethod.Credits)
+                .first(true);
+            expect(reserved.status).toBe(PaymentStatus.Pending);
+            const invoice = InvoiceStruct.create({
+                seller: seller.meta.companies[0],
+                customer: reserved.customer!,
+                payments: await AuthenticatedStructures.paymentsGeneral([reserved], false),
+            });
+            invoice.buildFromPayments();
+            await expect(
+                InvoiceService.createFrom(await Organization.getByID(seller.id, true), invoice),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'pending_credits' }));
+
+            await setStatus(payment.id, PaymentStatus.Failed);
+            expect(await getCredits(buyer)).toBe(200 * EURO);
+        });
+
         test('A payment with credits that was interrupted is repaired', async () => {
             const buyer = await createBuyer();
             await buyCredits(buyer);
@@ -1123,12 +1625,15 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             const succeeded = await createInterrupted(PaymentStatus.Succeeded);
             // Canceled, but the credits were not returned yet
             const failed = await createInterrupted(PaymentStatus.Failed);
-            const account = (await CreditService.getCurrentAccount(seller, buyer.organization))!;
-            await CreditService.use(failed.payment, [failed.item], account);
+            const account = (await CreditService.getAccounts(seller, buyer.organization))[0];
+            await CreditService.use(failed.payment, [failed.item]);
             account.balance = 999 * EURO;
             await account.save();
 
-            await useCredits(account);
+            await useCredits({
+                organizationId: seller.id,
+                payingOrganizationId: buyer.organization.id,
+            });
             expect((await Payment.getByID(created.payment.id, true)).status).toBe(
                 PaymentStatus.Failed,
             );
@@ -1666,7 +2171,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
         await expect(convert(buyer, proForma.id, 'BB-1')).rejects.toThrow(
             STExpect.simpleError({ code: 'balance_changed' }),
         );
-        expect((await ProFormaInvoice.getByID(proForma.id, true)).paymentId).toBeNull();
+        expect((await ProFormaInvoice.getByID(proForma.id, true)).transferPaymentId).toBeNull();
     });
 
     test('A failed invoice can be retried without a second payment', async () => {
@@ -1767,11 +2272,21 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
     });
 
     describe('Using credits', () => {
-        const useCreditsOf = async (organization: Organization) => {
-            await useCredits((await CreditService.getCurrentAccount(seller, organization))!);
+        /** Dates are saved in seconds, so the next purchase would be at the same time */
+        const sentEarlier = async (organization: Organization) => {
+            const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+            for (const account of await CreditService.getAccounts(seller, organization)) {
+                account.lastLowBalanceEmailAt &&= hourAgo;
+                account.lastEmptyBalanceEmailAt &&= hourAgo;
+                await account.save();
+            }
         };
 
-        test('Outstanding amounts are paid automatically and never invoiced again', async () => {
+        const useCreditsOf = async (organization: Organization) => {
+            await useCredits({ organizationId: seller.id, payingOrganizationId: organization.id });
+        };
+
+        test('Outstanding amounts are paid automatically, and invoiced once without anything to pay', async () => {
             const buyer = await createBuyer();
             const purchase = await buyCredits(buyer);
             const item = await createBalance(buyer.organization, 60);
@@ -1794,7 +2309,18 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await createInvoicesFor((await Organization.getByID(seller.id, true))!, {
                 now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
             });
-            expect(await invoicesOf()).toHaveLength(before.length);
+            const after = await invoicesOf();
+            expect(after.map((invoice) => invoice.totalWithVAT).sort((a, b) => a - b)).toEqual([
+                0,
+                200 * EURO,
+            ]);
+            expect(await BalanceItem.getByID(item.id, true)).toMatchObject({
+                priceInvoiced: 60 * EURO,
+            });
+            await createInvoicesFor((await Organization.getByID(seller.id, true))!, {
+                now: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+            });
+            expect(await invoicesOf()).toHaveLength(2);
         });
 
         test('Pays a part when there are not enough credits', async () => {
@@ -1857,7 +2383,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await setStatus(purchase.id, PaymentStatus.Pending);
             expect(await getCredits(buyer)).toBe(0);
 
-            const account = (await CreditService.getCurrentAccount(seller, buyer.organization))!;
+            const account = (await CreditService.getAccounts(seller, buyer.organization))[0];
             const mutations = await CreditMutation.select().where('accountId', account.id).fetch();
             expect(mutations.map((m) => m.amount).sort((a, b) => a - b)).toEqual([
                 -200 * EURO,
@@ -2187,6 +2713,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             expect(await getCredits(buyer)).toBe(0);
             expect(await countEmails()).toBe(1);
 
+            await sentEarlier(buyer.organization);
             // Pays the remaining € 50
             await buyCredits(buyer);
             expect(await getCredits(buyer)).toBe(150 * EURO);
@@ -2249,9 +2776,13 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await useCreditsOf(buyer.organization);
             expect(await getWarnings()).toHaveLength(1);
 
+            await sentEarlier(buyer.organization);
             await buyCredits(buyer);
-            const account = (await CreditService.getCurrentAccount(seller, buyer.organization))!;
-            expect(account.lowBalanceEmailAt).toBeNull();
+            await useCreditsOf(buyer.organization);
+            expect(await getWarnings()).toHaveLength(1);
+            await createBalance(buyer.organization, 200);
+            await useCreditsOf(buyer.organization);
+            expect(await getWarnings()).toHaveLength(2);
         });
     });
 
@@ -2423,9 +2954,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
                 .update();
 
             // Never while the checkout can still be busy
-            await useCredits(
-                (await CreditService.getCurrentAccount(seller, data.buyer.organization))!,
-            );
+            await useCredits((await CreditService.getAccounts(seller, data.buyer.organization))[0]);
             expect(await getCredits(data.buyer)).toBe(0);
 
             reserved.createdAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
@@ -2473,7 +3002,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             const buyer = await createBuyer();
             await buyCredits(buyer);
             await createBalance(buyer.organization, 190);
-            await useCredits((await CreditService.getCurrentAccount(seller, buyer.organization))!);
+            await useCredits((await CreditService.getAccounts(seller, buyer.organization))[0]);
             expect(await getCredits(buyer)).toBe(10 * EURO);
 
             // € 1 per member

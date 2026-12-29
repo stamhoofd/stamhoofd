@@ -35,14 +35,11 @@ export class ProFormaInvoice extends QueryableModel {
     userId: string | null = null;
 
     /**
-     * What will be invoiced, without the payment. The balance item of bought credits doesn't exist yet if there is no
-     * payment: it is created with the id in this invoice.
+     * What will be invoiced, without the payment. The balance item of bought credits is hidden until it is paid or
+     * invoiced.
      */
     @column({ type: 'json', decoder: InvoiceStruct })
     invoice: InvoiceStruct;
-
-    @column({ type: 'integer' })
-    credits = 0;
 
     @column({ type: 'string', nullable: true })
     purchaseOrderNumber: string | null = null;
@@ -52,7 +49,7 @@ export class ProFormaInvoice extends QueryableModel {
      * invoice, because a pending payment postpones charging outstanding amounts.
      */
     @column({ type: 'string', nullable: true })
-    paymentId: string | null = null;
+    transferPaymentId: string | null = null;
 
     /**
      * The last online payment. It replaces the transfer until it fails.

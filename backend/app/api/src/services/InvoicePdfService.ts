@@ -47,7 +47,9 @@ export class InvoicePdfService {
     }
 
     static async generateProFormaHtml(proForma: ProFormaInvoice) {
-        const payment = proForma.paymentId ? await Payment.getByID(proForma.paymentId) : null;
+        const payment = proForma.transferPaymentId
+            ? await Payment.getByID(proForma.transferPaymentId)
+            : null;
 
         return await this.renderHtml({
             invoice: Object.assign(InvoiceStruct.create(proForma.invoice), {
@@ -73,7 +75,9 @@ export class InvoicePdfService {
     }) {
         const organization = await Organization.getByID(invoice.organizationId, true);
         const platform = await Platform.getShared();
-        const payment = payments[0] ?? null;
+        // Credits are lines on the invoice, so the other payment tells how the total is paid
+        const payment =
+            payments.find((p) => p.method !== PaymentMethod.Credits) ?? payments[0] ?? null;
         const purchaseOrderNote = isProForma
             ? await this.getPurchaseOrderNote(invoice.payingOrganizationId)
             : null;
@@ -277,6 +281,12 @@ export class InvoicePdfService {
             dueDate,
             showCompanyNumber,
             hasRoundingAmount,
+            // With one VAT rate, the note is below the VAT
+            vatExcemptNotes: hasMultipleVATRates
+                ? invoice.VATTotal.flatMap((subtotal) =>
+                      subtotal.VATExcempt ? [getVATExcemptInvoiceNote(subtotal.VATExcempt)] : [],
+                  )
+                : [],
             showPaidMessage,
             showTransferMessage,
             showDirectDebitMessage,

@@ -22,6 +22,7 @@ import {
     PaymentStatus,
     PaymentType,
     ReceivableBalanceType,
+    VATExcemptReason,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { GroupedThrottledQueue } from '../helpers/GroupedThrottledQueue.js';
@@ -754,7 +755,7 @@ export class BalanceItemService {
 
     /**
      * The received discount from payments that are invoiced. Other discounts have to be on the same invoice as the
-     * payment they come from, which isn't possible when they are used by a payment without an invoice.
+     * payment they come from, which isn't possible for credits and pro forma invoices.
      */
     static getInvoicedDiscount(item: BalanceItem) {
         return Math.max(
@@ -781,13 +782,24 @@ export class BalanceItemService {
         minimumAmount?: number;
         /** Ignore discounts that depend on pending payments */
         onlyReceived?: boolean;
-        /** Ignore discounts from payments without an invoice: those have to be on the same invoice */
+        /** Ignore discounts from payments that don't have an invoice yet: those have to be on the same invoice */
         onlyInvoiced?: boolean;
         sellingOrganizationId: string;
         payingOrganizationId?: string | null | undefined;
         payingUserId?: string | null | undefined;
     }) {
         if (totalPrice <= (minimumAmount ?? 0)) {
+            return {
+                totalPrice,
+            };
+        }
+
+        if (
+            [...balanceItems.keys()].some(
+                (item) => item.VATExcempt === VATExcemptReason.MultiPurposeVoucher,
+            )
+        ) {
+            // Has a receipt, so a discount on something else can't be on it
             return {
                 totalPrice,
             };

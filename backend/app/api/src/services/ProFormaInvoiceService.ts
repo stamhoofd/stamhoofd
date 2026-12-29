@@ -69,14 +69,14 @@ export class ProFormaInvoiceService {
             });
             struct.invoice = model.invoice.clone();
             struct.invoice.payments = payments.filter(
-                (p) => p.id === model.paymentId || p.id === model.onlinePaymentId,
+                (p) => p.id === model.transferPaymentId || p.id === model.onlinePaymentId,
             );
             return struct;
         });
     }
 
     private static async getPayments(models: ProFormaInvoice[]) {
-        const ids = models.flatMap((model) => [model.paymentId, model.onlinePaymentId]);
+        const ids = models.flatMap((model) => [model.transferPaymentId, model.onlinePaymentId]);
         return await Payment.getByIDs(...ids.filter((id) => id !== null));
     }
 
@@ -98,7 +98,7 @@ export class ProFormaInvoiceService {
 
         return proFormas.filter((proForma) => {
             const payments = allPayments.filter(
-                (p) => p.id === proForma.paymentId || p.id === proForma.onlinePaymentId,
+                (p) => p.id === proForma.transferPaymentId || p.id === proForma.onlinePaymentId,
             );
             if (payments.some((p) => p.status === PaymentStatus.Succeeded)) {
                 return false;
@@ -106,7 +106,7 @@ export class ProFormaInvoiceService {
             if (proForma.invoiceId || payments.some((p) => p.status !== PaymentStatus.Failed)) {
                 return true;
             }
-            if (proForma.paymentId && !proForma.transferSuspendedAt) {
+            if (proForma.transferPaymentId && !proForma.transferSuspendedAt) {
                 // The transfer was canceled
                 return false;
             }
@@ -136,8 +136,8 @@ export class ProFormaInvoiceService {
         { amount, isPurchase }: { amount: number; isPurchase: boolean },
         model: BalanceItem | undefined,
     ) {
-        // A purchase is created while converting, and stays hidden when that fails
-        if (isPurchase && (!model || model.status === BalanceItemStatus.Hidden)) {
+        // A purchase stays hidden until it is paid or invoiced
+        if (isPurchase && model?.status === BalanceItemStatus.Hidden) {
             return true;
         }
         return !!model && CreditPaymentService.isOpen(amount, model.priceOpen);
@@ -170,9 +170,10 @@ export class ProFormaInvoiceService {
         await CreditPaymentService.refundOverpaid(sellingOrganization, payingOrganization);
 
         let balanceItems = new Map<BalanceItem, number>();
+        let purchase: BalanceItem | null = null;
 
         if (checkout.purchases.credits) {
-            const purchase = CreditService.createPurchase({
+            purchase = CreditService.createPurchase({
                 credits: checkout.purchases.credits,
                 description: CreditPurposeHelper.getDescription(checkout.purchases.creditPurposes),
                 sellingOrganization,
@@ -180,8 +181,6 @@ export class ProFormaInvoiceService {
                 company: checkout.customer?.company,
             });
             purchase.id = uuidv4();
-            // Created when the pro forma invoice is paid or converted
-            purchase.disableSave();
             balanceItems.set(purchase, purchase.priceWithVAT);
         }
 
@@ -222,16 +221,10 @@ export class ProFormaInvoiceService {
 
         const allBalanceItems = balanceItems;
         if (checkout.creditsPrice > 0) {
-            balanceItems = await CreditPaymentService.getRemaining({
-                creditsPrice: checkout.creditsPrice,
+            balanceItems = CreditPaymentService.split(
                 balanceItems,
-                price: PaymentService.calculateTotalPrice({
-                    balanceItems,
-                    organization: sellingOrganization,
-                }).price,
-                sellingOrganization,
-                payingOrganization,
-            });
+                checkout.creditsPrice,
+            ).remaining;
         }
 
         const { invoice, payment } = await PaymentService.createProForma({
@@ -297,8 +290,10 @@ export class ProFormaInvoiceService {
         proForma.payingOrganizationId = payingOrganization.id;
         proForma.userId = user.id;
         proForma.invoice = invoice;
-        proForma.credits = checkout.purchases.credits;
 
+        if (purchase) {
+            await CreditService.savePurchase(purchase);
+        }
         await this.saveWithPdf(proForma, sellingOrganization);
 
         if (checkout.creditsPrice > 0) {
@@ -330,13 +325,11 @@ export class ProFormaInvoiceService {
      */
     static async createForPayment({
         payment,
-        checkout,
         user,
         sellingOrganization,
         payingOrganization,
     }: {
         payment: Payment;
-        checkout: OrganizationCheckout;
         user: User;
         sellingOrganization: Organization;
         payingOrganization: Organization;
@@ -366,8 +359,7 @@ export class ProFormaInvoiceService {
             proForma.payingOrganizationId = payingOrganization.id;
             proForma.userId = user.id;
             proForma.invoice = invoice;
-            proForma.credits = checkout.purchases.credits;
-            proForma.paymentId = payment.id;
+            proForma.transferPaymentId = payment.id;
             await this.saveWithPdf(proForma, sellingOrganization);
             return proForma;
         } catch (error) {
@@ -542,7 +534,7 @@ export class ProFormaInvoiceService {
                         sellingOrganization,
                         payingOrganization,
                     }));
-                    proForma.paymentId = payment.id;
+                    proForma.transferPaymentId = payment.id;
                 }
                 await proForma.save();
 
@@ -631,7 +623,7 @@ export class ProFormaInvoiceService {
                     });
 
                     if (request.paymentMethod === PaymentMethod.Transfer) {
-                        proForma.paymentId = result.payment.id;
+                        proForma.transferPaymentId = result.payment.id;
                         await proForma.save();
                         await this.addTransferToPdf(proForma);
                     } else {
@@ -683,7 +675,7 @@ export class ProFormaInvoiceService {
         try {
             const proForma = await ProFormaInvoice.select()
                 .where('organizationId', organization.id)
-                .where(SQL.where('paymentId', payment.id).or('onlinePaymentId', payment.id))
+                .where(SQL.where('transferPaymentId', payment.id).or('onlinePaymentId', payment.id))
                 .where('canceledAt', null)
                 .first(false);
             if (!proForma) {
@@ -723,7 +715,7 @@ export class ProFormaInvoiceService {
                 SQL.join(Payment.table).where(
                     SQL.where(
                         SQL.column(Payment.table, 'id'),
-                        SQL.column(ProFormaInvoice.table, 'paymentId'),
+                        SQL.column(ProFormaInvoice.table, 'transferPaymentId'),
                     ).or(
                         SQL.column(Payment.table, 'id'),
                         SQL.column(ProFormaInvoice.table, 'onlinePaymentId'),
@@ -743,7 +735,7 @@ export class ProFormaInvoiceService {
         const failed: { payment: Payment; error: unknown }[] = [];
         for (const payment of payments) {
             const proForma = proFormas.find(
-                (p) => p.paymentId === payment.id || p.onlinePaymentId === payment.id,
+                (p) => p.transferPaymentId === payment.id || p.onlinePaymentId === payment.id,
             );
             if (!proForma) {
                 continue;
@@ -817,8 +809,8 @@ export class ProFormaInvoiceService {
         organization: Organization,
     ) {
         await this.adoptInvoice(proForma);
-        if (paid.id === proForma.onlinePaymentId && proForma.paymentId) {
-            const transfer = await Payment.getByID(proForma.paymentId);
+        if (paid.id === proForma.onlinePaymentId && proForma.transferPaymentId) {
+            const transfer = await Payment.getByID(proForma.transferPaymentId);
             if (
                 transfer?.status === PaymentStatus.Pending ||
                 transfer?.status === PaymentStatus.Created
@@ -828,7 +820,7 @@ export class ProFormaInvoiceService {
         }
 
         const { onlinePaymentId } = proForma;
-        if (paid.id === proForma.paymentId && onlinePaymentId) {
+        if (paid.id === proForma.transferPaymentId && onlinePaymentId) {
             // Not awaited: an update of the online payment can be waiting for the lock of the transfer
             void QueueHandler.outsideQueues(() =>
                 PaymentService.pollStatus(onlinePaymentId, organization, true),
@@ -917,7 +909,7 @@ export class ProFormaInvoiceService {
 
     /** Can be called again when it was interrupted */
     private static async restoreTransfer(proForma: ProFormaInvoice, organization: Organization) {
-        const { paymentId } = proForma;
+        const { transferPaymentId: paymentId } = proForma;
         if (!paymentId || !proForma.transferSuspendedAt) {
             return;
         }
@@ -1038,7 +1030,9 @@ export class ProFormaInvoiceService {
     private static async getTransfer(proForma: ProFormaInvoice, organization: Organization) {
         await this.adoptInvoice(proForma);
         await this.restoreTransfer(proForma, organization);
-        const payment = proForma.paymentId ? await Payment.getByID(proForma.paymentId) : null;
+        const payment = proForma.transferPaymentId
+            ? await Payment.getByID(proForma.transferPaymentId)
+            : null;
         if (payment?.status === PaymentStatus.Failed) {
             throw this.notFoundError();
         }
@@ -1163,27 +1157,10 @@ export class ProFormaInvoiceService {
 
         for (const line of lines) {
             const { id, amount } = line;
-            let model = models.find((item) => item.id === id);
-
-            if (!model && line.isPurchase) {
-                model = CreditService.createPurchase({
-                    credits: proForma.credits,
-                    description:
-                        proForma.invoice.items.find((i) => i.balanceItemId === id)?.description ??
-                        '',
-                    sellingOrganization,
-                    payingOrganization,
-                    company: proForma.invoice.customer.company,
-                });
-                model.id = id;
-                await model.save();
-                balanceItems.set(model, amount);
-                continue;
-            }
-
+            const model = models.find((item) => item.id === id);
             const isReceived =
                 amount >= 0 ||
-                proForma.credits === 0 ||
+                !lines.some((l) => l.isPurchase) ||
                 (!!model && BalanceItemService.getReceivedDiscount(model) >= -amount);
             if (!model || !isReceived || !this.isOpen(line, model)) {
                 throw new SimpleError({

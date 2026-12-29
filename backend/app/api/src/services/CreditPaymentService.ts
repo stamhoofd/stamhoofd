@@ -23,12 +23,10 @@ import {
     ReceivableBalanceType,
 } from '@stamhoofd/structures';
 import { PaymentMandateStatus } from '@stamhoofd/structures/PaymentMandate.js';
-import type { CreditType } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { MINIMUM_CREDITS_FOR_PACKAGE } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { BalanceItemService } from './BalanceItemService.js';
 import { CreditService } from './CreditService.js';
-import { CreditTypeService } from './CreditTypeService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { PaymentMandateService } from './PaymentMandateService.js';
 import { PaymentService } from './PaymentService.js';
@@ -41,7 +39,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
 const MINIMUM_OTHER_PRICE = 1_0000;
 
 /**
- * Pays balance items with credits. The bought credits were already invoiced, so these payments are never invoiced.
+ * Pays balance items with credits. The invoice of these payments has a line that subtracts the used credits.
  */
 export class CreditPaymentService {
     /**
@@ -66,7 +64,7 @@ export class CreditPaymentService {
     ) {
         await CreditService.assertEnabled(sellingOrganization, payingOrganization);
 
-        if (!(await CreditService.hasCredits(sellingOrganization, payingOrganization))) {
+        if ((await CreditService.getBalance(sellingOrganization, payingOrganization)) <= 0) {
             throw this.insufficientCreditsError();
         }
     }
@@ -123,15 +121,15 @@ export class CreditPaymentService {
         });
     }
 
+    /** Without a VAT rate, the invoice of the payment can't be created */
+    private static canPayItem(item: BalanceItem) {
+        return item.VATPercentage !== null || !!item.VATExcempt;
+    }
+
     /**
      * The available credits, and the part of the price they can pay
      */
-    static async getUsable(options: Parameters<typeof CreditPaymentService.findUsable>[0]) {
-        const { type: _, ...usable } = await this.findUsable(options);
-        return usable;
-    }
-
-    private static async findUsable({
+    static async getUsable({
         price,
         balanceItems,
         packages = [],
@@ -148,55 +146,37 @@ export class CreditPaymentService {
         creditsBalance: number;
         usableCreditsPrice: number;
         canPayAllWithCredits: boolean;
-        type: CreditType | null;
     }> {
-        const none = {
-            creditsBalance: 0,
-            usableCreditsPrice: 0,
-            canPayAllWithCredits: false,
-            type: null,
-        };
-        if (
-            this.containsPurchase(balanceItems) ||
-            !(await CreditService.isEnabled(sellingOrganization, payingOrganization))
-        ) {
-            return none;
+        const creditsBalance =
+            !this.containsPurchase(balanceItems) &&
+            (await CreditService.isEnabled(sellingOrganization, payingOrganization))
+                ? await CreditService.getBalance(sellingOrganization, payingOrganization)
+                : 0;
+        if (creditsBalance <= 0) {
+            return { creditsBalance: 0, usableCreditsPrice: 0, canPayAllWithCredits: false };
         }
 
-        // Without a price, the credits only have to pay the future fees
-        const items = [...balanceItems].filter(([, amount]) => amount !== 0).map(([item]) => item);
-        const types =
-            items.length > 0
-                ? items.map((item) => CreditTypeService.getForItem(item))
-                : [CreditTypeService.getForOrganization(sellingOrganization, payingOrganization)];
-        const [account] = (await CreditService.getAccounts(sellingOrganization, payingOrganization))
-            .filter((a) => a.balance > 0 && types.includes(a.type))
-            .sort((a, b) => b.balance - a.balance);
-        if (!account) {
-            return none;
-        }
-        const { type, balance: creditsBalance } = account;
         if (
-            types.every((t) => t === type) &&
-            // Other discounts have to be on an invoice
+            price <= creditsBalance &&
             [...balanceItems].every(
                 ([item, amount]) =>
-                    amount >= 0 || -amount <= BalanceItemService.getInvoicedDiscount(item),
+                    amount === 0 ||
+                    (this.canPayItem(item) &&
+                        // Other discounts can still disappear
+                        (amount > 0 || -amount <= BalanceItemService.getReceivedDiscount(item))),
             ) &&
-            price <= creditsBalance &&
             (await this.hasCreditsForPackages({
                 packages,
                 sellingOrganization,
                 payingOrganization,
             }))
         ) {
-            return { type, creditsBalance, usableCreditsPrice: price, canPayAllWithCredits: true };
+            return { creditsBalance, usableCreditsPrice: price, canPayAllWithCredits: true };
         }
         const payable = [...balanceItems]
-            .filter(([item, amount]) => amount > 0 && CreditTypeService.getForItem(item) === type)
+            .filter(([item, amount]) => amount > 0 && this.canPayItem(item))
             .reduce((sum, [, amount]) => sum + amount, 0);
         return {
-            type,
             creditsBalance,
             canPayAllWithCredits: false,
             usableCreditsPrice: Math.max(
@@ -250,16 +230,16 @@ export class CreditPaymentService {
             options.sellingOrganization,
             options.payingOrganization,
             async () => {
-                const { usableCreditsPrice, type } = await this.findUsable({
+                const { usableCreditsPrice } = await this.getUsable({
                     ...options,
                     price,
                     balanceItems,
                 });
-                if (!type || creditsPrice > usableCreditsPrice || creditsPrice >= price) {
+                if (creditsPrice > usableCreditsPrice || creditsPrice >= price) {
                     throw this.insufficientCreditsError();
                 }
 
-                const { covered, remaining } = this.split(balanceItems, creditsPrice, type);
+                const { covered, remaining } = this.split(balanceItems, creditsPrice);
                 const payment = await this.createPayment({
                     ...options,
                     balanceItems: covered,
@@ -273,17 +253,13 @@ export class CreditPaymentService {
     /**
      * Credits pay the oldest balance items first. Discounts stay part of the other payment.
      */
-    private static split(
-        balanceItems: Map<BalanceItem, number>,
-        creditsPrice: number,
-        type: CreditType | null,
-    ) {
+    static split(balanceItems: Map<BalanceItem, number>, creditsPrice: number) {
         const covered = new Map<BalanceItem, number>();
         const remaining = new Map(balanceItems);
         let left = creditsPrice;
 
         const payable = [...balanceItems]
-            .filter(([item, amount]) => amount > 0 && CreditTypeService.getForItem(item) === type)
+            .filter(([item, amount]) => amount > 0 && this.canPayItem(item))
             .sort(([a], [b]) => Sorter.byDateValue(b.createdAt, a.createdAt));
         for (const [item, amount] of payable) {
             const used = Math.min(amount, left);
@@ -299,15 +275,6 @@ export class CreditPaymentService {
             }
         }
         return { covered, remaining };
-    }
-
-    /** What remains to be paid after `payPart` */
-    static async getRemaining({
-        creditsPrice,
-        ...options
-    }: Parameters<typeof CreditPaymentService.findUsable>[0] & { creditsPrice: number }) {
-        const { type } = await this.findUsable(options);
-        return this.split(options.balanceItems, creditsPrice, type).remaining;
     }
 
     static async linkOtherPayment(reserved: Payment, other: Payment, organization: Organization) {
@@ -354,10 +321,10 @@ export class CreditPaymentService {
         // The transfer of a pro forma invoice can be replaced by an online payment
         const proForma = await ProFormaInvoice.select()
             .where('organizationId', organization.id)
-            .where(SQL.where('paymentId', payment.id).or('onlinePaymentId', payment.id))
+            .where(SQL.where('transferPaymentId', payment.id).or('onlinePaymentId', payment.id))
             .first(false);
         const ids = proForma
-            ? [proForma.paymentId, proForma.onlinePaymentId].filter((id) => id !== null)
+            ? [proForma.transferPaymentId, proForma.onlinePaymentId].filter((id) => id !== null)
             : [payment.id];
 
         const mutation = await CreditMutation.select().where('otherPaymentId', ids).first(false);
@@ -545,14 +512,15 @@ export class CreditPaymentService {
 
     /**
      * Gives credits back for balance items that were paid with credits and are canceled or lowered afterwards. Those
-     * can't be a discount on a next payment, because that payment is invoiced and the credits already were.
+     * can't be a discount on a next payment, because credits are never paid back as money.
      */
     static async refundOverpaid(
         sellingOrganization: Organization,
         payingOrganization: Organization,
     ) {
-        const accounts = await CreditService.getAccounts(sellingOrganization, payingOrganization);
-        if (accounts.length === 0) {
+        if (
+            (await CreditService.getAccounts(sellingOrganization, payingOrganization)).length === 0
+        ) {
             return;
         }
 
@@ -579,42 +547,52 @@ export class CreditPaymentService {
             if (creditPaymentIds.length === 0) {
                 return;
             }
-            const mutations = await CreditMutation.select()
-                .where('paymentId', creditPaymentIds)
-                .fetch();
-
-            // Credits go back to the account they came from, also when the VAT changed in the meantime
-            for (const account of accounts) {
-                const paymentIds = new Set(
-                    mutations.filter((m) => m.accountId === account.id).map((m) => m.paymentId),
+            const refunds = new Map<BalanceItem, number>();
+            for (const item of items) {
+                const paidWithCredits = balanceItemPayments
+                    .filter(
+                        (p) =>
+                            p.balanceItemId === item.id && creditPaymentIds.includes(p.paymentId),
+                    )
+                    .reduce((sum, p) => sum + p.price, 0);
+                const amount = Math.min(
+                    BalanceItemService.getReceivedDiscount(item),
+                    paidWithCredits,
                 );
-                const refunds = new Map<BalanceItem, number>();
-                for (const item of items) {
-                    const paidWithCredits = balanceItemPayments
-                        .filter((p) => p.balanceItemId === item.id && paymentIds.has(p.paymentId))
-                        .reduce((sum, p) => sum + p.price, 0);
-                    const amount = Math.min(
-                        BalanceItemService.getReceivedDiscount(item),
-                        paidWithCredits,
-                    );
-                    if (amount > 0) {
-                        refunds.set(item, -amount);
-                    }
+                if (amount > 0) {
+                    refunds.set(item, -amount);
                 }
-                if (refunds.size === 0) {
-                    continue;
-                }
-
-                await this.createPayment({
-                    balanceItems: refunds,
-                    account,
-                    sellingOrganization,
-                    payingOrganization,
-                    customer: await this.getDefaultCustomer(payingOrganization),
-                    type: PaymentType.Refund,
-                });
             }
+            if (refunds.size === 0) {
+                return;
+            }
+
+            await this.createPayment({
+                balanceItems: refunds,
+                refundOf: creditPaymentIds,
+                sellingOrganization,
+                payingOrganization,
+                customer: await this.getDefaultCustomer(payingOrganization),
+            });
         });
+    }
+
+    /** Credits go back to the purchases they came from, so the invoice of the refund has the same VAT */
+    private static async getReturnedCredits(paymentIds: string[], total: number) {
+        const mutations = await CreditMutation.select()
+            .where('paymentId', paymentIds)
+            .orderBy('createdAt', 'DESC')
+            .fetch();
+        let left = total;
+        const returned: { accountId: string; balanceItemId: string | null; amount: number }[] = [];
+        for (const used of CreditService.sumPerPurchase(mutations)) {
+            const amount = Math.min(left, -used.amount);
+            if (amount > 0) {
+                returned.push({ ...used, amount });
+                left -= amount;
+            }
+        }
+        return returned;
     }
 
     /**
@@ -639,10 +617,10 @@ export class CreditPaymentService {
         }
 
         await this.runLocked(sellingOrganization, payingOrganization, async () => {
-            const accounts = (
-                await CreditService.getAccounts(sellingOrganization, payingOrganization)
-            ).filter((account) => this.getMaximumPrice(account.balance) > 0);
-            if (accounts.length === 0) {
+            const maximum = this.getMaximumPrice(
+                await CreditService.getBalance(sellingOrganization, payingOrganization),
+            );
+            if (maximum <= 0) {
                 return;
             }
 
@@ -651,36 +629,33 @@ export class CreditPaymentService {
                 [payingOrganization.id],
                 ReceivableBalanceType.organization,
             );
-            for (const account of accounts) {
-                const balanceItems = this.divide(
-                    outstanding.filter(
-                        (item) =>
-                            (includeNotDue || item.isAfterDueDate) &&
-                            CreditTypeService.getForItem(item) === account.type &&
-                            // A purchase that was paid twice is a discount
-                            (item.type !== BalanceItemType.CreditPurchase || item.priceOpen < 0),
-                    ),
-                    this.getMaximumPrice(account.balance),
-                );
-                if (balanceItems.size === 0) {
-                    continue;
-                }
-
-                await this.createPayment({
-                    balanceItems,
-                    account,
-                    sellingOrganization,
-                    payingOrganization,
-                    customer: await this.getDefaultCustomer(payingOrganization),
-                    adminUserId,
-                });
+            const balanceItems = this.divide(
+                outstanding.filter(
+                    (item) =>
+                        (includeNotDue || item.isAfterDueDate) &&
+                        this.canPayItem(item) &&
+                        // A purchase that was paid twice is a discount
+                        (item.type !== BalanceItemType.CreditPurchase || item.priceOpen < 0),
+                ),
+                maximum,
+            );
+            if (balanceItems.size === 0) {
+                return;
             }
+
+            await this.createPayment({
+                balanceItems,
+                sellingOrganization,
+                payingOrganization,
+                customer: await this.getDefaultCustomer(payingOrganization),
+                adminUserId,
+            });
         });
     }
 
     /**
      * Discounts are used first, then the oldest balance items are paid. The total is never more than the maximum, or than
-     * what is due after all discounts: some discounts have to be used by a payment with an invoice.
+     * what is due after the discounts.
      */
     static divide(items: BalanceItem[], maximum: number) {
         const result = new Map<BalanceItem, number>();
@@ -698,7 +673,7 @@ export class CreditPaymentService {
 
         let left = Math.min(maximum, total);
         for (const item of items) {
-            const discount = BalanceItemService.getInvoicedDiscount(item);
+            const discount = BalanceItemService.getReceivedDiscount(item);
             if (discount > 0) {
                 result.set(item, -discount);
                 left += discount;
@@ -736,22 +711,20 @@ export class CreditPaymentService {
 
     private static async createPayment({
         balanceItems,
-        account: selectedAccount,
+        refundOf,
         sellingOrganization,
         payingOrganization,
         customer,
         adminUserId,
-        type = PaymentType.Payment,
         reserve = false,
     }: {
         balanceItems: Map<BalanceItem, number>;
-        /** Defaults to the credits that can pay all the balance items */
-        account?: CreditAccount;
+        /** Gives back the credits of these payments */
+        refundOf?: string[];
         sellingOrganization: Organization;
         payingOrganization: Organization;
         customer: PaymentCustomer;
         adminUserId?: string | null;
-        type?: PaymentType.Payment | PaymentType.Refund;
         /** Uses the credits, but keeps the payment pending */
         reserve?: boolean;
     }) {
@@ -763,20 +736,27 @@ export class CreditPaymentService {
             });
         }
 
-        const { price, roundingAmount } =
-            type === PaymentType.Refund
-                ? PaymentService.round([...balanceItems.values()].reduce((sum, p) => sum + p, 0))
-                : PaymentService.calculateTotalPrice({
-                      balanceItems,
-                      organization: sellingOrganization,
-                  });
+        if (![...balanceItems.keys()].every((item) => this.canPayItem(item))) {
+            throw new SimpleError({
+                code: 'invalid_payment_method',
+                message: 'Credits cannot pay balance items without a VAT percentage',
+                human: $t(
+                    'Je kan deze bedragen niet met credits betalen, omdat het btw-tarief ontbreekt.',
+                ),
+            });
+        }
 
-        const account = await CreditAccount.getFor({
-            organizationId: sellingOrganization.id,
-            payingOrganizationId: payingOrganization.id,
-            type: selectedAccount?.type ?? CreditService.getTypeForItems([...balanceItems.keys()]),
-        });
-        if (price > 0 && price > (account?.balance ?? 0)) {
+        const { price, roundingAmount } = refundOf
+            ? PaymentService.round([...balanceItems.values()].reduce((sum, p) => sum + p, 0))
+            : PaymentService.calculateTotalPrice({
+                  balanceItems,
+                  organization: sellingOrganization,
+              });
+
+        if (
+            price > 0 &&
+            price > (await CreditService.getBalance(sellingOrganization, payingOrganization))
+        ) {
             throw this.insufficientCreditsError();
         }
 
@@ -786,7 +766,7 @@ export class CreditPaymentService {
         payment.customer = customer;
         payment.adminUserId = adminUserId ?? null;
         payment.method = PaymentMethod.Credits;
-        payment.type = type;
+        payment.type = refundOf ? PaymentType.Refund : PaymentType.Payment;
         payment.status = PaymentStatus.Created;
         payment.price = price;
         payment.roundingAmount = roundingAmount;
@@ -802,9 +782,11 @@ export class CreditPaymentService {
                 await balanceItemPayment.save();
             }
             await BalanceItemService.updatePaidAndPending([...balanceItems.keys()]);
-            if (account) {
-                await CreditService.use(payment, [...balanceItems.keys()], account);
-            }
+            await CreditService.use(
+                payment,
+                [...balanceItems.keys()],
+                refundOf && (await this.getReturnedCredits(refundOf, -price)),
+            );
             if (reserve) {
                 payment.status = PaymentStatus.Pending;
                 await payment.save();

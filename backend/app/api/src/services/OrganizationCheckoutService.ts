@@ -52,7 +52,7 @@ export class OrganizationCheckoutService {
             checkout.purchases.credits > 0 ||
             checkout.paymentMethod === PaymentMethod.Credits ||
             checkout.creditsPrice > 0 ||
-            (await CreditService.hasCredits(sellingOrganization, payingOrganization))
+            (await CreditService.getBalance(sellingOrganization, payingOrganization)) > 0
         );
     }
 
@@ -72,6 +72,21 @@ export class OrganizationCheckoutService {
         onlyInvoiced: boolean;
     }): Promise<Map<BalanceItem, number>> {
         const balanceItems: Map<BalanceItem, number> = new Map();
+
+        if (
+            checkout.purchases.credits &&
+            checkout.balances.size > 0 &&
+            sellingOrganization.privateMeta.invoiceSettings.multiPurposeCredits
+        ) {
+            throw new SimpleError({
+                code: 'unavailable',
+                message:
+                    'Multi-purpose vouchers have a receipt, so they cannot be bought together with something else',
+                human: $t(
+                    'Je kan credits niet samen met openstaande bedragen betalen. Betaal ze apart.',
+                ),
+            });
+        }
 
         // Update balances before we start
         await BalanceItemService.flushCaches(payingOrganization.id);

@@ -248,7 +248,7 @@ const paymentActions = computed<SecondaryViewAction[]>(() => {
         {
             name: $t('%1K2'),
             icon: 'invoice',
-            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId && payment.method !== PaymentMethod.Credits,
+            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId && (payment.method !== PaymentMethod.Credits || payment.isSucceeded),
             action: createInvoice,
         },
         {

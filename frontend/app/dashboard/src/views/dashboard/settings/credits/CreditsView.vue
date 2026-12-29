@@ -3,12 +3,8 @@
         <STView v-if="credits" :title="title">
             <p>{{ $t('Met credits betaal je Stamhoofd vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.') }}</p>
 
-            <STMessageBox v-if="pendingCredits > 0" data-testid="pending-credits">
-                {{ $t('Er wachten nog {price} credits op betaling. Je vindt de pro forma of factuur bij Facturen en betaalinstellingen.', { price: formatPrice(pendingCredits) }) }}
-            </STMessageBox>
-
-            <STMessageBox v-if="credits.blockedBalance > 0" variant="warning" data-testid="blocked-credits">
-                {{ $t('Je kan {price} credits tijdelijk niet gebruiken, omdat je btw-gegevens veranderd zijn. We kregen een melding en zetten dit voor je recht.', { price: formatPrice(credits.blockedBalance) }) }}
+            <STMessageBox v-if="credits.pendingBalance > 0" data-testid="pending-credits">
+                {{ $t('Er wachten nog {price} credits op betaling. Je vindt de pro forma of factuur bij Facturen en betaalinstellingen.', { price: formatPrice(credits.pendingBalance) }) }}
             </STMessageBox>
 
             <STDefinitionList>
@@ -45,7 +41,7 @@
 
                         <STListItemTitle :title="getMutationTitle(mutation)" />
                         <STSecondaryText v-if="mutation.description" :label="mutation.description" />
-                        <STSecondaryText :label="formatDate(mutation.createdAt, true)" />
+                        <STSecondaryText :label="formatDate(mutation.validAt, true)" />
 
                         <template #right>
                             <STPrice :label="(mutation.amount > 0 ? '+ ' : '') + formatPrice(mutation.amount)" :variant="mutation.amount < 0 ? 'negative' : undefined" />
@@ -94,8 +90,7 @@ import { onMounted, ref } from 'vue';
 import { PayBalanceMode } from '../packages/OrganizationCheckoutViewModel';
 import { useStartOrganizationCheckout } from '../packages/useStartOrganizationCheckout';
 import { useCreditBalance } from './useCreditBalance';
-import { useCreditsEnabled } from './useCreditsEnabled';
-import { PRO_FORMA_INVOICES_CHANGED, useProFormaInvoices } from './useProFormaInvoices';
+import { PRO_FORMA_INVOICES_CHANGED } from './useProFormaInvoices';
 
 const props = defineProps<{
     item: DetailedPayableBalance;
@@ -140,10 +135,6 @@ const errors = useErrors();
 const startOrganizationCheckout = useStartOrganizationCheckout();
 const loading = ref(false);
 const { credits, loadCredits } = useCreditBalance(props.item.organization.id);
-const { getProFormaInvoices } = useProFormaInvoices();
-const { areProFormaInvoicesEnabled } = useCreditsEnabled();
-/** Requested, but not paid yet */
-const pendingCredits = ref(0);
 
 const reload = () => {
     tryLoadCredits().catch(reportCaughtException('browser.dashboard.credits_view'));
@@ -155,11 +146,7 @@ useGlobalEventListener(PRO_FORMA_INVOICES_CHANGED, async () => reload());
 
 async function tryLoadCredits() {
     try {
-        const [proFormas] = await Promise.all([
-            areProFormaInvoicesEnabled(props.item.organization) ? getProFormaInvoices(props.item.organization.id) : [],
-            loadCredits(),
-        ]);
-        pendingCredits.value = proFormas.reduce((sum, proForma) => sum + proForma.credits, 0);
+        await loadCredits();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }

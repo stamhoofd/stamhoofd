@@ -6,6 +6,7 @@ import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
 import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
 import { SQL } from '@stamhoofd/node-sql';
 import type { Company } from '@stamhoofd/structures';
+import type { CreditVAT } from '@stamhoofd/structures/billing/CreditBalance.js';
 import {
     BalanceItemStatus,
     BalanceItemType,
@@ -13,6 +14,7 @@ import {
     PaymentMethod,
     PaymentStatus,
     Replacement,
+    VATExcemptReason,
 } from '@stamhoofd/structures';
 import {
     CreditBalance,
@@ -24,7 +26,6 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { BalanceItemService } from './BalanceItemService.js';
-import { CreditTypeService } from './CreditTypeService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { VATService } from './VATService.js';
 
@@ -73,56 +74,87 @@ export class CreditService {
         });
     }
 
-    /** The account with the credits that can pay new charges */
-    static async getCurrentAccount(
-        sellingOrganization: Organization,
-        payingOrganization: Organization,
-    ) {
-        return await CreditAccount.getFor({
-            organizationId: sellingOrganization.id,
-            payingOrganizationId: payingOrganization.id,
-            type: CreditTypeService.getForOrganization(sellingOrganization, payingOrganization),
-        });
-    }
-
-    /** The credits that can pay new charges */
+    /** Can be negative when a purchase was refunded after its credits were used */
     static async getBalance(sellingOrganization: Organization, payingOrganization: Organization) {
-        const account = await this.getCurrentAccount(sellingOrganization, payingOrganization);
-        return account?.balance ?? 0;
+        return this.sumBalances(await this.getAccounts(sellingOrganization, payingOrganization));
     }
 
-    static async hasCredits(sellingOrganization: Organization, payingOrganization: Organization) {
-        const accounts = await this.getAccounts(sellingOrganization, payingOrganization);
-        return accounts.some((account) => account.balance > 0);
+    private static sumBalances(accounts: CreditAccount[]) {
+        return accounts.reduce((sum, account) => sum + account.balance, 0);
     }
 
-    static async getStructure(sellingOrganization: Organization, payingOrganization: Organization) {
+    static async getStructure({
+        sellingOrganization,
+        payingOrganization,
+        openPurchaseIds,
+    }: {
+        sellingOrganization: Organization;
+        payingOrganization: Organization;
+        /** Balance items of the purchases that can still be paid */
+        openPurchaseIds: string[];
+    }) {
         const accounts = await this.getAccounts(sellingOrganization, payingOrganization);
         if (accounts.length === 0) {
             return CreditBalance.create({});
         }
-        const type = CreditTypeService.getForOrganization(sellingOrganization, payingOrganization);
-
+        const accountIds = accounts.map((account) => account.id);
         const mutations = await CreditMutation.select()
-            .where(
-                'accountId',
-                accounts.map((account) => account.id),
-            )
-            .orderBy('createdAt', 'DESC')
+            .where('accountId', accountIds)
+            .whereNot('validAt', null)
+            .orderBy('validAt', 'DESC')
             .limit(100)
             .fetch();
+        const pending = await CreditMutation.select()
+            .where('accountId', accountIds)
+            .where('validAt', null)
+            .where('balanceItemId', openPurchaseIds)
+            .sum(SQL.column('amount'));
+
+        // One payment can use the credits of multiple purchases
+        const structures = new Map<string, CreditMutationStruct>();
+        for (const mutation of mutations) {
+            const key = mutation.paymentId
+                ? mutation.paymentId + '-' + Math.sign(mutation.amount)
+                : mutation.id;
+            const existing = structures.get(key);
+            if (existing) {
+                existing.amount += mutation.amount;
+            } else {
+                structures.set(
+                    key,
+                    CreditMutationStruct.create({ ...mutation, validAt: mutation.validAt! }),
+                );
+            }
+        }
 
         return CreditBalance.create({
-            balance: accounts.find((account) => account.type === type)?.balance ?? 0,
-            blockedBalance: accounts
-                .filter((account) => account.type !== type)
-                .reduce((sum, account) => sum + Math.max(0, account.balance), 0),
-            mutations: mutations.map((mutation) => CreditMutationStruct.create(mutation)),
+            balance: this.sumBalances(accounts),
+            pendingBalance: pending,
+            mutations: [...structures.values()],
         });
     }
 
+    /** The VAT that is paid when buying credits */
+    private static getPurchaseVAT(
+        sellingOrganization: Organization,
+        company: Company | null | undefined,
+    ): CreditVAT {
+        if (sellingOrganization.privateMeta.invoiceSettings.multiPurposeCredits) {
+            return { VATPercentage: 0, VATExcempt: VATExcemptReason.MultiPurposeVoucher };
+        }
+        return {
+            VATPercentage: 21,
+            VATExcempt: VATService.getVATExcempt({
+                company,
+                sellingOrganization,
+                type: 'services',
+            }),
+        };
+    }
+
     /**
-     * Creates the (unsaved) balance item to buy credits. It stays hidden until it is paid or invoiced.
+     * Creates the (unsaved) balance item to buy credits. It stays hidden until it is paid or invoiced. Call savePurchase
+     * to keep it.
      */
     static createPurchase({
         credits,
@@ -162,12 +194,7 @@ export class CreditService {
         item.description = description;
         item.organizationId = sellingOrganization.id;
         item.payingOrganizationId = payingOrganization.id;
-        item.VATPercentage = 21;
-        item.VATExcempt = VATService.getVATExcempt({
-            company,
-            sellingOrganization,
-            type: 'services',
-        });
+        Object.assign(item, this.getPurchaseVAT(sellingOrganization, company));
         item.VATIncluded = !item.VATExcempt; // Makes sure price with VAT always matches unitPrice
         // The invoice also shows the price without VAT next to this name
         item.name = item.VATIncluded
@@ -180,11 +207,42 @@ export class CreditService {
         return item;
     }
 
+    /** The bought credits are pending until they are paid */
+    static async savePurchase(item: BalanceItem) {
+        await item.save();
+        const mutation = new CreditMutation();
+        mutation.accountId = (await this.getAccountOfPurchase(item)).id;
+        mutation.type = CreditMutationType.Purchase;
+        mutation.amount = item.priceWithVAT;
+        mutation.description = item.name.substring(0, 255);
+        mutation.balanceItemId = item.id;
+        await mutation.save();
+    }
+
+    private static async getAccountOfPurchase(item: BalanceItem) {
+        return await CreditAccount.getOrCreateFor({
+            organizationId: item.organizationId,
+            payingOrganizationId: item.payingOrganizationId!,
+            VATPercentage: item.VATExcempt ? 0 : (item.VATPercentage ?? 0),
+            VATExcempt: item.VATExcempt,
+        });
+    }
+
     /**
-     * Uses the credits of an account for a new payment. When the payment is canceled, syncUsage gives them back.
+     * Uses credits for a new payment. When the payment is canceled, syncUsage gives them back.
+     *
+     * @param returned For a refund: the credits of every purchase that are given back
      */
-    static async use(payment: Payment, balanceItems: BalanceItem[], account: CreditAccount) {
-        await this.correctUsage(payment, balanceItems, -payment.price, account);
+    static async use(
+        payment: Payment,
+        balanceItems: BalanceItem[],
+        returned?: { accountId: string; balanceItemId: string | null; amount: number }[],
+    ) {
+        if (returned) {
+            await this.addUsages(payment, balanceItems, returned);
+        } else {
+            await this.correctUsage(payment, balanceItems, -payment.price);
+        }
     }
 
     /**
@@ -206,22 +264,114 @@ export class CreditService {
         payment: Payment,
         balanceItems: BalanceItem[],
         expected: number,
-        account?: CreditAccount,
     ) {
         if (!payment.organizationId || !payment.payingOrganizationId) {
             return;
         }
-        await this.correct({
-            organizationId: payment.organizationId,
-            payingOrganizationId: payment.payingOrganizationId,
-            type: CreditMutationType.Usage,
-            account,
-            balanceItems,
-            source: { paymentId: payment.id },
-            expected,
-            description: Formatter.uniqueArray(
-                balanceItems.map((item) => item.getStructure().itemTitle),
-            ).join(', '),
+
+        const mutations = await CreditMutation.select().where('paymentId', payment.id).fetch();
+        let left = expected - mutations.reduce((sum, mutation) => sum + mutation.amount, 0);
+        const usages: { accountId: string; balanceItemId: string | null; amount: number }[] = [];
+        const add = (
+            { accountId, balanceItemId }: { accountId: string; balanceItemId: string | null },
+            available: number,
+        ) => {
+            const amount = Math.sign(left) * Math.min(Math.abs(left), Math.abs(available));
+            if (amount !== 0) {
+                usages.push({ accountId, balanceItemId, amount });
+                left -= amount;
+            }
+        };
+
+        // First undo what this payment did before
+        for (const mutation of this.sumPerPurchase(mutations)) {
+            if (Math.sign(mutation.amount) === -Math.sign(left)) {
+                add(mutation, mutation.amount);
+            }
+        }
+
+        if (left !== 0) {
+            const accounts = await CreditAccount.getAllFor({
+                organizationId: payment.organizationId,
+                payingOrganizationId: payment.payingOrganizationId,
+            });
+            const purchases = await CreditMutation.getRemaining(accounts.map((a) => a.id));
+            if (left < 0) {
+                // Credits with the same VAT first, so the invoice has less to correct
+                const hasSameVAT = ({ accountId }: { accountId: string }) => {
+                    const account = accounts.find((a) => a.id === accountId)!;
+                    return balanceItems.some(
+                        (item) =>
+                            item.VATExcempt === account.VATExcempt &&
+                            (item.VATExcempt || item.VATPercentage === account.VATPercentage),
+                    );
+                };
+                for (const purchase of [
+                    ...purchases.filter((p) => hasSameVAT(p)),
+                    ...purchases.filter((p) => !hasSameVAT(p)),
+                ]) {
+                    if (purchase.remaining > 0) {
+                        add(purchase, purchase.remaining);
+                    }
+                }
+            }
+            const last = purchases[purchases.length - 1];
+            if (last) {
+                // The credits were used in the meantime: the balance becomes negative
+                add(last, left);
+            }
+        }
+        await this.addUsages(payment, balanceItems, usages);
+    }
+
+    private static async addUsages(
+        payment: Payment,
+        balanceItems: BalanceItem[],
+        usages: { accountId: string; balanceItemId: string | null; amount: number }[],
+    ) {
+        const description = Formatter.uniqueArray(
+            balanceItems.map((item) => item.getStructure().itemTitle),
+        ).join(', ');
+        for (const usage of usages) {
+            const mutation = new CreditMutation();
+            mutation.accountId = usage.accountId;
+            mutation.type = CreditMutationType.Usage;
+            mutation.amount = usage.amount;
+            mutation.description = description.substring(0, 255);
+            mutation.balanceItemId = usage.balanceItemId;
+            mutation.paymentId = payment.id;
+            await this.saveValid(mutation);
+        }
+    }
+
+    static sumPerPurchase(
+        mutations: Pick<CreditMutation, 'accountId' | 'balanceItemId' | 'amount'>[],
+    ) {
+        const result: { accountId: string; balanceItemId: string | null; amount: number }[] = [];
+        for (const { accountId, balanceItemId, amount } of mutations) {
+            const existing = result.find(
+                (r) => r.accountId === accountId && r.balanceItemId === balanceItemId,
+            );
+            if (existing) {
+                existing.amount += amount;
+            } else {
+                result.push({ accountId, balanceItemId, amount });
+            }
+        }
+        return result;
+    }
+
+    private static async saveValid(mutation: CreditMutation) {
+        const now = new Date();
+        now.setMilliseconds(0);
+        mutation.validAt = now;
+        await mutation.save();
+        await CreditAccount.updateBalance(mutation.accountId);
+
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Changed credits',
+            attributes: { type: mutation.type, amount: mutation.amount },
         });
     }
 
@@ -241,15 +391,7 @@ export class CreditService {
             if (!item.payingOrganizationId) {
                 continue;
             }
-            await this.correct({
-                organizationId: item.organizationId,
-                payingOrganizationId: item.payingOrganizationId,
-                type: CreditMutationType.Purchase,
-                balanceItems: [item],
-                source: { balanceItemId: item.id },
-                expected: this.getPurchasedCredits(item),
-                description: item.name,
-            });
+            await this.syncPurchase(item);
 
             // Credits that nobody pays or invoices are never owed, e.g. after a canceled transfer
             const isUsed =
@@ -263,6 +405,43 @@ export class CreditService {
                 await item.save();
                 await BalanceItem.updatePricePaid([item.id]);
             }
+        }
+    }
+
+    private static async syncPurchase(item: BalanceItem) {
+        const mutations = await CreditMutation.select()
+            .where('balanceItemId', item.id)
+            .where('type', CreditMutationType.Purchase)
+            .fetch();
+        const valid = mutations.filter((mutation) => mutation.validAt);
+        let amount =
+            this.getPurchasedCredits(item) -
+            valid.reduce((sum, mutation) => sum + mutation.amount, 0);
+        if (amount === 0) {
+            return;
+        }
+
+        // The VAT of the item can still change until it is paid, but corrections stay on the same account
+        const accountId = valid[0]?.accountId ?? (await this.getAccountOfPurchase(item)).id;
+        const pending = mutations.find((mutation) => !mutation.validAt);
+        if (pending && amount >= pending.amount) {
+            pending.accountId = accountId;
+            await this.saveValid(pending);
+            amount -= pending.amount;
+        } else if (pending && amount > 0) {
+            // Only a part is paid
+            pending.amount -= amount;
+            await pending.save();
+        }
+
+        if (amount !== 0) {
+            const mutation = new CreditMutation();
+            mutation.accountId = accountId;
+            mutation.type = CreditMutationType.Purchase;
+            mutation.amount = amount;
+            mutation.description = item.name.substring(0, 255);
+            mutation.balanceItemId = item.id;
+            await this.saveValid(mutation);
         }
     }
 
@@ -288,9 +467,17 @@ export class CreditService {
      * Whether credits of this purchase were used before its payment was reversed
      */
     private static async isSpent(item: BalanceItem) {
-        const mutation = await CreditMutation.select().where('balanceItemId', item.id).first(false);
-        const account = mutation && (await CreditAccount.getByID(mutation.accountId));
-        return !!account && account.balance < 0;
+        const accounts = await CreditAccount.getAllFor({
+            organizationId: item.organizationId,
+            payingOrganizationId: item.payingOrganizationId!,
+        });
+        const [{ remaining }] = [
+            ...(await CreditMutation.getRemaining(accounts.map((a) => a.id))).filter(
+                (purchase) => purchase.balanceItemId === item.id,
+            ),
+            { remaining: 0 },
+        ];
+        return remaining < 0 && this.sumBalances(accounts) < 0;
     }
 
     /**
@@ -301,40 +488,54 @@ export class CreditService {
             return;
         }
 
-        const account = await this.getCurrentAccount(sellingOrganization, payingOrganization);
-        if (!account) {
+        const accounts = await this.getAccounts(sellingOrganization, payingOrganization);
+        if (accounts.length === 0) {
             return;
         }
-
+        const balance = this.sumBalances(accounts);
         // Payments are rounded to a cent, so what is left can be too small to use
-        const isEmpty = account.balance < 100;
-        if (isEmpty ? account.emptyBalanceEmailAt : account.lowBalanceEmailAt) {
+        const isEmpty = balance < 100;
+
+        const added = await CreditMutation.select()
+            .where(
+                'accountId',
+                accounts.map((account) => account.id),
+            )
+            .whereNot('validAt', null)
+            .where('amount', '>', 0)
+            .orderBy('validAt', 'DESC')
+            .fetch();
+        const lastPurchase = added.find(
+            (mutation) => mutation.type === CreditMutationType.Purchase,
+        );
+        if (!lastPurchase || (!isEmpty && balance > lastPurchase.amount * LOW_BALANCE_RATIO)) {
             return;
         }
 
-        const lastPurchase = await CreditMutation.select()
-            .where('accountId', account.id)
-            .where('type', CreditMutationType.Purchase)
-            .where('amount', '>', 0)
-            .orderBy('createdAt', 'DESC')
-            .first(false);
+        const isSentSince = (
+            key: 'lastLowBalanceEmailAt' | 'lastEmptyBalanceEmailAt',
+            date: Date,
+        ) => accounts.some((account) => account[key] && account[key] >= date);
         if (
-            !lastPurchase ||
-            (!isEmpty && account.balance > lastPurchase.amount * LOW_BALANCE_RATIO)
+            isEmpty
+                ? isSentSince('lastEmptyBalanceEmailAt', added[0].validAt!)
+                : isSentSince('lastLowBalanceEmailAt', lastPurchase.validAt!)
         ) {
             return;
         }
 
         // Before sending, so an error never sends the email every day
-        account.lowBalanceEmailAt = new Date();
-        if (isEmpty) {
-            account.emptyBalanceEmailAt = new Date();
+        for (const account of accounts) {
+            account.lastLowBalanceEmailAt = new Date();
+            if (isEmpty) {
+                account.lastEmptyBalanceEmailAt = new Date();
+            }
+            await account.save();
         }
-        await account.save();
 
         await this.sendBalanceEmail({
             type: isEmpty ? EmailTemplateType.CreditsEmpty : EmailTemplateType.CreditsLow,
-            balance: Math.max(0, account.balance),
+            balance: Math.max(0, balance),
             sellingOrganization,
             payingOrganization,
         });
@@ -391,85 +592,6 @@ export class CreditService {
             ],
             template: { type },
             type: 'transactional',
-        });
-    }
-
-    /** Throws when no credits can pay all these items */
-    static getTypeForItems(balanceItems: BalanceItem[]) {
-        const type = CreditTypeService.getForItems(balanceItems);
-        if (!type) {
-            throw new SimpleError({
-                code: 'invalid_payment_method',
-                message: 'These credits cannot pay balance items with another VAT',
-                human: $t(
-                    'Je kan deze bedragen niet samen met credits betalen, omdat er een andere btw op staat dan op je credits.',
-                ),
-            });
-        }
-        return type;
-    }
-
-    private static async correct({
-        organizationId,
-        payingOrganizationId,
-        type,
-        account: newAccount,
-        balanceItems,
-        source,
-        expected,
-        description,
-    }: {
-        organizationId: string;
-        payingOrganizationId: string;
-        type: CreditMutationType;
-        /** Only used when nothing was added or used for this source yet. Defaults to the VAT of the balance items. */
-        account?: CreditAccount;
-        balanceItems: BalanceItem[];
-        source: { paymentId: string } | { balanceItemId: string };
-        expected: number;
-        description: string;
-    }) {
-        const [column, id] = Object.entries(source)[0];
-        const current = await CreditMutation.select().where(column, id).sum(SQL.column('amount'));
-        const amount = expected - current;
-        if (amount === 0) {
-            return;
-        }
-
-        // The VAT of the items can change afterwards, but corrections stay on the same account
-        const existing = await CreditMutation.select().where(column, id).first(false);
-        const account = existing
-            ? await CreditAccount.getByID(existing.accountId, true)
-            : (newAccount ??
-              (await CreditAccount.getOrCreateFor({
-                  organizationId,
-                  payingOrganizationId,
-                  type: this.getTypeForItems(balanceItems),
-              })));
-
-        const mutation = new CreditMutation();
-        mutation.accountId = account.id;
-        mutation.type = type;
-        mutation.amount = amount;
-        mutation.description = description.substring(0, 255);
-        Object.assign(mutation, source);
-        await mutation.save();
-
-        await CreditAccount.updateBalance(account.id);
-
-        if (amount > 0) {
-            // Warn again when these credits are used up
-            account.emptyBalanceEmailAt = null;
-            if (type === CreditMutationType.Purchase) {
-                account.lowBalanceEmailAt = null;
-            }
-            await account.save();
-        }
-
-        logger.emit({
-            severityNumber: SeverityNumber.INFO,
-            body: 'Changed credits',
-            attributes: { type, amount },
         });
     }
 }

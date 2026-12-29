@@ -3,10 +3,8 @@ import { reportException } from '@stamhoofd/common-errors';
 import { Organization } from '@stamhoofd/models';
 import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
 import { Formatter } from '@stamhoofd/utility';
-import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { CreditPaymentService } from '../services/CreditPaymentService.js';
 import { CreditService } from '../services/CreditService.js';
-import { CreditTypeService } from '../services/CreditTypeService.js';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -33,14 +31,20 @@ async function credits() {
     }
 
     lastRun = now;
-    await WebmasterReport.group('Credits die niet gebruikt kunnen worden', async () => {
-        for await (const account of CreditAccount.select().limit(100).all()) {
+    // An organization has an account per VAT rate
+    const done = new Set<string>();
+    for await (const account of CreditAccount.select().limit(100).all()) {
+        const key = account.organizationId + '-' + account.payingOrganizationId;
+        if (!done.has(key)) {
+            done.add(key);
             await useCredits(account);
         }
-    });
+    }
 }
 
-export async function useCredits(account: CreditAccount) {
+export async function useCredits(
+    account: Pick<CreditAccount, 'organizationId' | 'payingOrganizationId'>,
+) {
     try {
         const sellingOrganization = await Organization.getByID(account.organizationId, true);
         const payingOrganization = await Organization.getByID(account.payingOrganizationId, true);
@@ -51,7 +55,6 @@ export async function useCredits(account: CreditAccount) {
         await CreditPaymentService.repair(sellingOrganization, payingOrganization);
         await CreditPaymentService.payOutstanding({ sellingOrganization, payingOrganization });
         await CreditService.warnWhenLow(sellingOrganization, payingOrganization);
-        await reportBlocked(account.id, sellingOrganization, payingOrganization);
     } catch (error) {
         // Continue with the other organizations
         void reportException({
@@ -60,28 +63,5 @@ export async function useCredits(account: CreditAccount) {
             logger,
             body: 'Failed to use credits of organization',
         });
-    }
-}
-
-/**
- * The VAT of the buyer changed, e.g. because a foreign organization added its VAT number. The remaining credits need a
- * credit note and a new invoice with the right VAT.
- */
-async function reportBlocked(
-    accountId: string,
-    sellingOrganization: Organization,
-    payingOrganization: Organization,
-) {
-    const account = await CreditAccount.getByID(accountId, true);
-    if (
-        account.balance > 0 &&
-        account.type !==
-            CreditTypeService.getForOrganization(sellingOrganization, payingOrganization)
-    ) {
-        WebmasterReport.report(
-            payingOrganization.name + ' heeft credits met een andere btw',
-            Formatter.price(account.balance) +
-                ' credits kunnen niet gebruikt worden, omdat de btw-regeling veranderd is. Maak een creditnota voor dit saldo en een nieuwe factuur met de juiste btw.',
-        );
     }
 }

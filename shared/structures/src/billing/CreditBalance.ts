@@ -8,6 +8,7 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 import { Formatter } from '@stamhoofd/utility';
+import { getVATExcemptReasonName, VATExcemptReason } from '../BalanceItem.js';
 
 /**
  * Credits are an amount including VAT, stored like every other price (1 euro = 1_0000)
@@ -25,18 +26,18 @@ export const MINIMUM_CREDITS_FOR_PACKAGE = 50_0000;
 export const CREDITS_FEATURE_FLAG = 'credits';
 
 /**
- * What credits can pay. All credits have VAT when they are bought, so they only pay amounts with the same VAT. What
- * they pay is not invoiced again.
+ * The VAT that was paid when credits were bought. Credits can pay amounts with another VAT: the invoice of what they pay
+ * then corrects it, see CreditUsage.
  *
- * Other credits, such as credits that are invoiced when they are used, need their own type. See CreditTypeService.
+ * - 21%: single-purpose voucher.
+ * - Without VAT because of VATExcempt, e.g. reverse charged VAT. For a multi-purpose voucher the VAT rate wasn't known
+ *   yet: the purchase only has a receipt, and the VAT is due when the credits are used.
  */
-export enum CreditType {
-    /** Bought with 21% VAT */
-    VAT21 = 'VAT21',
-
-    /** Bought with reverse charged VAT */
-    VATReversed = 'VATReversed',
-}
+export type CreditVAT = {
+    /** Zero when VATExcempt is set */
+    VATPercentage: number;
+    VATExcempt: VATExcemptReason | null;
+};
 
 /**
  * What the buyer mentions on the pro forma invoice and the invoice. Doesn't limit where the credits can be used.
@@ -113,7 +114,67 @@ export class CreditMutation extends AutoEncoder {
     description = '';
 
     @field({ decoder: DateDecoder })
-    createdAt: Date = new Date();
+    validAt: Date = new Date();
+}
+
+/**
+ * The part of a payment with credits that was paid with the credits of one purchase. Becomes a line on the invoice of
+ * that payment, with the VAT of the purchase.
+ */
+export class CreditUsage extends AutoEncoder {
+    /**
+     * The purchase of these credits
+     */
+    @field({ decoder: StringDecoder })
+    balanceItemId: string;
+
+    /**
+     * Negative when the credits were given back
+     */
+    @field({ decoder: IntegerDecoder })
+    amount: number;
+
+    /**
+     * See CreditVAT
+     */
+    @field({ decoder: IntegerDecoder })
+    VATPercentage: number;
+
+    @field({ decoder: new EnumDecoder(VATExcemptReason), nullable: true })
+    VATExcempt: VATExcemptReason | null = null;
+
+    /**
+     * Number of the invoice (or receipt) of the purchase. Null when it isn't invoiced yet.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    invoiceNumber: string | null = null;
+
+    @field({ decoder: DateDecoder, nullable: true })
+    invoicedAt: Date | null = null;
+
+    get description() {
+        const purchase = this.getPurchaseDescription();
+        if (!this.invoiceNumber || !this.invoicedAt) {
+            return purchase;
+        }
+        return $t('{purchase}, zie {number} van {date}', {
+            purchase,
+            number: this.invoiceNumber,
+            date: Formatter.date(this.invoicedAt, true),
+        });
+    }
+
+    private getPurchaseDescription() {
+        if (this.VATExcempt === VATExcemptReason.MultiPurposeVoucher) {
+            return getVATExcemptReasonName(this.VATExcempt);
+        }
+        if (this.VATExcempt) {
+            return $t('Aangekocht met verlegde btw');
+        }
+        return $t('Aangekocht met {percentage} btw', {
+            percentage: Formatter.percentage(this.VATPercentage * 100),
+        });
+    }
 }
 
 /**
@@ -124,10 +185,10 @@ export class CreditBalance extends AutoEncoder {
     balance = 0;
 
     /**
-     * Credits that can't pay new charges, because the VAT of the organization changed after buying them
+     * Requested, but not paid yet
      */
     @field({ decoder: IntegerDecoder })
-    blockedBalance = 0;
+    pendingBalance = 0;
 
     /**
      * Most recent first

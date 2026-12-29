@@ -61,7 +61,7 @@ import SaveView from '#navigation/SaveView.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
 import { useShow } from '@stamhoofd/browser-navigation';
 import type { PaymentGeneral } from '@stamhoofd/structures';
-import { Invoice, PaymentCustomer, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
+import { Invoice, PaymentCustomer, PaymentMethod, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
 import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
@@ -123,7 +123,8 @@ const priceBreakdown = computed(() => {
     return [
         {
             name: $t('%ZaS'),
-            price: selectedPayments.value.reduce((sum, p) => sum + p.price, 0),
+            // Credits are subtracted on the invoice
+            price: selectedPayments.value.filter(p => p.method !== PaymentMethod.Credits).reduce((sum, p) => sum + p.price, 0),
         },
     ];
 });

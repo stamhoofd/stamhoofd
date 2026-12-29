@@ -1,14 +1,16 @@
 import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
-import type { CreditType } from '@stamhoofd/structures/billing/CreditBalance.js';
+import type { CreditVAT } from '@stamhoofd/structures/billing/CreditBalance.js';
+import type { VATExcemptReason } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 
-type CreditAccountKey = Pick<CreditAccount, 'organizationId' | 'payingOrganizationId' | 'type'>;
+type CreditAccountKey = Pick<CreditAccount, 'organizationId' | 'payingOrganizationId'> & CreditVAT;
 
 /**
  * The credits an organization (payingOrganizationId) can use to pay another organization (organizationId).
  *
- * Every type of credits has its own balance, because they can't pay the same things.
+ * Credits that were bought with another VAT have their own balance. They can pay the same things: the invoice of what
+ * they pay corrects the VAT.
  *
  * Credits are kept apart from the balance items on purpose: they are a way to pay, not something that is due.
  */
@@ -37,28 +39,31 @@ export class CreditAccount extends QueryableModel {
     payingOrganizationId: string;
 
     /**
-     * What the credits can pay. Never changes: other credits get another account.
+     * The VAT that was paid when buying the credits, see CreditVAT. Never changes: other credits get another account.
      */
-    @column({ type: 'string' })
-    type: CreditType;
+    @column({ type: 'integer' })
+    VATPercentage: number;
+
+    @column({ type: 'string', nullable: true })
+    VATExcempt: VATExcemptReason | null = null;
 
     /**
-     * Cached sum of the mutations, see updateBalance. Negative when a purchase was refunded after the credits were used.
+     * Cached sum of the valid mutations, see updateBalance. Negative when a purchase was refunded after the credits were used.
      */
     @column({ type: 'integer' })
     balance = 0;
 
     /**
-     * When we warned that the credits are almost used up. Cleared when new credits are bought.
+     * When we last warned that the credits are almost used up. Once per purchase.
      */
     @column({ type: 'datetime', nullable: true })
-    lowBalanceEmailAt: Date | null = null;
+    lastLowBalanceEmailAt: Date | null = null;
 
     /**
-     * When we told that all credits are used. Cleared when there are credits again.
+     * When we last told that all credits are used. Again when there were new credits since.
      */
     @column({ type: 'datetime', nullable: true })
-    emptyBalanceEmailAt: Date | null = null;
+    lastEmptyBalanceEmailAt: Date | null = null;
 
     @column({
         type: 'datetime',
@@ -87,42 +92,48 @@ export class CreditAccount extends QueryableModel {
     static async getAllFor({
         organizationId,
         payingOrganizationId,
-    }: Omit<CreditAccountKey, 'type'>): Promise<CreditAccount[]> {
+    }: Omit<CreditAccountKey, keyof CreditVAT>): Promise<CreditAccount[]> {
         return await CreditAccount.select()
             .where('organizationId', organizationId)
             .where('payingOrganizationId', payingOrganizationId)
+            .orderBy('createdAt')
             .fetch();
     }
 
-    static async getFor({
-        organizationId,
-        payingOrganizationId,
-        type,
-    }: CreditAccountKey): Promise<CreditAccount | null> {
-        return await CreditAccount.select()
-            .where('organizationId', organizationId)
-            .where('payingOrganizationId', payingOrganizationId)
-            .where('type', type)
-            .first(false);
-    }
-
     static async getOrCreateFor(key: CreditAccountKey): Promise<CreditAccount> {
-        const existing = await this.getFor(key);
+        const find = async () =>
+            await CreditAccount.select()
+                .where('organizationId', key.organizationId)
+                .where('payingOrganizationId', key.payingOrganizationId)
+                .where('VATPercentage', key.VATPercentage)
+                .where('VATExcempt', key.VATExcempt)
+                .first(false);
+        const existing = await find();
         if (existing) {
             return existing;
         }
         const account = new CreditAccount();
         account.organizationId = key.organizationId;
         account.payingOrganizationId = key.payingOrganizationId;
-        account.type = key.type;
-        await account.save();
+        account.VATPercentage = key.VATPercentage;
+        account.VATExcempt = key.VATExcempt;
+        try {
+            await account.save();
+        } catch (e) {
+            // Created at the same time
+            const created = await find();
+            if (created) {
+                return created;
+            }
+            throw e;
+        }
         return account;
     }
 
     static async updateBalance(accountId: string) {
         await Database.update(
             `UPDATE credit_accounts SET balance = (
-                SELECT COALESCE(SUM(amount), 0) FROM credit_mutations WHERE accountId = ?
+                SELECT COALESCE(SUM(amount), 0) FROM credit_mutations WHERE accountId = ? AND validAt IS NOT NULL
             ) WHERE id = ?`,
             [accountId, accountId],
         );

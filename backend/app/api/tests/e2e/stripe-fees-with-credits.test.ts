@@ -29,7 +29,6 @@ import {
 import {
     CREDITS_FEATURE_FLAG,
     CreditMutationType,
-    CreditType,
 } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { vi } from 'vitest';
@@ -66,12 +65,14 @@ describe('E2E.StripeFeesWithCredits', () => {
         const account = await CreditAccount.getOrCreateFor({
             organizationId: seller.id,
             payingOrganizationId: organization.id,
-            type: CreditType.VAT21,
+            VATPercentage: 21,
+            VATExcempt: null,
         });
         const mutation = new CreditMutation();
         mutation.accountId = account.id;
         mutation.type = CreditMutationType.Purchase;
         mutation.amount = amount;
+        mutation.validAt = new Date();
         await mutation.save();
         await CreditAccount.updateBalance(account.id);
     };
@@ -218,9 +219,9 @@ describe('E2E.StripeFeesWithCredits', () => {
             VATIncluded: false,
         });
 
-        await useCredits((await CreditService.getCurrentAccount(seller, organization))!);
+        await useCredits({ organizationId: seller.id, payingOrganizationId: organization.id });
         const total = items.reduce((sum, item) => sum + item.priceWithVAT, 0);
-        const { balance } = (await CreditService.getCurrentAccount(seller, organization))!;
+        const balance = await CreditService.getBalance(seller, organization);
         expect(200_0000 - balance).toBe(Math.round(total / 100) * 100);
         expect(200_0000 - balance).toBe(8200);
     });

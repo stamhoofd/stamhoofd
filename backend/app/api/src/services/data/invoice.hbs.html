@@ -316,6 +316,7 @@
 
             .totals {
                 margin-left: auto;
+                align-self: end;
                 width: 78mm;
                 display: flex;
                 flex-direction: column;
@@ -361,7 +362,7 @@
             }
 
             .vat-breakdown {
-                width: 60mm;
+                min-width: 60mm;
                 border-collapse: collapse;
                 font-size: 8.5pt;
                 color: var(--color-gray-dark);
@@ -393,6 +394,7 @@
 
             .vat-breakdown tbody td.col-amount {
                 padding-left: 4mm;
+                white-space: nowrap;
             }
 
             .totals .row.total {
@@ -793,7 +795,9 @@
                         </svg>
                         <span class="text">{{$t "%ZrW"}}</span>
                     </div>
-                    {{/if}} {{#if (or isReceipt isRefundReceipt)}}
+                    {{/if}} {{#each vatExcemptNotes}}
+                    <p class="not-invoice">{{this}}</p>
+                    {{/each}} {{#if (or isReceipt isRefundReceipt)}}
                     <p class="not-invoice">{{$t "%Zs1"}}</p>
                     {{/if}}
                 </div>

@@ -2558,6 +2558,10 @@ export class PaymentService {
         if (excempt) {
             // Check VAT Exempt is set on each an every balance item with a non-zero price
             for (const [item] of balanceItems) {
+                if (item.VATExcempt === VATExcemptReason.MultiPurposeVoucher) {
+                    // The VAT is due when the voucher is used
+                    continue;
+                }
                 if (
                     item.VATExcempt !== VATExcemptReason.IntraCommunityServices &&
                     item.VATExcempt !== VATExcemptReason.IntraCommunityGoods

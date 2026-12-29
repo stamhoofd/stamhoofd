@@ -230,19 +230,22 @@ export class OrganizationCheckoutEndpoint extends Endpoint<Params, Query, Body, 
             if (checkout.proForma) {
                 purchase.disableSave();
             } else {
-                await purchase.save();
+                await CreditService.savePurchase(purchase);
             }
             balanceItems.set(purchase, purchase.priceWithVAT);
         }
 
         await CreditPaymentService.refundOverpaid(sellingOrganization, organization);
 
+        // Other discounts have to be on the same invoice as their payment, but credits have their own invoice
+        const onlyInvoiced = checkout.purchases.credits > 0;
+
         // Add pending items (balance items in request)
         const selectedBalances = await OrganizationCheckoutService.getSelectedBalances({
             checkout,
             sellingOrganization,
             payingOrganization: organization,
-            onlyInvoiced: payWithCredits,
+            onlyInvoiced,
         });
         for (const [item, amount] of selectedBalances) {
             balanceItems.set(item, amount);
@@ -265,8 +268,7 @@ export class OrganizationCheckoutEndpoint extends Endpoint<Params, Query, Body, 
                 sellingOrganization,
                 payingOrganization: organization,
             }),
-            // A payment with credits has no invoice
-            onlyInvoiced: payWithCredits,
+            onlyInvoiced,
             balanceItems,
             sellingOrganizationId: sellingOrganization.id,
             payingOrganizationId: organization.id,
@@ -415,7 +417,6 @@ export class OrganizationCheckoutEndpoint extends Endpoint<Params, Query, Body, 
         const { payment, paymentUrl, paymentQRCode } = result;
         const proFormaInvoice = await ProFormaInvoiceService.createForPayment({
             payment,
-            checkout,
             user,
             sellingOrganization,
             payingOrganization: organization,

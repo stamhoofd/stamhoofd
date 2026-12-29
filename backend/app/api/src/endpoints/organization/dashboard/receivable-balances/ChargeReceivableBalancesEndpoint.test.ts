@@ -18,7 +18,6 @@ import {
 import {
     CREDITS_FEATURE_FLAG,
     CreditMutationType,
-    CreditType,
 } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
 import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
@@ -187,12 +186,14 @@ describe('Endpoint.ChargeReceivableBalancesEndpoint', () => {
         const account = await CreditAccount.getOrCreateFor({
             organizationId: sellingOrganization.id,
             payingOrganizationId: payingOrganization.id,
-            type: CreditType.VAT21,
+            VATPercentage: 21,
+            VATExcempt: null,
         });
         const mutation = new CreditMutation();
         mutation.accountId = account.id;
         mutation.type = CreditMutationType.Purchase;
         mutation.amount = 20_0000;
+        mutation.validAt = new Date();
         await mutation.save();
         await CreditAccount.updateBalance(account.id);
 
