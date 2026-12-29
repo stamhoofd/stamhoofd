@@ -100,6 +100,16 @@ function getExtraCost(price: number) {
     return costs.length > 0 && costs.every(c => c === costs[0]) ? costs[0] : price;
 }
 
+// The seat selection drops the seats that got taken since they were chosen: tell which ones
+const takenSeats = seats.value.filter(s => seatingPlan.value && !seatingPlan.value.isValidSeat(s, reservedSeats.value));
+if (takenSeats.length > 0) {
+    errorBox.value = new ErrorBox(new SimpleError({
+        code: 'seats_unavailable',
+        message: 'Seats unavailable',
+        human: $t('%sK') + ' ' + takenSeats.map(s => s.getNameString(webshop.value, product.value)).join(', '),
+    }));
+}
+
 function setSeats(newSeats: ReservedSeat[]) {
     seats.value = newSeats.map(s => CartReservedSeat.create(s));
 }

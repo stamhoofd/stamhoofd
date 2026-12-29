@@ -1,7 +1,7 @@
-import type { Organization, Webshop } from '@stamhoofd/models';
-import { WebshopFactory } from '@stamhoofd/models';
+import type { Organization } from '@stamhoofd/models';
+import { Webshop, WebshopFactory } from '@stamhoofd/models';
 import type { DarkMode, RecordCategory } from '@stamhoofd/structures';
-import { PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, Product, ProductPrice, ProductType, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TransferSettings, WebshopDeliveryMethod, WebshopMetaData, WebshopOrderMode, WebshopPrivateMetaData, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, Product, ProductPrice, ProductType, ReservedSeat, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TransferSettings, WebshopDeliveryMethod, WebshopMetaData, WebshopOrderMode, WebshopPrivateMetaData, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import type { Country } from '@stamhoofd/types/Country';
@@ -177,6 +177,20 @@ export class TestWebshops {
      */
     static seatingPlanOf(webshop: Webshop): SeatingPlan {
         return webshop.meta.seatingPlans[0];
+    }
+
+    /**
+     * Someone else takes the first seat (A1) of a product
+     */
+    static async takeFirstSeat(webshop: Webshop, productIndex = 0) {
+        const section = this.seatingPlanOf(webshop).sections[0];
+        const model = (await Webshop.getByID(webshop.id))!;
+        model.products[productIndex].reservedSeats.push(ReservedSeat.create({
+            section: section.id,
+            row: section.rows[0].label,
+            seat: section.rows[0].seats[0].label,
+        }));
+        await model.save();
     }
 
     static async webshopWithTicketsAndSeatingPlan({ organization, stripeAccountId, seatCount, ticketType }: { organization: Organization; stripeAccountId?: string; seatCount?: number; ticketType?: WebshopTicketType }): Promise<{ webshop: Webshop }> {
