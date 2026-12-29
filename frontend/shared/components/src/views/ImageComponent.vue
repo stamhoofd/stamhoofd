@@ -26,7 +26,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { Image } from '@stamhoofd/structures';
 import { DarkMode } from '@stamhoofd/structures';
 
@@ -63,9 +63,13 @@ const imgHeightDark = computed(() => darkResolution.value.height);
 const srcDark = computed(() => darkResolution.value.file.getPublicPath());
 
 const failed = ref(false);
-watch([src, srcDark], () => {
+function retry() {
     failed.value = false;
-});
+}
+watch([src, srcDark], retry);
+onActivated(retry);
+onMounted(() => window.addEventListener('online', retry));
+onBeforeUnmount(() => window.removeEventListener('online', retry));
 
 const sizerChildStyle = computed(() => {
     if (!props.autoHeight) return;
@@ -79,7 +83,8 @@ const sizerStyle = computed(() => {
 });
 
 function updateSize() {
-    if (!el.value) return;
+    // A view that is not shown has no size, keep the last one for when it is shown again
+    if (!el.value?.offsetWidth) return;
     elWidth.value = el.value.offsetWidth;
     elHeight.value = props.autoHeight ? null : el.value.offsetHeight;
 }
