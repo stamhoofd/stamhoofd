@@ -23,6 +23,7 @@ import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
 import { rendererPostUrl, requestRenderedPdf } from './RendererClient.js';
+import { InvoicePaymentHelper } from '../helpers/InvoicePaymentHelper.js';
 import { UploadedFileService } from './UploadedFileService.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend');
@@ -36,7 +37,7 @@ export class InvoicePdfService {
             .where('invoiceId', invoice.id)
             .orderBy('createdAt')
             .fetch();
-        const payment = payments[0] ?? null;
+        const payment = InvoicePaymentHelper.getMainPayment(payments);
 
         const invoicedItems = InvoicedBalanceItemStruct.sort(
             await InvoicedBalanceItem.select().where('invoiceId', invoice.id).fetch(),
@@ -151,7 +152,7 @@ export class InvoicePdfService {
                 address: formatAddress(seller.address, false),
                 vatNumber: seller.VATNumber ?? '',
                 bankAccount:
-                    organization.meta.registrationPaymentConfiguration.transferSettings.iban ?? '',
+                    InvoicePaymentHelper.getTransferSettings(payment, organization).iban ?? '',
             },
 
             invoice: {
