@@ -30,6 +30,12 @@ const resumeStates = new WeakMap<LimitedFilteredRequest, {
 }>();
 
 type ObjectType = PrivateOrderWithTickets;
+
+/** During a reload the previous rows are still visible, next to the new ones that are loading. */
+function getUpdatableRows(table: TableObjectFetcher<ObjectType>) {
+    return table.isReloading ? new Set([...table.shown.objects, ...table.objects]) : table.objects;
+}
+
 type CountOptions = NonNullable<Parameters<ObjectFetcher<ObjectType>['fetchCount']>[1]>;
 
 function groupedSort(list: SortList): OrderSortItem[] {
@@ -91,6 +97,7 @@ type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
     onNewTicketPatches: (table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) => void;
     onAccessDenied: (table: TableObjectFetcher<ObjectType>) => void;
     onOrdersChanged: (table: TableObjectFetcher<ObjectType>, updated?: PrivateOrder[]) => void;
+    onOrdersDeleted: (table: TableObjectFetcher<ObjectType>, deleted: PrivateOrder[]) => void;
 };
 
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): OrdersObjectFetcher {
@@ -290,13 +297,17 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 if (listEnabled && waitingForRows && filterNeedsTickets(table.filter)) {
                     syncReloads.add(waitingForRows);
                 }
-                return;
-            }
-            if (resetForTicketFilter(table, true) || !table.objects.length) {
+                if (!table.isReloading) {
+                    return;
+                }
+            } else if (resetForTicketFilter(table, true)) {
                 return;
             }
 
-            const loaded = new Set(table.objects.map(order => order.id));
+            const loaded = new Set(Array.from(getUpdatableRows(table), order => order.id));
+            if (!loaded.size) {
+                return;
+            }
             const signal = manager.syncSignal;
             const changes = await manager.tickets.withPendingPatches(tickets.filter(ticket => loaded.has(ticket.orderId)));
             if (signal.aborted || destroyed) {
@@ -312,7 +323,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     ticketsByOrder.set(ticket.orderId, [ticket]);
                 }
             }
-            for (const order of table.objects) {
+            for (const order of getUpdatableRows(table)) {
                 const updates = ticketsByOrder.get(order.id);
                 if (updates) {
                     order.addTickets(updates);
@@ -338,7 +349,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     patchesByTicket.set(id, [patch]);
                 }
             }
-            for (const order of table.objects) {
+            for (const order of getUpdatableRows(table)) {
                 for (const ticket of order.tickets) {
                     const updates = patchesByTicket.get(ticket.id);
                     if (!updates) {
@@ -356,19 +367,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
             receivedUpdates = true;
             receivedOrders = true;
-            // Search and filter changes reload the rows but reuse the previous total.
-            // Only a full reload will pick up all changes from this sync.
-            if (this.isWaitingForInternet && !table.objects.length && table.totalCount === null && table.totalFilteredCount === null) {
-                if (waitingForRows) {
-                    syncReloads.add(waitingForRows);
-                }
-                return;
-            }
-
             // Preserve references and tickets for open orders, including overlapping pages.
-            if (updated.length && table.objects.length) {
+            if (updated.length) {
                 const loaded = new Map<string, ObjectType[]>();
-                for (const item of table.objects) {
+                for (const item of getUpdatableRows(table)) {
                     const id = item.id;
                     const instances = loaded.get(id);
                     if (instances) {
@@ -383,7 +385,20 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     }
                 }
             }
+
+            // Search and filter changes reload the rows but reuse the previous total.
+            // Only a full reload will pick up all changes from this sync.
+            if (this.isWaitingForInternet && !table.objects.length && table.totalCount === null && table.totalFilteredCount === null) {
+                if (waitingForRows) {
+                    syncReloads.add(waitingForRows);
+                }
+                return;
+            }
             reloadTable(table, pendingSync?.localPage?.signal === table.loadSignal);
+        },
+        onOrdersDeleted(table: TableObjectFetcher<ObjectType>, deleted: PrivateOrder[]) {
+            this.onOrdersChanged(table);
+            table.hideDeletedRows(deleted);
         },
         extendSort(list: SortList) {
             return extendSort(list, featureEnabled('table-list-view'));

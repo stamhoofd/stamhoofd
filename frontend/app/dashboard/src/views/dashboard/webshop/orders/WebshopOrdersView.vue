@@ -563,7 +563,7 @@ watch(configuredColumns, (columns) => {
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {
-        const objects = tableObjectFetcher.objects;
+        const objects = tableObjectFetcher.shown.objects;
         return objects.findIndex(o => o.id === order.id);
     };
 
@@ -574,11 +574,11 @@ function openOrder(order: PrivateOrder) {
             openTicketHandler: createTicketPresenter(props.webshopManager),
             getNext: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return currentIndex < 0 ? undefined : tableObjectFetcher.objects[currentIndex + 1];
+                return currentIndex < 0 ? undefined : tableObjectFetcher.shown.objects[currentIndex + 1];
             },
             getPrevious: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return tableObjectFetcher.objects[currentIndex - 1];
+                return tableObjectFetcher.shown.objects[currentIndex - 1];
             },
         }),
     });
@@ -594,7 +594,7 @@ function openOrder(order: PrivateOrder) {
 function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', orders => objectFetcher.onOrdersChanged(tableObjectFetcher, orders));
-    ordersEventBus.addListener(requestOwner, 'deleted', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
+    ordersEventBus.addListener(requestOwner, 'deleted', orders => objectFetcher.onOrdersDeleted(tableObjectFetcher, orders));
     ordersEventBus.addListener(requestOwner, 'invalidated', () => objectFetcher.onOrdersChanged(tableObjectFetcher));
 
     props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', tickets => objectFetcher.onNewTickets(tableObjectFetcher, tickets));

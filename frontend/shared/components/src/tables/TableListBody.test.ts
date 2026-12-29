@@ -3306,9 +3306,15 @@ async function mountPagedGroups(total: number, { versioned = false, groupSize = 
         await afterScroll();
     }
 
+    async function reload() {
+        ready = new Promise(resolve => release = resolve);
+        fetcher.reset(true, true);
+        await afterScroll();
+    }
+
     const labels = () => [...list.querySelectorAll('[data-testid="table-row"], .st-table-row-skeleton, button[aria-expanded] .label')]
         .map(el => el.classList.contains('st-table-row-skeleton') ? 'loading' : el.textContent);
-    return { ...table, all, fetch, toggle, labels, release: async () => {
+    return { ...table, all, fetch, toggle, reload, labels, release: async () => {
         release();
         await settle();
     } };
@@ -3442,6 +3448,147 @@ test('loads the rows after an opened group of more than one page while scrolling
         return fetcher.objects.length;
     }).toBe(100);
     expect(fetcher.objects).toEqual(all);
+});
+
+const headingCounts = (list: HTMLElement) => [...list.querySelectorAll('button[aria-expanded]')].map(el => el.querySelector('.count')?.textContent ?? null);
+
+test('keeps the rows, headings and scroll position during a reload', async () => {
+    const { viewport, list, all, find, top, reload, labels, release } = await mountPagedGroups(40);
+    viewport.scrollTop = 1500;
+    await expect.poll(() => labels()).not.toContain('loading');
+    // Headings outside the viewport have no count yet
+    const counted = () => headingCounts(list).filter(count => count !== null).length;
+    await expect.poll(counted).toBeGreaterThan(1);
+    await afterScroll();
+    const before = labels();
+    const counts = headingCounts(list);
+    const countedBefore = counted();
+    const id = '14';
+    const position = top(id);
+    const element = find(id);
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => {
+        seen.add(labels().includes('loading') ? 'loading' : 'rows');
+        seen.add(counted() < countedBefore ? 'loading count' : 'counts');
+    });
+    observer.observe(list, { childList: true, subtree: true, characterData: true });
+    onTestFinished(() => observer.disconnect());
+
+    // One row above the viewport disappears
+    all.splice(0, 1);
+    await reload();
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(labels()).toEqual(before);
+    expect(headingCounts(list)).toEqual(counts);
+    await release();
+    expect(find(id)).toBeDefined();
+    expect(top(id)).toBe(position);
+    expect(element?.isConnected).toBe(true);
+    expect(seen).not.toContain('loading');
+    expect(seen).not.toContain('loading count');
+});
+
+test('removes deleted rows from their groups and the selection before the reload is complete', async () => {
+    const { list, fetcher, all, selection, labels, release, reload } = await mountPagedGroups(6);
+    // The last heading is outside the viewport, so it has no count yet
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['2', '2']);
+    selection.isAllSelected.value = true;
+    all.splice(1, 3);
+    await reload();
+    fetcher.hideDeletedRows([{ id: '1' }, { id: '2' }, { id: '3' }]);
+    await afterScroll();
+    expect(fetcher.isReloading).toBe(true);
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    expect(headingCounts(list)[0]).toBe('1');
+    expect(selection.getExpectedSelectionLength()).toBe(3);
+    await release();
+    expect(labels()).toEqual(['Group 0', '0', 'Group 2', '4', '5']);
+    await expect.poll(() => headingCounts(list)).toEqual(['1', '2']);
+});
+
+test('lowers the count of a group when every row has its own instance of the key', async () => {
+    const { list, fetcher, grouping, collapsedKeys, setVisible } = await mountList(1);
+    const rows = Array.from({ length: 4 }, (_, i) => ({ id: String(i), group: 0, price: { id: 'standard' } }));
+    const group = {
+        getName: () => 'Standard',
+        getKey: (row: object) => (row as typeof rows[number]).price,
+        getFilter: () => ({ group: { $eq: 0 } }),
+    };
+    fetcher.objectFetcher.fetchCount = async () => 4;
+    fetcher.objectFetcher.fetch = async () => ({ results: rows });
+    setVisible.mockRestore();
+    grouping.value = { column: { ...groupColumn, id: 'price', group, compare: () => 0 } as unknown as typeof groupColumn, direction: SortItemDirection.ASC };
+    collapsedKeys.value = [];
+    fetcher.setVisible(0, 9);
+    fetcher.reset(true, true);
+    await expect.poll(() => headingCounts(list)).toEqual(['4']);
+    fetcher.objectFetcher.fetch = () => new Promise(() => {});
+    fetcher.reloadAfterDelete([{ id: '2' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['3']);
+    // The heading gets the key of another row
+    fetcher.hideDeletedRows([{ id: '0' }]);
+    await afterScroll();
+    expect(headingCounts(list)).toEqual(['2']);
+});
+
+test('moves an updated row to its new group at once after a reload', async () => {
+    const { list, fetcher, all, reload, labels } = await mountPagedGroups(6);
+    const before = ['Group 0', '0', '1', 'Group 1', '2', '3', 'Group 2', '4', '5'];
+    expect(labels()).toEqual(before);
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['2', '2']);
+    // The row on the screen is updated before the list loads again
+    fetcher.objects[0].group = 2;
+    all.splice(0, 6, ...['1', '2', '3', '0', '4', '5'].map(id => ({ id, group: id === '0' ? 2 : Math.floor(Number(id) / 2) })));
+    let finish!: () => void;
+    const ready = new Promise<void>(resolve => finish = resolve);
+    fetcher.objectFetcher.fetch = async () => {
+        await ready;
+        return { results: [...all] };
+    };
+    await reload();
+    expect(labels()).toEqual(before);
+    finish();
+    await expect.poll(() => fetcher.isReloading).toBe(false);
+    await afterScroll();
+    expect(labels()).toEqual(['Group 0', '1', 'Group 1', '2', '3', 'Group 2', '0', '4', '5']);
+    await expect.poll(() => headingCounts(list).slice(0, 2)).toEqual(['1', '2']);
+});
+
+test('shows a collapsed group again when a reload finds rows in it', async () => {
+    const { list, all, toggle, reload, labels, release } = await mountPagedGroups(6);
+    await toggle(1, true);
+    await release();
+    const removed = all.splice(2, 2);
+    await reload();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2', '4', '5']);
+    await release();
+    await expect.poll(labels).toEqual(['Group 0', '0', '1', 'Group 2', '4', '5']);
+    all.splice(2, 0, ...removed);
+    await reload();
+    expect(labels()).toEqual(['Group 0', '0', '1', 'Group 2', '4', '5']);
+    await release();
+    await expect.poll(labels).toEqual(['Group 0', '0', '1', 'Group 1', 'Group 2', '4', '5']);
+    await expect.poll(() => headingCounts(list)).toEqual(['2', '2', '2']);
+});
+
+test('keeps the selection during a reload', async () => {
+    const { fetcher, selection, rows, reload, release } = await mountPagedGroups(6);
+    const checked = () => rows().map(row => row.querySelector('input')!.checked);
+    selection.isAllSelected.value = true;
+    await nextTick();
+    expect(checked()).toEqual(Array(6).fill(true));
+    await reload();
+    expect(fetcher.isReloading).toBe(true);
+    expect(checked()).toEqual(Array(6).fill(true));
+    expect([selection.isAllSelected.value, selection.hasSelection.value, selection.getExpectedSelectionLength()]).toEqual([true, true, 6]);
+    rows()[0].querySelector('input')!.click();
+    await nextTick();
+    expect(checked()).toEqual([false, ...Array(5).fill(true)]);
+    expect([selection.isAllSelected.value, selection.getExpectedSelectionLength()]).toEqual([false, 5]);
+    await release();
+    expect(checked()).toEqual([false, ...Array(5).fill(true)]);
+    expect(selection.getExpectedSelectionLength()).toBe(5);
 });
 
 test('updates a positive collapsed count without rebuilding the list', async () => {

@@ -48,7 +48,10 @@ export function useTableSelection<Value extends TableListable>(
     const showSelection = ref(!wrapColumns.value);
     const selectsOnClick = computed(() => !hasClickListener.value || (wrapColumns.value && showSelection.value));
     const canLeaveSelectionMode = computed(() => wrapColumns.value || !hasClickListener.value);
+    // Checks and actions only use the rows that are certain to be current.
     const values = computed(() => props.tableObjectFetcher.objects);
+    // During a reload the user still sees and selects the previous rows.
+    const shownRows = computed(() => props.tableObjectFetcher.shown.objects);
     const visibleRows = ref([]) as Ref<VisibleRow<Value>[]>;
 
     // If the user selects a row, we'll add it in the selectedRows. But if the user selects all rows,
@@ -119,13 +122,13 @@ export function useTableSelection<Value extends TableListable>(
         if (!markedRows.size || (!grouped.value && !selectedInGroup.value)) {
             return null;
         }
-        const partial = props.tableObjectFetcher.totalFilteredCount !== values.value.length;
+        const partial = props.tableObjectFetcher.shown.totalFilteredCount !== shownRows.value.length;
         const matches = partial && markedRowsAreSelected.value ? hiddenMatches.value : null;
         if (partial && !matches) {
             return null;
         }
-        const ids = new Set(values.value.map(row => row.id));
-        if (ids.size !== values.value.length) {
+        const ids = new Set(shownRows.value.map(row => row.id));
+        if (ids.size !== shownRows.value.length) {
             return null;
         }
         return [...markedRows.value.values()].filter(row => ids.has(row.id) || matches?.has(row.id));
@@ -134,7 +137,7 @@ export function useTableSelection<Value extends TableListable>(
     // Sorting discards the loaded pages, but keeps the same query and selection.
     watch(() => props.tableObjectFetcher.sort, () => {
         if (!markedRowsAreSelected.value && matchingMarkedRows.value && partialSelectionCount.value !== 'blocked') {
-            const remaining = values.value.length - matchingMarkedRows.value.length;
+            const remaining = shownRows.value.length - matchingMarkedRows.value.length;
             partialSelectionCount.value = remaining > 0 ? remaining : null;
         }
     }, { flush: 'sync' });
@@ -151,8 +154,8 @@ export function useTableSelection<Value extends TableListable>(
 
     // Appending pages keeps the same load signal. A version change resets it even when the total stays the same.
     const partialLoad = computed(() => {
-        const { totalFilteredCount: total, visibleCount, objects, loadSignal } = props.tableObjectFetcher;
-        return total !== null && objects.length < total && (objects.length > 0 || visibleCount === 0) ? loadSignal : null;
+        const { totalFilteredCount: total, visibleCount, objects, loadSignal, isReloading } = props.tableObjectFetcher;
+        return !isReloading && total !== null && objects.length < total && (objects.length > 0 || visibleCount === 0) ? loadSignal : null;
     });
     watch([
         partialLoad, markedRows.map, markedRowsAreSelected, grouped, selectedInGroup, partialSelectionCount,
@@ -210,7 +213,7 @@ export function useTableSelection<Value extends TableListable>(
             return 0;
         }
         // Exclusions can outlive a filter. Only subtract those known to be in the current result.
-        const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+        const total = props.tableObjectFetcher.shown.totalFilteredCount ?? shownRows.value.length;
         if (matchingMarkedRows.value) {
             return total - matchingMarkedRows.value.length;
         }
@@ -218,11 +221,11 @@ export function useTableSelection<Value extends TableListable>(
             return partialSelectionCount.value;
         }
         // An open menu keeps its filter. Don't give it an inverse selection if every match might be excluded.
-        if (markedRows.size >= total && values.value.every(row => markedRows.value.has(row.id))) {
+        if (markedRows.size >= total && shownRows.value.every(row => markedRows.value.has(row.id))) {
             return 0;
         }
         const excluded = new Set<string>();
-        for (const row of values.value) {
+        for (const row of shownRows.value) {
             if (markedRows.value.has(row.id)) {
                 excluded.add(row.id);
             }
@@ -234,8 +237,8 @@ export function useTableSelection<Value extends TableListable>(
         if (grouped.value || selectedInGroup.value) {
             return null;
         }
-        const total = props.tableObjectFetcher.totalFilteredCount;
-        const loaded = values.value;
+        const total = props.tableObjectFetcher.shown.totalFilteredCount;
+        const loaded = shownRows.value;
         if (total === loaded.length) {
             const count = loaded.filter(isValueSelected).length;
             return { count, all: count > 0 && count === total };
@@ -257,10 +260,10 @@ export function useTableSelection<Value extends TableListable>(
             }
             if (markedRowsAreSelected.value) {
                 const count = matchingMarkedRows.value?.length ?? markedRows.size;
-                return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
+                return count > 0 && count === (props.tableObjectFetcher.shown.totalFilteredCount ?? shownRows.value.length);
             }
             if (!matchingMarkedRows.value && typeof partialSelectionCount.value === 'number') {
-                return partialSelectionCount.value === props.tableObjectFetcher.totalFilteredCount;
+                return partialSelectionCount.value === props.tableObjectFetcher.shown.totalFilteredCount;
             }
             return partialSelectionCount.value !== 'blocked' && (matchingMarkedRows.value?.length ?? markedRows.size) === 0;
         },
@@ -283,7 +286,7 @@ export function useTableSelection<Value extends TableListable>(
             return (matchingMarkedRows.value?.length ?? markedRows.size) > 0;
         }
 
-        const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+        const total = props.tableObjectFetcher.shown.totalFilteredCount ?? shownRows.value.length;
         return (groupedSelectionCount.value ?? (total - markedRows.size)) > 0;
     });
 
@@ -322,7 +325,7 @@ export function useTableSelection<Value extends TableListable>(
             const { nextRequest, fetchingData, visibleCount, objects } = props.tableObjectFetcher;
             return !nextRequest && !fetchingData && (visibleCount === null || objects.length === visibleCount);
         };
-        const canUseCache = !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
+        const canUseCache = !props.tableObjectFetcher.isReloading && !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
         const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? markedRowsAreSelected.value);
         const isPageCurrent = grouped.value || localSelection || explicitGroupSelection ? props.tableObjectFetcher.firstPageVersionCheck : undefined;
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
@@ -341,7 +344,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             } else if (hasSelection.value) {
                 // Keep all exclusions in the query in case a hidden order reappears during a sync.
-                customMarkedRows = markedRowsAreSelected.value && matchingMarkedRows.value ? matchingMarkedRows.value : [...markedRows.value.values()];
+                customMarkedRows = markedRowsAreSelected.value && matchingMarkedRows.value && !props.tableObjectFetcher.isReloading ? matchingMarkedRows.value : [...markedRows.value.values()];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
 
                 if (canUseCache) {
@@ -470,7 +473,7 @@ export function useTableSelection<Value extends TableListable>(
                 if (r) {
                     setSelectionValue(r, !shiftMode, true);
                 } else {
-                    const v = values.value[index] ?? null;
+                    const v = shownRows.value[index] ?? null;
                     if (v) {
                         setInvisibleSelectionValue(v, !shiftMode, true);
                     }
@@ -481,7 +484,7 @@ export function useTableSelection<Value extends TableListable>(
             const preserveChoices = supportsGrouping?.value || grouped.value;
             for (let i = startIndex; i <= endIndex; i++) {
                 const r = visibleRows.value.find(r => r.currentIndex === i);
-                const value = r ? r.value : values.value[i];
+                const value = r ? r.value : shownRows.value[i];
                 if (!value || (preserveChoices && isValueSelected(value) === shiftMode)) {
                     continue;
                 }
@@ -538,7 +541,7 @@ export function useTableSelection<Value extends TableListable>(
      */
     function buildMenuSelection(): MenuSelection | Promise<MenuSelection | undefined> {
         cancelOpeningMenu();
-        const { totalFilteredCount, objectFetcher, errorState } = props.tableObjectFetcher;
+        const { totalFilteredCount, objectFetcher, errorState, isReloading } = props.tableObjectFetcher;
         if (pendingCheck.value && !errorState) {
             return readMenuSelection();
         }
@@ -549,7 +552,7 @@ export function useTableSelection<Value extends TableListable>(
         const loaded = new Set(values.value.map(row => row.id));
         const isEverythingLoaded = loaded.size === totalFilteredCount;
         if (markedRowsAreSelected.value) {
-            const isKnown = isEverythingLoaded || !!matchingMarkedRows.value || [...markedRows.value.keys()].every(id => loaded.has(id));
+            const isKnown = isEverythingLoaded || (!isReloading && !!matchingMarkedRows.value) || [...markedRows.value.keys()].every(id => loaded.has(id));
             return isKnown ? { selection: buildSelectionObject() } : readMenuSelection();
         }
         if (!isEverythingLoaded) {
@@ -825,13 +828,13 @@ export function useTableSelection<Value extends TableListable>(
 
     function checkDeselection() {
         // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
-        const total = props.tableObjectFetcher.totalFilteredCount;
+        const total = props.tableObjectFetcher.shown.totalFilteredCount;
         if ((grouped.value || selectedInGroup.value) && (total === null || markedRows.size >= total)) {
             if (matchingMarkedRows.value?.length === total) {
                 isAllSelected.value = false;
                 return;
             }
-            if (!matchingMarkedRows.value && values.value.every(row => markedRows.value.has(row.id))) {
+            if (!matchingMarkedRows.value && shownRows.value.every(row => markedRows.value.has(row.id))) {
                 void checkLastExclusion(total);
             }
         }
@@ -868,7 +871,7 @@ export function useTableSelection<Value extends TableListable>(
             return groupedSelectionCount.value;
         }
         if (!showSelection.value || !hasSelection.value) {
-            return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
+            return props.tableObjectFetcher.shown.totalFilteredCount ?? shownRows.value.length ?? 0;
         }
 
         return matchingSelection.value?.count ?? markedRows.size;

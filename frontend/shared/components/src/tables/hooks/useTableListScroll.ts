@@ -49,15 +49,16 @@ export function useTableListScroll<Value extends TableListable>(
 ) {
     const scroll = new TableScroll([], 0);
     const { isNative } = useWebEnvironment();
-    const { groupCounts, emptyGroups, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
+    const { groupCounts, emptyGroups, needsGroupCount, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
     const heights = new Map<string, number>();
     const layout = shallowRef({
         indices: [] as { index: number; key: string; item: ListItem }[],
         style: { height: '0px', paddingTop: '0px' },
     });
     let nextKey = 0;
+    let previousRowKeys = new Map<string, unknown>();
     const items = computed(() => {
-        const { objects, visibleCount, errorState, opening, slowGroups, lastLoadedGroup } = fetcher();
+        const { errorState, shown: { objects, visibleCount, opening, slowGroups, lastLoadedGroup } } = fetcher();
         const loaded = objects.length;
         const count = errorState ? loaded : visibleCount ?? loaded + 20;
         const column = grouping()?.column;
@@ -78,6 +79,10 @@ export function useTableListScroll<Value extends TableListable>(
         withoutRows.sort(compare);
         let cursor = 0;
 
+        // An update of a row can move it to another group. Its heading only changes together with its position.
+        const { isReloading } = fetcher();
+        const rowKeys = new Map<string, unknown>();
+        let previousKey: unknown;
         function addHeading(key: unknown, objectIndex: number) {
             if (!column || !group) {
                 return;
@@ -136,8 +141,13 @@ export function useTableListScroll<Value extends TableListable>(
             }
 
             const object = objects[objectIndex];
-            if (column && group && (objectIndex === 0 || column.doCompare(objects[objectIndex - 1], object) !== 0)) {
-                addGroup(group.getKey(object), objectIndex);
+            if (column && group) {
+                const key = isReloading && previousRowKeys.has(object.id) ? previousRowKeys.get(object.id) : group.getKey(object);
+                rowKeys.set(object.id, key);
+                if (objectIndex === 0 || compare(previousKey, key) !== 0) {
+                    addGroup(key, objectIndex);
+                }
+                previousKey = key;
             }
             result.push({ id: uniqueId('row:' + object.id), objectIndex, estimatedHeight: estimate });
         }
@@ -147,6 +157,7 @@ export function useTableListScroll<Value extends TableListable>(
                 addGroupWithoutRows(Math.max(0, loaded - 1));
             }
         }
+        previousRowKeys = rowKeys;
         return result;
     });
 
@@ -164,7 +175,7 @@ export function useTableListScroll<Value extends TableListable>(
         return { sort, baseFilter, searchQuery, requiredFilter: objectFetcher.requiredFilter };
     });
     let previousQuery = query.value;
-    let previousCount = fetcher().visibleCount;
+    let previousCount = fetcher().shown.visibleCount;
     let pendingAnchor: { id: string; objectIndex: number; count: number | null } | undefined;
     let destination: { objectIndex: number; offset: number } | undefined;
     let keepBottom = false;
@@ -213,7 +224,7 @@ export function useTableListScroll<Value extends TableListable>(
         }
         layout.value = { indices, style: { height: height + 'px', paddingTop: Math.max(0, padding) + 'px' } };
         if (end > start && !fetcher().errorState) {
-            const { objects, visibleCount, limit } = fetcher();
+            const { limit, shown: { objects, visibleCount } } = fetcher();
             let lastIndex = items.value[end - 1].objectIndex;
             if (pendingAnchor && visibleCount !== null) {
                 // Allow for inserts and one page of churn, but never scan an entire
@@ -291,8 +302,15 @@ export function useTableListScroll<Value extends TableListable>(
     }
 
     function measureGroups() {
-        if (!intersections) {
+        // The counts are only certain to match the new rows once those are shown
+        if (!intersections || fetcher().isReloading) {
             return;
+        }
+        // Their heading is hidden, so scrolling to it can't request the new count
+        for (const key of collapsedKeys() ?? []) {
+            if (emptyGroups.has(key) && needsGroupCount(key)) {
+                void requestGroupCount(key);
+            }
         }
         // A recycled element can represent a different group at the same position.
         // Discard queued entries and request fresh intersections for outstanding headings.
@@ -300,7 +318,7 @@ export function useTableListScroll<Value extends TableListable>(
         intersections.takeRecords();
         for (const element of observed) {
             const header = heading(element);
-            if (header && !groupCounts.has(header.groupKey)) {
+            if (header && needsGroupCount(header.groupKey)) {
                 intersections.observe(element);
             }
         }
@@ -410,7 +428,7 @@ export function useTableListScroll<Value extends TableListable>(
         }
         const offset = listOffset(root);
         const distance = Math.abs(offset - scroll.scrollTop);
-        const isLoadingCount = fetcher().visibleCount === null;
+        const isLoadingCount = fetcher().shown.visibleCount === null;
         if (pendingAnchor && isLoadingCount && scroll.isTooShort && distance > 0.5 && distance < viewportHeight) {
             // The list is only a few loading rows high now. Scroll from the row the user was looking at once it is back.
             scroll.moveFrame(offset);
@@ -424,7 +442,7 @@ export function useTableListScroll<Value extends TableListable>(
                 ? { objectIndex: items.value[first.index].objectIndex, offset: scroll.scrollTop - first.top }
                 : undefined;
             // A temporary clamp during refresh is not a request to follow the end.
-            keepBottom = fetcher().visibleCount !== null
+            keepBottom = fetcher().shown.visibleCount !== null
                 && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
                 && visible.some(item => item.id.startsWith('loading:'));
             renderWindow();
@@ -445,7 +463,7 @@ export function useTableListScroll<Value extends TableListable>(
             keepBottom = false;
         }
         const atStart = !pendingAnchor && scroll.scrollTop === 0;
-        const { objects, visibleCount } = fetcher();
+        const { objects, visibleCount } = fetcher().shown;
         const visible = scroll.visible;
         const first = visible[0];
         keepBottom = keepBottom && visibleCount !== null && visible.some(item => item.id.startsWith('loading:'));

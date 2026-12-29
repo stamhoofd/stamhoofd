@@ -30,7 +30,7 @@ import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/Tabl
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { Document, DocumentTemplatePrivate, RecordWarning, StamhoofdFilter } from '@stamhoofd/structures';
-import { DocumentStatus, DocumentStatusHelper, RecordWarningType, SortItemDirection } from '@stamhoofd/structures';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, DocumentStatus, DocumentStatusHelper, RecordWarningType, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
 import { useDocumentsObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentsObjectFetcher.ts';
@@ -54,6 +54,13 @@ const objectFetcher = useDocumentsObjectFetcher({
 const tableObjectFetcher = useTableObjectFetcher<Document>(objectFetcher);
 
 const filterBuilders: UIFilterBuilders = getDocumentsUIFilterBuilders();
+
+/** The filters of getDocumentsUIFilterBuilders and the required filter. */
+const filterCompilers = new Map([
+    ...baseInMemoryFilterCompilers,
+    ...['id', 'templateId', 'number', 'status'].map(key => [key, createInMemoryFilterCompiler(key)] as const),
+    ['description', createInMemoryFilterCompiler('data.description')] as const,
+]);
 
 // Documents of a published template are never removed, so deleted ones are only shown when asked for
 const defaultFilter: StamhoofdFilter = {
@@ -179,13 +186,20 @@ function addDocument(_document: Document) {
     tableObjectFetcher.reset(true, true);
 }
 
+function onDocumentsDeleted(documents: Document[], existing: Document[]) {
+    // With a filter that includes them, deleted documents stay in the list
+    const filter = compileToInMemoryFilter(tableObjectFetcher.filter, filterCompilers);
+    const visible = new Set(existing.filter(document => filter(document)).map(({ id }) => id));
+    tableObjectFetcher.reloadAfterDelete(documents.filter(({ id }) => !visible.has(id)));
+}
+
 const actions = computed(() => {
     const builder = new DocumentActionBuilder({
         $context: context.value,
         template: props.template,
         navigationActions,
         addDocument: (document: Document) => addDocument(document),
-        onDocumentsDeleted: () => tableObjectFetcher.reset(true, true),
+        onDocumentsDeleted,
     });
     return builder.getActions();
 });
@@ -196,6 +210,7 @@ const route = {
     getProperties: () => ({
         template: props.template,
         addDocument: (document: Document) => addDocument(document),
+        onDocumentsDeleted,
     }),
 };
 

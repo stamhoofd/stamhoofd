@@ -79,7 +79,7 @@ const props = defineProps<{
 const emit = defineEmits<{ headContextMenu: [event: MouseEvent] }>();
 const { reactiveColumns, columns, showPrefix, wrapColumns, sortBy, sortDirection, lastFilteredCount, totalFilteredCount } = props.state;
 const { showSelection, hasSelection, isAllSelected, visibleRows, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
-const values = computed(() => props.tableObjectFetcher.objects);
+const values = computed(() => props.tableObjectFetcher.shown.objects);
 
 const MAX_SCROLLABLE_PX = 10_000_000; // safer for Firefox
 
@@ -112,7 +112,7 @@ class ColumnConfiguration extends AutoEncoder {
 let cachedProvisionalTotalItems: number | null = null;
 
 // if the visible rows had been updated before the total filtered count was available, update them again if necessary
-watch(() => props.tableObjectFetcher.totalFilteredCount, (totalFilteredCount: number | null) => {
+watch(() => props.tableObjectFetcher.shown.totalFilteredCount, (totalFilteredCount: number | null) => {
     if (cachedProvisionalTotalItems === null || totalFilteredCount === null) {
         return;
     }
@@ -897,8 +897,9 @@ function updateVisibleRows() {
 
     let totalItems: number;
 
-    if (props.tableObjectFetcher.totalFilteredCount !== null) {
-        totalItems = props.tableObjectFetcher.totalFilteredCount;
+    const { shown } = props.tableObjectFetcher;
+    if (shown.totalFilteredCount !== null) {
+        totalItems = shown.totalFilteredCount;
         cachedProvisionalTotalItems = null;
     } else if (lastFilteredCount.value !== null) {
         // The count of the previous search or filter, but at least the rows that already loaded for this one

@@ -1,6 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { assertSort, compileToInMemoryFilter, createInMemoryFilterCompiler, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
+import { assertSort, compileToInMemoryFilter, createInMemoryFilterCompiler, LimitedFilteredRequest, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
@@ -634,7 +634,7 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
-    describe('toggling one group', () => {
+    describe('changing a loaded list', () => {
         type Row = { id: string; group: string };
         const groupColumn = new Column<Row, string>({
             id: 'group',
@@ -899,6 +899,253 @@ describe('grouped table sort', () => {
             table.setCollapsedFilter(null, { key: 'b', closed: false });
             await expect.poll(loadedIds).toEqual(['a1', 'b1', 'c1']);
             expect(table.errorState).toBeNull();
+        });
+
+        const shownIds = (table: TableObjectFetcher<Row>) => table.shown.objects.map(row => row.id);
+
+        test.each(['page', 'count'])('shows the previous rows and counts until a reload is complete (last: %s)', async (last) => {
+            const { table, change, delayNextPage, settle } = await useGroups(['a1', 'b1', 'c1']);
+            change(['a2', 'b1']);
+            const releasePage = delayNextPage();
+            let releaseCount!: () => void;
+            const ready = new Promise<void>(resolve => releaseCount = resolve);
+            const count = table.objectFetcher.fetchCount;
+            table.objectFetcher.fetchCount = async (...args) => {
+                await ready;
+                return count(...args);
+            };
+            const expectPrevious = () => {
+                expect(table.isReloading).toBe(true);
+                expect(shownIds(table)).toEqual(['a1', 'b1', 'c1']);
+                expect(table.shown).toMatchObject({ totalCount: 3, totalFilteredCount: 3, visibleCount: 3 });
+            };
+            table.reset(true, true);
+            expectPrevious();
+            (last === 'page' ? releaseCount : releasePage)();
+            await flush();
+            await flush();
+            expectPrevious();
+            // Another change during the reload keeps the same rows
+            table.reset(true, true);
+            expectPrevious();
+            releaseCount();
+            releasePage();
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(shownIds(table)).toEqual(['a2', 'b1']);
+            expect(table.shown).toMatchObject({ totalCount: 2, totalFilteredCount: 2, visibleCount: 2 });
+            await settle();
+        });
+
+        test('hides deleted rows at once, also when another change restarts the reload', async () => {
+            const { table, change, delayNextPage } = await useGroups(['a1', 'a2', 'b1', 'c1']);
+            change(['a1', 'c1']);
+            delayNextPage();
+            table.reloadAfterDelete([{ id: 'a2' }, { id: 'not loaded' }]);
+            expect(table.isReloading).toBe(true);
+            expect(shownIds(table)).toEqual(['a1', 'b1', 'c1']);
+            expect(table.shown).toMatchObject({ totalCount: 3, totalFilteredCount: 3, visibleCount: 3 });
+
+            const release = delayNextPage();
+            table.reloadAfterDelete([{ id: 'a2' }, { id: 'b' }], row => row.group === 'b' ? 'b' : row.id);
+            table.reset(true, true);
+            expect(shownIds(table)).toEqual(['a1', 'c1']);
+            expect(table.shown).toMatchObject({ totalCount: 2, totalFilteredCount: 2, visibleCount: 2 });
+            release();
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(shownIds(table)).toEqual(['a1', 'c1']);
+        });
+
+        test('keeps deleted rows hidden while the network is unavailable', async () => {
+            const { table, fetch } = await useGroups(['a1']);
+            fetch.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+            table.reloadAfterDelete([{ id: 'a1' }]);
+            expect(table.shown).toMatchObject({ objects: [], totalFilteredCount: 0, visibleCount: 0 });
+            await expect.poll(() => table.retryTimer).not.toBeNull();
+            expect(shownIds(table)).toEqual([]);
+        });
+
+        test('replaces the rows of a scrolled list only when all visible pages are loaded', async () => {
+            const ids = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+            const { table, fetch, change, settle } = await useGroups(ids);
+            change(['a0', ...ids]);
+            const seen = new Set<string>();
+            const load = fetch.getMockImplementation()!;
+            fetch.mockImplementation(async (...args) => {
+                seen.add(shownIds(table).join());
+                return load(...args);
+            });
+            table.reset(true, true);
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(fetch.mock.calls.length).toBeGreaterThan(2);
+            expect([...seen].slice(0, 1)).toEqual([ids.join()]);
+            expect(seen.size).toBe(1);
+            expect(shownIds(table).slice(0, 6)).toEqual(['a0', ...ids].slice(0, 6));
+            await settle();
+        });
+
+        test('shows an empty list after the last row disappeared, and its first row again', async () => {
+            const { table, change } = await useGroups(['a1']);
+            change([]);
+            table.reset(true, true);
+            expect(shownIds(table)).toEqual(['a1']);
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(table.shown).toMatchObject({ objects: [], totalFilteredCount: 0 });
+            change(['a2']);
+            table.reset(true, true);
+            expect(table.shown).toMatchObject({ objects: [], totalFilteredCount: 0 });
+            await expect.poll(() => shownIds(table)).toEqual(['a2']);
+        });
+
+        test.each(['filter', 'search', 'sort', 'required filter', 'access error'])('hides the previous rows at once with another %s', async (change) => {
+            const { table } = await useGroups(['a1', 'b1']);
+            // Also while the previous rows are shown during a reload
+            table.reset(true, true);
+            expect(table.isReloading).toBe(true);
+            if (change === 'filter') {
+                table.setFilter({ group: 'b' });
+            } else if (change === 'search') {
+                table.setSearchQuery('b');
+            } else if (change === 'sort') {
+                table.setSort([{ key: 'number', order: DESC }], { column: groupColumn, direction: ASC });
+            } else if (change === 'required filter') {
+                table.objectFetcher.requiredFilter = { group: 'b' };
+                table.reset(true, true);
+            } else {
+                table.reset(true, true, new Error('Denied'));
+            }
+            expect(table.isReloading).toBe(false);
+            expect(shownIds(table)).toEqual([]);
+        });
+
+        test('keeps the previous rows while the network is unavailable, and hides them after another error', async () => {
+            const { table, fetch } = await useGroups(['a1', 'b1']);
+            fetch.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+            table.reset(true, true);
+            await expect.poll(() => table.retryTimer).not.toBeNull();
+            expect(shownIds(table)).toEqual(['a1', 'b1']);
+            table.delayFetchUntil = null;
+            fetch.mockRejectedValueOnce(new Error('Failed'));
+            await expect(table.fetchIfNeeded()).rejects.toThrow('Failed');
+            expect(table.errorState).toMatchObject({ message: 'Failed' });
+            expect(shownIds(table)).toEqual([]);
+        });
+
+        test('shows the reloaded rows without a grouping when a count fails', async () => {
+            let version = 1;
+            const fetchCount = vi.fn(async () => 2);
+            const table = new TableObjectFetcher<Item>({ objectFetcher: {
+                fetch: async () => ({ results: [{ id: 'a' + version }, { id: 'b' + version }] }),
+                fetchCount,
+            } });
+            onTestFinished(() => table.destroy());
+            table.setFilter({ id: 'a' });
+            table.delayFetchUntil = null;
+            table.setVisible(0, 9);
+            await expect.poll(() => [table.objects.length, table.totalCount, table.totalFilteredCount]).toEqual([2, 2, 2]);
+            version = 2;
+            fetchCount.mockRejectedValue(new Error('Count failed'));
+            table.reset(true, true);
+            expect(table.shown.objects.map(row => row.id)).toEqual(['a1', 'b1']);
+            await expect.poll(() => table.shown.objects.map(row => row.id)).toEqual(['a2', 'b2']);
+            expect(table.isReloading).toBe(false);
+        });
+
+        test.each([true, false])('toggles a group during a reload (closed: %s)', async (closed) => {
+            const { table, change, delayNextPage } = await useGroups(['a1', 'b1', 'c1']);
+            if (!closed) {
+                table.setCollapsedFilter(exclude('b'), { key: 'b', closed: true });
+                await expect.poll(() => table.fetchingData).toBe(false);
+            }
+            const before = shownIds(table);
+            change(['a2', 'b1', 'c1']);
+            delayNextPage();
+            table.reset(true, true);
+            table.setCollapsedFilter(closed ? exclude('b') : null, { key: 'b', closed });
+            expect(shownIds(table)).toEqual(before);
+            // The heading of an opened group stays when it is no longer in the collapsed keys
+            expect(table.shown.opening.map(group => group.key)).toEqual(closed ? [] : ['b']);
+            await expect.poll(() => shownIds(table)).toEqual(closed ? ['a2', 'c1'] : ['a2', 'b1', 'c1']);
+            expect(table.isReloading).toBe(false);
+        });
+
+        test.each(['slow', 'offline'])('only changes the toggled groups when a reload takes a while after a toggle (%s)', async (reason) => {
+            const { table, fetch, delayNextPage, settle } = await useGroups(['a1', 'b1', 'c1', 'd1']);
+            table.setCollapsedFilter(exclude('b'), { key: 'b', closed: true });
+            await settle();
+            let release = () => {};
+            if (reason === 'offline') {
+                fetch.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+            } else {
+                delayNextPage();
+            }
+            table.reset(true, true);
+            if (reason === 'slow') {
+                release = delayNextPage();
+            }
+            table.setCollapsedFilter(null, { key: 'b', closed: false });
+            if (reason === 'slow') {
+                release = delayNextPage();
+            }
+            table.setCollapsedFilter(exclude('c'), { key: 'c', closed: true });
+            expect(shownIds(table)).toEqual(['a1', 'c1', 'd1']);
+            expect(table.shown.slowGroups).toEqual([]);
+            await expect.poll(() => table.shown.slowGroups.map(group => group.key)).toEqual(['b']);
+            expect(shownIds(table)).toEqual(['a1', 'd1']);
+            expect(table.shown.visibleCount).toBe(2);
+            if (reason === 'slow') {
+                release();
+                await expect.poll(() => table.isReloading).toBe(false);
+                expect(shownIds(table)).toEqual(['a1', 'b1', 'd1']);
+                expect(table.shown.slowGroups).toEqual([]);
+            }
+        });
+
+        test('does not show rows again that were hidden by an error', async () => {
+            const { table, fetch, delayNextPage } = await useGroups(['a1', 'b1', 'c1', 'd1'], { visible: 2 });
+            fetch.mockRejectedValueOnce(new Error('Denied'));
+            table.setVisible(0, 3);
+            await expect.poll(() => table.errorState).not.toBeNull();
+            const release = delayNextPage();
+            table.reset(true, true);
+            expect(table.isReloading).toBe(false);
+            expect(shownIds(table)).toEqual([]);
+            release();
+            await expect.poll(() => shownIds(table)).toEqual(['a1', 'b1', 'c1', 'd1']);
+        });
+
+        test('updates the same instances only when the reloaded rows are shown', async () => {
+            let number = 1;
+            let ready = Promise.resolve();
+            let release!: () => void;
+            const table = new TableObjectFetcher<PrivateOrder>({ objectFetcher: {
+                fetch: async ({ pageFilter }) => {
+                    if (pageFilter) {
+                        await ready;
+                    }
+                    return {
+                        results: [PrivateOrder.create({ id: pageFilter ? 'b' : 'a', number, webshopId: 'shop' })],
+                        next: pageFilter ? undefined : new LimitedFilteredRequest({ limit: 1, pageFilter: { after: 'a' } }),
+                    };
+                },
+                fetchCount: async () => 2,
+            } });
+            onTestFinished(() => table.destroy());
+            table.minimumLimit = 1;
+            table.limit = 1;
+            table.setVisible(0, 9);
+            table.reset(true, true);
+            await expect.poll(() => table.objects.length).toBe(2);
+            const opened = table.objects[0];
+            number = 2;
+            ready = new Promise(resolve => release = resolve);
+            table.reset(true, true);
+            await expect.poll(() => table.objects.length).toBe(1);
+            expect(table.isReloading).toBe(true);
+            expect(opened.number).toBe(1);
+            release();
+            await expect.poll(() => table.isReloading).toBe(false);
+            expect(table.objects[0]).toBe(opened);
+            expect(opened.number).toBe(2);
         });
     });
 

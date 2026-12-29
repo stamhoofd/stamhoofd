@@ -1033,7 +1033,7 @@ async function useTicketReconnectTest(ticket: TicketPrivate, unscannedOnly = fal
         expect(sync).toHaveBeenCalledTimes(2);
     }
 
-    return { table, manager, decodedIds, prepared, reconnect, sync, objectFetcher };
+    return { table, manager, order, decodedIds, prepared, reconnect, sync, objectFetcher };
 }
 
 it.each(['fetched', 'patched'])('opens a group without restarting for two unrelated %s scans on consecutive pages', async (source) => {
@@ -1233,13 +1233,42 @@ it('refreshes a hidden group and the filtered selection after an offline ticket 
     await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
     await counts.requestGroupCount(OrderStatus.Prepared);
     expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(0);
-    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.shown.totalFilteredCount).toBe(1);
     expect(selection.getExpectedSelectionLength()).toBe(1);
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.objects.map(item => item.id)).toEqual(['1']);
     expect(table.visibleCount).toBe(1);
     expect(table.totalCount).toBe(2);
     expect(objectFetcher.isOffline).toBe(true);
+});
+
+it('updates the visible orders while a reload waits for the internet', async () => {
+    const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1 });
+    const { table, manager, order, sync, objectFetcher } = await useTicketReconnectTest(ticket);
+    let finishSync!: () => void;
+    sync.mockImplementation(() => new Promise(resolve => finishSync = resolve));
+    table.reset(true, true);
+    await expect.poll(() => objectFetcher.isWaitingForInternet).toBe(true);
+    expect(table.objects).toEqual([]);
+    const [first, second] = table.shown.objects;
+    expect([first.id, second.id]).toEqual(['1', '2']);
+
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    expect(first.ticketScanStatus).toBe('all');
+    const added = TicketPrivate.create({ orderId: '2', secret: 'other', index: 1, total: 1, scannedAt: new Date() });
+    await manager.tickets.eventBus.sendEvent('fetched', [added]);
+    expect(second.ticketScanStatus).toBe('all');
+    objectFetcher.onOrdersChanged(table, [order(2, OrderStatus.Completed)]);
+    expect(second.status).toBe(OrderStatus.Completed);
+    expect(table.isReloading).toBe(true);
+
+    objectFetcher.onOrdersDeleted(table, [order(2, OrderStatus.Deleted)]);
+    expect(table.isReloading).toBe(true);
+    expect(table.shown).toMatchObject({ objects: [first], totalFilteredCount: 1 });
+
+    finishSync();
+    await expect.poll(() => table.isReloading).toBe(false);
+    expect(table.objects[0]).toBe(first);
 });
 
 it('keeps a pending offline undo when a ticket-only reconnect replays the original scan', async () => {

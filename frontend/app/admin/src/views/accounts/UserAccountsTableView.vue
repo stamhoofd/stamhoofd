@@ -44,8 +44,8 @@ const filterBuilders = getUserAccountUIFilterBuilders();
 const objectFetcher = useUserAccountsObjectFetcher();
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 
-useGlobalEventListener('user-accounts-deleted', async () => {
-    tableObjectFetcher.reset(true, true);
+useGlobalEventListener('user-accounts-deleted', (deleted: UserAccount[]) => {
+    tableObjectFetcher.reloadAfterDelete(deleted);
 });
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
