@@ -13,7 +13,7 @@ const webkitSetupSeconds = 40;
 const isPhoneTest = (file) => file.includes('.phone.spec.');
 
 /** Need an emulator or simulator, and run in their own jobs. */
-const isRealPhoneTest = (file) => /\.(?:android|ios)\.spec\./.test(file);
+const isRealPhoneTest = (file) => /\.(?:android|ios)(?:-app)?\.spec\./.test(file);
 
 async function readTimings(file) {
     try {
