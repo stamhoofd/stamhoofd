@@ -107,20 +107,31 @@ export class InvoicePdfService {
         const showDueDate = !!invoice.number && totalPrice >= 0 && !invoice.isReceipt;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
 
+        // With one payment method, a sentence without an amount is enough
+        const allPaymentLines =
+            !showPayments && totalPrice >= 0
+                ? InvoicePaymentHelper.getLines(payments, organization)
+                : [];
+        const paymentLines = allPaymentLines.length > 1 ? allPaymentLines : [];
+        const hasPaymentLines = paymentLines.length > 0;
+
         const showPaidMessage =
             !showPayments &&
+            !hasPaymentLines &&
             !!payment &&
             payment.method !== null &&
             payment.status === PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showTransferMessage =
             !showPayments &&
+            !hasPaymentLines &&
             !!payment &&
             payment.method === PaymentMethod.Transfer &&
             payment.status !== PaymentStatus.Succeeded &&
             totalPrice >= 0;
         const showDirectDebitMessage =
             !showPayments &&
+            !hasPaymentLines &&
             !!payment &&
             payment.method === PaymentMethod.DirectDebit &&
             payment.status !== PaymentStatus.Succeeded &&
@@ -215,6 +226,7 @@ export class InvoicePdfService {
             isCreditNote,
             isReceipt,
             isRefundReceipt,
+            paymentLines,
             showDueDate,
             dueDate,
             showCompanyNumber,

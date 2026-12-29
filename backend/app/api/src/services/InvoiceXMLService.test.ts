@@ -12,6 +12,7 @@ import {
     File,
     PaymentCustomer,
     PaymentMethod,
+    PaymentMethodHelper,
     PaymentStatus,
     PeppolEndointId,
     TransferSettings,
@@ -240,6 +241,71 @@ describe('InvoiceXMlService', () => {
             expect(html).toContain('BE56587127952688');
             expect(html).toContain('Payment 2');
             expect(html).not.toContain('BE68539007547034');
+        });
+
+        const getMessages = async (payments: Parameters<typeof buildPaidInvoice>[0]) => {
+            const html = (await InvoicePdfService.generateHtml(await buildPaidInvoice(payments)))!;
+            const messages = html.slice(html.indexOf('<div class="messages">'));
+            return [...messages.matchAll(/<span class="text"\s*>([\s\S]*?)<\/span\s*>/g)]
+                .map((m) =>
+                    m[1]
+                        .replace(/<br\s*\/>/g, ' | ')
+                        .replace(/\s+/g, ' ')
+                        .trim(),
+                )
+                .slice(1); // Archive notice
+        };
+        const transferSettings = TransferSettings.create({ iban: 'BE56587127952688' });
+
+        test('the PDF lists what is paid, and how to pay the rest', async () => {
+            expect(
+                await getMessages([
+                    { ...transfer, euro: 100, transferSettings },
+                    { ...paidOnline, euro: 21 },
+                ]),
+            ).toEqual([
+                `€ 21 al betaald via ${PaymentMethodHelper.getName(PaymentMethod.Bancontact)}`,
+                [
+                    '€ 100 nog te betalen via overschrijving',
+                    'Op rekeningnummer BE56587127952688',
+                    'Met mededeling Payment 1',
+                ].join(' | '),
+            ]);
+        });
+
+        test('the PDF adds up what is paid per payment method, but keeps every open transfer', async () => {
+            const messages = await getMessages([
+                { ...paidOnline, euro: 20 },
+                { ...paidOnline, euro: 30 },
+                { ...paidOnline, euro: -4 },
+                { method: PaymentMethod.PointOfSale, status: PaymentStatus.Pending, euro: 5 },
+                { ...transfer, euro: 60, transferSettings },
+                { ...transfer, euro: 10, transferSettings },
+            ]);
+            expect(messages.map((m) => m.split(' via ')[0])).toEqual([
+                '€ 50 al betaald',
+                '€ 4 terugbetaald',
+                `€ 5 nog te betalen ${PaymentMethodHelper.getName(PaymentMethod.PointOfSale)}`,
+                '€ 60 nog te betalen',
+                '€ 10 nog te betalen',
+            ]);
+            expect(messages[3]).toContain('Payment 5');
+            expect(messages[4]).toContain('Payment 6');
+        });
+
+        test('the PDF needs no amounts for one payment method', async () => {
+            for (const payments of [
+                [paidOnline],
+                [
+                    { ...paidOnline, euro: 21 },
+                    { ...paidOnline, euro: 100 },
+                ],
+                [{ ...transfer, transferSettings }],
+            ]) {
+                const messages = await getMessages(payments);
+                expect(messages).toHaveLength(1);
+                expect(messages[0]).not.toContain('€');
+            }
         });
 
         test('a transfer is explained when another payment is older', async () => {
