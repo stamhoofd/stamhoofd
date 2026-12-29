@@ -13,15 +13,11 @@
 
         <div class="columns">
             <STList v-if="step === 0" class="figures">
-                <STListItem v-for="figure of figures" :key="figure.id" element-name="label" selectable left-align="center" :data-testid="'figure-' + figure.id">
-                    <template #left>
-                        <STRadio :model-value="layout.figure" :value="figure.id" name="zone-figure" @update:model-value="chooseFigure(figure.id)" />
-                    </template>
-                    <STListItemTitle :title="figure.name" />
+                <STRadioListItem v-for="figure of figures" :key="figure.id" :model-value="layout.figure" :value="figure.id" name="zone-figure" :title="figure.name" left-align="center" :data-testid="'figure-' + figure.id" @update:model-value="chooseFigure(figure.id)">
                     <template #right>
                         <ZoneSeatsPreview small :section="figure.section" :zone="figure.zone" :upside-down="upsideDown" />
                     </template>
-                </STListItem>
+                </STRadioListItem>
             </STList>
             <div v-else class="settings">
                 <template v-if="step === 1">
@@ -151,10 +147,8 @@ import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STNumberInput from '@stamhoofd/ui/inputs/STNumberInput.vue';
-import STRadio from '@stamhoofd/ui/inputs/STRadio.vue';
+import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
-import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
-import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import { computed, reactive, ref } from 'vue';
 
 import type { SeatLayout, ZoneFigure } from './generateSeats.ts';

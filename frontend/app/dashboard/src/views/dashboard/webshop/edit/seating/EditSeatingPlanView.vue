@@ -70,12 +70,8 @@
                 <template #left>
                     <span class="icon dot gray custom-color" :style="{'--color': patchedSeatingPlan.getCategoryColor(category.id)}" />
                 </template>
-                <h3 class="style-title-list">
-                    {{ category.name || $t('%CL') }}
-                </h3>
-                <p v-if="canUseMasterplan && category.price" class="style-description-small">
-                    {{ formatPriceChange(category.price) }}
-                </p>
+                <STListItemTitle :title="category.name || $t('%CL')" />
+                <STSecondaryText v-if="canUseMasterplan && category.price" :label="formatPriceChange(category.price)" />
             </STListItem>
             <STListItem :selectable="true" element-name="button" @click="addCategory">
                 <template #left>

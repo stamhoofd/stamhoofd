@@ -180,14 +180,14 @@
                 </template>
 
                 <template v-else>
-                    <div class="panel-actions">
-                        <STTitle :level="2">
-                            {{ selectedZone ? $t('Zone') : getElementType(selectedElement!) }}
-                        </STTitle>
-                        <STButton v-if="selectedElement" v-tooltip="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" variant="icon" size="small" :icon="selectedElement.locked ? 'lock' : 'unlock'" :label="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" @click="toggleLock" />
-                        <STButton v-tooltip="$t('Dupliceren')" variant="icon" size="small" icon="copy" :label="$t('Dupliceren')" @click="duplicate(false)" />
-                        <STButton v-tooltip="$t('Verwijderen')" variant="icon" size="small" icon="trash" :label="$t('Verwijderen')" @click="remove" />
-                    </div>
+                    <STTitle :level="2">
+                        {{ selectedZone ? $t('Zone') : getElementType(selectedElement!) }}
+                        <template #actions>
+                            <STButton v-if="selectedElement" v-tooltip="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" variant="icon" size="small" :icon="selectedElement.locked ? 'lock' : 'unlock'" :label="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" @click="toggleLock" />
+                            <STButton v-tooltip="$t('Dupliceren')" variant="icon" size="small" icon="copy" :label="$t('Dupliceren')" @click="duplicate(false)" />
+                            <STButton v-tooltip="$t('Verwijderen')" variant="icon" size="small" icon="trash" :label="$t('Verwijderen')" @click="remove" />
+                        </template>
+                    </STTitle>
 
                     <div class="name-field">
                         <STInput v-if="selectedZone" v-model="zoneName" class="name" :label="$t('Naam van de zone')" :placeholder="$t('Naam van de zone')" autocomplete="off" data-testid="zone-name-input" />
@@ -238,20 +238,15 @@
                                 {{ $t('Zetels') }}
                             </STTitle>
                             <STSecondaryText :label="seatsSummary" />
-                            <STTitle :level="3" class="next">
-                                {{ $t('Prijscategorie') }}
-                            </STTitle>
-                            <STDropdown :model-value="zoneCategory" :label="$t('Prijscategorie')" :options="categoryOptions" :placeholder="zoneCategory === null ? $t('Verschillende prijscategorieën') : $t('Geen prijscategorie')" width="full" class="zone-category" data-testid="zone-category-dropdown" @update:model-value="setZoneCategory" />
-                            <template v-if="aisleWidth !== null">
-                                <STTitle :level="3" class="next">
-                                    {{ $t('Breedte van de gangen') }}
-                                </STTitle>
+                            <STInputBox v-slot="{ id }" :label="$t('Prijscategorie')" width="full">
+                                <STDropdown :id="id" :model-value="zoneCategory" :label="$t('Prijscategorie')" :options="categoryOptions" :placeholder="zoneCategory === null ? $t('Verschillende prijscategorieën') : $t('Geen prijscategorie')" width="full" data-testid="zone-category-dropdown" @update:model-value="setZoneCategory" />
+                            </STInputBox>
+                            <STInputBox v-if="aisleWidth !== null" :label="$t('Breedte van de gangen')" width="full">
                                 <InspectorField icon="seat" :label="$t('Breedte van de gangen, in zetels')" :model-value="Math.round(aisleWidth * 100)" :min="10" :max="5000" :fraction-digits="2" :suffix="aisleWidth === 1 ? $t('zetel') : $t('zetels')" data-testid="aisle-width-input" @update:model-value="changeAisleWidth($event / 100)" />
-                            </template>
-                            <STTitle :level="3" class="next">
-                                {{ $t('Ruimte tussen de zetels') }}
-                            </STTitle>
-                            <InspectorField icon="seat" :label="$t('Ruimte tussen de zetels, in procent van de breedte van een zetel')" :model-value="selectedZone.seatGap" :min="0" :max="100" suffix="%" data-testid="seat-gap-input" @update:model-value="setSeatGap($event, selectedZone.sectionId)" />
+                            </STInputBox>
+                            <STInputBox :label="$t('Ruimte tussen de zetels')" width="full">
+                                <InspectorField icon="seat" :label="$t('Ruimte tussen de zetels, in procent van de breedte van een zetel')" :model-value="selectedZone.seatGap" :min="0" :max="100" suffix="%" data-testid="seat-gap-input" @update:model-value="setSeatGap($event, selectedZone.sectionId)" />
+                            </STInputBox>
                         </template>
                         <STButton :variant="selectedSeatCount ? 'secondary' : 'primary'" size="medium" width="full" icon="seat" data-testid="edit-seats-button" @click="openSeats">
                             {{ selectedSeatCount ? $t('Zetels bewerken') : $t('Zetels plaatsen') }}
@@ -262,7 +257,7 @@
                         <STTitle :level="3">
                             {{ $t('Uiterlijk') }}
                         </STTitle>
-                        <STInputBox v-if="selectedElement?.type === SeatingMasterplanElementType.Icon" v-slot="{ id }" :title="$t('Icoon')" :error-box="null" class="max">
+                        <STInputBox v-if="selectedElement?.type === SeatingMasterplanElementType.Icon" v-slot="{ id }" :label="$t('Icoon')" width="full">
                             <STIconPicker :id="id" :key="selectedElement.id" v-model="pickedIcon" v-model:color="elementColor" :label="$t('Icoon')" :suggestions="iconSuggestions" :load-more-icons="loadMaterialIcons" :loading="uploading" data-testid="icon-picker" @upload="replaceIconByImage" />
                         </STInputBox>
                         <ColorInput v-else-if="hasColor" :key="selectedElement!.id" v-model="elementColor" class="max" :title="''" :required="true" :validator="errors.validator" />
@@ -289,7 +284,6 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { loadIconMarkup } from '@stamhoofd/components/icons/loadIconMarkup.ts';
 import { loadMaterialIcons } from '@stamhoofd/components/icons/loadMaterialIcons.ts';
 import { useImageUpload } from '@stamhoofd/components/hooks/useImageUpload.ts';
@@ -321,6 +315,7 @@ import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import { getPickerIcons } from '@stamhoofd/ui/inputs/getPickerIcons.ts';
 import type { PickedIcon } from '@stamhoofd/ui/inputs/PickedIcon.ts';
@@ -2415,6 +2410,10 @@ defineExpose({ shouldNavigateAway });
         width: 300px;
         border-left: $border-width-thin solid $color-border;
 
+        > h2 {
+            padding-bottom: 14px;
+        }
+
         > section {
             padding: 14px 0;
             border-top: $border-width-thin solid $color-border;
@@ -2427,15 +2426,11 @@ defineExpose({ shouldNavigateAway });
                 color: $color-dark;
             }
 
-            > h3.next {
-                padding-top: 14px;
-            }
-
             > .st-button {
                 margin-top: 10px;
             }
 
-            > .fields + .st-list, > .max + .fields, > .max + .st-list {
+            > .fields + .st-list {
                 margin-top: 8px;
             }
         }
@@ -2453,27 +2448,6 @@ defineExpose({ shouldNavigateAway });
             width: 100%;
             max-width: none;
             box-sizing: border-box;
-        }
-
-        .st-input-box, .st-input-box .input {
-            max-width: none !important;
-            width: 100%;
-        }
-
-        .st-input-box {
-            padding: 0;
-        }
-
-        .panel-actions {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            padding-bottom: 8px;
-
-            > h2 {
-                flex-grow: 1;
-                padding: 0;
-            }
         }
 
         .fields {
@@ -2693,7 +2667,7 @@ defineExpose({ shouldNavigateAway });
         }
 
         .guide {
-            stroke: #ff17b2;
+            stroke: $color-tertiary;
             stroke-width: 1;
             pointer-events: none;
         }
@@ -2714,8 +2688,8 @@ defineExpose({ shouldNavigateAway });
                 stroke-width: 1.5;
 
                 &.snapped {
-                    fill: #ff17b2;
-                    stroke: #ff17b2;
+                    fill: $color-tertiary;
+                    stroke: $color-tertiary;
                 }
             }
         }

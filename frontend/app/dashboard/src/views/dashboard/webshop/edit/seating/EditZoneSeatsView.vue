@@ -4,8 +4,8 @@
         <!-- The steps are in the navigation bar, where the title would appear while scrolling -->
         <SaveView :title="showSteps ? '' : title" :action="action" :actions="actions" :back="numbering || (showSteps && (step > 0 || beforeRebuild)) ? goBack : null" @save="next">
             <template v-if="editing" #navigation-buttons>
-                <STButton variant="icon" icon="undo" :label="$t('Ongedaan maken')" :disabled="!undoStack.length" data-testid="seats-undo-button" @click="undo" />
-                <STButton variant="icon" icon="redo" :label="$t('Opnieuw')" :disabled="!redoStack.length" @click="redo" />
+                <STButton v-tooltip="$t('Ongedaan maken')" variant="icon" icon="undo" :label="$t('Ongedaan maken')" :disabled="!undoStack.length" data-testid="seats-undo-button" @click="undo" />
+                <STButton v-tooltip="$t('Opnieuw')" variant="icon" icon="redo" :label="$t('Opnieuw')" :disabled="!redoStack.length" @click="redo" />
             </template>
 
             <STTitle>{{ title }}</STTitle>

@@ -40,15 +40,15 @@
                 <div class="legend-box">
                     <div class="legend-content" :inert="!showLegend">
                         <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :hide-price="hidePrice" />
-                        <STButton variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('Legende verbergen')" data-testid="close-legend-button" @click="toggleLegend(false)" />
+                        <STButton v-tooltip="$t('Legende verbergen')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('Legende verbergen')" data-testid="close-legend-button" @click="toggleLegend(false)" />
                     </div>
-                    <STButton variant="icon" icon="info-circle" class="open-legend" :label="$t('Legende tonen')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
+                    <STButton v-tooltip="$t('Legende tonen')" variant="icon" icon="info-circle" class="open-legend" :label="$t('Legende tonen')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
                 </div>
             </div>
 
             <div ref="zoom-buttons" class="zoom-buttons">
-                <STButton variant="icon" icon="zoom-in" :label="$t('%aPA')" @click="zoomBy(1.6)" />
-                <STButton variant="icon" icon="zoom-out" :label="$t('%aRY')" @click="zoomBy(1 / 1.6)" />
+                <STButton v-tooltip="$t('%aPA')" variant="icon" icon="zoom-in" :label="$t('%aPA')" @click="zoomBy(1.6)" />
+                <STButton v-tooltip="$t('%aRY')" variant="icon" icon="zoom-out" :label="$t('%aRY')" @click="zoomBy(1 / 1.6)" />
             </div>
 
             <div v-if="hovered" class="seat-tooltip" :style="{ transform: `translate(${hovered.x}px, ${hovered.y}px) translate(-50%, ${hovered.below ? 0 : -100}%)` }">
