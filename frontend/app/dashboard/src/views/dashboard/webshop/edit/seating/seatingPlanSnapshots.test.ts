@@ -115,10 +115,11 @@ async function renderHall(plan: SeatingPlan, { width, height }: typeof computer,
     }
 }
 
-async function expectSnapshot(name: string) {
+async function expectSnapshot(name: string, theme: 'light' | 'dark' = 'light') {
     await expect.element(page.getByTestId('hall')).toMatchScreenshot(name, {
-        // Small differences between a Mac and the Linux of the CI. A seat or label that moves is a lot more.
-        comparatorOptions: { threshold: 0.2, allowedMismatchedPixels: 60 },
+        // Small differences between a Mac and the Linux of the CI: about 100 pixels for white letters. One seat that moves 4 pixels
+        // is only about 60, but the dark image has the same hall as the light one, that would show it.
+        comparatorOptions: { threshold: 0.2, allowedMismatchedPixels: theme === 'dark' ? 200 : 60 },
         timeout: 10_000,
     });
 }
@@ -136,7 +137,7 @@ describe.each(halls)('$name', ({ name, url, zones }) => {
         ['phone', phone, 'light'],
     ] as const)('the whole hall on a %s looks the same', async (screen, size, theme) => {
         await renderHall(await readPlan(url), size, theme);
-        await expectSnapshot(`${name}-${screen}`);
+        await expectSnapshot(`${name}-${screen}`, theme);
     });
 
     // A plan without a masterplan has nothing to zoom in on
