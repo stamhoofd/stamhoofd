@@ -55,6 +55,11 @@ export const Selectable: Story = {
     args: { selectable: true },
 };
 
+/** An arrow for rows that open a next view. */
+export const Arrow: Story = {
+    args: { selectable: true, showArrow: true },
+};
+
 /** A disabled row is no button, so it cannot be clicked or focused. */
 export const Disabled: Story = {
     args: { selectable: true, disabled: true },

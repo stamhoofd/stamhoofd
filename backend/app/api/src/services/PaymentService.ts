@@ -1298,6 +1298,7 @@ export class PaymentService {
             id: 'pro-forma',
             price,
             customer,
+            payingOrganizationId: payingOrganization?.id ?? null,
             method: PaymentMethod.Unknown,
             balanceItemPayments: [...balanceItems.entries()].map(([balanceItem, price]) => {
                 return BalanceItemPaymentDetailed.create({

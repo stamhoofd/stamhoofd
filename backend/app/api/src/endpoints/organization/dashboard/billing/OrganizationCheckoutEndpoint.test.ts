@@ -330,6 +330,17 @@ describe('Endpoint.OrganizationCheckoutEndpoint', () => {
         return await STPackage.select().where('organizationId', organization.id).fetch();
     };
 
+    describe('Pro forma', () => {
+        test('The invoice mentions the paying organization, like the real invoice', async () => {
+            const { organization, token, customerCompany } = await createBuyer();
+            const checkout = buildCheckout({ bundles: [STPackageBundle.Members], customerCompany });
+            checkout.proForma = true;
+
+            const { body } = await post(membershipOrganization.id, checkout, organization, token);
+            expect(body.invoice?.payingOrganizationId).toBe(organization.id);
+        });
+    });
+
     describe('Existing balances', () => {
         test('Balance items of another paying organization are refused', async () => {
             const { organization, token, customerCompany } = await createBuyer();

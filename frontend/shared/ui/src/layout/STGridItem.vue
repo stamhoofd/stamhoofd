@@ -27,6 +27,9 @@
         <div v-if="$slots.right" class="right">
             <slot name="right" />
         </div>
+        <div v-if="showArrow" class="arrow">
+            <STListItemArrow />
+        </div>
 
         <div class="line" />
     </component>
@@ -35,6 +38,7 @@
 <script setup lang="ts">
 import type { AnchorHTMLAttributes, LabelHTMLAttributes } from 'vue';
 import { computed, useTemplateRef } from 'vue';
+import STListItemArrow from './STListItemArrow.vue';
 
 /** Attributes of the rendered element. Vue cannot derive these because `elementName` is dynamic. */
 type ElementAttributes = Pick<AnchorHTMLAttributes, 'href' | 'target' | 'rel'> & Pick<LabelHTMLAttributes, 'for'>;
@@ -52,6 +56,8 @@ const props = withDefaults(
         /** Changes the default article to a button when enabled and not disabled; explicit elementName values are preserved. */
         selectable?: boolean;
         disabled?: boolean;
+        /** An arrow at the end of a row that opens a next view. It has its own column, so the right column stays aligned with rows without an arrow. */
+        showArrow?: boolean;
         /**
          * Listener of `@contextmenu`. A prop and not an emit, so the row knows whether it has a listener: only then
          * it shows the pressed state on a right click. Vue passes an array when several listeners are merged.
@@ -62,6 +68,7 @@ const props = withDefaults(
         elementName: 'article',
         selectable: false,
         disabled: false,
+        showArrow: false,
         onContextmenu: undefined,
     },
 );
@@ -167,6 +174,16 @@ button.st-grid-item {
     > .right {
         grid-row: 1;
         grid-column: 5;
+    }
+
+    > .arrow {
+        grid-row: 1;
+        grid-column: 6;
+        display: flex;
+        align-items: center;
+        padding-left: 5px;
+        // On the line of the price, also in a row with a long description
+        height: 20px;
     }
 
     &.right-stack {

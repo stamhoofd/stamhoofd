@@ -1,6 +1,6 @@
 <template>
     <STGrid>
-        <STGridItem v-for="item of invoice.items" :key="item.id" class="price-grid">
+        <STGridItem v-for="item of invoice.items" :key="item.id" :selectable="canShowItemFees(item)" :show-arrow="canShowItemFees(item)" class="price-grid" @click="openItem(item)">
             <template #left>
                 <STThumbnail size="large" :icon="getBalanceItemTypeIcon(item.type)" />
             </template>
@@ -49,7 +49,8 @@ import STGrid from '#layout/STGrid.vue';
 import STGridItem from '#layout/STGridItem.vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { getBalanceItemTypeIcon } from '@stamhoofd/structures';
-import type { Invoice } from '@stamhoofd/structures';
+import type { Invoice, InvoicedBalanceItem } from '@stamhoofd/structures';
+import { useShowBalanceItemFees } from './hooks/useShowBalanceItemFees.ts';
 import { default as InvoiceVATDetailsBox } from './InvoiceVATDetailsBox.vue';
 
 const props = withDefaults(
@@ -60,6 +61,24 @@ const props = withDefaults(
 );
 
 const { presentPositionableSheet } = usePositionableSheet();
+const { canShowFees, showFees } = useShowBalanceItemFees();
+
+function canShowItemFees(item: InvoicedBalanceItem) {
+    return canShowFees({ type: item.type, payingOrganizationId: props.invoice.payingOrganizationId });
+}
+
+function openItem(item: InvoicedBalanceItem) {
+    if (!canShowItemFees(item)) {
+        return;
+    }
+
+    // A balance item can have more than one line, such as a separate line for a rounding difference
+    const coveredAmount = props.invoice.items
+        .filter(i => i.balanceItemId === item.balanceItemId)
+        .reduce((sum, i) => sum + i.balanceInvoicedAmount, 0);
+
+    showFees({ balanceItemId: item.balanceItemId, title: item.name, coveredAmount });
+}
 
 async function showVATDetails(event: MouseEvent) {
     await presentPositionableSheet(event, {
