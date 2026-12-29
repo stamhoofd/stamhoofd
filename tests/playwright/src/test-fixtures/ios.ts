@@ -1,11 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { IPhone } from '../helpers/IPhone.js';
-import { getFailure } from '../helpers/PhoneFailure.js';
+import { getFailure, removeEarlierFailure } from '../helpers/PhoneFailure.js';
 import { test as base } from './base.js';
 
 export { setup } from './base.js';
 
-/** Runs the test in Safari in an iOS simulator (*.ios.spec.ts). */
+/** Runs the test in an iOS simulator, in Safari (*.ios.spec.ts) or in our own app (*.ios-app.spec.ts). */
 export const test = base.extend<{ iPhone: IPhone }>({
     // eslint-disable-next-line no-empty-pattern
     iPhone: async ({}, use, testInfo) => {
@@ -17,6 +17,8 @@ export const test = base.extend<{ iPhone: IPhone }>({
         if (failure !== null) {
             // Never hide why the test failed
             await iPhone.saveDiagnostics(failure).catch(console.error);
+        } else {
+            await removeEarlierFailure(testInfo);
         }
     },
 });
