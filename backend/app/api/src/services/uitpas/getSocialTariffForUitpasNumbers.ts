@@ -1,12 +1,8 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import {
-    isSimpleError,
-    isSimpleErrors,
-    reportException,
-    SimpleError,
-    SimpleErrors,
-} from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { UitpasNumberAndPrice } from '@stamhoofd/structures';
+import { throwIfInvalidUitpasNumber } from './checkUitpasNumbers.js';
+import { mapUitpasNumbers, uitpasRequestTimeout } from './uitpasRequests.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -80,6 +76,7 @@ async function getSocialTariffForUitpasNumber(
     uitpasNumber: string,
     basePrice: number,
     uitpasEventUrl: string,
+    isRegistered: boolean,
 ) {
     const baseUrl = `${STAMHOOFD.UITPAS_API_URL}/tariffs`;
     const params = new URLSearchParams();
@@ -102,6 +99,7 @@ async function getSocialTariffForUitpasNumber(
     const requestOptions = {
         method: 'GET',
         headers: myHeaders,
+        signal: AbortSignal.timeout(uitpasRequestTimeout),
     };
     const response = await fetch(url, requestOptions).catch(() => {
         // Handle network errors
@@ -182,10 +180,10 @@ async function getSocialTariffForUitpasNumber(
             body: 'This message was not shown to the user, as a social tariff wass available',
         });
     }
-    if (json.available[0].remaining < 1) {
+    if (json.available[0].remaining < 1 && !isRegistered) {
         throw new SimpleError({
             code: 'no_remaining_social_tariff',
-            message: `No remaining social tariff for event ${uitpasEventUrl} and UiTPAS number ${uitpasNumber}`,
+            message: `No remaining social tariff for event ${uitpasEventUrl}`,
             human: $t('%1BW'),
         });
     }
@@ -198,42 +196,28 @@ async function getSocialTariffForUitpasNumber(
 }
 
 /**
- * @param basePrices The base price of every UiTPAS number, in the same order
+ * @param requests.isRegistered The number already has a ticket sale for this event, so it has no tariff left
  */
 export async function getSocialTariffForUitpasNumbers(
     access_token: string,
-    uitpasNumbers: string[],
-    basePrices: number[],
+    requests: { uitpasNumber: string; basePrice: number; isRegistered?: boolean }[],
     uitpasEventUrl: string,
 ) {
-    const simpleErrors = new SimpleErrors();
-    const reducedPrices = new Array<UitpasNumberAndPrice>(uitpasNumbers.length);
-    for (let i = 0; i < uitpasNumbers.length; i++) {
-        const uitpasNumber = uitpasNumbers[i];
-        if (basePrices[i] === 0) {
-            // Free without social tariff, so there is nothing to reduce or register
-            reducedPrices[i] = UitpasNumberAndPrice.create({ uitpasNumber, price: 0 });
-            continue;
-        }
-        try {
-            reducedPrices[i] = await getSocialTariffForUitpasNumber(
+    return await mapUitpasNumbers(
+        requests,
+        async ({ uitpasNumber, basePrice, isRegistered = false }) => {
+            throwIfInvalidUitpasNumber(uitpasNumber);
+            if (basePrice === 0) {
+                // Free without social tariff, so there is nothing to reduce or register
+                return UitpasNumberAndPrice.create({ uitpasNumber, price: 0 });
+            }
+            return await getSocialTariffForUitpasNumber(
                 access_token,
                 uitpasNumber,
-                basePrices[i],
+                basePrice,
                 uitpasEventUrl,
+                isRegistered,
             );
-        } catch (e) {
-            if (isSimpleError(e) || isSimpleErrors(e)) {
-                e.addNamespace(i.toString());
-                e.addNamespace('uitpasNumbers');
-                simpleErrors.addError(e);
-            } else {
-                throw e;
-            }
-        }
-    }
-    if (simpleErrors.errors.length > 0) {
-        throw simpleErrors;
-    }
-    return reducedPrices;
+        },
+    );
 }

@@ -60,7 +60,12 @@ export class TicketPublic extends Ticket {
         return this.items.length === 1 && this.items[0].product.isTicket;
     }
 
-    getPrice(order?: Order | null) {
+    /**
+     * @returns null when the price depends on the UiTPAS number, but it isn't known which number belongs to this ticket
+     */
+    getPrice(order: Order): number;
+    getPrice(order?: Order | null): number | null;
+    getPrice(order?: Order | null): number | null {
         if (!this.isSingle) {
             if (order) {
                 return order.data.totalPrice;
@@ -72,7 +77,34 @@ export class TicketPublic extends Ticket {
         }
 
         const item = this.items[0];
+        if (item.uitpasNumbers.length > 0 && item.calculatedPrices.length > 0) {
+            // The social tariff can differ for every number, and can include the seat
+            const seat = this.seat;
+            const seatIndex = seat ? item.seats.findIndex((s) => s.equals(seat)) : -1;
+            if (seatIndex === -1 && !order) {
+                const [{ price }] = item.calculatedPrices;
+                return item.calculatedPrices.every((p) => p.price === price) ? price : null;
+            }
+            const index = seatIndex !== -1 ? seatIndex : this.getIndexInItem(item, order);
+            return (item.calculatedPrices[index] ?? item.calculatedPrices[0]).price;
+        }
         return (item.unitPrice ?? 0) + (this.seat?.price ?? 0);
+    }
+
+    /**
+     * The index of a ticket counts on over all items with the same product
+     */
+    private getIndexInItem(item: CartItem, order?: Order | null) {
+        let index = this.index - 1;
+        for (const other of order?.data.cart.items ?? []) {
+            if (other.id === item.id) {
+                break;
+            }
+            if (other.product.id === item.product.id) {
+                index -= other.amount;
+            }
+        }
+        return index;
     }
 
     getTitle() {

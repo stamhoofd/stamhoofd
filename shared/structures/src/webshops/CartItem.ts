@@ -516,9 +516,27 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         if (!this.product.uitpasEvent || index >= this.uitpasNumbers.length) {
             return null;
         }
-        const { price, regularPrice } = this.uitpasNumbers[index];
+        const { uitpasNumber, price, regularPrice } = this.uitpasNumbers[index];
+        if (uitpasNumber === '') {
+            return null;
+        }
         const calculatedFor = regularPrice ?? this.uitpasBaseProductPrice?.price ?? null;
         return calculatedFor === this.getUitpasRegularPrice(index) ? price : null;
+    }
+
+    /**
+     * The part of the tariff that is for the ticket itself, without options and seat. Null as long as UiTPAS didn't
+     * calculate a tariff for the number at this index.
+     */
+    getUitpasBaseTariff(index: number): number | null {
+        const basePrice = this.uitpasBaseProductPrice?.price;
+        if (!this.productPrice.reducesExtraCosts || !basePrice) {
+            return this.getUitpasTariff(index);
+        }
+        if (!this.product.uitpasEvent || !this.uitpasNumbers[index]?.regularPrice) {
+            return null;
+        }
+        return 100 * Math.round((basePrice * this.getUitpasShare(index)) / 100);
     }
 
     /**
@@ -563,6 +581,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
         if (
             this.productPrice.discountPrice !== null &&
+            this.productPrice.uitpasBaseProductPriceId === null &&
             amount >= this.productPrice.discountAmount
         ) {
             price = this.productPrice.discountPrice;
@@ -674,7 +693,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     getDiffValue() {
-        return this.formattedAmount + 'x ' + this.description;
+        return this.formattedAmount + 'x ' + this.getDescription({ maskUitpasNumbers: true });
     }
 
     private priceCombinationToString(priceCombinations: Map<number, number>) {
@@ -771,7 +790,19 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     get description(): string {
+        return this.getDescription();
+    }
+
+    /**
+     * @param options.maskUitpasNumbers Only keep the last digits of the UiTPAS numbers, for texts that are kept longer than
+     * the order itself, such as audit logs
+     */
+    private getDescription({ maskUitpasNumbers = false } = {}): string {
         const descriptions: string[] = [this.descriptionWithoutDate];
+        const formatUitpasNumber = ({ uitpasNumber }: UitpasNumberAndPrice) =>
+            maskUitpasNumbers
+                ? '•••' + uitpasNumber.slice(-3)
+                : DataValidator.formatUitpasNumber(uitpasNumber);
 
         if (
             (this.product.type === ProductType.Ticket ||
@@ -797,18 +828,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
         if (this.uitpasNumbers.length) {
             if (this.uitpasNumbers.length === 1) {
-                descriptions.push(
-                    $t('%wF') +
-                        ': ' +
-                        DataValidator.formatUitpasNumber(this.uitpasNumbers[0].uitpasNumber),
-                );
+                descriptions.push($t('%wF') + ': ' + formatUitpasNumber(this.uitpasNumbers[0]));
             } else {
                 descriptions.push(
-                    $t('%1B4') +
-                        ': ' +
-                        this.uitpasNumbers
-                            .map((item) => DataValidator.formatUitpasNumber(item.uitpasNumber))
-                            .join(', '),
+                    $t('%1B4') + ': ' + this.uitpasNumbers.map(formatUitpasNumber).join(', '),
                 );
             }
         }
@@ -906,6 +929,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
             // Check all options
             const remainingMenus = this.product.optionMenus.slice();
+            const usedOptionIds = new Set<string>();
 
             for (const o of this.options) {
                 const index = remainingMenus.findIndex((m) => m.id === o.optionMenu.id);
@@ -929,7 +953,8 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
                 const option = menu.options.find((m) => m.id === o.option.id);
 
-                if (!option) {
+                // An option can be chosen only once, also in a multiple choice menu
+                if (!option || usedOptionIds.has(option.id)) {
                     errors.addError(
                         new SimpleError({
                             code: 'option_unavailable',
@@ -939,6 +964,8 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                     );
                     continue;
                 }
+
+                usedOptionIds.add(option.id);
 
                 // Update to latest data
                 o.optionMenu = menu;
@@ -1046,9 +1073,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         });
 
         const errors = uitpasNumbers
-            .filter((num) => !DataValidator.isUitpasNumberValid(num))
+            .map((num, i) => ({ num, i }))
+            .filter(({ num }) => !DataValidator.isUitpasNumberValid(num))
             .map(
-                (value, i) =>
+                ({ i }) =>
                     new SimpleError({
                         code: 'invalid_uitpas_number',
                         message: 'Invalid uitpas number',

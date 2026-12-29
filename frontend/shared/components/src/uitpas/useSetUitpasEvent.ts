@@ -102,9 +102,7 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
     };
 
     const setUitpasEvent = async (uitpasEvent: UitpasEventResponse | null): Promise<void> => {
-        // store the new details
-        addProductPatch({ uitpasEvent });
-        await nextTick();
+        const productPatch = Product.patch({ id: patchedProduct.value.id, uitpasEvent });
 
         if (uitpasEvent) {
             const uitpasTariffs = patchedProduct.value.prices.filter(p => !!p.uitpasBaseProductPriceId);
@@ -121,13 +119,13 @@ export function useSetUitpasEvent(patchedProduct: Ref<Product>, addProductPatch:
                 if (p.price !== newReducedPrice) {
                     Toast.warning($t('%Zbk', { tariffName: p.name })).setHide(null).show();
                 }
-                const patch = ProductPrice.patch({ id: p.id, price: newReducedPrice });
-                const produchtPatch = Product.patch({ id: patchedProduct.value.id });
-                produchtPatch.prices.addPatch(patch);
-                addProductPatch(produchtPatch);
-                await nextTick();
+                productPatch.prices.addPatch(ProductPrice.patch({ id: p.id, price: newReducedPrice }));
             }
         }
+
+        // Only now, so the event isn't linked without its tariffs when UiTPAS is unreachable
+        addProductPatch(productPatch);
+        await nextTick();
     };
 
     const clearUitpasEvent = async () => {

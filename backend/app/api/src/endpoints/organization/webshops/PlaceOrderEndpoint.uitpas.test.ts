@@ -44,6 +44,7 @@ import type { UitpasMocker } from '../../../../tests/helpers/UitpasApiMocker.js'
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initUitpasApi } from '../../../../tests/init/initUitpasApi.js';
 import { SessionService } from '../../../services/SessionService.js';
+import { uitpasNumberIPLimiter } from '../../../services/uitpas/uitpasNumberLimiter.js';
 import { UitpasService } from '../../../services/uitpas/UitpasService.js';
 import { PatchWebshopOrdersEndpoint } from '../dashboard/webshops/PatchWebshopOrdersEndpoint.js';
 import { PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
@@ -157,7 +158,11 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
     /**
      * @param tariffs The tariffs the visitor saw, when UiTPAS already calculated them
      */
-    async function placeOrder(webshop: Webshop, tariffs: number[] | null = null) {
+    async function placeOrder(
+        webshop: Webshop,
+        tariffs: number[] | null = null,
+        uitpasTariffId: string | null = null,
+    ) {
         const product = webshop.products[0];
         const section = webshop.meta.seatingPlans[0].sections[0].id;
         const optionMenu = product.optionMenus[0];
@@ -176,6 +181,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
                 uitpasNumber,
                 price: tariffs?.[index] ?? 4_00_00,
                 regularPrice: tariffs ? item.getUitpasRegularPrice(index) : null,
+                uitpasTariffId,
             }),
         );
 
@@ -425,4 +431,138 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             expect(response.body.prices).toEqual(expected);
         },
     );
+
+    test('An order without a linked event ignores the tariff that was sent', async () => {
+        const webshop = await createWebshop({ linked: false, reduces: false });
+
+        const order = await placeOrder(webshop, [99_999_999_999, 0], 'x'.repeat(300));
+
+        expect(order.data.cart.items[0].uitpasNumbers).toMatchObject([
+            { price: 4_00_00, regularPrice: null, uitpasTariffId: null },
+            { price: 4_00_00, regularPrice: null, uitpasTariffId: null },
+        ]);
+        expect(await getSavedSales(order)).toEqual({
+            [uitpasNumbers[0]]: [20_00_00, 4_00_00],
+            [uitpasNumbers[1]]: [20_00_00, 4_00_00],
+        });
+        // So the numbers can't be used again
+        await expect(
+            UitpasService.validateCart(organization.id, webshop.id, order.data.cart),
+        ).rejects.toThrow(STExpect.errorWithCode('uitpas_number_already_used'));
+    });
+
+    test('An administrator can edit an order when UiTPAS would refuse its numbers now', async () => {
+        const linked = await placeOrder(
+            await createWebshop({ linked: true, reduces: true }),
+            [8_75_00, 7_50_00],
+        );
+        const unlinked = await placeOrder(await createWebshop({ linked: false, reduces: true }));
+        uitpasMocker.remaining = 0;
+        uitpasMocker.forceFailure();
+
+        for (const order of [linked, unlinked]) {
+            const edited = await editOrder(order, (data) => {
+                data.customer.firstName = 'Jane';
+            });
+            expect(edited.data.customer.firstName).toBe('Jane');
+            expect(edited.data.totalPrice).toBe(order.data.totalPrice);
+        }
+
+        // The tariff of these numbers is only used by this order
+        const edited = await editOrder(linked, (data) => {
+            const item = data.cart.items[0];
+            item.options[0].option = item.options[0].optionMenu.options[1];
+        });
+        expect(edited.data.totalPrice).toBe(11_25_00);
+    });
+
+    test('Linking another event cancels the ticket sales and registers them for that event', async () => {
+        const webshop = await createWebshop({ linked: true, reduces: true });
+        const order = await placeOrder(webshop, [8_75_00, 7_50_00]);
+        webshop.products[0].uitpasEvent!.url = 'https://io-test.uitdatabank.be/event/other-event';
+        await webshop.save();
+        uitpasMocker.ticketSales = [];
+
+        await editOrder(order, (data) => {
+            data.customer.firstName = 'Jane';
+        });
+
+        expect(uitpasMocker.canceledTicketSaleIds).toHaveLength(2);
+        expect(uitpasMocker.ticketSales).toHaveLength(2);
+        const saved = await WebshopUitpasNumber.select().where('orderId', order.id).fetch();
+        expect(saved.map((s) => s.uitpasEventUrl)).toEqual([
+            'https://io-test.uitdatabank.be/event/other-event',
+            'https://io-test.uitdatabank.be/event/other-event',
+        ]);
+    });
+
+    test('An order can not have too many UiTPAS numbers', async () => {
+        const product = Product.create({ name: 'Play' });
+        const item = CartItem.create({
+            product,
+            productPrice: product.prices[0],
+            uitpasNumbers: Array.from({ length: 51 }, () =>
+                UitpasNumberAndPrice.create({ uitpasNumber: uitpasNumbers[0], price: 0 }),
+            ),
+        });
+
+        await expect(
+            UitpasService.validateCart(organization.id, 'webshop', Cart.create({ items: [item] })),
+        ).rejects.toThrow(STExpect.errorWithCode('too_many_uitpas_numbers'));
+    });
+
+    describe('Price check', () => {
+        function buildRequest(numbers: string[] | null, accessToken?: string) {
+            const r = Request.buildJson(
+                'POST',
+                '/uitpas',
+                organization.getApiHost(),
+                UitpasPriceCheckRequest.create({
+                    basePrice: 20_00_00,
+                    reducedPrice: 4_00_00,
+                    uitpasNumbers: numbers,
+                    uitpasEventUrl: numbers
+                        ? null
+                        : 'https://io-test.uitdatabank.be/event/test-event',
+                }),
+            );
+            if (accessToken) {
+                r.headers.authorization = 'Bearer ' + accessToken;
+            }
+            return r;
+        }
+
+        beforeEach(() => {
+            uitpasNumberIPLimiter.reset();
+        });
+
+        test('Visitors can only check a limited amount of numbers', async () => {
+            const check = async (accessToken?: string) =>
+                await testServer.test(
+                    priceCheckEndpoint,
+                    buildRequest([uitpasNumbers[0]], accessToken),
+                );
+            uitpasNumberIPLimiter.track(buildRequest(null).getIP(), 399);
+
+            await check();
+            await expect(check()).rejects.toThrow(STExpect.errorWithCode('rate_limit'));
+            await expect(check(token.accessToken)).resolves.toMatchObject({ status: 200 });
+        });
+
+        test('Numbers in an order count for the same limit', async () => {
+            const webshop = await createWebshop({ linked: false, reduces: true });
+            uitpasNumberIPLimiter.track(buildRequest(null).getIP(), 400);
+
+            await expect(placeOrder(webshop)).rejects.toThrow(STExpect.errorWithCode('rate_limit'));
+        });
+
+        test('Only administrators can request the tariff of an event', async () => {
+            const user = await new UserFactory({ organization }).create();
+            const session = await SessionService.createSession(user);
+
+            await expect(
+                testServer.test(priceCheckEndpoint, buildRequest(null, session.accessToken)),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+        });
+    });
 });

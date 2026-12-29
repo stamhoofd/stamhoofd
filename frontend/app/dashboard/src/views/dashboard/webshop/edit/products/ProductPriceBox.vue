@@ -122,6 +122,7 @@
 
 <script lang="ts" setup>
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/common-networking';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -359,7 +360,9 @@ async function updateUitpasSocialTariff() {
         try {
             price.value = await getOfficialUitpasSocialTariff(patchedProduct.value.uitpasEvent.url, basePrice);
         } catch (e) {
-            Toast.fromError(e).show();
+            if (!Request.isAbortError(e)) {
+                Toast.fromError(e).show();
+            }
         } finally {
             uitpasSocialTariffLoading.value = false;
         }

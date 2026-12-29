@@ -1,7 +1,13 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
+import { getUitpasEndUserMessage, uitpasRequestTimeout } from './uitpasRequests.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+
+/**
+ * UiTPAS refused at least one of the ticket sales. It then registers none of them.
+ */
+export const refusedTicketSalesCode = 'uitpas_refused_ticket_sales';
 
 export type RegisterTicketSaleRequest = {
     basePrice: number;
@@ -27,36 +33,24 @@ type SuccessResponse = {
     eventId: string;
 };
 
-function assertisSuccessResponse(json: unknown): asserts json is SuccessResponse {
-    if (
-        typeof json !== 'object' ||
-        json === null ||
-        !('tariff' in json) ||
-        typeof json.tariff !== 'object' ||
-        json.tariff === null ||
-        !('price' in json.tariff) ||
-        typeof json.tariff.price !== 'number' ||
-        !('id' in json.tariff) ||
-        typeof json.tariff.id !== 'string' ||
-        !('id' in json) ||
-        typeof json.id !== 'string' ||
-        !('uitpasNumber' in json) ||
-        typeof json.uitpasNumber !== 'string' ||
-        !('eventId' in json) ||
-        typeof json.eventId !== 'string'
-    ) {
-        void reportException({
-            error: new Error('UiTPAS returned an invalid ticket sale'),
-            boundary: 'backend.uitpas.invalid_ticket_sale',
-            logger,
-            body: 'Invalid register ticket sale response',
-        });
-        throw new SimpleError({
-            code: 'invalid_register_ticket_sale_response',
-            message: 'Invalid register ticket sale response',
-            human: $t('%1BX'),
-        });
-    }
+function isSuccessResponse(json: unknown): json is SuccessResponse {
+    return (
+        typeof json === 'object' &&
+        json !== null &&
+        'tariff' in json &&
+        typeof json.tariff === 'object' &&
+        json.tariff !== null &&
+        'price' in json.tariff &&
+        typeof json.tariff.price === 'number' &&
+        'id' in json.tariff &&
+        typeof json.tariff.id === 'string' &&
+        'id' in json &&
+        typeof json.id === 'string' &&
+        'uitpasNumber' in json &&
+        typeof json.uitpasNumber === 'string' &&
+        'eventId' in json &&
+        typeof json.eventId === 'string'
+    );
 }
 
 /**
@@ -102,6 +96,8 @@ export async function registerTicketSales(
         method: 'POST',
         headers: myHeaders,
         body: JSON.stringify(body),
+        // Longer: when we stop waiting, we don't know whether the ticket sales are registered
+        signal: AbortSignal.timeout(2 * uitpasRequestTimeout),
     };
     const response = await fetch(url, requestOptions).catch(() => {
         // Handle network errors
@@ -112,7 +108,7 @@ export async function registerTicketSales(
         });
     });
     if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
+        const endUserMessage = await getUitpasEndUserMessage(response);
         if (response.status >= 500) {
             void reportException({
                 error: new Error('UiTPAS ticket sales request returned a server error'),
@@ -129,9 +125,11 @@ export async function registerTicketSales(
             });
         }
         throw new SimpleError({
-            code: 'unsuccessful_response_registering_ticket_sales',
+            code: [400, 404, 409, 422].includes(response.status)
+                ? refusedTicketSalesCode
+                : 'unsuccessful_response_registering_ticket_sales',
             message: 'Unsuccessful response when registering UiTPAS ticket sales',
-            human: $t('%18C'),
+            human: endUserMessage ?? $t('%18C'),
         });
     }
     const json = await response.json().catch(() => {});
@@ -151,7 +149,16 @@ export async function registerTicketSales(
     const now = new Date();
     const results: Map<RegisterTicketSaleRequest, RegisterTicketSaleResponse> = new Map();
     for (const ticketSale of json) {
-        assertisSuccessResponse(ticketSale);
+        if (!isSuccessResponse(ticketSale)) {
+            // Keep the valid ones: without their id we can't cancel them
+            void reportException({
+                error: new Error('UiTPAS returned an invalid ticket sale'),
+                boundary: 'backend.uitpas.invalid_ticket_sale',
+                logger,
+                body: 'Invalid register ticket sale response',
+            });
+            continue;
+        }
         const request = registerTicketSaleRequests.find(
             (r) =>
                 r.uitpasNumber === ticketSale.uitpasNumber &&

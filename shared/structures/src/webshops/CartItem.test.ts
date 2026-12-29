@@ -8,9 +8,11 @@ import { Customer } from './Customer.js';
 import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
 import { CartItem, CartItemOption } from './CartItem.js';
-import { Option, OptionMenu, Product, ProductPrice } from './Product.js';
+import { Option, OptionMenu, Product, ProductPrice, ProductType } from './Product.js';
 import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
 import { UitpasEventResponse } from '../endpoints/UitpasEventsResponse.js';
+import { Order, OrderData } from './Order.js';
+import { TicketPublic } from './Ticket.js';
 import { Webshop } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
 
@@ -316,6 +318,41 @@ describe('Structure.CartItem', () => {
             expect(item.getExtraCost(5_00_00)).toBe(1_25_00);
         });
 
+        it('has no tariff as long as no number is entered', () => {
+            const item = createItem({ linked: true, reduces: false });
+            item.uitpasNumbers[0] = UitpasNumberAndPrice.create({
+                uitpasNumber: '',
+                price: 20_00_00,
+            });
+
+            expect(calculate(item)).toEqual([19_00_00, 14_00_00]);
+        });
+
+        it('ignores a discount for larger amounts', () => {
+            const item = createItem({ reduces: false });
+            item.productPrice.discountPrice = 1_00_00;
+            item.productPrice.discountAmount = 2;
+
+            expect(calculate(item)).toEqual([19_00_00, 14_00_00]);
+        });
+
+        it('gives a ticket the price that was paid for it', () => {
+            const item = createItem({});
+            item.product.type = ProductType.Ticket;
+            const cart = Cart.create({ items: [item] });
+            item.calculatePrices(cart);
+            const getPrice = (index: number, seat: CartReservedSeat | null) =>
+                TicketPublic.create({ secret: '', index, total: 2, seat, items: [item] }).getPrice(
+                    Order.create({ id: 'order', webshopId: 'w', data: OrderData.create({ cart }) }),
+                );
+
+            expect(getPrice(1, item.seats[0])).toBe(7_00_00);
+            expect(getPrice(2, item.seats[1])).toBe(6_00_00);
+
+            item.seats = [];
+            expect(getPrice(2, null)).toBe(6_00_00);
+        });
+
         it('forgets the tariff when the number changes', () => {
             const item = createItem({ linked: true });
             item.uitpasNumbers[0].price = 8_75_00;
@@ -367,6 +404,73 @@ describe('Structure.CartItem', () => {
                 expect(calculate(item)).toEqual([5_00_00, 6_00_00]);
             });
         });
+    });
+
+    describe('UiTPAS numbers', () => {
+        const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+        const uitpasPrice = ProductPrice.create({
+            name: 'UiTPAS',
+            price: 4_00_00,
+            uitpasBaseProductPriceId: basePrice.id,
+        });
+        const product = Product.create({ name: 'Play', prices: [basePrice, uitpasPrice] });
+
+        function createItem(uitpasNumbers: string[]) {
+            return CartItem.create({
+                product,
+                productPrice: uitpasPrice,
+                amount: uitpasNumbers.length,
+                uitpasNumbers: uitpasNumbers.map((uitpasNumber) =>
+                    UitpasNumberAndPrice.create({ uitpasNumber, price: 4_00_00 }),
+                ),
+            });
+        }
+
+        it('reports the position of an invalid number', () => {
+            expect(() => createItem(['0900011354819', '123']).validateUitpasNumbers()).toThrow(
+                expect.objectContaining({
+                    errors: [expect.objectContaining({ field: 'uitpasNumbers.1' })],
+                }),
+            );
+        });
+
+        it('rejects the same number in two items, also without a UiTPAS event', () => {
+            const cart = Cart.create({
+                items: [createItem(['0900011354819']), createItem(['0900011354819'])],
+            });
+            cart.items[1].options = [
+                CartItemOption.create({
+                    optionMenu: OptionMenu.create({ options: [] }),
+                    option: Option.create({ name: 'Different item' }),
+                }),
+            ];
+
+            expect(() => cart.validateUitpasNumbers()).toThrow(
+                expect.objectContaining({ code: 'duplicate_uitpas_numbers' }),
+            );
+        });
+
+        it('does not write the full number to audit logs', () => {
+            const item = createItem(['0900011354819']);
+
+            expect(item.getDiffValue()).toContain('•••819');
+            expect(item.getDiffValue().replace(/\s/g, '')).not.toContain('0900011354819');
+        });
+    });
+
+    it('rejects an option of a multiple choice menu that is chosen twice', () => {
+        const option = Option.create({ name: 'Voucher', price: -5_00_00 });
+        const optionMenu = OptionMenu.create({ multipleChoice: true, options: [option] });
+        const product = Product.create({ name: 'Play', optionMenus: [optionMenu] });
+        const webshop = Webshop.create({ products: [product] });
+        const chosen = () => CartItemOption.create({ optionMenu, option });
+        const createItem = (options: CartItemOption[]) =>
+            CartItem.create({ product, productPrice: product.prices[0], options });
+
+        expect(() => createItem([chosen()]).refresh(webshop)).not.toThrow();
+        expect(() => createItem([chosen(), chosen()]).refresh(webshop)).toThrow(
+            expect.objectContaining({ code: 'option_unavailable' }),
+        );
     });
 
     describe('refresh with allowCustomPrice', () => {

@@ -182,31 +182,23 @@ export class Cart extends AutoEncoder {
             item.validateUitpasNumbers();
         }
 
-        // avoid duplicate UiTPAS-numbers on the same UiTPAS-event
-        const officialUitpasSales = new Map<string, string[]>(); // Event URL -> UiTPAS numbers
+        // A UiTPAS number can be used once for every UiTPAS event, or for every product without a UiTPAS event
+        const usedNumbers = new Map<string, Set<string>>();
         for (const item of this.items) {
-            if (!item.product.uitpasEvent) {
-                continue; // skip unofficial flow
-            }
-            if (officialUitpasSales.has(item.product.uitpasEvent.url)) {
-                officialUitpasSales
-                    .get(item.product.uitpasEvent.url)!
-                    .push(...item.uitpasNumbers.map((p) => p.uitpasNumber));
-            } else {
-                officialUitpasSales.set(
-                    item.product.uitpasEvent.url,
-                    item.uitpasNumbers.map((p) => p.uitpasNumber),
-                );
-            }
-        }
-        for (const [, uitpasNumbers] of officialUitpasSales.entries()) {
-            if (uitpasNumbers.length !== Formatter.uniqueArray(uitpasNumbers).length) {
-                throw new SimpleError({
-                    code: 'duplicate_uitpas_numbers',
-                    message: 'Duplicate uitpas numbers used',
-                    human: $t('%1DU'),
-                    field: 'cart.items.uitpasNumbers',
-                });
+            const key = item.product.uitpasEvent?.url ?? item.product.id;
+            const used = usedNumbers.get(key) ?? new Set();
+            usedNumbers.set(key, used);
+
+            for (const { uitpasNumber } of item.uitpasNumbers) {
+                if (used.has(uitpasNumber)) {
+                    throw new SimpleError({
+                        code: 'duplicate_uitpas_numbers',
+                        message: 'Duplicate uitpas numbers used',
+                        human: item.product.uitpasEvent ? $t('%1DU') : $t('%187'),
+                        field: 'cart.items.uitpasNumbers',
+                    });
+                }
+                used.add(uitpasNumber);
             }
         }
     }

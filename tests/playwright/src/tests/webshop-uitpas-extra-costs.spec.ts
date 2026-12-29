@@ -228,4 +228,92 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
             expect(order.data.totalPrice).toBe(11_50_00);
         });
     }
+
+    test('a new base price is only saved with the social tariff of UiTPAS', async ({ page }) => {
+        const { organization, webshop } = await createWebshop({ linked: true, seats: false });
+        uitpasMocker.staticTariffUnavailable = true;
+        await loginAsAdmin(page, organization);
+        const dashboard = new DashboardPage(page);
+        await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+        await dashboard.openTab(DashboardTab.Webshops);
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByRole('heading', { name: 'Aanbod tickets en vouchers', exact: true }).click();
+        const productList = page.getByTestId('save-view').filter({ has: page.getByTestId('add-product-button') });
+        await productList.getByRole('heading', { name: 'Voorstelling', exact: true }).click();
+        const productView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Voorstelling bewerken' }) });
+        const priceView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Tarief bewerken' }) });
+        const openBasePrice = async () => await productView.getByRole('heading', { name: 'Basistarief', exact: true }).click();
+
+        // Other changes don't need UiTPAS
+        await openBasePrice();
+        await priceView.getByRole('textbox').first().fill('Gewoon tarief');
+        await priceView.getByTestId('save-button').click();
+        await expect(priceView).toHaveCount(0);
+
+        await productView.getByRole('heading', { name: 'Gewoon tarief', exact: true }).click();
+        await priceView.getByRole('textbox').nth(1).fill('30');
+        await priceView.getByTestId('save-button').click();
+        await expect(page.getByTestId('toast-box')).toContainText('UiTPAS');
+        await expect(priceView).toHaveCount(1);
+
+        uitpasMocker.staticTariffUnavailable = false;
+        await priceView.getByTestId('save-button').click();
+        await expect(priceView).toHaveCount(0);
+        await productView.getByTestId('save-button').click();
+        await expect(productView).toHaveCount(0);
+        await productList.getByTestId('save-button').click();
+        await expect(productList).toHaveCount(0, { timeout: 15_000 });
+
+        const saved = await Webshop.getByID(webshop.id);
+        expect(saved!.products[0].prices.map(p => p.price)).toEqual([30_00_00, 6_00_00]);
+    });
+
+    test('an administrator registers a social tariff again after UiTPAS was unavailable', async ({ page, browser }) => {
+        const { organization, webshop } = await createWebshop({ linked: true, seats: false });
+        uitpasMocker.ticketSalesUnavailable = true;
+        uitpasMocker.tariffShare = 0.2;
+
+        const visitorContext = await browser.newContext();
+        const visitorPage = await visitorContext.newPage();
+        const flow = new WebshopOrderFlow(visitorPage, { cartEnabled: true });
+        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await visitorPage.getByTestId('product-box').filter({ hasText: 'Voorstelling' }).click();
+        const cartItemView = visitorPage.getByTestId('cart-item-view');
+        await cartItemView.locator('label').filter({ hasText: 'Kansentarief' }).click();
+        await cartItemView.getByTestId('uitpas-input').fill('0900011354819');
+        await cartItemView.getByTestId('save-button').click();
+        await expect(visitorPage.getByTestId('cart-added-toast').first()).toBeVisible();
+        await flow.goToCheckout();
+        await flow.fillCustomer();
+        await flow.confirmPayment();
+        await flow.expectOrderConfirmed();
+        await visitorContext.close();
+
+        await loginAsAdmin(page, organization);
+        const dashboard = new DashboardPage(page);
+        await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+        await dashboard.openTab(DashboardTab.Webshops);
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('open-uitpas-registrations-button').click();
+
+        const registration = page.getByTestId('table-row').filter({ hasText: '0900 011 354 819', visible: true });
+        const retry = async () => {
+            await registration.click({ button: 'right' });
+            await page.getByTestId('context-menu-item-title').filter({ hasText: 'Opnieuw proberen' }).click();
+        };
+        await expect(registration).toContainText('Registreren mislukt');
+        await retry();
+        await expect(page.getByTestId('toast-box')).toContainText('Er is een fout opgetreden');
+        await expect(registration).toContainText('Registreren mislukt');
+
+        uitpasMocker.ticketSalesUnavailable = false;
+        await retry();
+        await expect(page.getByTestId('toast-box')).toContainText('Gelukt');
+        await expect(registration).toHaveCount(1);
+        await expect(registration).not.toContainText('mislukt');
+        expect(uitpasMocker.ticketSales).toEqual([{ uitpasNumber: '0900011354819', regularPrice: '20.00' }]);
+
+        await registration.click();
+        await expect(page.getByText('0900 011 354 819').last()).toBeVisible();
+    });
 });

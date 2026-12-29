@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { UitpasClientCredentialsStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { uitpasRequestTimeout } from './uitpasRequests.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -68,6 +69,7 @@ export async function checkPermissionsFor(
     const response = await fetch(url, {
         method: 'GET',
         headers: myHeaders,
+        signal: AbortSignal.timeout(uitpasRequestTimeout),
     }).catch(() => {
         // Handle network errors
         throw new SimpleError({

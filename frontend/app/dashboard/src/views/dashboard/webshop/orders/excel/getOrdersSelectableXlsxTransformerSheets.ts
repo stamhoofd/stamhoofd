@@ -3,7 +3,7 @@ import type { SelectableXlsxTransformerColumn } from '@stamhoofd/frontend-excel-
 import type { SelectableXlsxTransformerSheet } from '@stamhoofd/frontend-excel-export/SelectableXlsxTransformerSheet';
 import type { Organization, PrivateOrder, PrivateOrderWithTickets, Product, TicketPublicPrivate, Webshop } from '@stamhoofd/structures';
 import { CartItem, CartItemOption, CheckoutMethodType, Gender, getGenderName, OrderStatusHelper, PaymentMethodHelper, ProductType, RecordCategory, RecordType, ReservedSeat, TicketPublic } from '@stamhoofd/structures';
-import { Formatter, Sorter } from '@stamhoofd/utility';
+import { DataValidator, Formatter, Sorter } from '@stamhoofd/utility';
 
 type OrderLineRow = {
     order: PrivateOrder;
@@ -630,6 +630,16 @@ function getOrderLinesSheet(webshop: Webshop, orders: PrivateOrder[]): Selectabl
                     value: row.item.seats.slice().sort(ReservedSeat.sort).map(s => s.getNameString(webshop, row.item.product)).join(', '),
                 }),
             }),
+            ...(orders.some(order => order.data.cart.items.some(item => item.uitpasNumbers.length > 0))
+                ? [singleColumnGroup<OrderLineRow>({
+                        id: 'uitpasNumbers',
+                        name: $t('%1B4'),
+                        category: columnCategories.item,
+                        getValue: row => ({
+                            value: row.item.uitpasNumbers.map(u => DataValidator.formatUitpasNumber(u.uitpasNumber)).join(', '),
+                        }),
+                    })]
+                : []),
             ...getCheckoutDetailGroups<OrderLineRow>(row => row.order),
             ...getOrderStatusGroups<OrderLineRow>(row => row.order),
         ],

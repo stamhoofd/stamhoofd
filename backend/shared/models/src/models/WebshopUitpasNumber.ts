@@ -56,13 +56,22 @@ export class WebshopUitpasNumber extends QueryableModel {
     @column({ type: 'integer', nullable: true })
     reducedPriceUitpas: number | null = null;
 
-    static async areUitpasNumbersUsed(
+    /**
+     * Set when the order doesn't need this ticket sale anymore, but UiTPAS didn't cancel it yet.
+     */
+    @column({ type: 'datetime', nullable: true })
+    cancellationFailedAt: Date | null = null;
+
+    /**
+     * @returns The numbers that are already used in another order
+     */
+    static async getUsedUitpasNumbers(
         webshopId: string,
         productId: string,
         uitpasNumbers: string[],
         uitpasEventUrl?: string,
         existingOrderId?: string,
-    ): Promise<boolean> {
+    ): Promise<string[]> {
         let query = WebshopUitpasNumber.select()
             .where('webshopId', webshopId)
             .andWhere('uitpasNumber', uitpasNumbers);
@@ -79,7 +88,7 @@ export class WebshopUitpasNumber extends QueryableModel {
             query = query.andWhereNot('orderId', existingOrderId);
         }
 
-        return !!(await query.first(false));
+        return (await query.fetch()).map((row) => row.uitpasNumber);
     }
 
     static async areThereRegisteredTicketSales(webshopId: string): Promise<boolean> {

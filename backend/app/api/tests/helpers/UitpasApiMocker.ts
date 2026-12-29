@@ -97,16 +97,57 @@ export class UitpasMocker {
      */
     tariffShare = 0.25;
 
+    /** The same for an event, as long as the number isn't known */
+    readonly staticTariffShare = 0.2;
+
     /**
      * The ticket sales that were registered, prices are in euro
      */
     ticketSales: { uitpasNumber: string; regularPrice: string }[] = [];
 
+    canceledTicketSaleIds: string[] = [];
+
+    /**
+     * Makes registering and canceling ticket sales fail
+     */
+    ticketSalesUnavailable = false;
+
+    /**
+     * Refuses to register all ticket sales in a request with one of these numbers
+     */
+    refusedUitpasNumbers: string[] = [];
+
+    /** Refuses every request with more than one ticket sale */
+    refuseBatches = false;
+
+    /** Requests to register ticket sales, including refused ones */
+    ticketSaleRequests = 0;
+
+    /** Makes registering fail after this amount of requests */
+    unavailableAfterRequests = Infinity;
+
+    /** Makes requesting the tariff of an event fail */
+    staticTariffUnavailable = false;
+
+    /**
+     * How many times the numbers can still use their social tariff
+     */
+    remaining = 1;
+
+    #ticketSaleCounter = 0;
     #forceFailure = false;
     #requestTimeoutInMs = 0;
 
     reset() {
         this.ticketSales = [];
+        this.canceledTicketSaleIds = [];
+        this.ticketSalesUnavailable = false;
+        this.refusedUitpasNumbers = [];
+        this.refuseBatches = false;
+        this.ticketSaleRequests = 0;
+        this.unavailableAfterRequests = Infinity;
+        this.staticTariffUnavailable = false;
+        this.remaining = 1;
         this.tariffShare = 0.25;
         this.#forceFailure = false;
         this.#requestTimeoutInMs = 0;
@@ -187,14 +228,37 @@ export class UitpasMocker {
             .reply((uri: string) => {
                 const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
                 const price = Number(searchParams.get('regularPrice')) * this.tariffShare;
-                return [200, { available: [{ id: 'social-tariff', price, remaining: 1 }] }];
+                return [
+                    200,
+                    { available: [{ id: 'social-tariff', price, remaining: this.remaining }] },
+                ];
+            });
+
+        // mock the social tariff of an event, without a number
+        nock('https://api-test.uitpas.be')
+            .persist()
+            .get('/tariffs/static')
+            .query(true)
+            .reply((uri: string) => {
+                if (this.staticTariffUnavailable) {
+                    return [503];
+                }
+                const { searchParams } = new URL(uri, 'https://api-test.uitpas.be');
+                const price = Number(searchParams.get('regularPrice')) * this.staticTariffShare;
+                return [200, { available: [{ price }] }];
             });
 
         // mock canceling ticket sales
         nock('https://api-test.uitpas.be')
             .persist()
             .delete(/\/ticket-sales\//)
-            .reply(204);
+            .reply((uri) => {
+                if (this.ticketSalesUnavailable) {
+                    return [503];
+                }
+                this.canceledTicketSaleIds.push(uri.split('/').pop()!);
+                return [204];
+            });
 
         // mock registering ticket sales
         nock('https://api-test.uitpas.be')
@@ -207,6 +271,26 @@ export class UitpasMocker {
                     eventId: string;
                     tariff: { id: string };
                 }[];
+                this.ticketSaleRequests++;
+                if (
+                    this.ticketSalesUnavailable ||
+                    this.ticketSaleRequests > this.unavailableAfterRequests
+                ) {
+                    return [503];
+                }
+                if (
+                    (this.refuseBatches && sales.length > 1) ||
+                    sales.some((sale) => this.refusedUitpasNumbers.includes(sale.uitpasNumber))
+                ) {
+                    return [
+                        400,
+                        {
+                            type: 'https://api.publiq.be/probs/uitpas/tariff-not-available',
+                            title: 'Tariff not available',
+                            endUserMessage: { nl: 'Dit kansentarief is al gebruikt.' },
+                        },
+                    ];
+                }
                 this.ticketSales.push(
                     ...sales.map(({ uitpasNumber, regularPrice }) => ({
                         uitpasNumber,
@@ -216,7 +300,7 @@ export class UitpasMocker {
                 return [
                     200,
                     sales.map((sale) => ({
-                        id: `sale-${sale.uitpasNumber}`,
+                        id: `sale-${++this.#ticketSaleCounter}`,
                         uitpasNumber: sale.uitpasNumber,
                         eventId: sale.eventId,
                         tariff: {
