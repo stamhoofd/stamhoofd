@@ -25,6 +25,7 @@ import { ViesService } from '@stamhoofd/vies';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { ApplicationFeeService } from './ApplicationFeeService.js';
 import { BalanceItemService } from './BalanceItemService.js';
+import { CreditService } from './CreditService.js';
 import { CreditUsageService } from './CreditUsageService.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { InvoiceXMlService } from './InvoiceXMLService.js';
@@ -97,7 +98,8 @@ export class InvoiceService {
 
         const model = new Invoice();
         model.customer = struct.customer;
-        const isVoucherReceipt = this.isVoucherReceipt(struct);
+        const isVoucherReceipt =
+            this.isVoucherReceipt(struct) && (await CreditService.isSeller(organization.id));
         if (isVoucherReceipt) {
             struct.isReceipt = true;
         }
@@ -436,20 +438,7 @@ export class InvoiceService {
             throw e;
         }
 
-        await sendCreditsCopy({
-            title: model.isReceipt
-                ? 'Aankoopbewijs'
-                : model.totalWithVAT < 0
-                  ? 'Creditnota'
-                  : 'Factuur',
-            number: model.number ?? '',
-            customer: model.customer,
-            items: struct.items,
-            price: model.totalWithVAT,
-            reference: model.reference,
-            pdf: model.pdf,
-            filename: model.generateCustomerFilename('pdf'),
-        });
+        await this.sendCopy(model, struct.items);
 
         try {
             // The deduction charges of application fees billed by these payments now link to a
@@ -504,11 +493,34 @@ export class InvoiceService {
         }
     }
 
+    private static async sendCopy(invoice: Invoice, items: { type: BalanceItemType }[]) {
+        const isRefund = invoice.totalWithVAT < 0;
+        await sendCreditsCopy({
+            organizationId: invoice.organizationId,
+            title: invoice.isReceipt
+                ? isRefund
+                    ? 'Terugbetalingsbewijs'
+                    : 'Aankoopbewijs'
+                : isRefund
+                  ? 'Creditnota'
+                  : 'Factuur',
+            number: invoice.number ?? '',
+            customer: invoice.customer,
+            items,
+            price: invoice.totalWithVAT,
+            reference: invoice.reference,
+            pdf: invoice.pdf,
+            filename: invoice.generateCustomerFilename('pdf'),
+        });
+    }
+
     static async retryInvoiceGenerationAndSending(model: Invoice) {
         const hadPdf = !!model.pdf;
         if (!model.pdf) {
             // Create PDF
             await InvoicePdfService.generatePdf(model);
+            const { invoicedBalanceItems } = await Invoice.loadBalanceItems([model]);
+            await this.sendCopy(model, invoicedBalanceItems);
         }
 
         if (model.isReceipt) {

@@ -395,6 +395,7 @@ export class ProFormaInvoiceService {
 
     private static async sendCopy(proForma: ProFormaInvoice) {
         await sendCreditsCopy({
+            organizationId: proForma.organizationId,
             title: 'Pro forma',
             number: proForma.number,
             customer: proForma.invoice.customer,

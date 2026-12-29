@@ -1,17 +1,19 @@
 import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { Email } from '@stamhoofd/email';
-import type { File, InvoicedBalanceItem, PaymentCustomer } from '@stamhoofd/structures';
+import type { File, PaymentCustomer } from '@stamhoofd/structures';
 import { BalanceItemType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { CreditService } from '../services/CreditService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
- * Sends a copy of the pro forma invoices and invoices for credits to Stamhoofd, to keep an eye on them. Only Stamhoofd
- * sells credits. Never throws: the document already exists.
+ * Sends a copy of the pro forma invoices and invoices for credits to Stamhoofd, to keep an eye on them. Never throws: the
+ * document already exists.
  */
 export async function sendCreditsCopy({
+    organizationId,
     title,
     number,
     customer,
@@ -21,10 +23,11 @@ export async function sendCreditsCopy({
     pdf,
     filename,
 }: {
+    organizationId: string;
     title: string;
     number: string;
     customer: PaymentCustomer;
-    items: InvoicedBalanceItem[];
+    items: { type: BalanceItemType }[];
     price: number;
     /** Purchase order number */
     reference: string | null;
@@ -36,6 +39,11 @@ export async function sendCreditsCopy({
     }
 
     try {
+        // The types of the lines of a manual invoice are chosen by the organization that creates it
+        if (!(await CreditService.isSeller(organizationId))) {
+            return;
+        }
+
         const name = customer.dynamicName;
         const file = await pdf?.withSignedUrl();
         Email.send({

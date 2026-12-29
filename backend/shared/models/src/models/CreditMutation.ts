@@ -49,9 +49,11 @@ export class CreditMutation extends QueryableModel {
      * E.g. € 150 is paid with € 100 of credits and € 50 via Bancontact. That gives two payments: `paymentId` is the
      * payment of € 100 (with method Credits), `dependingOnPaymentId` is the payment of € 50.
      *
-     * - The credits stay reserved until that payment succeeds, and are returned when it fails.
+     * - The credits stay reserved until that payment succeeds, and are returned when it fails. Unless another payment of
+     *   the same pro forma invoice replaces it, e.g. an online payment instead of the transfer.
      * - Reserved credits without this payment are returned too: the checkout was interrupted before it was created.
-     * - Both payments are placed on the same invoice.
+     * - The invoices cron places both payments on the same invoice, unless that payment already has its own invoice via
+     *   a pro forma invoice.
      */
     @column({ type: 'string', nullable: true })
     dependingOnPaymentId: string | null = null;

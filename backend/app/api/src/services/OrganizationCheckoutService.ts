@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { BalanceItem, Organization, Platform } from '@stamhoofd/models';
+import { BalanceItem, Organization } from '@stamhoofd/models';
 import type { Company, OrganizationCheckout } from '@stamhoofd/structures';
 import { BalanceItemStatus, PaymentMethod } from '@stamhoofd/structures';
 import { getCompanyPaymentConfiguration } from '@stamhoofd/structures/billing/companyPaymentMethods.js';
@@ -26,10 +26,7 @@ export class OrganizationCheckoutService {
         company: Company | null | undefined,
     ) {
         const configuration = sellingOrganization.meta.registrationPaymentConfiguration;
-        if (
-            STAMHOOFD.userMode === 'organization' &&
-            sellingOrganization.id === (await Platform.getShared()).membershipOrganizationId
-        ) {
+        if (await CreditService.isSeller(sellingOrganization.id)) {
             return getCompanyPaymentConfiguration(configuration, company);
         }
         return configuration;

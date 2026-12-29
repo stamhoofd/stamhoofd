@@ -41,13 +41,19 @@ const LOW_BALANCE_RATIO = 0.2;
  */
 export class CreditService {
     /**
-     * Credits and purchase orders are only used to pay Stamhoofd for now.
+     * Credits and purchase orders are only used to pay Stamhoofd for now, never on other platforms.
      */
+    static async isSeller(organizationId: string) {
+        return (
+            STAMHOOFD.userMode === 'organization' &&
+            organizationId === (await Platform.getShared()).membershipOrganizationId
+        );
+    }
+
     static async isEnabled(sellingOrganization: Organization, payingOrganization: Organization) {
         const platform = await Platform.getShared();
         return (
-            STAMHOOFD.userMode === 'organization' &&
-            sellingOrganization.id === platform.membershipOrganizationId &&
+            (await this.isSeller(sellingOrganization.id)) &&
             (platform.config.featureFlags.includes(CREDITS_FEATURE_FLAG) ||
                 payingOrganization.privateMeta.featureFlags.includes(CREDITS_FEATURE_FLAG))
         );

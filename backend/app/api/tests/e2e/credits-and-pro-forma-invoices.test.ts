@@ -18,7 +18,7 @@ import {
 import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
 import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
 import { ProFormaInvoice } from '@stamhoofd/models/models/ProFormaInvoice.js';
-import { EmailMocker } from '@stamhoofd/email';
+import { Email, EmailMocker } from '@stamhoofd/email';
 import { SQL } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import {
@@ -72,6 +72,7 @@ import { PaymentReallocationService } from '../../src/services/PaymentReallocati
 import { CreditPaymentService } from '../../src/services/CreditPaymentService.js';
 import { CreditService } from '../../src/services/CreditService.js';
 import { AuthenticatedStructures } from '../../src/helpers/AuthenticatedStructures.js';
+import { sendCreditsCopy } from '../../src/helpers/sendCreditsCopy.js';
 import { InvoiceService } from '../../src/services/InvoiceService.js';
 import { InvoicePdfService } from '../../src/services/InvoicePdfService.js';
 import { InvoiceXMlService } from '../../src/services/InvoiceXMLService.js';
@@ -474,6 +475,71 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             expect(await getCopies(buyer)).toMatchObject([
                 { subject: expect.stringContaining(proFormaInvoice.number) },
             ]);
+        });
+
+        test('A failure does not affect the pro forma invoice and the invoice', async ({
+            onTestFinished,
+        }) => {
+            const spy = vi.spyOn(Email, 'getWebmasterFromEmail').mockImplementation(() => {
+                throw new Error('Failed');
+            });
+            onTestFinished(() => spy.mockRestore());
+            const buyer = await createBuyer();
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 200 * EURO }),
+            );
+            const { invoice } = await convert(buyer, proForma.id, 'BB-1');
+            expect(spy).toHaveBeenCalled();
+            expect(await getCopies(buyer)).toHaveLength(0);
+            expect(await getInvoices(buyer)).toMatchObject([{ id: invoice.id }]);
+            expect(await ProFormaInvoice.getByID(proForma.id, true)).toMatchObject({
+                invoiceId: invoice.id,
+            });
+        });
+
+        test('Get the invoice when its PDF is only created later', async () => {
+            const buyer = await createBuyer();
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 200 * EURO }),
+            );
+            const { invoice } = await convert(buyer, proForma.id, 'BB-1');
+            const model = await Invoice.getByID(invoice.id, true);
+            const count = (await getCopies(buyer)).length;
+
+            await InvoiceService.retryInvoiceGenerationAndSending(model);
+            expect(await getCopies(buyer)).toHaveLength(count);
+
+            model.pdf = null;
+            await InvoiceService.retryInvoiceGenerationAndSending(model);
+            expect(await getCopies(buyer)).toHaveLength(count + 1);
+        });
+
+        test('Never get invoices of other organizations', async () => {
+            const buyer = await createBuyer();
+            const proForma = await createProForma(
+                buyer,
+                buildCheckout(buyer.organization, { credits: 200 * EURO }),
+            );
+            const count = (await getCopies(buyer)).length;
+            const { customer, items, totalWithVAT } = proForma.invoice;
+            const send = async (organizationId: string) =>
+                await sendCreditsCopy({
+                    organizationId,
+                    title: 'Factuur',
+                    number: '1',
+                    customer,
+                    items,
+                    price: totalWithVAT,
+                    reference: null,
+                    pdf: null,
+                    filename: 'test.pdf',
+                });
+            await send(buyer.organization.id);
+            expect(await getCopies(buyer)).toHaveLength(count);
+            await send(seller.id);
+            expect(await getCopies(buyer)).toHaveLength(count + 1);
         });
 
         test('Do not get other pro forma invoices and invoices', async () => {
