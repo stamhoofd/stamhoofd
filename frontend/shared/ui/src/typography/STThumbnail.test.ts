@@ -486,13 +486,14 @@ test('the badge of an image that fills the square is dark gray, like the legacy 
 test.each([
     [undefined, 20],
     ['large', 24],
-] as const)('a large icon with icon size %s is %i px, 1.5 px right of the center like the legacy avatars', (iconSize, pixels) => {
+] as const)('a large icon with icon size %s is %i px, in the center of the square', (iconSize, pixels) => {
     const { container } = render(STThumbnail, { props: { icon: 'bank', iconSize, size: 'large' } });
     const square = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
     const icon = container.querySelector('.fallback-icon')!.getBoundingClientRect();
 
     expect(icon.width).toBe(pixels);
-    expect(icon.left - square.left).toBe((36 - pixels) / 2 + 1.5);
+    expect(icon.left - square.left).toBe((36 - pixels) / 2);
+    expect(icon.top - square.top).toBe((36 - pixels) / 2);
 });
 
 test('stacks several badges from top to bottom in the corner, like the legacy payment rows', () => {
@@ -684,7 +685,6 @@ test('draws the svg of an own icon in the color of the thumbnail, at the size of
     const { container } = render(STThumbnail, { props: { svg, color: '#0053ff', size: 'large' } });
     const icon = container.querySelector('svg')!;
     expect(icon.getBoundingClientRect().width).toBe(20);
-    // An icon of the icon font is moved a little to the right, but an svg is exactly in the middle
     const center = (element: Element) => element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2;
     expect(center(icon)).toBeCloseTo(center(container.querySelector('.st-thumbnail')!));
     expect(getComputedStyle(icon.querySelector('path')!).fill).toBe(getComputedStyle(container.querySelector('.st-thumbnail')!).color);
