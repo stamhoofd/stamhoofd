@@ -8,7 +8,7 @@
                 </p>
             </template>
         </STNavigationBar>
-        <component :is="embedded ? 'div' : 'main'" :class="{ container: embedded, small: true }">
+        <component :is="embedded ? 'div' : 'main'" ref="content" :class="{ container: embedded, small: true }">
             <!-- Embedded on the page of the webshop, which already has a title (often the same as the product) -->
             <h1 v-if="!embedded">
                 {{ cartItem.product.name }}
@@ -18,7 +18,7 @@
             </h2>
 
             <ImageGallery :images="images" />
-            <ProductDescription v-if="!cartItem.product.description.isEmpty" class="description" :description="cartItem.product.description" />
+            <ProductDescription v-if="!cartItem.product.description.isEmpty" ref="description" class="description" :description="cartItem.product.description" :max-height="descriptionLimit" @expand="expandDescription" />
 
             <p v-if="oldItem && oldItem.cartError" class="error-box small">
                 {{ oldItem.cartError.getHuman() }}
@@ -143,7 +143,7 @@
                 <PriceBreakdownBox :price-breakdown="pricedCheckout.priceBreakown" />
             </div>
 
-            <div v-if="canOrder && embedded" class="style-button-bar">
+            <div v-if="canOrder && !stickySaveButton" class="style-button-bar">
                 <LoadingButton :loading="loading" class="max">
                     <button ref="orderButton" class="button primary full" type="submit" data-testid="save-button">
                         <span v-if="saveButton.iconLeft" :class="'icon ' + saveButton.iconLeft" />
@@ -153,9 +153,12 @@
                     </button>
                 </LoadingButton>
             </div>
+
+            <!-- Embedded: the page around the form has its own hint -->
+            <OrderHint v-if="canOrder && !stickySaveButton && !embedded" :text="saveButton.text" :target="orderButton" :whole-target="true" :get-form-start="getFormStart" />
         </component>
 
-        <STToolbar v-if="canOrder && !embedded">
+        <STToolbar v-if="canOrder && stickySaveButton">
             <template #right>
                 <LoadingButton :loading="loading">
                     <button class="button primary" type="submit" data-testid="save-button">
@@ -182,7 +185,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { patchObject } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Ref } from 'vue';
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { getCartItemButtonPrice, priceCartItem } from '../helpers/priceCartItem';
 import { getOrderButtonText } from '../helpers/webshopWording';
@@ -202,11 +205,13 @@ import { CenteredMessage } from '../overlays/CenteredMessage';
 import PriceInputBox from '#inputs/PriceInputBox.vue';
 import FieldBox from './FieldBox.vue';
 import OptionMenuBox from './OptionMenuBox.vue';
+import OrderHint from './OrderHint.vue';
 import PriceBreakdownBox from './PriceBreakdownBox.vue';
 import ProductDescription from './ProductDescription.vue';
 import ImageGallery from '#images/ImageGallery.vue';
 import FillRecordCategoryBox from '#records/components/FillRecordCategoryBox.vue';
 import CustomerInputs from './CustomerInputs.vue';
+import { useDescriptionLimit } from './useDescriptionLimit';
 import { validateUitpasNumbers } from './validateUitpasNumbers';
 
 const props = withDefaults(defineProps<{
@@ -236,6 +241,11 @@ const props = withDefaults(defineProps<{
      * Pass the item that is in the cart as both `cartItem` and `oldItem`, so it is edited in place.
      */
     liveSaveHandler?: ((item: CartItem) => void) | null;
+    /**
+     * The visitor already continued from this form before, e.g. when a later checkout step is restored after a reload.
+     * Going back to this view from a later step is detected by the view itself.
+     */
+    completedBefore?: boolean;
 }>(), {
     admin: false,
     oldItem: null,
@@ -243,6 +253,7 @@ const props = withDefaults(defineProps<{
     embedded: false,
     title: '',
     liveSaveHandler: null,
+    completedBefore: false,
 });
 
 const present = usePresent();
@@ -424,6 +435,31 @@ function chooseSeats() {
     }
 }
 
+// Set when the view is shown again, not when it is hidden: the button would move while the view animates out
+const returned = ref(false);
+let wasDeactivated = false;
+onDeactivated(() => {
+    wasDeactivated = true;
+});
+onActivated(() => {
+    if (wasDeactivated) {
+        returned.value = true;
+    }
+});
+
+/**
+ * The first time, the save button is below the form: when it is always visible, a visitor doesn't notice the choices below
+ * a long description. It stays visible at the bottom when there is nothing to choose, or when the choices were already made:
+ * after returning to this step, or when editing an item. With live editing, `oldItem` is also set for a new item.
+ */
+const stickySaveButton = computed(() => {
+    if (props.embedded) {
+        return false;
+    }
+    const isEditing = !!props.oldItem && !props.liveSaveHandler;
+    return props.admin || !hasInputs.value || isEditing || props.completedBefore || returned.value;
+});
+
 const cartEnabled = computed(() => props.webshop.shouldEnableCart);
 
 const saveButton = computed(() => {
@@ -554,6 +590,40 @@ watch(() => product.value.enableCustomer, (enabled) => {
     }
 }, { immediate: true });
 
+/**
+ * Whether there is anything to choose or fill in below the description. Also add a new kind of input to
+ * `productHasChoices` of the webshop, which tells the same about a product that is not in an item yet.
+ */
+const hasInputs = computed(() => {
+    return product.value.filteredPrices({ admin: props.admin }).length > 1
+        || props.cartItem.productPrice.allowCustomPrice
+        || product.value.optionMenus.length > 0
+        || product.value.customFields.length > 0
+        || product.value.enableCustomer
+        || (canOrder.value && (canSelectAmount.value || props.cartItem.productPrice.uitpasBaseProductPriceId !== null));
+});
+
+const content = useTemplateRef<HTMLElement>('content');
+const description = useTemplateRef<InstanceType<typeof ProductDescription>>('description');
+const { limit: descriptionLimit, expand: expandDescription } = useDescriptionLimit({
+    description: computed(() => description.value?.visiblePart ?? null),
+    content,
+    hasForm: hasInputs,
+    embedded: () => props.embedded,
+});
+
+/**
+ * The line above the title of the first part of the form. Null when there is nothing to choose or fill in.
+ */
+function getFormStart(): HTMLElement | null {
+    if (!content.value || !hasInputs.value) {
+        return null;
+    }
+    const line = content.value.querySelector<HTMLElement>(':scope > hr, :scope > .container > hr');
+    // Hidden when nothing precedes the form
+    return line && line.getClientRects().length > 0 ? line : content.value;
+}
+
 const customerRecordCategory = computed(() => product.value.enableCustomer ? product.value.resolvedCustomerSettings.recordCategory : null);
 
 function patchRecordAnswers(patch: PatchAnswers) {
@@ -607,7 +677,7 @@ const shouldNavigateAway = async () => {
     });
 };
 
-// Embedded: the button that continues the order, null when the product can't be ordered (e.g. sold out)
+// The save button below the form, null when it is in the toolbar or when the product can't be ordered (e.g. sold out)
 const orderButton = useTemplateRef<HTMLButtonElement>('orderButton');
 const orderButtonText = computed(() => saveButton.value.text);
 
@@ -615,6 +685,7 @@ defineExpose({
     shouldNavigateAway,
     orderButton,
     orderButtonText,
+    getFormStart,
 });
 
 </script>
@@ -644,6 +715,32 @@ defineExpose({
     .button-total {
         opacity: 0.7;
         padding-left: 5px;
+    }
+
+    &:not(.embedded) > main {
+        > .order-hint {
+            // Sticky elements stay above the bottom padding of the scroll area (see main in st-view.scss): move the hint to the
+            // bottom of the screen, behind an open keyboard
+            bottom: calc(-1 * (var(--st-vertical-padding, 20px) + max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px), var(--bottom-padding, 0px))));
+        }
+
+        // The hint scrolls to this button: it ends up where the button of the hint was, not against the bottom of the screen
+        > .style-button-bar button {
+            scroll-margin-bottom: calc(15px + max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px)) - var(--order-hint-height, 0px));
+        }
+    }
+
+    // The space that useDescriptionLimit keeps between the form and the bottom of the screen
+    &.embedded > .container {
+        scroll-margin-bottom: calc(15px + max(var(--st-safe-area-bottom, 0px), var(--bottom-padding, 0px)));
+    }
+
+    // The hint scrolls to the first line of the form (or the form itself): just below the navigation bar that lies over the
+    // scroll area. The line itself is hidden behind the bar, its margin is the space above the title.
+    > main, &.embedded > .container {
+        &, > hr, > .container > hr {
+            scroll-margin-top: calc(var(--st-navigation-bar-correction, 0px) - 2px);
+        }
     }
 
     // Embedded without a title: no line above the first part of the form (e.g. the prices) when nothing precedes it

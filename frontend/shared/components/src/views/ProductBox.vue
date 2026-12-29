@@ -12,7 +12,7 @@
 
                 <p v-if="(product.type === 'Ticket' || product.type === 'Voucher') && product.location" class="description" v-text="product.location.name" />
                 <p v-if="(product.type === 'Ticket' || product.type === 'Voucher') && product.dateRange" class="description" v-text="formatDateRange(product.dateRange)" />
-                <p v-else-if="!product.description.isEmpty" class="description" v-text="descriptionText" />
+                <p v-else-if="!product.description.isEmpty" class="description" v-text="getProductShortDescription(product)" />
 
                 <p class="price">
                     <span v-if="priceString" class="price-value">{{ priceString }}</span>
@@ -44,6 +44,7 @@ import type { useDismiss } from '@stamhoofd/browser-navigation';
 import type { Checkout, Product, ProductDateRange, Webshop } from '@stamhoofd/structures';
 import { CartItem } from '@stamhoofd/structures';
 import { getProductPriceText } from '#helpers/productPriceText.ts';
+import { getProductShortDescription } from '#helpers/productShortDescription.ts';
 import { getProductStockTag } from './productStockTag';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
@@ -77,9 +78,6 @@ const count = computed(() => {
         return prev + item.amount;
     }, 0);
 });
-
-// Only two lines are visible: don't waste them on the empty lines between paragraphs
-const descriptionText = computed(() => props.product.description.text.trim().replace(/\s*\n\s*/g, '\n'));
 
 const imageResolution = computed(() => props.product.images[0]?.getResolutionForSize(100, 100));
 const imageSrc = computed(() => imageResolution.value?.file.getPublicPath());

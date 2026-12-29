@@ -42,11 +42,12 @@ export function getProductListGroups(webshop: Webshop, options: { title?: string
 }
 
 /**
- * Date, location and price of a product in one line, or its description when it has none of those
+ * Date, location and price of a product in one line. Empty when it has none of those: the lists then show the start of
+ * its description
  *
  * @param priceText The price as the list shows it, e.g. empty when the prices are listed below the product
  */
-export function getProductListDescription(product: Product, priceText: string) {
+export function getProductListDetails(product: Product, priceText: string) {
     const parts: string[] = [];
     if (product.dateRange) {
         parts.push(Formatter.capitalizeFirstLetter(product.dateRange.toString()));
@@ -57,9 +58,6 @@ export function getProductListDescription(product: Product, priceText: string) {
     if (priceText) {
         parts.push(priceText);
     }
-    if (parts.length === 0 && !product.description.isEmpty) {
-        return product.description.text;
-    }
     return parts.join(' • ');
 }
 
@@ -69,7 +67,7 @@ export function canOrderProduct(product: Product) {
 
 /**
  * Whether the order form of a product (CartItemView) asks anything of the visitor: a price, options, fields, a
- * participant, seats, UiTPAS numbers or an amount
+ * participant, seats, UiTPAS numbers or an amount. Also add a new kind of input to `hasInputs` of CartItemView.
  */
 export function productHasChoices(product: Product, webshop: Webshop) {
     return product.filteredPrices({ admin: false }).length > 1
