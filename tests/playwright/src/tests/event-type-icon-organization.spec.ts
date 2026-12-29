@@ -65,7 +65,9 @@ test.describe('Icon of an event type', () => {
 
         await row.click();
         await picker.click();
+        await page.getByRole('button', { name: 'Eigen icoon' }).click();
         await page.getByTestId('icon-file-input').setInputFiles(await createPhoto(page));
+        await page.getByRole('button', { name: 'Icoon gebruiken' }).click();
         await expect(picker.locator('img')).toBeVisible();
         await page.getByTestId('save-button').click();
         await expect(row.locator('img')).toBeVisible();

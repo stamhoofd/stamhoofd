@@ -1,7 +1,7 @@
 <template>
     <!-- Too narrow for an error: that shows above the form or in a toast -->
     <STInputBox v-slot="{ id }" :title="$t('Icoon')" :error-box="null">
-        <STIconPicker :id="id" v-model="picked" v-model:color="pickedColor" :label="$t('Icoon')" :loading="uploading" :disabled="uploading" :load-more-icons="loadMaterialIcons" data-testid="icon-picker" @upload="uploadImage" />
+        <STIconPicker :id="id" v-model="picked" v-model:color="color" :label="$t('Icoon')" optional :placeholder="defaultLook.icon" :placeholder-color="defaultLook.color" :loading="uploading" :disabled="uploading" :load-more-icons="loadMaterialIcons" data-testid="icon-picker" @upload="uploadImage" />
     </STInputBox>
 </template>
 
@@ -26,7 +26,7 @@ import STInputBox from './STInputBox.vue';
 const props = defineProps<{
     /** The validator of the form that saves the icon */
     validator: Validator;
-    /** Shown as long as nothing is chosen */
+    /** Shown as long as nothing is chosen, and what users can go back to */
     defaultLook: { icon: PickedIcon; color: string };
 }>();
 
@@ -40,19 +40,14 @@ const errorBox = ref<ErrorBox | null>(null);
 useImageErrorToast(errorBox);
 
 const picked = computed<PickedIcon | null>({
-    get: () => getPickedIcon(model.value) ?? props.defaultLook.icon,
+    get: () => getPickedIcon(model.value),
     set: (icon) => {
-        // An own image is already saved in the model
-        if (icon && !('src' in icon)) {
+        if (!icon) {
+            model.value = null;
+        } else if (!('src' in icon)) {
+            // An own image is already saved in the model
             model.value = CustomIcon.create('svg' in icon ? { svg: icon.svg } : { name: icon.icon });
         }
-    },
-});
-
-const pickedColor = computed<string | null>({
-    get: () => color.value ?? props.defaultLook.color,
-    set: (value) => {
-        color.value = value;
     },
 });
 

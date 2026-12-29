@@ -142,10 +142,10 @@ test.each([false, true])('the chosen icon and color are saved, built-in: %s', as
     const { save, saved, present } = setup({ type, isBuiltIn });
     await page.getByTestId('icon-picker').click();
     await vi.waitFor(() => expect(present).toHaveBeenCalled());
-    const { getIcon, getColor, chooseHandler, colorHandler } = present.mock.calls[0][0].components[0].properties;
+    const { getIcon, getColor, placeholder, placeholderColor, chooseHandler, colorHandler } = present.mock.calls[0][0].components[0].properties.root.properties;
+    expect([getIcon(), getColor()]).toEqual([null, null]);
     // What the list shows for a type without an icon
-    expect(getIcon()).toEqual({ icon: 'calendar' });
-    expect(getColor()).toBe('#6b6b6b');
+    expect([placeholder, placeholderColor]).toEqual([{ icon: 'calendar' }, '#6b6b6b']);
     chooseHandler({ svg: '<svg></svg>' });
     chooseHandler({ icon: 'music' });
     colorHandler('#7c4dff');

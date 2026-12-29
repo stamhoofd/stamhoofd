@@ -7,7 +7,7 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <IconInput v-if="isBuiltIn" v-model="icon" v-model:color="color" :default-look="defaultEventTypeLook" :validator="errors.validator" />
+        <IconInput v-if="isBuiltIn" v-model="icon" v-model:color="color" :default-look="platformLook" :validator="errors.validator" />
         <template v-else>
             <IconNameInput v-model:name="name" v-model:icon="icon" v-model:color="color" :default-look="defaultEventTypeLook" :placeholder="$t('Bv. repetitie')" :error-box="errors.errorBox" :validator="errors.validator" />
             <STInputBox v-slot="{ id, describedBy }" class="max" :title="$t('%6o')" error-fields="description" :error-box="errors.errorBox">
@@ -74,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePlatform } from '#hooks/usePlatform.ts';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import JumpToContainer from '#containers/JumpToContainer.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -111,7 +112,7 @@ import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
-import { defaultEventTypeLook } from './eventTypeLook';
+import { defaultEventTypeLook, getEventTypeLook } from './eventTypeLook';
 
 const props = defineProps<{
     /** A built-in type is also passed as a type of the organization, with the defaults the organization chose for it. */
@@ -143,6 +144,13 @@ const name = computed({
 const description = computed({
     get: () => patched.value.description,
     set: description => addPatch({ description }),
+});
+
+const platform = usePlatform();
+/** Without an own icon, a built-in type has the one of the platform */
+const platformLook = computed(() => {
+    const type = platform.value.config.eventTypes.find(t => t.id === props.type.id);
+    return type ? getEventTypeLook(type) : defaultEventTypeLook;
 });
 
 const icon = computed({

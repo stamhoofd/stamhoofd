@@ -29,7 +29,7 @@ test('nothing else can be chosen or saved while an own image uploads', async () 
     const picker = page.getByTestId('icon-picker');
     await picker.click();
     await vi.waitFor(() => expect(present).toHaveBeenCalled());
-    present.mock.calls[0][0].components[0].properties.uploadHandler(new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' }));
+    present.mock.calls[0][0].components[0].properties.root.properties.uploadHandler(new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' }));
 
     await expect.element(picker).toBeDisabled();
     expect(await validator.validate()).toBe(false);
