@@ -67,9 +67,10 @@ export class TabBarItemGroup {
         return true;
     }
 
-    /** The first badge of the items, so it is also visible while the menu of the group is closed. */
+    /** The sum of the badges of the items, which are counts, so it is also visible while the menu of the group is closed. */
     get badge(): string {
-        return this.items.map(item => unref(item.badge)).find(badge => !!badge) ?? '';
+        const total = this.items.reduce((sum, item) => sum + (Number(unref(item.badge)) || 0), 0);
+        return total > 0 ? total.toString() : '';
     }
 
     isSelected(selectedItem: TabBarItem | Ref<TabBarItem> | null) {

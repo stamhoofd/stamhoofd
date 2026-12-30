@@ -47,13 +47,11 @@
 </template>
 
 <script setup lang="ts">
-import { reportBrowserException } from '#errors/reportCaughtException';
 import { useShow } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { CountFilteredRequest, JudicialRecordReviewDecision, JudicialRecordStatus } from '@stamhoofd/structures';
-import { onActivated, onMounted, ref } from 'vue';
+import { JudicialRecordStatus } from '@stamhoofd/structures';
+import { onActivated, onMounted } from 'vue';
 import { AsyncComponent } from '../containers/AsyncComponent';
-import { useJudicialRecordsObjectFetcher } from '../fetchers/useJudicialRecordsObjectFetcher';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
@@ -62,30 +60,17 @@ import { useOrganization } from '../hooks/useOrganization';
 import SecurityKeysListItem from '../security-keys/SecurityKeysListItem.vue';
 import { useHasSecurityKey } from '../security-keys/useHasSecurityKey.ts';
 import JudicialRecordSecurityKeyNotice from './JudicialRecordSecurityKeyNotice.vue';
+import { useWaitingJudicialRecords } from './useWaitingJudicialRecords';
 
 const show = useShow();
 const auth = useAuth();
 const organization = useOrganization();
 const { hasSecurityKey, addSecurityKey } = useHasSecurityKey();
-const fetcher = useJudicialRecordsObjectFetcher();
-
-/** Null until it is known, and when it could not be asked: the list is still worth opening without it. */
-const waitingCount = ref<number | null>(null);
-
-async function loadWaitingCount() {
-    try {
-        waitingCount.value = await fetcher.fetchCount(new CountFilteredRequest({
-            filter: { reviewDecision: JudicialRecordReviewDecision.UnderReview },
-        }));
-    } catch (error) {
-        reportBrowserException('browser.components.judicial_records_view', error);
-        console.error(error);
-    }
-}
+const { waitingCount, reloadWaitingCount } = useWaitingJudicialRecords();
 
 // Also when coming back from the table, where extracts were decided meanwhile
-onMounted(loadWaitingCount);
-onActivated(loadWaitingCount);
+onMounted(reloadWaitingCount);
+onActivated(reloadWaitingCount);
 
 /** A temporary rejection asks the member for another extract, so they are as missing as one who never uploaded. */
 const missingFilter: StamhoofdFilter = {

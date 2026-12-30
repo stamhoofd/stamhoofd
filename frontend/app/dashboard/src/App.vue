@@ -13,6 +13,7 @@ import { openNolt, useOpenPendingNoltLogin } from '@stamhoofd/components/helpers
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { canOpenJudicialRecords, createJudicialRecordsTab } from '@stamhoofd/components/judicial-record/judicialRecordsTab.ts';
+import { useWaitingJudicialRecordsBadge } from '@stamhoofd/components/judicial-record/useWaitingJudicialRecords.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
@@ -197,7 +198,8 @@ function getRoot() {
         }),
     });
 
-    const judicialRecordsTab = createJudicialRecordsTab();
+    const canReviewJudicialRecords = computed(() => canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization: context.value.organization }));
+    const judicialRecordsTab = createJudicialRecordsTab({ badge: useWaitingJudicialRecordsBadge(canReviewJudicialRecords) });
 
     const sharedMoreItems: TabBarItem[] = [];
 
@@ -296,7 +298,7 @@ function getRoot() {
                 ],
             });
 
-            if (canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization })) {
+            if (canReviewJudicialRecords.value) {
                 moreTab.items.unshift(judicialRecordsTab);
             }
 
