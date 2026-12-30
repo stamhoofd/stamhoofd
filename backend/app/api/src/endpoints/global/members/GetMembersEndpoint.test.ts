@@ -1,3 +1,4 @@
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
 import type {
@@ -1646,6 +1647,72 @@ describe('Endpoint.GetMembersEndpoint', () => {
             expect(
                 response.body.results.members[0].details.recordAnswers.get(record.id)?.stringValue,
             ).toBe(value);
+        });
+
+        test('Allowed: A platform admin without organization scope reads the record answers of each organization in userMode organization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            const createMember = async () => {
+                const category = await new RecordCategoryFactory({
+                    records: [{ type: RecordType.Text }],
+                }).create();
+                const organization = await new OrganizationFactory({}).create();
+                organization.meta.recordsConfiguration.recordCategories = [category];
+                await organization.save();
+                const member = await new MemberFactory({ organization }).create();
+                return { member, record: category.records[0] };
+            };
+            const first = await createMember();
+            const second = await createMember();
+
+            for (const { member } of [first, second]) {
+                for (const { record } of [first, second]) {
+                    member.details.recordAnswers.set(
+                        record.id,
+                        RecordTextAnswer.create({ settings: record, value: 'Answer' }),
+                    );
+                }
+                await member.save();
+            }
+
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const report = vi.fn();
+            const unsubscribe = subscribeToExceptions(report);
+
+            try {
+                const response = await testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        query: new LimitedFilteredRequest({
+                            filter: { id: { $in: [first.member.id, second.member.id] } },
+                            limit: 10,
+                        }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                );
+
+                // Only the records of the member's own organization are returned
+                const recordIds = new Map(
+                    response.body.results.members.map((m) => [
+                        m.id,
+                        [...m.details.recordAnswers.keys()],
+                    ]),
+                );
+                expect(recordIds).toEqual(
+                    new Map([
+                        [first.member.id, [first.record.id]],
+                        [second.member.id, [second.record.id]],
+                    ]),
+                );
+                expect(report).not.toHaveBeenCalled();
+            } finally {
+                unsubscribe();
+            }
         });
 
         test('Not allowed: A platform admin cannot filter on record answer if no permission for all members', async () => {
