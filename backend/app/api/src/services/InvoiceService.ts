@@ -590,9 +590,9 @@ export class InvoiceService {
     }
 
     static async sendCustomerEmail(invoice: Invoice, organization: Organization) {
+        // The accounting address replaces the address of the payer, like in the XML of the invoice
         let email =
-            (invoice.customer.email || invoice.customer.company?.administrationEmail) ?? undefined;
-        let bcc = invoice.customer.company?.administrationEmail;
+            (invoice.customer.company?.administrationEmail || invoice.customer.email) ?? undefined;
 
         if (!email && invoice.payingOrganizationId) {
             const payingOrganization = await Organization.getByID(invoice.payingOrganizationId);
@@ -601,10 +601,6 @@ export class InvoiceService {
                     (await OrganizationAdminService.getInvoicingToEmail(payingOrganization)) ??
                     undefined;
             }
-        }
-
-        if (bcc === email) {
-            bcc = undefined;
         }
 
         if (!email) {
@@ -620,40 +616,6 @@ export class InvoiceService {
 
         const pdf = await invoice.pdf?.withSignedUrl();
         const xml = await invoice.xml?.withSignedUrl();
-
-        const recipients = [
-            Recipient.create({
-                email,
-                replacements: [
-                    Replacement.create({
-                        token: 'invoiceNumber',
-                        value: invoice.number ?? '',
-                    }),
-                    Replacement.create({
-                        token: 'totalPrice',
-                        value: Formatter.price(Math.abs(invoice.totalWithVAT)),
-                    }),
-                ],
-            }),
-        ];
-
-        if (bcc) {
-            recipients.push(
-                Recipient.create({
-                    email: bcc,
-                    replacements: [
-                        Replacement.create({
-                            token: 'invoiceNumber',
-                            value: invoice.number ?? '',
-                        }),
-                        Replacement.create({
-                            token: 'totalPrice',
-                            value: Formatter.price(Math.abs(invoice.totalWithVAT)),
-                        }),
-                    ],
-                }),
-            );
-        }
 
         await sendEmailTemplate(organization, {
             recipients: [

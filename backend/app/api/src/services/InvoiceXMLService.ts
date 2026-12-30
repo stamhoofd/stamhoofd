@@ -94,7 +94,7 @@ export class InvoiceXMlService {
         const multiplyAmounts = invoice.totalWithVAT < 0 ? -1 : 1;
 
         let customerEmail: string | null =
-            company.administrationEmail ?? invoice.customer.email ?? null;
+            (company.administrationEmail || invoice.customer.email) ?? null;
         if (!customerEmail && invoice.payingOrganizationId) {
             const payingOrganization = await Organization.getByID(invoice.payingOrganizationId);
             if (payingOrganization) {
