@@ -1,5 +1,6 @@
 import type { ViewActionIcon } from '@stamhoofd/ui/actions/viewAction';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
+import type { ContextMenuLike } from '#overlays/ContextMenuTypes.ts';
 import type { MaybeRefOrGetter } from 'vue';
 import { computed, toValue } from 'vue';
 
@@ -8,30 +9,36 @@ type BaseViewAction = {
     name: string;
     enabled?: boolean;
     loading?: boolean;
+};
+
+type ViewActionHandler = {
     /** Gets the pressed button, or the menu button for an action in the menu, so it can open a menu there. */
     action: (button: HTMLElement) => unknown;
 };
 
 /** An action on the subject of a view, next to the main button of a SaveView. */
-export type SecondaryViewAction = BaseViewAction & ({
+export type SecondaryViewAction = BaseViewAction & ((ViewActionHandler & {
     /** What the user opened the view for, such as marking a transfer as paid or reviewing a notification: a button with text at the bottom. At most one per view. */
     placement: 'main';
     icon?: ViewActionIcon;
     /** Shown, but not possible yet, such as submitting an incomplete form. */
     disabled?: boolean;
     testId?: string;
-} | {
+}) | (ViewActionHandler & {
     /** Editing the whole view, or often used with an icon that is clear without text. In the navigation bar, at most three per view. */
     placement: 'icon';
     icon: string;
     testId?: string;
-} | {
+}) | ((ViewActionHandler | {
+    /** Opens a submenu instead */
+    childMenu: ContextMenuLike;
+}) & {
     /** Everything else, in the menu with more actions in the navigation bar. */
     placement?: 'menu';
     icon: string;
     /** Red, and in the last group of the menu. */
     destructive?: boolean;
-});
+}));
 
 /** Divides the actions of a view over its bars: the main button is in the toolbar at the bottom, everything else in the navigation bar. */
 export function useViewActions(actions: MaybeRefOrGetter<SecondaryViewAction[]>) {
@@ -53,7 +60,7 @@ export async function showViewActionsMenu(actions: SecondaryViewAction[], event:
         icon: action.icon,
         destructive: isDestructive(action),
         disabled: action.loading,
-        action: () => action.action(button),
+        ...('childMenu' in action ? { childMenu: action.childMenu } : { action: () => action.action(button) }),
     });
 
     await new ContextMenu([

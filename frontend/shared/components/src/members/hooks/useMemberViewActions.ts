@@ -15,7 +15,7 @@ import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { computed } from 'vue';
 
 /** What a parent can do with a member in the member portal. */
-export function useMemberViewActions(member: PlatformMember) {
+export function useMemberViewActions(member: PlatformMember, options: { getPictureAction: () => SecondaryViewAction | null }) {
     const $editMember = useEditMember();
     const present = usePresent();
     const dismiss = useDismiss();
@@ -64,10 +64,14 @@ export function useMemberViewActions(member: PlatformMember) {
         });
     }
 
-    return computed<SecondaryViewAction[]>(() => [
-        { name: $t('%fk', { member: member.patchedMember.firstName }), placement: 'main', action: addRegistration },
-        { name: $t('%XO'), placement: 'icon', icon: 'edit', testId: 'edit-member-button', action: editMember },
-        { name: nicknameText.value, icon: 'label', enabled: hasNickname.value, action: editNickname },
-        { name: $t('%ek'), icon: 'trash', destructive: true, enabled: member.patchedMember.registrations.length === 0, action: deleteMember },
-    ]);
+    return computed<SecondaryViewAction[]>(() => {
+        const pictureAction = options.getPictureAction();
+        return [
+            { name: $t('%fk', { member: member.patchedMember.firstName }), placement: 'main', action: addRegistration },
+            { name: $t('%XO'), placement: 'icon', icon: 'edit', testId: 'edit-member-button', action: editMember },
+            { name: nicknameText.value, icon: 'label', enabled: hasNickname.value, action: editNickname },
+            ...(pictureAction ? [pictureAction] : []),
+            { name: $t('%ek'), icon: 'trash', destructive: true, enabled: member.patchedMember.registrations.length === 0, action: deleteMember },
+        ];
+    });
 }

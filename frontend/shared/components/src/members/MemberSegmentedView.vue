@@ -12,10 +12,10 @@
         <main>
             <h1 class="style-navigation-title with-icons">
                 <span v-if="showProfilePictures" class="block-icon">
-                    <MemberProfilePicture :member="member" :editable="hasWrite" />
+                    <MemberProfilePicture ref="picture" :member="member" :editable="hasWrite" />
                 </span>
                 <span class="icon-spacer">{{ nickname ?? member.member.details.firstName }}</span>
-                <STButton v-if="nickname && hasWrite" variant="icon" size="tiny" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
+                <EditNicknameButton v-if="hasWrite" :member="member" />
             </h1>
 
             <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="getBuilder().deleteRegistration([member])" />
@@ -36,21 +36,21 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
-import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
+import { InMemoryTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
 import { useMemberAttendances } from '../attendance/useMemberAttendances.ts';
 import { useMemberTrust } from '../attendance/useMemberTrust.ts';
 import NewMemberNotice from '../attendance/NewMemberNotice.vue';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import EditNicknameButton from '#members/components/EditNicknameButton.vue';
 import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
 import { useMemberNickname } from '#members/hooks/useMemberNickname.ts';
-import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
 import { useMemberActions } from './classes/MemberActionBuilder';
 import { useEditMember } from './composables/useEditMember';
@@ -140,6 +140,7 @@ const canTrust = computed(() => !!organization.value
     && member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value.id }).length > 0);
 const trust = useMemberTrust(member, canTrust);
 const attendances = useMemberAttendances();
+const picture = useTemplateRef('picture');
 const buildActions = useMemberActions();
 const { hasNickname, nickname, editText: nicknameText, edit: editNickname } = useMemberNickname(() => member.value);
 
@@ -169,6 +170,13 @@ async function showContextMenu(event: MouseEvent) {
             singleSelection: true,
             handler: editNickname,
         }));
+    }
+    const pictureAction = picture.value?.viewAction;
+    if (pictureAction) {
+        const settings = { name: pictureAction.name, icon: pictureAction.icon, priority: 0, groupIndex: 7, singleSelection: true };
+        actions.push(pictureAction.childMenu
+            ? new MenuTableAction<PlatformMember>({ ...settings, childMenu: pictureAction.childMenu.getComponent() })
+            : new InMemoryTableAction<PlatformMember>({ ...settings, handler: pictureAction.action }));
     }
     if (attendances.canView(member.value)) {
         // Next to the history

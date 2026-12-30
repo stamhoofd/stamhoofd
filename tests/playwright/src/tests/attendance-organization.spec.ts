@@ -150,7 +150,8 @@ test.describe('Attendance', () => {
         await expect(view.getByTestId('edit-nickname-button')).toHaveCount(0);
         expect((await getDetails()).nickname).toBeNull();
 
-        await view.getByTestId('profile-picture-button').click();
+        await view.getByTestId('view-actions-more').click();
+        await page.getByText('Profielfoto', { exact: true }).click();
         await page.getByText('Toon aan andere leden').click();
         await expect.poll(async () => (await getDetails()).pictureConsent).toBe(false);
 

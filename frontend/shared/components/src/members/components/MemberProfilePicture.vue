@@ -1,7 +1,7 @@
 <template>
-    <ProfilePictureButton v-if="editable" v-slot="{ hoverIcon, loading }" :image="picture" :save="save" :menu="hasPrivacy" :menu-items="privacyItems">
-        <!-- A touch screen has no hover to show that the picture is a button. With a menu, the badge replaces the camera. -->
-        <MemberThumbnail :member="member" :hover-icon="hasPrivacy ? undefined : hoverIcon" :loading="loading" :badge="hasPrivacy ? { icon: 'more', size: 'medium' } : (isTouch ? { icon: hoverIcon } : null)" />
+    <ProfilePictureButton v-if="editable" ref="button" v-slot="{ hoverIcon, loading }" :image="picture" :save="save" :menu="hasPrivacy" :menu-items="privacyItems">
+        <!-- A touch screen has no hover to show that the picture is a button -->
+        <MemberThumbnail :member="member" :hover-icon="hasPrivacy ? 'more' : hoverIcon" :loading="loading" :badge="isTouch ? { icon: hoverIcon } : null" />
     </ProfilePictureButton>
     <MemberThumbnail v-else :member="member" />
 </template>
@@ -11,13 +11,14 @@ import { useAppContext } from '#context/appContext.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { useHasAttendance } from '#members/hooks/useHasAttendance.ts';
 import { usePatchMemberDetails } from '#members/hooks/usePatchMemberDetails.ts';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Image, PlatformMember } from '@stamhoofd/structures';
 import { MemberDetails } from '@stamhoofd/structures';
 import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer.ts';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import ProfilePictureButton from '../../images/ProfilePictureButton.vue';
 import MemberThumbnail from '../../thumbnails/MemberThumbnail.vue';
 
@@ -39,6 +40,10 @@ const hasPrivacy = computed(() => app === 'registration' && !user.value?.imperso
     && !!picture.value && !!details.value.showInAttendances?.value);
 
 async function save(profilePicture: Image | null) {
+    // Saved immediately, and the picture can not be restored
+    if (!profilePicture && !await CenteredMessage.confirm({ title: $t('Profielfoto van {name} verwijderen?', { name: details.value.firstName }), confirmText: $t('Verwijderen') })) {
+        return;
+    }
     await patchDetails(props.member, MemberDetails.patch({ profilePicture }));
 }
 
@@ -62,4 +67,17 @@ const privacyItems = computed(() => {
         },
     })];
 });
+
+const button = useTemplateRef('button');
+/** The same actions for the menu of the view, because it is not clear that the picture is a button. Null when it is not. */
+const viewAction = computed(() => {
+    const { value } = button;
+    if (!value) {
+        return null;
+    }
+    return picture.value
+        ? { name: $t('%aTJ'), icon: 'camera', childMenu: value.createMenu() }
+        : { name: $t('%aHs'), icon: 'camera', action: value.chooseFile };
+});
+defineExpose({ viewAction });
 </script>

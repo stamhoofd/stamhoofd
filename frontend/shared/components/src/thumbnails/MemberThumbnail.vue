@@ -8,7 +8,7 @@
         icon="user"
         :badge="badge?.icon"
         :badge-variant="badge?.variant ?? 'gray'"
-        :badge-size="badge?.size ?? (photo && !showProfilePictures ? 'medium' : 'small')"
+        :badge-size="photo && !showProfilePictures ? 'medium' : 'small'"
         :hover-icon="hoverIcon"
         :loading="loading"
         size="large"
@@ -31,7 +31,7 @@ import { getGroupIconImage } from './groupSquarePhoto.ts';
 const props = defineProps<{
     member: PlatformMember;
     /** Status of the member or their registration. Gray without a variant. */
-    badge?: (ThumbnailBadge & { size?: 'small' | 'medium' }) | null;
+    badge?: ThumbnailBadge | null;
     /** See STThumbnail */
     hoverIcon?: string;
     loading?: boolean;

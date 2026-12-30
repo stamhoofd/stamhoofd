@@ -11,6 +11,7 @@
 import { useImageErrorToast } from '#images/useImageErrorToast.ts';
 import { acceptedImages, useImageInput } from '#images/useImageInput.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Image } from '@stamhoofd/structures';
 import { getProfilePictureResolutions } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { computed, toRef, useTemplateRef } from 'vue';
@@ -58,21 +59,39 @@ async function onClick(event: MouseEvent) {
         chooseFile();
         return;
     }
-    await new ContextMenu([
+    await createMenu().show({ button: event.currentTarget as HTMLElement, yOffset: 5 });
+}
+
+function createMenu() {
+    return new ContextMenu([
         [
             new ContextMenuItem({ name: $t('%aRT'), icon: 'camera', action: chooseFile }),
             new ContextMenuItem({ name: $t('%aHG'), icon: 'crop', action: crop }),
         ],
-        ...(props.menuItems?.length ? [props.menuItems] : []),
+        props.menuItems ?? [],
         [
-            new ContextMenuItem({ name: $t('%aNg'), icon: 'trash', destructive: true, action: () => props.save(null) }),
+            new ContextMenuItem({ name: $t('%aNg'), icon: 'trash', destructive: true, action: remove }),
         ],
-    ]).show({ button: event.currentTarget as HTMLElement, yOffset: 5 });
+    ]);
+}
+
+async function remove() {
+    try {
+        await props.save(null);
+    } catch (error) {
+        Toast.fromError(error).show();
+    }
 }
 
 function chooseFile() {
     fileInput.value?.click();
 }
+
+defineExpose({
+    /** For the menu of the view around the picture */
+    chooseFile,
+    createMenu,
+});
 </script>
 
 <style lang="scss" scoped>
