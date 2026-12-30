@@ -1,4 +1,4 @@
-import { Formatter } from '@stamhoofd/utility';
+import { Formatter } from './Formatter.js';
 import { Interval } from 'luxon';
 
 /**
