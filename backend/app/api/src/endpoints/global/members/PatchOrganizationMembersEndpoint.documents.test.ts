@@ -29,6 +29,7 @@ import {
     DocumentData,
     DocumentStatus,
     Document as DocumentStruct,
+    FiscalOrganiserField,
     MemberDetails,
     MemberWithRegistrationsBlob,
     NationalRegisterNumberOptOut,
@@ -97,6 +98,17 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
             maxAge,
         }).createWithoutSave();
         template.settings.maxAgeSevereDisability = maxAgeSevereDisability;
+        // Without a company number, the certificates would also need the full address of the organiser
+        template.settings.fieldAnswers.set(
+            FiscalOrganiserField.CompanyNumber,
+            RecordTextAnswer.create({
+                settings: RecordSettings.create({
+                    id: FiscalOrganiserField.CompanyNumber,
+                    type: RecordType.Text,
+                }),
+                value: '0123456749',
+            }),
+        );
 
         if (withDebtor) {
             template.privateSettings.templateDefinition.documentFieldCategories.push(
@@ -677,6 +689,7 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
                 '{{ coalesce registration.days (days registration.startDate registration.endDate) }}|{{ div (div registration.price (coalesce registration.days (days registration.startDate registration.endDate)) round=true) 100 round=true }}';
             const context = DocumentRenderService.buildDocumentContext(
                 document,
+                activityTemplate,
                 organization,
                 await Platform.getSharedStruct(),
             );
