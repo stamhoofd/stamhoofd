@@ -5,7 +5,7 @@
         :filter-builders="filterBuilders"
         :title="title"
         :column-configuration-id="configurationId"
-        :default-filter="defaultFilter"
+        :default-filter="openWebshopsFilter"
         :actions="actions"
         :all-columns="allColumns"
         :list-fields="listFields"
@@ -25,17 +25,19 @@
 <script lang="ts" setup>
 import type { ComponentExposed } from '@stamhoofd/components/VueGlobalHelper.ts';
 import { useWebshopsObjectFetcher } from '@stamhoofd/components/fetchers/useWebshopsObjectFetcher.ts';
-import { useGetWebshopUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/webshops.ts';
+import { openWebshopsFilter, useGetWebshopUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/webshops.ts';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
+import type { ListRowPill } from '@stamhoofd/components/tables/classes/ListRow.ts';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
-import type { StamhoofdFilter, WebshopType, WebshopWithOrganization } from '@stamhoofd/structures';
-import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
+import type { WebshopType, WebshopWithOrganization } from '@stamhoofd/structures';
+import { getWebshopTypeName } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
+import { getWebshopStatusTag } from './getWebshopStatusTag.ts';
 import { webshopListRow } from './webshopListRow';
 
 type ObjectType = WebshopWithOrganization;
@@ -52,18 +54,12 @@ const modernTableView = ref(null) as Ref<null | ComponentExposed<typeof ModernTa
 const objectFetcher = useWebshopsObjectFetcher();
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 
-// Default filter: show Open webshops only.
-// We pass {status: {$eq: 'Open'}} which the MultipleChoiceFilterBuilder can parse.
-// The wrapFilter on the builder emits the correct $or filter to the backend
-// (since Open is stored as null in the DB).
-const defaultFilter: StamhoofdFilter = { status: WebshopStatus.Open };
-
-function getWebshopStatusStyle(status: WebshopStatus): string {
-    switch (status) {
-        case WebshopStatus.Open: return 'success';
-        case WebshopStatus.Closed: return 'error';
-        case WebshopStatus.Archived: return 'gray';
-        default: return '';
+function getStatusStyle({ variant }: ListRowPill): string {
+    switch (variant) {
+        case 'success': return 'success';
+        case 'error': return 'error';
+        case 'warning': return 'warn';
+        default: return 'gray';
     }
 }
 
@@ -106,15 +102,15 @@ const allColumns: Column<ObjectType, any>[] = [
         recommendedWidth: 160,
     }),
 
-    new Column<ObjectType, WebshopStatus>({
+    new Column<ObjectType, ListRowPill>({
         id: 'status',
         name: $t('%1JM'),
         allowSorting: false,
-        getValue: item => item.webshop.meta.status,
-        format: status => getWebshopStatusName(status),
-        getStyle: status => getWebshopStatusStyle(status),
+        getValue: item => getWebshopStatusTag(item.webshop),
+        format: status => status.label,
+        getStyle: getStatusStyle,
         minimumWidth: 80,
-        recommendedWidth: 120,
+        recommendedWidth: 200,
     }),
 
     new Column<ObjectType, number | null>({

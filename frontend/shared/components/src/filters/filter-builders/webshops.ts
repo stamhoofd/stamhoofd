@@ -1,4 +1,5 @@
-import { FilterWrapperMarker, WebshopStatus, WebshopType, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { FilterWrapperMarker, WebshopStatus, WebshopType, getWebshopStatusName, getWebshopTypeName, isEqualFilter } from '@stamhoofd/structures';
 import { DateFilterBuilder } from '../DateUIFilter';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
@@ -9,13 +10,21 @@ import type { UIFilterBuilders } from '../UIFilter';
 import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizations';
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 
+/**
+ * Customers can order right now, see Webshop.isClosed. A webshop without an opening or closing date also matches.
+ */
+export const openWebshopsFilter: StamhoofdFilter = {
+    status: WebshopStatus.Open,
+    openAt: { $lte: { $: '$now' } },
+    availableUntil: { $gte: { $: '$now' } },
+};
+
 export function useGetWebshopUIFilterBuilders() {
     const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ hidePersonalData: true });
     const organizationsRelationFetcher = useOrganizationsRelationFetcher();
 
     const getWebshopUIFilterBuilders = (): UIFilterBuilders => {
         // ModernTableView uses filterBuilders[0].fromFilter(defaultFilter) to restore state.
-        // The root group also reads the $or the defaultFilter uses for the status.
         const root = new GroupUIFilterBuilder({
             icon: 'category',
             builderGroups: [
@@ -25,6 +34,27 @@ export function useGetWebshopUIFilterBuilders() {
                             name: $t('%1Os'),
                             icon: 'text-style',
                             key: 'name',
+                        }),
+                        new MultipleChoiceFilterBuilder({
+                            name: $t('Nu open'),
+                            icon: 'clock',
+                            options: [
+                                new MultipleChoiceUIFilterOption($t('%wo'), 1),
+                                new MultipleChoiceUIFilterOption($t('%18s'), 0),
+                            ],
+                            wrapFilter: (filter) => {
+                                const choices = Array.isArray(filter) ? filter : [filter];
+                                if (choices.length !== 1) {
+                                    return null;
+                                }
+                                return choices[0] === 1 ? openWebshopsFilter : { $not: openWebshopsFilter };
+                            },
+                            unwrapFilter: (filter) => {
+                                if (isEqualFilter(filter, openWebshopsFilter)) {
+                                    return [1];
+                                }
+                                return isEqualFilter(filter, { $not: openWebshopsFilter }) ? [0] : null;
+                            },
                         }),
                         new MultipleChoiceFilterBuilder({
                             name: $t('%1JM'),
@@ -42,9 +72,6 @@ export function useGetWebshopUIFilterBuilders() {
                             wrapper: {
                                 status: { $in: FilterWrapperMarker },
                             },
-                            additionalUnwrappers: [{
-                                status: FilterWrapperMarker,
-                            }],
                         }),
                         new MultipleChoiceFilterBuilder({
                             name: $t('%1LP'),

@@ -11,7 +11,7 @@
             <STTitle size="large">
                 {{ title }}
                 <template #suffix>
-                    <STTag :label="statusLabel" :icon="statusVisual.icon" :variant="statusVisual.variant" />
+                    <STTag :label="status.label" :icon="status.icon" :variant="status.variant" />
                 </template>
             </STTitle>
 
@@ -75,13 +75,13 @@
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import type { WebshopWithOrganization } from '@stamhoofd/structures';
-import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
+import { WebshopStatus, getWebshopTypeName } from '@stamhoofd/structures';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
-import { webshopStatusVisuals } from './webshopListRow.ts';
+import { getWebshopStatusTag } from './getWebshopStatusTag.ts';
 
 const props = defineProps<{
     webshopWithOrganization: WebshopWithOrganization;
@@ -95,9 +95,7 @@ const title = computed(() => props.webshopWithOrganization.webshop.meta.name);
 
 const typeLabel = computed(() => getWebshopTypeName(props.webshopWithOrganization.webshop.meta.type));
 
-const statusLabel = computed(() => getWebshopStatusName(props.webshopWithOrganization.webshop.meta.status));
-
-const statusVisual = computed(() => webshopStatusVisuals[props.webshopWithOrganization.webshop.meta.status]);
+const status = computed(() => getWebshopStatusTag(props.webshopWithOrganization.webshop));
 
 const isArchived = computed(() => props.webshopWithOrganization.webshop.meta.status === WebshopStatus.Archived);
 
