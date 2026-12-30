@@ -5,11 +5,10 @@ import type { Ref } from 'vue';
 import { computed } from 'vue';
 import { formatAxis, formatItems, formatMetric, formatTickets } from './formatStatistics';
 import type { useStatisticsComparison } from './useStatisticsComparison';
-import { isInRange } from './useStatisticsPeriod';
 import type { useStatisticsPreferences } from './useStatisticsPreferences';
 import type { DateRange, ItemScope, StatisticsTotals } from './webshopStatistics';
 import { getAvailableIntervals, getDefaultInterval, getSeries, getTotalMoments } from './statisticsSeries';
-import { getDaysBetween, getOrderRange, getScanRange, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
+import { getDaysBetween, getOrderRange, getScanRange, isInRange, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
 
 /** The chart of the chosen metric, and in which intervals it is shown. */
 export function useStatisticsChart({ metric, metricNames, name, orders, filtered, selected, scope, periodRange, now, scanTotals, preferences: { preferences, savePreferences }, comparison: { comparedOrders, isWithWebshop, futureEnd } }: {

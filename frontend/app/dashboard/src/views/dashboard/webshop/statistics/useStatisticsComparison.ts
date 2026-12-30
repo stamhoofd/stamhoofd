@@ -12,10 +12,9 @@ import { useComparableWebshops, useComparedWebshop } from './useComparedWebshop'
 import { useSimilarWebshop } from './useSimilarWebshop';
 import type { useStatisticsFilters } from './useStatisticsFilters';
 import type { useStatisticsPeriod } from './useStatisticsPeriod';
-import { isInRange } from './useStatisticsPeriod';
 import type { useStatisticsPreferences } from './useStatisticsPreferences';
 import type { ItemScope, StatisticsTotals } from './webshopStatistics';
-import { getDaysBetween, getOrderRange, getTotals, shiftDate, StatisticsPeriod } from './webshopStatistics';
+import { getDaysBetween, getOrderRange, getTotals, isInRange, shiftDate, StatisticsPeriod } from './webshopStatistics';
 
 export type ComparedOrders = {
     name: string;

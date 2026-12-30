@@ -33,6 +33,10 @@ export enum StatisticsPeriod {
 
 export type DateRange = { start: Date; end: Date };
 
+export function isInRange(date: Date, range: DateRange | null) {
+    return !range || (date >= range.start && date <= range.end);
+}
+
 /**
  * Chooses which cart items count. Without a price, it tells whether an article can count at one of its prices. Null counts
  * everything, including delivery costs and administration fees.
@@ -79,7 +83,7 @@ export function getScanTickets(orders: PrivateOrderWithTickets[], scope: ItemSco
 
 /** Whether a ticket is scanned, in this period if there is one. */
 export function isScanned(ticket: TicketPrivate, period: DateRange | null) {
-    return !!ticket.scannedAt && (!period || (ticket.scannedAt >= period.start && ticket.scannedAt <= period.end));
+    return !!ticket.scannedAt && isInRange(ticket.scannedAt, period);
 }
 
 export type StatisticsTotals = {
@@ -87,7 +91,7 @@ export type StatisticsTotals = {
     orders: number;
     items: number;
     average: number;
-    /** What still has to be paid or given back for whole orders: a payment is not linked to one article. */
+    /** What still has to be paid for whole orders: a payment is not linked to one article. */
     openBalance: number;
     /** The sold articles that are a ticket, also when the ticket itself is not made yet because the order is not paid. */
     ticketItems: number;

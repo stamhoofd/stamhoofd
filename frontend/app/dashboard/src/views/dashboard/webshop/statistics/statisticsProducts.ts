@@ -64,6 +64,8 @@ export type StatisticsCategory = {
     /** The articles in the webshop and the ones that were sold before they were removed. */
     articles: { id: string; name: string }[];
     rows: StatisticsRow[];
+    /** Whether all rows are articles. A ticket for a whole order is not for one article, so it cannot be chosen. */
+    selectable: boolean;
     /** `maximum` is only for the scanned tickets. */
     total: { amount: number; price: number; maximum?: number; onlyTickets: boolean; occupancy?: Occupancy };
 };
@@ -77,7 +79,8 @@ function splitCategories(rows: StatisticsRow[], webshop: PrivateWebshop | null, 
             id,
             name,
             rows: included,
-            articles: Formatter.uniqueArray([...[...names.keys()].filter(includes), ...included.map(row => row.id)]).map(id => ({ id, name: names.get(id) ?? included.find(row => row.id === id)?.name ?? '' })),
+            selectable: included.every(row => row.id),
+            articles: Formatter.uniqueArray([...[...names.keys()].filter(includes), ...included.map(row => row.id).filter(Boolean)]).map(id => ({ id, name: names.get(id) ?? included.find(row => row.id === id)?.name ?? '' })),
             total: getTotal(included, includes),
         };
     };
@@ -159,15 +162,16 @@ export function getProductsByCategory(orders: PrivateOrderWithTickets[], scope: 
         }
     }
 
+    const others = new Set([...items.map(({ product }) => product), ...current.values()].filter(product => product.type !== ProductType.Ticket).map(product => product.id));
+    const counted = showStock ? getCountedProducts(webshop, orders).filter(product => !scope || scope(product)) : [];
     return splitCategories(rows, webshop, (rows, includes) => {
-        const included = new Set(rows.map(({ id }) => id));
-        const onlyTickets = [...items.map(({ product }) => product), ...current.values()].every(product => !included.has(product.id) || product.type === ProductType.Ticket);
+        const onlyTickets = !rows.some(({ id }) => others.has(id));
         return {
             amount: rows.reduce((total, row) => total + row.amount, 0),
             price: rows.reduce((total, row) => total + (row.price ?? 0), 0),
             onlyTickets,
             // Also counts what is left of the articles that were not sold yet
-            occupancy: getStock(getCountedProducts(webshop, orders).filter(product => includes(product.id) && (!scope || scope(product))), onlyTickets),
+            occupancy: getStock(counted.filter(product => includes(product.id)), onlyTickets),
         };
     });
 }

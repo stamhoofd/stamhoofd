@@ -8,10 +8,6 @@ import type { useStatisticsPreferences } from './useStatisticsPreferences';
 import type { DateRange } from './webshopStatistics';
 import { getOrderRange, StatisticsPeriod } from './webshopStatistics';
 
-export function isInRange(date: Date, range: DateRange | null) {
-    return !range || (date >= range.start && date <= range.end);
-}
-
 /** The period that the user chose. `now` moves along while the page stays open, also after midnight. */
 export function useStatisticsPeriod({ preferences, savePreferences }: Pick<ReturnType<typeof useStatisticsPreferences>, 'preferences' | 'savePreferences'>, orders: Readonly<Ref<PrivateOrderWithTickets[] | null>>, now: Readonly<Ref<Date>>) {
     const period = computed({

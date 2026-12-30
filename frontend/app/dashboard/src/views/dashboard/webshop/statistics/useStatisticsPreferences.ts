@@ -5,7 +5,7 @@ import type { DateRange } from './webshopStatistics';
 import { StatisticsInterval, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
 
 /** What the user chose. Everything else keeps its default. */
-interface StatisticsPreferences {
+export interface StatisticsPreferences {
     metric?: StatisticsMetric;
     period?: StatisticsPeriod;
     /** The dates of the custom period. */

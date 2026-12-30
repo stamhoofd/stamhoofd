@@ -1,5 +1,5 @@
 import { FilterWrapperMarker, LimitedFilteredRequest, Product, ProductDateRange, ProductPrice, ProductType } from '@stamhoofd/structures';
-import { describe, expect, test } from 'vitest';
+import { afterAll, describe, expect, test, vi } from 'vitest';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { page } from 'vitest/browser';
 import { openInFilterSheet } from '../../../tests/helpers/openFilterSheet';
@@ -10,6 +10,12 @@ import RelationUIFilterSheetView from '../RelationUIFilterSheetView.vue';
 function createTicket(name: string, date: string) {
     return Product.create({ name, type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: new Date(date), endDate: new Date(date) }), prices: [ProductPrice.create({ name: 'Volwassene' }), ProductPrice.create({ name: 'Kind' })] });
 }
+
+// A date in more than half a year also shows its year
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T12:00:00Z') });
+afterAll(() => {
+    vi.useRealTimers();
+});
 
 const friday = createTicket('Voorstelling', '2027-03-12T19:00:00Z');
 const saturday = createTicket('Voorstelling', '2027-03-13T19:00:00Z');

@@ -91,7 +91,7 @@ test.describe('Webshop statistics', () => {
 
         await test.step('compare with another webshop', async () => {
             await statistics.compareWith(otherWebshop.meta.name);
-            await expect(statistics.view.getByRole('tab', { name: 'Omzet' })).toContainText(/€ 40.*100%.*€ 20/);
+            await expect(statistics.view.getByRole('tab', { name: 'Omzet' })).toContainText(/€\s40.*100%.*€\s20/);
         });
     });
 

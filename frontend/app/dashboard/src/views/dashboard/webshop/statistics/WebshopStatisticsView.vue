@@ -9,7 +9,9 @@
                     {{ $t('%Pa') }}
                 </STTitle>
                 <div v-if="orders || !failed" ref="controls" class="statistics-controls" :data-loading="isReady ? undefined : ''">
-                    <STFilterButton v-if="canFilter" ref="filterButton" @click="openFilter" />
+                    <span v-if="canFilter" class="filter">
+                        <STFilterButton ref="filterButton" @click="openFilter" />
+                    </span>
                     <StatisticsDropdownButton v-model="period" :options="periodOptions" icon="calendar" :label="$t('%Ah')" :text="customRangeText" :range="customRange" :next="comparisonOptions.length > 1 ? comparisonChoice : undefined" />
                     <StatisticsDropdownButton v-if="display" v-model="display" :options="displayOptions" icon="stats" :label="$t('Weergave')" />
                     <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : comparisonName ? undefined : $t('Vergelijken met')" class="comparison">
@@ -58,69 +60,71 @@
                 </StatisticsMetrics>
             </div>
 
+            <!-- On a larger screen, the border of the card already separates the chart from the first list -->
+            <STSeparator smartphone-only />
+
             <template v-if="!isReady">
                 <template v-for="index of 2" :key="index">
-                    <STSeparator />
                     <StatisticsRowsSkeleton />
+                    <STSeparator v-if="index === 1" />
                 </template>
             </template>
 
             <template v-else>
                 <template v-for="category of categories" :key="category.id">
-                    <STSeparator />
-                    <StatisticsTitle :title="hasCategories ? category.name : showsScans ? $t('%V1') : $t('%Rv')" :filtered="canClearItems" :selectable="hasCategories && !canClearItems" data-testid="statistics-items-title" @clear="clearItemFilter" @select="selectArticles(category.articles)">
+                    <StatisticsTitle :title="hasCategories ? category.name : showsScans ? $t('%V1') : $t('%Rv')" :filtered="canClearItems" :selectable="hasCategories && !canClearItems && category.selectable" data-testid="statistics-items-title" @clear="clearItemFilter" @select="selectArticles(category.articles)">
                         <template v-if="getCategoryTotal(category)">
                             <StatisticsRing v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('%V1')" />
                             <StatisticsOccupancy v-else-if="category.total.occupancy" :occupancy="category.total.occupancy" />
                         </template>
                     </StatisticsTitle>
                     <STSecondaryText v-if="getCategoryTotal(category)" :label="getCategoryTotal(category)" class="subtitle" data-testid="statistics-category-total" />
-                    <StatisticsRows :rows="category.rows" :format-amount="formatItems" :type="showsScans ? 'progress' : rowType" :highest="highestProduct" :total="showsScans ? undefined : { ...category.total, name: hasCategories ? category.name : undefined }" :selectable="category.rows.every(row => row.id)" :selectable-prices="!hasPriceFilter" :format-missing="formatMissingScans" @select="row => selectArticles([row])" @select-price="selectPrice" />
+                    <StatisticsRows :rows="category.rows" :format-amount="formatItems" :type="showsScans ? 'progress' : rowType" :highest="highestProduct" :total="showsScans ? undefined : { ...category.total, name: hasCategories ? category.name : undefined }" :selectable="category.selectable" :selectable-prices="!hasPriceFilter" :format-missing="formatMissingScans" @select="row => selectArticles([row])" @select-price="selectPrice" />
+                    <STSeparator />
                 </template>
 
                 <template v-for="menu of optionMenus" :key="menu.id">
-                    <STSeparator />
                     <STTitle :level="2">
                         {{ menu.name }}
                     </STTitle>
                     <StatisticsRows :rows="menu.rows" :format-amount="formatItems" data-testid="statistics-option-menu" />
+                    <STSeparator />
                 </template>
 
                 <template v-if="moments.rows.length > 1">
-                    <STSeparator />
                     <STTitle :level="2">
                         {{ $t('Afhalen en leveren') }}
                     </STTitle>
                     <STSecondaryText v-if="moments.day" :label="moments.day" class="subtitle" />
                     <StatisticsRows :rows="moments.rows" :format-amount="formatItems" :type="rowType" />
+                    <STSeparator />
                 </template>
 
                 <template v-for="{ question, rows } of answers" :key="question.record.id">
-                    <STSeparator />
                     <StatisticsTitle :title="question.record.name.toString()" :filtered="isFilteredOn(question.builder)" @clear="selectOption(question.builder, null)" />
                     <StatisticsRows :rows="rows" :format-amount="formatOrders" :type="rowType" :limit="6" selectable data-testid="statistics-answers" @select="row => selectOption(question.builder, row.id)" />
+                    <STSeparator />
                 </template>
 
                 <template v-if="paymentStatuses.length">
-                    <STSeparator />
                     <StatisticsTitle :title="$t('%M6')" :filtered="isFilteredOn(filters.paymentStatus)" @clear="selectOption(filters.paymentStatus, null)" />
                     <StatisticsRows :rows="paymentStatuses" :format-amount="formatOrders" type="price" selectable @select="row => selectOption(filters.paymentStatus, row.id)" data-testid="statistics-payment-status" />
+                    <STSeparator />
                 </template>
 
                 <template v-if="paymentMethods.length">
-                    <STSeparator />
                     <StatisticsTitle :title="$t('%M7')" :filtered="isFilteredOn(filters.paymentMethod)" @clear="selectOption(filters.paymentMethod, null)" />
                     <StatisticsRows :rows="paymentMethods" :format-amount="formatOrders" type="price" selectable data-testid="statistics-payment-methods" @select="row => selectOption(filters.paymentMethod, row.id)" />
+                    <STSeparator />
                 </template>
 
                 <template v-if="discountCodes.length">
-                    <STSeparator />
                     <StatisticsTitle :title="$t('%QM')" :filtered="isFilteredOn(filters.discountCode)" @clear="selectOption(filters.discountCode, null)" />
                     <STSecondaryText :label="$t('Alle bestellingen met deze code, niet enkel de korting')" class="subtitle" />
                     <StatisticsRows :rows="discountCodes" :format-amount="formatOrders" :type="rowType" selectable data-testid="statistics-discount-codes" @select="row => selectOption(filters.discountCode, row.id)" />
+                    <STSeparator />
                 </template>
 
-                <STSeparator />
                 <STSecondaryText :label="footnote" data-testid="statistics-footnote" />
             </template>
         </template>
@@ -157,11 +161,11 @@ import { useStatisticsComparison } from './useStatisticsComparison';
 import { useStatisticsFilters } from './useStatisticsFilters';
 import { useStatisticsLists } from './useStatisticsLists';
 import { useStatisticsOrders } from './useStatisticsOrders';
-import { isInRange, useStatisticsPeriod } from './useStatisticsPeriod';
+import { useStatisticsPeriod } from './useStatisticsPeriod';
 import { useStatisticsPreferences } from './useStatisticsPreferences';
 import { useStatisticsReveal } from './useStatisticsReveal';
 import { useStatisticsTotals } from './useStatisticsTotals';
-import { StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
+import { isInRange, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
 
 const props = defineProps<{ webshopManager: WebshopManager }>();
 
@@ -257,12 +261,14 @@ onMounted(async () => {
     &[data-loading] {
         visibility: hidden;
     }
+}
+
+.filter {
+    display: flex;
 
     // The margin between the icon and the text, which is hidden on phones
-    > [data-filter-button] {
-        @media (max-width: 600px) {
-            margin-right: -7px;
-        }
+    @media (max-width: 600px) {
+        margin-right: -7px;
     }
 }
 
@@ -288,14 +294,9 @@ onMounted(async () => {
         padding-top: 5px;
     }
 
-    // The border of the card already separates the chart from the first list. On a phone, the card has no border below it.
+    // Without lists, the footnote follows right after the card
     @media (min-width: 601px) {
-        + .st-separator {
-            display: none;
-        }
-
-        // Without lists, the footnote follows right after the card
-        &:has(+ .st-separator:last-of-type) {
+        &:has(+ hr:last-of-type) {
             padding-bottom: 15px;
         }
     }

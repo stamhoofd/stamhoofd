@@ -4,7 +4,7 @@ import type { RecordAnswer } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, Product, ProductDateRange, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { clearItems, containsFilter, getStatisticsFilterBuilders, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
 import { getFingerprint } from './loadStatisticsOrders';
 import { getAnswerFilterOptions, getAnswerOptions, getAnswerRows, getStatisticsFilterCompilers, getStatisticsQuestions } from './statisticsQuestions';
@@ -220,6 +220,11 @@ test('[Regression] the options of a required menu limit what can be sold', () =>
 });
 
 test('[Regression] shows the current name, date and prices of an article', () => {
+    // A date in more than half a year also shows its year
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2027-01-10 12:00') });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
     const createShow = (name: string, day: string, price: string) => Product.create({ id: 'show', name, type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: at(`${day} 20:00`), endDate: at(`${day} 22:00`) }), prices: ['a', 'b'].map(id => ProductPrice.create({ id, name: `${price} ${id}` })) });
     const item = createItem(createShow('Vrijdg', '2027-01-15', 'Volwasene'));
     const orders = [createOrder([item], { tickets: [TicketPrivate.create({ itemId: item.id, secret: 'a', index: 1, total: 1 })] })];
@@ -411,4 +416,12 @@ test('[Regression] orders the moments by day and time, whatever the time in the 
         ['10 januari, 12:00 - 13:00', 1],
         ['11 januari, 9:00 - 10:00', 1],
     ]);
+});
+
+test('[Regression] a ticket for a whole order is no article that can be chosen', () => {
+    const webshop = PrivateWebshop.create({ products: [show, drink], categories: [show, drink].map(product => Category.create({ name: product.name, productIds: [product.id] })) });
+    const item = createItem(show);
+    const tickets = [item.id, null].map((itemId, index) => TicketPrivate.create({ itemId, secret: String(index), index: 1, total: 1 }));
+    const categories = getScansByCategory([createOrder([item], { tickets })], null, webshop, null);
+    expect(categories.map(({ selectable, articles }) => [selectable, articles.map(({ name }) => name)])).toEqual([[true, ['Voorstelling']], [false, []]]);
 });

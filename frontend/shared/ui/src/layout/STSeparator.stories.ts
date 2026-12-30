@@ -61,3 +61,9 @@ export const BetweenSectionsOnPhone: Story = {
     ...view,
     globals: { viewport: { value: 'phone', isRotated: false } },
 };
+
+/** Only visible on a phone: change the viewport to see it. */
+export const SmartphoneOnly: Story = {
+    args: { smartphoneOnly: true },
+    globals: { viewport: { value: 'phone', isRotated: false } },
+};

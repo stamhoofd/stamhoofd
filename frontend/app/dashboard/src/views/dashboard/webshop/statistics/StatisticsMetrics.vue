@@ -22,8 +22,8 @@
                         </span>
                         <span v-else class="total">
                             <span class="value" :data-testid="metric.testId">{{ metric.value }}</span>
-                            <span v-if="metric.comparison" class="change" :data-trend="metric.comparison.trend">
-                                <STIcon :name="trendIcons[metric.comparison.trend]" size="small" :label="metric.comparison.trend === 'same' ? $t('Gelijk gebleven') : undefined" />
+                            <span v-if="metric.comparison" class="change">
+                                <STIcon v-bind="trendIcons[metric.comparison.trend]" size="small" :label="metric.comparison.trend === 'same' ? $t('Gelijk gebleven') : undefined" />
                                 <template v-if="metric.comparison.trend !== 'same' && metric.comparison.percentage !== null">{{ Math.abs(metric.comparison.percentage) }}%</template>
                             </span>
                             <StatisticsRing v-else-if="metric.progress" v-tooltip="metric.progress.text" :progress="metric.progress.share" :label="metric.progress.text" />
@@ -79,7 +79,11 @@ defineSlots<{
     loading?: () => unknown;
 }>();
 
-const trendIcons = { up: 'arrow-up', down: 'arrow-down', same: 'min' };
+const trendIcons = {
+    up: { name: 'arrow-up', variant: 'success' },
+    down: { name: 'arrow-down', variant: 'error' },
+    same: { name: 'min', variant: 'primary' },
+} as const;
 
 const model = defineModel<StatisticsMetric>({ required: true });
 
@@ -271,18 +275,6 @@ const valueSize = computed(() => `min(${props.metrics.map(metric => `(100cqi - $
     font-weight: $font-weight-semibold;
     line-height: 1.5;
     color: $color-dark;
-
-    &[data-trend='same'] > .icon {
-        @include color-on-background($color-primary);
-    }
-
-    &[data-trend='up'] > .icon {
-        @include color-on-background($color-success);
-    }
-
-    &[data-trend='down'] > .icon {
-        @include color-on-background($color-error);
-    }
 }
 
 .value {

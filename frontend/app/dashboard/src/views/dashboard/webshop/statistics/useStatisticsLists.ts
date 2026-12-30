@@ -74,12 +74,12 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
     const optionMenus = computed(() => getOptionMenus(selected.value, scope.value));
     const moments = computed(() => getCheckoutMoments(selected.value, scope.value));
     const answers = computed(() => questions.value.map(question => ({ question, rows: getAnswerRows(selected.value, question, scope.value, rowType.value) })).filter(({ rows }) => rows.length));
-    // A payment is for a whole order, so it cannot be split over the chosen articles
     // With only online payments, every order is paid right away
     const isAlwaysPaid = computed(() => {
         const { paymentMethods } = (webshop.value ?? preview).meta.paymentConfiguration;
         return paymentMethods.length > 0 && paymentMethods.every(method => PaymentMethodHelper.isOnline(method)) && !orders.value?.some(order => order.openBalance !== 0);
     });
+    // A payment is for a whole order, so it cannot be split over the chosen articles
     const paymentStatuses = computed(() => scope.value || isAlwaysPaid.value ? [] : getPaymentStatuses(selected.value));
     const paymentMethods = computed(() => scope.value ? [] : getPaymentMethods(selected.value));
     const discountCodes = computed(() => getDiscountCodes(selected.value, scope.value));

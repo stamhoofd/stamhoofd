@@ -45,6 +45,9 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
         const { id, meta } = current.preview;
         let orders: PrivateOrderWithTickets[] = [];
         const { syncError } = await loadStatisticsOrders(current, loaded => orders = loaded, { withTickets: false });
+        if (manager !== current) {
+            return;
+        }
         const previous = compared.value;
         if (previous?.id === id && previous.isOutdated === !!syncError && getFingerprint(previous.orders) === getFingerprint(orders)) {
             return;
