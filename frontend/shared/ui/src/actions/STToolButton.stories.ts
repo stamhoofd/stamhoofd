@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Een kleine knop met een icoon boven één woord, voor een rij bewerkingen in de zijkolom van een editor. De ouder zet de knoppen naast elkaar, in een grid of een rij met `role="toolbar"`.',
+                    'Een kleine knop met een icoon boven één woord, voor een rij bewerkingen in de zijkolom van een editor. De ouder zet de knoppen naast elkaar, in een grid of een rij met `role="group"`.',
                     '',
                     'Leg een bewerking die niet voor zich spreekt uit in een tooltip. Voor een gewone knop in een view: `STButton`.',
                 ].join('\n'),
@@ -36,7 +36,7 @@ export const Toolbar: Story = {
     render: () => ({
         components: { STToolButton },
         template: `
-            <div role="toolbar" aria-label="Schikken" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 264px">
+            <div role="group" aria-label="Schikken" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 264px">
                 <STToolButton label="Spiegelkopie" icon="mirror-copy" />
                 <STToolButton label="Richten" icon="aim" />
                 <STToolButton label="Buigen" icon="curve-around" />

@@ -68,7 +68,7 @@ export const Fields: Story = {
                     </template>
                     <STInput model-value="Parterre" label="Naam van de zone" />
                 </STSidebarSection>
-                <STSidebarSection variant="fields" title="Zetels">
+                <STSidebarSection variant="fields" title="Zetels" :level="3">
                     <STSecondaryText label="80 zetels, rij A tot E" />
                 </STSidebarSection>
             </div>`,

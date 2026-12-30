@@ -27,6 +27,7 @@ defineSlots<{
     // The lines make room for the pressed background, like in an STStepperInput
     &:has(button:active:not(:disabled)) {
         --st-floating-button-line-opacity: 0;
+        --st-floating-button-line-duration: 0s;
     }
 }
 </style>

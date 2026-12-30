@@ -1,6 +1,6 @@
 @use '@stamhoofd/scss/base/variables' as *;
 
-/** A small surface above a plan, map or drawing: STFloatingPanel and STFloatingButtons. */
+// A small surface above a plan, map or drawing: STFloatingPanel and STFloatingButtons.
 @mixin floating-surface {
     --color-current-background: #{$color-background};
     --color-current-background-shade: #{$color-background-shade};

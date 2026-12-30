@@ -56,7 +56,7 @@ const emit = defineEmits<{
         background: $color-gray-2;
         opacity: var(--st-floating-button-line-opacity, 1);
         transform: translateX(-50%);
-        transition: opacity 0.2s;
+        transition: opacity var(--st-floating-button-line-duration, 0.2s);
         pointer-events: none;
     }
 
