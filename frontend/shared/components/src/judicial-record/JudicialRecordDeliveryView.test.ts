@@ -1,5 +1,5 @@
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { Group, GroupPrice, GroupSettings, JudicialRecordCheckReport, JudicialRecordStatus, MemberDetails, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember, Registration } from '@stamhoofd/structures';
+import { Group, GroupPrice, GroupSettings, JudicialRecordCheckReport, JudicialRecordReviewDecision, JudicialRecordStatus, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember, Registration } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page, userEvent } from 'vitest/browser';
@@ -429,4 +429,16 @@ test('speaks to an administrator about the extract of the member', () => {
     expect(view().textContent).toContain('Ontving Simon het document digitaal?');
     expect(view().textContent).toContain('het loket van de gemeente van Simon');
     expect(view().textContent).not.toContain('Ontving je het document digitaal?');
+});
+
+test.each([
+    [JudicialRecordStatus.TemporarilyRejected, true],
+    [JudicialRecordStatus.Required, false],
+])('with status %s, shows why the previous extract was rejected: %s', (status, expected) => {
+    const member = createMember();
+    member.member.judicialRecord = MemberJudicialRecord.create({ reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected, comment: 'De naam is niet leesbaar' });
+    vi.spyOn(member, 'judicialRecord', 'get').mockReturnValue({ status, description: '' });
+    renderView(member);
+
+    expect(document.body.textContent?.includes('De naam is niet leesbaar')).toBe(expected);
 });

@@ -85,3 +85,13 @@ test('Closes on its button', async () => {
         expect(dismiss).toHaveBeenCalledTimes(1);
     });
 });
+
+test.each([
+    [JudicialRecordStatus.UnderReview, false, true],
+    [JudicialRecordStatus.UnderReview, true, false],
+    [JudicialRecordStatus.Ok, false, false],
+])('with status %s, on behalf of the member %s, says what happens next: %s', (status, onBehalfOfMember, expected) => {
+    renderView({ status, onBehalfOfMember });
+
+    expect(document.querySelector('[data-testid="judicial-record-success-next"]') !== null).toBe(expected);
+});

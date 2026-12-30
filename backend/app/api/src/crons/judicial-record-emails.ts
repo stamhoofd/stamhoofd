@@ -102,9 +102,25 @@ async function sendEmails({ organization, now }: { organization: Organization | 
         organization,
         type: EmailTemplateType.JudicialRecordReminder,
         filter: mergeFilters([
-            { judicialRecordStatus: JudicialRecordStatus.Required },
-            { judicialRecordEmailedAt: { $gt: monthsAgo(6) } },
-            { judicialRecordEmailedAt: { $lte: monthsAgo(1) } },
+            {
+                $or: [
+                    {
+                        judicialRecordStatus: JudicialRecordStatus.Required,
+                        judicialRecordEmailedAt: { $gt: monthsAgo(6) },
+                    },
+                    {
+                        // Already emailed when the extract was rejected
+                        judicialRecordStatus: JudicialRecordStatus.TemporarilyRejected,
+                        judicialRecordReviewedAt: { $lte: monthsAgo(1) },
+                    },
+                ],
+            },
+            {
+                $or: [
+                    { judicialRecordEmailedAt: null },
+                    { judicialRecordEmailedAt: { $lte: monthsAgo(1) } },
+                ],
+            },
         ]),
     });
 }
