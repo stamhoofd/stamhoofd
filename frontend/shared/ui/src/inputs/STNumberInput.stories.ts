@@ -77,6 +77,28 @@ export const Small: Story = {
     }),
 };
 
+/** Een letter of icoon zegt wat het getal is als er geen plaats is voor een label boven het veld. `label` blijft de naam voor schermlezers. */
+export const Marks: Story = {
+    args: { size: 'small', suffix: '', fractionDigits: 0 },
+    render: args => ({
+        components: { STNumberInput },
+        setup: () => ({ args, width: ref<number | null>(320), angle: ref<number | null>(45), curve: ref<number | null>(12), gap: ref<number | null>(20), start: ref<number | null>(1) }),
+        template: `
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 264px">
+                <STNumberInput v-bind="args" v-model="width" label="Breedte" mark="B" />
+                <STNumberInput v-bind="args" v-model="angle" label="Draaien" mark="°" />
+                <STNumberInput v-bind="args" v-model="curve" label="Rijen buigen, in graden" icon="curve" />
+                <STNumberInput v-bind="args" v-model="gap" label="Ruimte tussen de zetels" icon="seat" suffix="%" />
+                <STNumberInput v-bind="args" v-model="width" label="Hoogte" mark="H" disabled />
+                <STNumberInput v-bind="args" v-model="start" label="Eerste zetel van rij A" mark="A" mark-align="left" />
+            </div>
+            <div style="display: grid; gap: 12px; max-width: 264px; margin-top: 20px">
+                <STNumberInput v-bind="args" v-model="width" size="medium" label="Breedte" mark="B" />
+                <STNumberInput v-bind="args" v-model="start" size="medium" label="Eerste zetel van rij A" mark="A" mark-align="left" />
+            </div>`,
+    }),
+};
+
 export const Focus: Story = {
     render: args => ({
         components: { STNumberInput },

@@ -214,3 +214,12 @@ test('valid also reports text that is not a number when autoFix is off', async (
     // The legacy look without autoFix: no error border while typing
     expect(screen.container.querySelector('.st-number-input')!.classList.contains('error')).toBe(false);
 });
+
+test.each(['small', 'medium'] as const)('the mark of a %s field is not in its name, takes no clicks and never covers the number', async (size) => {
+    const { input, root } = renderNumberInput({ size, mark: 'B', fractionDigits: 0 }, 320);
+    const mark = root().querySelector('.mark')!.getBoundingClientRect();
+
+    await expect.element(input).toBeInTheDocument();
+    expect(document.elementFromPoint(mark.x + mark.width / 2, mark.y + mark.height / 2)).toBe(input.element());
+    expect(parseFloat(getComputedStyle(input.element()).paddingRight)).toBeGreaterThanOrEqual(mark.width);
+});

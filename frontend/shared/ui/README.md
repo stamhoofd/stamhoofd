@@ -105,7 +105,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STInput.vue` with `prefix`, `suffix` | Fixed text in a field that is not part of the value: `PrefixInput`, `SuffixInput`                                                            |
 | `inputs/STTextarea.vue`                      | `<textarea class="input">`; the classes `small` and `large` become `size`                                                                    |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
-| `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
+| `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`; `mark` or `icon` without room for a label           |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STStepperInput.vue`                  | The buttons of `StepperInput`, which stays the wrapper with the translated names and the toast at a limit                                    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
@@ -128,6 +128,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |
+| `overlays/STFloatingPanel.vue`               | New: a small surface with text and buttons that floats above a plan, map or drawing; the parent places it                                    |
+| `layout/STSidebarItem.vue`                   | New: a row of 30 px in the side column of an editor, such as a layer, with an icon, count, state and actions                                 |
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
