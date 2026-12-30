@@ -37,7 +37,7 @@ export const Steps: Story = {
         components: { STProgressPercentage },
         template: `
             <div style="display: flex; gap: 20px; flex-wrap: wrap">
-                <STProgressPercentage v-for="progress in [0, 0.004, 0.25, 0.5, 0.74, 0.91, 0.999, 1]" :key="progress" :progress="progress" label="Gescand" />
+                <STProgressPercentage v-for="progress in [0, 0.004, 0.25, 0.5, 0.74, 0.91, 0.999, 1]" :key="progress" :progress="progress" :label="Math.floor(progress * 100) + '% gescand'" />
             </div>`,
     }),
 };

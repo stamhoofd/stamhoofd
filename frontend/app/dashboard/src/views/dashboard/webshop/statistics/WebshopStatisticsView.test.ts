@@ -668,7 +668,7 @@ test('[Regression] own dates that cannot be read do not reset the other choices'
 test('compares with a similar webshop by itself', async () => {
     const { revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)], { names: ['Toneel 2027', 'Toneel 2026'], comparison: null });
     await expect.element(revenue).toHaveTextContent('100%');
-    await expect.element(page.getByRole('button', { name: 'Vergelijken met: Toneel 2026' })).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Vergelijken met: vs Toneel 2026' })).toBeInTheDocument();
 });
 
 test('does not compare with a similar webshop without orders', async () => {

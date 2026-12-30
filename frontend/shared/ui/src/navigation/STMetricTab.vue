@@ -49,7 +49,7 @@ const props = withDefaults(defineProps<{
     amount: string;
     /** An arrow after the amount: how it changed since an earlier amount. */
     trend?: 'up' | 'down' | 'same';
-    /** What the arrow means, for screen readers, such as “Gestegen”. */
+    /** What the arrow means, for screen readers, such as “Gestegen”. Give it with every `trend`: without it, the direction is only visible. */
     trendLabel?: string;
     /** Text after the arrow, such as “12%”. */
     change?: string;

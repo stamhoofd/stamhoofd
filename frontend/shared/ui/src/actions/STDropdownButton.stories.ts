@@ -30,7 +30,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const WithoutIcon: Story = {
-    args: { icon: undefined, text: 'vs Toneel 2026', label: 'Vergelijken met: Toneel 2026' },
+    args: { icon: undefined, text: 'vs Toneel 2026', label: 'Vergelijken met: vs Toneel 2026' },
 };
 
 /** Without a text, for a choice that is not used yet. */
@@ -40,7 +40,7 @@ export const IconOnly: Story = {
 
 /** The button keeps its width and keeps working while the choice loads. */
 export const Loading: Story = {
-    args: { icon: undefined, text: 'vs Toneel 2026', label: 'Vergelijken met: Toneel 2026', loading: true },
+    args: { icon: undefined, text: 'vs Toneel 2026', label: 'Vergelijken met: vs Toneel 2026', loading: true },
 };
 
 export const Disabled: Story = {

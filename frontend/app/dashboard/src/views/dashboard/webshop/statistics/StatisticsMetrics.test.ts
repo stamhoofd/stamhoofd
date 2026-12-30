@@ -15,7 +15,7 @@ const metrics: StatisticsMetricTab[] = [
 ];
 
 function renderMetrics(tooltip = vi.fn(), loading = false) {
-    render(StatisticsMetrics, {
+    return render(StatisticsMetrics, {
         props: { metrics, modelValue: StatisticsMetric.Revenue, loading },
         slots: { default: () => null },
         global: { config: { globalProperties: { $t: (globalThis as any).$t } as any }, directives: { tooltip } },
@@ -53,4 +53,10 @@ test('only leaves out the cents of large amounts', () => {
     expect(formatShortMetric(54_718_4000, StatisticsMetric.Revenue)).toBe('€\u00A054.718');
     expect(formatShortMetric(9_999_5000, StatisticsMetric.Revenue)).toBe('€\u00A09.999,50');
     expect(formatShortMetric(54_718, StatisticsMetric.Orders)).toBe('54.718');
+});
+
+test('choosing a tab changes the metric', async () => {
+    const { emitted } = renderMetrics();
+    await page.getByRole('tab', { name: 'Bestellingen' }).click();
+    expect(emitted()['update:modelValue']).toEqual([[StatisticsMetric.Orders]]);
 });

@@ -52,6 +52,17 @@ test.each([
     }
 });
 
+test('amounts do not get smaller than needed to fit', async () => {
+    const { container } = renderTabs({ width: 900 });
+    expect(await document.fonts.load('600 24px Metropolis')).not.toHaveLength(0);
+    await nextTick();
+    const widest = container.querySelector('[role=tab]')!;
+    const room = widest.getBoundingClientRect().right - parseFloat(getComputedStyle(widest).paddingRight) - widest.querySelector('.change')!.getBoundingClientRect().right;
+    expect(room).toBeLessThan(5);
+    // The amount stays larger than its label
+    expect(parseFloat(getComputedStyle(container.querySelector('.amount')!).fontSize)).toBeGreaterThan(parseFloat(getComputedStyle(container.querySelector('.label')!).fontSize) + 2);
+});
+
 test('clicking a tab selects it and moves the surface behind it', async () => {
     const { container, model } = renderTabs();
     await expect.element(page.getByRole('tablist', { name: 'Cijfers' })).toBeInTheDocument();

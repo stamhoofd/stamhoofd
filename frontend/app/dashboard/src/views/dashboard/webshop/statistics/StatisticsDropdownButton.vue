@@ -1,5 +1,5 @@
 <template>
-    <STDropdownButton :icon="icon" :text="iconOnly ? undefined : text ?? selected?.label" :label="[label, selected?.label ?? text].filter(Boolean).join(': ')" :disabled="disabled" :loading="loading" @click="open" />
+    <STDropdownButton :icon="icon" :text="iconOnly ? undefined : shownText" :label="[label, iconOnly ? selected?.label : shownText].filter(Boolean).join(': ')" :disabled="disabled" :loading="loading" @click="open" />
 </template>
 
 <script setup lang="ts" generic="T extends string">
@@ -42,6 +42,7 @@ const props = withDefaults(defineProps<{
 
 const { presentPositionableSheet } = usePositionableSheet();
 const selected = computed(() => props.options.find(option => option.value === model.value));
+const shownText = computed(() => props.text ?? selected.value?.label);
 
 // Not loaded asynchronously: the menu is small and opens without waiting
 // eslint-disable-next-line stamhoofd/async-component-with-properties

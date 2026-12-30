@@ -74,7 +74,7 @@
                 <template v-for="category of categories" :key="category.id">
                     <StatisticsTitle :title="hasCategories ? category.name : showsScans ? $t('%V1') : $t('%Rv')" :filtered="canClearItems" :selectable="hasCategories && !canClearItems && category.selectable" data-testid="statistics-items-title" @clear="clearItemFilter" @select="selectArticles(category.articles)">
                         <template v-if="getCategoryTotal(category)">
-                            <STProgressPercentage v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('%V1')" />
+                            <STProgressPercentage v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('{percentage} gescand', { percentage: formatProgress(category.total.amount / category.total.maximum) })" />
                             <StatisticsOccupancy v-else-if="category.total.occupancy" :occupancy="category.total.occupancy" />
                         </template>
                     </StatisticsTitle>
@@ -138,6 +138,7 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STEmptyState from '@stamhoofd/ui/feedback/STEmptyState.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import { formatProgress } from '@stamhoofd/ui/feedback/formatProgress.ts';
 import STProgressPercentage from '@stamhoofd/ui/feedback/STProgressPercentage.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';

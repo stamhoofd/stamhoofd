@@ -18,7 +18,7 @@ import STIcon from '../typography/STIcon.vue';
 import STButton from './STButton.vue';
 
 withDefaults(defineProps<{
-    /** Name of the choice with the chosen option, for screen readers, such as “Periode: 7 dagen”. */
+    /** Name of the choice with the chosen option, for screen readers, such as “Periode: 7 dagen”. Contains the `text`, so voice control finds the button. */
     label: string;
     /** The chosen option. Without it, only the icon and the arrow show. */
     text?: string;
@@ -55,7 +55,7 @@ const emit = defineEmits<{
     // The spinner has no space around it like the arrow. Takes as much room as the arrow, so the buttons do not move when it is loaded
     &[data-loading] {
         --st-spinner-color: currentColor;
-        margin: 0 -3px 0 5px;
+        margin: 0 -5px 0 3px;
     }
 }
 </style>

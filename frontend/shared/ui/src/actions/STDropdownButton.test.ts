@@ -1,4 +1,7 @@
 import '@stamhoofd/scss/base/reset.scss';
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import STDropdownButton from './STDropdownButton.vue';
@@ -22,7 +25,7 @@ test('only shows the icon and the arrow without a text', async () => {
 
 test('keeps its width and keeps working while loading', async () => {
     const onClick = vi.fn();
-    const screen = render(STDropdownButton, { props: { text: 'vs Toneel', label: 'Vergelijken met: Toneel', loading: false, onClick } });
+    const screen = render(STDropdownButton, { props: { text: 'vs Toneel', label: 'Vergelijken met: vs Toneel', loading: false, onClick } });
     const button = screen.getByRole('button');
     const width = button.element().getBoundingClientRect().width;
 
