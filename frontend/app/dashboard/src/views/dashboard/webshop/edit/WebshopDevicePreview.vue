@@ -7,7 +7,9 @@
                 <slot name="right" />
             </div>
         </header>
-        <WebshopPreviewFrame :webshop="webshop" :class="device" :min-width="device === 'laptop' ? 1280 : undefined" />
+        <slot>
+            <WebshopPreviewFrame v-if="webshop" :webshop="webshop" :class="device" :min-width="device === 'laptop' ? 1280 : undefined" />
+        </slot>
     </div>
 </template>
 
@@ -20,7 +22,7 @@ import WebshopPreviewFrame from './WebshopPreviewFrame.vue';
  * The webshop as visitors see it on a laptop or smartphone, with a choice between both
  */
 defineProps<{
-    webshop: Webshop;
+    webshop?: Webshop;
 }>();
 
 const device = defineModel<'laptop' | 'smartphone'>('device', { required: true });

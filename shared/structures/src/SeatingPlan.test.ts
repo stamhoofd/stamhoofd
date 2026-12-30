@@ -1,5 +1,9 @@
+import { ObjectData } from '@stamhoofd/common-encoding';
+
 import {
     ReservedSeat,
+    SeatingMasterplan,
+    SeatingMasterplanZone,
     SeatingPlan,
     SeatingPlanCategory,
     SeatingPlanRow,
@@ -8,6 +12,7 @@ import {
     SeatMarkings,
     SeatType,
 } from './SeatingPlan.js';
+import { ReleasedVersion, Version } from './Version.js';
 
 describe('SeatingPlan', () => {
     describe('getCategoryColor', () => {
@@ -223,10 +228,76 @@ describe('SeatingPlan', () => {
             expectAdjustedSeats('-XXDX--', '-XXDX--');
         });
 
+        test.each(Object.values(SeatMarkings))(
+            'A chosen accessible seat (%s) is never moved to another seat',
+            (marking) => {
+                const createSeat = (label: string, markings: SeatMarkings[] = []) =>
+                    SeatingPlanSeat.create({ label, markings });
+                const seatingPlan = SeatingPlan.create({
+                    sections: [
+                        SeatingPlanSection.create({
+                            id: 'm',
+                            rows: [
+                                SeatingPlanRow.create({
+                                    label: 'A',
+                                    seats: [
+                                        createSeat('1'),
+                                        createSeat('2', [marking]),
+                                        createSeat('3'),
+                                        createSeat('4'),
+                                        createSeat('5'),
+                                    ],
+                                }),
+                            ],
+                        }),
+                    ],
+                });
+                const selected = ReservedSeat.create({ section: 'm', row: 'A', seat: '2' });
+                expect(seatingPlan.accessibility).toEqual([marking]);
+                expect(seatingPlan.getAccessibility(selected)).toBe(marking);
+                expect(seatingPlan.adjustSeatsForBetterFit([selected], [])).toBe(null);
+            },
+        );
+
         test('Combination of multiple moves in the same row', () => {
             expectAdjustedSeats('-X-----X-', 'X-------X');
 
             expectAdjustedSeats('--RRRRR-XX---X-RRRRR-X-', '--RRRRRXX-----XRRRRRX--');
+        });
+    });
+
+    describe('completeMasterplan', () => {
+        const createSection = (id: string, seats: number) =>
+            SeatingPlanSection.create({
+                id,
+                rows: [
+                    SeatingPlanRow.create({
+                        label: 'A',
+                        seats: Array.from({ length: seats }, (_, i) =>
+                            SeatingPlanSeat.create({ label: (i + 1).toString() }),
+                        ),
+                    }),
+                ],
+            });
+        const createPlan = (sectionIds: string[]) =>
+            SeatingPlan.create({
+                sections: [
+                    createSection('stalls', 3),
+                    createSection('balcony', 3),
+                    createSection('empty', 0),
+                ],
+                masterplan: SeatingMasterplan.create({
+                    zones: sectionIds.map((sectionId) =>
+                        SeatingMasterplanZone.create({ sectionId }),
+                    ),
+                }),
+            });
+
+        test('Customers only see the masterplan when every seat can be chosen on it', () => {
+            expect(createPlan(['stalls']).completeMasterplan).toBe(null);
+            const plan = createPlan(['stalls', 'balcony']);
+            expect(plan.completeMasterplan).toBe(plan.masterplan);
+            expect(SeatingPlan.create({}).completeMasterplan).toBe(null);
         });
     });
 
@@ -278,5 +349,23 @@ describe('SeatingPlan', () => {
                 createPlan({ categories: ['1'], seatCategories: ['1'] }).getNewCategoryId(['2']),
             ).toBe('3');
         });
+    });
+
+    test('An older app gets a narrow aisle with a whole width', () => {
+        const seat = SeatingPlanSeat.create({ type: SeatType.Space, blockWidth: 0.6 });
+        const decode = (version: number) =>
+            SeatingPlanSeat.decode(new ObjectData(seat.encode({ version }), { version }));
+        expect(decode(Version).blockWidth).toBe(0.6);
+        expect(decode(ReleasedVersion).blockWidth).toBe(1);
+    });
+
+    test('Older versions do not get the marking they can not read', () => {
+        const seat = SeatingPlanSeat.create({
+            label: '1',
+            markings: [SeatMarkings.LimitedMobility],
+        });
+        const encode = (version: number) => seat.encode({ version }) as { m?: string[] };
+        expect(encode(ReleasedVersion).m ?? []).toEqual([]);
+        expect(encode(ReleasedVersion + 1).m).toEqual(['lm']);
     });
 });

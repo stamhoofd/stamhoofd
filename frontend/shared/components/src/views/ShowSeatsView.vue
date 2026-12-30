@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view show-seats-view shade">
+    <div class="st-view show-seats-view shade" :class="{ 'has-masterplan': !!masterplan }">
         <STNavigationBar :disable-dismiss="!allowDismiss" :title="$t(`%kS`)" />
         <main>
             <h1>{{ $t('%kS') }}</h1>
@@ -8,8 +8,9 @@
                 <STDefinitionListColumns :items="seatDescription.map(part => ({ label: part.title, value: part.value }))" />
             </STDefinitionList>
 
-            <hr>
-            <SeatSelectionBox v-if="seatingPlan && seatingPlanSection" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
+            <SeatingMasterplanBox v-if="seatingPlan && masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :highlight-seats="highlightSeats" />
+            <hr v-if="!masterplan">
+            <SeatSelectionBox v-if="!masterplan && seatingPlan && seatingPlanSection" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
         </main>
     </div>
 </template>
@@ -21,6 +22,7 @@ import STDefinitionListColumns from '@stamhoofd/ui/typography/STDefinitionListCo
 import type { Order, TicketPublic, Webshop } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
+import SeatingMasterplanBox from './masterplan/SeatingMasterplanBox.vue';
 import SeatSelectionBox from './SeatSelectionBox.vue';
 
 const props = withDefaults(defineProps<{
@@ -36,6 +38,12 @@ const props = withDefaults(defineProps<{
 const seatingPlan = computed(() => {
     const id = props.ticket.getSeatingPlanId();
     return props.webshop.meta.seatingPlans.find(p => p.id === id);
+});
+
+/** Not for a seat that is not on the plan anymore, because the zone was deleted after the order */
+const masterplan = computed(() => {
+    const { seat } = props.ticket;
+    return seat && seatingPlan.value?.getSeat(seat) ? seatingPlan.value.completeMasterplan : null;
 });
 
 const seatingPlanSection = computed(() => {
@@ -103,5 +111,24 @@ const highlightSeats = computed(() => {
 
 .show-seats-view {
     --st-vertical-padding: 0px;
+}
+
+.sheet .show-seats-view.has-masterplan {
+    --st-sheet-width: 800px;
+    width: min(100vw, 800px) !important;
+}
+
+.show-seats-view.has-masterplan > main {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+
+    > .seating-masterplan-box {
+        margin-top: 15px;
+
+        > .view {
+            min-height: max(320px, calc(100dvh - 360px));
+        }
+    }
 }
 </style>

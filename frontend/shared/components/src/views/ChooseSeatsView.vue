@@ -1,5 +1,5 @@
 <template>
-    <form class="st-view choose-seats-view shade" data-testid="choose-seats-view" @submit.prevent="save">
+    <form class="st-view choose-seats-view shade" :class="{ 'has-masterplan': !!masterplan }" data-testid="choose-seats-view" @submit.prevent="save">
         <STNavigationBar :title="title" />
         <main v-if="seatingPlan">
             <h1>
@@ -8,25 +8,19 @@
                     {{ selectedAmount }} / {{ amount }}
                 </span>
             </h1>
-            <p class="inline-size style-description">
+            <p v-if="!masterplan" class="inline-size style-description">
                 {{ description }}
             </p>
 
             <STErrorsDefault :error-box="errorBox" />
 
-            <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="price => cartItem.getExtraCost(price)" />
-
-            <div v-for="(seatingPlanSection, index) of seatingPlan.sections" :key="seatingPlanSection.id" class="container">
-                <hr v-if="index > 0">
-                <h2 v-if="seatingPlan.sections.length > 1 && seatingPlanSection.name">
-                    {{ seatingPlanSection.name }}
-                </h2>
-
-                <SeatSelectionBox :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="cartItem.seats" :amount="cartItem.amount" :reserved-seats="reservedSeats" :highlight-seats="highlighedSeats" :set-seats="setSeats" :admin="admin" />
-            </div>
+            <SeatingPlanChooser :seating-plan="seatingPlan" :seats="cartItem.seats" :amount="cartItem.amount" :reserved-seats="reservedSeats" :highlight-seats="highlighedSeats" :set-seats="chooseSeats" :admin="admin" :get-extra-cost="price => cartItem.getExtraCost(price)" />
         </main>
 
         <STToolbar>
+            <template v-if="masterplan && chosenSeats && !isMobile" #left>
+                <STSecondaryText :label="chosenSeats" data-testid="chosen-seats" />
+            </template>
             <template #right>
                 <LoadingButton :loading="loading">
                     <button class="button primary" type="submit" :disabled="selectedAmount !== amount" data-testid="confirm-seats-button">
@@ -55,10 +49,12 @@ import type { CartItem, Checkout, ReservedSeat, Webshop } from '@stamhoofd/struc
 import { CartReservedSeat } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
+import { useIsMobile } from '#hooks/useIsMobile.ts';
+import { useConfirmAccessibleSeats } from '#helpers/useConfirmAccessibleSeats.ts';
 import { getCartItemButtonPrice, priceCartItem } from '#helpers/priceCartItem.ts';
-import { getSeatSelectionDescription, getSeatSelectionTitle } from '#helpers/seatSelectionText.ts';
-import SeatCategoryLegend from './SeatCategoryLegend.vue';
-import SeatSelectionBox from './SeatSelectionBox.vue';
+import { describeSeats, getSeatSelectionDescription, getSeatSelectionTitle } from '#helpers/seatSelectionText.ts';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import SeatingPlanChooser from './SeatingPlanChooser.vue';
 import { validateUitpasNumbers } from './validateUitpasNumbers';
 
 const props = withDefaults(defineProps<{
@@ -83,20 +79,34 @@ const context = useContext();
 const owner = useRequestOwner();
 const loading = ref(false);
 const errorBox = ref<ErrorBox | null>(null);
+// Without room next to the button
+const isMobile = useIsMobile();
 const amount = computed(() => props.cartItem.amount);
 const selectedAmount = computed(() => props.cartItem.seats.length);
 const seatingPlan = computed(() => props.webshop.meta.seatingPlans.find(p => p.id === props.cartItem.product.seatingPlanId));
+const masterplan = computed(() => seatingPlan.value?.completeMasterplan ?? null);
+const chosenSeats = computed(() => seatingPlan.value ? describeSeats(seatingPlan.value, props.cartItem.seats) : '');
 const cart = computed(() => props.checkout.cart);
 const cartEnabled = computed(() => props.webshop.shouldEnableCart);
 
 const title = computed(() => getSeatSelectionTitle(amount.value, selectedAmount.value));
 const description = computed(() => getSeatSelectionDescription(amount.value));
 
-function setSeats(seats: ReservedSeat[]) {
+const confirmAccessibleSeats = useConfirmAccessibleSeats(() => seatingPlan.value);
+
+function chooseSeats(seats: ReservedSeat[]) {
     if (loading.value) {
         // The seats are being confirmed
         return;
     }
+    if (props.admin) {
+        setSeats(seats);
+        return;
+    }
+    confirmAccessibleSeats(props.cartItem.seats, seats, () => setSeats(seats));
+}
+
+function setSeats(seats: ReservedSeat[]) {
     props.cartItem.seats = seats.map(s => CartReservedSeat.create(s));
 }
 
@@ -199,6 +209,30 @@ async function save() {
     width: max-content !important;
     min-width: min(100vw, var(--st-sheet-width, 400px));
     max-width: 100vw;
+}
+
+.sheet .choose-seats-view.has-masterplan {
+    --st-sheet-width: 1100px;
+    width: min(100vw, 1100px) !important;
+}
+
+.choose-seats-view.has-masterplan > main {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+
+    .seating-masterplan-box > .view {
+        min-height: max(300px, calc(100dvh - 330px));
+
+        @media (min-width: 801px) {
+            min-height: max(360px, calc(96dvh - 320px));
+        }
+
+        // A phone on its side: the whole plan is visible after scrolling past the title
+        @media (max-height: 500px) {
+            min-height: max(200px, calc(100dvh - 150px));
+        }
+    }
 }
 
 .choose-seats-view .button-total {

@@ -603,6 +603,20 @@ jobs:
                   name: shared-dist
             - name: Run frontend shared tests
               run: pnpm exec turbo run test --filter='./frontend/shared/*' --filter='./packages/browser/*' --concurrency=1 --env-mode=loose --output-logs=errors-only -- --run --bail=1 --silent=passed-only --reporter=dot
+            # The tests above stop at the first failure, while a change can be visible in several screenshots
+            - name: Compare all screenshots
+              if: failure()
+              continue-on-error: true
+              run: pnpm exec turbo run test --filter=@stamhoofd/components --env-mode=loose --output-logs=errors-only -- --run --reporter=dot seatingPlanSnapshots
+            - name: Upload screenshots that look different
+              if: failure()
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: different-screenshots
+                  path: frontend/shared/components/.vitest-attachments/*.test.ts/
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 7
 
     # Compiles everything the Playwright shards share, and divides the test files over them. Does not wait
     # for the shared build, because Turbo restores most of it from the cache.

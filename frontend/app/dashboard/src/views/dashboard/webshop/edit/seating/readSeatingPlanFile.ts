@@ -4,6 +4,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { SeatingPlan } from '@stamhoofd/structures';
 
 import { withNewId } from './createSeatingPlan';
+import { hasValidSizes } from './validateMasterplan.ts';
 
 /**
  * Reads a .plan file that was exported from the seating plan editor. The seating plan gets a new id, so it can be
@@ -30,6 +31,9 @@ export async function readSeatingPlanFile(file: File): Promise<SeatingPlan> {
 
     try {
         const { data } = new VersionBoxDecoder(SeatingPlan as Decoder<SeatingPlan>).decode(new ObjectData(JSON.parse(text), { version: 0 }));
+        if (!hasValidSizes(data)) {
+            throw new Error('The plan has an invalid size');
+        }
         return withNewId(data);
     } catch (e) {
         console.error(e);

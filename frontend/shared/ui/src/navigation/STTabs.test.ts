@@ -1,5 +1,5 @@
 import '@stamhoofd/scss/base/reset.scss';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
@@ -187,4 +187,17 @@ test('keeps its look when the legacy styles load after the component', async () 
     expect(tab.getBoundingClientRect().height).toBe(50);
     expect(getComputedStyle(tab).fontSize).toBe('14px');
     expect(getComputedStyle(tab).borderBottomWidth).toBe('3px');
+});
+
+test('a click on the selected tab is an event of its own', async () => {
+    const onReselect = vi.fn();
+    const onUpdate = vi.fn();
+    const screen = render(STTabs<string>, { props: { 'items': ['Dag', 'Week'], 'modelValue': 'Dag', onReselect, 'onUpdate:modelValue': onUpdate } });
+    await screen.getByRole('tab', { name: 'Week' }).click();
+    expect(onReselect).not.toHaveBeenCalled();
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith('Week');
+    await screen.rerender({ modelValue: 'Week' });
+    await screen.getByRole('tab', { name: 'Week' }).click();
+    expect(onReselect).toHaveBeenCalledExactlyOnceWith('Week');
+    expect(onUpdate).toHaveBeenCalledOnce();
 });

@@ -183,6 +183,15 @@
                     @update:model-value="setFeatureFlag(CREDITS_FEATURE_FLAG, $event)"
                 />
 
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes(seatingMasterplanFeatureFlag)"
+                    data-testid="seating-masterplan-checkbox"
+                    :title="$t('Plattegrond voor zaalplannen')"
+                    :description="$t('Teken een zaal met zones, het podium en andere onderdelen op hun plaats. Bestellers kiezen hun zetels op die plattegrond.')"
+                    :model-value="getFeatureFlag(seatingMasterplanFeatureFlag)"
+                    @update:model-value="setFeatureFlag(seatingMasterplanFeatureFlag, $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />
@@ -339,6 +348,8 @@ import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
+
+import { seatingMasterplanFeatureFlag } from '../webshop/edit/seating/createSeatingPlan.ts';
 
 const context = useContext();
 const baseOrganization = useRequiredOrganization();
