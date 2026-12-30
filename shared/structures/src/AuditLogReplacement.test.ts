@@ -40,6 +40,7 @@ describe('AuditLogReplacement', () => {
             'Country',
             'DocumentStatus',
             'EmailTemplateType',
+            'EncryptionKeyType',
             'EventNotificationStatus',
             'Gender',
             'GroupStatus',
@@ -63,9 +64,9 @@ describe('AuditLogReplacement', () => {
                 type: AuditLogReplacementType.Key,
             }).toString(),
         ).toBe('%mu');
-        // CompanyLegalForm, EventNotificationStatus, Language, MFAMethodType and the BalanceItem/VAT enums are not registered as legacy enums
+        // CompanyLegalForm, EventNotificationStatus, Language, MFAMethodType, EncryptionKeyType and the BalanceItem/VAT enums are not registered as legacy enums
         expect(AuditLogReplacementDependencies.enumHelpers).toHaveLength(
-            getRegisteredAuditLogEnums().length - 8,
+            getRegisteredAuditLogEnums().length - 9,
         );
         expect(
             AuditLogReplacement.enum(

@@ -5,6 +5,9 @@ import {
     BalanceItemFactory,
     Email,
     EmailRecipient,
+    EncryptedData,
+    EncryptedDataKey,
+    EncryptionKey,
     Invoice,
     Member,
     MemberFactory,
@@ -47,6 +50,7 @@ import {
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { EncryptionKeyTestHelper } from '../../tests/helpers/EncryptionKeyTestHelper.js';
 import { replayDeletionLog } from '../crons/replay-deletion-log.js';
 import { OrganizationAnonymizationService } from './OrganizationAnonymizationService.js';
 
@@ -275,6 +279,54 @@ describe('OrganizationAnonymizationService', () => {
         const balanceItem = (await BalanceItem.getByID(otherData.balanceItem.id))!;
         expect(balanceItem.relations.has(BalanceItemRelationType.Member)).toBe(true);
         expect((await OrganizationModel.getByID(other.id))!.active).toBe(true);
+    });
+
+    test('removes the security keys and encrypted data of the organization only', async () => {
+        const platformKey = await EncryptionKeyTestHelper.createKey(null);
+
+        async function createEncryptedData(organization: Organization | null) {
+            const key = organization
+                ? await EncryptionKeyTestHelper.createKey(organization)
+                : platformKey;
+            const data = new EncryptedData();
+            data.organizationId = organization?.id ?? null;
+            await data.save();
+
+            // Data of an organization is also wrapped for the keys of the platform
+            for (const keyId of new Set([key.id, platformKey.id])) {
+                const wrap = new EncryptedDataKey();
+                wrap.dataId = data.id;
+                wrap.keyId = keyId;
+                wrap.algorithm = 1;
+                wrap.wrappedKey = 'wrapped';
+                await wrap.save();
+            }
+            return { key, data };
+        }
+
+        async function countWraps(data: EncryptedData) {
+            return await EncryptedDataKey.select().where('dataId', data.id).count();
+        }
+
+        const organization = await new OrganizationFactory({}).create();
+        const other = await new OrganizationFactory({}).create();
+        const own = await createEncryptedData(organization);
+        const ofOther = await createEncryptedData(other);
+        const ofPlatform = await createEncryptedData(null);
+
+        await OrganizationAnonymizationService.anonymize(organization);
+
+        expect(await EncryptionKey.getByID(own.key.id)).toBeUndefined();
+        expect(await EncryptedData.getByID(own.data.id)).toBeUndefined();
+        expect(await countWraps(own.data)).toBe(0);
+
+        expect(await EncryptionKey.getByID(ofOther.key.id)).toBeDefined();
+        expect(await EncryptedData.getByID(ofOther.data.id)).toBeDefined();
+        expect(await countWraps(ofOther.data)).toBe(2);
+
+        expect(await EncryptionKey.getByID(platformKey.id)).toBeDefined();
+        expect(await EncryptedData.getByID(ofPlatform.data.id)).toBeDefined();
+        expect(await countWraps(ofPlatform.data)).toBe(1);
     });
 
     test('keeps what the organization owes and paid to the selling organization', async () => {

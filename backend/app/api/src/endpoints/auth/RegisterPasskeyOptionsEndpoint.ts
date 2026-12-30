@@ -1,7 +1,7 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { WebauthnChallenge, WebauthnCredential } from '@stamhoofd/models';
+import { WebauthnChallenge, WebauthnChallengePurpose, WebauthnCredential } from '@stamhoofd/models';
 import { WebauthnRegistrationOptions } from '@stamhoofd/structures';
 
 import { Context } from '../../helpers/Context.js';
@@ -42,7 +42,11 @@ export class RegisterPasskeyOptionsEndpoint extends Endpoint<Params, Query, Body
 
         const existing = await WebauthnCredential.getForUser(user.id);
         const options = await WebauthnHelper.generateRegistration(user, existing);
-        await WebauthnChallenge.createFor(user.id, options.challenge);
+        await WebauthnChallenge.createFor(
+            user.id,
+            options.challenge,
+            WebauthnChallengePurpose.PasskeyRegistration,
+        );
 
         return new Response(WebauthnRegistrationOptions.create({ options }));
     }

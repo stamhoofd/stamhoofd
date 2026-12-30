@@ -92,6 +92,7 @@ export * from './SetupSteps.js';
 export * from './SetupStepType.js';
 export * from './StockReservation.js';
 export * from './MFA.js';
+export * from './EncryptionKey.js';
 export * from './StripeAccount.js';
 export * from './Token.js';
 export * from './UmbrellaOrganization.js';
