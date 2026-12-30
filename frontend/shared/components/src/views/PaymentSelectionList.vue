@@ -4,7 +4,7 @@
             {{ getWarning(selectedPaymentMethod) }}
         </p>
 
-        <p v-if="sortedPaymentMethods.length === 0" class="error-box">
+        <p v-if="sortedPaymentMethods.length === 0 && !$slots.extra" class="error-box">
             {{ $t('%1Zj') }}
         </p>
 
@@ -27,6 +27,7 @@
                     <PaymentMethodSelectionIcon :method="paymentMethod" />
                 </template>
             </STListItem>
+            <slot name="extra" />
         </STList>
     </div>
 </template>
@@ -48,11 +49,19 @@ const props = withDefaults(defineProps<{
     amount: number;
     customer?: PaymentCustomer | null;
     forMandate?: boolean;
+    /** Replaces the default description of a transfer */
+    transferDescription?: string | null;
 }>(), {
     context: null,
     customer: null,
     forMandate: false,
+    transferDescription: null,
 });
+
+defineSlots<{
+    /** Rows below the payment methods, such as other ways to finish the checkout */
+    extra?(): any;
+}>();
 
 const selectedPaymentMethod = defineModel<PaymentMethod | null>({ required: true });
 const paymentMethods = computed(() => props.paymentConfiguration.getAvailablePaymentMethods({
@@ -145,7 +154,7 @@ function getDescription(paymentMethod: PaymentMethod): string {
             }
             return $t('%12l');
         }
-        case PaymentMethod.Transfer: return $t('%12m');
+        case PaymentMethod.Transfer: return props.transferDescription ?? $t('%12m');
         case PaymentMethod.Bancontact: return props.country === Country.Belgium ? $t('%1Ou') : '';
         case PaymentMethod.iDEAL: return props.country === Country.Netherlands ? $t('%12n') : '';
         case PaymentMethod.Unknown: return '';
@@ -153,6 +162,7 @@ function getDescription(paymentMethod: PaymentMethod): string {
         case PaymentMethod.CreditCard: return '';
         case PaymentMethod.PointOfSale: return '';
         case PaymentMethod.AccountDeductions: return '';
+        case PaymentMethod.Credits: return '';
     }
 }
 

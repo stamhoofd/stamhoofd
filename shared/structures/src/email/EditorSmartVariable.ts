@@ -226,6 +226,13 @@ export class EditorSmartVariable extends AutoEncoder {
 
         variables.push(
             EditorSmartVariable.create({
+                id: 'credits',
+                name: $t('Resterende credits'),
+            }),
+        );
+
+        variables.push(
+            EditorSmartVariable.create({
                 id: 'orderPrice',
                 name: $t('%ot'),
             }),

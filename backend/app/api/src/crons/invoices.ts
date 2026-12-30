@@ -5,10 +5,12 @@ import type { CronJobResult } from '@stamhoofd/crons';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import type { Invoice } from '@stamhoofd/models';
 import { BalanceItemPayment, Organization, Payment } from '@stamhoofd/models';
+import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
 import type { SQLSelect } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import {
+    BalanceItemType,
     EmailTemplateType,
     InvoiceStruct,
     PaymentMethod,
@@ -17,7 +19,9 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
+import { CreditUsageService } from '../services/CreditUsageService.js';
 import { InvoiceService } from '../services/InvoiceService.js';
+import { ProFormaInvoiceService } from '../services/ProFormaInvoiceService.js';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { useSavedIterator } from './helpers/useSavedIterator.js';
 import { OrganizationAdminService } from '../services/OrganizationAdminService.js';
@@ -135,22 +139,18 @@ function getInvoiceGroupId(payment: Payment) {
 const emailedPaymentIds = new Set<string>();
 
 /**
- * Add the uninvoiced refunds of the payments, and the other payments of those refunds. A payment is
- * refused on an invoice without its refund, so these don't wait until they are due.
+ * Add the uninvoiced refunds and discounts of the payments, and the payments they come from. A payment is refused on an
+ * invoice without them, so these don't wait until they are due.
  */
-async function addRefunds(payments: Payment[], uninvoiced: () => SQLSelect<Payment>) {
+async function addRelatedPayments(payments: Payment[], uninvoiced: () => SQLSelect<Payment>) {
     const ids = new Set(payments.map((payment) => payment.id));
     const groupId = getInvoiceGroupId(payments[0]);
 
     let added = payments;
     while (added.length) {
-        const refunds = added.filter((payment) => payment.price < 0);
-        const others = added.filter((payment) => payment.price > 0);
         const related = [
-            ...(await getPaymentsWithSameBalanceItems(others, ids, () =>
-                uninvoiced().where('price', '<', 0),
-            )),
-            ...(await getPaymentsWithSameBalanceItems(refunds, ids, uninvoiced)),
+            ...(await getPaymentsWithSameBalanceItems(added, ids, uninvoiced)),
+            ...(await getOtherParts(added, uninvoiced)),
         ];
 
         added = [];
@@ -164,6 +164,43 @@ async function addRefunds(payments: Payment[], uninvoiced: () => SQLSelect<Payme
     }
 }
 
+/**
+ * Returns the reason for a VAT exemption of the credits that the payments bought or refunded. Credits have their own invoice or
+ * receipt: the invoices of what they pay refer to it.
+ */
+async function getCreditPurchases(payments: Payment[]) {
+    const { balanceItemPayments, balanceItems } = await Payment.loadBalanceItems(payments);
+    const itemsById = new Map(balanceItems.map((item) => [item.id, item]));
+    const pricesById = new Map(payments.map((payment) => [payment.id, payment.price]));
+    const result = new Map<string, string>();
+    for (const { paymentId, balanceItemId, price } of balanceItemPayments) {
+        const item = itemsById.get(balanceItemId);
+        // A purchase that was paid twice can be a discount on something else
+        if (
+            item?.type === BalanceItemType.CreditPurchase &&
+            Math.sign(price) === Math.sign(pricesById.get(paymentId)!)
+        ) {
+            result.set(paymentId, item.VATExcempt ?? 'none');
+        }
+    }
+    return result;
+}
+
+/** The credits and the other payment of the same checkout */
+async function getOtherParts(payments: Payment[], uninvoiced: () => SQLSelect<Payment>) {
+    if (!payments.length) {
+        return [];
+    }
+    const ids = payments.map((payment) => payment.id);
+    const mutations = await CreditMutation.select()
+        .where(SQL.where('paymentId', ids).or('dependingOnPaymentId', ids))
+        .whereNot('dependingOnPaymentId', null)
+        .fetch();
+    const otherIds = mutations.flatMap((m) => [m.paymentId!, m.dependingOnPaymentId!]);
+    return otherIds.length ? await uninvoiced().where('id', otherIds).fetch() : [];
+}
+
+/** The payments that lower the same balance items, or that pay the balance items that these payments lower */
 async function getPaymentsWithSameBalanceItems(
     payments: Payment[],
     excludeIds: Set<string>,
@@ -180,12 +217,17 @@ async function getPaymentsWithSameBalanceItems(
     }
 
     const balanceItemIds = Formatter.uniqueArray(items.map((item) => item.balanceItemId));
+    const loweredIds = new Set(
+        items.filter((item) => item.price < 0).map((item) => item.balanceItemId),
+    );
     const relatedItems = await BalanceItemPayment.select()
         .where('balanceItemId', balanceItemIds)
         .fetch();
-    const relatedIds = Formatter.uniqueArray(relatedItems.map((item) => item.paymentId)).filter(
-        (id) => !excludeIds.has(id),
-    );
+    const relatedIds = Formatter.uniqueArray(
+        relatedItems
+            .filter((item) => item.price < 0 || loweredIds.has(item.balanceItemId))
+            .map((item) => item.paymentId),
+    ).filter((id) => !excludeIds.has(id));
     if (!relatedIds.length) {
         return [];
     }
@@ -206,6 +248,9 @@ export async function createInvoicesFor(
         return;
     }
 
+    // Tried again tomorrow: invoicing them below would lose the purchase order number
+    const failedProFormas = await ProFormaInvoiceService.createMissingInvoices(organization);
+
     const cutoffs = getInvoiceCutoffs(now);
 
     // Failed invoices are retried every day. A failure is emailed the first time, and after that on Monday and on the
@@ -220,6 +265,10 @@ export async function createInvoicesFor(
             .where('organizationId', organization.id)
             .where('status', PaymentStatus.Succeeded)
             .where('invoiceId', null)
+            .whereNot(
+                'id',
+                failedProFormas.map(({ payment }) => payment.id),
+            )
             .where('customer', '!=', null)
             .where('payingOrganizationId', '!=', null)
             .where('price', '!=', 0);
@@ -259,6 +308,50 @@ export async function createInvoicesFor(
     const failedPaymentIds: string[] = [];
     let errorsCount = 0;
     const invoices: Invoice[] = [];
+    const addError = (payments: Payment[], e: unknown) => {
+        const customer = payments[0].customer!.dynamicName;
+        errorsCount++;
+        void reportException({
+            error: e,
+            boundary: 'backend.invoice.create',
+            logger,
+            body: 'Failed to create invoice from payments',
+        });
+
+        if (!remindErrors && payments.every((payment) => emailedPaymentIds.has(payment.id))) {
+            return;
+        }
+        failedPaymentIds.push(...payments.map((payment) => payment.id));
+
+        const prefix =
+            customer +
+            ' (' +
+            payments
+                .map(
+                    (p) =>
+                        '<a href="' +
+                        Formatter.escapeHtml(
+                            'https://' +
+                                organization.getDashboardHost() +
+                                '/boekhouding/betalingen/' +
+                                p.id,
+                        ) +
+                        '">' +
+                        Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
+                        '</a>',
+                )
+                .join(', ') +
+            '): ';
+
+        if (isSimpleError(e) || isSimpleErrors(e)) {
+            errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
+        } else {
+            errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
+        }
+    };
+    for (const { payment, error } of failedProFormas) {
+        addError([payment], error);
+    }
 
     for (const payingOrganizationId of payingOrganizationIds) {
         const groups = new Map<string, Payment[]>();
@@ -268,8 +361,11 @@ export async function createInvoicesFor(
             .limit(maxPaymentsPerPayer)
             .fetch();
 
+        const purchases = await getCreditPurchases(payments);
+        // Credits first: the invoices of what they pay refer to the invoice of the credits
+        payments.sort((a, b) => Number(purchases.has(b.id)) - Number(purchases.has(a.id)));
         for (const payment of payments) {
-            const id = getInvoiceGroupId(payment);
+            const id = getInvoiceGroupId(payment) + (purchases.get(payment.id) ?? '');
             const existing = groups.get(id);
             if (existing) {
                 existing.push(payment);
@@ -278,12 +374,35 @@ export async function createInvoicesFor(
             }
         }
 
-        for (const payments of groups.values()) {
-            await addRefunds(payments, () =>
-                uninvoiced(Payment.select()).where('payingOrganizationId', payingOrganizationId),
-            );
+        const handledIds = new Set<string>();
+        for (const group of groups.values()) {
+            // A related payment can be on the invoice of an earlier group
+            let payments = group.filter((payment) => !handledIds.has(payment.id));
+            if (payments.length === 0) {
+                continue;
+            }
+            const uninvoicedByPayer = () =>
+                uninvoiced(Payment.select()).where('payingOrganizationId', payingOrganizationId);
+            await addRelatedPayments(payments, uninvoicedByPayer);
+            for (const payment of payments) {
+                handledIds.add(payment.id);
+            }
 
-            const total = payments.reduce((sum, payment) => sum + payment.price, 0);
+            // The payment of the credits failed after they were used, or their invoice failed. Don't block the other payments.
+            const waiting = await CreditUsageService.getPaymentsWithoutPurchaseInvoice(payments);
+            if (waiting.length) {
+                const ids = payments.map((payment) => payment.id);
+                await addRelatedPayments(waiting, () => uninvoicedByPayer().where('id', ids));
+                addError(waiting, CreditUsageService.notInvoicedError());
+                payments = payments.filter((payment) => !waiting.some((w) => w.id === payment.id));
+                if (payments.length === 0) {
+                    continue;
+                }
+            }
+
+            const total = payments
+                .filter((payment) => payment.method !== PaymentMethod.Credits)
+                .reduce((sum, payment) => sum + payment.price, 0);
             if (
                 total !== 0 &&
                 Math.abs(total) <= NEGLIGIBLE_INVOICE_AMOUNT &&
@@ -294,7 +413,6 @@ export async function createInvoicesFor(
 
             // Group from last to newest (so we use the last customer details if the address changed during the month)
             payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
-            const customer = payments[0].customer!.dynamicName;
             const finish = invoiceWorker.start();
             let outcome: 'success' | 'skipped' | 'error' = 'error';
             try {
@@ -313,7 +431,7 @@ export async function createInvoicesFor(
                 // Payments that cancel each other out completely are booked with a receipt: nothing was sold
                 if (invoice.totalWithVAT === 0 && invoice.items.length === 0) {
                     invoice.isReceipt = true;
-                } else if (invoice.totalWithVAT === 0) {
+                } else if (invoice.totalWithVAT === 0 && !invoice.hasCredits) {
                     // Goods did move (e.g. a swap), which needs a zero invoice: not supported yet
                     logger.emit({
                         severityNumber: SeverityNumber.DEBUG,
@@ -327,47 +445,7 @@ export async function createInvoicesFor(
                 invoices.push(model);
                 outcome = 'success';
             } catch (e) {
-                errorsCount++;
-                void reportException({
-                    error: e,
-                    boundary: 'backend.invoice.create',
-                    logger,
-                    body: 'Failed to create invoice from payments',
-                });
-
-                if (
-                    !remindErrors &&
-                    payments.every((payment) => emailedPaymentIds.has(payment.id))
-                ) {
-                    continue;
-                }
-                failedPaymentIds.push(...payments.map((payment) => payment.id));
-
-                const prefix =
-                    customer +
-                    ' (' +
-                    payments
-                        .map(
-                            (p) =>
-                                '<a href="' +
-                                Formatter.escapeHtml(
-                                    'https://' +
-                                        organization.getDashboardHost() +
-                                        '/boekhouding/betalingen/' +
-                                        p.id,
-                                ) +
-                                '">' +
-                                Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
-                                '</a>',
-                        )
-                        .join(', ') +
-                    '): ';
-
-                if (isSimpleError(e) || isSimpleErrors(e)) {
-                    errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
-                } else {
-                    errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
-                }
+                addError(payments, e);
             } finally {
                 finish?.(outcome);
             }

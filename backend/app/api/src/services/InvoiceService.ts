@@ -9,14 +9,24 @@ import {
     Payment,
 } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
+import { sendCreditsCopy } from '../helpers/sendCreditsCopy.js';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import type { Invoice as InvoiceStruct } from '@stamhoofd/structures';
-import { EmailTemplateType, PaymentStatus, Recipient, Replacement } from '@stamhoofd/structures';
+import {
+    BalanceItemType,
+    EmailTemplateType,
+    PaymentStatus,
+    Recipient,
+    Replacement,
+    VATExcemptReason,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { ViesService } from '@stamhoofd/vies';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { ApplicationFeeService } from './ApplicationFeeService.js';
 import { BalanceItemService } from './BalanceItemService.js';
+import { CreditService } from './CreditService.js';
+import { CreditUsageService } from './CreditUsageService.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { InvoiceXMlService } from './InvoiceXMLService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
@@ -25,6 +35,53 @@ import { VATService } from './VATService.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoiceService {
+    /** Throws when no invoice can be created for the customer */
+    static async validateCustomer({
+        customer,
+        seller,
+        items,
+    }: Pick<InvoiceStruct, 'customer' | 'seller' | 'items'>) {
+        if (!customer.company) {
+            return;
+        }
+
+        await ViesService.checkCompany(customer.company, null, {
+            alwaysValidatePeppolId: true,
+            // Reverse charged VAT needs a VAT number
+            convertVATNumberToCompanyNumberWhenNotLiable: !this.isReverseCharged(items),
+        });
+
+        if (customer.company.isSameEntity(seller)) {
+            throw new SimpleError({
+                code: 'invalid_customer',
+                message: 'Cannot self invoice',
+                human: $t('%ZaI'),
+                statusCode: 400,
+            });
+        }
+    }
+
+    /** Credits keep the VAT of their purchase, which says nothing about the customer now */
+    private static isReverseCharged(items: InvoiceStruct['items']) {
+        return VATService.isReverseCharged(
+            items.filter((item) => item.type !== BalanceItemType.CreditUsage),
+        );
+    }
+
+    /**
+     * The purchase of a multi-purpose voucher isn't subject to VAT, so there is no invoice until it is used
+     */
+    private static isVoucherReceipt(struct: InvoiceStruct) {
+        return (
+            struct.items.length > 0 &&
+            struct.items.every(
+                (item) =>
+                    item.type === BalanceItemType.CreditPurchase &&
+                    item.VATExcempt === VATExcemptReason.MultiPurposeVoucher,
+            )
+        );
+    }
+
     static async createFrom(
         organization: Organization,
         struct: InvoiceStruct,
@@ -41,10 +98,15 @@ export class InvoiceService {
 
         const model = new Invoice();
         model.customer = struct.customer;
+        const isVoucherReceipt =
+            this.isVoucherReceipt(struct) && (await CreditService.isSeller(organization.id));
+        if (isVoucherReceipt) {
+            struct.isReceipt = true;
+        }
         model.isReceipt = struct.isReceipt;
         model.comments = struct.comments?.trim() || null;
 
-        const isReverseCharged = VATService.isReverseCharged(struct.items);
+        const isReverseCharged = this.isReverseCharged(struct.items);
         struct.updatePrices();
         if (!isReverseCharged) {
             struct.validateVATRates();
@@ -56,7 +118,8 @@ export class InvoiceService {
         const isZeroReceipt =
             model.isReceipt && struct.totalWithVAT === 0 && struct.items.length === 0;
 
-        if (struct.totalWithVAT === 0 && !isZeroReceipt) {
+        // Credits that pay everything also give a total of zero, but the invoice still tells what was bought
+        if (struct.totalWithVAT === 0 && !isZeroReceipt && !struct.hasCredits) {
             throw new SimpleError({
                 code: 'invalid_invoiced_amount',
                 message: 'Cannot invoice zero',
@@ -80,24 +143,18 @@ export class InvoiceService {
             });
         }
 
-        if (model.isReceipt && !isZeroReceipt) {
+        if (model.isReceipt && !isZeroReceipt && !isVoucherReceipt) {
             await this.assertReceiptAllowed(struct);
         }
 
-        if (model.customer.company) {
-            await ViesService.checkCompany(model.customer.company, null, {
-                alwaysValidatePeppolId: true,
-                // Reverse charged VAT needs a VAT number
-                convertVATNumberToCompanyNumberWhenNotLiable: !isReverseCharged,
-            });
-        }
+        await this.validateCustomer(struct);
 
         if (isReverseCharged) {
             // The check above can fill in the VAT number of a company number
             struct.validateVATRates();
         }
 
-        if (struct.totalBalanceInvoicedAmount === 0 && !isZeroReceipt) {
+        if (struct.totalBalanceInvoicedAmount === 0 && !isZeroReceipt && !struct.hasCredits) {
             throw new SimpleError({
                 code: 'invalid_invoiced_amount',
                 message: 'Unexpected 0 totalBalanceInvoicedAmount',
@@ -110,15 +167,6 @@ export class InvoiceService {
                 code: 'invalid_price_decimals',
                 message: 'Unexpected invoice total price with more than two decimals',
                 statusCode: 500,
-            });
-        }
-
-        if (struct.customer.company && struct.customer.company.isSameEntity(struct.seller)) {
-            throw new SimpleError({
-                code: 'invalid_customer',
-                message: 'Cannot self invoice',
-                human: $t('%ZaI'),
-                statusCode: 400,
             });
         }
 
@@ -142,7 +190,7 @@ export class InvoiceService {
         // todo: permission checks
         // model.negativeInvoiceId = struct.negativeInvoiceId;
 
-        if (Math.abs(model.payableRoundingAmount) > 10_00) {
+        if (Math.abs(model.payableRoundingAmount) > 10_00 + struct.creditsRoundingAmount) {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'payableRoundingAmount cannot be more than 10 cent',
@@ -186,7 +234,14 @@ export class InvoiceService {
             }
         }
 
-        const balanceItemIds = Formatter.uniqueArray(struct.items.map((i) => i.balanceItemId));
+        await CreditUsageService.validateInvoice(struct, payments);
+
+        // Used credits refer to the balance item of their purchase, but don't invoice it again
+        const balanceItemIds = Formatter.uniqueArray(
+            struct.items
+                .filter((i) => i.type !== BalanceItemType.CreditUsage)
+                .map((i) => i.balanceItemId),
+        );
 
         // Make sure priceInvoiced is up to date for these balances
         const affected = await BalanceItem.updateInvoiced(balanceItemIds);
@@ -228,7 +283,11 @@ export class InvoiceService {
                 const alreadyInvoiced = balanceItem.priceInvoiced; // € 5
                 const left = maximumInvoiceable - alreadyInvoiced; // € -15
                 const goingToInvoice = struct.items
-                    .filter((i) => i.balanceItemId === balanceItemId)
+                    .filter(
+                        (i) =>
+                            i.balanceItemId === balanceItemId &&
+                            i.type !== BalanceItemType.CreditUsage,
+                    )
                     .reduce((sum, i) => sum + i.balanceInvoicedAmount, 0);
 
                 // We do allow to credit something that was wrongfully invoiced (possible on wrong invoice details).
@@ -314,8 +373,6 @@ export class InvoiceService {
 
             // Create balances
             for (const item of struct.items) {
-                const balanceItem = balanceItems.find((b) => b.id === item.balanceItemId)!;
-
                 const invoiced = new InvoicedBalanceItem();
                 invoiced.invoiceId = model.id;
                 invoiced.organizationId = model.organizationId;
@@ -332,7 +389,8 @@ export class InvoiceService {
 
                 invoiced.totalWithoutVAT = item.totalWithoutVAT;
 
-                invoiced.name = item.name || balanceItem.name;
+                invoiced.name =
+                    item.name || balanceItems.find((b) => b.id === item.balanceItemId)!.name;
                 invoiced.description = item.description;
                 invoiced.type = item.type;
                 invoiced.relations = new Map(item.relations);
@@ -352,7 +410,7 @@ export class InvoiceService {
             await InvoiceCounter.assignNextNumber(model, organization.privateMeta.invoiceSettings);
 
             // Update invoiced cache
-            await BalanceItemService.updateInvoiced(struct.items.map((i) => i.balanceItemId));
+            await BalanceItemService.updateInvoiced(balanceItemIds);
 
             // Create PDF
             await InvoicePdfService.generatePdf(model);
@@ -368,6 +426,7 @@ export class InvoiceService {
         } catch (e) {
             try {
                 await model.delete();
+                await BalanceItemService.updateInvoiced(balanceItemIds);
             } catch (ee) {
                 void reportException({
                     error: ee,
@@ -378,6 +437,8 @@ export class InvoiceService {
             }
             throw e;
         }
+
+        await this.sendCopy(model, struct.items);
 
         try {
             // The deduction charges of application fees billed by these payments now link to a
@@ -432,11 +493,34 @@ export class InvoiceService {
         }
     }
 
+    private static async sendCopy(invoice: Invoice, items: { type: BalanceItemType }[]) {
+        const isRefund = invoice.totalWithVAT < 0;
+        await sendCreditsCopy({
+            organizationId: invoice.organizationId,
+            title: invoice.isReceipt
+                ? isRefund
+                    ? 'Terugbetalingsbewijs'
+                    : 'Aankoopbewijs'
+                : isRefund
+                  ? 'Creditnota'
+                  : 'Factuur',
+            number: invoice.number ?? '',
+            customer: invoice.customer,
+            items,
+            price: invoice.totalWithVAT,
+            reference: invoice.reference,
+            pdf: invoice.pdf,
+            filename: invoice.generateCustomerFilename('pdf'),
+        });
+    }
+
     static async retryInvoiceGenerationAndSending(model: Invoice) {
         const hadPdf = !!model.pdf;
         if (!model.pdf) {
             // Create PDF
             await InvoicePdfService.generatePdf(model);
+            const { invoicedBalanceItems } = await Invoice.loadBalanceItems([model]);
+            await this.sendCopy(model, invoicedBalanceItems);
         }
 
         if (model.isReceipt) {

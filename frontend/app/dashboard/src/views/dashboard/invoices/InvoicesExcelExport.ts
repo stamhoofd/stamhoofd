@@ -152,6 +152,10 @@ export class InvoicesExcelExport {
         let onlyRecentIncomplete = true;
 
         for (const payment of invoice.payments) {
+            if (payment.method === PaymentMethod.Credits) {
+                // Not part of the total
+                continue;
+            }
             const paymentCovered = this.getCoveredAmount(payment);
             covered += paymentCovered;
 

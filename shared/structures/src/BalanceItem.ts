@@ -55,6 +55,12 @@ export enum VATExcemptReason {
      * Btw verlegd: Art 21 § 2 van het Belgische btw-wetboek
      */
     IntraCommunityServices = 'IntraCommunityServices',
+
+    /**
+     * Voucher voor meervoudig gebruik: niet onderworpen aan btw overeenkomstig artikel 22ter, § 2 van het Btw-Wetboek.
+     * The VAT is due when the voucher is used.
+     */
+    MultiPurposeVoucher = 'MultiPurposeVoucher',
 }
 
 export function getVATExcemptReasonName(reason: VATExcemptReason): string {
@@ -63,6 +69,8 @@ export function getVATExcemptReasonName(reason: VATExcemptReason): string {
             return $t('%1X7');
         case VATExcemptReason.IntraCommunityServices:
             return $t('%1XO');
+        case VATExcemptReason.MultiPurposeVoucher:
+            return $t('Voucher voor meervoudig gebruik');
     }
 }
 
@@ -72,6 +80,10 @@ export function getVATExcemptInvoiceNote(reason: VATExcemptReason): string {
             return $t('%1Km');
         case VATExcemptReason.IntraCommunityServices:
             return $t('%1b3');
+        case VATExcemptReason.MultiPurposeVoucher:
+            return $t(
+                'Voucher voor meervoudig gebruik (Multi-Purpose Voucher) – niet onderworpen aan btw overeenkomstig artikel 22ter, § 2 van het Btw-Wetboek. Btw is verschuldigd bij inwisseling van de voucher.',
+            );
     }
 }
 
@@ -83,6 +95,8 @@ export function getVATExcemptPeppolTaxCategoryCode(reason: VATExcemptReason): st
             return 'K';
         case VATExcemptReason.IntraCommunityServices:
             return 'K';
+        case VATExcemptReason.MultiPurposeVoucher:
+            return 'O';
     }
 }
 
@@ -93,6 +107,8 @@ export function getVATExcemptPeppolExemptionReasonCode(reason: VATExcemptReason)
             return 'VATEX-EU-IC';
         case VATExcemptReason.IntraCommunityServices:
             return 'VATEX-EU-IC';
+        case VATExcemptReason.MultiPurposeVoucher:
+            return 'VATEX-EU-O';
     }
 }
 
@@ -116,6 +132,17 @@ export enum BalanceItemType {
      * Discount by referral
      */
     ReferralDiscount = 'ReferralDiscount',
+
+    /**
+     * Buying credits. The credits themselves are kept in a separate credit account.
+     */
+    CreditPurchase = 'CreditPurchase',
+
+    /**
+     * Only used on invoices, never for a balance item: the credits that paid the other lines. These lines refer to the
+     * balance item of the purchase and have its VAT, see CreditUsage.
+     */
+    CreditUsage = 'CreditUsage',
 }
 
 export function getBalanceItemTypeVATType(type: BalanceItemType): 'services' | 'goods' | null {
@@ -165,6 +192,10 @@ export function getBalanceItemTypeName(type: BalanceItemType): string {
             return $t('%wZ');
         case BalanceItemType.ReferralDiscount:
             return $t('%1Uz');
+        case BalanceItemType.CreditPurchase:
+            return $t('Aankoop credits');
+        case BalanceItemType.CreditUsage:
+            return $t('Gebruikte credits');
     }
 }
 
@@ -194,6 +225,9 @@ export function getBalanceItemTypeIcon(type: BalanceItemType): string {
             return 'calculator';
         case BalanceItemType.ReferralDiscount:
             return 'label';
+        case BalanceItemType.CreditPurchase:
+        case BalanceItemType.CreditUsage:
+            return 'ticket';
     }
 }
 
@@ -310,9 +344,12 @@ export function getApplicableBalanceItemTypes(
         switch (type) {
             case BalanceItemType.STPackage:
             case BalanceItemType.ReferralDiscount:
+            case BalanceItemType.CreditPurchase:
             case BalanceItemType.TransferFee:
             case BalanceItemType.ServiceFee:
                 return showStamhoofdBilling;
+            case BalanceItemType.CreditUsage:
+                return false;
             case BalanceItemType.PlatformMembership:
                 return showMembership;
             default:
@@ -407,6 +444,8 @@ export const NAME_TITLED_BALANCE_ITEM_TYPES: ReadonlySet<BalanceItemType> = new 
     BalanceItemType.AdministrationFee,
     BalanceItemType.Other,
     BalanceItemType.ReferralDiscount,
+    BalanceItemType.CreditPurchase,
+    BalanceItemType.CreditUsage,
 ]);
 
 function getArticleNameCode(item: BalanceItem): string {
@@ -982,6 +1021,9 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1Wb');
             case BalanceItemType.ReferralDiscount:
                 return $t('%1VM');
+            case BalanceItemType.CreditPurchase:
+            case BalanceItemType.CreditUsage:
+                return $t('Credits');
         }
     }
 
@@ -1033,6 +1075,9 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1Wb');
             case BalanceItemType.ReferralDiscount:
                 return $t('%1VM');
+            case BalanceItemType.CreditPurchase:
+            case BalanceItemType.CreditUsage:
+                return $t('Credits');
         }
     }
 

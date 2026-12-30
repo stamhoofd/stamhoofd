@@ -1,8 +1,17 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { Payment, StripeAccount } from '@stamhoofd/models';
-import { Organization, Platform } from '@stamhoofd/models';
-import { PaymentMethod, PaymentProvider, STPackageType } from '@stamhoofd/structures';
+import type { StripeAccount } from '@stamhoofd/models';
+import { BalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
+import { SQL } from '@stamhoofd/node-sql';
+import {
+    BalanceItemStatus,
+    BalanceItemType,
+    PaymentMethod,
+    PaymentProvider,
+    PaymentStatus,
+    STPackageType,
+} from '@stamhoofd/structures';
+import { CreditService } from '../services/CreditService.js';
 import { VATService } from '../services/VATService.js';
 import { STMath } from '@stamhoofd/utility';
 
@@ -65,6 +74,57 @@ export class ServiceFeeHelper {
         return 21;
     }
 
+    /**
+     * Whether credits will pay this fee. Then we don't withhold it from the payout of Stripe, but charge it afterwards
+     * like for the other payment methods. The credits are only used the next morning, so this doesn't count on credits
+     * that are needed for what is already due and for the fees of earlier payments.
+     *
+     * @param fee including VAT
+     */
+    private static async canPayWithCredits(
+        payment: Payment,
+        organization: Organization,
+        fee: number,
+    ) {
+        const invoicingOrganization = await this.getInvoicingOrganization();
+        if (
+            !invoicingOrganization ||
+            !(await CreditService.isEnabled(invoicingOrganization, organization))
+        ) {
+            return false;
+        }
+        const balance = await CreditService.getBalance(invoicingOrganization, organization);
+        if (balance < fee) {
+            return false;
+        }
+
+        const due = await BalanceItem.select()
+            .where('organizationId', invoicingOrganization.id)
+            .where('payingOrganizationId', organization.id)
+            .whereNot('status', BalanceItemStatus.Hidden)
+            .whereNot('type', BalanceItemType.CreditPurchase)
+            .where('priceOpen', '>', 0)
+            .sum(SQL.column('priceOpen'));
+
+        // Not charged yet. Older pending payments are charged after 14 days, see the crons
+        const uncharged = () =>
+            Payment.select()
+                .where('organizationId', organization.id)
+                .where('createdAt', '>', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
+                .whereNot('status', PaymentStatus.Failed)
+                .whereNot('id', payment.id ?? '');
+        const fees =
+            payment.serviceFeeManual +
+            (await uncharged()
+                .where('serviceFeeManualCharged', 0)
+                .sum(SQL.column('serviceFeeManual'))) +
+            (await uncharged()
+                .where('transferFeeManualCharged', 0)
+                .sum(SQL.column('transferFeeManual')));
+        const vat = await this.getVATPercentage(organization);
+        return balance - due - Math.ceil((fees * (100 + vat)) / 100) >= fee;
+    }
+
     static async setServiceFee(
         payment: Payment,
         organization: Organization,
@@ -123,29 +183,23 @@ export class ServiceFeeHelper {
             }
         }
 
-        // Add VAT
-        if (serviceFee !== 0) {
-            let vat = 0;
-
-            // Calculate item count
-            if (payment.provider === PaymentProvider.Stripe && payment.stripeAccountId) {
-                // Don't chagne
-                vat = await this.getVATPercentage(organization);
-            } else {
-                // don't charge VAT (we'll add the VAT to the invoice)
-            }
-            serviceFee = (serviceFee * (100 + vat)) / 100;
-        }
-
-        // Round service fee to 2 decimal places
-        serviceFee = Math.round(serviceFee / 100) * 100;
-
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Service fee for payment' });
-        if (payment.provider === PaymentProvider.Stripe && payment.stripeAccountId) {
-            payment.serviceFeePayout = serviceFee;
-        } else {
-            payment.serviceFeeManual = serviceFee;
+
+        if (
+            serviceFee !== 0 &&
+            payment.provider === PaymentProvider.Stripe &&
+            payment.stripeAccountId
+        ) {
+            const vat = await this.getVATPercentage(organization);
+            const serviceFeeWithVAT = Math.round((serviceFee * (100 + vat)) / 100 / 100) * 100;
+            if (!(await this.canPayWithCredits(payment, organization, serviceFeeWithVAT))) {
+                payment.serviceFeePayout = serviceFeeWithVAT;
+                return;
+            }
         }
+
+        // Without VAT: we'll add the VAT to the invoice
+        payment.serviceFeeManual = Math.round(serviceFee / 100) * 100;
     }
 
     /**
@@ -182,8 +236,7 @@ export class ServiceFeeHelper {
             return;
         }
 
-        let fee = 0;
-        const vat = await this.getVATPercentage(organization);
+        let feeWithoutVAT = 0;
 
         // Excluding VAT
         function calculateFee(fixed: number, percentageTimes100: number) {
@@ -191,19 +244,30 @@ export class ServiceFeeHelper {
         }
 
         if (payment.method === PaymentMethod.iDEAL) {
-            fee = calculateFee(21, 20); // € 0,21 + 0,2%
+            feeWithoutVAT = calculateFee(21, 20); // € 0,21 + 0,2%
         } else if (payment.method === PaymentMethod.Bancontact) {
-            fee = calculateFee(24, 20); // € 0,24 + 0,2%
+            feeWithoutVAT = calculateFee(24, 20); // € 0,24 + 0,2%
         } else {
-            fee = calculateFee(25, 150); // € 0,25 + 1,5%
+            feeWithoutVAT = calculateFee(25, 150); // € 0,25 + 1,5%
         }
 
+        const vat = await this.getVATPercentage(organization);
         // Convert back to 4 decimal places for storage
-        payment.transferFee = STMath.round((fee * (100 + vat)) / 100) * 100;
+        const transferFee = STMath.round((feeWithoutVAT * (100 + vat)) / 100) * 100;
+
+        if (
+            payment.provider === PaymentProvider.Stripe &&
+            (await this.canPayWithCredits(payment, organization, transferFee))
+        ) {
+            payment.transferFeeManual = feeWithoutVAT * 100;
+            return;
+        }
+
+        payment.transferFee = transferFee;
 
         if (payment.provider === PaymentProvider.Buckaroo) {
             // We'll need to charge this separately, VAT is added to the balance item
-            payment.transferFeeManual = fee * 100;
+            payment.transferFeeManual = feeWithoutVAT * 100;
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });
         } else {
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });

@@ -1,7 +1,7 @@
 <template>
     <STListItem :selectable="true" :class="'right-stack ' + (invoice.theme ?? '')" @click="navigate(Route)">
         <template #left>
-            <STThumbnail size="large" icon="receipt" :badge="invoice.type === InvoiceType.CreditNote ? 'undo' : undefined" />
+            <STThumbnail size="large" :icon="icon" />
         </template>
 
         <h3 class="style-title-list">
@@ -40,6 +40,14 @@ const props = withDefaults(
 );
 
 const navigate = useNavigate();
+
+const icon = computed(() => {
+    switch (props.invoice.type) {
+        case InvoiceType.Invoice: return 'invoice';
+        case InvoiceType.CreditNote: return 'credit-note';
+        default: return 'bill';
+    }
+});
 
 const description = computed(() => {
     if (props.invoice.items.length > 2) {

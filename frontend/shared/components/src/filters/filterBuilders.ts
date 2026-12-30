@@ -293,7 +293,7 @@ export function useRegisterItemFilterBuilders() {
         all.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%62'),
-                icon: 'receipt',
+                icon: 'bill',
                 options: [
                     ...group.settings.prices.map((price) => {
                         return new MultipleChoiceUIFilterOption(price.name.toString(), price.id);

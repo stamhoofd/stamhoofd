@@ -9,6 +9,7 @@ import { toBalanceItemFilter } from '@stamhoofd/structures/breakdown/breakdownFi
 import type { SettleablePayment } from '@stamhoofd/structures/PaymentSettlement.js';
 import {
     ACCOUNT_DEDUCTIONS_ID,
+    CREDITS_ID,
     FAILED_PAYMENT_ID,
     getPaymentSettlement,
     PENDING_PAYMENT_ID,
@@ -87,6 +88,12 @@ describe('paymentSettlementFilterCompilers', () => {
             settlement: null,
             status: PaymentStatus.Succeeded,
         },
+        {
+            method: PaymentMethod.Credits,
+            provider: null,
+            settlement: null,
+            status: PaymentStatus.Succeeded,
+        },
     ];
 
     const groups = payments.map((payment) => getPaymentSettlement(payment));
@@ -115,6 +122,7 @@ describe('paymentSettlementFilterCompilers', () => {
         expect([...new Set(groups.map((group) => group.id))].sort()).toEqual(
             [
                 ACCOUNT_DEDUCTIONS_ID,
+                CREDITS_ID,
                 FAILED_PAYMENT_ID,
                 'no-payout-info-none',
                 'no-payout-info-' + PaymentProvider.Payconiq,

@@ -22,7 +22,7 @@
         </p>
 
         <template v-if="mandate.formattedExpiryDate" #middleRight>
-            <p class="style-description-small">
+            <p class="style-description-small expiry-date">
                 {{ mandate.formattedExpiryDate }}
             </p>
         </template>
@@ -48,8 +48,14 @@ const props = defineProps<{
 
 const thumbnail = computed(() => getPaymentMandateThumbnail(props.mandate));
 
-const model = defineModel<string | null>({
+const model = defineModel<string | null | undefined>({
     required: true,
 });
 
 </script>
+
+<style scoped>
+.expiry-date {
+    white-space: nowrap;
+}
+</style>

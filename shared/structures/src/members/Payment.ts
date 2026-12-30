@@ -322,4 +322,13 @@ export class PrivatePayment extends Payment {
     @field({ decoder: IntegerDecoder, optional: true })
     @field({ ...upgradePriceFrom2To4DecimalPlaces, optional: true })
     serviceFeeManualCharged = 0;
+
+    /**
+     * Transaction costs that we charge afterwards instead of withholding them. Excludes VAT.
+     */
+    @field({ decoder: IntegerDecoder, ...NextVersion })
+    transferFeeManual = 0;
+
+    @field({ decoder: IntegerDecoder, ...NextVersion })
+    transferFeeManualCharged = 0;
 }

@@ -4,6 +4,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { Sorter } from '@stamhoofd/utility';
 import { BalanceItemRelationType } from '../BalanceItem.js';
 import { BalanceItemPaymentDetailed } from '../BalanceItemDetailed.js';
+import { CreditUsage } from '../billing/CreditBalance.js';
 import { BaseOrganization } from '../Organization.js';
 import { PrivatePayment } from './Payment.js';
 
@@ -29,6 +30,12 @@ export class PaymentGeneral extends PrivatePayment {
      */
     @field({ decoder: StringDecoder, nullable: true, version: 431 })
     providerPaymentId: string | null = null;
+
+    /**
+     * Which credits a payment with credits used
+     */
+    @field({ decoder: new ArrayDecoder(CreditUsage), ...NextVersion })
+    creditUsages: CreditUsage[] = [];
 
     get calculatedPrice() {
         return this.balanceItemPayments.reduce((total, item) => total + item.price, 0);

@@ -11,7 +11,7 @@ export function getInvoicesUIFilterBuilders() {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1YZ'),
-            icon: 'receipt',
+            icon: 'invoice',
             key: 'number',
         }),
         simpleBooleanFilterFactory({

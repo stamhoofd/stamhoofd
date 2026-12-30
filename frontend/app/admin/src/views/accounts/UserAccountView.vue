@@ -16,7 +16,7 @@
                 <STDefinitionListItem icon="email" :label="$t('%1FK')" :description="user.hasAccount && !user.verified ? $t('%aAE') : null">
                     <EmailAddresses :emails="[user.email]" />
                 </STDefinitionListItem>
-                <STDefinitionListItem v-if="userAccount.outstandingBalance !== 0" icon="receipt" :label="$t('%76')" :value="formatPrice(userAccount.outstandingBalance)" />
+                <STDefinitionListItem v-if="userAccount.outstandingBalance !== 0" icon="bill" :label="$t('%76')" :value="formatPrice(userAccount.outstandingBalance)" />
                 <STDefinitionListItem icon="history" :label="$t('%a9o')" :value="user.lastActiveAt ? formatDateTime(user.lastActiveAt) : null" :placeholder="$t('%1Io')" />
                 <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDate(userAccount.createdAt)" />
                 <STDefinitionListItem icon="company" :label="$t('%1PI')" :value="userAccount.organization?.name" />

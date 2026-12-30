@@ -445,6 +445,8 @@ export class Payment extends QueryableModel {
                           stripeAccountId: null,
                           serviceFeeManual: 0,
                           serviceFeeManualCharged: 0,
+                          transferFeeManual: 0,
+                          transferFeeManualCharged: 0,
                           serviceFeePayout: 0,
                       }),
             });

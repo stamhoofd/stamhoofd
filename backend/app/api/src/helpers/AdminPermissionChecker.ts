@@ -69,6 +69,7 @@ import { MemberRecordStore } from '../services/MemberRecordStore.js';
 import { ReceivableBalanceService } from '../services/ReceivableBalanceService.js';
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
 import { RecordAnswerHelper } from './RecordAnswerHelper.js';
+import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { SMSService } from '../services/SMSService.js';
@@ -3334,7 +3335,7 @@ export class AdminPermissionChecker {
     }
 
     checkFeatureFlagChanges(previous: string[], next: string[]) {
-        for (const flag of ['table-list-view', profilePictureFeatureFlag]) {
+        for (const flag of ['table-list-view', profilePictureFeatureFlag, CREDITS_FEATURE_FLAG]) {
             if (previous.includes(flag) !== next.includes(flag) && !this.isStamhoofdStaff()) {
                 throw this.error({ message: 'Only Stamhoofd staff can change ' + flag });
             }

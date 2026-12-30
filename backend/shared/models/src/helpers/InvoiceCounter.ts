@@ -74,13 +74,13 @@ export class InvoiceCounter {
     }
 
     /**
-     * Receipts use their own series with a fixed 'BON-' prefix instead of the organization prefix, which keeps them apart from invoice numbers (unique per organization)
+     * Receipts and pro forma invoices use their own series with a fixed prefix instead of the organization prefix, which keeps them apart from invoice numbers (unique per organization)
      */
     static formatNumber(
         settings: OrganizationInvoiceSettings,
         int: number,
         invoicedAt: Date,
-        options?: { isReceipt?: boolean },
+        options?: { isReceipt?: boolean; isProForma?: boolean },
     ) {
         let str = int.toFixed(0).padStart(settings.padZeroLength, '0');
 
@@ -91,6 +91,10 @@ export class InvoiceCounter {
 
         if (options?.isReceipt) {
             return 'BON-' + str;
+        }
+
+        if (options?.isProForma) {
+            return 'PRO-' + str;
         }
 
         if (settings.fixedPrefix) {

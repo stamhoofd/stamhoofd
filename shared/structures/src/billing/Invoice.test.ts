@@ -1,7 +1,10 @@
-import { BalanceItem, VATExcemptReason } from '../BalanceItem.js';
+import { BalanceItem, BalanceItemType, VATExcemptReason } from '../BalanceItem.js';
 import { BalanceItemPaymentDetailed } from '../BalanceItemDetailed.js';
 import { PaymentGeneral } from '../members/PaymentGeneral.js';
 import { PaymentMethod } from '../PaymentMethod.js';
+import { Company } from '../Company.js';
+import { PaymentCustomer } from '../PaymentCustomer.js';
+import { CreditUsage } from './CreditBalance.js';
 import { Invoice } from './Invoice.js';
 import { InvoicedBalanceItem } from './InvoicedBalanceItem.js';
 
@@ -345,5 +348,81 @@ describe('Invoice', () => {
 
         // Check difference
         expect(invoice.balanceRoundingAmount).toEqual(-80); // const balanceTotal = 20_00 * 106 / 100 + 20_00 * 106 / 100 + 20_00 * 121 / 100 + 20_00 * 121 / 100; // 9080
+    });
+
+    describe('Payments with credits', () => {
+        const createItem = (id: string, price: number, VATPercentage: number) => {
+            const balanceItem = BalanceItem.create({
+                id,
+                unitPrice: price,
+                quantity: 1,
+                VATPercentage,
+                VATIncluded: true,
+            });
+            return BalanceItemPaymentDetailed.create({ balanceItem, price });
+        };
+        const createUsage = (id: string, amount: number, VATPercentage = 21) =>
+            CreditUsage.create({ balanceItemId: id, amount, VATPercentage, VATExcempt: null });
+        const build = (payments: PaymentGeneral[]) => {
+            const invoice = Invoice.create({
+                seller: Company.create({}),
+                customer: PaymentCustomer.create({}),
+                payments,
+            });
+            invoice.buildFromPayments();
+            return invoice;
+        };
+
+        test('The used credits have one line per purchase', () => {
+            const payments = [1, 2].map((n) =>
+                PaymentGeneral.create({
+                    method: PaymentMethod.Credits,
+                    price: 30_0000,
+                    balanceItemPayments: [createItem('item-' + n, 30_0000, 21)],
+                    creditUsages: [createUsage('a', 20_0000), createUsage('b', 10_0000)],
+                }),
+            );
+            const invoice = build(payments);
+            const credits = invoice.items.filter((i) => i.type === BalanceItemType.CreditUsage);
+            expect(credits.map((i) => [i.balanceItemId, i.balanceInvoicedAmount])).toEqual(
+                expect.arrayContaining([
+                    ['a', -40_0000],
+                    ['b', -20_0000],
+                ]),
+            );
+            expect(credits).toHaveLength(2);
+            expect(invoice.totalWithVAT).toBe(0);
+            expect(invoice.totalPaymentsAmount).toBe(0);
+        });
+
+        test('Used and returned credits of the same purchase cancel each other out', () => {
+            const payments = [30_0000, -30_0000].map((price) =>
+                PaymentGeneral.create({
+                    method: PaymentMethod.Credits,
+                    price,
+                    balanceItemPayments: [createItem('item', price, 21)],
+                    creditUsages: [createUsage('a', price)],
+                }),
+            );
+            expect(build(payments).items).toHaveLength(0);
+        });
+
+        test('Every combination of VAT rates gives a total of zero', () => {
+            for (let cents = 1; cents <= 400; cents++) {
+                const prices = [cents * 100, cents * 300 + 700, cents * 700 + 1100];
+                const total = prices.reduce((sum, price) => sum + price, 0);
+                const invoice = build([
+                    PaymentGeneral.create({
+                        method: PaymentMethod.Credits,
+                        price: total,
+                        balanceItemPayments: prices.map((price, index) =>
+                            createItem('item-' + index, price, [6, 12, 21][index]),
+                        ),
+                        creditUsages: [createUsage('a', total)],
+                    }),
+                ]);
+                expect([cents, invoice.totalWithVAT]).toEqual([cents, 0]);
+            }
+        });
     });
 });

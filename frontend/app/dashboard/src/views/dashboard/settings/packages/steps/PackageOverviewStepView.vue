@@ -15,6 +15,16 @@
 
         <STList>
             <STPackageRow v-for="pack of model.packages" :key="pack.id" :pack="pack" />
+            <STListItem v-if="model.checkout.purchases.credits" left-align="center">
+                <template #left>
+                    <STThumbnail size="large" icon="ticket" />
+                </template>
+                <STListItemTitle :title="$t('{price} credits', { price: formatPrice(model.checkout.purchases.credits) })" />
+                <STSecondaryText v-if="creditsDescription" :label="creditsDescription" />
+                <template #right>
+                    <STPrice :label="formatPrice(model.checkout.purchases.credits)" />
+                </template>
+            </STListItem>
         </STList>
 
         <STInputBox :error-box="errors.errorBox" error-fields="terms" class="max">
@@ -39,6 +49,12 @@ import STPackageRow from '@stamhoofd/components/packages/STPackageRow.vue';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
+import { CreditPurposeHelper } from '@stamhoofd/structures/billing/CreditBalance.js';
+import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { ref } from 'vue';
 import type { OrganizationCheckoutViewModel } from '../OrganizationCheckoutViewModel';
 
@@ -51,6 +67,7 @@ const props = withDefaults(
 );
 
 const errors = useErrors();
+const creditsDescription = CreditPurposeHelper.getDescription(props.model.checkout.purchases.creditPurposes);
 const loading = ref(false);
 
 const navigate = useNavigationActions();

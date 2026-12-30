@@ -276,6 +276,31 @@ describe('InvoiceXMlService', () => {
             ]);
         });
 
+        test('credits are lines on the invoice, so they are not an amount that is already paid', async () => {
+            const credits = {
+                method: PaymentMethod.Credits,
+                status: PaymentStatus.Succeeded,
+                euro: 80,
+            };
+            const openTransfer = { ...transfer, euro: 121, transferSettings };
+
+            const [message, ...others] = await getMessages([credits, openTransfer]);
+            expect(others).toHaveLength(0);
+            expect(message).toContain('BE56587127952688');
+            expect(message).not.toContain('€');
+
+            const xml = await InvoiceXMlService.buildXml(
+                await buildPaidInvoice([credits, openTransfer]),
+            );
+            expect(getAmounts(xml)).toEqual([0, 121]);
+            expect(xml).toContain('<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>');
+
+            const paidXml = await InvoiceXMlService.buildXml(
+                await buildPaidInvoice([credits, paidOnline]),
+            );
+            expect(getAmounts(paidXml)).toEqual([121, 0]);
+        });
+
         test('the PDF adds up what is paid per payment method, but keeps every open transfer', async () => {
             const messages = await getMessages([
                 { ...paidOnline, euro: 20 },
@@ -459,6 +484,12 @@ describe('InvoiceXMlService', () => {
         const invoice = await buildInvoiceFor(company);
 
         const xml = await InvoiceXMlService.buildXml(invoice);
+        expect(xml).not.toContain('OrderReference');
+
+        invoice.reference = 'BB & 15';
+        expect(await InvoiceXMlService.buildXml(invoice)).toContain(
+            '</cbc:BuyerReference><cac:OrderReference><cbc:ID>BB &amp; 15</cbc:ID></cac:OrderReference>',
+        );
 
         expect(xml).toContain('<cbc:Name>Customer BV</cbc:Name>');
         // The legal form is mandatory on an invoice

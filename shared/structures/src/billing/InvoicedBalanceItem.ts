@@ -19,6 +19,7 @@ import {
     getVATExcemptPeppolTaxCategoryCode,
     VATExcemptReason,
 } from '../BalanceItem.js';
+import type { CreditUsage } from './CreditBalance.js';
 
 export function getPeppolCategoryCode(data: {
     VATPercentage: number;
@@ -221,6 +222,30 @@ export class InvoicedBalanceItem extends AutoEncoder {
         return item;
     }
 
+    /**
+     * Subtracts used credits from the invoice, with the VAT that was paid when they were bought. This way the invoice only
+     * has the VAT that still has to be paid or corrected.
+     */
+    static createForCredits(usage: CreditUsage) {
+        const price = Math.abs(usage.amount);
+        const item = InvoicedBalanceItem.create({
+            type: BalanceItemType.CreditUsage,
+            balanceItemId: usage.balanceItemId,
+            name: usage.amount > 0 ? $t('Gebruikte credits') : $t('Teruggekregen credits'),
+            description: usage.description,
+            balanceInvoicedAmount: -usage.amount,
+            quantity: usage.amount > 0 ? -1_00_00 : 1_00_00,
+            unitPrice: STMath.round(
+                usage.VATExcempt ? price : (price * 100) / (100 + usage.VATPercentage),
+            ),
+            VATPercentage: usage.VATPercentage,
+            VATExcempt: usage.VATExcempt,
+            VATIncluded: !usage.VATExcempt,
+        });
+        item.roundUnitPriceWithoutDifferenceInTotal();
+        return item;
+    }
+
     roundUnitPriceWithoutDifferenceInTotal() {
         // Round unit price cleaner
         const recalculated =
@@ -245,7 +270,7 @@ export class InvoicedBalanceItem extends AutoEncoder {
 
     /**
      * Orders invoice lines: items with a start date first (oldest first), then items without one.
-     * Within the same day, lines are ordered by type, so e.g. the service fees and transaction fees
+     * Used credits are always last. Within the same day, lines are ordered by type, so e.g. the service fees and transaction fees
      * of every day are listed in the same order. After that, the highest price comes first.
      */
     static sort<
@@ -263,6 +288,11 @@ export class InvoicedBalanceItem extends AutoEncoder {
         );
 
         return items.sort((a, b) => {
+            const isCreditsA = a.type === BalanceItemType.CreditUsage;
+            const isCreditsB = b.type === BalanceItemType.CreditUsage;
+            if (isCreditsA !== isCreditsB) {
+                return isCreditsA ? 1 : -1;
+            }
             if (a.startDate && b.startDate) {
                 return Sorter.stack(
                     Sorter.byStringValue(days.get(a)!, days.get(b)!),

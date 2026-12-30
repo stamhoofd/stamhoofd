@@ -172,6 +172,21 @@ export enum EmailTemplateType {
     CreditNoteUnpaid = 'CreditNoteUnpaid',
 
     /**
+     * The credits of an organization are almost used up
+     */
+    CreditsLow = 'CreditsLow',
+
+    /**
+     * The transfer for new credits is received, so they can be used
+     */
+    CreditsAvailable = 'CreditsAvailable',
+
+    /**
+     * All credits of an organization are used
+     */
+    CreditsEmpty = 'CreditsEmpty',
+
+    /**
      * Payments
      */
     ChargebackPayingOrganization = 'ChargebackPayingOrganization',
@@ -476,6 +491,12 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%1Y8');
             case EmailTemplateType.CreditNoteUnpaid:
                 return $t('%1Uu');
+            case EmailTemplateType.CreditsLow:
+                return $t('Credits bijna op');
+            case EmailTemplateType.CreditsEmpty:
+                return $t('Credits op');
+            case EmailTemplateType.CreditsAvailable:
+                return $t('Credits klaar voor gebruik');
 
             case EmailTemplateType.ChargebackPayingOrganization:
                 return $t('%1cK');
@@ -583,6 +604,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.CreditNotePaid:
             case EmailTemplateType.InvoiceUnpaid:
             case EmailTemplateType.CreditNoteUnpaid:
+            case EmailTemplateType.CreditsLow:
+            case EmailTemplateType.CreditsEmpty:
+            case EmailTemplateType.CreditsAvailable:
                 return $t('%1Mm');
 
             case EmailTemplateType.ChargebackPayingOrganization:
@@ -894,6 +918,22 @@ export class EmailTemplate extends AutoEncoder {
                 ...ExampleReplacements.default,
                 ExampleReplacements.all.invoiceNumber,
                 ExampleReplacements.all.totalPrice,
+            ];
+        }
+
+        if (
+            [
+                EmailTemplateType.CreditsLow,
+                EmailTemplateType.CreditsEmpty,
+                EmailTemplateType.CreditsAvailable,
+            ].includes(type)
+        ) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.organizationName,
+                ExampleReplacements.all.payingOrganizationName,
+                ExampleReplacements.all.credits,
+                ExampleReplacements.all.paymentUrl,
             ];
         }
 

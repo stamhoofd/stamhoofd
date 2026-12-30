@@ -87,6 +87,19 @@
                 </div>
             </div>
 
+            <template v-if="proFormaInvoice">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('Pro forma factuur') }}
+                </STTitle>
+                <p>{{ $t('Je krijgt de factuur na je betaling. Betaal je op bestelbon? Vraag die aan met de pro forma. Het bestelbonnummer kan je later aanvullen bij Boekhouding, onder Facturen en betaalinstellingen.') }}</p>
+                <STButtonBar>
+                    <STButton icon="download" data-testid="download-pro-forma" @click="downloadProFormaInvoice(proFormaInvoice)">
+                        {{ $t('Pro forma factuur downloaden') }}
+                    </STButton>
+                </STButtonBar>
+            </template>
+
             <div v-if="false && isBelgium && getOS() === 'iOS' && payment.price > 0 && payment.status !== 'Succeeded'" class="only-smartphone container">
                 <hr>
                 <h2>{{ $t('%kf') }}</h2>
@@ -205,7 +218,12 @@ import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useCanDismiss, useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import type { BaseOrganization, Organization, Payment, TransferSettings } from '@stamhoofd/structures';
 import { TransferDescriptionType } from '@stamhoofd/structures';
+import type { ProFormaInvoice } from '@stamhoofd/structures/billing/ProFormaInvoice.js';
 import { Country } from '@stamhoofd/types/Country';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -216,6 +234,7 @@ import STToolbar from '../navigation/STToolbar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { useNavigationActions } from '../types/NavigationActions';
 import { usePreventLeave } from '#hooks/usePreventLeave.ts';
+import { useDownloadInvoice } from '../payments/hooks/useDownloadInvoice';
 
 const props = withDefaults(defineProps<{
     payment: Payment;
@@ -228,11 +247,13 @@ const props = withDefaults(defineProps<{
      */
     settings?: TransferSettings | null;
     isPopup?: boolean;
+    proFormaInvoice?: ProFormaInvoice | null;
     finishedHandler?: ((payment: Payment | null, navigate: NavigationActions) => void) | null;
 }>(), {
     created: false,
     settings: null,
     isPopup: false,
+    proFormaInvoice: null,
     finishedHandler: null,
 });
 
@@ -242,6 +263,7 @@ const dismiss = useDismiss();
 const pop = usePop();
 
 const navigate = useNavigationActions();
+const { downloadProFormaInvoice } = useDownloadInvoice();
 
 onMounted(() => {
     generateQRCode().catch(reportCaughtException('browser.components.transfer_payment_view'));

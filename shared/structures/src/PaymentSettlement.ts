@@ -1,16 +1,21 @@
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import type { SettlementReference } from './members/Payment.js';
-import { OFFLINE_PAYMENT_METHODS, PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
+import {
+    INTERNAL_PAYMENT_METHODS,
+    OFFLINE_PAYMENT_METHODS,
+    PaymentMethod,
+    PaymentMethodHelper,
+} from './PaymentMethod.js';
 import { getPaymentProviderName, PaymentProvider } from './PaymentProvider.js';
 import { PaymentStatus } from './PaymentStatus.js';
 
 /**
- * The offline methods that actually bring money in. A deduction only moves money between two balances,
- * so it is grouped on its own instead of next to the money that arrived.
+ * The offline methods that actually bring money in. A deduction or credits only move money between two
+ * balances, so they are grouped on their own instead of next to the money that arrived.
  */
 const RECEIVED_OFFLINE_PAYMENT_METHODS = OFFLINE_PAYMENT_METHODS.filter(
-    (method) => method !== PaymentMethod.AccountDeductions,
+    (method) => !INTERNAL_PAYMENT_METHODS.includes(method),
 );
 
 const ONLINE_PAYMENT_METHODS = Object.values(PaymentMethod).filter(
@@ -72,6 +77,7 @@ export enum PaymentSettlementOrder {
     NoPayoutInfo,
     Offline,
     AccountDeductions,
+    Credits,
     Settled,
 }
 
@@ -182,6 +188,20 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
         });
     }
 
+    // The money arrived earlier, when the credits were bought
+    if (payment.method === PaymentMethod.Credits) {
+        return new PaymentSettlementGroup({
+            id: CREDITS_ID,
+            name: PaymentMethodHelper.getNameCapitalized(PaymentMethod.Credits),
+            description: $t('Betaald met credits die eerder aangekocht werden.'),
+            icon: 'ticket',
+            order: PaymentSettlementOrder.Credits,
+            filter: {
+                $and: [{ status: PaymentStatus.Succeeded }, { method: PaymentMethod.Credits }],
+            },
+        });
+    }
+
     if (expectsSettlement(payment)) {
         return payment.settlement
             ? getSettledGroup(payment.provider, payment.settlement)
@@ -242,6 +262,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
 export const PENDING_PAYMENT_ID = 'pending';
 export const FAILED_PAYMENT_ID = 'failed';
 export const ACCOUNT_DEDUCTIONS_ID = 'account-deductions';
+export const CREDITS_ID = 'credits';
 
 /**
  * Money that is on its way: the payment was started but is not finished, so nothing came in yet.

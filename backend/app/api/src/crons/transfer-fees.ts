@@ -109,11 +109,6 @@ export async function chargeTransferFees() {
         }
 
         for (const [_, payments] of groupedPayments) {
-            const totalFees = payments.reduce(
-                (sum, payment) =>
-                    sum + payment.transferFeeManual - payment.transferFeeManualCharged,
-                0,
-            );
             const groupedByDate = new Map<string, Payment[]>();
 
             for (const p of payments) {
@@ -140,6 +135,11 @@ export async function chargeTransferFees() {
                 }
 
                 for (const [provider, payments] of groupedByProvider) {
+                    const totalFees = payments.reduce(
+                        (sum, payment) =>
+                            sum + payment.transferFeeManual - payment.transferFeeManualCharged,
+                        0,
+                    );
                     const date = new Date(Math.min(...payments.map((p) => p.createdAt.getTime())));
                     const startOfDay = Formatter.luxon(date).startOf('day').toJSDate();
                     const endOfDay = Formatter.luxon(date).endOf('day').toJSDate();

@@ -66,6 +66,8 @@
                         <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
                     </template>
                 </STDefinitionListItem>
+                <STDefinitionListItem v-else-if="payment.transferFeeManualCharged" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFeeManualCharged)" :description="$t('%1by')" />
+                <STDefinitionListItem v-else-if="payment.transferFeeManual" icon="calculator" :label="$t('%hM')" :value="formatPrice(payment.transferFeeManual)" :description="$t('%1Yn')" />
                 <STDefinitionListItem v-if="payment.serviceFeePayout" icon="calculator" :label="$t('%1Zu')" :value="formatPrice(payment.serviceFeePayout)" :description="$t('%aLL', {percentage: VATPercentage.toString()})">
                     <template #suffix>
                         <STButton variant="icon" size="tiny" icon="info-circle" :label="$t('%19t')" :href="$domains.getDocs('transactiekosten-inhouding')" target="_blank" />
@@ -245,8 +247,8 @@ const paymentActions = computed<SecondaryViewAction[]>(() => {
         },
         {
             name: $t('%1K2'),
-            icon: 'receipt',
-            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId,
+            icon: 'invoice',
+            enabled: canShow && !!organization.value?.meta.invoicesEnabled && !payment.invoiceId && (payment.method !== PaymentMethod.Credits || payment.isSucceeded),
             action: createInvoice,
         },
         {

@@ -23,7 +23,7 @@ function getChargeThumbnail(charge: SettlementChargeGroup, provider: PaymentProv
         case SettlementChargeType.ProviderAccountFee:
         case SettlementChargeType.PartnerCommission:
             return getPaymentProviderVisual(provider);
-        case SettlementChargeType.ApplicationFeeService: return { icon: 'receipt', variant: 'gray' };
+        case SettlementChargeType.ApplicationFeeService: return { icon: 'bill', variant: 'gray' };
         case SettlementChargeType.Tax: return { icon: 'calculator', variant: 'gray' };
         case SettlementChargeType.Reserve: return { icon: 'lock', variant: 'gray' };
         case SettlementChargeType.BalanceMovement: return { icon: 'arrow-swap', variant: 'gray' };
@@ -38,6 +38,6 @@ export function getSettlementLineThumbnail(line: SettlementLine, provider: Payme
         case SettlementEntrySource.Charges:
             return getChargeThumbnail(line.group, provider);
         case SettlementEntrySource.ApplicationFees:
-            return { icon: line.group.type === ApplicationFeeType.Service ? 'receipt' : 'card' };
+            return { icon: line.group.type === ApplicationFeeType.Service ? 'bill' : 'card' };
     }
 }

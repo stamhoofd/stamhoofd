@@ -87,6 +87,7 @@ import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { getCensoredPatchList } from '../audit-logs/censoredPatchItems.js';
 import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
+import { CreditUsageService } from '../services/CreditUsageService.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { loadProviderPaymentIds } from './loadProviderPaymentIds.js';
@@ -194,6 +195,11 @@ export class AuthenticatedStructures {
             },
             canManagePayments,
         );
+
+        const creditUsages = await CreditUsageService.getForPayments(payments);
+        for (const structure of structures) {
+            structure.creditUsages = creditUsages.get(structure.id) ?? [];
+        }
 
         if (canManagePayments) {
             await loadProviderPaymentIds(structures);

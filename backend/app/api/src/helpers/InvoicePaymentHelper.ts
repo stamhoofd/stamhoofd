@@ -11,6 +11,11 @@ import { Formatter } from '@stamhoofd/utility';
  * How to pay an invoice. The PDF and the XML of an invoice are sent together, so they have to tell the same.
  */
 export class InvoicePaymentHelper {
+    /** Credits are lines on the invoice, so they don't pay a part of its total */
+    static withoutCredits(payments: Payment[]) {
+        return payments.filter((payment) => payment.method !== PaymentMethod.Credits);
+    }
+
     /** The payment that tells how to pay what is still open, or how the invoice was paid */
     static getMainPayment(payments: Payment[]): Payment | null {
         const isUnpaid = (payment: Payment) => payment.status !== PaymentStatus.Succeeded;

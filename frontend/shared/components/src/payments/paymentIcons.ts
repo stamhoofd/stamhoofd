@@ -31,6 +31,7 @@ export function getPaymentMethodVisual(method: PaymentMethod, type: PaymentType 
         case PaymentMethod.Transfer: return { icon: 'bank' };
         case PaymentMethod.DirectDebit: return { icon: 'date-time' };
         case PaymentMethod.AccountDeductions: return { icon: 'arrow-swap' };
+        case PaymentMethod.Credits: return { icon: 'ticket' };
         case PaymentMethod.Unknown: return { icon: type === PaymentType.Reallocation ? 'wand' : 'help' };
     }
 }
@@ -88,6 +89,7 @@ function getPaymentMethodSquare(method: PaymentMethod, type: PaymentType): Payme
         case PaymentMethod.Transfer: return { icon: 'bank' };
         case PaymentMethod.DirectDebit:
         case PaymentMethod.AccountDeductions: return { icon: 'bank', variant: 'gray' };
+        case PaymentMethod.Credits: return { icon: 'ticket' };
         case PaymentMethod.Unknown: return { icon: type === PaymentType.Reallocation ? 'wand' : 'bank' };
     }
 }

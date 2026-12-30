@@ -30,6 +30,7 @@ import './fake-settlements.js';
 import './invoices.js';
 import './service-fees.js';
 import './members-fees.js';
+import './credits.js';
 import './stripe-invoices.js';
 import './settlement-sync.js';
 import './payment-backlog-metrics.js';

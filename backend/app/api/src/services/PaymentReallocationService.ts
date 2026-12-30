@@ -3,6 +3,7 @@ import { SQL } from '@stamhoofd/node-sql';
 import type { ReceivableBalanceType } from '@stamhoofd/structures';
 import {
     BalanceItemStatus,
+    BalanceItemType,
     doBalanceItemRelationsMatch,
     PaymentMethod,
     PaymentStatus,
@@ -72,7 +73,7 @@ export const PaymentReallocationService = {
             // every change that can make a reallocation necessary schedules a new balance update.
             // Changing the relations or the type of a balance item doesn't schedule one by itself:
             // code that does that schedules it (as MemberMerger does).
-            if (!needsReallocation(balanceItems.filter((b) => b.isAfterDueDate))) {
+            if (!needsReallocation(balanceItems.filter(canReallocate))) {
                 return;
             }
 
@@ -228,6 +229,11 @@ export const PaymentReallocationService = {
     },
 };
 
+/** What is paid for credits decides how many credits someone has, so that never moves */
+function canReallocate(balanceItem: BalanceItem) {
+    return balanceItem.isAfterDueDate && balanceItem.type !== BalanceItemType.CreditPurchase;
+}
+
 /**
  * The due balance items that have canceled variants with payments, which reallocation merges into them
  */
@@ -292,7 +298,7 @@ async function reallocateLocked(
 ) {
     const loadBalanceItems = async () =>
         (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
-            (b) => b.isAfterDueDate && lockedIds.has(b.id),
+            (b) => canReallocate(b) && lockedIds.has(b.id),
         );
 
     let balanceItems = await loadBalanceItems();

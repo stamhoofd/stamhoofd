@@ -20,6 +20,7 @@ import { PaymentService } from '../../../../services/PaymentService.js';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { PaymentMandateService } from '../../../../services/PaymentMandateService.js';
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
+import { CreditPaymentService } from '../../../../services/CreditPaymentService.js';
 import { QueueHandler } from '@stamhoofd/queues';
 import { OrganizationAdminService } from '../../../../services/OrganizationAdminService.js';
 
@@ -77,46 +78,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                         message: 'Cannot charge a cached balance from a different organization',
                     });
                 }
-                // todo
-                const items = await CachedBalance.balanceForObjects(
-                    cachedBalance.organizationId,
-                    [cachedBalance.objectId],
-                    cachedBalance.objectType,
-                );
-
-                if (items.length === 0) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'No outstanding balance to charge',
-                    });
-                    continue;
-                }
-
-                const map: Map<BalanceItem, number> = new Map();
-                let total = 0;
-                for (const i of items) {
-                    map.set(i, i.priceOpen);
-                    total += i.priceOpen;
-                }
-                if (total <= 0) {
-                    continue;
-                }
-
-                if (
-                    total <= 4_00_00 &&
-                    sellingOrganization.id === platform.membershipOrganizationId &&
-                    STAMHOOFD.userMode === 'organization'
-                ) {
-                    // Skip too small payments for Stamhoofd
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Skipped charging balance below the minimum payment amount',
-                    });
-                    continue;
-                }
-
                 let payingOrganization: Organization | null = null;
-                let customerUser: User | null = null;
                 if (cachedBalance.objectType === ReceivableBalanceType.organization) {
                     const p = await Organization.getByID(cachedBalance.objectId);
                     if (!p || !(await Context.auth.hasFullAccess(p))) {
@@ -129,90 +91,146 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                     payingOrganization = p;
                 }
 
-                if (
-                    cachedBalance.objectType === ReceivableBalanceType.user ||
-                    cachedBalance.objectType === ReceivableBalanceType.userWithoutMembers
-                ) {
-                    const p = await User.getByID(cachedBalance.objectId);
-                    if (!p || !Context.auth.checkScope(p.organizationId)) {
+                // Locked until the payment exists: new credits can't pay the same amounts in the meantime
+                const charge = async () => {
+                    if (payingOrganization) {
+                        // Credits first, the remaining amount is charged below
+                        await CreditPaymentService.payOutstanding({
+                            sellingOrganization,
+                            payingOrganization,
+                            adminUserId: user.id,
+                            includeNotDue: true,
+                        });
+                    }
+
+                    // todo
+                    const items = await CachedBalance.balanceForObjects(
+                        cachedBalance.organizationId,
+                        [cachedBalance.objectId],
+                        cachedBalance.objectType,
+                    );
+
+                    if (items.length === 0) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'No outstanding balance to charge',
+                        });
+                        return;
+                    }
+
+                    const map: Map<BalanceItem, number> = new Map();
+                    let total = 0;
+                    for (const i of items) {
+                        map.set(i, i.priceOpen);
+                        total += i.priceOpen;
+                    }
+                    if (total <= 0) {
+                        return;
+                    }
+
+                    if (
+                        total <= 4_00_00 &&
+                        sellingOrganization.id === platform.membershipOrganizationId &&
+                        STAMHOOFD.userMode === 'organization'
+                    ) {
+                        // Skip too small payments for Stamhoofd
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Skipped charging balance below the minimum payment amount',
+                        });
+                        return;
+                    }
+
+                    let customerUser: User | null = null;
+                    if (
+                        cachedBalance.objectType === ReceivableBalanceType.user ||
+                        cachedBalance.objectType === ReceivableBalanceType.userWithoutMembers
+                    ) {
+                        const p = await User.getByID(cachedBalance.objectId);
+                        if (!p || !Context.auth.checkScope(p.organizationId)) {
+                            logger.emit({
+                                severityNumber: SeverityNumber.WARN,
+                                body: 'Unexpected missing customer user id',
+                            });
+                            return;
+                        }
+                        customerUser = p;
+                    }
+
+                    const mandates = await PaymentMandateService.getMandates({
+                        sellingOrganization,
+                        user: customerUser,
+                        payingOrganization,
+                    });
+
+                    if (!mandates.find((m) => m.isDefault)) {
+                        // Not possible
                         logger.emit({
                             severityNumber: SeverityNumber.WARN,
-                            body: 'Unexpected missing customer user id',
+                            body: 'No payment mandates found',
                         });
-                        continue;
+                        return;
                     }
-                    customerUser = p;
-                }
 
-                const mandates = await PaymentMandateService.getMandates({
-                    sellingOrganization,
-                    user: customerUser,
-                    payingOrganization,
-                });
+                    // The default if usable, otherwise the most recent usable one
+                    const mandate = PaymentMandateService.groupByMandate(mandates).mandates.find(
+                        (m) => !m.isBlocked,
+                    );
 
-                if (!mandates.find((m) => m.isDefault)) {
-                    // Not possible
-                    logger.emit({
-                        severityNumber: SeverityNumber.WARN,
-                        body: 'No payment mandates found',
+                    if (!mandate) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.WARN,
+                            body: 'No usable payment mandate found',
+                        });
+                        return;
+                    }
+
+                    if (payingOrganization) {
+                        const admins =
+                            await OrganizationAdminService.getFullAdmins(payingOrganization);
+                        customerUser = admins.length > 0 ? admins[0] : null;
+                    }
+                    const customer = payingOrganization
+                        ? await CreditPaymentService.getDefaultCustomer(payingOrganization)
+                        : PaymentCustomer.create({
+                              firstName: customerUser?.firstName,
+                              lastName: customerUser?.lastName,
+                              email: customerUser?.email ?? null,
+                          });
+
+                    await PaymentService.createPayment({
+                        balanceItems: map,
+                        checkout: {
+                            paymentMethod: PaymentMethod.Unknown,
+                            totalPrice: null,
+                            customer,
+                            cancelUrl: null,
+                            redirectUrl: null,
+                        },
+                        user: customerUser,
+                        adminUserId: user.id,
+                        organization: sellingOrganization,
+                        payingOrganization,
+                        serviceFeeType: 'system',
+                        createMandate: null,
+                        useMandate: mandate,
+                        paymentConfiguration:
+                            sellingOrganization.meta.registrationPaymentConfiguration,
+                        privatePaymentConfiguration:
+                            sellingOrganization.privateMeta.registrationPaymentConfiguration,
                     });
-                    continue;
-                }
 
-                // The default if usable, otherwise the most recent usable one
-                const mandate = PaymentMandateService.groupByMandate(mandates).mandates.find(
-                    (m) => !m.isBlocked,
-                );
-
-                if (!mandate) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.WARN,
-                        body: 'No usable payment mandate found',
-                    });
-                    continue;
-                }
-
-                customerUser =
-                    customerUser ??
-                    (payingOrganization
-                        ? (await OrganizationAdminService.getFullAdmins(payingOrganization))[0]
-                        : null);
-                const customer = PaymentCustomer.create({
-                    firstName: customerUser?.firstName,
-                    lastName: customerUser?.lastName,
-                    email:
-                        customerUser?.email ??
-                        (payingOrganization
-                            ? (await OrganizationAdminService.getReplyEmails(payingOrganization))[0]
-                                  .email
-                            : null),
-                    company: payingOrganization?.defaultCompanies[0],
-                });
-
-                await PaymentService.createPayment({
-                    balanceItems: map,
-                    checkout: {
-                        paymentMethod: PaymentMethod.Unknown,
-                        totalPrice: null,
-                        customer,
-                        cancelUrl: null,
-                        redirectUrl: null,
-                    },
-                    user: customerUser,
-                    adminUserId: user.id,
-                    organization: sellingOrganization,
-                    payingOrganization,
-                    serviceFeeType: 'system',
-                    createMandate: null,
-                    useMandate: mandate,
-                    paymentConfiguration: sellingOrganization.meta.registrationPaymentConfiguration,
-                    privatePaymentConfiguration:
-                        sellingOrganization.privateMeta.registrationPaymentConfiguration,
-                });
-
-                // Clear cache while looping, to update the table while we are charging
-                // Make sure the user can refresh data and see the updated cached amounts
-                await BalanceItemService.flushCaches(sellingOrganization.id);
+                    // Clear cache while looping, to update the table while we are charging
+                    // Make sure the user can refresh data and see the updated cached amounts
+                    await BalanceItemService.flushCaches(sellingOrganization.id);
+                };
+                await (payingOrganization
+                    ? CreditPaymentService.runLocked(
+                          sellingOrganization,
+                          payingOrganization,
+                          charge,
+                      )
+                    : charge());
             }
         };
         await QueueHandler.schedule({ ...queue, handler: chargeBalances });

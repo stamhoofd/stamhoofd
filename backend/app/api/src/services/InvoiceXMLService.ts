@@ -5,12 +5,15 @@ import type { Invoice } from '@stamhoofd/models';
 import { Image, InvoicedBalanceItem, Organization, Payment } from '@stamhoofd/models';
 import { putObject } from '@stamhoofd/node-s3';
 import {
+    BalanceItemType,
     File,
     getPeppolCategoryCode,
     getVATExcemptInvoiceNote,
+    getVATExcemptPeppolExemptionReasonCode,
     InvoicedBalanceItem as InvoicedBalanceItemStruct,
     PaymentMethod,
     PaymentStatus,
+    VATExcemptReason,
 } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, STMath } from '@stamhoofd/utility';
@@ -19,6 +22,8 @@ import { InvoicePaymentHelper } from '../helpers/InvoicePaymentHelper.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { UploadedFileService } from './UploadedFileService.js';
+import { CreditUsageService } from './CreditUsageService.js';
+import { VATService } from './VATService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -73,10 +78,10 @@ export class InvoiceXMlService {
             company.VATNumber ? company.VATNumber.substring(2) : companyNumberOrVAT
         ).replace(/\D+/g, '');
 
-        const payments = await Payment.select()
-            .where('invoiceId', invoice.id)
-            .orderBy('createdAt')
-            .fetch();
+        // Credits are lines on the invoice, so the other payments tell how the total is paid
+        const payments = InvoicePaymentHelper.withoutCredits(
+            await Payment.select().where('invoiceId', invoice.id).orderBy('createdAt').fetch(),
+        );
         const succeeded = payments.filter((p) => p.status === PaymentStatus.Succeeded);
         const payment = InvoicePaymentHelper.getMainPayment(payments);
         const paidPrice =
@@ -141,6 +146,10 @@ export class InvoiceXMlService {
 
         ubl += '<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>';
         ubl += `<cbc:BuyerReference>${esc(invoice.organizationId ?? invoice.id)}</cbc:BuyerReference>`;
+
+        if (invoice.reference) {
+            ubl += `<cac:OrderReference><cbc:ID>${esc(invoice.reference)}</cbc:ID></cac:OrderReference>`;
+        }
 
         // Attachments
         const filename = invoice.generateCustomerFilename('pdf');
@@ -252,6 +261,54 @@ export class InvoiceXMlService {
                 </cac:Party>
             </cac:AccountingCustomerParty>`;
 
+        const allItems = InvoicedBalanceItemStruct.sort(
+            await InvoicedBalanceItem.select().where('invoiceId', invoice.id).fetch(),
+        );
+        // PEPPOL doesn't allow lines that aren't subject to VAT next to lines with VAT. A multi-purpose voucher is a way to
+        // pay the invoice, so it is an amount that is already paid instead of a line. Also when its purchase was paid
+        // twice, which is a discount on the invoice.
+        const isUsedVoucher = (item: InvoicedBalanceItem) =>
+            item.VATExcempt === VATExcemptReason.MultiPurposeVoucher;
+        const invoicedItems = allItems.filter((item) => !isUsedVoucher(item));
+        const usedVouchers = allItems
+            .filter((item) => isUsedVoucher(item))
+            .reduce((sum, item) => sum - item.totalWithoutVAT, 0);
+        const VATTotal = invoice.VATTotal.filter(
+            (c) =>
+                invoicedItems.length === allItems.length ||
+                invoicedItems.some(
+                    (item) =>
+                        item.VATExcempt === c.VATExcempt &&
+                        (c.VATExcempt || item.VATPercentage === c.VATPercentage),
+                ),
+        );
+        const totalWithoutVAT = invoice.totalWithoutVAT + usedVouchers;
+        const prepaidPrice = paidPrice + usedVouchers;
+
+        // Required for reverse charged VAT. The invoice of a Belgian customer only has it for credits that were bought before
+        // the customer moved to Belgium.
+        const reverseCharged = invoicedItems.find(
+            (item) =>
+                item.type === BalanceItemType.CreditUsage && VATService.isReverseCharged([item]),
+        );
+        const purchase = reverseCharged
+            ? (await CreditUsageService.getPurchaseInvoices([reverseCharged.balanceItemId])).get(
+                  reverseCharged.balanceItemId,
+              )
+            : null;
+        if (purchase?.invoicedAt && purchase.customer.company?.address) {
+            ubl += `<cac:Delivery>
+                <cbc:ActualDeliveryDate>${esc(Formatter.dateIso(purchase.invoicedAt))}</cbc:ActualDeliveryDate>
+                <cac:DeliveryLocation>
+                    <cac:Address>
+                        <cac:Country>
+                            <cbc:IdentificationCode>${esc(purchase.customer.company.address.country)}</cbc:IdentificationCode>
+                        </cac:Country>
+                    </cac:Address>
+                </cac:DeliveryLocation>
+            </cac:Delivery>`;
+        }
+
         // Payment means
         // Codes:
         // 49 = direct debit
@@ -303,15 +360,15 @@ export class InvoiceXMlService {
         ubl += `<cac:TaxTotal>
             <cbc:TaxAmount currencyID="EUR">${price(invoice.VATTotalAmount)}</cbc:TaxAmount>`;
 
-        if (invoice.VATTotal.length > 0) {
-            for (const c of invoice.VATTotal) {
+        if (VATTotal.length > 0) {
+            for (const c of VATTotal) {
                 ubl += `<cac:TaxSubtotal>
                         <cbc:TaxableAmount currencyID="EUR">${price(c.taxablePrice)}</cbc:TaxableAmount>
                         <cbc:TaxAmount currencyID="EUR">${price(c.VAT)}</cbc:TaxAmount>
                         <cac:TaxCategory>
                             <cbc:ID>${esc(c.peppolCategoryCode)}</cbc:ID>
                             <cbc:Percent>${esc(c.VATPercentage.toFixed(2))}</cbc:Percent>
-                            ${c.VATExcempt ? `<cbc:TaxExemptionReasonCode>${esc(getVATExcemptInvoiceNote(c.VATExcempt))}</cbc:TaxExemptionReasonCode>` : ''}
+                            ${c.VATExcempt ? `<cbc:TaxExemptionReasonCode>${esc(getVATExcemptPeppolExemptionReasonCode(c.VATExcempt) ?? '')}</cbc:TaxExemptionReasonCode>` : ''}
                             ${c.VATExcempt ? `<cbc:TaxExemptionReason>${esc(getVATExcemptInvoiceNote(c.VATExcempt))}</cbc:TaxExemptionReason>` : ''}
                             <cac:TaxScheme>
                                 <cbc:ID>VAT</cbc:ID>
@@ -329,19 +386,15 @@ export class InvoiceXMlService {
         // so start with calculating the rounding error.
         // PayableRoundingAmount
         ubl += `<cac:LegalMonetaryTotal>
-            <cbc:LineExtensionAmount currencyID="EUR">${price(invoice.totalWithoutVAT)}</cbc:LineExtensionAmount>
-            <cbc:TaxExclusiveAmount currencyID="EUR">${price(invoice.totalWithoutVAT)}</cbc:TaxExclusiveAmount>
-            <cbc:TaxInclusiveAmount currencyID="EUR">${price(invoice.totalWithVAT - invoice.payableRoundingAmount)}</cbc:TaxInclusiveAmount>
-            <cbc:PrepaidAmount currencyID="EUR">${paidPrice ? price(paidPrice) : '0'}</cbc:PrepaidAmount>
+            <cbc:LineExtensionAmount currencyID="EUR">${price(totalWithoutVAT)}</cbc:LineExtensionAmount>
+            <cbc:TaxExclusiveAmount currencyID="EUR">${price(totalWithoutVAT)}</cbc:TaxExclusiveAmount>
+            <cbc:TaxInclusiveAmount currencyID="EUR">${price(invoice.totalWithVAT + usedVouchers - invoice.payableRoundingAmount)}</cbc:TaxInclusiveAmount>
+            <cbc:PrepaidAmount currencyID="EUR">${prepaidPrice ? price(prepaidPrice) : '0'}</cbc:PrepaidAmount>
             <cbc:PayableRoundingAmount currencyID="EUR">${price(invoice.payableRoundingAmount)}</cbc:PayableRoundingAmount>
             <cbc:PayableAmount currencyID="EUR">${unpaidPrice ? price(unpaidPrice) : '0'}</cbc:PayableAmount>
         </cac:LegalMonetaryTotal>`;
 
         // Invoice lines
-        const invoicedItems = InvoicedBalanceItemStruct.sort(
-            await InvoicedBalanceItem.select().where('invoiceId', invoice.id).fetch(),
-        );
-
         for (const item of invoicedItems) {
             // We need to show prices exluding VAT and round here if needed
             let unitPrice = item.unitPrice;

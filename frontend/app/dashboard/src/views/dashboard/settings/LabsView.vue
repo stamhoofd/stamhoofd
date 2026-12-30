@@ -175,6 +175,15 @@
                 />
 
                 <STCheckboxListItem
+                    v-if="!$isPlatform"
+                    data-testid="credits-checkbox"
+                    :title="$t('Credits en bestelbonnen')"
+                    :description="$t('Stamhoofd vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon.')"
+                    :model-value="getFeatureFlag(CREDITS_FEATURE_FLAG)"
+                    @update:model-value="setFeatureFlag(CREDITS_FEATURE_FLAG, $event)"
+                />
+
+                <STCheckboxListItem
                     v-if="!platform.config.featureFlags.includes(seatingMasterplanFeatureFlag)"
                     data-testid="seating-masterplan-checkbox"
                     :title="$t('Plattegrond voor zaalplannen')"
@@ -314,6 +323,7 @@ import { ObjectData, patchContainsChanges, VersionBox, VersionBoxDecoder } from 
 import { isSimpleError, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';

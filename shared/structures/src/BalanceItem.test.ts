@@ -70,6 +70,7 @@ describe('getApplicableBalanceItemTypes / getApplicableBalanceItemRelationTypes'
             expect(types).not.toContain(BalanceItemType.ServiceFee);
             expect(types).not.toContain(BalanceItemType.TransferFee);
             expect(types).not.toContain(BalanceItemType.ReferralDiscount);
+            expect(types).not.toContain(BalanceItemType.CreditPurchase);
             expect(types).not.toContain(BalanceItemType.PlatformMembership);
             expect(types).toContain(BalanceItemType.Registration);
 
@@ -93,6 +94,7 @@ describe('getApplicableBalanceItemTypes / getApplicableBalanceItemRelationTypes'
             expect(types).toContain(BalanceItemType.ServiceFee);
             expect(types).toContain(BalanceItemType.TransferFee);
             expect(types).toContain(BalanceItemType.ReferralDiscount);
+            expect(types).toContain(BalanceItemType.CreditPurchase);
             expect(types).not.toContain(BalanceItemType.PlatformMembership);
 
             const relations = getApplicableBalanceItemRelationTypes(
