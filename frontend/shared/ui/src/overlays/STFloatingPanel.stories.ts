@@ -11,11 +11,11 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Een klein vlak dat boven een plattegrond, kaart of tekening zweeft, met een korte tekst en knoppen (`direction="row"`) of met knoppen met enkel een icoon onder elkaar (`direction="column"`).',
+                    'Een klein vlak met een korte tekst en knoppen dat boven een plattegrond, kaart of tekening zweeft.',
                     '',
                     'De ouder bepaalt de plaats. Met `click-through` gaan klikken en slepen naast de knoppen naar wat eronder ligt, zodat je ook daar kan tekenen.',
                     '',
-                    'Voor een menu gebruik je `STMenu` of `STContextMenu`, voor een melding die vanzelf verdwijnt `STToast`.',
+                    'Voor een menu gebruik je `STMenu` of `STContextMenu`, voor een melding die vanzelf verdwijnt `STToast`, voor knoppen met enkel een icoon `STFloatingButtons`.',
                 ].join('\n'),
             },
         },
@@ -39,22 +39,6 @@ export const Row: Story = {
                 <template #actions>
                     <STButton size="small">Klaar</STButton>
                     <STButton variant="text" size="small">Annuleren</STButton>
-                </template>
-            </STFloatingPanel>`,
-    }),
-};
-
-/** De zoomknoppen op de plattegrond in een webshop. */
-export const Column: Story = {
-    args: { direction: 'column' },
-    render: args => ({
-        components: { STFloatingPanel, STButton },
-        setup: () => ({ args }),
-        template: `
-            <STFloatingPanel v-bind="args">
-                <template #actions>
-                    <STButton variant="icon" icon="zoom-in" label="Inzoomen" />
-                    <STButton variant="icon" icon="zoom-out" label="Uitzoomen" />
                 </template>
             </STFloatingPanel>`,
     }),
