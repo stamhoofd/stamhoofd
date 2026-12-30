@@ -1,0 +1,21 @@
+CREATE TABLE `credit_mutations` (
+  `id` varchar(36) NOT NULL,
+  `accountId` varchar(36) NOT NULL,
+  `type` varchar(36) NOT NULL,
+  `amount` int NOT NULL COMMENT 'Price of the credits: positive when added, negative when used',
+  `description` varchar(255) NOT NULL DEFAULT '',
+  `balanceItemId` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'The purchase of these credits, also when they are used',
+  `paymentId` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'The payment that used these credits',
+  `dependingOnPaymentId` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'The payment of the part that is not paid with credits. The credits are returned when it fails',
+  `validAt` datetime DEFAULT NULL COMMENT 'Null for bought credits that are not paid yet',
+  `createdAt` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `accountId` (`accountId`,`validAt`),
+  KEY `balanceItemId` (`balanceItemId`),
+  KEY `paymentId` (`paymentId`),
+  KEY `dependingOnPaymentId` (`dependingOnPaymentId`),
+  CONSTRAINT `credit_mutations_ibfk_1` FOREIGN KEY (`accountId`) REFERENCES `credit_accounts` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `credit_mutations_ibfk_2` FOREIGN KEY (`balanceItemId`) REFERENCES `balance_items` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `credit_mutations_ibfk_3` FOREIGN KEY (`paymentId`) REFERENCES `payments` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `credit_mutations_ibfk_4` FOREIGN KEY (`dependingOnPaymentId`) REFERENCES `payments` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
