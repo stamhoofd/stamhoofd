@@ -528,7 +528,7 @@ export class RegisterItem implements ObjectWithRecords {
 
         let result = base;
 
-        if (this.groupPrice && !base.some((b) => b.id === this.groupPrice.id)) {
+        if (this.groupPrice && this.groupPrice.id !== '' && !base.some((b) => b.id === this.groupPrice.id)) {
             result = [this.groupPrice, ...base];
         }
         
@@ -1362,6 +1362,15 @@ export class RegisterItem implements ObjectWithRecords {
 
         if (this.trial && !this.canHaveTrial) {
             this.trial = false;
+        }
+
+        if (!this.getFilteredPrices().some((price) => price.id === this.groupPrice.id)) {
+            throw new SimpleError({
+                code: 'invalid_price',
+                message: 'GroupPrice is not available for this member',
+                human: $t('%1Ct'),
+                meta: { recoverable: true },
+            });
         }
 
         if (!checkout.isAdminFromSameOrganization) {

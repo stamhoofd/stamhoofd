@@ -29,6 +29,7 @@ import { Image } from './files/Image.js';
 import { OrganizationRecordsConfiguration } from './members/OrganizationRecordsConfiguration.js';
 import type { RegisterItem } from './members/checkout/RegisterItem.js';
 import { RecordCategory } from './members/records/RecordCategory.js';
+import { NamedObject } from './NamedObject.js';
 
 export class GroupPrice extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
@@ -81,6 +82,9 @@ export class GroupPrice extends AutoEncoder {
 
     @field({ decoder: DateDecoder, nullable: true, version: 378 })
     endDate: Date | null;
+
+    @field({ decoder: new ArrayDecoder(NamedObject), nullable: true })
+    groups: NamedObject[] | null = null;
 
     getUsedStock(group: Group) {
         const groupStockReservations = group.stockReservations;

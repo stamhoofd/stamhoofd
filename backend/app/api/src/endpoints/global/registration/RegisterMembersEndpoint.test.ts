@@ -45,6 +45,7 @@ import {
     IDRegisterCheckout,
     IDRegisterItem,
     OrganizationPackages,
+    NamedObject,
     PaymentCustomer,
     PaymentMethod,
     Permissions,
@@ -314,6 +315,52 @@ describe('Endpoint.RegisterMembers', () => {
         beforeEach(() => {
             defaultPermissionLevel = PermissionLevel.None;
             defaultLinkMembersToUser = true;
+        });
+
+        test('rejects a submitted price when the member is not registered in a required group', async () => {
+            const { organization, token, member } = await initData();
+            const requiredGroup = await new GroupFactory({ organization }).create();
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+                price: 10_0000,
+            }).create();
+
+            await new EventFactory({ organization, group: eventGroup }).create();
+
+            const groupPrice = eventGroup.settings.prices[0];
+            groupPrice.groups = [NamedObject.create({
+                id: requiredGroup.id,
+                name: requiredGroup.settings.name.toString(),
+            })];
+            await eventGroup.save();
+
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    items: [
+                        IDRegisterItem.create({
+                            id: uuidv4(),
+                            replaceRegistrationIds: [],
+                            options: [],
+                            groupPrice,
+                            organizationId: organization.id,
+                            groupId: eventGroup.id,
+                            memberId: member.id,
+                        }),
+                    ],
+                    balanceItems: [],
+                    deleteRegistrations: [],
+                }),
+                administrationFee: 0,
+                freeContribution: 0,
+                paymentMethod: PaymentMethod.PointOfSale,
+                totalPrice: groupPrice.price.price,
+                customer: null,
+            });
+
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.errorWithCode('invalid_price'),
+            );
         });
 
         test('Should fail if demo limit reached', async () => {

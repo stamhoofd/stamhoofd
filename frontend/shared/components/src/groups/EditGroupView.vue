@@ -266,6 +266,10 @@
                                 {{ $t('%U3', {stock: pluralText(price.getRemainingStock(patchedGroup) ?? 0, 'stuk', 'stuks')}) }}
                             </p>
 
+                            <p v-if="price.groups" class="style-description-small">
+                                {{ $t('Beperkt tot bepaalde groepen: {groups}', {groups: price.groups.map(g => g.name).join(', ')}) }}
+                            </p>
+
                             <template #right>
                                 <span v-if="price.hidden" v-tooltip="$t('%UC')" class="icon tiny gray eye-off" />
                                 <span class="button icon drag gray" @click.stop @contextmenu.stop />
