@@ -1,5 +1,5 @@
 <template>
-    <div class="float-input input st-number-input" :class="{ error: !isValid || invalid, disabled }" :data-size="size">
+    <div class="float-input input st-number-input" :class="{ error: !isValid || invalid, disabled }" :data-size="size" :data-mark="mark || icon ? markAlign : undefined">
         <div class="clear">
             <div class="left">
                 <!--
@@ -27,6 +27,10 @@
                 <div v-else>
                     <span>{{ text }}</span> {{ suffix }}
                 </div>
+                <span v-if="mark || icon" class="mark" aria-hidden="true">
+                    <STIcon v-if="icon" :name="icon" size="small" />
+                    <template v-else>{{ mark }}</template>
+                </span>
             </div>
 
             <div class="right">
@@ -38,6 +42,7 @@
 
 <script lang="ts" setup>
 import { computed, useTemplateRef } from 'vue';
+import STIcon from '../typography/STIcon.vue';
 import { useNumberInputText } from './useNumberInput.ts';
 
 const props = withDefaults(defineProps<{
@@ -74,8 +79,14 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** Shows the error border, e.g. when the parent rejects the value. Out of range or invalid text always shows it. */
     invalid?: boolean;
-    /** Small for a side panel with many fields next to each other. Its padding is `--st-number-input-padding`, for a mark on top of the field. */
+    /** Small for a side panel with many fields next to each other. For a letter or icon in the field, use `mark` or `icon`. */
     size?: 'small' | 'medium';
+    /** One letter that says what the number is, where there is no room for a label above the field, e.g. `B` for the width. Screen readers only read `label`: also show it to others, e.g. in a tooltip on the field. */
+    mark?: string;
+    /** Icon instead of a letter as `mark`. */
+    icon?: string;
+    /** Side of the `mark` or `icon`. Left when it is read before the number, e.g. the letter of a row. */
+    markAlign?: 'left' | 'right';
     /** Leaves arrow up and down to the parent instead of stepping, e.g. in an `STMenu` that moves to its options. */
     ignoreArrowKeys?: boolean;
 }>(), {
@@ -92,6 +103,9 @@ const props = withDefaults(defineProps<{
     label: undefined,
     invalid: false,
     size: 'medium',
+    mark: undefined,
+    icon: undefined,
+    markAlign: 'right',
     ignoreArrowKeys: false,
 });
 
@@ -228,6 +242,56 @@ defineExpose({
                 @media (max-width: 450px) {
                     font-size: 16px;
                 }
+            }
+        }
+    }
+}
+
+.st-number-input.input[data-mark] {
+    --st-number-input-mark-width: 40px;
+
+    &[data-size='small'] {
+        --st-number-input-mark-width: 26px;
+    }
+
+    .mark {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--st-number-input-mark-width);
+        color: $color-gray-text;
+        font-size: 12px;
+        font-weight: $font-weight-semibold;
+        // A click on it places the cursor in the field
+        pointer-events: none;
+    }
+
+    .clear > .left {
+        > input, > div {
+            padding-right: var(--st-number-input-mark-width);
+        }
+
+        // A long number ends before the mark
+        > div {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+
+    &[data-mark='left'] {
+        .mark {
+            right: auto;
+            left: 0;
+        }
+
+        .clear > .left {
+            > input, > div {
+                padding-right: 8px;
+                padding-left: var(--st-number-input-mark-width);
             }
         }
     }
