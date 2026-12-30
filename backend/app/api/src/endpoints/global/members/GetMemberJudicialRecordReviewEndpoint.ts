@@ -1,8 +1,9 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { Member } from '@stamhoofd/models';
+import { EncryptedData, Member } from '@stamhoofd/models';
 import { JudicialRecordReviewView } from '@stamhoofd/structures';
 import { Context } from '../../../helpers/Context.js';
+import { EncryptedDataService } from '../../../services/EncryptedDataService.js';
 import { JudicialRecordService } from '../../../services/judicial-record/JudicialRecordService.js';
 
 type Params = { id: string };
@@ -52,13 +53,22 @@ export class GetMemberJudicialRecordReviewEndpoint extends Endpoint<
 
         const record = await JudicialRecordService.getCurrentRecord(member);
 
+        const hasDocument = record.file?.reference !== null && record.file?.reference !== undefined;
+        const isEncrypted = hasDocument && (await EncryptedData.getByID(record.id)) !== undefined;
+
         return new Response(
             JudicialRecordReviewView.create({
                 reviewDecision: record.reviewDecision,
                 reviewDetails: record.reviewDetails,
                 reviewedAt: record.reviewedAt,
-                hasDocument:
-                    record.file?.reference !== null && record.file?.reference !== undefined,
+                hasDocument,
+                encryption: isEncrypted
+                    ? (
+                          await EncryptedDataService.getItemKeys([record.id], {
+                              allowPlatform: true,
+                          })
+                      ).get(record.id)
+                    : null,
                 deliveredAt: record.createdAt,
             }),
         );

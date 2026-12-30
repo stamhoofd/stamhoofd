@@ -12,7 +12,8 @@ type Body = undefined;
 type ResponseBody = Buffer;
 
 /**
- * The stored extract, for a reviewer to look at.
+ * The stored extract, for a reviewer to look at: the ciphertext, which the browser opens with a security key and
+ * the wraps of `GetMemberJudicialRecordReviewEndpoint`.
  *
  * The bytes travel through here instead of through a signed url to the bucket, which is how every other file we
  * store is read. A signed url is a bearer token for someone's judicial record extract: it lives on in history,
@@ -55,7 +56,13 @@ export class GetMemberJudicialRecordDocumentEndpoint extends Endpoint<
         const record = await JudicialRecordService.getCurrentRecord(member);
         const reference = record.file?.reference ?? null;
 
-        if (reference === null) {
+        const document = reference === null ? null : await JudicialRecordFileStore.read(reference);
+
+        if (reference !== null && document === null) {
+            await JudicialRecordService.handleMissingDocument(member, reference);
+        }
+
+        if (document === null) {
             throw new SimpleError({
                 code: 'judicial_record_document_removed',
                 message: 'The document of this judicial record is no longer stored',
@@ -64,12 +71,12 @@ export class GetMemberJudicialRecordDocumentEndpoint extends Endpoint<
             });
         }
 
-        const response = new Response(Buffer.from(await JudicialRecordFileStore.read(reference)));
+        const response = new Response(Buffer.from(document));
 
-        // The pdf is drawn by the viewer in the dashboard, which reads the bytes. Nothing of this document is
+        // The pdf is drawn by the viewer in the dashboard, which opens the bytes. Nothing of this document is
         // ever rendered on the api origin, whatever it turns out to hold.
         response.headers['content-type'] = 'application/octet-stream';
-        response.headers['content-disposition'] = 'attachment; filename="uittreksel.pdf"';
+        response.headers['content-disposition'] = 'attachment; filename="uittreksel"';
         response.headers['x-content-type-options'] = 'nosniff';
         response.headers['cache-control'] = 'no-store';
 

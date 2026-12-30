@@ -1,5 +1,7 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import {
+    EncryptedData,
+    EncryptionKey,
     Image,
     JudicialRecord,
     MemberFactory,
@@ -20,7 +22,9 @@ import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import { EncryptionKeyTestHelper } from '../../../../tests/helpers/EncryptionKeyTestHelper.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { EncryptedDataService } from '../../../services/EncryptedDataService.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetMemberJudicialRecordDocumentEndpoint } from './GetMemberJudicialRecordDocumentEndpoint.js';
 import { GetMemberJudicialRecordReviewEndpoint } from './GetMemberJudicialRecordReviewEndpoint.js';
@@ -60,7 +64,7 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
                     case 'GetObjectCommand': {
                         const body = objects.get(key);
                         return body === undefined
-                            ? Promise.reject(new Error('NoSuchKey'))
+                            ? Promise.reject(Object.assign(new Error(), { name: 'NoSuchKey' }))
                             : Promise.resolve({
                                   Body: { transformToByteArray: () => Promise.resolve(body) },
                               });
@@ -259,6 +263,70 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         expect(response.status).toBe(200);
     });
 
+    describe('the keys that open the document', () => {
+        async function getReview(token: string, host: string, memberId: string) {
+            const request = Request.buildJson(
+                'GET',
+                `/v1/members/${memberId}/judicial-record/review`,
+                host,
+                undefined,
+            );
+            request.headers.authorization = 'Bearer ' + token;
+            return (await testServer.test(getReviewEndpoint, request)).body;
+        }
+
+        afterEach(async () => {
+            await EncryptionKey.delete();
+        });
+
+        test('a reviewer of an individual organization receives the wrap of its key', async () => {
+            const { organization, member, record } = await setup();
+            await EncryptionKeyTestHelper.createUnlockableKey(null);
+            const { key } = await EncryptionKeyTestHelper.createUnlockableKey(organization);
+            await EncryptedDataService.encrypt({
+                organizationId: organization.id,
+                dataId: record.id,
+                data: PDF,
+            });
+            const admin = await EncryptionKeyTestHelper.admin(organization);
+            const { accessToken } = await SessionService.createSession(admin);
+
+            const review = await getReview(accessToken, organization.getApiHost(), member.id);
+
+            expect(review.encryption?.dataId).toBe(record.id);
+            expect(review.encryption?.organizationId).toBe(organization.id);
+            expect(review.encryption?.wrappedKeys.map((w) => w.keyId)).toEqual([key.id]);
+        });
+
+        test('a platform reviewer who works inside an organization receives the wrap of the platform key', async () => {
+            const { organization, member, record } = await setup();
+            TestUtils.setEnvironment('userMode', 'platform');
+            const { key } = await EncryptionKeyTestHelper.createUnlockableKey(null);
+            await EncryptedDataService.encrypt({
+                organizationId: null,
+                dataId: record.id,
+                data: PDF,
+            });
+            const reviewer = await EncryptionKeyTestHelper.admin(null);
+            const { accessToken } = await SessionService.createSession(reviewer);
+
+            const review = await getReview(accessToken, organization.getApiHost(), member.id);
+
+            expect(review.encryption?.wrappedKeys.map((w) => w.keyId)).toEqual([key.id]);
+        });
+
+        test('an extract delivered before documents were encrypted has none', async () => {
+            const { organization, member } = await setup();
+            const admin = await EncryptionKeyTestHelper.admin(organization);
+            const { accessToken } = await SessionService.createSession(admin);
+
+            const review = await getReview(accessToken, organization.getApiHost(), member.id);
+
+            expect(review.hasDocument).toBe(true);
+            expect(review.encryption).toBeNull();
+        });
+    });
+
     /** Holding the right is not enough: the reviewer still has to be able to read the member. */
     test('an administrator of another organization is refused', async () => {
         const { member } = await setup();
@@ -329,6 +397,54 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         await expect(testServer.test(documentEndpoint, request)).rejects.toThrow(
             STExpect.errorWithCode('judicial_record_document_removed'),
         );
+    });
+
+    test('a document that is gone from the bucket is recorded as removed, so the member can upload again', async () => {
+        const { organization, member, record, key } = await setup();
+        await EncryptionKeyTestHelper.createUnlockableKey(organization);
+        await EncryptedDataService.encrypt({
+            organizationId: organization.id,
+            dataId: record.id,
+            data: PDF,
+        });
+        const { token } = await createReviewer(organization);
+        objects.delete(key);
+
+        const request = Request.buildJson(
+            'GET',
+            `/v1/members/${member.id}/judicial-record/document`,
+            organization.getApiHost(),
+            undefined,
+        );
+        request.headers.authorization = 'Bearer ' + token;
+
+        await expect(testServer.test(documentEndpoint, request)).rejects.toThrow(
+            STExpect.errorWithCode('judicial_record_document_removed'),
+        );
+
+        const saved = await JudicialRecord.getByID(record.id);
+        expect(saved?.reviewDecision).toBe(JudicialRecordReviewDecision.UnderReview);
+        expect(saved?.file?.reference).toBeNull();
+        expect(saved?.file?.removedAt).not.toBeNull();
+        expect(await EncryptedData.getByID(record.id)).toBeUndefined();
+        await EncryptionKey.delete();
+    });
+
+    test('a bucket that cannot be reached does not touch the record', async () => {
+        const { organization, member, record, key } = await setup();
+        const { token } = await createReviewer(organization);
+        Image.s3Client = { send: () => Promise.reject(new Error('Unavailable')) } as never;
+
+        const request = Request.buildJson(
+            'GET',
+            `/v1/members/${member.id}/judicial-record/document`,
+            organization.getApiHost(),
+            undefined,
+        );
+        request.headers.authorization = 'Bearer ' + token;
+
+        await expect(testServer.test(documentEndpoint, request)).rejects.toThrow('Unavailable');
+        expect((await JudicialRecord.getByID(record.id))?.file?.reference).toBe(key);
     });
 
     describe('only an extract that still waits for a reviewer is reviewed', () => {

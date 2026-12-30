@@ -11,16 +11,14 @@ import { useRequestOwner } from '../hooks/networking/useRequestOwner';
 export const JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS = 90;
 
 /**
- * Downloads the extract a member delivered, for a reviewer to look at.
- *
- * The backend answers octet-stream, because nothing that came from outside is ever rendered on the api
- * origin, so the pdf type is put on the bytes here - the viewer reads them, it does not open a url.
+ * Downloads the extract a member delivered, for a reviewer to look at: encrypted, with the keys that open it on
+ * the `JudicialRecordReviewView`.
  */
 export function useJudicialRecordDocument() {
     const context = useContext();
     const owner = useRequestOwner();
 
-    return async function fetchJudicialRecordDocument(memberId: string): Promise<Uint8Array> {
+    return async function fetchJudicialRecordDocument(memberId: string): Promise<Uint8Array<ArrayBuffer>> {
         const response = await context.value.authenticatedServer.request({
             method: 'GET',
             path: `/members/${encodeURIComponent(memberId)}/judicial-record/document`,

@@ -1,14 +1,18 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { logs } from '@opentelemetry/api';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { assertChainNotRevoked } from '@stamhoofd/certificate-revocation';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
-import type { Member } from '@stamhoofd/models';
 import {
+    EncryptionKey,
     JudicialRecord,
+    Member,
     MemberResponsibilityRecord,
     Organization,
     Platform,
 } from '@stamhoofd/models';
-import type { Platform as PlatformStruct } from '@stamhoofd/structures';
+import { Database } from '@stamhoofd/node-database';
+import { SQL } from '@stamhoofd/node-sql';
+import type { MemberResponsibility, Platform as PlatformStruct } from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
@@ -23,7 +27,10 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { getJudicialRecordMinimumAges } from '../../helpers/judicialRecordStatus.js';
+import { EncryptedDataService } from '../EncryptedDataService.js';
 import { JudicialRecordFileStore } from './JudicialRecordFileStore.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * A month, as the member is told when they request one. The member portal counts the same thirty days
@@ -48,6 +55,7 @@ export interface JudicialRecordReviewRequestWithReviewer {
 export class JudicialRecordService {
     static async deliver(member: Member, data: Uint8Array): Promise<JudicialRecordStatus> {
         await this.assertExtractRequired(member);
+        await this.assertCanEncrypt(member);
 
         const { report, certificatePath } = await checkJudicialRecord({
             data,
@@ -97,24 +105,46 @@ export class JudicialRecordService {
         } else {
             record.reviewDecision = JudicialRecordReviewDecision.UnderReview;
 
-            // Stored before the row that points at it: an object nothing references is swept up by retention,
-            // while a record promising a document that was never written is a review nobody can carry out.
-            record.file = JudicialRecordFile.create({
-                reference: await JudicialRecordFileStore.store(record.id, data),
+            // Stored before the row that points at it: a record promising a document that was never written is
+            // a review nobody can carry out.
+            const { ciphertext } = await EncryptedDataService.encrypt({
+                organizationId: this.getEncryptionLevel(member),
+                // On a platform the member may be in the dashboard or portal of an organization
+                allowPlatform: true,
+                dataId: record.id,
+                data,
             });
+            let reference: string | null = null;
+
+            try {
+                reference = await JudicialRecordFileStore.store(record.id, ciphertext);
+                record.file = JudicialRecordFile.create({ reference });
+                await record.save();
+            } catch (error) {
+                // Without a row nothing points at the document any more, so nothing would ever delete it
+                await this.removeDocument(record.id, reference).catch((cleanupError: unknown) => {
+                    void reportException({
+                        error: cleanupError,
+                        boundary: 'backend.judicial_record.remove_document_after_failure',
+                        logger,
+                        body: 'Failed to remove the document of a judicial record that could not be stored',
+                    });
+                });
+                throw error;
+            }
+            return JudicialRecordStatus.UnderReview;
         }
 
         await record.save();
 
-        return data === null ? JudicialRecordStatus.Ok : JudicialRecordStatus.UnderReview;
+        return JudicialRecordStatus.Ok;
     }
 
     /**
      * Records a reviewer's decision on the member's current record and gets rid of the document.
      *
-     * The document is removed before the decision is written: a record that still says `UnderReview` while its
-     * object is already gone is a review that has to be redone, and a decision that is final while the document
-     * is still in the bucket is the one outcome we promised the member cannot happen.
+     * The decision and the removal succeed or fail together (see `removeDocument`): a decision that is final
+     * while the document is still in the bucket is the one outcome we promised the member cannot happen.
      */
     static async review(request: JudicialRecordReviewRequestWithReviewer): Promise<void> {
         if (request.outcome === JudicialRecordReviewDecision.UnderReview) {
@@ -158,48 +188,74 @@ export class JudicialRecordService {
             comment.length > 0 &&
             JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome);
 
-        const record = await this.getCurrentRecord(request.member);
+        await this.transaction(async () => {
+            // Locked: of two reviewers who decide at the same time, the second one has to see the first decision
+            const record = await this.getCurrentRecord(request.member, { lock: true });
 
-        if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
-            throw new SimpleError({
-                code: 'judicial_record_already_reviewed',
-                message: 'This judicial record was already reviewed',
-                human: $t('%aDe'),
-                statusCode: 409,
+            if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
+                throw new SimpleError({
+                    code: 'judicial_record_already_reviewed',
+                    message: 'This judicial record was already reviewed',
+                    human: $t('%aDe'),
+                    statusCode: 409,
+                });
+            }
+
+            const reference = record.file?.reference ?? null;
+
+            // The reviewer has to have been able to read what they decide on
+            if (reference === null) {
+                throw new SimpleError({
+                    code: 'judicial_record_document_removed',
+                    message: 'The document of this judicial record is no longer stored',
+                    human: $t('%aBf'),
+                    statusCode: 409,
+                });
+            }
+
+            record.file = JudicialRecordFile.create({
+                reference: null,
+                removedAt: new Date(),
+                removedReason: JudicialRecordFileRemovedReason.Reviewed,
             });
-        }
 
-        const reference = record.file?.reference ?? null;
-
-        // The reviewer has to have been able to read what they decide on
-        if (reference === null) {
-            throw new SimpleError({
-                code: 'judicial_record_document_removed',
-                message: 'The document of this judicial record is no longer stored',
-                human: $t('%aBf'),
-                statusCode: 409,
+            record.reviewDecision = request.outcome;
+            record.reviewedAt = new Date();
+            record.reviewDetails = JudicialRecordReviewDetails.create({
+                userId: request.reviewer.id,
+                name: request.reviewer.name,
+                email: request.reviewer.email,
+                organizationId: request.reviewer.organizationId,
+                comment: keepsComment ? comment : null,
             });
-        }
 
-        await JudicialRecordFileStore.remove(reference);
+            await record.save();
 
-        record.file = JudicialRecordFile.create({
-            reference: null,
-            removedAt: new Date(),
-            removedReason: JudicialRecordFileRemovedReason.Reviewed,
+            await this.removeDocument(record.id, reference);
         });
+    }
 
-        record.reviewDecision = request.outcome;
-        record.reviewedAt = new Date();
-        record.reviewDetails = JudicialRecordReviewDetails.create({
-            userId: request.reviewer.id,
-            name: request.reviewer.name,
-            email: request.reviewer.email,
-            organizationId: request.reviewer.organizationId,
-            comment: keepsComment ? comment : null,
+    /**
+     * The document of a record that waits for a review turns out to be gone from the bucket. Nobody can decide on
+     * it any more, so the member is asked for a new one, like after the retention period.
+     */
+    static async handleMissingDocument(member: Member, reference: string): Promise<void> {
+        await this.transaction(async () => {
+            const record = await this.getCurrentRecord(member, { lock: true });
+
+            if (record.file?.reference !== reference) {
+                // Reviewed or replaced since the document was read
+                return;
+            }
+
+            record.file = JudicialRecordFile.create({
+                reference: null,
+                removedAt: new Date(),
+                removedReason: JudicialRecordFileRemovedReason.Reviewed,
+            });
+            await record.save();
+            await this.removeDocument(record.id, null);
         });
-
-        await record.save();
     }
 
     /**
@@ -208,10 +264,13 @@ export class JudicialRecordService {
      * A record delivered under a former name or birth date is treated as never delivered, the same way the status
      * subquery leaves it out: the extract says nothing about who the member is now.
      */
-    static async getCurrentRecord(member: Member): Promise<JudicialRecord> {
-        const records = await JudicialRecord.select().where('memberId', member.id).fetch();
-
-        const record = records[0];
+    static async getCurrentRecord(
+        member: Member,
+        options: { lock?: boolean } = {},
+    ): Promise<JudicialRecord> {
+        const [record] = options.lock
+            ? await this.lockRecords(member.id)
+            : await JudicialRecord.select().where('memberId', member.id).fetch();
 
         if (!record || record.identityHash !== member.identityHash) {
             throw new SimpleError({
@@ -230,14 +289,121 @@ export class JudicialRecordService {
      * is going to look at it, and keeping it would mean holding an extract we have no reason for any more.
      */
     private static async removeCurrentRecord(memberId: string): Promise<void> {
-        for (const record of await JudicialRecord.select().where('memberId', memberId).fetch()) {
-            const reference = record.file?.reference ?? null;
-
-            if (reference !== null) {
-                await JudicialRecordFileStore.remove(reference);
+        await this.transaction(async () => {
+            for (const record of await this.lockRecords(memberId)) {
+                await record.delete();
+                await this.removeDocument(record.id, record.file?.reference ?? null);
             }
+        });
+    }
 
-            await record.delete();
+    /** The record of the member, if any, that nobody else can decide on or replace until the transaction ends. */
+    private static async lockRecords(memberId: string): Promise<JudicialRecord[]> {
+        const [rows] = await Database.select(
+            `SELECT * FROM \`${JudicialRecord.table}\` WHERE \`memberId\` = ? FOR UPDATE`,
+            [memberId],
+            { nestTables: false },
+        );
+        return rows.flatMap((row) => JudicialRecord.fromRow(row) ?? []);
+    }
+
+    /** A transaction inside another one is independent and could wait for its locks, so join the one of the caller. */
+    private static async transaction<T>(handler: () => Promise<T>): Promise<T> {
+        return Database.isInTransaction()
+            ? await handler()
+            : await Database.beginTransaction(handler);
+    }
+
+    /**
+     * Call this before the member is deleted. The database deletes the record together with the member, and
+     * with it the only reference to the document: it would stay in the bucket, with the keys to open it.
+     */
+    static async removeForDeletedMember(memberId: string): Promise<void> {
+        await this.removeCurrentRecord(memberId);
+    }
+
+    /** The same for all members of an organization: call this before they are deleted. */
+    static async removeForDeletedOrganization(organizationId: string): Promise<void> {
+        const records = JudicialRecord.select()
+            .join(
+                SQL.innerJoin(SQL.table(Member.table)).where(
+                    SQL.column(Member.table, 'id'),
+                    SQL.column(JudicialRecord.table, 'memberId'),
+                ),
+            )
+            .where(SQL.column(Member.table, 'organizationId'), organizationId);
+
+        for await (const record of records.all()) {
+            await this.removeCurrentRecord(record.memberId);
+        }
+    }
+
+    /**
+     * Whose security keys open the extracts of this member: those of the reviewers. On a platform only the
+     * platform reviews.
+     */
+    private static getEncryptionLevel(member: Member): string | null {
+        return STAMHOOFD.userMode === 'platform' ? null : member.organizationId;
+    }
+
+    /**
+     * Asked before anything is checked, also for an extract the checks would approve: whether an upload is
+     * accepted may not depend on what is in the document.
+     */
+    private static async assertCanEncrypt(member: Member): Promise<void> {
+        if (await EncryptionKey.hasActiveForLevel(this.getEncryptionLevel(member))) {
+            return;
+        }
+
+        throw new SimpleError({
+            code: 'no_active_encryption_key',
+            message: 'There is no active security key to encrypt the extract for',
+            human: $t(
+                'Je kan nog geen uittreksel uploaden, omdat we het nog niet versleuteld kunnen bewaren. Vraag een hoofdbeheerder om een beveiligingssleutel toe te voegen.',
+            ),
+            statusCode: 400,
+        });
+    }
+
+    /**
+     * A responsibility can only start to ask for an extract once the extracts can be encrypted. Otherwise
+     * members are asked for something they cannot upload.
+     */
+    static async assertCanAskExtracts(options: {
+        before: MemberResponsibility[];
+        after: MemberResponsibility[];
+        organizationId: string | null;
+    }): Promise<void> {
+        const alreadyAsked = new Set(
+            options.before.filter((r) => r.judicialRecordMinimumAge !== null).map((r) => r.id),
+        );
+        const startsAsking = options.after.some(
+            (r) => r.judicialRecordMinimumAge !== null && !alreadyAsked.has(r.id),
+        );
+
+        if (!startsAsking || (await EncryptionKey.hasActiveForLevel(options.organizationId))) {
+            return;
+        }
+
+        throw new SimpleError({
+            code: 'no_active_encryption_key',
+            message: 'There is no active security key to encrypt the extracts for',
+            human: $t(
+                'Voeg eerst een beveiligingssleutel toe. Zonder sleutel kunnen we de uittreksels niet versleuteld bewaren.',
+            ),
+            field: 'judicialRecordMinimumAge',
+            statusCode: 400,
+        });
+    }
+
+    /**
+     * Call this last in the transaction that updates or deletes the record. A rollback brings the keys back but
+     * not the document, so the document is only removed once everything else succeeded.
+     */
+    private static async removeDocument(recordId: string, reference: string | null): Promise<void> {
+        await EncryptedDataService.delete([recordId], { allowPlatform: true });
+        if (reference !== null) {
+            await JudicialRecordFileStore.remove(reference);
         }
     }
 

@@ -32,6 +32,7 @@ import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
+import { EncryptionKeyTestHelper } from '../../../../tests/helpers/EncryptionKeyTestHelper.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { PatchPlatformEndpoint } from './PatchPlatformEnpoint.js';
@@ -94,6 +95,42 @@ describe('Endpoint.PatchPlatform', () => {
         } finally {
             const platform = await Platform.getForEditing();
             platform.config.featureFlags = original;
+            await platform.save();
+        }
+    });
+
+    test('A responsibility can only ask for a judicial record extract once the platform has a security key', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await EncryptionKeyTestHelper.admin(null);
+        const token = await SessionService.createSession(admin);
+        const responsibility = MemberResponsibility.create({
+            name: 'Leiding',
+            judicialRecordMinimumAge: 18,
+        });
+        const config = PlatformConfig.patch({});
+        config.responsibilities.addPut(responsibility);
+        const update = () =>
+            patchPlatform({ organization, token, patch: PlatformStruct.patch({ config }) });
+        const isSaved = async () =>
+            (await Platform.getForEditing()).config.responsibilities.some(
+                (r) => r.id === responsibility.id,
+            );
+
+        // The key of an organization does not open the extracts the platform reviews
+        await EncryptionKeyTestHelper.createKey(organization);
+        await expect(update()).rejects.toThrow(STExpect.errorWithCode('no_active_encryption_key'));
+        expect(await isSaved()).toBe(false);
+
+        const key = await EncryptionKeyTestHelper.createKey(null);
+        try {
+            await update();
+            expect(await isSaved()).toBe(true);
+        } finally {
+            await key.delete();
+            const platform = await Platform.getForEditing();
+            platform.config.responsibilities = platform.config.responsibilities.filter(
+                (r) => r.id !== responsibility.id,
+            );
             await platform.save();
         }
     });

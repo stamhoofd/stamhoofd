@@ -20,7 +20,7 @@ function noKeysError() {
     return new SimpleError({
         code: 'no_security_key_to_unlock',
         message: 'There is no active security key that this user can unlock here',
-        human: $t('Er is geen beveiligingssleutel waarmee je deze gegevens kan openen. Een hoofdbeheerder kan een beveiligingssleutel toevoegen bij de instellingen.'),
+        human: $t('Er is geen beveiligingssleutel waarmee je deze gegevens kan openen. Een hoofdbeheerder kan een beveiligingssleutel toevoegen.'),
     });
 }
 

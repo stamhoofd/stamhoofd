@@ -5,9 +5,7 @@ import { Member, RateLimiter } from '@stamhoofd/models';
 import { JudicialRecordDeliveryResponse } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import formidable, { errors as formidableErrors } from 'formidable';
-import { promises as fs } from 'fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
 import { JudicialRecordService } from '../../../services/judicial-record/JudicialRecordService.js';
@@ -82,27 +80,14 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
 
         this.trackLimits(user.id, member.id);
 
-        // Allocated before parsing, so the artifacts a parser error leaves behind are inside the
-        // directory the finally removes as a whole.
-        const uploadDirectory = await fs.mkdtemp(join(tmpdir(), 'stamhoofd-judicial-record-'));
+        const status = await JudicialRecordService.deliver(member, await this.parseForm(request));
 
-        try {
-            const file = await this.parseForm(request, uploadDirectory);
-
-            const status = await JudicialRecordService.deliver(
-                member,
-                await fs.readFile(file.filepath),
-            );
-
-            return new Response(
-                JudicialRecordDeliveryResponse.create({
-                    status,
-                    members: await AuthenticatedStructures.membersBlob([member]),
-                }),
-            );
-        } finally {
-            await fs.rm(uploadDirectory, { recursive: true, force: true });
-        }
+        return new Response(
+            JudicialRecordDeliveryResponse.create({
+                status,
+                members: await AuthenticatedStructures.membersBlob([member]),
+            }),
+        );
     }
 
     private trackLimits(userId: string, memberId: string) {
@@ -121,10 +106,8 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
         }
     }
 
-    private async parseForm(
-        request: DecodedRequest<Params, Query, Body>,
-        uploadDirectory: string,
-    ): Promise<formidable.File> {
+    /** The uploaded document. Kept in memory: an extract is never written to a disk unencrypted. */
+    private async parseForm(request: DecodedRequest<Params, Query, Body>): Promise<Buffer> {
         const incoming = request.request.request;
 
         if (!incoming) {
@@ -136,12 +119,19 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
             throw this.missingFile();
         }
 
+        const chunks: Buffer[] = [];
+
         const form = formidable({
-            uploadDir: uploadDirectory,
+            fileWriteStreamHandler: () =>
+                new Writable({
+                    write(chunk: Buffer, _encoding, callback) {
+                        chunks.push(chunk);
+                        callback();
+                    },
+                }),
             maxFileSize: MAXIMUM_UPLOAD_SIZE,
             maxFields: 1,
             maxFiles: 1,
-            keepExtensions: true,
         });
 
         return await new Promise((resolve, reject) => {
@@ -151,14 +141,12 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
                     return;
                 }
 
-                const file = files.file?.[0];
-
-                if (!file) {
+                if (!files.file?.[0]) {
                     reject(this.missingFile());
                     return;
                 }
 
-                resolve(file);
+                resolve(Buffer.concat(chunks));
             });
         });
     }
@@ -173,7 +161,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
         });
     }
 
-    /** Every way the body can fail to hold a document is the client's mistake, so none of them is a 500 - a full disk is ours and keeps its status. */
+    /** Every way the body can fail to hold a document is the client's mistake, so none of them is a 500. */
     private formError(error: unknown): unknown {
         const code =
             typeof error === 'object' && error !== null && 'code' in error ? error.code : null;

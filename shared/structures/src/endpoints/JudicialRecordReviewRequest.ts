@@ -7,6 +7,7 @@ import {
     field,
 } from '@stamhoofd/common-encoding';
 
+import { EncryptedItemKeys } from '../EncryptionKey.js';
 import {
     JudicialRecordReviewDetails,
     JudicialRecordReviewDecision,
@@ -47,6 +48,13 @@ export class JudicialRecordReviewView extends AutoEncoder {
     /** Whether there is still a document to fetch. A decision removes it, and so does the retention window. */
     @field({ decoder: BooleanDecoder })
     hasDocument = false;
+
+    /**
+     * What opens the document with a security key. Null without a document, and for an extract that was
+     * delivered before documents were encrypted.
+     */
+    @field({ decoder: EncryptedItemKeys, nullable: true, ...NextVersion })
+    encryption: EncryptedItemKeys | null = null;
 
     /** When the extract was delivered, so a reviewer can see how long it has been waiting. */
     @field({ decoder: DateDecoder })

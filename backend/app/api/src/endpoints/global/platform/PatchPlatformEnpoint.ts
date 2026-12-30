@@ -26,6 +26,7 @@ import { RecordAnswerHelper } from '../../../helpers/RecordAnswerHelper.js';
 import { sanitizeRichText } from '../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
+import { JudicialRecordService } from '../../../services/judicial-record/JudicialRecordService.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -158,6 +159,13 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                         this.shouldUpdateSetupSteps(currentConfig, newConfig, oldConfig);
                 } else {
                     platform.config = patchObject(platform.config, newConfig);
+                }
+                if (newConfig.responsibilities) {
+                    await JudicialRecordService.assertCanAskExtracts({
+                        before: oldConfig.responsibilities,
+                        after: platform.config.responsibilities,
+                        organizationId: null,
+                    });
                 }
                 Context.auth.checkFeatureFlagChanges(
                     oldConfig.featureFlags,

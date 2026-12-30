@@ -21,6 +21,7 @@ import {
 } from '@stamhoofd/structures';
 import { AuditLogService } from './AuditLogService.js';
 import { DeletionLogService } from './DeletionLogService.js';
+import { JudicialRecordService } from './judicial-record/JudicialRecordService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -159,6 +160,8 @@ export class OrganizationAnonymizationService {
         await Database.delete('DELETE FROM `merged_members` WHERE `organizationId` = ?', [
             organizationId,
         ]);
+
+        await JudicialRecordService.removeForDeletedOrganization(organizationId);
 
         // Also deletes the registrations, responsibilities and platform memberships of the members
         await Database.delete('DELETE FROM `members` WHERE `organizationId` = ?', [organizationId]);

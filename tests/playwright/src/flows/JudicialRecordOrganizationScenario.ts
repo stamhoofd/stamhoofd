@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { EncryptionKeyTestHelper, STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Member, Organization, User } from '@stamhoofd/models';
 import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
@@ -9,7 +9,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
 
 /** A pdf that is not an extract of the judicial record, so the checks have something to complain about. */
-const PDF = Buffer.from(`%PDF-1.4
+export const PDF = Buffer.from(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<<>>>>endobj
@@ -23,7 +23,7 @@ export class JudicialRecordOrganizationScenario {
     portalUser!: User;
     member!: Member;
 
-    /** With `configured` the function already asks for an extract. */
+    /** With `configured` the function already asks for an extract, and there is a security key to encrypt it for. */
     async seed({ configured }: { configured: boolean }) {
         const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 
@@ -34,6 +34,12 @@ export class JudicialRecordOrganizationScenario {
         }).create();
         await STPackageService.updateOrganizationPackages(this.organization.id);
         await this.organization.refresh();
+
+        // An organization only adds a key after the platform
+        await EncryptionKeyTestHelper.createUnlockableKey(null);
+        if (configured) {
+            await EncryptionKeyTestHelper.createUnlockableKey(this.organization);
+        }
 
         const responsibility = MemberResponsibility.create({
             name: 'Leiding',
@@ -74,7 +80,7 @@ export class JudicialRecordOrganizationScenario {
     }
 
     async login(page: Page, user: User) {
-        const token = await SessionService.createSession(user);
+        const token = await SessionService.createSession(user, { authenticatedAt: new Date() });
         await page.addInitScript(({ id, token }) => window.localStorage.setItem('token-' + id, token), {
             id: this.organization.id,
             token: JSON.stringify(new TokenStruct(token).encode({ version: Version })),

@@ -6,6 +6,7 @@ import { MemberUserSyncer } from '../helpers/MemberUserSyncer.js';
 import { SetupStepUpdater } from '../helpers/SetupStepUpdater.js';
 import { DeletionLogService } from './DeletionLogService.js';
 import { GroupService } from './GroupService.js';
+import { JudicialRecordService } from './judicial-record/JudicialRecordService.js';
 import { RegistrationService } from './RegistrationService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -31,6 +32,7 @@ export class MemberDeletionService {
                 // Only log the member we are about to delete, so a failure never deletes the other members later.
                 await DeletionLogService.add('member', member.id);
 
+                await JudicialRecordService.removeForDeletedMember(member.id);
                 await MemberUserSyncer.onDeleteMember(member);
                 await User.deleteForDeletedMember(member.id);
                 await BalanceItem.deleteForDeletedMember(member.id);

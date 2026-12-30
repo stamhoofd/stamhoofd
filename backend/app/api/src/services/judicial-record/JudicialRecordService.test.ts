@@ -1,14 +1,23 @@
 import { SimpleError, isSimpleError } from '@stamhoofd/common-errors';
-import type { Member, Organization } from '@stamhoofd/models';
+import { decryptItem } from '@stamhoofd/encryption';
+import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { PatchableArray } from '@stamhoofd/common-encoding';
 import {
+    EncryptedData,
+    EncryptedDataKey,
+    EncryptionKey,
     Image,
     JudicialRecord,
+    Member,
     MemberFactory,
     MemberResponsibilityRecordFactory,
+    Organization,
     OrganizationFactory,
     Platform,
     PlatformResponsibilityFactory,
 } from '@stamhoofd/models';
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
 import {
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
     JudicialRecordCheck,
@@ -24,6 +33,13 @@ import {
     MemberResponsibility,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { EncryptionKeyTestHelper } from '../../../tests/helpers/EncryptionKeyTestHelper.js';
+import { testServer } from '../../../tests/helpers/TestServer.js';
+import { PatchOrganizationsEndpoint } from '../../endpoints/admin/organizations/PatchOrganizationsEndpoint.js';
+import { mergeTwoMembers } from '../../helpers/MemberMerger.js';
+import { MemberDeletionService } from '../MemberDeletionService.js';
+import { OrganizationAnonymizationService } from '../OrganizationAnonymizationService.js';
+import { JudicialRecordFileStore } from './JudicialRecordFileStore.js';
 import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JudicialRecordService } from './JudicialRecordService.js';
 
 const checkJudicialRecordMock = vi.hoisted(() => vi.fn());
@@ -114,6 +130,29 @@ function useFakeBucket(): Map<string, Uint8Array> {
     return objects;
 }
 
+type SecurityKey = Awaited<ReturnType<typeof EncryptionKeyTestHelper.createUnlockableKey>>;
+
+/** Opens the stored document of a record like the browser of a reviewer does, with a touch of this key. */
+async function openDocument(
+    record: JudicialRecord,
+    objects: Map<string, Uint8Array>,
+    key: SecurityKey,
+    organizationId: string | null,
+) {
+    const wrappedKey = await EncryptedDataKey.select()
+        .where('dataId', record.id)
+        .where('keyId', key.key.id)
+        .first(true);
+
+    return await decryptItem({
+        ciphertext: new Uint8Array(objects.get(record.file!.reference!)!),
+        organizationId,
+        dataId: record.id,
+        wrappedKey,
+        privateKey: await key.unlock(),
+    });
+}
+
 async function currentRecord(member: Member): Promise<JudicialRecord | null> {
     const records = await JudicialRecord.select().where('memberId', member.id).fetch();
     return records[0] ?? null;
@@ -136,8 +175,14 @@ describe('JudicialRecordService.deliver', () => {
     /** Holds a responsibility the organization defined itself, not a platform one. */
     let memberWithOrganizationResponsibility: Member;
 
+    let platformKey: SecurityKey;
+    let organizationKey: SecurityKey;
+
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
+        await EncryptionKeyTestHelper.deletePlatformKeys();
+        platformKey = await EncryptionKeyTestHelper.createUnlockableKey(null);
+        organizationKey = await EncryptionKeyTestHelper.createUnlockableKey(organization);
 
         const platform = await Platform.getForEditing();
         originalResponsibilities = platform.config.responsibilities;
@@ -196,6 +241,7 @@ describe('JudicialRecordService.deliver', () => {
         platform.config.featureFlags = originalFeatureFlags;
         await platform.save();
         await Platform.clearCache();
+        await EncryptionKey.delete();
     });
 
     beforeEach(async () => {
@@ -369,6 +415,7 @@ describe('JudicialRecordService.deliver', () => {
 
         expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
         expect(record?.file).toBeNull();
+        expect(await EncryptedData.getByID(record!.id)).toBeUndefined();
         expect(record?.identityHash).toBe(member.identityHash);
 
         // Expiry runs from this date, so an automatic approval without one would never expire
@@ -376,7 +423,8 @@ describe('JudicialRecordService.deliver', () => {
         expect(objects.size).toBe(0);
     });
 
-    test('keeps the document of an extract a reviewer has to look at', async () => {
+    test('on a platform, stores the document of an extract a reviewer has to look at, readable with a key of the platform only', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         checkJudicialRecordMock.mockResolvedValue({
             report: report({ [JudicialRecordCheck.EmptyRecord]: JudicialRecordCheckStatus.Failed }),
             certificatePath: CERTIFICATE_PATH,
@@ -389,8 +437,58 @@ describe('JudicialRecordService.deliver', () => {
         expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.UnderReview);
         expect(record?.reviewedAt).toBeNull();
         expect(record?.reviewDetails).toBeNull();
-        expect(objects.get(record!.file!.reference!)).toEqual(PDF);
+
+        const stored = Buffer.from(objects.get(record!.file!.reference!)!);
+        expect(stored.includes(Buffer.from(PDF))).toBe(false);
+        expect(await openDocument(record!, objects, platformKey, null)).toEqual(PDF);
+
+        // A platform reviews on its own, so the organization of the member cannot open the document
+        const wraps = await EncryptedDataKey.select().where('dataId', record!.id).fetch();
+        expect(wraps.map((wrap) => wrap.keyId)).toEqual([platformKey.key.id]);
     });
+
+    test('an individual organization opens the document with its own key', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        await JudicialRecord.delete().where('memberId', memberWithOrganizationResponsibility.id);
+        checkJudicialRecordMock.mockResolvedValue({
+            report: report({ [JudicialRecordCheck.EmptyRecord]: JudicialRecordCheckStatus.Failed }),
+            certificatePath: CERTIFICATE_PATH,
+        });
+
+        await deliver({ member: memberWithOrganizationResponsibility });
+        const record = (await currentRecord(memberWithOrganizationResponsibility))!;
+
+        expect(await openDocument(record, objects, organizationKey, organization.id)).toEqual(PDF);
+    });
+
+    test.each(['platform', 'organization'] as const)(
+        'refuses a delivery without a security key in %s mode, without reading the document',
+        async (userMode) => {
+            TestUtils.setEnvironment('userMode', userMode);
+            const key = userMode === 'platform' ? platformKey.key : organizationKey.key;
+            await JudicialRecord.delete().where(
+                'memberId',
+                memberWithOrganizationResponsibility.id,
+            );
+            key.approvedAt = null;
+            await key.save();
+
+            try {
+                const error = await deliver({
+                    member: userMode === 'platform' ? member : memberWithOrganizationResponsibility,
+                }).then(
+                    () => null,
+                    (error: unknown) => error,
+                );
+
+                expect(isSimpleError(error) && error.code).toBe('no_active_encryption_key');
+                expect(checkJudicialRecordMock).not.toHaveBeenCalled();
+            } finally {
+                key.approvedAt = new Date();
+                await key.save();
+            }
+        },
+    );
 
     test('replaces a delivery that was rejected for now with the new one', async () => {
         checkJudicialRecordMock.mockResolvedValue({
@@ -422,6 +520,115 @@ describe('JudicialRecordService.deliver', () => {
 
         // One record per member, so the one before it is gone rather than kept as history
         expect(await JudicialRecord.getByID(first!.id)).toBeUndefined();
+        expect(await EncryptedData.getByID(first!.id)).toBeUndefined();
+    });
+
+    describe('leaves no document behind that nothing points at', () => {
+        beforeEach(() => {
+            checkJudicialRecordMock.mockResolvedValue({
+                report: report({
+                    [JudicialRecordCheck.EmptyRecord]: JudicialRecordCheckStatus.Failed,
+                }),
+                certificatePath: CERTIFICATE_PATH,
+            });
+        });
+
+        async function createDeliveredMember() {
+            const created = await new MemberFactory({
+                organization,
+                birthDay: { year: 1990, month: 1, day: 1 },
+            }).create();
+            await new MemberResponsibilityRecordFactory({
+                member: created,
+                organizationId: organization.id,
+                responsibility,
+                startDate: new Date(2020, 0, 1),
+            }).create();
+            await deliver({ member: created });
+
+            const record = (await currentRecord(created))!;
+            expect(objects.has(record.file!.reference!)).toBe(true);
+            expect(await EncryptedData.getByID(record.id)).toBeDefined();
+            return { member: (await Member.getByIdWithUsersAndRegistrations(created.id))!, record };
+        }
+
+        test('when the member is deleted', async () => {
+            const { member: deleted, record } = await createDeliveredMember();
+
+            await MemberDeletionService.delete([deleted]);
+
+            expect(await Member.getByID(deleted.id)).toBeUndefined();
+            expect(objects.has(record.file!.reference!)).toBe(false);
+            expect(await EncryptedData.getByID(record.id)).toBeUndefined();
+        });
+
+        test('when the organization is deleted', async () => {
+            const { member: deleted, record } = await createDeliveredMember();
+            const removed = await new OrganizationFactory({}).create();
+            deleted.organizationId = removed.id;
+            await deleted.save();
+
+            const token = await EncryptionKeyTestHelper.freshToken(
+                await EncryptionKeyTestHelper.admin(null),
+            );
+            const body: PatchableArrayAutoEncoder<OrganizationStruct> = new PatchableArray();
+            body.addDelete(removed.id);
+            await testServer.test(
+                new PatchOrganizationsEndpoint(),
+                EncryptionKeyTestHelper.bearer(
+                    Request.patch({ path: '/admin/organizations', host: '', body }),
+                    token,
+                ),
+            );
+
+            expect(await Organization.getByID(removed.id)).toBeUndefined();
+            expect(objects.has(record.file!.reference!)).toBe(false);
+            expect(await EncryptedData.getByID(record.id)).toBeUndefined();
+        });
+
+        test('when the organization is anonymized, but keeps those of other organizations', async () => {
+            const anonymized = await new OrganizationFactory({}).create();
+            const { member: deleted, record } = await createDeliveredMember();
+            const { record: kept } = await createDeliveredMember();
+            deleted.organizationId = anonymized.id;
+            await deleted.save();
+
+            await OrganizationAnonymizationService.anonymize(anonymized);
+
+            expect(await Member.getByID(deleted.id)).toBeUndefined();
+            expect(objects.has(record.file!.reference!)).toBe(false);
+            expect(await EncryptedData.getByID(record.id)).toBeUndefined();
+            expect(objects.has(kept.file!.reference!)).toBe(true);
+            expect(await EncryptedData.getByID(kept.id)).toBeDefined();
+        });
+
+        test('when the member is merged into another one, which keeps its own extract', async () => {
+            const { member: duplicate, record } = await createDeliveredMember();
+            const { member: base, record: kept } = await createDeliveredMember();
+
+            await mergeTwoMembers(base, duplicate);
+
+            expect(await Member.getByID(duplicate.id)).toBeUndefined();
+            expect([...objects.keys()]).toEqual([kept.file!.reference!]);
+            expect(await EncryptedData.getByID(record.id)).toBeUndefined();
+            expect(await EncryptedData.getByID(kept.id)).toBeDefined();
+        });
+
+        test('when the record cannot be saved', async () => {
+            const stored = await EncryptedData.select().count();
+            const save = vi
+                .spyOn(JudicialRecord.prototype, 'save')
+                .mockRejectedValueOnce(new Error('Unavailable'));
+
+            try {
+                await expect(deliver()).rejects.toThrow('Unavailable');
+            } finally {
+                save.mockRestore();
+            }
+
+            expect(objects.size).toBe(0);
+            expect(await EncryptedData.select().count()).toBe(stored);
+        });
     });
 
     /**
@@ -547,6 +754,7 @@ describe('JudicialRecordService.review', () => {
 
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
+        await EncryptionKeyTestHelper.createUnlockableKey(organization);
 
         const platform = await Platform.getForEditing();
         originalResponsibilities = platform.config.responsibilities;
@@ -582,6 +790,7 @@ describe('JudicialRecordService.review', () => {
         platform.config.featureFlags = originalFeatureFlags;
         await platform.save();
         await Platform.clearCache();
+        await EncryptionKey.delete();
     });
 
     /** Delivers an extract the checks could not approve, which is the only kind a reviewer ever sees. */
@@ -616,6 +825,7 @@ describe('JudicialRecordService.review', () => {
     test('records the decision, who took it, and deletes the document', async () => {
         const delivered = await deliverForReview();
         const reference = delivered.file!.reference!;
+        expect(await EncryptedData.getByID(delivered.id)).toBeDefined();
 
         await review({
             outcome: JudicialRecordReviewDecision.TemporarilyRejected,
@@ -636,6 +846,70 @@ describe('JudicialRecordService.review', () => {
 
         // The promise to the member is about the document, not about the reference to it
         expect(objects.has(reference)).toBe(false);
+        expect(await EncryptedData.getByID(delivered.id)).toBeUndefined();
+        expect(await EncryptedDataKey.select().where('dataId', delivered.id).count()).toBe(0);
+    });
+
+    test('of two reviewers who decide at the same time, only one decision is recorded', async () => {
+        const delivered = await deliverForReview();
+
+        const results = await Promise.allSettled([
+            review({ outcome: JudicialRecordReviewDecision.Ok }),
+            review({
+                outcome: JudicialRecordReviewDecision.TemporarilyRejected,
+                comment: 'Niet leesbaar.',
+            }),
+        ]);
+
+        const rejected = results.filter((r) => r.status === 'rejected');
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].reason).toMatchObject({
+            code: 'judicial_record_already_reviewed',
+            statusCode: 409,
+        });
+        expect((await currentRecord(member))?.reviewDecision).toBe(
+            results[0].status === 'fulfilled'
+                ? JudicialRecordReviewDecision.Ok
+                : JudicialRecordReviewDecision.TemporarilyRejected,
+        );
+        expect(objects.has(delivered.file!.reference!)).toBe(false);
+    });
+
+    test.each([
+        {
+            name: 'the decision cannot be saved',
+            fail: () =>
+                vi
+                    .spyOn(JudicialRecord.prototype, 'save')
+                    .mockRejectedValueOnce(new Error('Unavailable')),
+        },
+        {
+            name: 'the document cannot be deleted',
+            fail: () =>
+                vi
+                    .spyOn(JudicialRecordFileStore, 'remove')
+                    .mockRejectedValueOnce(new Error('Unavailable')),
+        },
+    ])('when $name, the extract still waits for a review and can be opened', async ({ fail }) => {
+        const delivered = await deliverForReview();
+        const spy = fail();
+
+        try {
+            await expect(review({ outcome: JudicialRecordReviewDecision.Ok })).rejects.toThrow(
+                'Unavailable',
+            );
+        } finally {
+            spy.mockRestore();
+        }
+
+        const record = await currentRecord(member);
+        expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.UnderReview);
+        expect(objects.has(record!.file!.reference!)).toBe(true);
+        expect(await EncryptedDataKey.select().where('dataId', delivered.id).count()).toBe(1);
+
+        await review({ outcome: JudicialRecordReviewDecision.Ok });
+        expect((await currentRecord(member))?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+        expect(objects.has(delivered.file!.reference!)).toBe(false);
     });
 
     test('refuses a rejection for now without a reason, and keeps the document', async () => {

@@ -2,7 +2,7 @@
     <STErrorsDefault />
     <STMessageBox data-testid="security-key-unlock-prompt">
         <span v-if="state === 'waiting'" data-testid="security-key-unlock-waiting">{{ $t('Wacht op je beveiligingssleutel. Volg de stappen van je browser.') }}</span>
-        <span v-else-if="state === 'cancelled'" data-testid="security-key-unlock-cancelled">{{ $t('Ontgrendelen geannuleerd. Je kan opnieuw proberen.') }}</span>
+        <span v-else-if="state === 'cancelled'" data-testid="security-key-unlock-cancelled">{{ $t('Ontgrendelen geannuleerd. Je kan opnieuw proberen. Heb je zelf geen beveiligingssleutel? Een hoofdbeheerder kan er een toevoegen op jouw toestel.') }}</span>
         <template v-else>
             {{ $t('Deze gegevens zijn versleuteld. Gebruik je beveiligingssleutel om ze te openen.') }}
         </template>
