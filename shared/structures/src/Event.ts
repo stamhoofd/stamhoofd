@@ -14,6 +14,7 @@ import { Image } from './files/Image.js';
 import { Group } from './Group.js';
 import type { Platform } from './Platform.js';
 import { RichText } from './RichText.js';
+import { NamedObject } from './NamedObject.js';
 
 export class EventLocation extends AutoEncoder {
     @field({ decoder: StringDecoder })
@@ -21,20 +22,6 @@ export class EventLocation extends AutoEncoder {
 
     @field({ decoder: Address, nullable: true })
     address: Address | null = null;
-}
-
-/**
- * In case we need to cache the name, to properly display information without having to fetch loads of data
- */
-export class NamedObject extends AutoEncoder {
-    @field({ decoder: StringDecoder })
-    id = '';
-
-    @field({ decoder: StringDecoder })
-    name = '';
-
-    @field({ decoder: StringDecoder })
-    description = '';
 }
 
 export class EventMeta extends AutoEncoder {

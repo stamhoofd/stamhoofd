@@ -1,6 +1,6 @@
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
-import type { NamedObject } from '../Event.js';
+import type { NamedObject } from '../NamedObject.js';
 import type { LoadedPermissions } from '../LoadedPermissions.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';

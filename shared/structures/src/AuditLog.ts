@@ -14,7 +14,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { RenderContext } from './AuditLogRenderer.js';
 import { renderTemplate } from './AuditLogRenderer.js';
 import { AuditLogReplacement } from './AuditLogReplacement.js';
-import { NamedObject } from './Event.js';
+import { NamedObject } from './NamedObject.js';
 
 const logger = logs.getLogger('@stamhoofd/structures');
 

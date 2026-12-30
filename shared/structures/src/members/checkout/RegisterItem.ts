@@ -526,10 +526,19 @@ export class RegisterItem implements ObjectWithRecords {
             date: this.calculatedRegistrationDate,
         });
 
+        let result = base;
+
         if (this.groupPrice && !base.some((b) => b.id === this.groupPrice.id)) {
-            return [this.groupPrice, ...base];
+            result = [this.groupPrice, ...base];
         }
-        return base;
+        
+        const memberRegistrationGroupIds = this.member.member.registrations.map(r => r.groupId);
+
+        return result.filter(p => 
+            p.groups === null 
+            || p.groups.length === 0 
+            || p.groups.some(g => memberRegistrationGroupIds.includes(g.id))
+        );
     }
 
     getFilteredOptionMenus() {
