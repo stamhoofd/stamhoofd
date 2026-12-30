@@ -227,4 +227,57 @@ describe('Structure.CartStockHelper', () => {
             expect(() => cart.validate(webshop)).not.toThrow();
         });
     });
+
+    describe('products that can not be combined', () => {
+        function setup() {
+            const first = Product.create({ name: 'First' });
+            const second = Product.create({
+                name: 'Second',
+                incompatibleProductIds: [first.id, 'deleted-product'],
+            });
+            const third = Product.create({ name: 'Third' });
+            const webshop = Webshop.create({ products: [first, second, third] });
+            const createItem = (product: Product) =>
+                CartItem.create({ product, productPrice: product.prices[0], amount: 1 });
+            return { webshop, first, second, third, createItem };
+        }
+
+        it('applies in both directions', () => {
+            const { webshop, first, second, third } = setup();
+            expect(webshop.getIncompatibleProducts(first)).toEqual([second]);
+            expect(webshop.getIncompatibleProducts(second)).toEqual([first]);
+            expect(webshop.getIncompatibleProducts(third)).toEqual([]);
+        });
+
+        it('rejects only the item that was added last', () => {
+            for (const reverse of [false, true]) {
+                const { webshop, first, second, third, createItem } = setup();
+                const [kept, dropped] = reverse ? [second, first] : [first, second];
+                const cart = Cart.create({
+                    items: [createItem(kept), createItem(dropped), createItem(third)],
+                });
+                expect(() => cart.validate(webshop)).toThrow('Product unavailable');
+                expect(cart.items.map((i) => i.product.id)).toEqual([kept.id, third.id]);
+            }
+        });
+
+        it('allows replacing an item by a product it can not be combined with', () => {
+            const { webshop, first, second, createItem } = setup();
+            const oldItem = createItem(first);
+            const data = {
+                cart: Cart.create({ items: [oldItem] }),
+                product: second,
+                webshop,
+                admin: false,
+            };
+            expect(CartStockHelper.getIncompatibility(data)?.remaining).toBe(0);
+            expect(CartStockHelper.getIncompatibility({ ...data, oldItem })).toBeNull();
+        });
+
+        it('does not apply to administrators', () => {
+            const { webshop, first, second, createItem } = setup();
+            const cart = Cart.create({ items: [createItem(first), createItem(second)] });
+            expect(() => cart.validate(webshop, true)).not.toThrow();
+        });
+    });
 });

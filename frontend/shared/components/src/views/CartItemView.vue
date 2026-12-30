@@ -37,7 +37,7 @@
             </p>
 
             <p v-else-if="!canOrder" class="warning-box">
-                {{ $t('%k3') }}
+                {{ incompatibilityText ?? $t('%k3') }}
             </p>
 
             <p v-else-if="cartItem.product.closesSoonText" class="info-box">
@@ -593,6 +593,8 @@ function formatDateRange(dateRange: ProductDateRange) {
 const areSeatsSoldOut = computed(() => {
     return CartStockHelper.getSeatsStock({ product: product.value, oldItem: props.oldItem, cart: cart.value, webshop: props.webshop, admin: props.admin, amount: props.cartItem.amount })?.stock === 0;
 });
+
+const incompatibilityText = computed(() => CartStockHelper.getIncompatibility({ product: product.value, oldItem: props.oldItem, cart: cart.value, webshop: props.webshop, admin: props.admin })?.text ?? null);
 
 const canOrder = computed(() => {
     return (maximumRemaining.value === null || maximumRemaining.value > 0) && (product.value.isEnabled || props.admin);

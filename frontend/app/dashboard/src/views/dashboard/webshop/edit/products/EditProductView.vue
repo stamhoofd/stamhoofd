@@ -43,7 +43,7 @@ const errors = useErrors();
 const present = usePresent();
 const pop = usePop();
 
-// The webshop is only patched for its seating plans
+// The webshop is only patched for its seating plans and for other products that can't be combined with this one
 const { patch: patchWebshop, patched: patchedWebshop, addPatch: addWebshopPatch, hasChanges: hasWebshopChanges } = usePatch(props.webshop);
 const { patch: patchProduct, patched: patchedProduct, addPatch: addProductPatch, hasChanges: hasProductChanges } = usePatch(props.product);
 

@@ -94,3 +94,16 @@ test('a duplicated product counts towards the same maximums', async () => {
     const copy = patched.products.find(p => p.id !== product.id && p.id !== other.id)!;
     expect(patched.meta.orderLimits.map(l => l.selection?.productIds)).toEqual([[product.id, copy.id], [other.id]]);
 });
+
+test('a duplicated product cannot be combined with the same products', async () => {
+    const product = Product.create({ name: 'Concert', prices: [ProductPrice.create({ price: 1200 })] });
+    // The setting is stored on the other product
+    const other = Product.create({ name: 'Debat', incompatibleProductIds: [product.id] });
+    const { show, getPatched } = renderRow({ product, webshop: PrivateWebshop.create({ products: [product, other] }) });
+    await page.getByLabelText($t('%GZ')).click();
+    await clickMenuItem(show.mock.contexts[0] as ContextMenu, $t('%KK'));
+
+    const patched = getPatched();
+    const copy = patched.products.find(p => p.id !== product.id && p.id !== other.id)!;
+    expect(patched.getIncompatibleProducts(copy).map(p => p.id)).toEqual([other.id]);
+});

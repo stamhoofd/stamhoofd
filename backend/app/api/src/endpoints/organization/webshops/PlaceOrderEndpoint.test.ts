@@ -612,6 +612,42 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             await placeOrder(token, 2);
         });
 
+        test('Products that cannot be combined are refused in the same order', async () => {
+            product.incompatibleProductIds = [personProduct.id];
+            await saveChanges();
+
+            const placeOrder = async (items: CartItem[]) => {
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    OrderData.create({
+                        paymentMethod: PaymentMethod.PointOfSale,
+                        checkoutMethod: onSiteMethod,
+                        timeSlot: slot4,
+                        cart: Cart.create({ items }),
+                        customer,
+                    }),
+                );
+                return await testServer.test(endpoint, r);
+            };
+            const createItems = () => [
+                CartItem.create({ product, productPrice: product.prices[0], amount: 1 }),
+                CartItem.create({
+                    product: personProduct,
+                    productPrice: personProductPrice,
+                    amount: 1,
+                }),
+            ];
+
+            for (const items of [createItems(), createItems().reverse()]) {
+                await expect(placeOrder(items)).rejects.toThrow(
+                    STExpect.errorWithCode('product_unavailable'),
+                );
+            }
+            await placeOrder(createItems().slice(1));
+        });
+
         test('Required-auth webshop order can only be read by owner', async () => {
             webshop.meta.authType = WebshopAuthType.Required;
             await webshop.save();

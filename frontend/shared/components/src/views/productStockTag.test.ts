@@ -41,3 +41,13 @@ test('an item that gets replaced does not count', () => {
     expect(getTag(debate, { inCart: [debate], editExisting: true })).toBeNull();
     expect(getTag(concert, { inCart: [debate], editExisting: true })).toBe(reached());
 });
+
+test('a product that cannot be combined with the cart shows with which product', () => {
+    const lunch = Product.create({ name: 'Lunch', incompatibleProductIds: [debate.id] });
+    const webshop = Webshop.create({ products: [debate, lunch] });
+    const cart = Cart.create({ items: [CartItem.create({ product: debate, productPrice: debate.prices[0] })] });
+
+    expect(getProductStockTag({ product: lunch, webshop, cart, admin: false, editExisting: false })?.text).toBe('Niet te combineren met Debat');
+    expect(getProductStockTag({ product: debate, webshop, cart, admin: false, editExisting: false })).toBeNull();
+    expect(getProductStockTag({ product: lunch, webshop, cart, admin: true, editExisting: false })).toBeNull();
+});

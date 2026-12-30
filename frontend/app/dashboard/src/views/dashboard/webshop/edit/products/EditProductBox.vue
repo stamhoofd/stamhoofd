@@ -465,11 +465,49 @@
 
             <CustomerSettingsBox ref="customerSettingsBox" :customer-settings="customerSettings" :fixed-fields="['name']" :record-editor-settings="customerRecordEditorSettings" :saved-record-ids="savedCustomerRecordIds" @patch="patchCustomerSettings" />
         </div>
+
+        <template v-if="incompatibleProducts.length > 0">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ incompatibleProductsTitle }}
+                <template #actions>
+                    <STButton variant="icon" icon="edit" :label="$t('%f9')" data-testid="edit-incompatible-products-button" @click="editIncompatibleProducts" />
+                </template>
+            </STTitle>
+            <STList>
+                <STListItem v-for="other of incompatibleProducts" :key="other.id">
+                    <STListItemTitle :title="other.name || $t('%CL')" />
+                    <STSecondaryText v-if="other.dateRange" :label="getDateDescription(other)!" />
+                </STListItem>
+            </STList>
+        </template>
+
+        <!-- A setting that few webshops need: it gets its own section above once it is used. It has no effect when an order
+             can only contain one product. -->
+        <template v-if="patchedWebshop.orderMode !== WebshopOrderMode.Single && incompatibleProducts.length === 0">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('%HQ') }}
+            </STTitle>
+            <STList>
+                <STListItem :selectable="hasOtherProducts" :disabled="!hasOtherProducts" data-testid="add-incompatible-products-button" v-on="hasOtherProducts ? { click: editIncompatibleProducts } : {}">
+                    <template #left>
+                        <STIcon name="unlink" />
+                    </template>
+                    <STListItemTitle :title="incompatibleProductsTitle" />
+                    <STSecondaryText :label="incompatibleProductsDescription" />
+                </STListItem>
+            </STList>
+        </template>
     </div>
 </template>
 
 <script lang="ts" setup>
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
@@ -495,8 +533,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useSetUitpasEvent } from '@stamhoofd/components/uitpas/useSetUitpasEvent.ts';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
-import type { Image, PrivateWebshop, RichText } from '@stamhoofd/structures';
-import { Address, OptionMenu, ProductDateRange, Product, ProductPrice, ProductType, ResolutionRequest, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper, Version, WebshopField, WebshopTicketType, ProductLocation } from '@stamhoofd/structures';
+import type { Image, RichText } from '@stamhoofd/structures';
+import { Address, OptionMenu, PrivateWebshop, ProductDateRange, Product, ProductPrice, ProductType, ResolutionRequest, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper, Version, WebshopField, WebshopOrderMode, WebshopTicketType, ProductLocation } from '@stamhoofd/structures';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Country } from '@stamhoofd/types/Country';
 import type { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
@@ -543,7 +581,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     'patch:product': [patch: AutoEncoderPatchType<Product>];
-    /** Changes to the webshop itself (seating plans) */
+    /** Changes to the webshop itself (seating plans, or other products that can't be combined with this one) */
     'patch:webshop': [patch: AutoEncoderPatchType<PrivateWebshop>];
 }>();
 
@@ -662,6 +700,53 @@ function chooseSeatingPlan() {
         ],
         modalDisplayStyle: 'popup',
     }).catch(reportCaughtException('browser.navigation.present'));
+}
+
+// The other products come from the webshop, but this product can have unsaved changes and doesn't have to be in it yet
+const incompatibleProducts = computed(() => patchedWebshop.value.getIncompatibleProducts(patchedProduct.value));
+const incompatibleProductsTitle = computed(() => isTicket.value ? $t('Niet-combineerbare tickets') : $t('Niet-combineerbare artikels'));
+const hasOtherProducts = computed(() => patchedWebshop.value.products.some(p => p.id !== props.product.id));
+const incompatibleProductsDescription = computed(() => {
+    if (!hasOtherProducts.value) {
+        return isTicket.value ? $t('Voeg eerst een ander ticket toe.') : $t('Voeg eerst een ander artikel toe.');
+    }
+    return isTicket.value ? $t('Voorkom dat iemand dit ticket samen met bepaalde andere tickets bestelt.') : $t('Voorkom dat iemand dit artikel samen met bepaalde andere artikels bestelt.');
+});
+
+function getDateDescription(product: Product) {
+    return product.dateRange ? Formatter.capitalizeFirstLetter(product.dateRange.toString()) : undefined;
+}
+
+function editIncompatibleProducts() {
+    present({
+        components: [
+            AsyncComponent(() => import('./ChooseItemsView.vue'), {
+                title: incompatibleProductsTitle.value,
+                description: $t('Duid aan wat iemand niet samen met {product} kan bestellen. Dit geldt automatisch ook omgekeerd.', { product: name.value || $t('%CL') }),
+                items: patchedWebshop.value.products.filter(p => p.id !== props.product.id).map(p => ({ id: p.id, name: p.name || $t('%CL'), description: getDateDescription(p) })),
+                initialIds: incompatibleProducts.value.map(p => p.id),
+                saveHandler: setIncompatibleProducts,
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    }).catch(reportCaughtException('browser.navigation.present'));
+}
+
+function setIncompatibleProducts(productIds: string[]) {
+    addProductPatch({ incompatibleProductIds: productIds as any });
+
+    // The setting can also be stored on the other product
+    const webshopPatch = PrivateWebshop.patch({});
+    for (const other of patchedWebshop.value.products) {
+        if (other.id !== props.product.id && other.incompatibleProductIds.includes(props.product.id) && !productIds.includes(other.id)) {
+            const productPatch = Product.patch({ id: other.id });
+            productPatch.incompatibleProductIds.addDelete(props.product.id);
+            webshopPatch.products.addPatch(productPatch);
+        }
+    }
+    if (webshopPatch.products.changes.length > 0) {
+        addWebshopPatch(webshopPatch);
+    }
 }
 
 const name = computed({

@@ -43,15 +43,24 @@ export function getProductStockTag({ product, webshop, cart, admin, editExisting
     }
     const showStockBelow = product.showStockBelow ?? Infinity;
 
-    // The order limits count other products too. An existing item (or the only item in single mode) gets replaced, so that
-    // one doesn't count.
+    // These limits look at the other products too. An existing item (or the only item in single mode) gets replaced, so
+    // that one doesn't count.
     let otherItems = cart.items;
     if (webshop.orderMode === WebshopOrderMode.Single) {
         otherItems = [];
     } else if (editExisting) {
         otherItems = cart.items.filter(i => i.product.id !== product.id);
     }
-    const orderLimits = CartStockHelper.getOrderLimits({ cart: Cart.create({ items: otherItems }), product, webshop, admin });
+    const otherCart = Cart.create({ items: otherItems });
+    const incompatibility = CartStockHelper.getIncompatibility({ cart: otherCart, product, webshop, admin });
+    if (incompatibility?.shortText) {
+        return {
+            text: incompatibility.shortText,
+            style: '',
+        };
+    }
+
+    const orderLimits = CartStockHelper.getOrderLimits({ cart: otherCart, product, webshop, admin });
     if (orderLimits.some(limit => limit.remaining === 0)) {
         return {
             text: $t('%zD'),

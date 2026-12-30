@@ -81,6 +81,8 @@ function duplicate() {
     const duplicatedProduct = props.product.clone();
     duplicatedProduct.clearStock();
     duplicatedProduct.id = uuidv4();
+    // Only one of both products has the setting
+    duplicatedProduct.incompatibleProductIds = props.webshop.getIncompatibleProducts(props.product).map(p => p.id);
 
     // while name is in use
     // Remove and get number at end of duplicated product, default to 1

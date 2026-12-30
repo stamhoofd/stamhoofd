@@ -193,4 +193,66 @@ test.describe('Webshop order limits @webshop-order-limits', () => {
         await expect(row('Concert')).toContainText('Maximum bereikt');
         await expect(row('Rondleiding')).not.toContainText('Maximum bereikt');
     });
+
+    test('an administrator chooses which tickets cannot be combined', async ({ page, browser }) => {
+        const { organization, webshop } = await createWebshop();
+        const concert = webshop.products[1];
+        const admin = await new UserFactory({ email: `admin-${WorkerData.id}-${Date.now()}@test.be`, organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
+        const adminContext = await browser.newContext();
+        const adminPage = await adminContext.newPage();
+        await loginAs(adminPage, admin);
+
+        const dashboard = new DashboardPage(adminPage);
+        await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+        await dashboard.openTab(DashboardTab.Webshops);
+        await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        const save = adminPage.getByTestId('save-button').last();
+        const items = adminPage.locator('.st-list-item');
+        const openProduct = async (name: string) => {
+            await items.filter({ hasText: /Tickets|Aanbod/ }).first().click();
+            await items.filter({ hasText: name }).first().click();
+        };
+        const choose = async (name: string) => {
+            await adminPage.getByTestId('choose-item').filter({ hasText: name }).locator('label').last().click();
+            await save.click();
+            await expect(adminPage.getByTestId('choose-item')).toHaveCount(0);
+        };
+        const saveProduct = async () => {
+            const title = adminPage.getByTestId('add-incompatible-products-button').or(adminPage.getByTestId('edit-incompatible-products-button'));
+            await save.click();
+            await expect(title).toHaveCount(0);
+            await save.click();
+        };
+        const readIncompatible = async () => {
+            const saved = (await Webshop.getByID(webshop.id))!;
+            return saved.products.map(p => p.incompatibleProductIds);
+        };
+
+        await openProduct('Debat');
+        await adminPage.getByTestId('add-incompatible-products-button').click();
+        await choose('Concert');
+        await saveProduct();
+        await expect.poll(readIncompatible).toEqual([[concert.id], [], []]);
+
+        // The customer sees why the other ticket can't be ordered
+        const saved = (await Webshop.getByID(webshop.id))!;
+        saved.meta.authType = WebshopAuthType.Disabled;
+        saved.meta.orderMode = WebshopOrderMode.Cart;
+        await saved.save();
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await page.getByText('Debat').first().click();
+        await page.getByTestId('cart-item-view').getByTestId('save-button').click();
+        await expect(page.getByTestId('cart-added-toast').first()).toBeVisible();
+        await expect(page.getByText('Niet te combineren met Debat')).toBeVisible();
+        await page.getByText('Concert').first().click();
+        await expect(page.getByTestId('cart-item-view')).toContainText('Je kan Concert niet combineren met Debat in dezelfde bestelling');
+
+        // The other ticket shows the setting too, and can remove it
+        await openProduct('Concert');
+        await adminPage.getByTestId('edit-incompatible-products-button').click();
+        await choose('Debat');
+        await saveProduct();
+        await expect.poll(readIncompatible).toEqual([[], [], []]);
+        await adminContext.close();
+    });
 });

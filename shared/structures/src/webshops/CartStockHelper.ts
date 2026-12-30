@@ -506,6 +506,51 @@ export class CartStockHelper {
         return reasons.length > 0 ? `${text}. ${reasons.join(' ')}` : text;
     }
 
+    /**
+     * Nothing can be ordered while a product that can't be combined with this one is in the cart
+     */
+    static getIncompatibility({
+        oldItem,
+        cart,
+        product,
+        webshop,
+        admin,
+    }: StockLookupData): StockDefinition | null {
+        if (admin) {
+            return null;
+        }
+
+        // This runs for every product of a list, and a cart can have an item for every ticket
+        const inCart = new Set<string>();
+        for (const item of cart.items) {
+            if (item.id !== oldItem?.id && item.amount > 0 && item.product.id !== product.id) {
+                inCart.add(item.product.id);
+            }
+        }
+        if (inCart.size === 0) {
+            return null;
+        }
+        const incompatible = webshop.products.find(
+            (other) => inCart.has(other.id) && webshop.areIncompatible(product, other),
+        );
+        if (!incompatible) {
+            return null;
+        }
+
+        return {
+            stock: 1,
+            remaining: 0,
+            text: $t(
+                'Je kan {product} niet combineren met {other-product} in dezelfde bestelling',
+                {
+                    product: product.name,
+                    'other-product': incompatible.name,
+                },
+            ),
+            shortText: $t('Niet te combineren met {product}', { product: incompatible.name }),
+        };
+    }
+
     static getAllowMultiple({
         amount,
         oldItem,
@@ -567,6 +612,12 @@ export class CartStockHelper {
 
         // Maximum per order
         if (!options.excludeOrder) {
+            // First, so its text explains why nothing can be ordered when a maximum is reached too
+            const incompatibility = CartStockHelper.getIncompatibility(data);
+            if (incompatibility) {
+                definitions.push(incompatibility);
+            }
+
             const orderMaximum = CartStockHelper.getOrderMaximum(data);
             if (orderMaximum) {
                 definitions.push(orderMaximum);
