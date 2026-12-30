@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view" :style="bottomSheetStyle" data-testid="attendance-visibility-view">
+    <div class="st-view attendance-visibility-view" :style="bottomSheetStyle" data-testid="attendance-visibility-view">
         <STNavigationBar :title="title" :disable-dismiss="!!bottomSheet" />
         <main>
             <STTitle :level="2" size="large">
@@ -80,10 +80,10 @@ const title = onlyPicture
     ? (isSelf ? $t('Mogen andere leden je profielfoto zien?') : $t('Mogen andere leden de profielfoto van {name} zien?', { name }))
     : (isSelf ? $t('Mogen andere leden zien of je komt?') : $t('Mogen andere leden zien of {name} komt?', { name }));
 const description = onlyPicture
-    ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij elke activiteit.')
+    ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later nog wijzigen.')
     : (isSelf
-            ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je kan dit later aanpassen bij elke activiteit.')
-            : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je kan dit later aanpassen bij elke activiteit.'));
+            ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je keuze geldt voor alle activiteiten en kan je later nog wijzigen.')
+            : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je keuze geldt voor alle activiteiten en kan je later nog wijzigen.'));
 
 const choices = computed<Choice[]>(() => {
     if (onlyPicture) {
@@ -149,6 +149,11 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
+.attendance-visibility-view {
+    // The buttons are the end of the content: as much space below them as beside them
+    --st-vertical-padding: var(--st-horizontal-padding);
+}
+
 .fields {
     display: flex;
     gap: 15px;
