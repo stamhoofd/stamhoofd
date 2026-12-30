@@ -136,6 +136,13 @@ includes its trace and span IDs in `contexts.trace`. Use the trace ID to find re
 logs and sampled spans. Reporting also marks the active span with
 `stamhoofd.exception.reported=true` so a tail sampler can retain a recovered failure
 without copying the exception message into the trace. Otherwise correlate by deployment, service and time.
+
+An exception in a request or cron job also carries up to 50 of its latest logs (INFO or
+higher) as breadcrumbs. They hold the time, level, instrumentation scope, message and a
+[fixed list of attributes](../application-production/src/breadcrumbs.ts), such as the HTTP
+status of a provider. Other attributes stay in the logs: they include the client address,
+organization and user ids, and provider responses.
+
 Exception fingerprints include the release,
 so the same defect can open separate groups after a deploy. To compare them, filter
 by service, boundary and error type across both releases, then compare the original

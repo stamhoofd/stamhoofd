@@ -169,30 +169,34 @@ async function runJob(job: CronJobDefinition): Promise<void> {
         'cron.execute',
         { attributes: { worker: job.name } },
         ROOT_CONTEXT,
-        async (span) => {
-            const finish = dispatchWorker?.start();
-            try {
-                const result = await withRequestAttributes({ worker: job.name }, () =>
-                    job.method(),
-                );
-                finish?.('returned');
-                if (job.trackObligation) {
-                    if (result === undefined) {
-                        job.lastCompletedAt = Date.now();
-                    } else if (result && result !== 'incomplete') {
-                        obligationSkips?.add(1, { worker: job.name, reason: result });
+        // Report a failure inside the job's scope, so the report includes the logs of the job.
+        (span) =>
+            withRequestAttributes({ worker: job.name }, async () => {
+                const finish = dispatchWorker?.start();
+                try {
+                    const result = await job.method();
+                    finish?.('returned');
+                    if (job.trackObligation) {
+                        if (result === undefined) {
+                            job.lastCompletedAt = Date.now();
+                        } else if (result && result !== 'incomplete') {
+                            obligationSkips?.add(1, { worker: job.name, reason: result });
+                        }
                     }
+                } catch (error) {
+                    finish?.('error');
+                    span.setAttribute('error.type', 'execution');
+                    span.setStatus({ code: SpanStatusCode.ERROR });
+                    reportWorkerFailure({
+                        error,
+                        boundary: 'backend.cron.execute',
+                        worker: job.name,
+                    });
+                } finally {
+                    delete job.runningSince;
+                    span.end();
                 }
-            } catch (error) {
-                finish?.('error');
-                span.setAttribute('error.type', 'execution');
-                span.setStatus({ code: SpanStatusCode.ERROR });
-                reportWorkerFailure({ error, boundary: 'backend.cron.execute', worker: job.name });
-            } finally {
-                delete job.runningSince;
-                span.end();
-            }
-        },
+            }),
     );
 }
 

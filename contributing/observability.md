@@ -26,6 +26,8 @@ logger.emit({
 
 Leave SQL, bindings and user data out of both forms. Request logs are the exception for a few identifiers: they carry the client address and the ids of the organization and the authenticated user (never an email address or name), so a request can be traced back to an account. A message-only log is not inherently local: [backend output configuration](../packages/node/observability/README.md#otlp-configuration) determines where records appear.
 
+The message of a log in a request or cron job is also sent with its [exception reports](../packages/node/application/README.md#backend-exception-reporting), as a breadcrumb.
+
 Use a fixed `eventName` when the identity of the event matters to a consumer or
 query, such as filtering slow database queries. For routine progress and
 diagnostics, emit a readable `body` with severity and any safe, bounded attributes.

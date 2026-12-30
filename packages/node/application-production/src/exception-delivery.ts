@@ -4,6 +4,7 @@ import { exceptionRequest } from '@stamhoofd/node-application';
 import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentry/node';
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
+import { currentBreadcrumbs } from './breadcrumbs.js';
 
 function requestIdentity(key: string | undefined, brand: string, environment: string) {
     if (!key) return;
@@ -78,6 +79,7 @@ export function configureBackendExceptions(service: string): ((name: string) => 
                 deployment,
                 identity: requestIdentity(key, brand, environment),
                 spanContext: span && isSpanContextValid(span) ? span : undefined,
+                breadcrumbs: currentBreadcrumbs(),
                 lookup: (file) => {
                     const sourceMapEntry = event.debug_meta?.images?.find(
                         (image) => image.type === 'sourcemap' && image.code_file === file,

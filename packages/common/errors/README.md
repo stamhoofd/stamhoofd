@@ -47,7 +47,8 @@ Other messages are sent as written, so keep credentials and secrets out of them.
 Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug
 IDs and generated coordinates. The Node reporter also supplies the active trace
-and span IDs for correlation and [optional API pseudonyms](../../node/application/README.md#backend-exception-reporting).
+and span IDs for correlation, the latest logs of the request as breadcrumbs and
+[optional API pseudonyms](../../node/application/README.md#backend-exception-reporting).
 Window errors need an owned frame. The transport
 sends only the selected event, excluding attachments and SDK-internal failures.
 

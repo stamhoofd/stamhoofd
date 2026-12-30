@@ -8,22 +8,12 @@ import {
 import type { Application } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
 import { localLogs } from './local-logs.js';
+import { breadcrumbLogs } from './breadcrumbs.js';
+import { logMessage } from './log-message.js';
 import { prometheusReader } from '@stamhoofd/node-application/prometheus';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
-import type { LogRecordProcessor, ReadableLogRecord } from '@opentelemetry/sdk-logs';
-
-/**
- * Better Stack only shows the body in its log table. Describe what failed and why, and fall
- * back to the event name so that no row is empty.
- */
-function logMessage({ body, eventName, attributes }: ReadableLogRecord) {
-    const message = attributes['exception.message'];
-    if (typeof message !== 'string') return body ?? eventName;
-    const description = body ?? (eventName === 'exception.reported' ? undefined : eventName);
-    if (description === undefined || description === message) return message;
-    return typeof description === 'string' ? `${description}: ${message}` : description;
-}
+import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
 /**
  * Export records at INFO or higher. This is temporary: the threshold for records other
@@ -107,10 +97,18 @@ async function initializeExceptions(service: string) {
     }
 }
 
-function startProduction<T>(application: Application<T>, commandWritesFatalDiagnostics = false) {
+function startProduction<T>(
+    application: Application<T>,
+    reportsExceptions: boolean,
+    commandWritesFatalDiagnostics = false,
+) {
     return runApplication(application, (name) =>
         initializeTelemetry(name, {
-            logs: [() => localLogs(commandWritesFatalDiagnostics), collectorLogs],
+            logs: [
+                () => localLogs(commandWritesFatalDiagnostics),
+                () => (reportsExceptions ? breadcrumbLogs() : undefined),
+                collectorLogs,
+            ],
             metrics: prometheusReader,
             traces: collectorTraces,
             sampler: productionSampler(),
@@ -119,8 +117,8 @@ function startProduction<T>(application: Application<T>, commandWritesFatalDiagn
 }
 
 export async function runProduction<T>(application: Application<T>): Promise<T> {
-    await initializeExceptions(application.name);
-    return startProduction(application);
+    const setService = await initializeExceptions(application.name);
+    return startProduction(application, setService !== undefined);
 }
 
 /** Enable fatal reporting before importing the application; switch identity once it loads. */
@@ -130,6 +128,6 @@ export async function runProductionCommand(): Promise<void> {
     if (setService) process.setSourceMapsEnabled(false);
     await runApplicationCommand((application) => {
         setService?.(application.name);
-        return startProduction(application, true);
+        return startProduction(application, setService !== undefined, true);
     });
 }

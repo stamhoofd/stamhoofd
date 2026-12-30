@@ -373,6 +373,90 @@ it('reports a startup seed failure once and exports its trace and logs', async (
     );
 });
 
+it('sends the logs of the same request as breadcrumbs, without identifiers or provider responses', async () => {
+    const requests = await captureTelemetry(async (endpoint) => {
+        const child = spawn(
+            process.execPath,
+            [
+                '--input-type=module',
+                '-e',
+                `
+                import { runProduction } from '${entry}';
+                import { logs, SeverityNumber } from '@opentelemetry/api';
+                import { reportException } from '@stamhoofd/common-errors';
+                import { withRequestAttributes } from '@stamhoofd/node-application/request-attributes';
+                const logger = logs.getLogger('test');
+                const report = (message) => reportException({ error: new Error(message), boundary: 'backend.request', logger });
+                await runProduction({
+                    name: 'breadcrumbs-test',
+                    async start(lifecycle) {
+                        await lifecycle.ready();
+                        await Promise.all([
+                            withRequestAttributes({ 'client.address': 'private-ip' }, async () => {
+                                logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'private-debug' });
+                                logger.emit({
+                                    severityNumber: SeverityNumber.WARN,
+                                    body: 'Payment refused',
+                                    attributes: { method: 'POST', status: 'Failed', statusCode: 401, 'http.response.status_code': 401, response: 'private-response', 'organization.id': 'private-organization' },
+                                });
+                                await new Promise((resolve) => setTimeout(resolve, 10));
+                                await report('first');
+                                await report('second');
+                            }),
+                            withRequestAttributes({}, async () => {
+                                for (let i = 1; i <= 60; i++) logger.emit({ severityNumber: SeverityNumber.INFO, body: 'step ' + i + (i === 60 ? 'x'.repeat(5000) : '') });
+                                await new Promise((resolve) => setTimeout(resolve, 10));
+                                await report('busy');
+                            }),
+                        ]);
+                        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'outside a request' });
+                        await report('outside');
+                        await lifecycle.close();
+                    },
+                });
+                `,
+            ],
+            { env: exceptionEnvironment(endpoint), signal: AbortSignal.timeout(8000) },
+        );
+        let stderr = '';
+        child.stderr.on('data', (chunk: Buffer) => {
+            stderr += chunk.toString();
+        });
+        expect((await once(child, 'close'))[0], stderr).toBe(0);
+    });
+    expect(JSON.stringify(requests)).not.toContain('private-');
+    const breadcrumbs = new Map(
+        requests.map(({ body }) => {
+            const event = JSON.parse(body.split('\n')[2]);
+            return [event.exception.values[0].value, event.breadcrumbs];
+        }),
+    );
+    const refused = {
+        timestamp: expect.any(Number),
+        level: 'warning',
+        category: 'test',
+        message: 'Payment refused',
+        data: {
+            method: 'POST',
+            status: 'Failed',
+            statusCode: 401,
+            'http.response.status_code': 401,
+        },
+    };
+    expect([...breadcrumbs.keys()].sort()).toEqual(['busy', 'first', 'outside', 'second']);
+    expect(breadcrumbs.get('first')).toEqual([refused]);
+    expect(breadcrumbs.get('second')).toEqual([
+        refused,
+        expect.objectContaining({ level: 'error', message: 'first' }),
+    ]);
+    expect(breadcrumbs.get('busy')).toHaveLength(50);
+    expect(breadcrumbs.get('busy').at(-1)).toMatchObject({
+        level: 'info',
+        message: ('step 60' + 'x'.repeat(5000)).slice(0, 1000),
+    });
+    expect(breadcrumbs.get('outside')).toBeUndefined();
+});
+
 it('writes production records locally without a collector', async () => {
     expect(await receiveTelemetry(() => ({}))).toEqual([]);
 });

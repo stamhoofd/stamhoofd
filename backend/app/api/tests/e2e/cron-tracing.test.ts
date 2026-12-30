@@ -9,6 +9,7 @@ import {
 import { reportException } from '@stamhoofd/common-errors';
 import { registerCron, startCrons, stopCrons } from '@stamhoofd/crons';
 import { initializeTelemetry } from '@stamhoofd/node-application';
+import { requestAttributes } from '@stamhoofd/node-application/request-attributes';
 import { Database } from '@stamhoofd/node-database';
 import { expect, it, vi } from 'vitest';
 
@@ -20,10 +21,12 @@ it('runs a scheduled job in an independent trace, names it on its logs and recor
     const telemetry = initializeTelemetry('cron-test', {
         logs: [
             () => ({
-                onEmit(record) {
+                onEmit(record, scope) {
                     if (record.body === 'Logged by the job') jobLogs.push(record.attributes);
                     if (record.attributes['exception.boundary']) {
-                        failureLogs.push(record.attributes);
+                        // Exception reports only have the logs of the job inside its scope.
+                        const job = requestAttributes(scope);
+                        failureLogs.push({ ...record.attributes, job });
                     }
                 },
                 async forceFlush() {},
@@ -97,10 +100,12 @@ it('runs a scheduled job in an independent trace, names it on its logs and recor
                 expect.objectContaining({
                     worker: 'test_worker',
                     'exception.boundary': 'backend.test.handled',
+                    job: { worker: 'test_worker' },
                 }),
                 expect.objectContaining({
                     worker: 'test_worker',
                     'exception.boundary': 'backend.cron.execute',
+                    job: { worker: 'test_worker' },
                 }),
             ]);
             expect(databaseSpans.filter((span) => span.parentSpanId === activeSpanId)).toEqual([

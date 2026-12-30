@@ -1,4 +1,4 @@
-import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
+import type { Breadcrumb, ErrorEvent, StackFrame, Transport } from '@sentry/core';
 import { errorDiagnostics } from './errorDiagnostics.js';
 
 const MAX_EXCEPTION_FRAMES = 20;
@@ -19,6 +19,11 @@ export type ExceptionDeployment = {
     brand?: string;
     service?: string;
 };
+/** A log that led up to the exception. `data` only holds fields that are safe to send. */
+export type ExceptionBreadcrumb = Pick<
+    Breadcrumb,
+    'timestamp' | 'level' | 'category' | 'message' | 'data'
+>;
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
 
@@ -104,6 +109,7 @@ export class ExceptionDelivery {
         deployment,
         spanContext,
         identity,
+        breadcrumbs,
         lookup,
     }: {
         event: ErrorEvent;
@@ -113,6 +119,8 @@ export class ExceptionDelivery {
         spanContext?: { traceId: string; spanId: string };
         /** Backend-generated pseudonyms only, never raw request or SDK user data. */
         identity?: { userId?: string; organizationId?: string };
+        /** Logs of the same request, oldest first. Never the breadcrumbs the SDK collects. */
+        breadcrumbs?: ExceptionBreadcrumb[];
         lookup: ExceptionArtifacts;
     }): ErrorEvent | null {
         if (this.reported.has(error)) return null;
@@ -153,6 +161,7 @@ export class ExceptionDelivery {
             contexts: spanContext
                 ? { trace: { trace_id: spanContext.traceId, span_id: spanContext.spanId } }
                 : undefined,
+            breadcrumbs: breadcrumbs?.length ? breadcrumbs : undefined,
             fingerprint: [
                 environment,
                 brand,

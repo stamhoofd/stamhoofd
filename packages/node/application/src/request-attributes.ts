@@ -25,9 +25,11 @@ export function withRequestAttributes<T>(attributes: RequestAttributes, run: () 
     return context.with(context.active().setValue(requestScopeKey, scope), run);
 }
 
-/** The attributes of the request that is being handled, if any. */
-export function requestAttributes(): Readonly<RequestAttributes> | undefined {
-    return read(context.active())?.attributes;
+/** The attributes of the request that is being handled, if any. Returns the same object during the whole request. */
+export function requestAttributes(
+    scope: Context = context.active(),
+): Readonly<RequestAttributes> | undefined {
+    return read(scope)?.attributes;
 }
 
 /**
@@ -44,7 +46,7 @@ export function setRequestAttribute(name: string, value: AttributeValue): void {
 /** Copies the request attributes to each log record. Attributes set on the record itself win. */
 export const requestAttributesProcessor: LogRecordProcessor = {
     onEmit(record, scope) {
-        const attributes = read(scope ?? context.active())?.attributes;
+        const attributes = requestAttributes(scope);
         if (!attributes) return;
         for (const [name, value] of Object.entries(attributes)) {
             if (record.attributes[name] === undefined) record.setAttribute(name, value);
