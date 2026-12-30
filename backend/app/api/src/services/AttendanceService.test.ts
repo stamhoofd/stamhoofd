@@ -1074,6 +1074,41 @@ describe('AttendanceService', () => {
             expect(await getStatus(memberId)).toBeNull();
         });
 
+        test.each([
+            ['is a member for more than a month', 40, false],
+            ['paid online', 1, true],
+        ])(
+            'Moving someone who %s to another group keeps the trust, until they are unsubscribed',
+            async (_, registeredDaysAgo, hasPaid) => {
+                const { organization, group, admin } = await init();
+                const other = await createGroup(organization, 'Andere');
+                other.settings.prices[0].price.price = 0;
+                await other.save();
+                const { member, registration } = await createMember(organization, group, 'Amira', {
+                    registeredDaysAgo,
+                });
+                if (hasPaid) {
+                    await pay(organization, member, registration!);
+                }
+                const getStatus = async () =>
+                    (await getTrust(member.id, admin, organization)).status;
+
+                const [moved] = await checkout(admin, organization, {
+                    memberId: member.id,
+                    group: other,
+                    replace: [registration!.id],
+                });
+                expect(moved.id).not.toBe(registration!.id);
+                expect(await getStatus()).toBe(MemberTrustStatus.Trusted);
+
+                await checkout(admin, organization, {
+                    memberId: member.id,
+                    unsubscribe: [moved.id],
+                });
+                expect(await getStatus()).toBeNull();
+            },
+        );
+
         test('Someone an administrator unsubscribed starts as a new member again', async () => {
             const { organization, group, admin, event } = await initNewMember();
             group.settings.prices[0].price.price = 0;

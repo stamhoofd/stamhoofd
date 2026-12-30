@@ -79,6 +79,15 @@ export class MemberTrustService {
         return { current, periodEnds };
     }
 
+    /** The same as getTrusted, for members that are not loaded */
+    static async getTrustedIds(memberIds: string[], organizationId: string): Promise<string[]> {
+        if (memberIds.length === 0) {
+            return [];
+        }
+        const members = await Member.getBlobByIds(...Formatter.uniqueArray(memberIds));
+        return [...(await this.getTrusted(members, organizationId))];
+    }
+
     /**
      * The ids of the members the organization trusts
      */
@@ -252,6 +261,20 @@ export class MemberTrustService {
     }
 
     /**
+     * An administrator moved these members, who were trusted before. The new registration has another date and no
+     * payment, so without this they would be new members again.
+     */
+    static async onMovedByAdmin(memberIds: string[], organizationId: string, userId: string) {
+        await this.store(memberIds, {
+            organizationId,
+            userId,
+            status: MemberTrustStatus.Trusted,
+            reason: MemberTrustReason.Existing,
+            overwrite: false,
+        });
+    }
+
+    /**
      * An administrator unsubscribed these members. Keeps an earlier decision, and does nothing for who is still registered
      * in another group now.
      */
@@ -311,7 +334,7 @@ export class MemberTrustService {
             return;
         }
         if (!overwrite) {
-            // Being unsubscribed, or being a member before trust existed, is no decision
+            // Being unsubscribed, or being a member already, is no decision
             await SQL.delete()
                 .from(SQL.table(MemberTrust.table))
                 .where(SQL.column('organizationId'), organizationId)

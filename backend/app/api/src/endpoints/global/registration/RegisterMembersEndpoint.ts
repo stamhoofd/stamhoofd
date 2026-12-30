@@ -124,6 +124,8 @@ type PreparedCheckout = {
     deactivations: Deactivation[];
     balanceItemsModels: BalanceItem[];
     payingOrganization: Organization | null;
+    /** Members an administrator moves to another group, who the organization trusts because of the registration that ends */
+    trustedMovedMemberIds: string[];
     /**
      * Set as soon as anything of the checkout might have been saved
      */
@@ -934,6 +936,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             deactivations.push({ registration: existingRegistration, cancellationFeePercentage });
         }
 
+        const movedMemberIds = checkout.isAdminFromSameOrganization
+            ? payRegistrations
+                  .filter(({ item }) =>
+                      item.replaceRegistrations.some((r) => r.group.type === GroupType.Membership),
+                  )
+                  .map(({ registration }) => registration.memberId)
+            : [];
+
         return {
             body: request.body,
             checkout,
@@ -947,6 +957,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             deactivations,
             balanceItemsModels,
             payingOrganization,
+            trustedMovedMemberIds: await MemberTrustService.getTrustedIds(
+                movedMemberIds,
+                organization.id,
+            ),
             startedSaving: false,
         };
     }
@@ -1461,6 +1475,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             deactivatedRegistrations,
             balanceItemsModels,
             payingOrganization,
+            trustedMovedMemberIds,
         }: ReservedCheckout,
     ) {
         const createdBalanceItems: BalanceItem[] = [];
@@ -1854,6 +1869,11 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                                 ),
                         )
                         .map(({ registration }) => registration.memberId),
+                    organization.id,
+                    user.id,
+                );
+                await MemberTrustService.onMovedByAdmin(
+                    trustedMovedMemberIds,
                     organization.id,
                     user.id,
                 );

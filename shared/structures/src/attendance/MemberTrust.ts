@@ -18,7 +18,7 @@ export enum MemberTrustStatus {
 
 /** Members who registered long enough ago or paid online are trusted without storing it, see MemberTrustService. */
 export enum MemberTrustReason {
-    /** Was already a member before trust existed */
+    /** Was already a trusted member before trust existed, or before moving to another group */
     Existing = 'Existing',
     RegisteredByAdmin = 'RegisteredByAdmin',
     /** An administrator confirmed or declined the member */
