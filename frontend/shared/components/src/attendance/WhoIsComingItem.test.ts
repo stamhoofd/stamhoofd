@@ -19,3 +19,20 @@ test.each<[string, Partial<OwnAttendance>[], string]>([
     });
     await expect.element(screen.getByText(text, { exact: false })).toBeVisible();
 });
+
+test.each([
+    [1, false, 'Nog geen aanwezigen'],
+    [-1, true, 'Nog geen aanwezigen'],
+    [-1, false, '0 personen zouden komen'],
+])('tells how many come: starts in %s days, can answer: %s', async (days, canAnswer, text) => {
+    const attendance = MemberEventAttendance.create({
+        visibility: AttendeesVisibility.Visible,
+        canAnswer,
+        own: [OwnAttendance.create({ eventId: 'event', memberId: 'lotte' })],
+    });
+    const screen = render(WhoIsComingItem, {
+        props: { attendance, event: Event.create({ startDate: new Date(Date.now() + days * 24 * 60 * 60 * 1000) }) },
+        global: { config: { globalProperties: { $t: (globalThis as any).$t } as any }, directives: { tooltip: {} } },
+    });
+    await expect.element(screen.getByText(text)).toBeVisible();
+});
