@@ -1,5 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { PlatformMember } from '@stamhoofd/structures';
+import { File, Image } from '@stamhoofd/structures';
+import { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { createTaxCertificateMember } from '#members/testing/createTaxCertificateMember.ts';
@@ -8,7 +10,9 @@ import AttendanceVisibilityView from './AttendanceVisibilityView.vue';
 const save = vi.hoisted(() => vi.fn());
 vi.mock('#members/PlatformFamilyManager.ts', () => ({ usePlatformFamilyManager: () => ({ save }) }));
 
-function renderView({ canChangePicture = false, nickname = null as string | null } = {}) {
+const image = Image.create({ source: new File({ id: 'a', server: 'https://example.com', path: 'a', size: 1 }) });
+
+function renderView({ canChangePicture = false, nickname = null as string | null, picture = null as Image | null, needsPictureConsent = false } = {}) {
     const { member, organization } = createTaxCertificateMember();
     Object.assign(member.member.details, { firstName: 'Mats', nickname });
     const pop = vi.fn().mockResolvedValue(undefined);
@@ -16,7 +20,7 @@ function renderView({ canChangePicture = false, nickname = null as string | null
     save.mockReset();
     save.mockResolvedValue(undefined);
     const screen = render(AttendanceVisibilityView, {
-        props: { member, isSelf: false, canChangePicture, onSaved },
+        props: { member, attendance: OwnAttendance.create({ eventId: 'event', memberId: member.id, picture, needsPictureConsent }), canChangePicture, onSaved },
         global: {
             provide: { reactive_navigation_pop: pop, $context: { organization } },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
@@ -32,7 +36,7 @@ test('shows the first name until a nickname is filled in', async () => {
     const nickname = screen.getByTestId('attendance-nickname-input');
     await expect.element(nickname).toHaveAttribute('placeholder', 'Mats');
     await nickname.fill(' Bever ');
-    await screen.getByTestId('attendance-visible').click();
+    await screen.getByTestId('attendance-name').click();
 
     await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
     expect(onSaved).toHaveBeenCalledOnce();
@@ -50,7 +54,7 @@ test('keeps what was filled in, and does not change the member, when saving fail
     const { screen, member, pop } = renderView({ nickname: 'Bever' });
     save.mockRejectedValue(new SimpleError({ code: 'invalid_field', message: 'Geen toegang' }));
     await screen.getByTestId('attendance-nickname-input').fill('Otter');
-    await screen.getByTestId('attendance-visible').click();
+    await screen.getByTestId('attendance-name').click();
 
     await expect.element(screen.getByText('Geen toegang')).toBeVisible();
     await expect.element(screen.getByTestId('attendance-nickname-input')).toHaveValue('Otter');
@@ -63,4 +67,23 @@ test('only asks for a picture where profile pictures are turned on', async () =>
     await expect.element(screen.getByTestId('profile-picture-input')).not.toBeInTheDocument();
     await screen.unmount();
     await expect.element(renderView({ canChangePicture: true }).screen.getByTestId('profile-picture-input')).toBeVisible();
+});
+
+test.each([
+    ['attendance-picture', { showInAttendances: { value: true }, profilePictureConsent: { pictureId: image.id, value: true } }],
+    ['attendance-name', { showInAttendances: { value: true }, profilePictureConsent: { pictureId: image.id, value: false } }],
+    ['attendance-anonymous', { showInAttendances: { value: false }, profilePictureConsent: null }],
+])('with a picture, %s is a separate choice', async (button, saved) => {
+    const { screen, pop, getSaved } = renderView({ canChangePicture: true, picture: image });
+    await screen.getByTestId(button).click();
+    await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
+    expect(getSaved()).toMatchObject(saved);
+});
+
+test('only asks about the picture after it was replaced', async () => {
+    const { screen, pop, getSaved } = renderView({ canChangePicture: true, picture: image, needsPictureConsent: true });
+    await expect.element(screen.getByTestId('attendance-anonymous')).not.toBeInTheDocument();
+    await screen.getByTestId('attendance-name').click();
+    await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
+    expect(getSaved()).toMatchObject({ showInAttendances: { value: true }, profilePictureConsent: { pictureId: image.id, value: false } });
 });

@@ -199,6 +199,14 @@ export class AttendanceService {
         return member.details.profilePicture;
     }
 
+    /** Whether members have pictures in the member portal. In a platform, that portal has no organization. */
+    private static hasMemberPictures(organization: Organization): boolean {
+        return ProfilePictureService.isEnabled(
+            Context.auth.platform,
+            STAMHOOFD.userMode === 'organization' ? organization : null,
+        );
+    }
+
     // ---- Administrators
 
     private static async getListWhere(event: OrganizationEvent) {
@@ -573,11 +581,7 @@ export class AttendanceService {
         const response = MemberEventAttendance.create({
             canAnswer: event.startDate > new Date(),
             allowMaybe: organization.meta.attendanceMaybe,
-            // In a platform, members save their details without an organization
-            canChangePictures: ProfilePictureService.isEnabled(
-                Context.auth.platform,
-                STAMHOOFD.userMode === 'organization' ? organization : null,
-            ),
+            canChangePictures: this.hasMemberPictures(organization),
             visibility: AttendeesVisibility.Hidden,
         });
         if (own.length === 0) {
@@ -643,7 +647,10 @@ export class AttendanceService {
             response.attendees.push(
                 EventAttendee.create({
                     name: member.details.publicName,
-                    picture: this.getPicture(member, organization),
+                    picture:
+                        member.details.pictureConsent && this.hasMemberPictures(organization)
+                            ? this.getPicture(member, organization)
+                            : null,
                     groups: this.getGroupNames(registrations),
                     answer,
                 }),
@@ -686,13 +693,20 @@ export class AttendanceService {
         /** All members of the account */
         family: LoadedMember[],
     ): OwnAttendance {
+        const picture = this.hasMemberPictures(organization)
+            ? this.getPicture(member, organization)
+            : null;
         return OwnAttendance.create({
             eventId: event.id,
             memberId: member.id,
             firstName: member.details.firstName,
             lastName: member.details.lastName,
             showInAttendances: member.details.showInAttendances?.value ?? null,
-            picture: this.getPicture(member, organization),
+            picture,
+            needsPictureConsent:
+                !!picture &&
+                !!member.details.showInAttendances?.value &&
+                member.details.pictureConsent === null,
             answer: row?.answer ?? null,
             // What an administrator wrote is not meant for the member
             reason: member.users.some((u) => u.id === row?.reasonBy) ? row!.reason : null,

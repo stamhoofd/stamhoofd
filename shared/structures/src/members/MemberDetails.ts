@@ -27,6 +27,7 @@ import { NationalRegisterNumberOptOut } from './NationalRegisterNumberOptOut.js'
 import { Parent } from './Parent.js';
 import type { RecordAnswer } from './records/RecordAnswer.js';
 import { RecordAnswerDecoder, RecordAnswerMapDecoder } from './records/RecordAnswer.js';
+import { ProfilePictureConsent } from './ProfilePictureConsent.js';
 import { ReviewTimes } from './ReviewTime.js';
 import {
     UitpasNumberDetails,
@@ -308,6 +309,12 @@ export class MemberDetails extends AutoEncoder {
     showInAttendances: BooleanStatus | null = null;
 
     /**
+     * Use pictureConsent to read this: it can be about a previous picture
+     */
+    @field({ decoder: ProfilePictureConsent, nullable: true, ...NextVersion })
+    profilePictureConsent: ProfilePictureConsent | null = null;
+
+    /**
      * Call this to clean up capitals in all the available data
      */
     cleanData() {
@@ -507,6 +514,14 @@ export class MemberDetails extends AutoEncoder {
      */
     get publicName() {
         return this.nickname || this.firstName;
+    }
+
+    /**
+     * Whether other members can see the profile picture. Null if nobody chose for this picture, which is the same as no.
+     */
+    get pictureConsent(): boolean | null {
+        const consent = this.profilePictureConsent;
+        return consent && consent.pictureId === this.profilePicture?.id ? consent.value : null;
     }
 
     getDiffCensoredProperties(): (keyof MemberDetails)[] {
@@ -845,6 +860,9 @@ export class MemberDetails extends AutoEncoder {
 
         if (other.profilePicture) {
             this.profilePicture = other.profilePicture;
+            if (this.profilePictureConsent?.value !== false) {
+                this.profilePictureConsent = other.profilePictureConsent;
+            }
         }
 
         if (other.nickname) {

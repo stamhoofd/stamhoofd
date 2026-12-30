@@ -158,6 +158,10 @@ export class OwnAttendance extends AutoEncoder {
     @field({ decoder: Image, nullable: true })
     picture: Image | null = null;
 
+    /** Other members can see this member, but nobody chose whether they can also see the current picture */
+    @field({ decoder: BooleanDecoder })
+    needsPictureConsent = false;
+
     @field({ decoder: new EnumDecoder(AttendanceAnswer), nullable: true })
     answer: AttendanceAnswer | null = null;
 

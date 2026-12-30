@@ -48,8 +48,9 @@
                     </RadioGroup>
                 </STInputBox>
 
-                <STList v-if="showNickname && showInAttendances !== null">
-                    <STCheckboxListItem v-model="showInAttendances" :title="$t('Andere leden zien of {name} naar activiteiten komt', { name: member.patchedMember.details.publicName })" :description="$t('Met de naam {name}, de profielfoto en het antwoord. Anders is {name} anoniem.', { name: member.patchedMember.details.publicName })" data-testid="member-show-in-attendances" />
+                <STList v-if="showVisibility && showInAttendances !== null">
+                    <STCheckboxListItem v-model="showInAttendances" :title="$t('Andere leden zien of {name} naar activiteiten komt', { name: member.patchedMember.details.publicName })" :description="canAllowVisibility ? $t('Met de naam {name} en het antwoord. Anders is {name} anoniem.', { name: member.patchedMember.details.publicName }) : $t('Enkel het lid of de ouders kunnen dit opnieuw aanzetten.')" data-testid="member-show-in-attendances" />
+                    <STCheckboxListItem v-if="canAllowVisibility && showInAttendances && member.patchedMember.details.profilePicture" v-model="showPicture" :title="$t('Toon ook de profielfoto')" :description="$t('Anders zien andere leden enkel de initialen.')" data-testid="member-show-picture" />
                 </STList>
 
                 <STInputBox v-if="canEditMemberNumber" error-fields="details.memberNumber" :error-box="errors.errorBox" :title="$t('%19j')">
@@ -115,11 +116,13 @@
 
 <script setup lang="ts">
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
+import { useUser } from '#hooks/useUser.ts';
 import { useShowMemberLanguage } from '#members/hooks/useShowMemberLanguage.ts';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { BooleanStatus, Gender, LanguageHelper } from '@stamhoofd/structures';
+import { getFamilyPictureConsent, ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { useHasNickname } from '../../hooks/useHasNickname';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
@@ -167,6 +170,7 @@ const isAdmin = app === 'dashboard' || app === 'admin';
 const showLanguage = useShowMemberLanguage(computed(() => props.member));
 const availableLanguages = I18nController.shared.availableLanguages;
 const canEditEmails = useCanEditEmails(props.member);
+const user = useUser();
 const getFeatureFlag = useFeatureFlag();
 const canEditMemberNumber = computed(() => isAdmin && getFeatureFlag('edit-member-number'));
 
@@ -188,7 +192,28 @@ const nickname = computed({
 /** Null until someone was asked, together with the first answer for an activity */
 const showInAttendances = computed({
     get: () => props.member.patchedMember.details.showInAttendances?.value ?? null,
-    set: (value: boolean | null) => props.member.addDetailsPatch({ showInAttendances: BooleanStatus.create({ value: !!value }) }),
+    set: (value: boolean | null) => {
+        props.member.addDetailsPatch({ showInAttendances: BooleanStatus.create({ value: !!value }) });
+        if (value && canAllowVisibility && !showPicture.value) {
+            // The checkbox for the picture is now visible and off, so that is their choice
+            showPicture.value = false;
+        }
+    },
+});
+
+/** Administrators can only make a member anonymous */
+const canAllowVisibility = !isAdmin && !user.value?.impersonatedBy;
+const showVisibility = computed(() => showNickname.value
+    && (canAllowVisibility ? showInAttendances.value !== null : !!props.member.member.details.showInAttendances?.value));
+
+const showPicture = computed({
+    get: () => getFamilyPictureConsent(props.member.patchedMember.details, props.member.member.details.profilePicture) ?? false,
+    set: (value: boolean) => {
+        const picture = props.member.patchedMember.details.profilePicture;
+        if (picture) {
+            props.member.addDetailsPatch({ profilePictureConsent: ProfilePictureConsent.create({ pictureId: picture.id, value }) });
+        }
+    },
 });
 
 const memberNumber = computed({

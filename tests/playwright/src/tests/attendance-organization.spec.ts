@@ -10,9 +10,11 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Member, Organization, User } from '@stamhoofd/models';
 import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
-import { appToUri, EventMeta, MemberDetails, NamedObject, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, BooleanStatus, EventMeta, File, Image, MemberDetails, NamedObject, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
@@ -92,6 +94,33 @@ test.describe('Attendance', () => {
         return (await MemberModel.getByID(member.id))!.details.showInAttendances?.value ?? null;
     }
 
+    test('a parent chooses again after an administrator replaced the picture', async ({ page }) => {
+        organization.privateMeta.featureFlags.push(profilePictureFeatureFlag);
+        await organization.save();
+        lotte.details.showInAttendances = BooleanStatus.create({ value: true });
+        lotte.details.profilePicture = Image.create({ source: new File({ id: 'new', server: 'https://example.com', path: 'new.png', size: 1 }) });
+        lotte.details.profilePictureConsent = ProfilePictureConsent.create({ pictureId: 'previous', value: true });
+        await lotte.save();
+        const getPictureConsent = async () => (await MemberModel.getByID(lotte.id))!.details.pictureConsent;
+
+        await openAsParent(page);
+        const row = page.getByTestId('attendance-answer-row').filter({ hasText: 'Lotte' });
+        await row.getByRole('radio', { name: 'Komt', exact: true }).check({ force: true });
+        const question = page.getByTestId('attendance-visibility-view');
+        await expect(question).toContainText('Mogen andere leden de profielfoto van Lotte zien?');
+        expect(await getPictureConsent()).toBeNull();
+        await question.getByTestId('attendance-name').click();
+        await expect(question).toHaveCount(0);
+        expect(await getPictureConsent()).toBe(false);
+        expect(await getVisibility(lotte)).toBe(true);
+
+        // Not asked again
+        await row.getByRole('radio', { name: 'Misschien' }).check({ force: true });
+        await page.getByRole('button', { name: 'Geen reden' }).click();
+        await expect(row).toContainText('Misschien');
+        await expect(question).toHaveCount(0);
+    });
+
     test('a parent answers for both children, and gives a reason', async ({ page }) => {
         await openAsParent(page);
         const rows = page.getByTestId('attendance-answer-row');
@@ -102,7 +131,7 @@ test.describe('Attendance', () => {
         const question = page.getByTestId('attendance-visibility-view');
         await expect(question).toContainText('Mogen andere leden zien of Lotte komt?');
         await question.getByPlaceholder('Lotte').fill('Otter');
-        await question.getByTestId('attendance-visible').click();
+        await question.getByTestId('attendance-name').click();
         await expect(question).toHaveCount(0);
         expect((await MemberModel.getByID(lotte.id))!.details.nickname).toBe('Otter');
         await expect(page.getByTestId('who-is-coming')).toContainText('1 aanwezige');

@@ -328,7 +328,14 @@ export function mergeMemberDetails(base: Member, other: Member): void {
             otherDetails.nationalRegisterNumber ?? baseDetails.nationalRegisterNumber;
     }
 
-    baseDetails.profilePicture ??= otherDetails.profilePicture;
+    if (!baseDetails.profilePicture) {
+        baseDetails.profilePicture = otherDetails.profilePicture;
+        // If the family of the base chose to only show the name, they first have to agree to this picture
+        if (baseDetails.profilePictureConsent?.value !== false) {
+            baseDetails.profilePictureConsent =
+                otherDetails.profilePictureConsent ?? baseDetails.profilePictureConsent;
+        }
+    }
 
     // uitpas number
     mergeUitpasNumberDetails(baseDetails, otherDetails, baseDetails);

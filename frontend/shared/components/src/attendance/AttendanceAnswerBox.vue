@@ -41,6 +41,7 @@
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { useUser } from '#hooks/useUser.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { PlatformFamily } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -69,6 +70,7 @@ const props = defineProps<{
 }>();
 
 const { presentPositionableSheet } = usePositionableSheet();
+const user = useUser();
 const box = useTemplateRef<HTMLElement>('box');
 const own = computed(() => props.attendance.data?.own ?? []);
 const canAnswer = computed(() => props.attendance.data?.canAnswer ?? false);
@@ -94,10 +96,18 @@ function answer(member: OwnAttendance, answer: AttendanceAnswer | null) {
     }
 }
 
-/** Whether other members can see this member, once per member. Not when nobody sees who is coming. */
+/** Whether other members can see this member, once per member and per picture. Not when nobody sees who is coming. */
 function askVisibility(memberId: string) {
     const member = own.value.find(a => a.memberId === memberId);
-    if (!member || member.showInAttendances !== null || !props.attendance.data || props.attendance.data.visibility === AttendeesVisibility.Hidden) {
+    const data = props.attendance.data;
+    if (!member || !data || data.visibility === AttendeesVisibility.Hidden) {
+        return;
+    }
+    if (member.showInAttendances !== null && !member.needsPictureConsent) {
+        return;
+    }
+    if (user.value?.impersonatedBy) {
+        // An administrator who looks at the account can't choose for the member
         return;
     }
     const platformMember = props.family.members.find(m => m.id === memberId);
@@ -108,8 +118,8 @@ function askVisibility(memberId: string) {
     presentPositionableSheet({ currentTarget: anchor } as unknown as MouseEvent, {
         components: [AsyncComponent(() => import('./AttendanceVisibilityView.vue'), {
             member: platformMember,
-            isSelf: member.isSelf,
-            canChangePicture: props.attendance.data.canChangePictures,
+            attendance: member,
+            canChangePicture: data.canChangePictures,
             onSaved: async () => await props.attendance.reload(),
         })],
     }, { width: 440, padding: 4, minimumHeight: 460 }).catch(console.error);

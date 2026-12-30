@@ -16,7 +16,7 @@ import {
 } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
+import type { MemberDetails, StamhoofdFilter } from '@stamhoofd/structures';
 import type { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -24,6 +24,8 @@ import {
     BalanceItemType,
     BooleanStatus,
     EventMeta,
+    File,
+    Image,
     GroupType,
     IDRegisterCart,
     IDRegisterCheckout,
@@ -52,6 +54,8 @@ import {
     MemberTrustStatus,
 } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { IDDeleteRegisterItem } from '@stamhoofd/structures/members/checkout/DeleteRegisterItem.js';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
+import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../tests/helpers/TestServer.js';
@@ -377,6 +381,60 @@ describe('AttendanceService', () => {
 
             await setVisible(bram.member, false);
             expect(await getAsAmira()).toEqual([[], [AttendanceAnswer.Present]]);
+        });
+
+        test('Other members only see the picture that the family agreed to', async () => {
+            const { organization, group } = await init();
+            const amira = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(organization, [group]);
+            await answer(
+                event.id,
+                bram.user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: bram.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            );
+            const picture = Image.create({
+                source: new File({ id: 'a', server: 'https://example.com', path: 'a', size: 1 }),
+            });
+            const save = async (change: Partial<MemberDetails>) => {
+                const member = (await Member.getByID(bram.member.id))!;
+                Object.assign(member.details, change);
+                await member.save();
+                const { attendees } = await getForMember(event.id, amira.user, organization);
+                const { own } = await getForMember(event.id, bram.user, organization);
+                return {
+                    seen: attendees.map((a) => a.picture?.id ?? null),
+                    own: own[0].picture?.id ?? null,
+                    asks: own[0].needsPictureConsent,
+                };
+            };
+            const consent = (pictureId: string, value: boolean) => ({
+                profilePictureConsent: ProfilePictureConsent.create({ pictureId, value }),
+            });
+            const { id } = picture;
+
+            // Pictures are turned off
+            const showInAttendances = BooleanStatus.create({ value: true });
+            expect(
+                await save({ profilePicture: picture, showInAttendances, ...consent(id, true) }),
+            ).toEqual({ seen: [null], own: null, asks: false });
+
+            organization.privateMeta.featureFlags.push(profilePictureFeatureFlag);
+            await organization.save();
+            expect(await save({})).toEqual({ seen: [id], own: id, asks: false });
+            expect(await save(consent(id, false))).toEqual({ seen: [null], own: id, asks: false });
+            expect(await save(consent('previous picture', true))).toEqual({
+                seen: [null],
+                own: id,
+                asks: true,
+            });
+            expect(
+                await save({ showInAttendances: BooleanStatus.create({ value: false }) }),
+            ).toEqual({ seen: [], own: id, asks: false });
         });
 
         test('Members can not see who came once the event is over, administrators can', async () => {

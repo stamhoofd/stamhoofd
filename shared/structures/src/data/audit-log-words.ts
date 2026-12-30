@@ -75,6 +75,7 @@ const auditLogWords: Record<string, () => string> = {
     profilePicture: () => $t('%aTJ'),
     nickname: () => $t('Bijnaam'),
     showInAttendances: () => $t('Zichtbaar bij aanwezigheden'),
+    profilePictureConsent: () => $t('Profielfoto zichtbaar voor andere leden'),
     defaultEmailId: () => $t('%a23'),
     allowRegistrationsByOrganization: () => $t('%a7u'),
     title: () => $t('%a3l'),

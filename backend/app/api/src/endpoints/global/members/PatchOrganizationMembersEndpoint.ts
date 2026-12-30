@@ -67,6 +67,7 @@ import {
 import { MemberDeletionService } from '../../../services/MemberDeletionService.js';
 import { MemberNumberService } from '../../../services/MemberNumberService.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
+import { MemberVisibilityService } from '../../../services/MemberVisibilityService.js';
 import { ProfilePictureService } from '../../../services/ProfilePictureService.js';
 import { shouldCheckIfMemberIsDuplicateForPatch } from './shouldCheckIfMemberIsDuplicate.js';
 import { throwIfDrasticMemberDetailsChange } from './throwIfDrasticMemberDetailsChange.js';
@@ -247,6 +248,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                 null,
                 member.details.profilePicture,
             );
+            MemberVisibilityService.validateNew(member.details);
 
             PatchOrganizationMembersEndpoint.throwIfTooManyTaxDependentParents(member.details);
 
@@ -363,6 +365,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                 member.details.profilePicture = await ProfilePictureService.validateChange(
                     originalDetails.profilePicture,
                     member.details.profilePicture,
+                );
+                MemberVisibilityService.validateAdministratorChange(
+                    member.details,
+                    originalDetails,
                 );
 
                 if (

@@ -5,11 +5,7 @@
             <STTitle :level="2" size="large">
                 {{ title }}
             </STTitle>
-            <STSecondaryText
-                :label="isSelf
-                    ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je kan dit later aanpassen bij je gegevens.')
-                    : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je kan dit later aanpassen bij de gegevens van {name}.', { name })"
-            />
+            <STSecondaryText :label="description" />
             <STErrorsDefault :error-box="errors.errorBox" />
             <div class="fields">
                 <ProfilePictureInput v-if="canChangePicture" v-model="picture" class="picture" :validator="errors.validator" />
@@ -18,12 +14,11 @@
                     <STSecondaryText class="explanation" :label="$t('Zonder bijnaam tonen we {name}.', { name })" />
                 </STInputBox>
             </div>
-            <STButton variant="primary" width="full" :loading="saving === true" :disabled="saving !== null" data-testid="attendance-visible" @click="save(true)">
-                {{ $t('Ja, dat mag') }}
-            </STButton>
-            <STButton class="anonymous" variant="secondary" width="full" :loading="saving === false" :disabled="saving !== null" data-testid="attendance-anonymous" @click="save(false)">
-                {{ $t('Nee, blijf anoniem') }}
-            </STButton>
+            <div class="buttons">
+                <STButton v-for="choice of choices" :key="choice.id" :variant="choice.id === choices[0].id ? 'primary' : 'secondary'" width="full" :loading="saving === choice.id" :disabled="saving !== null" :data-testid="'attendance-' + choice.id" @click="save(choice)">
+                    {{ choice.name }}
+                </STButton>
+            </div>
         </main>
     </div>
 </template>
@@ -38,6 +33,8 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { Image, PlatformMember } from '@stamhoofd/structures';
 import { BooleanStatus } from '@stamhoofd/structures';
+import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
@@ -48,13 +45,16 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 
+type Choice = { id: 'picture' | 'name' | 'anonymous'; name: string; visible: boolean };
+
 /**
- * Asks whether other members can see a member, and how. Opens once per member, with the first answer. Closing it without a
- * choice keeps the member anonymous, and asks again with the next answer.
+ * Asks whether other members can see a member, and how. Opens with the first answer, and again after an administrator
+ * chose another picture. Closing it without a choice changes nothing, and asks again with the next answer.
  */
 const props = defineProps<{
     member: PlatformMember;
-    isSelf: boolean;
+    /** The details of the member can be older than this */
+    attendance: OwnAttendance;
     canChangePicture: boolean;
     onSaved: () => Promise<void>;
 }>();
@@ -65,19 +65,44 @@ const manager = usePlatformFamilyManager();
 const bottomSheetStyle = useBottomSheetViewStyle();
 const bottomSheet = useBottomSheet();
 
-const { firstName: name, nickname: savedNickname, profilePicture: savedPicture } = props.member.member.details;
+const { firstName: name, nickname: savedNickname } = props.member.member.details;
+const { isSelf, needsPictureConsent, picture: savedPicture } = props.attendance;
 const nickname = ref(savedNickname ?? '');
 const picture = ref(savedPicture) as Ref<Image | null>;
 /** The choice that is being saved */
-const saving = ref<boolean | null>(null);
-const title = computed(() => props.isSelf ? $t('Mogen andere leden zien of je komt?') : $t('Mogen andere leden zien of {name} komt?', { name }));
+const saving = ref<Choice['id'] | null>(null);
+
+const title = needsPictureConsent
+    ? (isSelf ? $t('Mogen andere leden je profielfoto zien?') : $t('Mogen andere leden de profielfoto van {name} zien?', { name }))
+    : (isSelf ? $t('Mogen andere leden zien of je komt?') : $t('Mogen andere leden zien of {name} komt?', { name }));
+const description = needsPictureConsent
+    ? (isSelf
+            ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij je gegevens.')
+            : $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij de gegevens van {name}.', { name }))
+    : (isSelf
+            ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je kan dit later aanpassen bij je gegevens.')
+            : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je kan dit later aanpassen bij de gegevens van {name}.', { name }));
+
+const choices = computed<Choice[]>(() => {
+    if (needsPictureConsent) {
+        return [
+            ...(picture.value ? [{ id: 'picture' as const, name: $t('Ja, toon de foto'), visible: true }] : []),
+            { id: 'name', name: $t('Nee, toon enkel de naam'), visible: true },
+        ];
+    }
+    return [
+        ...(picture.value ? [{ id: 'picture' as const, name: $t('Ja, met profielfoto'), visible: true }] : []),
+        { id: 'name', name: picture.value ? $t('Ja, zonder profielfoto') : $t('Ja, dat mag'), visible: true },
+        { id: 'anonymous', name: $t('Nee, blijf anoniem'), visible: false },
+    ];
+});
 const hasChanges = computed(() => nickname.value !== (savedNickname ?? '') || picture.value?.id !== savedPicture?.id);
 
-async function save(visible: boolean) {
+async function save({ id, visible }: Choice) {
     if (saving.value !== null) {
         return;
     }
-    saving.value = visible;
+    saving.value = id;
     errors.errorBox = null;
     try {
         // Waits for the picture
@@ -85,8 +110,11 @@ async function save(visible: boolean) {
             const clone = props.member.clone();
             clone.addDetailsPatch({
                 showInAttendances: BooleanStatus.create({ value: visible }),
-                nickname: nickname.value.trim() || null,
+                ...(nickname.value !== (savedNickname ?? '') ? { nickname: nickname.value.trim() || null } : {}),
                 ...(picture.value?.id !== savedPicture?.id ? { profilePicture: picture.value } : {}),
+                ...(picture.value && visible
+                    ? { profilePictureConsent: ProfilePictureConsent.create({ pictureId: picture.value.id, value: id === 'picture' }) }
+                    : {}),
             });
             await manager.save([clone]);
             props.member.family.copyFromClone(clone.family);
@@ -127,7 +155,9 @@ defineExpose({
     margin-top: 6px;
 }
 
-.anonymous {
-    margin-top: 8px;
+.buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 </style>

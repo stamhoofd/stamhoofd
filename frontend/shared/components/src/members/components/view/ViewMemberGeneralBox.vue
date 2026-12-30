@@ -10,7 +10,7 @@
             </STDefinitionListItem>
             <STDefinitionListItem v-if="details.address" icon="location" :label="$t('%Cn')" :value="formatAddress(details.address)" copyable />
             <STDefinitionListItem v-if="details.birthDay" icon="calendar" :label="$t('%17w')" :value="details.birthDayFormatted" :description="details.age === null ? null : $t('%aR2', {age: details.age.toString()})" />
-            <STDefinitionListItem v-if="hasNickname && details.showInAttendances" icon="check-list-filled" :label="$t('Bij activiteiten')" :value="details.showInAttendances.value ? $t('Zichtbaar voor andere leden') : $t('Anoniem voor andere leden')" />
+            <STDefinitionListItem v-if="hasNickname && details.showInAttendances" icon="check-list-filled" :label="$t('Bij activiteiten')" :value="visibility" />
         </STDefinitionList>
     </div>
 </template>
@@ -35,5 +35,13 @@ const props = defineProps<{
 const hasNickname = useHasNickname(() => props.member);
 const formatAddress = useFormatAddress();
 const details = computed(() => props.member.patchedMember.details);
+const visibility = computed(() => {
+    if (!details.value.showInAttendances?.value) {
+        return $t('Anoniem voor andere leden');
+    }
+    return details.value.profilePicture && !details.value.pictureConsent
+        ? $t('Zichtbaar voor andere leden, zonder profielfoto')
+        : $t('Zichtbaar voor andere leden');
+});
 const emails = computed(() => [details.value.email, ...details.value.alternativeEmails].filter(email => !!email) as string[]);
 </script>

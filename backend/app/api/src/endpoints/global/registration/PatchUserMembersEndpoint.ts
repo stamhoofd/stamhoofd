@@ -10,6 +10,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import type { Group, Registration } from '@stamhoofd/models';
 import { Member, RateLimiter } from '@stamhoofd/models';
 import { DocumentService } from '../../../services/DocumentService.js';
+import { MemberVisibilityService } from '../../../services/MemberVisibilityService.js';
 import { ProfilePictureService } from '../../../services/ProfilePictureService.js';
 import type { MemberDetails, MembersBlob } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -102,6 +103,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
                 null,
                 member.details.profilePicture,
             );
+            MemberVisibilityService.validateNew(member.details);
 
             this.throwIfInvalidDetails(member.details);
 
@@ -132,7 +134,8 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
             struct = await Context.auth.filterMemberPatch(member, struct);
 
             let shouldCheckDuplicate = false;
-            const previousProfilePicture = member.details.profilePicture;
+            const previousDetails = member.details.clone();
+            const previousProfilePicture = previousDetails.profilePicture;
 
             if (struct.details) {
                 if (struct.details.isPut()) {
@@ -166,6 +169,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
                     previousProfilePicture,
                     member.details.profilePicture,
                 );
+                MemberVisibilityService.validateFamilyChange(member.details, previousDetails);
 
                 if (
                     struct.details.uitpasNumberDetails ||
