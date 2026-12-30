@@ -41,6 +41,9 @@ export enum JudicialRecordStatus {
 /** How long a reviewer's decision stands before the member has to deliver again. */
 export const JUDICIAL_RECORD_VALIDITY_YEARS = 3;
 
+/** How long before the birthday that makes a member old enough the extract is already asked for. */
+export const JUDICIAL_RECORD_MONTHS_BEFORE_MINIMUM_AGE = 1;
+
 /**
  * A status with the reason behind it, so a member view can explain why an extract is (not) required.
  */
@@ -251,6 +254,19 @@ export class JudicialRecordHelper {
         return Formatter.luxon(birthDay).startOf('day').plus({ years: minimumAge }).toJSDate();
     }
 
+    /**
+     * The last birthday that already asks for an extract on `atDate`: requesting one takes time, so a member
+     * can have it checked by the day they reach the minimum age.
+     *
+     * The SQL mirror in `backend/app/api/src/helpers/judicialRecordStatus.ts` compares against this too.
+     */
+    static getLastMinimumAgeDateToAskFor(atDate: Date = new Date()): Date {
+        return Formatter.luxon(atDate)
+            .startOf('day')
+            .plus({ months: JUDICIAL_RECORD_MONTHS_BEFORE_MINIMUM_AGE })
+            .toJSDate();
+    }
+
     /** Whether the member holds this responsibility on `atDate`. */
     static holdsResponsibility(
         responsibility: JudicialRecordResponsibility,
@@ -284,12 +300,14 @@ export class JudicialRecordHelper {
 
         // Members without a birth day are treated as adults, the same way MemberDetails.defaultAge does.
         const minimumAgeDate = this.getMinimumAgeDate(birthDay, responsibility.minimumAge);
-        return minimumAgeDate === null || minimumAgeDate <= atDate;
+        return (
+            minimumAgeDate === null || minimumAgeDate <= this.getLastMinimumAgeDateToAskFor(atDate)
+        );
     }
 
     /**
-     * The earliest date from which the responsibilities the member holds on `atDate` ask for an extract. Null when
-     * none of them asks for one.
+     * The earliest date from which the responsibilities the member holds on `atDate` need an extract. Null when
+     * none of them needs one. For a birthday, `requiresExtract` already asks for it a month earlier.
      */
     static getRequiredFrom({
         birthDay,
@@ -512,13 +530,13 @@ export class JudicialRecordHelper {
 
         const ordinal = Formatter.ordinalNumber(requiredFrom.minimumAge);
 
-        return requiredFrom.date <= atDate
-            ? $t(`%aDf`, {
-                  date,
-                  ordinal,
-                  name: firstName,
-              })
-            : $t(`%aC1`, {
+        if (requiredFrom.date <= atDate) {
+            return $t(`%aDf`, { date, ordinal, name: firstName });
+        }
+
+        return status === JudicialRecordStatus.NotRequired
+            ? $t(`%aC1`, { date, ordinal, name: firstName })
+            : $t(`Binnenkort verplicht: vanaf {date}, {name}'s {ordinal} verjaardag.`, {
                   date,
                   ordinal,
                   name: firstName,

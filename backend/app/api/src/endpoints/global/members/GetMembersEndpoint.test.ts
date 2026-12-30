@@ -4462,12 +4462,12 @@ describe('Endpoint.GetMembersEndpoint', () => {
 
         const responsibilityStart = new Date(2024, 0, 1);
 
-        /** The birth day of a member that turns `age` in `inDays` days, counted in Brussels like the API does. */
-        function birthDayOfSomeoneTurning(
+        /** The birth day of a member that turns `age` one month and `extraDays` from now, counted in Brussels like the API does. */
+        function birthDayOfSomeoneTurningInOneMonth(
             age: number,
-            inDays: number,
+            extraDays: number,
         ): { year: number; month: number; day: number } {
-            const date = Formatter.luxon().plus({ days: inDays });
+            const date = Formatter.luxon().plus({ months: 1, days: extraDays });
 
             return {
                 year: date.year - age,
@@ -4517,14 +4517,14 @@ describe('Endpoint.GetMembersEndpoint', () => {
                     birthDay: { year: 2015, month: 6, day: 15 },
                     responsibility: withAge,
                 }),
-                // Turns 20 today, which is the first day an extract is required
-                turnsTwentyToday: await createMember({
-                    birthDay: birthDayOfSomeoneTurning(20, 0),
+                // Turns 20 in exactly one month, which is the first day an extract is required
+                turnsTwentyInOneMonth: await createMember({
+                    birthDay: birthDayOfSomeoneTurningInOneMonth(20, 0),
                     responsibility: withAge,
                 }),
-                // Turns 20 tomorrow, so not required yet
-                turnsTwentyTomorrow: await createMember({
-                    birthDay: birthDayOfSomeoneTurning(20, 1),
+                // Turns 20 a day later than that, so not required yet
+                turnsTwentyInOneMonthAndADay: await createMember({
+                    birthDay: birthDayOfSomeoneTurningInOneMonth(20, 1),
                     responsibility: withAge,
                 }),
                 // Treated as an adult, just like MemberDetails.defaultAge does
@@ -4665,7 +4665,7 @@ describe('Endpoint.GetMembersEndpoint', () => {
 
             // A member who delivered nothing carries no record, rather than an empty one
             const other = response.body.results.members.find(
-                (m) => m.id === members.turnsTwentyToday.id,
+                (m) => m.id === members.turnsTwentyInOneMonth.id,
             );
             expect(other?.judicialRecord).toBeNull();
 
@@ -4741,7 +4741,7 @@ describe('Endpoint.GetMembersEndpoint', () => {
             expect(ids).toIncludeSameMembers([
                 members.adult.id,
                 members.withoutBirthDay.id,
-                members.turnsTwentyToday.id,
+                members.turnsTwentyInOneMonth.id,
             ]);
         });
 
@@ -4809,7 +4809,7 @@ describe('Endpoint.GetMembersEndpoint', () => {
 
             expect(ids).toIncludeSameMembers([
                 members.child.id,
-                members.turnsTwentyTomorrow.id,
+                members.turnsTwentyInOneMonthAndADay.id,
                 members.otherResponsibility.id,
                 members.former.id,
             ]);

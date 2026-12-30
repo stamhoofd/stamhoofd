@@ -168,7 +168,7 @@ describe('JudicialRecordHelper.getForMember', () => {
         );
     });
 
-    test('required from the day the member reaches the age', () => {
+    test('required from one month before the member reaches the age', () => {
         const responsibilities = [createResponsibility({ minimumAge: 30 })];
 
         expect(
@@ -176,7 +176,7 @@ describe('JudicialRecordHelper.getForMember', () => {
                 firstName,
                 birthDay,
                 responsibilities,
-                atDate: new Date(2030, 2, 9),
+                atDate: new Date(2030, 1, 9),
             }).status,
         ).toBe(JudicialRecordStatus.NotRequired);
 
@@ -185,7 +185,7 @@ describe('JudicialRecordHelper.getForMember', () => {
                 firstName,
                 birthDay,
                 responsibilities,
-                atDate: new Date(2030, 2, 10),
+                atDate: new Date(2030, 1, 10),
             }).status,
         ).toBe(JudicialRecordStatus.Required);
     });
@@ -370,6 +370,31 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
         ).toBe(
             `Verplicht sinds ${format(day(2020, 2, 10))}, Nora's ${Formatter.ordinalNumber(20)} verjaardag.`,
         );
+    });
+
+    test('the coming birthday, once the extract is already asked for', () => {
+        const responsibilities = [
+            { startDate: day(2015, 0, 1), endDate: null, minimumAge: 20 },
+            { startDate: day(2015, 0, 1), endDate: null, minimumAge: 30 },
+        ];
+        const on = (atDate: Date) =>
+            JudicialRecordHelper.getForMember({ firstName, birthDay, responsibilities, atDate });
+        const birthday = `${format(day(2020, 2, 10))}, Nora's ${Formatter.ordinalNumber(20)} verjaardag.`;
+
+        expect(on(day(2020, 1, 9))).toEqual({
+            status: JudicialRecordStatus.NotRequired,
+            description: `Verplicht vanaf ${birthday}`,
+        });
+        for (const atDate of [day(2020, 1, 10), day(2020, 2, 9)]) {
+            expect(on(atDate)).toEqual({
+                status: JudicialRecordStatus.Required,
+                description: `Binnenkort verplicht: vanaf ${birthday}`,
+            });
+        }
+        expect(on(day(2020, 2, 10))).toEqual({
+            status: JudicialRecordStatus.Required,
+            description: `Verplicht sinds ${birthday}`,
+        });
     });
 
     test('the birthday that will make the member old enough, before it comes', () => {

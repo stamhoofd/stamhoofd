@@ -200,14 +200,14 @@ function requiresExtract(minimumAges: Map<string, number>, now: Date): SQLWhere 
             // 2. the member holds it today
             .where(startDate, SQLWhereSign.LessEqual, now)
             .where(SQL.where(endDate, null).or(endDate, SQLWhereSign.Greater, now))
-            // 3. and has reached its minimum age (no birth day means adult). Against today's date in Brussels,
+            // 3. and has reached its minimum age, or almost (no birth day means adult). Against a date in Brussels,
             // the day the helper counts in: the database clock is UTC, which is still yesterday before 01:00 or
             // 02:00 here.
             .where(
                 SQL.where(birthDay, null).or(
                     new SQLDateAddYears(birthDay, minimumAge),
                     SQLWhereSign.LessEqual,
-                    Formatter.dateIso(now),
+                    Formatter.dateIso(JudicialRecordHelper.getLastMinimumAgeDateToAskFor(now)),
                 ),
             ),
     );

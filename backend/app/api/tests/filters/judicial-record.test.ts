@@ -76,15 +76,18 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
         await platform.save();
     });
 
-    /** The birth day of a member that turns `age` in `inDays` days (negative = turned it that many days ago). */
+    /**
+     * The birth day of a member that turns `age` in `inDays` days (negative = turned it that many days ago),
+     * counted from `from`.
+     */
     function birthDayOfSomeoneTurning(
         age: number,
         inDays: number,
+        from = Formatter.luxon(new Date()),
     ): { year: number; month: number; day: number } {
-        const date = new Date();
-        date.setDate(date.getDate() + inDays);
+        const date = from.plus({ days: inDays });
 
-        return { year: date.getFullYear() - age, month: date.getMonth() + 1, day: date.getDate() };
+        return { year: date.year - age, month: date.month, day: date.day };
     }
 
     function daysFromNow(days: number): Date {
@@ -124,6 +127,8 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
      * Built lazily, because the responsibilities only exist after beforeAll.
      */
     function buildScenarios(): Scenario[] {
+        const inOneMonth = Formatter.luxon(new Date()).plus({ months: 1 });
+
         return [
             {
                 name: 'adult who has held the responsibility for years',
@@ -145,6 +150,11 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
                 birthDay: birthDayOfSomeoneTurning(20, 1),
                 responsibilities: [{ responsibility: withAge, startDate: longAgo }],
             },
+            ...[-1, 0, 1].map((days) => ({
+                name: `turns 20 in one month and ${days} days`,
+                birthDay: birthDayOfSomeoneTurning(20, days, inOneMonth),
+                responsibilities: [{ responsibility: withAge, startDate: longAgo }],
+            })),
             {
                 name: 'turned 20 yesterday',
                 birthDay: birthDayOfSomeoneTurning(20, -1),
@@ -199,7 +209,7 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
             },
             {
                 name: 'too young for the one they hold, old enough for the one that ended',
-                birthDay: birthDayOfSomeoneTurning(20, 10),
+                birthDay: birthDayOfSomeoneTurning(20, 60),
                 responsibilities: [
                     { responsibility: withAge, startDate: longAgo },
                     { responsibility: withAge, startDate: longAgo, endDate: daysFromNow(-1) },
@@ -503,15 +513,15 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
      * Between 23:00 and midnight UTC it is already the next day in Brussels, the day the helper counts a
      * birthday in, while the database clock still reads the day before.
      */
-    test('a minimum age is reached at midnight in Brussels, not at midnight UTC', async () => {
+    test('a minimum age counts from one month before the birthday, at midnight in Brussels and not at midnight UTC', async () => {
         const scenario: Scenario = {
             name: 'turns 20 on 15 January 2027',
             birthDay: { year: 2007, month: 1, day: 15 },
             responsibilities: [{ responsibility: withAge, startDate: longAgo }],
         };
 
-        // 23:30 on 14 January in Brussels: not 20 yet
-        const before = new Date(Date.UTC(2027, 0, 14, 22, 30));
+        // 23:30 on 14 December in Brussels: one month and one day before the birthday
+        const before = new Date(Date.UTC(2026, 11, 14, 22, 30));
         const notYet = await createScenarioMember(scenario, before);
 
         expect(notYet.helperStatus).toBe(JudicialRecordStatus.NotRequired);
@@ -519,8 +529,8 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
             JudicialRecordStatus.NotRequired,
         );
 
-        // 00:30 on 15 January in Brussels, still 14 January in UTC
-        const after = new Date(Date.UTC(2027, 0, 14, 23, 30));
+        // 00:30 on 15 December in Brussels, still 14 December in UTC
+        const after = new Date(Date.UTC(2026, 11, 14, 23, 30));
         const turned = await createScenarioMember(scenario, after);
 
         expect(turned.helperStatus).toBe(JudicialRecordStatus.Required);
