@@ -135,6 +135,11 @@
             "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
             "cache": true,
         },
+        "@stamhoofd/encryption#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
         "@stamhoofd/signed-pdf#build": {
             "dependsOn": ["^build", "build:types"],
             "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
