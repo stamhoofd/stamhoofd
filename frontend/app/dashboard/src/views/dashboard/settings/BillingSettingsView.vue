@@ -139,12 +139,12 @@
                         </template>
                     </STListItem>
 
-                    <STListItem v-if="areCreditsEnabled(item.organization)" selectable data-testid="credits-row" @click="$navigate(Routes.Credits)">
+                    <STListItem v-if="showCredits" selectable data-testid="credits-row" @click="$navigate(Routes.Credits)">
                         <template #left>
                             <STThumbnail size="large" icon="ticket" />
                         </template>
                         <STListItemTitle :title="$t('%aaR')" />
-                        <STSecondaryText :label="$t('%aby')" />
+                        <STSecondaryText :label="areCreditsEnabled(item.organization) ? $t('%aby') : $t('Bekijk je credits en waarvoor je ze gebruikt hebt.')" />
                         <template #right>
                             <STListItemArrow />
                         </template>
@@ -235,20 +235,24 @@ const showPackages = computed(() => {
         && props.item.organization.id === platform.value.membershipOrganizationId;
 });
 
-const { areCreditsEnabled, areProFormaInvoicesEnabled } = useCreditsEnabled();
+const { isStamhoofd, areCreditsEnabled, canUseProFormaInvoices } = useCreditsEnabled();
 const { getProFormaInvoices } = useProFormaInvoices();
 const proFormaInvoices = ref([]) as Ref<ProFormaInvoice[]>;
 const present = usePresent();
 const { credits, loadCredits } = useCreditBalance(props.item.organization.id);
 
-async function loadCreditsIfEnabled() {
-    if (areCreditsEnabled(props.item.organization)) {
+/** Credits that were bought earlier stay visible when new ones can't be bought anymore */
+const showCredits = computed(() => areCreditsEnabled(props.item.organization)
+    || (!!credits.value && (credits.value.balance !== 0 || credits.value.pendingBalance > 0 || credits.value.mutations.length > 0)));
+
+async function loadCreditsIfUsable() {
+    if (isStamhoofd(props.item.organization)) {
         await loadCredits();
     }
 }
 
 async function loadProFormaInvoices() {
-    if (!areProFormaInvoicesEnabled(props.item.organization)) {
+    if (!canUseProFormaInvoices(props.item.organization)) {
         return;
     }
     try {
@@ -261,12 +265,12 @@ async function loadProFormaInvoices() {
 }
 
 onMounted(() => {
-    loadCreditsIfEnabled().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
+    loadCreditsIfUsable().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     loadProFormaInvoices().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });
 
 useGlobalEventListener(PRO_FORMA_INVOICES_CHANGED, async () => {
-    loadCreditsIfEnabled().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
+    loadCreditsIfUsable().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     loadProFormaInvoices().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     reload().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });
@@ -298,13 +302,13 @@ async function openProForma(proForma: ProFormaInvoice) {
 }
 
 useGlobalEventListener('payment-succeeded', async () => {
-    loadCreditsIfEnabled().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
+    loadCreditsIfUsable().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     loadProFormaInvoices().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     reload().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });
 
 useVisibilityChange(() => {
-    loadCreditsIfEnabled().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
+    loadCreditsIfUsable().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     loadProFormaInvoices().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
     reload().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });

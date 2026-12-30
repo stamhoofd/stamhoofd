@@ -48,7 +48,7 @@ export class PatchProFormaInvoiceEndpoint extends Endpoint<Params, Query, Body, 
             request.params.sellingOrganizationId,
         );
 
-        await ProFormaInvoiceService.assertEnabled(sellingOrganization, organization);
+        await ProFormaInvoiceService.assertUsable(sellingOrganization);
 
         const proForma = await ProFormaInvoiceService.setPurchaseOrderNumber({
             proFormaId: request.params.id,

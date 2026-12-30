@@ -178,7 +178,7 @@
                     v-if="!$isPlatform"
                     data-testid="credits-checkbox"
                     :title="$t('%ahc')"
-                    :description="$t('%aiS')"
+                    :description="$t('Stamhoofd vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon. Dit moet ook aanstaan in Betaalmethodes voor inschrijvingen van Stamhoofd.')"
                     :model-value="getFeatureFlag(CREDITS_FEATURE_FLAG)"
                     @update:model-value="setFeatureFlag(CREDITS_FEATURE_FLAG, $event)"
                 />

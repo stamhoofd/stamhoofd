@@ -109,7 +109,7 @@ export class OrganizationCheckoutEndpoint extends Endpoint<Params, Query, Body, 
         if (payWithCredits) {
             if (checkout.proForma) {
                 // Without enough credits, the response tells to choose another payment method
-                await CreditService.assertEnabled(sellingOrganization, organization);
+                await CreditService.assertSeller(sellingOrganization);
             } else {
                 await CreditPaymentService.assertHasCredits(sellingOrganization, organization);
             }

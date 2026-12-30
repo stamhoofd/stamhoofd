@@ -51,7 +51,7 @@
             </template>
 
             <template #toolbar-right>
-                <STButton variant="primary" :loading="loading" data-testid="buy-credits" @click="buyCredits">
+                <STButton v-if="areCreditsEnabled(item.organization)" variant="primary" :loading="loading" data-testid="buy-credits" @click="buyCredits">
                     {{ $t('%abe') }}
                 </STButton>
             </template>
@@ -90,6 +90,7 @@ import { onMounted, ref } from 'vue';
 import { PayBalanceMode } from '../packages/OrganizationCheckoutViewModel';
 import { useStartOrganizationCheckout } from '../packages/useStartOrganizationCheckout';
 import { useCreditBalance } from './useCreditBalance';
+import { useCreditsEnabled } from './useCreditsEnabled';
 import { PRO_FORMA_INVOICES_CHANGED } from './useProFormaInvoices';
 
 const props = defineProps<{
@@ -135,6 +136,7 @@ const errors = useErrors();
 const startOrganizationCheckout = useStartOrganizationCheckout();
 const loading = ref(false);
 const { credits, loadCredits } = useCreditBalance(props.item.organization.id);
+const { areCreditsEnabled } = useCreditsEnabled();
 
 const reload = () => {
     tryLoadCredits().catch(reportCaughtException('browser.dashboard.credits_view'));

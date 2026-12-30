@@ -43,7 +43,7 @@ export class GetProFormaInvoicesEndpoint extends Endpoint<Params, Query, Body, R
         const sellingOrganization = await OrganizationCheckoutService.getSellingOrganization(
             request.params.sellingOrganizationId,
         );
-        await ProFormaInvoiceService.assertEnabled(sellingOrganization, organization);
+        await ProFormaInvoiceService.assertUsable(sellingOrganization);
 
         const models = await ProFormaInvoiceService.getOpen(
             sellingOrganization.id,

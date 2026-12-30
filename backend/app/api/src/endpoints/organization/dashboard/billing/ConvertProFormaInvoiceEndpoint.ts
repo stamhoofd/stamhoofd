@@ -48,7 +48,7 @@ export class ConvertProFormaInvoiceEndpoint extends Endpoint<Params, Query, Body
         const sellingOrganization = await OrganizationCheckoutService.getSellingOrganization(
             request.params.sellingOrganizationId,
         );
-        await ProFormaInvoiceService.assertEnabled(sellingOrganization, organization);
+        await ProFormaInvoiceService.assertUsable(sellingOrganization);
 
         const { invoice, payment } = await ProFormaInvoiceService.convertToInvoice({
             proFormaId: request.params.id,

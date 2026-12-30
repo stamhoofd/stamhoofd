@@ -6,26 +6,36 @@ import { getCompanyPaymentConfiguration, hasCompanyNumber } from '@stamhoofd/str
 import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
 
 /**
- * Credits and purchase orders are only used to pay Stamhoofd for now. Same rules as CreditService.isEnabled and
- * ProFormaInvoiceService.assertEnabled in the API.
+ * Credits and purchase orders are only used to pay Stamhoofd for now. Same rules as CreditService and
+ * ProFormaInvoiceService in the API.
  */
 export function useCreditsEnabled() {
     const platform = usePlatform();
     const getFeatureFlag = useFeatureFlag();
 
+    /** Credits that were bought already can be used here, also when new ones can't be bought */
     function isStamhoofd(sellingOrganization: BaseOrganization) {
         return STAMHOOFD.userMode === 'organization'
             && sellingOrganization.id === platform.value.membershipOrganizationId;
     }
 
+    /** Whether new credits can be bought */
     function areCreditsEnabled(sellingOrganization: BaseOrganization) {
         return isStamhoofd(sellingOrganization)
+            && sellingOrganization.meta.registrationPaymentConfiguration.enableCredits
+            // Only while testing with a few buyers
             && getFeatureFlag(CREDITS_FEATURE_FLAG);
     }
 
+    /** Whether pro forma invoices that were requested already can be paid */
+    function canUseProFormaInvoices(sellingOrganization: BaseOrganization) {
+        return isStamhoofd(sellingOrganization) && sellingOrganization.meta.invoicesEnabled;
+    }
+
+    /** Whether new pro forma invoices can be requested */
     function areProFormaInvoicesEnabled(sellingOrganization: BaseOrganization) {
         return areCreditsEnabled(sellingOrganization)
-            && sellingOrganization.meta.invoicesEnabled
+            && canUseProFormaInvoices(sellingOrganization)
             && sellingOrganization.meta.registrationPaymentConfiguration.paymentMethods.includes(PaymentMethod.Transfer);
     }
 
@@ -39,5 +49,5 @@ export function useCreditsEnabled() {
         return isStamhoofd(sellingOrganization) ? getCompanyPaymentConfiguration(configuration, customer?.company) : configuration;
     }
 
-    return { areCreditsEnabled, areProFormaInvoicesEnabled, canRequestProFormaInvoice, getPaymentConfiguration };
+    return { isStamhoofd, areCreditsEnabled, canUseProFormaInvoices, areProFormaInvoicesEnabled, canRequestProFormaInvoice, getPaymentConfiguration };
 }

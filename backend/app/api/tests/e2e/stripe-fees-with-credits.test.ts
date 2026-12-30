@@ -26,10 +26,7 @@ import {
     WebshopMetaData,
     WebshopPrivateMetaData,
 } from '@stamhoofd/structures';
-import {
-    CREDITS_FEATURE_FLAG,
-    CreditMutationType,
-} from '@stamhoofd/structures/billing/CreditBalance.js';
+import { CreditMutationType } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { vi } from 'vitest';
 import { useCredits } from '../../src/crons/credits.js';
@@ -90,18 +87,12 @@ describe('E2E.StripeFeesWithCredits', () => {
     /** Buys 2 products of 10 euro with Bancontact */
     const placeOrder = async ({
         credits,
-        enabled = true,
         accountType = 'express',
     }: {
         credits: number;
-        enabled?: boolean;
         accountType?: 'express' | 'standard';
     }) => {
         const organization = await new OrganizationFactory({}).create();
-        if (enabled) {
-            organization.privateMeta.featureFlags = [CREDITS_FEATURE_FLAG];
-            await organization.save();
-        }
         await new STPackageFactory({ organization, bundle: STPackageBundle.Webshops }).create();
         await STPackageService.updateOrganizationPackages(organization.id);
         if (credits) {
@@ -172,7 +163,6 @@ describe('E2E.StripeFeesWithCredits', () => {
     test.each([
         ['without credits', { credits: 0 }],
         ['when the credits do not cover the fees', { credits: 1000 }],
-        ['when credits are not enabled', { credits: 200_0000, enabled: false }],
     ])('Fees are withheld from the payout %s', async (_, options) => {
         const { payment, intent } = await placeOrder(options);
         expect(payment).toMatchObject(withheld);

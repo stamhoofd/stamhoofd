@@ -1,14 +1,23 @@
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { AdministrationFeeSettings, Organization, OrganizationPrivateMetaData, PaymentConfiguration, PaymentMethod, Platform, PrivatePaymentConfiguration } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import EditPaymentMethodsBox from './EditPaymentMethodsBox.vue';
 
-function renderBox(administrationFee: AdministrationFeeSettings) {
-    render(EditPaymentMethodsBox, {
+beforeEach(() => {
+    vi.stubGlobal('STAMHOOFD', { ...STAMHOOFD, userMode: 'organization' });
+});
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+function renderBox(administrationFee = AdministrationFeeSettings.create({}), { type = 'webshop' as 'webshop' | 'registration', isSeller = false } = {}) {
+    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({}) });
+    return render(EditPaymentMethodsBox, {
         props: {
-            type: 'webshop',
+            type,
             privateConfig: PrivatePaymentConfiguration.create({}),
             config: PaymentConfiguration.create({
                 paymentMethods: [PaymentMethod.PointOfSale],
@@ -18,8 +27,8 @@ function renderBox(administrationFee: AdministrationFeeSettings) {
         global: {
             provide: {
                 $context: {
-                    platform: Platform.create({}),
-                    organization: Organization.create({ privateMeta: OrganizationPrivateMetaData.create({}) }),
+                    platform: Platform.create({ membershipOrganizationId: isSeller ? organization.id : null }),
+                    organization,
                     authenticatedServer: { request: async () => ({ data: [] }) },
                     auth: { hasFullAccess: () => true },
                 },
@@ -50,4 +59,22 @@ test('shows an amount of € 0 as second example when no fee is charged for € 
     await expect.element(page.getByText(/Voorbeeld:/)).toHaveTextContent(
         'Voorbeeld: de aangerekende administratiekost bedraagt € 0,60 op een bedrag van € 5, en € 0 op een bedrag van € 0.',
     );
+});
+
+test('only Stamhoofd itself can accept credits and purchase orders', async () => {
+    const { emitted } = renderBox(undefined, { type: 'registration', isSeller: true });
+
+    await page.getByTestId('enable-credits').getByRole('checkbox').click();
+    const patches = emitted('patch:config') as [AutoEncoderPatchType<PaymentConfiguration>][];
+    expect(patches.at(-1)![0].enableCredits).toBe(true);
+});
+
+test.each([
+    ['another organization', { type: 'registration' as const }],
+    ['a webshop of Stamhoofd', { isSeller: true }],
+])('does not show the setting for credits for %s', async (_, options) => {
+    renderBox(undefined, options);
+
+    await expect.element(page.getByText('Ter plaatse').first()).toBeVisible();
+    expect(page.getByTestId('enable-credits').query()).toBeNull();
 });

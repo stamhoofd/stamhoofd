@@ -71,6 +71,18 @@
                     <CheckboxListItem v-model="enableMandates" :label="$t('%1S0')" :description="$t('%1RD')" />
                 </STList>
             </template>
+
+            <template v-if="type === 'registration' && isStamhoofd(organization)">
+                <STSeparator />
+                <STTitle :level="2">
+                    {{ $t('%ahc') }}
+                </STTitle>
+                <p>{{ $t('Voorlopig enkel voor klanten die dit ook in hun eigen Experimenten hebben aanstaan. Zet je het uit, dan blijven de credits en openstaande pro forma’s van klanten bruikbaar.') }}</p>
+
+                <STList>
+                    <STCheckboxListItem v-model="enableCredits" data-testid="enable-credits" :title="$t('Credits en bestelbonnen aanvaarden')" :description="$t('Klanten kunnen credits aankopen, en betalen met een pro forma factuur en bestelbon. Voor bestelbonnen moet overschrijving ook aanstaan.')" />
+                </STList>
+            </template>
         </div>
     </LoadingBoxTransition>
 </template>
@@ -80,7 +92,10 @@ import mollieLogo from '@stamhoofd/assets/images/partners/icons/mollie-square.pn
 import stripeLogo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
@@ -115,6 +130,7 @@ import { AdministrationFeeSettings, PaymentConfiguration, PaymentMethod, Payment
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, nextTick, ref } from 'vue';
+import { useCreditsEnabled } from '../views/dashboard/settings/credits/useCreditsEnabled';
 
 const props = withDefaults(defineProps<{
     type: 'registration' | 'webshop';
@@ -146,6 +162,7 @@ const emit = defineEmits<{
     'patch:config': [value: AutoEncoderPatchType<PaymentConfiguration>];
 }>();
 
+const { isStamhoofd } = useCreditsEnabled();
 const country = useCountry();
 const errors = useErrors({ validator: props.validator });
 const present = usePresent();
@@ -593,6 +610,11 @@ const enableMandates = computed({
             enableMandates,
         }));
     },
+});
+
+const enableCredits = computed({
+    get: () => props.config.enableCredits,
+    set: enableCredits => patchConfig(PaymentConfiguration.patch({ enableCredits })),
 });
 
 // Administration cost

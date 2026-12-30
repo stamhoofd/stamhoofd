@@ -87,10 +87,7 @@ export class ServiceFeeHelper {
         fee: number,
     ) {
         const invoicingOrganization = await this.getInvoicingOrganization();
-        if (
-            !invoicingOrganization ||
-            !(await CreditService.isEnabled(invoicingOrganization, organization))
-        ) {
+        if (!invoicingOrganization || !(await CreditService.isSeller(invoicingOrganization.id))) {
             return false;
         }
         const balance = await CreditService.getBalance(invoicingOrganization, organization);

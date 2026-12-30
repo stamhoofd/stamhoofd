@@ -44,7 +44,7 @@ export class GetCreditsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         const sellingOrganization = await OrganizationCheckoutService.getSellingOrganization(
             request.params.sellingOrganizationId,
         );
-        await CreditService.assertEnabled(sellingOrganization, organization);
+        await CreditService.assertSeller(sellingOrganization);
 
         const proFormas = await ProFormaInvoiceService.getOpen(
             sellingOrganization.id,

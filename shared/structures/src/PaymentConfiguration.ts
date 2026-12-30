@@ -164,6 +164,15 @@ export class PaymentConfiguration extends AutoEncoder {
     @field({ decoder: BooleanDecoder, version: 398, defaultValue: () => false })
     enableMandates: boolean;
 
+    /**
+     * Whether buyers can buy credits and request a pro forma invoice for their purchase order. Credits that were
+     * bought and pro forma invoices that were requested before turning this off can still be used.
+     *
+     * Only used to pay Stamhoofd for now. See CreditService.isEnabled in the API.
+     */
+    @field({ decoder: BooleanDecoder, defaultValue: () => false, ...NextVersion })
+    enableCredits: boolean;
+
     getAvailablePaymentMethods(data: {
         amount: number;
         customer: PaymentCustomer | null;
