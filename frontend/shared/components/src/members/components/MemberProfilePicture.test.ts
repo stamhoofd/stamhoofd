@@ -1,7 +1,7 @@
 import { BooleanStatus, File, Image, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { render } from 'vitest-browser-vue';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import MemberProfilePicture from './MemberProfilePicture.vue';
 
 test.each([[true, 1], [false, 0]])('the picture is a button only when the member can be edited (%s)', (editable, buttons) => {
@@ -46,14 +46,17 @@ test.each([
     });
     family.add(member);
 
-    const { container } = render(MemberProfilePicture, {
+    const picker = vi.fn((_: { menu: boolean; menuItems: unknown[] }) => null);
+    render(MemberProfilePicture, {
         props: { member, editable: true },
         global: {
             directives: { tooltip: {} },
+            stubs: { ProfilePictureButton: { props: ['menu', 'menuItems'], render(this: any) { return picker({ menu: this.menu, menuItems: this.menuItems }); } } },
             provide: { $context: { organization: null, platform, user }, stamhoofd_app: app },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
         },
     });
 
-    expect(container.querySelector('[data-testid="picture-privacy-button"]') !== null).toBe(expected);
+    const { menu, menuItems } = picker.mock.calls[0][0];
+    expect([menu, menuItems.length]).toEqual([expected, expected ? 1 : 0]);
 });

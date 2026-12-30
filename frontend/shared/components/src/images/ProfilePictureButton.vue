@@ -23,6 +23,8 @@ const props = defineProps<{
     save: (image: Image | null) => Promise<void> | void;
     /** With a picture, the button opens a menu to replace, crop or remove it. Without the menu it always asks for another picture. */
     menu?: boolean;
+    /** Extra items in the menu, between changing and removing the picture */
+    menuItems?: ContextMenuItem[];
     /** The validator of the form that saves the picture */
     validator?: Validator | null;
 }>();
@@ -61,6 +63,7 @@ async function onClick(event: MouseEvent) {
             new ContextMenuItem({ name: $t('%aRT'), icon: 'camera', action: chooseFile }),
             new ContextMenuItem({ name: $t('%aHG'), icon: 'crop', action: crop }),
         ],
+        ...(props.menuItems?.length ? [props.menuItems] : []),
         [
             new ContextMenuItem({ name: $t('%aNg'), icon: 'trash', destructive: true, action: () => props.save(null) }),
         ],

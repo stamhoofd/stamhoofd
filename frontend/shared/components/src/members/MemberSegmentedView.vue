@@ -15,9 +15,7 @@
                     <MemberProfilePicture :member="member" :editable="hasWrite" />
                 </span>
                 <span class="icon-spacer">{{ nickname ?? member.member.details.firstName }}</span>
-                <STButton v-if="nickname && hasWrite" variant="icon" size="small" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
-                <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
-                <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
+                <STButton v-if="nickname && hasWrite" variant="icon" size="tiny" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
             </h1>
 
             <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="getBuilder().deleteRegistration([member])" />
@@ -51,7 +49,7 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Gender, GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
 import { useMemberActions } from './classes/MemberActionBuilder';

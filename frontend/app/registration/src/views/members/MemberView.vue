@@ -8,9 +8,7 @@
                     <MemberProfilePicture :member="member" editable />
                 </span>
                 <span class="icon-spacer">{{ nickname ?? member.member.details.name }}</span>
-                <STButton v-if="nickname" variant="icon" size="small" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
-                <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
-                <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
+                <STButton v-if="nickname" variant="icon" size="tiny" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
             </h1>
 
             <div class="member-view-details split">
@@ -53,7 +51,7 @@ import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFl
 import MemberProfilePicture from '@stamhoofd/components/members/components/MemberProfilePicture.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { Gender, JudicialRecordStatus } from '@stamhoofd/structures';
+import { JudicialRecordStatus } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
 const props = defineProps<{

@@ -150,7 +150,7 @@ test.describe('Attendance', () => {
         await expect(view.getByTestId('edit-nickname-button')).toHaveCount(0);
         expect((await getDetails()).nickname).toBeNull();
 
-        await view.getByTestId('picture-privacy-button').click();
+        await view.getByTestId('profile-picture-button').click();
         await page.getByText('Toon aan andere leden').click();
         await expect.poll(async () => (await getDetails()).pictureConsent).toBe(false);
 
@@ -166,7 +166,7 @@ test.describe('Attendance', () => {
         await expect(adminPage.getByTestId('member-visibility')).toContainText('zonder profielfoto');
         await adminPage.getByTestId('hide-member').click();
         await adminPage.getByRole('button', { name: 'Maak anoniem' }).last().click();
-        await expect(adminPage.getByTestId('member-visibility')).toContainText('anoniem');
+        await expect(adminPage.getByTestId('member-visibility')).toContainText('is anoniem voor andere leden');
         expect(await getVisibility(lotte)).toBe(false);
         await context.close();
     });
