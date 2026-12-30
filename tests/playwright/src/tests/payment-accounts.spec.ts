@@ -1191,6 +1191,55 @@ test.describe('Payment accounts', () => {
         await expect(account.getByRole('button', { name: 'Vervolledig gegevens' })).toHaveCount(0);
     });
 
+    test('A Mollie account that Mollie disconnected is reported and can be connected again', async ({ page }) => {
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.Completed, canReceivePayments: true });
+        await organization.save();
+        await mollieMocker.setupToken(organization);
+        mollieMocker.isAccessRevoked = true;
+        TestUtils.setEnvironment('MOLLIE_CLIENT_ID', 'test-client');
+        await openPaymentAccounts(page);
+
+        const message = page.getByTestId('mollie-disconnected');
+        await expect(message).toContainText('Mollie is niet meer gekoppeld');
+        await expect(page.getByTestId('mollie-account')).toHaveCount(0);
+
+        await page.route('https://www.mollie.com/**', route => route.fulfill({ body: 'Mollie' }));
+        await message.getByRole('button', { name: 'Opnieuw koppelen' }).click();
+        await expect(page).toHaveURL(/^https:\/\/www\.mollie\.com\/oauth2\/authorize/);
+    });
+
+    test('The message about a disconnected Mollie account disappears after connecting it in another tab', async ({ page }) => {
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.Completed, canReceivePayments: true });
+        await organization.save();
+        await mollieMocker.setupToken(organization);
+        mollieMocker.isAccessRevoked = true;
+        await openPaymentAccounts(page);
+        await expect(page.getByTestId('mollie-disconnected')).toBeVisible();
+
+        mollieMocker.isAccessRevoked = false;
+        await mollieMocker.setupToken(organization);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(page.getByTestId('mollie-account')).toContainText('BE68 5390 0754 7034');
+        await expect(page.getByTestId('mollie-disconnected')).toHaveCount(0);
+    });
+
+    test('Cancelling at Mollie forgets where the connection started', async ({ page }) => {
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        const path = '/beheerders/' + organization.uri + '/start/betaal-accounts/oauth/mollie';
+        await page.goto(WorkerData.urls.dashboard);
+        await page.evaluate((path) => {
+            window.localStorage.setItem('mollie-saved-state', 'test-state');
+            window.localStorage.setItem('mollie-saved-redirect-url', path);
+        }, path);
+
+        await page.goto(WorkerData.urls.dashboard + '/oauth/mollie?error=access_denied&state=test-state');
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' }).first()).toBeVisible();
+        await expect.poll(() => page.evaluate(() => [
+            window.localStorage.getItem('mollie-saved-state'),
+            window.localStorage.getItem('mollie-saved-redirect-url'),
+        ])).toEqual([null, null]);
+    });
+
     test.describe('Checks of Mollie that overlap with something else', () => {
         const returnToTab = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
@@ -1261,6 +1310,7 @@ test.describe('Payment accounts', () => {
             await answer();
             await page.waitForTimeout(500);
             await expect(account).toHaveCount(0);
+            await expect(page.getByTestId('mollie-disconnected')).toHaveCount(0);
         });
 
         test('Mollie is checked again when another account was connected during the check', async ({ page }) => {

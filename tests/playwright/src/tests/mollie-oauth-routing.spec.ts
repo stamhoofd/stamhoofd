@@ -94,6 +94,7 @@ test.describe('Mollie OAuth redirect routing @routing', () => {
         await page.goto(domain + '/oauth/mollie?code=testcode&state=teststate');
 
         await expect(page.locator('#settings-view')).toBeVisible();
+        await expect(page.getByTestId('centered-message')).toHaveCount(0);
 
         // This is not strictly true: it is visible to the router but not on the page because the settings view does not have a code or state query param
         // await expect(page).toHaveURL(/code=testcode/);
@@ -106,6 +107,19 @@ test.describe('Mollie OAuth redirect routing @routing', () => {
         await page.goto(domain + '/oauth/mollie');
 
         // Without a saved redirect url the rewrite is skipped; and the user is asked to select an org
+        await expect(page.locator('[data-testid="organization-selection-view"]')).toBeVisible();
+        await expect(page.getByTestId('centered-message')).toHaveCount(0);
+    });
+
+    test('tells that Mollie is not connected when returning in another browser than the one that started', async ({ page }) => {
+        await setSavedMollieRedirectUrl({ page, path: null });
+
+        await page.goto(domain + '/oauth/mollie?code=testcode&state=teststate');
+
+        const message = page.getByTestId('centered-message');
+        await expect(message).toContainText('Mollie is nog niet gekoppeld');
+        await message.getByRole('button', { name: 'Sluiten' }).click();
+        await expect(message).toHaveCount(0);
         await expect(page.locator('[data-testid="organization-selection-view"]')).toBeVisible();
     });
 });

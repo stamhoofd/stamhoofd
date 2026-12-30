@@ -32,6 +32,15 @@
             </template>
         </STMessageBox>
 
+        <STMessageBox v-if="showMollieDisconnected" variant="error" data-testid="mollie-disconnected">
+            {{ $t('Mollie is niet meer gekoppeld. Betalingen via Mollie mislukken tot je opnieuw koppelt.') }}
+            <template #button>
+                <STButton variant="outline" size="small" icon="sync" @click="linkMollie(true)">
+                    {{ $t('%ZqJ') }}
+                </STButton>
+            </template>
+        </STMessageBox>
+
         <STList v-if="hasAccounts">
             <StripeAccountListItem
                 v-for="account in stripeAccounts"
@@ -64,7 +73,7 @@
             />
             <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
         </STList>
-        <STMessageBox v-else-if="stripeAccountsLoaded">
+        <STMessageBox v-else-if="stripeAccountsLoaded && !showMollieDisconnected">
             {{ $t('%1PK') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%No') }}</a>
         </STMessageBox>
 
@@ -154,7 +163,7 @@ import { GetMollieDashboardResponse } from '@stamhoofd/structures/endpoints/GetM
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue';
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
@@ -170,6 +179,8 @@ const mollieProfiles = ref<MollieProfile[]>([]);
 const mollieAccount = ref<MollieAccount | null>(null);
 /** Only the first time, because the name and profiles change the layout. */
 const loadingMollieAccount = ref(false);
+/** The connection was lost while this view was open, for example because Mollie refused our access. */
+const isMollieDisconnected = ref(false);
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
@@ -284,6 +295,18 @@ const mollieEnabled = !!STAMHOOFD.MOLLIE_CLIENT_ID;
 
 // Buckaroo replaces Mollie
 const mollieOnboarding = computed(() => enableBuckaroo.value ? null : (organization.value.privateMeta?.mollieOnboarding ?? null));
+
+const isMollieConnected = computed(() => !!organization.value.privateMeta?.mollieOnboarding);
+
+const showMollieDisconnected = computed(() => isMollieDisconnected.value && !isMollieConnected.value && !enableBuckaroo.value);
+
+watch(isMollieConnected, (isConnected) => {
+    if (isConnected && isMollieDisconnected.value) {
+        // Connected again, or replaced by an organization that was loaded before the connection was lost
+        isMollieDisconnected.value = false;
+        updateMollie({ showError: false }).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+    }
+});
 
 const hasAccounts = computed(() => stripeAccounts.value.length > 0 || !!mollieOnboarding.value || !!payconiqAccount.value);
 
@@ -409,6 +432,12 @@ async function disconnectMollie() {
     }
 }
 
+/** Otherwise a next attempt that returns in this browser, but started in another one, continues with this data. */
+async function forgetMollieStart() {
+    await Storage.keyValue.removeItem('mollie-saved-state');
+    await Storage.keyValue.removeItem('mollie-saved-redirect-url');
+}
+
 async function doLinkMollie(code: string, state: string) {
     const toast = new Toast($t('%aQ0'), 'spinner').setHide(null).show();
 
@@ -446,8 +475,6 @@ async function doLinkMollie(code: string, state: string) {
         } else {
             Toast.success($t('%aSh')).show();
         }
-        await Storage.keyValue.removeItem('mollie-saved-state');
-        await Storage.keyValue.removeItem('mollie-saved-redirect-url');
     } catch (e) {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
@@ -455,6 +482,7 @@ async function doLinkMollie(code: string, state: string) {
         Toast.fromError(e).show();
     }
 
+    await forgetMollieStart();
     updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
@@ -471,6 +499,7 @@ onMounted(() => {
             if (error) {
                 new Toast($t('%aNI'), 'error red').show();
             }
+            forgetMollieStart().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
             updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
     } else {
@@ -505,7 +534,7 @@ function refreshWhenVisible() {
         return;
     }
     doRefresh();
-    if (mollieOnboarding.value) {
+    if (mollieOnboarding.value || showMollieDisconnected.value) {
         updateMollie({ showError: false }).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
     }
 }
@@ -756,6 +785,7 @@ let lastMollieCheck = 0;
 async function updateMollie({ showError = true } = {}) {
     const id = ++lastMollieCheck;
     const changes = organizationChanges;
+    const wasConnected = isMollieConnected.value;
     let data: CheckMollieResponse | null = null;
     let error: unknown = null;
     try {
@@ -795,6 +825,9 @@ async function updateMollie({ showError = true } = {}) {
     }
 
     context.value.updateOrganization(data.organization);
+    if (wasConnected && !isMollieConnected.value) {
+        isMollieDisconnected.value = true;
+    }
     // Keep what we already know when Mollie only returned the status
     if (data.profiles.length || !mollieOnboarding.value) {
         mollieProfiles.value = data.profiles;
