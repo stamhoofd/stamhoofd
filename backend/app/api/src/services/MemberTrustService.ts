@@ -122,7 +122,10 @@ export class MemberTrustService {
             // Earlier periods also count, except those that already ended when an administrator unsubscribed the member.
             // In the other ones, the member can only be registered because they registered again.
             const registrations = this.getActiveRegistrations(member, organizationId).filter(
-                (r) => !row || periodEnds.get(r.periodId)! >= row.changedAt,
+                (r) =>
+                    !row ||
+                    current.get(member.id)!.includes(r) ||
+                    periodEnds.get(r.periodId)! >= row.changedAt,
             );
             // Someone who registers again soon keeps the date of the first registration
             const isRecent = row !== undefined && row.changedAt > monthAgo;
@@ -391,10 +394,13 @@ export class MemberTrustService {
                 continue;
             }
             const { Unsubscribed, Declined } = MemberTrustStatus;
-            const usesOther =
-                base.status === Unsubscribed && other.status === Unsubscribed
-                    ? other.changedAt > base.changedAt
-                    : base.status === Unsubscribed || other.status === Declined;
+            let usesOther = base.status === Unsubscribed || other.status === Declined;
+            if (base.status === Unsubscribed && other.status === Unsubscribed) {
+                usesOther =
+                    current.has(baseId) === current.has(otherId)
+                        ? other.changedAt > base.changedAt
+                        : current.has(otherId);
+            }
             if (usesOther) {
                 base.status = other.status;
                 base.reason = other.reason;

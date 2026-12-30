@@ -203,7 +203,8 @@ test('an error the first time can be retried', async () => {
     await manager.retry();
     expect(manager.errorBox).not.toBeNull();
     expect(manager.isLoading).toBe(false);
-    await manager.retry();
+    // Also when it loads again by itself, after registering
+    await manager.reload();
     expect(manager.errorBox).toBeNull();
     expect(manager.data).not.toBeNull();
 });
@@ -223,5 +224,5 @@ test.each([true, false])('loads again after the user registered in another tab, 
     await GlobalEventBus.sendEvent('members-added', []);
     await vi.waitFor(() => expect(count('/user/attendances')).toBe(2));
     expect(count('/events/event/attendance')).toBe(attendanceEnabled ? 2 : 0);
-    unmount();
+    await unmount();
 });

@@ -160,6 +160,7 @@ export class MemberEventAttendanceManager {
 
     private setData(data: MemberEventAttendance) {
         this.data = data;
+        this.errorBox = null;
         GlobalEventBus.sendEvent(ownAttendancesChanged, data.own).catch(console.error);
     }
 }

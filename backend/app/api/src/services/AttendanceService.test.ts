@@ -776,28 +776,39 @@ describe('AttendanceService', () => {
             await balanceItemPayment.save();
         }
 
-        test('A payment from before an administrator unsubscribed someone does not count anymore', async () => {
-            const { organization, event, user, member, registration } = await initNewMember();
-            await pay(organization, member, registration!, {
-                paidAt: new Date(Date.now() - 2 * day),
-            });
-            const getVisibility = async () =>
-                (await getForMember(event.id, user, organization)).visibility;
-            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+        test.each([
+            ['', 300],
+            [', also when the organization still uses a period that ended', -2],
+        ])(
+            'A payment from before an administrator unsubscribed someone does not count anymore%s',
+            async (_, endsIn) => {
+                const { organization, event, user, member, registration } = await initNewMember();
+                const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+                period.endDate = new Date(Date.now() + endsIn * day);
+                await period.save();
+                event.startDate = new Date(Date.now() - 3 * day);
+                await event.save();
+                await pay(organization, member, registration!, {
+                    paidAt: new Date(Date.now() - 2 * day),
+                });
+                const getVisibility = async () =>
+                    (await getForMember(event.id, user, organization)).visibility;
+                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
 
-            // Registered again with the same registration
-            const row = new MemberTrust();
-            row.organizationId = organization.id;
-            row.memberId = member.id;
-            row.status = MemberTrustStatus.Unsubscribed;
-            row.reason = MemberTrustReason.Admin;
-            row.changedAt = new Date(Date.now() - day);
-            await row.save();
-            expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
+                // Registered again with the same registration
+                const row = new MemberTrust();
+                row.organizationId = organization.id;
+                row.memberId = member.id;
+                row.status = MemberTrustStatus.Unsubscribed;
+                row.reason = MemberTrustReason.Admin;
+                row.changedAt = new Date(Date.now() - day);
+                await row.save();
+                expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
 
-            await pay(organization, member, registration!);
-            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
-        });
+                await pay(organization, member, registration!);
+                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+            },
+        );
 
         test('A new member can answer but only sees the others after an administrator confirmed them', async () => {
             const { organization, admin, event, user, member } = await initNewMember();
@@ -2238,6 +2249,9 @@ describe('AttendanceService', () => {
             // The last time counts
             [2, 3, 'nobody', 2],
             [3, 2, 'nobody', 2],
+            // Except for a double, when the other one registered again
+            [200, 3, 'base', 200],
+            [3, 200, 'other', 200],
         ])(
             'Merging keeps the right unsubscribe (%s and %s days ago, registered: %s)',
             async (baseDaysAgo, otherDaysAgo, registered, expected) => {
