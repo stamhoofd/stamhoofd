@@ -162,7 +162,7 @@ function getRequiredFilter(): StamhoofdFilter | null {
         '$or': [
             { startDate: { $gt: new Date() } },
             // Members can still answer
-            { 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceDaysBefore': null },
+            { 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null },
         ],
         'meta.visible': true,
     };

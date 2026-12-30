@@ -44,8 +44,9 @@ function setup({ typeId = rehearsal.id, organizationId = organization.id as stri
             const { attendanceEnabled, attendanceByMembers, visible, location } = patched.value.meta;
             return { attendanceEnabled, attendanceByMembers, visible, location: location?.name ?? null };
         },
+        daysBefore: () => patched.value.meta.attendanceDaysBefore,
         showAttendances: () => patched.value.meta.showAttendances,
-        change: (meta: Partial<Pick<EventMeta, 'attendanceEnabled' | 'attendanceByMembers' | 'visible' | 'location'>>) => addPatch({ meta: EventMeta.patch(meta) }),
+        change: (meta: Partial<Pick<EventMeta, 'attendanceEnabled' | 'attendanceByMembers' | 'attendanceDaysBefore' | 'visible' | 'location'>>) => addPatch({ meta: EventMeta.patch(meta) }),
         chooseType: async (type: { id: string }) => {
             addPatch({ typeId: type.id });
             await nextTick();
@@ -56,6 +57,22 @@ function setup({ typeId = rehearsal.id, organizationId = organization.id as stri
 test('fills in the defaults of the type of a new event', () => {
     const { values } = setup();
     expect(values()).toEqual({ attendanceEnabled: true, attendanceByMembers: true, visible: true, location: 'Zaal De Kring' });
+});
+
+test('fills in until when members can answer, but keeps what the user chose', async () => {
+    const create = (attendanceDaysBefore: number | null) => OrganizationEventType.create({ name: 'Type', defaults: EventTypeDefaults.create({ attendanceDaysBefore }) });
+    const [days, end, start] = [create(3), create(null), create(0)];
+    const loaded = Organization.create({ meta: OrganizationMetaData.create({ eventTypes: [days, end, start] }) });
+    const { daysBefore, change, chooseType } = setup({ typeId: days.id, organizationId: loaded.id, loaded });
+    expect(daysBefore()).toBe(3);
+    await chooseType(end);
+    expect(daysBefore()).toBeNull();
+    await chooseType(start);
+    expect(daysBefore()).toBe(0);
+
+    change({ attendanceDaysBefore: 5 });
+    await chooseType(end);
+    expect(daysBefore()).toBe(5);
 });
 
 test('replaces the defaults when the event gets another type', async () => {

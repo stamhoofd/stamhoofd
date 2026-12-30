@@ -191,7 +191,7 @@ export class MemberEventAttendance extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(OwnAttendance) })
     own: OwnAttendance[] = [];
 
-    /** False once the event started */
+    /** False after the deadline of the event */
     @field({ decoder: BooleanDecoder })
     canAnswer = false;
 

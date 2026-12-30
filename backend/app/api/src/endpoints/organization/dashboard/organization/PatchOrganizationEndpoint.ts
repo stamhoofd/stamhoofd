@@ -55,6 +55,7 @@ import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../../helpers/TagHelper.js';
+import { validateAttendanceDaysBefore } from '../../../../helpers/validateAttendanceDaysBefore.js';
 import { validateIcons } from '../../../../helpers/validateIcons.js';
 import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { ViesService } from '@stamhoofd/vies';
@@ -1103,6 +1104,12 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
         }
 
         validateIcons([...eventTypes, ...platformEventTypes]);
+        for (const { defaults } of [...eventTypes, ...platformEventTypes]) {
+            validateAttendanceDaysBefore(
+                defaults.attendanceDaysBefore,
+                'defaults.attendanceDaysBefore',
+            );
+        }
     }
 
     async validateCompanies(

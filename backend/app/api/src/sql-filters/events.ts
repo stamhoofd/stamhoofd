@@ -131,6 +131,14 @@ export const eventFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'meta.attendanceByMembers',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceByMembers'),
+            type: SQLValueType.JSONBoolean,
+            nullable: true,
+        }),
+    ],
+    [
         'meta.attendanceDaysBefore',
         createColumnFilter({
             expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceDaysBefore'),

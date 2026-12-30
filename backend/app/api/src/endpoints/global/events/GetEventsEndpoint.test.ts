@@ -218,6 +218,7 @@ describe('Endpoint.GetEventsEndpoint', () => {
             await createEvent(-1);
             await createEvent(-1, { attendanceEnabled: true });
             await createEvent(-1, { ...untilEnd, attendanceEnabled: false });
+            await createEvent(-1, { ...untilEnd, attendanceByMembers: false });
             await createEvent(-3, untilEnd);
 
             const token = await SessionService.createSession(await new UserFactory({}).create());
@@ -234,6 +235,7 @@ describe('Endpoint.GetEventsEndpoint', () => {
                             {
                                 endDate: { $gt: new Date() },
                                 'meta.attendanceEnabled': true,
+                                'meta.attendanceByMembers': true,
                                 'meta.attendanceDaysBefore': null,
                             },
                         ],

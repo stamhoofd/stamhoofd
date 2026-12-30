@@ -507,11 +507,7 @@ describe('AttendanceService', () => {
             );
 
             // The member does not know about that reason, so another answer does not remove it
-            const { Maybe, Present } = AttendanceAnswer;
-            for (const [next, reason] of [
-                [Maybe, 'Derde keer niet verwittigd'],
-                [Present, null],
-            ] as const) {
+            for (const next of [AttendanceAnswer.Maybe, AttendanceAnswer.Present]) {
                 await answer(
                     event.id,
                     user,
@@ -523,7 +519,7 @@ describe('AttendanceService', () => {
                     }),
                 );
                 expect((await getList(event.id, admin, organization)).attendances[0].reason).toBe(
-                    reason,
+                    'Derde keer niet verwittigd',
                 );
             }
         });
@@ -655,6 +651,39 @@ describe('AttendanceService', () => {
                 expect(changed.attendances[0].answer).toBe(AttendanceAnswer.Absent);
             },
         );
+
+        test('An answer during the event does not change what an administrator recorded', async () => {
+            const { organization, group, admin } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(
+                organization,
+                [group],
+                { attendanceDaysBefore: null },
+                { startDate: new Date(Date.now() - 1000), endDate: new Date(Date.now() + day) },
+            );
+            const memberId = member.id;
+            const { Present, Absent } = AttendanceAnswer;
+            for (const [recorded, answers] of [
+                [{ result: AttendanceResult.Excused, reason: 'Belde af' }, [Present, Absent]],
+                [{ result: AttendanceResult.Absent, reason: null }, [Absent]],
+                [{ result: AttendanceResult.Present, reason: null }, [Absent]],
+            ] as const) {
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({ memberId, ...recorded }),
+                ]);
+                for (const value of answers) {
+                    const response = await answer(
+                        event.id,
+                        user,
+                        organization,
+                        AttendanceAnswerRequest.create({ memberId, answer: value }),
+                    );
+                    expect(response.own[0].answer).toBe(value);
+                    const { attendances } = await getList(event.id, admin, organization);
+                    expect(attendances[0]).toMatchObject({ answer: value, ...recorded });
+                }
+            }
+        });
 
         test('Can not answer once the event started, or maybe when that is disabled', async () => {
             const { organization, group } = await init();
@@ -911,6 +940,11 @@ describe('AttendanceService', () => {
             await registration!.save();
             const getVisibility = async () =>
                 (await getForMember(event.id, user, organization)).visibility;
+            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+
+            // The group the member left
+            other.deletedAt = new Date();
+            await other.save();
             expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
 
             registration!.deactivatedAt = new Date(Date.now() - 20 * day);

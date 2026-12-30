@@ -22,7 +22,7 @@ import {
     PlatformEventType,
     ResourcePermissions,
 } from '@stamhoofd/structures';
-import { maxAttendanceDaysBefore } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
+import { validateAttendanceDaysBefore } from '../../../helpers/validateAttendanceDaysBefore.js';
 
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
@@ -623,20 +623,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
         }
 
-        if (
-            event.meta.attendanceDaysBefore !== null &&
-            (event.meta.attendanceDaysBefore < 0 ||
-                event.meta.attendanceDaysBefore > maxAttendanceDaysBefore)
-        ) {
-            throw new SimpleError({
-                code: 'invalid_field',
-                message: 'Invalid attendanceDaysBefore',
-                human: $t('Kies hoogstens {count} dagen om vooraf te antwoorden', {
-                    count: maxAttendanceDaysBefore.toString(),
-                }),
-                field: 'meta.attendanceDaysBefore',
-            });
-        }
+        validateAttendanceDaysBefore(event.meta.attendanceDaysBefore, 'meta.attendanceDaysBefore');
     }
 
     /**

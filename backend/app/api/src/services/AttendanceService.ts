@@ -74,6 +74,8 @@ type Change = {
     answer?: AttendanceAnswer | null;
     result?: AttendanceResult | null;
     reason?: string | null;
+    /** Not even when the answer needs no reason */
+    keepReason?: boolean;
 };
 type Values = Record<string, string | Date | null>;
 
@@ -526,7 +528,12 @@ export class AttendanceService {
     /**
      * Only writes the columns that change, so two people can save at the same time.
      */
-    private static async save(event: OrganizationEvent, user: User, changes: Change[]) {
+    private static async save(
+        event: OrganizationEvent,
+        user: User,
+        changes: Change[],
+        { keepResults = false }: { keepResults?: boolean } = {},
+    ) {
         const now = new Date();
         now.setMilliseconds(0);
 
@@ -565,6 +572,9 @@ export class AttendanceService {
                 .insert();
         }
 
+        if (keepResults) {
+            return;
+        }
         // Another answer also changes the result of who is not present
         const undecided = changes
             .filter((c) => c.result === null || (c.result === undefined && c.answer !== undefined))
@@ -587,6 +597,9 @@ export class AttendanceService {
             values.result = change.result ?? AttendanceResult.Absent;
             values.resultAt = now;
             values.resultBy = user.id;
+        }
+        if (change.keepReason) {
+            return values;
         }
         if (change.answer === AttendanceAnswer.Present || change.answer === null) {
             values.reason = null;
@@ -821,9 +834,14 @@ export class AttendanceService {
             .first(false);
         // The member does not see the reason of an administrator, so sending none does not remove it
         const hasHiddenReason = !!row?.reason && !member.users.some((u) => u.id === row.reasonBy);
-        await this.save(event, user, [
-            { memberId: member.id, answer, ...(!reason && hasHiddenReason ? {} : { reason }) },
-        ]);
+        // Members can answer while an administrator records who is there. What was recorded stays the same.
+        const change: Change = {
+            memberId: member.id,
+            answer,
+            ...(!reason && hasHiddenReason ? {} : { reason }),
+            keepReason: hasHiddenReason && !!row?.result,
+        };
+        await this.save(event, user, [change], { keepResults: true });
         return await this.getForUser(event.id);
     }
 

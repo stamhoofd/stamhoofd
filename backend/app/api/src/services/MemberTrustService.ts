@@ -1,5 +1,5 @@
 import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
-import { Member, Organization, RegistrationPeriod } from '@stamhoofd/models';
+import { Group, Member, Organization, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
 import { SQL } from '@stamhoofd/node-sql';
 import { GroupType } from '@stamhoofd/structures';
@@ -28,20 +28,14 @@ const maximumGap = 24 * 60 * 60 * 1000;
  * otherwise someone could create an own organization, confirm themselves there and look inside another one.
  */
 export class MemberTrustService {
-    /** Also the registrations that ended */
-    private static getRegistrations(member: Members[number], organizationId: string) {
+    private static getActiveRegistrations(member: Members[number], organizationId: string) {
         return member.registrations.filter(
             (r) =>
                 r.organizationId === organizationId &&
                 r.registeredAt !== null &&
+                r.deactivatedAt === null &&
                 r.group.type === GroupType.Membership &&
                 r.group.deletedAt === null,
-        );
-    }
-
-    private static getActiveRegistrations(member: Members[number], organizationId: string) {
-        return this.getRegistrations(member, organizationId).filter(
-            (r) => r.deactivatedAt === null,
         );
     }
 
@@ -49,45 +43,103 @@ export class MemberTrustService {
      * Who left, or did not register again for a new period, is a stranger again. The period the organization uses can have
      * ended already, when it did not start a new one yet. A registration of an ended period stays active.
      *
-     * @returns the current registrations by member id, without the members who have none, and the end of every period
+     * @returns the ids of the members with a current registration
      */
-    private static async getCurrentRegistrations(
+    private static async getCurrentMembers(
         members: Members,
         organizationId: string,
         now = new Date(),
-    ) {
-        const current = new Map<string, Members[number]['registrations']>();
-        const periodEnds = new Map<string, Date>();
-        const periodIds = members.flatMap((m) =>
-            this.getRegistrations(m, organizationId).map((r) => r.periodId),
+    ): Promise<Set<string>> {
+        const getPeriodIds = (member: Members[number]) =>
+            this.getActiveRegistrations(member, organizationId).map((r) => r.periodId);
+        const periodEnds = await this.getPeriodEnds(
+            members.flatMap(getPeriodIds),
+            organizationId,
+            now,
         );
+        return new Set(
+            members
+                .filter((m) => getPeriodIds(m).some((id) => periodEnds.get(id)! >= now))
+                .map((m) => m.id),
+        );
+    }
+
+    /**
+     * When registrations of these periods end, by period id. Not before now for the period the organization uses.
+     */
+    private static async getPeriodEnds(periodIds: string[], organizationId: string, now: Date) {
+        const ends = new Map<string, Date>();
         if (periodIds.length === 0) {
-            return { current, periodEnds };
+            return ends;
         }
         const organization = await Organization.getByID(organizationId);
         for (const period of await RegistrationPeriod.select()
             .where('id', Formatter.uniqueArray(periodIds))
             .fetch()) {
-            periodEnds.set(period.id, period.endDate);
+            const isUsed = period.id === organization?.periodId && period.endDate < now;
+            ends.set(period.id, isUsed ? now : period.endDate);
         }
-        for (const member of members) {
-            const registrations = this.getActiveRegistrations(member, organizationId).filter(
-                (r) => r.periodId === organization?.periodId || periodEnds.get(r.periodId)! >= now,
-            );
-            if (registrations.length > 0) {
-                current.set(member.id, registrations);
-            }
-        }
-        return { current, periodEnds };
+        return ends;
     }
 
-    /** The same as getTrusted, for members that are not loaded */
-    static async getTrustedIds(memberIds: string[], organizationId: string): Promise<string[]> {
+    /**
+     * Since when these members are registered without interruption, by member id. Also counts registrations that ended,
+     * and those of groups that were deleted afterwards.
+     */
+    private static async getRegisteredSince(
+        memberIds: string[],
+        organizationId: string,
+        now: Date,
+    ): Promise<Map<string, Date>> {
+        const result = new Map<string, Date>();
         if (memberIds.length === 0) {
-            return [];
+            return result;
         }
-        const members = await Member.getBlobByIds(...Formatter.uniqueArray(memberIds));
-        return [...(await this.getTrusted(members, organizationId))];
+        const registrations = await Registration.select()
+            .where('memberId', memberIds)
+            .where('organizationId', organizationId)
+            .whereNot('registeredAt', null)
+            .fetch();
+        const groups = await Group.getByIDs(
+            ...Formatter.uniqueArray(registrations.map((r) => r.groupId)),
+        );
+        const periodEnds = await this.getPeriodEnds(
+            registrations.map((r) => r.periodId),
+            organizationId,
+            now,
+        );
+
+        const spans = registrations
+            .map((registration) => {
+                const group = groups.find((g) => g.id === registration.groupId);
+                const ends = [
+                    periodEnds.get(registration.periodId),
+                    registration.deactivatedAt,
+                    group?.deletedAt,
+                ].filter((date) => !!date);
+                return {
+                    memberId: registration.memberId,
+                    isMembership: group?.type === GroupType.Membership,
+                    start: registration.registeredAt!,
+                    end: Math.min(...ends.map((date) => date.getTime())),
+                };
+            })
+            .filter((span) => span.isMembership)
+            .sort((a, b) => b.end - a.end);
+
+        for (const memberId of memberIds) {
+            let since = now;
+            for (const { start, end } of spans.filter((s) => s.memberId === memberId)) {
+                if (end < since.getTime() - maximumGap) {
+                    break;
+                }
+                if (start < since) {
+                    since = start;
+                }
+            }
+            result.set(memberId, since);
+        }
+        return result;
     }
 
     /**
@@ -99,11 +151,7 @@ export class MemberTrustService {
         now = new Date(),
     ): Promise<Set<string>> {
         const trusted = new Set<string>();
-        const { current, periodEnds } = await this.getCurrentRegistrations(
-            allMembers,
-            organizationId,
-            now,
-        );
+        const current = await this.getCurrentMembers(allMembers, organizationId, now);
         const members = allMembers.filter((m) => current.has(m.id));
         if (members.length === 0) {
             return trusted;
@@ -118,41 +166,24 @@ export class MemberTrustService {
             .fetch();
         const trustedSince = Formatter.luxon(now).minus({ months: trustedAfterMonths }).toJSDate();
 
+        const undecided: string[] = [];
+
         for (const member of members) {
             const row = rows.find((r) => r.memberId === member.id);
-            if (row && row.status !== MemberTrustStatus.Unsubscribed) {
-                if (row.status === MemberTrustStatus.Trusted) {
-                    trusted.add(member.id);
-                }
-                continue;
-            }
-            if (row && row.changedAt > trustedSince) {
-                // Someone who registers again soon keeps the date of the first registration
-                continue;
-            }
-
-            const periods = this.getRegistrations(member, organizationId)
-                .map((r) => {
-                    const end = current.get(member.id)!.includes(r)
-                        ? now
-                        : periodEnds.get(r.periodId)!;
-                    return {
-                        start: r.registeredAt!,
-                        end: r.deactivatedAt && r.deactivatedAt < end ? r.deactivatedAt : end,
-                    };
-                })
-                .sort((a, b) => b.end.getTime() - a.end.getTime());
-            let registeredSince = now;
-            for (const { start, end } of periods) {
-                if (end.getTime() < registeredSince.getTime() - maximumGap) {
-                    break;
-                }
-                if (start < registeredSince) {
-                    registeredSince = start;
-                }
-            }
-            if (registeredSince <= trustedSince) {
+            if (row?.status === MemberTrustStatus.Trusted) {
                 trusted.add(member.id);
+            } else if (
+                !row ||
+                // Someone who registers again keeps the date of the first registration
+                (row.status === MemberTrustStatus.Unsubscribed && row.changedAt <= trustedSince)
+            ) {
+                undecided.push(member.id);
+            }
+        }
+
+        for (const [id, since] of await this.getRegisteredSince(undecided, organizationId, now)) {
+            if (since <= trustedSince) {
+                trusted.add(id);
             }
         }
 
@@ -167,7 +198,7 @@ export class MemberTrustService {
             .where('organizationId', organizationId)
             .where('memberId', member.id)
             .first(false);
-        const { current } = await this.getCurrentRegistrations([member], organizationId);
+        const current = await this.getCurrentMembers([member], organizationId);
         const registeredAt = (
             current.size ? this.getActiveRegistrations(member, organizationId) : []
         )
@@ -200,20 +231,6 @@ export class MemberTrustService {
     }
 
     /**
-     * An administrator moved these members, who were trusted before. The new registration has another date and no
-     * payment, so without this they would be new members again.
-     */
-    static async onMovedByAdmin(memberIds: string[], organizationId: string, userId: string) {
-        await this.store(memberIds, {
-            organizationId,
-            userId,
-            status: MemberTrustStatus.Trusted,
-            reason: MemberTrustReason.Existing,
-            overwrite: false,
-        });
-    }
-
-    /**
      * An administrator unsubscribed these members. Keeps an earlier decision, and does nothing for who is still registered
      * in another group now.
      */
@@ -223,7 +240,7 @@ export class MemberTrustService {
         userId: string,
     ) {
         const members = await Member.getBlobByIds(...Formatter.uniqueArray(memberIds));
-        const { current } = await this.getCurrentRegistrations(members, organizationId);
+        const current = await this.getCurrentMembers(members, organizationId);
         await this.store(
             members.filter((m) => !current.has(m.id)).map((m) => m.id),
             {
@@ -336,7 +353,7 @@ export class MemberTrustService {
         }
         const members = await Member.getBlobByIds(baseId, otherId);
         for (const organizationId of Formatter.uniqueArray(rows.map((r) => r.organizationId))) {
-            const { current } = await this.getCurrentRegistrations(members, organizationId);
+            const current = await this.getCurrentMembers(members, organizationId);
             const find = (id: string) =>
                 rows.find((r) => r.memberId === id && r.organizationId === organizationId);
             const base = find(baseId);

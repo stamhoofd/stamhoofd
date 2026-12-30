@@ -27,7 +27,10 @@ import {
     ResourcePermissions,
     TranslatedString,
 } from '@stamhoofd/structures';
-import { PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import {
+    EventTypeDefaults,
+    PlatformEventTypeSettings,
+} from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -441,6 +444,15 @@ describe('Event types of an organization', () => {
                 addType(OrganizationEventType.create({ name: 'A', icon })),
             ).rejects.toThrow('Invalid icon or color');
         }
+
+        await expect(
+            addType(
+                OrganizationEventType.create({
+                    name: 'A',
+                    defaults: EventTypeDefaults.create({ attendanceDaysBefore: -1 }),
+                }),
+            ),
+        ).rejects.toThrow('Invalid attendanceDaysBefore');
 
         const builtIn = OrganizationMetaData.patch({});
         builtIn.platformEventTypes.addPut(
