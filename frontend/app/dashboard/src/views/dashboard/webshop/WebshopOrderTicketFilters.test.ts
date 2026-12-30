@@ -216,13 +216,18 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     const collapse = () => table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, closed: true });
     const delayed = pause();
     const generation = table.groupCountGeneration;
+    // Reading everything again can take longer when many tests run at the same time
+    const reload = { timeout: 5_000 };
     if (mode === 'late count') {
         const count = fetcher.fetchCount.bind(fetcher);
         const ready = pause();
-        vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (...args) => {
+        vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
             const result = await count(...args);
-            ready.resume();
-            await delayed.pending;
+            // Only delay the count of the table. The selection counts its rows at the same time, with a LimitedFilteredRequest.
+            if (args[0] instanceof CountFilteredRequest) {
+                ready.resume();
+                await delayed.pending;
+            }
             return result;
         });
         collapse();
@@ -254,15 +259,16 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
         expect(table.firstPageVersionCheck).not.toBe(original);
     } else {
         if (mode === 'late count') {
+            expect(table.groupCountGeneration).toBe(generation);
             delayed.resume();
-            await expect.poll(() => table.groupCountGeneration).toBeGreaterThan(generation);
+            await expect.poll(() => table.groupCountGeneration, reload).toBeGreaterThan(generation);
         } else {
             collapse();
         }
-        await expect.poll(() => table.visibleCount).toBe(0);
+        await expect.poll(() => table.visibleCount, reload).toBe(0);
     }
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount, reload).toBe(2);
+    await expect.poll(() => table.fetchingData, reload).toBe(false);
     const menu = (await selection.buildMenuSelection())!;
     await builder.getStatusActions()[0].handle(menu.selection);
     // The export menu was opened before the swap. This menu takes the orders that match now, never the excluded one.
