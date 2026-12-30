@@ -27,8 +27,7 @@ export const belcotaxScope = 'belcotax-manage-api';
  * test user. The numbers are test enterprises of FOD's acceptance environment (§6.2 of "How to
  * access FPS Finances's APIs using the OIDC flow"). Logging in as one while connecting another
  * company simulates a login for the wrong company. Keycloak remembers a consent, so the e2e tests
- * keep the third one for refusing it. Keycloak fails a token request when two logins of the same
- * user give consent at the same time, so the fourth one is kept for one e2e spec of its own.
+ * keep the third one for refusing it.
  */
 export const belcotaxRepresentatives = [
     {
@@ -56,6 +55,16 @@ export const belcotaxRepresentatives = [
         companyNumber: '0999999031',
     },
 ] as const;
+
+/**
+ * Keycloak fails a token request when two logins of the same user give consent at the same time.
+ * The e2e realm therefore has a copy of every representative per Playwright worker, and a test logs
+ * in with the copy of its worker: tests that run at the same time never share a user.
+ */
+export function belcotaxWorkerEmail(email: string, workerId: string | number): string {
+    const [local, domain] = email.split('@');
+    return `${local}+worker${workerId}@${domain}`;
+}
 
 export function buildSsoConfigOutput(
     domains: ReturnType<typeof buildDomains>,
@@ -166,6 +175,10 @@ export type KeycloakBelcotaxOptions = {
      * Public part of the key the backend signs its client assertion with
      */
     publicJwk: JsonWebKey;
+    /**
+     * Adds a copy of every representative per Playwright worker (see `belcotaxWorkerEmail`)
+     */
+    workerCount?: number;
 };
 
 const sevenDays = 7 * 24 * 60 * 60;
@@ -266,16 +279,23 @@ export function buildBelcotaxKeycloakRealm(
                 },
             },
         ],
-        users: belcotaxRepresentatives.map((representative) => ({
-            username: representative.email,
-            email: representative.email,
-            firstName: representative.firstName,
-            lastName: representative.lastName,
-            enabled: true,
-            emailVerified: true,
-            attributes: { customerEcb: [representative.companyNumber] },
-            credentials: [{ type: 'password', value: ssoUserPassword, temporary: false }],
-        })),
+        users: belcotaxRepresentatives.flatMap((representative) =>
+            [
+                representative.email,
+                ...Array.from({ length: belcotax.workerCount ?? 0 }, (_, workerId) =>
+                    belcotaxWorkerEmail(representative.email, workerId),
+                ),
+            ].map((email) => ({
+                username: email,
+                email,
+                firstName: representative.firstName,
+                lastName: representative.lastName,
+                enabled: true,
+                emailVerified: true,
+                attributes: { customerEcb: [representative.companyNumber] },
+                credentials: [{ type: 'password', value: ssoUserPassword, temporary: false }],
+            })),
+        ),
     };
 }
 
@@ -333,7 +353,11 @@ function thumbprint(jwk: JsonWebKey) {
 export async function writeKeycloakRealm(
     context: CliContext,
     redirectUris: string | string[],
-    options: { dirName?: string; belcotaxRedirectUris?: string[] } = {},
+    options: {
+        dirName?: string;
+        belcotaxRedirectUris?: string[];
+        belcotaxWorkerCount?: number;
+    } = {},
 ): Promise<string> {
     const importDir = path.join(
         context.generatedDir,
@@ -349,6 +373,7 @@ export async function writeKeycloakRealm(
         const realm = buildBelcotaxKeycloakRealm({
             redirectUris: options.belcotaxRedirectUris,
             publicJwk: (await readOrCreateBelcotaxClientKey(context)).publicJwk,
+            workerCount: options.belcotaxWorkerCount,
         });
         await fs.writeFile(
             path.join(importDir, 'belcotax-realm.json'),
