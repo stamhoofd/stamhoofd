@@ -65,9 +65,9 @@ test('keeps what was filled in, and does not change the member, when saving fail
 
 test('only asks for a picture where profile pictures are turned on', async () => {
     const { screen } = renderView();
-    await expect.element(screen.getByTestId('profile-picture-input')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('profile-picture-button')).not.toBeInTheDocument();
     await screen.unmount();
-    await expect.element(renderView({ canChangePicture: true }).screen.getByTestId('profile-picture-input')).toBeVisible();
+    await expect.element(renderView({ canChangePicture: true }).screen.getByTestId('profile-picture-button')).toBeVisible();
 });
 
 test.each([
