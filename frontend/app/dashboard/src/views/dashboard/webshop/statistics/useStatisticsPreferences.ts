@@ -1,0 +1,80 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { ref } from 'vue';
+import type { DateRange } from './webshopStatistics';
+import { StatisticsInterval, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
+
+/** What the user chose. Everything else keeps its default. */
+interface StatisticsPreferences {
+    metric?: StatisticsMetric;
+    period?: StatisticsPeriod;
+    /** The dates of the custom period. */
+    range?: DateRange;
+    display?: 'total' | StatisticsInterval;
+    /** The display of the scanned tickets, which fill up the event instead of following the sale. */
+    scanDisplay?: 'total' | StatisticsInterval;
+    /** Whether the line that is compared with continues after today. */
+    future?: boolean;
+    /** `none`, `previous`, `year` or `webshop:` with the id of the other webshop. */
+    comparison?: string;
+}
+
+const generalKey = 'webshop-statistics';
+
+/** A saved value, unless it no longer exists. */
+function getValid<T extends string>(value: unknown, values: T[]): T | undefined {
+    return values.find(v => v === value);
+}
+
+function parseRange(json: string | null): DateRange | undefined {
+    const saved = json ? JSON.parse(json) : null;
+    const start = new Date(saved?.start);
+    const end = new Date(saved?.end);
+    return start <= end ? { start, end } : undefined;
+}
+
+/**
+ * Remembers the choices on this device for the next visit. The comparison and the own dates are remembered per webshop,
+ * because another webshop is for another event. The other choices are the same for all webshops.
+ */
+export function useStatisticsPreferences(webshopId: string) {
+    const comparisonKey = 'webshop-statistics-comparison-' + webshopId;
+    const rangeKey = 'webshop-statistics-range-' + webshopId;
+    const preferences = ref<StatisticsPreferences>({});
+    const report = reportCaughtException('browser.dashboard.webshop_statistics_view');
+
+    async function loadPreferences() {
+        try {
+            const [json, comparison, range] = await Promise.all([generalKey, comparisonKey, rangeKey].map(key => Storage.keyValue.getItem(key)));
+            const saved = json ? JSON.parse(json) : null;
+            preferences.value = {
+                metric: getValid(saved?.metric, Object.values(StatisticsMetric)),
+                period: getValid(saved?.period, Object.values(StatisticsPeriod)),
+                range: parseRange(range),
+                display: getValid(saved?.display, ['total' as const, ...Object.values(StatisticsInterval)]),
+                scanDisplay: getValid(saved?.scanDisplay, ['total' as const, ...Object.values(StatisticsInterval)]),
+                future: typeof saved?.future === 'boolean' ? saved.future : undefined,
+                comparison: comparison ?? undefined,
+                // Chosen while loading
+                ...preferences.value,
+            };
+        } catch (error) {
+            report(error);
+        }
+    }
+
+    function savePreferences(changes: StatisticsPreferences) {
+        preferences.value = { ...preferences.value, ...changes };
+        const { comparison, range, ...general } = preferences.value;
+        if (changes.comparison) {
+            Storage.keyValue.setItem(comparisonKey, changes.comparison).catch(report);
+            return;
+        }
+        if (changes.range) {
+            Storage.keyValue.setItem(rangeKey, JSON.stringify(changes.range)).catch(report);
+        }
+        Storage.keyValue.setItem(generalKey, JSON.stringify(general)).catch(report);
+    }
+
+    return { preferences, loadPreferences, savePreferences };
+}

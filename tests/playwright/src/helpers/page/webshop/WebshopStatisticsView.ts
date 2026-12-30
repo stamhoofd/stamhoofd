@@ -25,16 +25,17 @@ export class WebshopStatisticsView {
     }
 
     /**
-     * Total of the graph that is currently selected (the revenue over all time by default).
+     * The revenue of the chosen period and filters (everything by default).
      */
-    get graphTotal(): Locator {
-        return this.view.getByTestId('graph').getByTestId('graph-value');
+    get revenue(): Locator {
+        return this.view.getByTestId('graph-value');
     }
 
     get fetchErrorToast(): Locator {
         return this.page.getByTestId('statistics-fetch-error-toast');
     }
 
+    /** How many are sold, with the unit. */
     getProductAmount(productName: string): Locator {
         return this.view
             .getByTestId('statistics-product-row')

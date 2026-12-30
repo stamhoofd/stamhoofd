@@ -268,7 +268,7 @@ test.each([
         global: {
             provide: { $context: context },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true, LoadingViewTransition: true },
+            stubs: { STNavigationBar: true, IntervalChart: true, LoadingViewTransition: true },
         },
     };
     if (view === 'statistics') {
@@ -276,13 +276,15 @@ test.each([
     } else {
         render(WebshopSeatingView, options);
     }
-    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
+    if (view === 'statistics') {
+        await expect.element(page.getByTestId('statistics-failed')).toHaveTextContent(Toast.fromError(manager.orderAccessError()).message);
+        await expect.element(page.getByTestId('statistics-orders-count')).not.toBeInTheDocument();
+    } else {
+        await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
+    }
     if (stored !== 'during read') {
         expect(seating).not.toHaveBeenCalled();
         expect(stream).not.toHaveBeenCalled();
-    }
-    if (view === 'statistics') {
-        await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('-');
     }
 });
 
@@ -339,13 +341,14 @@ test('clears loaded statistics without interaction when another tab loses access
         global: {
             provide: { $context: context },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
+            stubs: { STNavigationBar: true, IntervalChart: true },
         },
     });
     const count = page.getByTestId('statistics-orders-count');
     await expect.element(count).toHaveTextContent('1');
     await revokeInAnotherTab();
-    await expect.element(count).toHaveTextContent('-');
+    await expect.element(count).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('statistics-failed')).toBeInTheDocument();
 });
 
 async function openOrderList(grouped: boolean) {

@@ -466,7 +466,16 @@ async function loadWebshopProperties() {
 defineRoute({
     url: Routes.Orders,
     component: async () => (await import('./orders/WebshopOrdersView.vue')).default,
-    defaultProperties: () => ({ webshopManager: webshopManager.value }),
+    defaultProperties: async () => {
+        try {
+            // The filters on articles need the full webshop, also to read a filter in the URL
+            await webshopManager.value.loadWebshopIfNeeded(false);
+        } catch (e) {
+            // The table still opens, without those filters
+            console.error(e);
+        }
+        return { webshopManager: webshopManager.value };
+    },
 });
 
 defineRoute({

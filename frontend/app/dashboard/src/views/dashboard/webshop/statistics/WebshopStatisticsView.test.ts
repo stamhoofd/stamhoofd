@@ -1,19 +1,37 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { GraphViewConfiguration } from '@stamhoofd/components/views/GraphViewConfiguration.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { OrderData, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { Cart, CartItem, CartItemPrice, OrderData, Organization, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, type PropType } from 'vue';
 import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import { StatisticsPeriod } from './webshopStatistics';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
+
+// The preferences of the page, such as the comparison, are shared by all webshops
+beforeEach(async () => {
+    await Storage.keyValue.removeItem('webshop-statistics');
+});
+
+function renderStatistics(manager: WebshopManager, context: SessionContext) {
+    // Without this the page also downloads the webshop, for the current stock
+    vi.spyOn(manager, 'loadWebshop').mockImplementation(async () => await manager.loadWebshopIfNeeded(false));
+    return render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, IntervalChart: true },
+            directives: { tooltip: () => {} },
+        },
+    });
+}
 
 test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
     const context = new SessionContext(null, Platform.create({}));
@@ -35,16 +53,9 @@ test('recovers the remaining payment before publishing statistics after an empty
     vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValue();
     const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[1].clone());
 
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
-        },
-    });
+    renderStatistics(manager, context);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
-    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50 / bestelling');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50');
     expect(refresh).toHaveBeenCalledExactlyOnceWith('b', manager.syncSignal);
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
@@ -68,14 +79,7 @@ test.each([[499_0000, false], [501_0000, true]])('[Regression] only asks for a r
         await manager.database.delete();
     });
 
-    const result = render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
-        },
-    });
+    const result = renderStatistics(manager, context);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('1');
     // Asked five seconds after the statistics are loaded
     const delayed = () => timeout.mock.calls.filter(([, delay]) => delay === 5000).map(([handler]) => handler as () => void);
@@ -118,14 +122,7 @@ test('closing statistics during a ticket write does not reopen the database or s
         Toast.removeListener(toasts);
         await manager.database.delete();
     });
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
-        },
-    });
+    renderStatistics(manager, context);
     await expect.poll(() => download.mock.calls.length).toBe(1);
     await expect(download.mock.results[0].value).rejects.toMatchObject({ name: 'AbortError' });
     expect(write).toHaveBeenCalledOnce();
@@ -234,21 +231,15 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
         }
     });
 
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
-        },
-    });
+    renderStatistics(manager, context);
 
+    const failure = page.getByTestId('statistics-failed');
     if (scenario.startsWith('denied')) {
-        await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(denied).message);
+        await expect.element(failure).toHaveTextContent('Geen toegang');
         expect(ticketStream).not.toHaveBeenCalled();
         expect(stream).toHaveBeenCalledTimes(scenario === 'denied orders' ? 0 : 1);
     } else if (missing) {
-        await expect.poll(() => toasts.length).toBe(1);
+        await expect.element(failure).toBeInTheDocument();
         expect((await store.get('a'))?.id).toBe('a');
         if (!beforePage) {
             expect(manager.orders.hasCompletedSync).toBe(false);
@@ -262,12 +253,24 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
     const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
     const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
     const error = scenario.startsWith('denied') ? denied : scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
-    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
-    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(ordersComplete ? '2' : '-');
-    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(ordersComplete ? '€ 1,50 / bestelling' : '-');
-    await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent(complete ? '1' : '-');
-    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(complete ? '1 gescand' : '-');
-    expect(toasts).toHaveLength(1);
+    const scanned = page.getByTestId('statistics-tickets-scanned');
+    if (ordersComplete) {
+        // The orders are complete: a message says that something is missing
+        await expect.poll(() => toasts.map(toast => toast.message)).toEqual([Toast.fromError(error).message]);
+        await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
+        await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50');
+    } else {
+        // No numbers at all, instead of numbers that are too low
+        await expect.element(failure).toHaveTextContent(Toast.fromError(error).message);
+        await expect.element(page.getByTestId('statistics-orders-count')).not.toBeInTheDocument();
+        expect(toasts).toHaveLength(0);
+    }
+    if (complete) {
+        await expect.element(scanned).toHaveTextContent('1');
+        await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent('van één ticket');
+    } else {
+        await expect.element(scanned).not.toBeInTheDocument();
+    }
     expect(refresh).toHaveBeenCalledTimes(missing && !beforePage ? 1 : 0);
     if (recovered || newer) {
         expect(manager.database.unsavedPayments.has('b')).toBe(newer);
@@ -298,21 +301,14 @@ test('closing during the statistics payment check stops the offline warning', as
         Toast.removeListener(toasts);
         await manager.database.delete();
     });
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView: true },
-        },
-    });
+    renderStatistics(manager, context);
     await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
     expect.soft(stream).toHaveBeenCalledWith(expect.objectContaining({ signal }));
     expect.soft(check).toHaveBeenCalledWith(signal);
     expect(toasts).toHaveLength(0);
 });
 
-test.each(['downloaded', 'offline scan', 'offline undo'])('loads revenue, order and scan graphs from the same webshop session (%s)', async (scenario) => {
+test.each(['downloaded', 'offline scan', 'offline undo'])('counts revenue, orders and scans from the same webshop session (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -340,34 +336,14 @@ test.each(['downloaded', 'offline scan', 'offline undo'])('loads revenue, order 
         vi.mocked(manager.tickets.fetchAllUpdated).mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
     }
     const scans = vi.spyOn(manager.tickets, 'streamAll');
-    let graphs: GraphViewConfiguration[][] = [];
-    const GraphView = defineComponent({
-        props: { configurations: { type: Array as PropType<GraphViewConfiguration[][]>, required: true } },
-        setup(props) {
-            graphs = props.configurations;
-            return () => null;
-        },
-    });
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, GraphView },
-        },
-    });
-    await expect.poll(() => graphs.flat().length).toBe(3);
-    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(`${expected} gescand`);
-    scans.mockClear();
-    const totals = await Promise.all(graphs.flat().map(async (graph) => {
-        const result = await graph.load(graph.options![0]);
-        return result.data[0].values.reduce((sum, value) => sum + value, 0);
-    }));
-    expect(totals).toEqual([order.data.totalPrice, 1, expected]);
+    renderStatistics(manager, context);
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(`${expected}`);
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 1');
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('1');
     expect(scans).toHaveBeenCalledExactlyOnceWith(expect.any(Function), manager.syncSignal);
 });
 
-test('closing the webshop during a real graph stream is silent', async () => {
+test('closing the webshop while the orders are read is silent', async () => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
@@ -386,22 +362,121 @@ test('closing the webshop during a real graph stream is silent', async () => {
     });
     const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id });
     await new OrdersStore({ database: manager.database }).putAll([order]);
-    const read = manager.orders.stream.bind(manager.orders);
-    const stream = vi.spyOn(manager.orders, 'stream').mockImplementationOnce(read).mockImplementationOnce(async ({ signal }) => {
+    const stream = vi.spyOn(manager.orders, 'stream').mockImplementationOnce(async ({ signal }) => {
         manager.closeDatabase();
         signal!.throwIfAborted();
         return 0;
     });
-    render(WebshopStatisticsView, {
-        props: { webshopManager: manager },
-        global: {
-            provide: { $context: context },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true },
-        },
-    });
-    await expect.poll(() => stream.mock.settledResults[1]?.type).toBe('rejected');
+    renderStatistics(manager, context);
+    await expect.poll(() => stream.mock.settledResults[0]?.type).toBe('rejected');
     await new Promise(resolve => setTimeout(resolve, 0));
     expect.soft(log).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }));
     expect(toasts).toHaveLength(0);
+});
+
+/** A webshop with an order of two articles, and one ticket that is not scanned. */
+async function openStatistics(organization: Organization | null = null) {
+    const context = new SessionContext(organization, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const products = [['Toegang', 10_0000], ['Drankkaart', 20_0000]].map(([name, price]) => Product.create({ name: name as string, prices: [ProductPrice.create({ price: price as number })] }));
+    const items = products.map(product => CartItem.create({ product, productPrice: product.prices[0], calculatedPrices: [CartItemPrice.create({ price: product.prices[0].price })] }));
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id, data: OrderData.create({ cart: Cart.create({ items }) }) });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1 });
+    await new OrdersStore({ database: manager.database }).putAll([order]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id, products }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    return { manager, context, ticket };
+}
+
+test('choosing an article only counts that article, until the choice is cleared', async () => {
+    const { manager, context } = await openStatistics();
+    renderStatistics(manager, context);
+    const revenue = page.getByTestId('graph-value');
+    await expect.element(revenue).toHaveTextContent('€ 30');
+    await page.getByTestId('statistics-product-row').filter({ hasText: 'Toegang' }).click();
+    await expect.element(revenue).toHaveTextContent('€ 10');
+    // A payment is for the whole order
+    await expect.element(page.getByTestId('statistics-payment-status')).not.toBeInTheDocument();
+    await page.getByTestId('statistics-clear').click();
+    await expect.element(revenue).toHaveTextContent('€ 30');
+});
+
+test('shows a new scan by itself', async () => {
+    const { manager, context, ticket } = await openStatistics();
+    renderStatistics(manager, context);
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).not.toBeInTheDocument();
+    ticket.scannedAt = new Date();
+    vi.spyOn(manager, 'syncAll').mockImplementation(async () => {
+        await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+        await manager.settings.set(WebshopSettingsKeys.TicketsChangeToken, crypto.randomUUID());
+    });
+    // Coming back to the page does not wait for the next update
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent('1');
+});
+
+test('loads again after a failure', async () => {
+    const { manager, context } = await openStatistics();
+    vi.mocked(manager.orders.fetchAllUpdated).mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    renderStatistics(manager, context);
+    await page.getByTestId('statistics-failed').getByRole('button').click();
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+});
+
+test('[Regression] stops looking for new orders when the page is closed while it loads', async () => {
+    const { manager, context } = await openStatistics();
+    let finish!: () => void;
+    const download = vi.mocked(manager.orders.fetchAllUpdated).mockReturnValueOnce(new Promise(resolve => finish = resolve));
+    const read = vi.spyOn(manager, 'assertCachedOrderAccess');
+    const timeout = vi.spyOn(window, 'setTimeout');
+    onTestFinished(() => timeout.mockRestore());
+    const result = renderStatistics(manager, context);
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await result.unmount();
+    finish();
+    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length)
+        // Before and after reading the tickets, and at the end
+        .toBe(4);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(timeout.mock.calls.filter(([, delay]) => delay! >= 15_000)).toHaveLength(0);
+});
+
+test('[Regression] the period moves along when the page stays open after midnight', async () => {
+    const { manager, context } = await openStatistics();
+    await Storage.keyValue.setItem('webshop-statistics', JSON.stringify({ period: StatisticsPeriod.Today }));
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    renderStatistics(manager, context);
+    const revenue = page.getByTestId('graph-value');
+    await expect.element(revenue).toHaveTextContent('€ 30');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(revenue).toHaveTextContent('€ 0');
+});
+
+test.each([[true, true], [false, false]])('[Regression] only compares with webshops whose statistics the user can open (%s)', async (canRead, isShown) => {
+    const other = WebshopPreview.create({ id: crypto.randomUUID() });
+    const { manager, context } = await openStatistics(Organization.create({ webshops: [other] }));
+    // Without read access, the user can still scan the tickets of the other webshop
+    vi.mocked(context.auth.canAccessWebshop).mockImplementation((webshop, _, includesScanning = true) => webshop.id !== other.id || canRead || includesScanning);
+    renderStatistics(manager, context);
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    const button = page.getByRole('button', { name: 'Vergelijken met' });
+    if (isShown) {
+        await expect.element(button).toBeInTheDocument();
+    } else {
+        await expect.element(button).not.toBeInTheDocument();
+    }
 });
