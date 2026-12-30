@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { EncryptedDataService } from '@stamhoofd/backend/services/EncryptedDataService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { EncryptedDataKey, EncryptionKey, OrganizationFactory, UserFactory } from '@stamhoofd/models';
-import { appToUri, EncryptionKeyType, Permissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { appToUri, EncryptionKeyType, judicialRecordFeatureFlag, Permissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
@@ -53,6 +53,10 @@ for (const mode of ['organization', 'platform'] as const) {
 
         test('a full admin registers the first key and approves a second one with it', async ({ page }) => {
             const organization = mode === 'organization' ? await new OrganizationFactory({}).create() : null;
+            if (organization) {
+                organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+                await organization.save();
+            }
             if (organization) {
                 await createPlatformKey();
             }

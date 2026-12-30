@@ -6,6 +6,7 @@ import { MemberResponsibility } from '../MemberResponsibility.js';
 import { Organization } from '../Organization.js';
 import { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
 import { Platform, PlatformConfig } from '../Platform.js';
+import { UmbrellaOrganization } from '../UmbrellaOrganization.js';
 import { JudicialRecordReviewDecision } from '../members/JudicialRecordReview.js';
 import type {
     JudicialRecordCurrentRecord,
@@ -689,6 +690,45 @@ describe('JudicialRecordHelper.asksForExtract', () => {
             ).toBe(expected);
         },
     );
+
+    test.each([
+        [UmbrellaOrganization.KSA, false],
+        [UmbrellaOrganization.FOS, false],
+        [UmbrellaOrganization.ScoutsEnGidsenVlaanderen, false],
+        [UmbrellaOrganization.ChiroNationaal, true],
+        [null, true],
+    ])(
+        'in organization mode a group of umbrella organization %s that turned the feature on gives %s',
+        (umbrellaOrganization, expected) => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            const organization = createOrganization(
+                [createResponsibility(18)],
+                [judicialRecordFeatureFlag],
+            );
+            organization.meta.umbrellaOrganization = umbrellaOrganization;
+
+            expect(
+                JudicialRecordHelper.asksForExtract({
+                    platform: createPlatform([], []),
+                    organization,
+                }),
+            ).toBe(expected);
+        },
+    );
+
+    test('on a platform the umbrella organization of an organization does not matter', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = createOrganization([]);
+        organization.meta.umbrellaOrganization = UmbrellaOrganization.KSA;
+
+        expect(
+            JudicialRecordHelper.asksForExtract({
+                platform: createPlatform([createResponsibility(18)]),
+                organization,
+            }),
+        ).toBe(true);
+    });
 });
 
 describe('JudicialRecordHelper.getStoredStatus', () => {

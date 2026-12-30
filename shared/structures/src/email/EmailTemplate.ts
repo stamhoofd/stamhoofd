@@ -13,7 +13,11 @@ import type { Replacement } from '../endpoints/EmailRequest.js';
 import { EmailContent, getEmailContentForLanguage } from './EmailContent.js';
 import { EmailRecipientFilterType } from './EmailRecipientFilterType.js';
 import { ExampleReplacements } from './exampleReplacements.js';
-import { judicialRecordFeatureFlag } from '../helpers/judicialRecordFeature.js';
+import {
+    canUseJudicialRecordFeature,
+    judicialRecordFeatureFlag,
+} from '../helpers/judicialRecordFeature.js';
+import type { OrganizationMetaData } from '../OrganizationMetaData.js';
 import type { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
 
 export enum EmailTemplateType {
@@ -730,7 +734,11 @@ export class EmailTemplate extends AutoEncoder {
 
     static allowOrganizationLevel(
         type: EmailTemplateType,
-        organization: { id: string; privateMeta: OrganizationPrivateMetaData | null | undefined },
+        organization: {
+            id: string;
+            meta: OrganizationMetaData;
+            privateMeta: OrganizationPrivateMetaData | null | undefined;
+        },
         platform: { membershipOrganizationId: string | null },
     ): boolean {
         if (!organization) {
@@ -760,6 +768,7 @@ export class EmailTemplate extends AutoEncoder {
                 // In platform mode the platform sends these emails
                 return (
                     STAMHOOFD.userMode === 'organization' &&
+                    canUseJudicialRecordFeature(organization) &&
                     !!organization.privateMeta?.featureFlags.includes(judicialRecordFeatureFlag)
                 );
         }
