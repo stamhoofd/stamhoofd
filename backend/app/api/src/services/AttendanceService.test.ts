@@ -24,6 +24,7 @@ import {
     BalanceItemType,
     Parent,
     BooleanStatus,
+    CountFilteredRequest,
     EventMeta,
     File,
     Image,
@@ -47,7 +48,9 @@ import {
     AttendanceChange,
     AttendanceChanges,
     AttendanceResult,
+    AttendanceTotalsRequest,
     AttendeesVisibility,
+    CompareAttendancesRequest,
 } from '@stamhoofd/structures/attendance/Attendance.js';
 import {
     MemberTrustReason,
@@ -65,6 +68,8 @@ import { GetEventAttendancesEndpoint } from '../endpoints/global/events/GetEvent
 import { GetMemberEventAttendanceEndpoint } from '../endpoints/global/events/GetMemberEventAttendanceEndpoint.js';
 import { GetUserAttendancesEndpoint } from '../endpoints/global/events/GetUserAttendancesEndpoint.js';
 import { PatchEventAttendancesEndpoint } from '../endpoints/global/events/PatchEventAttendancesEndpoint.js';
+import { CompareAttendancesEndpoint } from '../endpoints/global/members/CompareAttendancesEndpoint.js';
+import { GetAttendanceTotalsEndpoint } from '../endpoints/global/members/GetAttendanceTotalsEndpoint.js';
 import { GetMemberAttendancesEndpoint } from '../endpoints/global/members/GetMemberAttendancesEndpoint.js';
 import { GetMembersEndpoint } from '../endpoints/global/members/GetMembersEndpoint.js';
 import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTrustEndpoint.js';
@@ -1485,6 +1490,291 @@ describe('AttendanceService', () => {
                 }),
             ]);
             expect(notRecorded.id).toBeDefined();
+        });
+    });
+
+    describe('Comparing members', () => {
+        async function compare(
+            members: { id: string }[],
+            user: User,
+            organization: Organization,
+            page: Partial<LimitedFilteredRequest> = {},
+        ) {
+            const request = Request.post({
+                path: '/organization/members/attendances',
+                host: organization.getApiHost(),
+                headers: await headers(user),
+                body: CompareAttendancesRequest.create({
+                    memberIds: members.map((m) => m.id),
+                    page: new LimitedFilteredRequest({ limit: 40, ...page }),
+                }),
+            });
+            return (await testServer.test(new CompareAttendancesEndpoint(), request)).body;
+        }
+
+        async function getTotals(
+            members: { id: string }[],
+            user: User,
+            organization: Organization,
+            filter: StamhoofdFilter = null,
+        ) {
+            const request = Request.post({
+                path: '/organization/members/attendance-totals',
+                host: organization.getApiHost(),
+                headers: await headers(user),
+                body: AttendanceTotalsRequest.create({
+                    memberIds: members.map((m) => m.id),
+                    request: new CountFilteredRequest({ filter }),
+                }),
+            });
+            return (await testServer.test(new GetAttendanceTotalsEndpoint(), request)).body;
+        }
+
+        /** Two groups, with an event for both 10 days ago and one for only the first group 20 days ago */
+        async function initEvents() {
+            const { organization, group, admin } = await init();
+            const other = await createGroup(organization, 'Alten');
+            const { member: amira } = await createMember(organization, group, 'Amira');
+            const { member: bram } = await createMember(organization, group, 'Bram');
+            const { member: chris } = await createMember(organization, other, 'Chris');
+            const record = async (
+                groups: Group[],
+                daysAgo: number,
+                present: Member,
+                meta: Partial<EventMeta> = {},
+            ) => {
+                const event = await createEvent(organization, groups, meta, {
+                    startDate: new Date(Date.now() - daysAgo * day),
+                    endDate: new Date(Date.now() - daysAgo * day + 1000),
+                });
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: present.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]);
+                return event;
+            };
+            const both = await record([group, other], 10, amira);
+            const first = await record([group], 20, bram);
+            return { organization, group, other, admin, amira, bram, chris, both, first, record };
+        }
+
+        const { Present, Absent } = AttendanceResult;
+
+        test('Lists the last event first, with only the results of the given members', async () => {
+            const { organization, admin, amira, bram, chris, both, first } = await initEvents();
+
+            const { results, next } = await compare([amira, chris], admin, organization);
+            expect(results.map((e) => [e.id, e.results])).toEqual([
+                [
+                    both.id,
+                    new Map([
+                        [amira.id, Present],
+                        [chris.id, Absent],
+                    ]),
+                ],
+                [first.id, new Map([[amira.id, Absent]])],
+            ]);
+            expect(next).toBeUndefined();
+
+            // Not the event that was not meant for any of them
+            expect((await compare([chris], admin, organization)).results.map((e) => e.id)).toEqual([
+                both.id,
+            ]);
+            expect(await getTotals([amira, bram, chris], admin, organization)).toIncludeSameMembers(
+                [
+                    expect.objectContaining({ id: amira.id, present: 1, excused: 0, absent: 1 }),
+                    expect.objectContaining({ id: bram.id, present: 1, excused: 0, absent: 1 }),
+                    expect.objectContaining({ id: chris.id, present: 0, excused: 0, absent: 1 }),
+                ],
+            );
+        });
+
+        test('Loads every event once, page by page, also when they start together', async () => {
+            const { organization, group, admin, amira, both, first, record } = await initEvents();
+            const together = await record([group], 20, amira);
+            together.startDate = first.startDate;
+            await together.save();
+
+            const ids: string[] = [];
+            let page: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({ limit: 1 });
+            while (page) {
+                const response = await compare([amira], admin, organization, page);
+                ids.push(...response.results.map((e) => e.id));
+                page = response.next;
+                expect(ids.length).toBeLessThan(5);
+            }
+            expect(ids).toEqual([both.id, ...[first.id, together.id].sort()]);
+        });
+
+        test('Filters the events on their period and name', async () => {
+            const { organization, admin, amira, both, first } = await initEvents();
+            const previous = await new RegistrationPeriodFactory({
+                organization,
+                startDate: new Date(Date.now() - 600 * day),
+                endDate: new Date(Date.now() - 301 * day),
+            }).create();
+            first.startDate = new Date(Date.now() - 400 * day);
+            first.name = 'Kampweekend';
+            await first.save();
+
+            const cases: [StamhoofdFilter, string][] = [
+                [{ periodId: { $in: [previous.id] } }, first.id],
+                [{ periodId: { $in: [organization.periodId] } }, both.id],
+                [{ name: { $contains: 'kamp' } }, first.id],
+            ];
+            for (const [filter, id] of cases) {
+                const { results } = await compare([amira], admin, organization, { filter });
+                expect(results.map((e) => e.id)).toEqual([id]);
+                expect(await getTotals([amira], admin, organization, filter)).toMatchObject([
+                    { total: 1 },
+                ]);
+            }
+        });
+
+        test('An administrator only gets results of members and events they can access', async () => {
+            const { organization, group, amira, chris, both, first, record } = await initEvents();
+            const hidden = await record([group], 5, amira, { visible: false });
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Groups,
+                    group.id,
+                    PermissionLevel.Read,
+                ),
+            }).create();
+
+            const { results } = await compare([amira, chris], limited, organization);
+            expect(results.map((e) => e.id)).toEqual([both.id, first.id]);
+            expect(results.map((e) => e.id)).not.toContain(hidden.id);
+            expect([...results[0].results.keys()]).toEqual([amira.id]);
+            expect(await getTotals([amira, chris], limited, organization)).toMatchObject([
+                { id: amira.id, total: 2 },
+            ]);
+            expect((await compare([chris], limited, organization)).results).toEqual([]);
+            expect(await getTotals([chris], limited, organization)).toEqual([]);
+        });
+
+        test('Continues after hidden events, without showing that they exist', async () => {
+            const { organization, group, amira, bram, both, first, record } = await initEvents();
+            for (const daysAgo of [5, 6, 15, 30]) {
+                await record([group], daysAgo, amira, { visible: false });
+            }
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Groups,
+                    group.id,
+                    PermissionLevel.Read,
+                ),
+            }).create();
+
+            const page = await compare([amira, bram], limited, organization, { limit: 1 });
+            expect(page.results.map((e) => e.id)).toEqual([both.id]);
+            const last = await compare([amira, bram], limited, organization, page.next);
+            expect(last.results.map((e) => e.id)).toEqual([first.id]);
+            expect(last.next).toBeUndefined();
+        });
+
+        test('Access to an event or its waiting list gives no access to the attendance of its members', async () => {
+            const { organization, admin, amira } = await initEvents();
+            const waitingList = await new GroupFactory({
+                organization,
+                type: GroupType.WaitingList,
+            }).create();
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+                waitingListId: waitingList.id,
+            }).create();
+            const event = await createEvent(organization, null, {}, { group: eventGroup });
+            for (const group of [eventGroup, waitingList]) {
+                await new RegistrationFactory({ member: amira, group }).create();
+            }
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Events,
+                    event.id,
+                    PermissionLevel.Full,
+                ),
+            }).create();
+
+            expect((await compare([amira], admin, organization)).results).toHaveLength(2);
+            expect((await compare([amira], limited, organization)).results).toEqual([]);
+            expect(await getTotals([amira], limited, organization)).toEqual([]);
+            await expect(getMemberAttendances(amira.id, limited, organization)).rejects.toThrow();
+        });
+
+        test('Contains the reasons, and who can change the results', async () => {
+            const { organization, group, admin, amira, bram, both, first } = await initEvents();
+            await change(first.id, admin, organization, [
+                AttendanceChange.create({
+                    memberId: amira.id,
+                    answer: AttendanceAnswer.Absent,
+                    result: AttendanceResult.Excused,
+                    reason: 'Ziek',
+                }),
+            ]);
+            const limited = await new UserFactory({
+                organization,
+                permissions: permissions(
+                    PermissionsResourceType.Groups,
+                    group.id,
+                    PermissionLevel.Read,
+                ),
+            }).create();
+
+            for (const [user, canEdit] of [
+                [admin, true],
+                [limited, false],
+            ] as const) {
+                const { results } = await compare([amira, bram], user, organization);
+                expect(results.map((e) => [e.id, e.canEdit, e.reasons])).toEqual([
+                    [both.id, canEdit, new Map()],
+                    [first.id, canEdit, new Map([[amira.id, 'Ziek']])],
+                ]);
+            }
+            expect(
+                (await compare([bram], limited, organization)).results.map((e) => e.reasons),
+            ).toEqual([new Map(), new Map()]);
+            await expect(
+                change(first.id, limited, organization, [
+                    AttendanceChange.create({
+                        memberId: amira.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]),
+            ).rejects.toThrow();
+        });
+
+        test('Never contains events of another organization', async () => {
+            const { organization, amira } = await initEvents();
+            const other = await init();
+
+            expect((await compare([amira], other.admin, other.organization)).results).toEqual([]);
+            expect(await getTotals([amira], other.admin, other.organization)).toMatchObject([
+                { total: 0 },
+            ]);
+            await expect(compare([amira], other.admin, organization)).rejects.toThrow();
+            await expect(getTotals([amira], other.admin, organization)).rejects.toThrow();
+        });
+
+        test('Is not for members, organizations without the feature or too many members', async () => {
+            const { organization, group, admin } = await init();
+            const { member, user } = await createMember(organization, group, 'Amira');
+            await expect(compare([member], user, organization)).rejects.toThrow();
+            await expect(getTotals([member], user, organization)).rejects.toThrow();
+
+            const many = Array.from({ length: 201 }, (_, i) => ({ id: i.toString() }));
+            await expect(compare(many, admin, organization)).rejects.toThrow(/at most 200/);
+            await expect(getTotals(many, admin, organization)).rejects.toThrow(/at most 200/);
+
+            organization.privateMeta.featureFlags = [];
+            await organization.save();
+            await expect(compare([member], admin, organization)).rejects.toThrow(/not use/);
+            await expect(getTotals([member], admin, organization)).rejects.toThrow(/not use/);
         });
     });
 

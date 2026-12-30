@@ -8,9 +8,7 @@
                 <strong class="value">{{ value }}</strong> {{ title }}
             </p>
             <!-- The legend says the same in text -->
-            <div class="bar" aria-hidden="true">
-                <span v-for="item of segments" :key="item.key" class="segment" :data-variant="item.variant" :style="{ flexGrow: item.value }" />
-            </div>
+            <STProportionLine class="line" :items="items" />
             <ul class="legend">
                 <li v-for="item of items" :key="item.key" class="item">
                     <span class="dot" :data-variant="item.variant" />
@@ -22,11 +20,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import STCard from '../layout/STCard.vue';
 import type { ProportionBarItem } from './ProportionBarItem.ts';
+import STProportionLine from './STProportionLine.vue';
 
-const props = defineProps<{
+defineProps<{
     /** The large number at the start of the headline. */
     value: number | string;
     /** Translated text after the large number, such as "van de 12 keer aanwezig". */
@@ -40,8 +38,6 @@ const props = defineProps<{
 const emit = defineEmits<{
     click: [event: MouseEvent];
 }>();
-
-const segments = computed(() => props.items.filter(item => item.value > 0));
 </script>
 
 <style scoped lang="scss">
@@ -63,24 +59,8 @@ const segments = computed(() => props.items.filter(item => item.value > 0));
     }
 }
 
-.bar {
-    display: flex;
-    gap: 3px;
-    height: 12px;
+.line {
     margin-top: 14px;
-    border-radius: 6px;
-    overflow: hidden;
-
-    &:empty {
-        background: $color-background-shade-darker;
-    }
-}
-
-.segment {
-    flex: 1 1 0;
-    // A small part of a large total stays visible
-    min-width: 4px;
-    border-radius: 3px;
 }
 
 .legend {
@@ -105,10 +85,6 @@ const segments = computed(() => props.items.filter(item => item.value > 0));
     width: 9px;
     height: 9px;
     border-radius: 50%;
-}
-
-.segment,
-.dot {
     background: $color-gray-1;
 
     &[data-variant='success'] {

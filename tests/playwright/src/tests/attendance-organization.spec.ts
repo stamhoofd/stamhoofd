@@ -319,4 +319,67 @@ test.describe('Attendance', () => {
         await expect(page.getByRole('heading', { name: 'Lotte' }).last()).toBeVisible();
         await expect(box).toHaveCount(0);
     });
+
+    test('an administrator compares the attendance of the members in a table', async ({ page }) => {
+        const createPast = async (name: string, daysAgo: number, results: [Member, AttendanceResult][]) => {
+            const { meta } = (await Event.getByID(eventId))!;
+            const startDate = new Date(Date.now() - daysAgo * day);
+            const event = await new EventFactory({ organization, name, typeId: OrganizationEventType.DEFAULT_ID, startDate, endDate: new Date(startDate.getTime() + hour), meta }).create();
+            for (const [member, result] of results) {
+                const attendance = new Attendance();
+                Object.assign(attendance, { eventId: event.id, memberId: member.id, result });
+                await attendance.save();
+            }
+        };
+        await createPast('Stemvorming', 2, [[lotte, AttendanceResult.Present], [mats, AttendanceResult.Absent]]);
+        await createPast('Concert', 1, [[lotte, AttendanceResult.Present], [mats, AttendanceResult.Excused]]);
+
+        await signIn(page, admin);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
+        await expect(page.getByRole('button', { name: 'Open Mats Peeters' })).toBeVisible();
+        await page.getByTestId('more-button').click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Aanwezigheden' }).click();
+
+        // The last event first
+        const view = page.getByTestId('compare-attendances-view');
+        const getStatuses = async (name: string) => await view.getByRole('row').filter({ hasText: name }).getByRole('img').evaluateAll(icons => icons.map(icon => icon.getAttribute('aria-label')));
+        await expect.poll(() => getStatuses('Lotte')).toEqual(['Aanwezig', 'Aanwezig']);
+        expect(await getStatuses('Mats')).toEqual(['Verontschuldigd', 'Afwezig']);
+        await view.getByRole('img', { name: 'Afwezig' }).hover();
+        await expect(page.getByRole('tooltip')).toContainText('Stemvorming');
+
+        // Correct one, with a reason
+        await view.getByRole('img', { name: 'Afwezig' }).click();
+        const menuItem = (name: string) => page.getByTestId('context-menu-item').filter({ hasText: name });
+        await menuItem('Verontschuldigd').click();
+        const reason = page.getByRole('textbox', { name: 'Reden' });
+        await reason.fill('Op kamp');
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        await expect(reason).toHaveCount(0);
+        await expect.poll(() => getStatuses('Mats')).toEqual(['Verontschuldigd', 'Verontschuldigd']);
+        const event = (await Event.select().where('name', 'Stemvorming').first(true));
+        expect(await Attendance.select().where('eventId', event.id).where('memberId', mats.id).first(true)).toMatchObject({ result: AttendanceResult.Excused, reason: 'Op kamp' });
+
+        // And see the reason again
+        await view.getByRole('row').filter({ hasText: 'Mats' }).getByRole('img').nth(1).click();
+        await menuItem('Reden bekijken of wijzigen').click();
+        await expect(reason).toHaveValue('Op kamp');
+        await page.getByRole('button', { name: 'Annuleren' }).click();
+        await expect(reason).toHaveCount(0);
+
+        // The name opens the member above the comparison
+        const member = page.locator('.member-segmented-view');
+        await view.getByRole('button', { name: /Mats/ }).click();
+        await expect(member).toContainText('2 verontschuldigd');
+        await page.keyboard.press('Escape');
+        await expect(member).toHaveCount(0);
+
+        await view.getByRole('radio', { name: 'Samenvatting' }).click();
+        const mine = view.getByTestId('attendance-totals').filter({ hasText: 'Mats Peeters' });
+        await expect(mine).toContainText('0 van de 2 keer');
+        await expect(mine).toContainText('100% verontschuldigd');
+        await expect(view.getByTestId('attendance-totals').filter({ hasText: 'Lotte Peeters' })).toContainText('100% aanwezig');
+        await mine.click();
+        await expect(member).toContainText('Mats');
+    });
 });

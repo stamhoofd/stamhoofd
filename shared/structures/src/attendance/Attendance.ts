@@ -5,9 +5,13 @@ import {
     DateDecoder,
     EnumDecoder,
     field,
+    IntegerDecoder,
+    MapDecoder,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
+import type { Decoder } from '@stamhoofd/common-encoding';
 import { Image } from '../files/Image.js';
+import { CountFilteredRequest, LimitedFilteredRequest } from '../filters/FilteredRequest.js';
 
 /** What a member, or an administrator in their name, said before the event. */
 export enum AttendanceAnswer {
@@ -243,4 +247,73 @@ export class MemberAttendance extends AutoEncoder {
 
     @field({ decoder: StringDecoder, nullable: true })
     reason: string | null = null;
+}
+
+/** The most members of which the attendance can be compared at once. */
+export const maxComparedMembers = 200;
+
+/** Asks for one page of events with the recorded attendance of the given members. The page filters on events. */
+export class CompareAttendancesRequest extends AutoEncoder {
+    @field({ decoder: new ArrayDecoder(StringDecoder) })
+    memberIds: string[] = [];
+
+    @field({ decoder: LimitedFilteredRequest as Decoder<LimitedFilteredRequest> })
+    page: LimitedFilteredRequest;
+}
+
+/** One event with only the recorded results, to compare many members. */
+export class EventAttendanceResults extends AutoEncoder {
+    /** Id of the event */
+    @field({ decoder: StringDecoder })
+    id: string;
+
+    @field({ decoder: StringDecoder })
+    name = '';
+
+    @field({ decoder: DateDecoder })
+    startDate: Date;
+
+    @field({ decoder: DateDecoder })
+    endDate: Date;
+
+    /** By member id. Members without a result are not in here: the event was not meant for them. */
+    @field({ decoder: new MapDecoder(StringDecoder, new EnumDecoder(AttendanceResult)) })
+    results: Map<string, AttendanceResult> = new Map();
+
+    /** Why someone was not there, by member id. */
+    @field({ decoder: new MapDecoder(StringDecoder, StringDecoder) })
+    reasons: Map<string, string> = new Map();
+
+    /** The administrator can change the results. */
+    @field({ decoder: BooleanDecoder })
+    canEdit = false;
+}
+
+/** Asks for how often the given members were present. The request filters on events. */
+export class AttendanceTotalsRequest extends AutoEncoder {
+    @field({ decoder: new ArrayDecoder(StringDecoder) })
+    memberIds: string[] = [];
+
+    @field({ decoder: CountFilteredRequest as Decoder<CountFilteredRequest> })
+    request: CountFilteredRequest;
+}
+
+/** How often one member was present, at the events that were meant for them. */
+export class AttendanceTotals extends AutoEncoder {
+    /** Id of the member */
+    @field({ decoder: StringDecoder })
+    id: string;
+
+    @field({ decoder: IntegerDecoder })
+    present = 0;
+
+    @field({ decoder: IntegerDecoder })
+    excused = 0;
+
+    @field({ decoder: IntegerDecoder })
+    absent = 0;
+
+    get total() {
+        return this.present + this.excused + this.absent;
+    }
 }

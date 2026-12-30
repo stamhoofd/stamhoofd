@@ -1,15 +1,17 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Event } from '@stamhoofd/models';
-import type { SQLFilterCompiler } from '@stamhoofd/node-sql';
+import type { SQLFilterCompiler, SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
     createColumnFilter,
     createExistsFilter,
     SQL,
     SQLValueType,
+    SQLWhereSign,
 } from '@stamhoofd/node-sql';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
+import { eventFilterCompilers } from './events.js';
 
 /**
  * Internal filter without permission checks. Use memberAttendancesFilterCompiler for filters of users.
@@ -81,3 +83,38 @@ async function checkEventAttendanceAccess(eventId: string) {
         throw Context.auth.error();
     }
 }
+
+const periodFilterCompiler = createExistsFilter(
+    SQL.select()
+        .from(SQL.table('registration_periods'))
+        .where(
+            SQL.column('registration_periods', 'startDate'),
+            SQLWhereSign.LessEqual,
+            SQL.column('events', 'startDate'),
+        )
+        .where(
+            SQL.column('registration_periods', 'endDate'),
+            SQLWhereSign.GreaterEqual,
+            SQL.column('events', 'startDate'),
+        ),
+    new Map([
+        ...baseSQLFilterCompilers,
+        [
+            'id',
+            createColumnFilter({
+                expression: SQL.column('registration_periods', 'id'),
+                type: SQLValueType.String,
+                nullable: false,
+            }),
+        ],
+    ]),
+);
+
+const eventPeriodFilterCompiler: SQLFilterCompiler = (filter, ...args) =>
+    periodFilterCompiler({ id: filter } as StamhoofdFilter, ...args);
+
+/** Filters on events, also on `periodId`: the period that contains the start of the event. */
+export const attendanceEventFilterCompilers: SQLFilterDefinitions = new Map([
+    ...eventFilterCompilers,
+    ['periodId', eventPeriodFilterCompiler],
+]);

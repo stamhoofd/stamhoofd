@@ -133,6 +133,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
 | `feedback/STProgressPercentage.vue`          | New: a small ring with its percentage, such as how much is sold; `checkmark` shows a checkmark when it is full                               |
 | `feedback/STProportionBar.vue`               | New: a card with a number and a bar that shows how a total is divided, with a legend                                                         |
+| `feedback/STProportionLine.vue`              | New: only the bar of an `STProportionBar`, such as in a list row                                                                             |
+| `layout/STStatusGrid.vue`                    | New: one status per row and column, with fixed names and headers; loads more columns while scrolling                                         |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |

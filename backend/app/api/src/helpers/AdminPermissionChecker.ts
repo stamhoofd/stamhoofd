@@ -94,6 +94,7 @@ export class AdminPermissionChecker {
     organizationCache: Map<string, Organization | Promise<Organization | undefined>> = new Map();
     groupsCache: Map<string, Group | null | Promise<Group | null>> = new Map();
     webshopsCache: Map<string, Webshop | null | Promise<Webshop | null>> = new Map();
+    periodsCache: Map<string, Promise<RegistrationPeriod | undefined>> = new Map();
     organizationPeriodsCache: Map<
         string,
         OrganizationRegistrationPeriod | null | Promise<OrganizationRegistrationPeriod | null>
@@ -401,7 +402,12 @@ export class AdminPermissionChecker {
 
         if (organizationId) {
             const organization = await this.getOrganization(organizationId);
-            const period = await RegistrationPeriod.getByID(organization.periodId);
+            // For every event in a list
+            const cached =
+                this.periodsCache.get(organization.periodId) ??
+                RegistrationPeriod.getByID(organization.periodId);
+            this.periodsCache.set(organization.periodId, cached);
+            const period = await cached;
 
             if (period) {
                 periods.push(period.getBaseStructure());

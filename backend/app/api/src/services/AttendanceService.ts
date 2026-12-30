@@ -2,21 +2,40 @@ import { SimpleError, isSimpleError } from '@stamhoofd/common-errors';
 import type { MemberWithUsersRegistrationsAndGroups, Organization, User } from '@stamhoofd/models';
 import { Event, Group, Member, RegistrationPeriod, Registration } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
-import { compileToSQLFilter, SQL, SQLWhereExists } from '@stamhoofd/node-sql';
+import {
+    applySQLSorter,
+    compileToSQLFilter,
+    SQL,
+    SQLAlias,
+    SQLCount,
+    SQLSelectAs,
+    SQLWhereExists,
+} from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { Image, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, GroupType } from '@stamhoofd/structures';
+import {
+    compileToInMemoryFilter,
+    getSortFilter,
+    GroupType,
+    LimitedFilteredRequest,
+    PaginatedResponse,
+    SortItemDirection,
+} from '@stamhoofd/structures';
 import type {
     AttendanceAnswerRequest,
     AttendanceChange,
     AttendanceChanges,
+    AttendanceTotalsRequest,
+    CompareAttendancesRequest,
 } from '@stamhoofd/structures/attendance/Attendance.js';
 import {
     AttendanceAnswer,
     AttendanceResult,
+    AttendanceTotals,
     AttendeesVisibility,
     EventAttendance,
     EventAttendanceList,
+    EventAttendanceResults,
     EventAttendee,
     MemberAttendance,
     MemberEventAttendance,
@@ -32,9 +51,11 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
+import { eventSorters } from '../sql-sorters/events.js';
 import { getMemberScopeFilter } from '../endpoints/global/members/helpers/getMemberScopeFilter.js';
 import { AdminPermissionChecker } from '../helpers/AdminPermissionChecker.js';
 import { Context } from '../helpers/Context.js';
+import { attendanceEventFilterCompilers } from '../sql-filters/attendances.js';
 import { internalAudienceFilterCompilers } from '../sql-filters/internal-event-audience.js';
 import { eventFilterCompilers } from '../sql-filters/events.js';
 import { memberFilterCompilers } from '../sql-filters/members.js';
@@ -217,6 +238,13 @@ export class AttendanceService {
             : where;
     }
 
+    private static async canAccessAllMembers(organizationId: string): Promise<boolean> {
+        return (
+            Context.auth.canAccessAllPlatformMembers(PermissionLevel.Read) ||
+            (await Context.auth.hasFullAccess(organizationId))
+        );
+    }
+
     /**
      * The members in the attendance list that the current administrator can access
      */
@@ -233,10 +261,7 @@ export class AttendanceService {
             query.where('id', memberIds);
         }
 
-        const hasAllMembers =
-            Context.auth.canAccessAllPlatformMembers(PermissionLevel.Read) ||
-            (await Context.auth.hasFullAccess(event.organizationId));
-        if (!hasAllMembers) {
+        if (!(await this.canAccessAllMembers(event.organizationId))) {
             let scope: StamhoofdFilter | undefined;
             try {
                 scope = await getMemberScopeFilter();
@@ -903,6 +928,214 @@ export class AttendanceService {
             );
         }
         return result;
+    }
+
+    /**
+     * One page of events, last first, with the recorded results of the given members. Leaves out events that were meant
+     * for none of them. Only reads what the comparison shows: this runs again for every page while someone scrolls.
+     */
+    static async compare(
+        { memberIds, page }: CompareAttendancesRequest,
+        organization: Organization,
+    ): Promise<PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest>> {
+        const accessibleIds = await this.getAccessibleMemberIds(memberIds, organization);
+        if (accessibleIds.length === 0) {
+            return new PaginatedResponse({ results: [] });
+        }
+
+        const sort = [
+            { key: 'startDate', order: SortItemDirection.DESC },
+            { key: 'id', order: SortItemDirection.ASC },
+        ];
+        // One more than asked, to know whether there is a next page. Continues after events this administrator can't
+        // read: an empty page or a cursor to one of them would show that they exist.
+        const batchSize = page.limit + 1;
+        const events: Event[] = [];
+        let pageFilter = page.pageFilter;
+        let isLast = false;
+        while (!isLast && events.length <= page.limit) {
+            const query = await this.getComparedEventsQuery(accessibleIds, organization, [
+                page.filter,
+                pageFilter,
+            ]);
+            await applySQLSorter(query, sort, eventSorters);
+            const found = await query.limit(batchSize).fetch();
+            events.push(...(await this.filterReadableEvents(found, organization)));
+            isLast = found.length < batchSize;
+            if (!isLast) {
+                pageFilter = getSortFilter(found[found.length - 1], eventSorters, sort);
+            }
+        }
+
+        const shown = events.slice(0, page.limit);
+        return new PaginatedResponse({
+            results: await this.getResults(shown, accessibleIds),
+            next:
+                events.length > page.limit
+                    ? new LimitedFilteredRequest({
+                          filter: page.filter,
+                          pageFilter: getSortFilter(shown[shown.length - 1], eventSorters, sort),
+                          sort,
+                          limit: page.limit,
+                      })
+                    : undefined,
+        });
+    }
+
+    /** How often every given member was present at the events of `compare`, without members this administrator can't access. */
+    static async getTotals(
+        { memberIds, request }: AttendanceTotalsRequest,
+        organization: Organization,
+    ): Promise<AttendanceTotals[]> {
+        const accessibleIds = await this.getAccessibleMemberIds(memberIds, organization);
+        if (accessibleIds.length === 0) {
+            return [];
+        }
+        const query = await this.getComparedEventsQuery(accessibleIds, organization, [
+            request.filter,
+        ]);
+        const events = await this.filterReadableEvents(await query.fetch(), organization);
+        const totals = new Map(accessibleIds.map((id) => [id, AttendanceTotals.create({ id })]));
+        if (events.length === 0) {
+            return [...totals.values()];
+        }
+
+        const table = Attendance.table;
+        const rows = await SQL.select(
+            SQL.column(table, 'memberId'),
+            SQL.column(table, 'result'),
+            new SQLSelectAs(new SQLCount(), new SQLAlias('data__count')),
+        )
+            .from(SQL.table(table))
+            .where(
+                SQL.column(table, 'eventId'),
+                events.map((e) => e.id),
+            )
+            .where(SQL.column(table, 'memberId'), accessibleIds)
+            .whereNot(SQL.column(table, 'result'), null)
+            .groupBy(SQL.column(table, 'memberId'), SQL.column(table, 'result'))
+            .fetch();
+
+        for (const { [table]: row, data } of rows) {
+            const id = row.memberId as string;
+            const total = totals.get(id)!;
+            const count = data.count as number;
+            switch (row.result as AttendanceResult) {
+                case AttendanceResult.Present:
+                    total.present = count;
+                    break;
+                case AttendanceResult.Excused:
+                    total.excused = count;
+                    break;
+                case AttendanceResult.Absent:
+                    total.absent = count;
+                    break;
+            }
+        }
+        return [...totals.values()];
+    }
+
+    /** The events of an organization with recorded attendance for at least one of the given members. */
+    private static async getComparedEventsQuery(
+        memberIds: string[],
+        organization: Organization,
+        filters: (StamhoofdFilter | null)[],
+    ) {
+        const hasResult = (where: (select: ReturnType<typeof SQL.select>) => void) => {
+            const select = SQL.select()
+                .from(SQL.table(Attendance.table))
+                .where(SQL.column(Attendance.table, 'eventId'), SQL.column('events', 'id'));
+            where(select);
+            return new SQLWhereExists(select);
+        };
+        const query = Event.select()
+            .setMaxExecutionTime(15 * 1000)
+            .where('organizationId', organization.id)
+            .where('startDate', '<=', new Date())
+            .where(
+                hasResult((select) =>
+                    select
+                        .where(SQL.column(Attendance.table, 'memberId'), memberIds)
+                        .whereNot(SQL.column(Attendance.table, 'result'), null),
+                ),
+            )
+            .where(
+                // Without anyone present, the attendance is not recorded (anymore)
+                hasResult((select) =>
+                    select.where(SQL.column(Attendance.table, 'result'), AttendanceResult.Present),
+                ),
+            );
+        for (const filter of filters) {
+            if (filter) {
+                query.where(await compileToSQLFilter(filter, attendanceEventFilterCompilers));
+            }
+        }
+        return query;
+    }
+
+    private static async filterReadableEvents(events: Event[], organization: Organization) {
+        const readable: Event[] = [];
+        for (const event of events) {
+            if (this.isEnabled(event, organization) && (await Context.auth.canReadEvent(event))) {
+                readable.push(event);
+            }
+        }
+        return readable;
+    }
+
+    private static async getResults(events: Event[], memberIds: string[]) {
+        const list: EventAttendanceResults[] = [];
+        for (const event of events) {
+            list.push(
+                EventAttendanceResults.create({
+                    id: event.id,
+                    name: event.name,
+                    startDate: event.startDate,
+                    endDate: event.endDate,
+                    canEdit: await Context.auth.canAccessEvent(event),
+                }),
+            );
+        }
+        const byId = new Map(list.map((e) => [e.id, e]));
+        if (events.length > 0) {
+            const table = Attendance.table;
+            const rows = await SQL.select(
+                SQL.column(table, 'eventId'),
+                SQL.column(table, 'memberId'),
+                SQL.column(table, 'result'),
+                SQL.column(table, 'reason'),
+            )
+                .from(SQL.table(table))
+                .where(SQL.column(table, 'eventId'), [...byId.keys()])
+                .where(SQL.column(table, 'memberId'), memberIds)
+                .whereNot(SQL.column(table, 'result'), null)
+                .fetch();
+            for (const { [table]: row } of rows) {
+                const { results, reasons } = byId.get(row.eventId as string)!;
+                results.set(row.memberId as string, row.result as AttendanceResult);
+                if (row.reason) {
+                    reasons.set(row.memberId as string, row.reason as string);
+                }
+            }
+        }
+        return list;
+    }
+
+    private static async getAccessibleMemberIds(
+        memberIds: string[],
+        organization: Organization,
+    ): Promise<string[]> {
+        if (memberIds.length === 0 || (await this.canAccessAllMembers(organization.id))) {
+            return memberIds;
+        }
+        // The same access as for the attendance of one member: not through an event or waiting list
+        const accessible: string[] = [];
+        for (const member of await Member.getBlobByIds(...memberIds)) {
+            if (await Context.auth.canAccessMemberOfOrganization(member, organization.id)) {
+                accessible.push(member.id);
+            }
+        }
+        return accessible;
     }
 
     // ---- Maintenance

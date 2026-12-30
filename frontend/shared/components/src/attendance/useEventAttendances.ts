@@ -114,7 +114,7 @@ export function useEventAttendances(event: Event): EventAttendances {
 }
 
 /** Someone who is excused does not come: while recording, people are grouped by their answer. */
-export function createResultChange({ id, answer }: EventAttendance, result: AttendanceResult | null) {
+export function createResultChange({ id, answer }: Pick<EventAttendance, 'id' | 'answer'>, result: AttendanceResult | null) {
     return AttendanceChange.create({
         memberId: id,
         result,

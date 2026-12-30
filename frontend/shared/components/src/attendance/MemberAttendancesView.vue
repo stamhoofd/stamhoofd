@@ -44,28 +44,17 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import UIFilterPills from '#filters/components/UIFilterPills.vue';
-import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
-import { DateFilterBuilder } from '#filters/DateUIFilter.ts';
-import type { GroupUIFilter } from '#filters/GroupUIFilter.ts';
-import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
-import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '#filters/MultipleChoiceUIFilter.ts';
-import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
-import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
-import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import { usePlatform } from '#hooks/usePlatform.ts';
 import { usePatchMemberDetails } from '#members/hooks/usePatchMemberDetails.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { baseInMemoryFilterCompilers, BooleanStatus, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, LimitedFilteredRequest, MemberDetails } from '@stamhoofd/structures';
+import { baseInMemoryFilterCompilers, BooleanStatus, compileToInMemoryFilter, createInMemoryFilterCompiler, LimitedFilteredRequest, MemberDetails } from '@stamhoofd/structures';
 import type { MemberAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
-import { getEventTypes } from '@stamhoofd/structures/helpers/getEventTypes.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
@@ -80,9 +69,10 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STStatusIcon from '@stamhoofd/ui/typography/STStatusIcon.vue';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { getAnswerStatus, getResultStatus } from './attendanceStatus.ts';
 import { getAttendanceProportions } from './getAttendanceProportions.ts';
+import { useAttendanceFilter } from './useAttendanceFilter.ts';
 import { useMemberAttendances } from './useMemberAttendances.ts';
 
 const props = defineProps<{
@@ -90,7 +80,6 @@ const props = defineProps<{
 }>();
 
 const organization = useOrganization();
-const platform = usePlatform();
 const auth = useAuth();
 const patchDetails = usePatchMemberDetails();
 const errors = useErrors();
@@ -152,35 +141,7 @@ async function load() {
     }
 }
 
-const eventTypes = getEventTypes({ platform: platform.value, organization: organization.value });
-const periodBuilder = new RelationFilterBuilder<string>({ name: $t('%7Z'), icon: 'date-range', key: 'periodId', relationFetcher: useRegistrationPeriodsRelationFetcher(), viewProperties: { searchEnabled: false } });
-const builder = new GroupUIFilterBuilder({
-    builders: [
-        periodBuilder,
-        new StringFilterBuilder({ name: $t('%1Os'), icon: 'text-style', key: 'name' }),
-        new MultipleChoiceFilterBuilder({
-            name: $t('%Ay'),
-            icon: 'event',
-            allowCreation: eventTypes.length > 1,
-            options: eventTypes.map(type => new MultipleChoiceUIFilterOption(type.name, type.id)),
-            wrapper: { typeId: { $in: FilterWrapperMarker } },
-        }),
-        new DateFilterBuilder({ name: $t('%1Of'), icon: 'calendar', key: 'startDate' }),
-        new DateFilterBuilder({ name: $t('%1P8'), icon: 'calendar', key: 'endDate' }),
-    ],
-});
-const filter = reactive(createDefaultFilter() as object) as GroupUIFilter;
-
-/** The current period, also for a member who left: the pill shows it, and removing it shows everything. */
-function createDefaultFilter() {
-    const filter = builder.create() as GroupUIFilter;
-    const period = organization.value?.period.period;
-    const periodFilter = period ? periodBuilder.fromFilter({ periodId: { $: '$rel', name: period.name, value: period.id } }) : null;
-    if (periodFilter) {
-        filter.filters = [periodFilter];
-    }
-    return filter;
-}
+const { filter, addFilter } = useAttendanceFilter();
 
 const compilers = new Map([
     ...baseInMemoryFilterCompilers,
@@ -197,16 +158,6 @@ function getDescription(attendance: MemberAttendance) {
     const maybe = attendance.result === AttendanceResult.Absent && attendance.answer === AttendanceAnswer.Maybe ? getAnswerStatus(attendance.answer).label : null;
     const reason = attendance.result === AttendanceResult.Present ? null : attendance.reason;
     return [Formatter.capitalizeFirstLetter(Formatter.dateWithDay(attendance.startDate)), reason ?? wouldCome ?? maybe].filter(text => !!text).join(' · ');
-}
-
-const { presentPositionableSheet } = usePositionableSheet();
-// The active filters are always visible here, also on a phone, so the button opens the list of filters to add
-async function addFilter(event: MouseEvent) {
-    await presentPositionableSheet(event, {
-        components: [new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('#filters/UIFilterSheetRootView.vue'), { filter, closeWhenApplied: true }),
-        })],
-    }, { width: filterSheetWidth });
 }
 
 async function open(attendance: MemberAttendance) {

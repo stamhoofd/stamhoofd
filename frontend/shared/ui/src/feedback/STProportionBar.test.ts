@@ -13,7 +13,7 @@ function renderBar(values: [number, number, number], width = 400) {
     const { container } = render(() => h('div', { style: `width: ${width}px` }, h(STProportionBar, { value: values[0], title: 'keer aanwezig', items })));
     return {
         container,
-        bar: container.querySelector('.bar')!,
+        bar: container.querySelector('.st-proportion-line')!,
         segments: [...container.querySelectorAll('.segment')].map(segment => segment.getBoundingClientRect()),
         legend: [...container.querySelectorAll('li')].map(item => item.textContent!.trim()),
     };
@@ -39,7 +39,7 @@ test('an item with zero is only in the legend', () => {
 test('shows an empty bar of the same height without a total', () => {
     const { bar, segments } = renderBar([0, 0, 0]);
     expect(segments).toHaveLength(0);
-    expect(bar.getBoundingClientRect().height).toBe(12);
+    expect(bar.getBoundingClientRect().height).toBe(6);
     expect(getComputedStyle(bar).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 });
 

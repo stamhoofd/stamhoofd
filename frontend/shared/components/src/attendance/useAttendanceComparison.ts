@@ -1,0 +1,132 @@
+import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
+import { useContext } from '#hooks/useContext.ts';
+import type { Decoder } from '@stamhoofd/common-encoding';
+import { ArrayDecoder } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/common-networking';
+import type { StamhoofdFilter, PaginatedResponse } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, PaginatedResponseDecoder } from '@stamhoofd/structures';
+import type { AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
+import { AttendanceChanges, CompareAttendancesRequest, EventAttendanceList, EventAttendanceResults } from '@stamhoofd/structures/attendance/Attendance.js';
+import { shallowRef } from 'vue';
+
+/** Loads the events with the recorded attendance of some members, one page at a time. */
+export function useAttendanceComparison(memberIds: string[]) {
+    const context = useContext();
+    const owner = useRequestOwner();
+    // Thousands of results: not deeply reactive
+    const events = shallowRef<EventAttendanceResults[]>([]);
+    const next = shallowRef<LimitedFilteredRequest | null>(null);
+    const error = shallowRef<Error | null>(null);
+    let first: LimitedFilteredRequest | null = null;
+    /** The last started load: an older one no longer changes anything. */
+    let loading: object | null = null;
+    /** Changes are saved one by one, so the last choice for a member always wins. */
+    let queue: Promise<unknown> = Promise.resolve();
+
+    function enqueue<T>(task: () => Promise<T>): Promise<T> {
+        const promise = queue.then(task);
+        queue = promise.catch(() => {});
+        return promise;
+    }
+
+    async function reset(filter: StamhoofdFilter | null) {
+        Request.cancelAll(owner);
+        loading = null;
+        error.value = null;
+        events.value = [];
+        first = new LimitedFilteredRequest({ filter, limit: 40 });
+        next.value = first;
+        await loadMore();
+    }
+
+    async function loadMore() {
+        if (next.value && !loading && !error.value) {
+            await load(next.value, events.value, events.value.length + 1);
+        }
+    }
+
+    /** Loads the same events again, and keeps showing the current ones in the meantime. */
+    async function refresh() {
+        await enqueue(async () => {
+            if (first && !error.value) {
+                // Replaces the page that is being loaded now
+                await load(first, [], Math.max(1, events.value.length + (loading ? 1 : 0)));
+            }
+        });
+    }
+
+    /** Adds pages to the given events until there are enough of them. */
+    async function load(page: LimitedFilteredRequest | null, loaded: EventAttendanceResults[], minimum: number) {
+        const current = {};
+        loading = current;
+        try {
+            while (page && loaded.length < minimum) {
+                const { data }: { data: PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest> } = await context.value.authenticatedServer.request({
+                    method: 'POST',
+                    path: '/organization/members/attendances',
+                    body: CompareAttendancesRequest.create({ memberIds, page }),
+                    decoder: new PaginatedResponseDecoder(new ArrayDecoder(EventAttendanceResults as Decoder<EventAttendanceResults>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
+                    shouldRetry: true,
+                    owner,
+                });
+                if (loading !== current) {
+                    return;
+                }
+                loaded = [...loaded, ...data.results];
+                page = data.next ?? null;
+            }
+            events.value = loaded;
+            next.value = page;
+        } catch (e) {
+            if (loading === current) {
+                error.value = e as Error;
+            }
+        } finally {
+            if (loading === current) {
+                loading = null;
+            }
+        }
+    }
+
+    /** Changes the result or reason of one member, and shows it once it is saved. False when they already had that result. */
+    async function change(eventId: string, change: AttendanceChange): Promise<boolean> {
+        return await enqueue(async () => {
+            if (change.result && events.value.find(e => e.id === eventId)?.results.get(change.memberId) === change.result) {
+                return false;
+            }
+            const { data } = await context.value.authenticatedServer.request({
+                method: 'PATCH',
+                path: `/organization/events/${eventId}/attendances`,
+                body: AttendanceChanges.create({ changes: [change] }),
+                decoder: EventAttendanceList as Decoder<EventAttendanceList>,
+                shouldRetry: false,
+            });
+            if (!events.value.some(e => e.id === eventId)) {
+                // The filter changed in the meantime: what is loading now can be from before this change
+                void refresh();
+            }
+            events.value = events.value.map(event => event.id === eventId ? applyChanges(event, data) : event);
+            return true;
+        });
+    }
+
+    return { events, next, error, reset, loadMore, refresh, change };
+}
+
+function applyChanges(event: EventAttendanceResults, { attendances }: EventAttendanceList) {
+    // Everyone is recorded again when someone is present after nobody was: then who is not in the list has no result anymore
+    const isEveryone = attendances.length > 1;
+    const results = new Map(isEveryone ? [] : event.results);
+    const reasons = new Map(isEveryone ? [] : event.reasons);
+    for (const { id, result, reason } of attendances) {
+        results.delete(id);
+        reasons.delete(id);
+        if (result) {
+            results.set(id, result);
+        }
+        if (result && reason) {
+            reasons.set(id, reason);
+        }
+    }
+    return EventAttendanceResults.create({ ...event, results, reasons });
+}
