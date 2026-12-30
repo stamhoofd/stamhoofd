@@ -1,13 +1,14 @@
 import { OrderPaymentStatus } from '@stamhoofd/components/filters/filter-builders/orders.ts';
 import type { GroupUIFilter } from '@stamhoofd/components/filters/GroupUIFilter.ts';
 import type { RecordAnswer } from '@stamhoofd/structures';
-import { Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PrivateOrderWithTickets, PrivateWebshop, Product, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, Product, ProductDateRange, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
 import { clearItems, getStatisticsFilterBuilders, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
 import { getFingerprint } from './loadStatisticsOrders';
 import { getAnswerFilterOptions, getAnswerOptions, getAnswerRows, getStatisticsFilterCompilers, getStatisticsQuestions } from './statisticsQuestions';
-import { formatPart, formatShare, getCheckoutMoments, getCountedProducts, getDiscountCodes, getOptionMenus, getProductsByCategory, getScansByCategory, getSeries, getTotalCapacity, getTotals, hasSeveralCategories, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
+import { getNameSimilarity, getProductSimilarity } from './useSimilarWebshop';
+import { formatPart, formatShare, getAvailableIntervals, getChange, getCheckoutMoments, getCountedProducts, getDefaultInterval, getDiscountCodes, getOptionMenus, getPaymentMethods, getPaymentStatuses, getProductsByCategory, getScanRange, getScansByCategory, getSeries, getTotalCapacity, getTotalMoments, getTotals, hasSeveralCategories, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
 
 /** A moment in Belgium, whatever the time zone of the computer is. */
 function at(text: string) {
@@ -60,6 +61,74 @@ describe('getSeries', () => {
     });
 });
 
+test('[Regression] a running total per hour is labelled with the moment it counts up to', () => {
+    const [end, now] = [at('2027-01-10 23:59'), at('2027-01-10 22:40')];
+    const starts = ['20:00', '21:00', '22:00'].map(time => at(`2027-01-10 ${time}`));
+    expect(getTotalMoments(starts, StatisticsInterval.Hour, end, now)).toEqual([at('2027-01-10 21:00'), at('2027-01-10 22:00'), now]);
+    // Stops at the last scan of an event that is over
+    expect(getTotalMoments(starts, StatisticsInterval.Hour, at('2027-01-10 22:10'), at('2027-02-01 12:00'))).toEqual([at('2027-01-10 21:00'), at('2027-01-10 22:00'), at('2027-01-10 22:10')]);
+    expect(getTotalMoments(starts, StatisticsInterval.Day, end, now)).toEqual(starts);
+});
+
+test.each([
+    ['2027-01-10', StatisticsInterval.Hour, [StatisticsInterval.Quarter, StatisticsInterval.Hour]],
+    ['2027-02-10', StatisticsInterval.Day, [StatisticsInterval.Day, StatisticsInterval.Week]],
+    ['2027-12-31', StatisticsInterval.Week, [StatisticsInterval.Week, StatisticsInterval.Month]],
+    ['2030-01-10', StatisticsInterval.Month, [StatisticsInterval.Week, StatisticsInterval.Month, StatisticsInterval.Year]],
+])('a period up to %s shows a readable number of intervals', (end, interval, available) => {
+    const range = { start: at('2027-01-10 00:00'), end: at(`${end} 23:59`) };
+    expect(getDefaultInterval(range)).toBe(interval);
+    expect(getAvailableIntervals(range)).toEqual(available);
+});
+
+test('the scans are shown from the first to the last one', () => {
+    const tickets = ['20:10', '21:30', null].map((time, index) => TicketPrivate.create({ secret: `${index}`, index, total: 3, scannedAt: time ? at(`2027-01-10 ${time}`) : null }));
+    const orders = [createOrder([createItem(show)], { tickets })];
+    expect(getScanRange(orders, null, null)).toEqual({ start: at('2027-01-10 20:10'), end: at('2027-01-10 21:30') });
+    expect(getScanRange(orders, null, { start: at('2027-01-11 00:00'), end: at('2027-01-11 23:59') })).toBeNull();
+});
+
+describe('payments', () => {
+    function pay(order: PrivateOrderWithTickets, payments: [PaymentMethod, number, PaymentStatus?][]) {
+        const paid = payments.filter(([,, status]) => status !== PaymentStatus.Failed && status !== PaymentStatus.Pending).reduce((total, [, price]) => total + price, 0);
+        order.balanceItems = [BalanceItemWithPrivatePayments.create({ pricePaid: paid, unitPrice: order.data.totalPrice, payments: payments.map(([method, price, status = PaymentStatus.Succeeded]) => BalanceItemPaymentWithPrivatePayment.create({ price, payment: PrivatePayment.create({ method, status, price }) })) })];
+        return order;
+    }
+    const orders = [
+        pay(createOrder([createItem(show)]), [[PaymentMethod.Bancontact, 10_0000]]),
+        // Partly paid, after a payment that failed
+        pay(createOrder([createItem(show)]), [[PaymentMethod.Bancontact, 10_0000, PaymentStatus.Failed], [PaymentMethod.Transfer, 4_0000]]),
+        // Paid too much
+        pay(createOrder([createItem(show)]), [[PaymentMethod.Transfer, 12_0000]]),
+    ];
+
+    test('what is paid, open and to refund is together the revenue', () => {
+        const rows = getPaymentStatuses(orders);
+        expect(rows.map(({ id, amount, price }) => [id, amount, price])).toEqual([[OrderPaymentStatus.Paid, 2, 26_0000], [OrderPaymentStatus.Unpaid, 1, 6_0000], [OrderPaymentStatus.Refund, 1, 2_0000]]);
+        expect(rows[0].price! + rows[1].price! - rows[2].price!).toBe(getTotals(orders, null).revenue);
+        // Also says that nothing is open
+        expect(getPaymentStatuses(orders.slice(0, 1)).map(({ id, amount }) => [id, amount])).toEqual([[OrderPaymentStatus.Paid, 1], [OrderPaymentStatus.Unpaid, 0]]);
+        expect(getPaymentStatuses([])).toEqual([]);
+    });
+
+    test('leaves out the payments that failed', () => {
+        expect(getPaymentMethods(orders).map(({ id, amount, price }) => [id, amount, price])).toEqual([[PaymentMethod.Transfer, 2, 16_0000], [PaymentMethod.Bancontact, 1, 10_0000]]);
+    });
+});
+
+describe('similar webshops', () => {
+    test.each([['Toneel 2027', 'Toneel 2026', 1], ['Spaghetti avond', 'Spaghettiavond 2026', 1], ['Wafelverkoop', 'Toneel', 0], ['2027', '2026', 0]])('%s and %s', (a, b, similarity) => {
+        expect(getNameSimilarity(a, b)).toBe(similarity);
+    });
+
+    test('compares the names of the articles without their year', () => {
+        const createWebshop = (names: string[]) => PrivateWebshop.create({ products: names.map(name => Product.create({ name })) });
+        expect(getProductSimilarity(createWebshop(['Inkom 2027', 'Drank']), createWebshop(['Inkom 2026', 'Drank']))).toBe(1);
+        expect(getProductSimilarity(createWebshop(['Inkom', 'Drank']), createWebshop(['Inkom', 'Taart']))).toBe(0.5);
+        expect(getProductSimilarity(createWebshop([]), createWebshop([]))).toBe(0);
+    });
+});
+
 test('shiftDate keeps the time when the clock changes in between', () => {
     // The clock moves forward on 28 March 2027 and back on 31 October 2027
     for (const [from, days, to] of [['2027-03-27 20:15', 1, '2027-03-28 20:15'], ['2027-03-27 20:45', 1, '2027-03-28 20:45'], ['2027-10-30 20:15', 2, '2027-11-01 20:15'], ['2027-04-01 08:00', -10, '2027-03-22 08:00']] as const) {
@@ -69,7 +138,10 @@ test('shiftDate keeps the time when the clock changes in between', () => {
 
 test('shares are only rounded to 100% when they are complete', () => {
     expect([0, 0.004, 0.915, 0.999, 1].map(formatShare)).toEqual(['0%', '< 1%', '91%', '99%', '100%']);
-    expect([0, 0.004, 0.915, 0.999].map(formatPart)).toEqual(['0%', '< 1%', '92%', '100%']);
+    expect([0, 0.004, 0.915, 0.999].map(formatPart)).toEqual(['0%', '< 1%', '92%', '> 99%']);
+    expect(formatPart(1)).toBe('100%');
+    expect([[0, 100], [1, 1000], [50, 100], [150, 100]].map(([value, before]) => getChange(value, before))).toEqual([-100, -99, -50, 50]);
+    expect(getChange(10, 0)).toBeNull();
 });
 
 describe('getTotals', () => {
@@ -120,6 +192,30 @@ describe('getTotalCapacity', () => {
         expect(getTotalCapacity([concert], webshop, (_, priceId) => priceId === undefined || priceId === adult.id)).toBeNull();
         expect(getTotalCapacity([concert], webshop, (_, priceId) => priceId === undefined || priceId === limited.id)).toEqual({ total: 20, remaining: 5 });
     });
+});
+
+test('[Regression] the options of a required menu limit what can be sold', () => {
+    const createMenu = (stock: number | null, multipleChoice = false) => OptionMenu.create({ multipleChoice, options: [Option.create({ stock: 10, usedStock: 10 }), Option.create({ stock, usedStock: 10 })] });
+    const capacity = (menu: OptionMenu) => {
+        const shirt = Product.create({ stock: 100, usedStock: 20, optionMenus: [menu] });
+        return getTotalCapacity([shirt], PrivateWebshop.create({ products: [shirt] }), null);
+    };
+    expect(capacity(createMenu(10))).toEqual({ total: 20, remaining: 0 });
+    // The second option has no limit, or nobody has to choose
+    expect(capacity(createMenu(null))).toEqual({ total: 100, remaining: 80 });
+    expect(capacity(createMenu(10, true))).toEqual({ total: 100, remaining: 80 });
+});
+
+test('[Regression] shows the current name, date and prices of an article', () => {
+    const createShow = (name: string, day: string, price: string) => Product.create({ id: 'show', name, type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: at(`${day} 20:00`), endDate: at(`${day} 22:00`) }), prices: ['a', 'b'].map(id => ProductPrice.create({ id, name: `${price} ${id}` })) });
+    const item = createItem(createShow('Vrijdg', '2027-01-15', 'Volwasene'));
+    const orders = [createOrder([item], { tickets: [TicketPrivate.create({ itemId: item.id, secret: 'a', index: 1, total: 1 })] })];
+    const webshop = PrivateWebshop.create({ products: [createShow('Vrijdag', '2027-02-19', 'Volwassene')] });
+    for (const [{ rows: [row] }] of [getProductsByCategory(orders, null, webshop), getScansByCategory(orders, null, webshop, null)]) {
+        expect([row.name, row.description, row.children?.[0].name]).toEqual(['Vrijdag', 'vr 19 feb, 20:00', 'Volwassene a']);
+    }
+    // Removed from the webshop
+    expect(getProductsByCategory(orders, null, PrivateWebshop.create({}))[0].rows[0].name).toBe('Vrijdg');
 });
 
 describe('getProductsByCategory', () => {

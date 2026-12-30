@@ -27,8 +27,11 @@ export function useStatisticsComparison(webshops: Readonly<Ref<WebshopPreview[]>
     const compared = shallowRef<{ id: string; name: string; webshop: PrivateWebshop | null; orders: PrivateOrderWithTickets[] } | null>(null);
     const loading = ref(false);
     let manager: WebshopManager | null = null;
+    let unsubscribe: (() => void) | null = null;
 
     function close() {
+        unsubscribe?.();
+        unsubscribe = null;
         manager?.closeDatabase();
         manager = null;
         loading.value = false;
@@ -45,12 +48,14 @@ export function useStatisticsComparison(webshops: Readonly<Ref<WebshopPreview[]>
         const signal = current.syncSignal;
         manager = current;
         loading.value = true;
+        // Also when another tab finds out
+        unsubscribe = current.onOrderAccessDenied(() => compared.value = null);
         try {
             // The offline copy can be old, and would replace the webshop in the menu
             await current.loadWebshop(false).catch(() => signal.throwIfAborted());
             await loadStatisticsOrders(current, (orders) => {
                 compared.value = { id: preview.id, name: preview.meta.name, webshop: current.webshop, orders };
-            });
+            }, undefined, { withTickets: false });
         } catch (error) {
             if (!isSyncCancelled(signal, error)) {
                 onFailed(error);

@@ -1,14 +1,13 @@
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Product, ProductPrice } from '@stamhoofd/structures';
 import { getProductDate, getProductIcon } from '../../webshops/productDisplay';
-import { Formatter } from '@stamhoofd/utility';
+import { Formatter, StringCompare } from '@stamhoofd/utility';
 import { RelationFetcher } from '../RelationFetcher';
 
 /** A fetcher for objects that are already loaded. It returns everything at once, so its limit has to be above the number of objects. */
 function createLocalFetcher<T extends { id: string }>(objects: T[], getText: (object: T) => string): ObjectFetcher<T> {
     const search = (query: string | null | undefined) => {
-        const text = query?.trim().toLocaleLowerCase() ?? '';
-        return objects.filter(object => getText(object).toLocaleLowerCase().includes(text));
+        return objects.filter(object => StringCompare.contains(getText(object), query ?? ''));
     };
     return {
         fetch: request => Promise.resolve({ results: search(request.search) }),

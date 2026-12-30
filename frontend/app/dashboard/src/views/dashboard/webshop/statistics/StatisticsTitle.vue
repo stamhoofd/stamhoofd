@@ -37,7 +37,6 @@ const emit = defineEmits<{ clear: []; select: [] }>();
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles' as *;
 
 .statistics-title {
     display: inline-flex;

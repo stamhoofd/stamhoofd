@@ -468,8 +468,12 @@ defineRoute({
     component: async () => (await import('./orders/WebshopOrdersView.vue')).default,
     defaultProperties: async () => {
         try {
-            // The filters on articles need the full webshop, also to read a filter in the URL
-            await webshopManager.value.loadWebshopIfNeeded(false);
+            // The filters on articles need the full webshop, also to read a filter in the URL. Without internet the
+            // webshop keeps loading, so the table does not wait longer than this.
+            await Promise.race([
+                webshopManager.value.loadWebshopIfNeeded(false),
+                new Promise(resolve => setTimeout(resolve, 3000)),
+            ]);
         } catch (e) {
             // The table still opens, without those filters
             console.error(e);

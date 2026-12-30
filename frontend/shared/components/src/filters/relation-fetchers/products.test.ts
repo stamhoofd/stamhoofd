@@ -28,6 +28,12 @@ describe('getProductFilterBuilder', () => {
         expect(results.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
     });
 
+    test('[Regression] finds an article without typing its accents', async () => {
+        const dessert = Product.create({ name: 'Crème brûlée' });
+        const { results } = await getProductFilterBuilder([dessert, drink], { product: FilterWrapperMarker }).relationFetcher.fetcher.fetch(new LimitedFilteredRequest({ limit: 10, search: 'creme bru' }));
+        expect(results).toEqual([dessert]);
+    });
+
     test('[Regression] still reads a filter from before articles were a relation, such as in a saved link', () => {
         const filter = builder.fromFilter({ product: { id: { $in: [saturday.id] } } }) as RelationUIFilter<string>;
         expect(filter.values.map(({ value }) => value)).toEqual([saturday.id]);

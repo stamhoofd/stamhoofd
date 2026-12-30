@@ -8,9 +8,10 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { WebshopManager } from '../WebshopManager';
-import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import { Formatter } from '@stamhoofd/utility';
+import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from '../repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
-import { WebshopTicketPatchesStore, WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
 import { StatisticsPeriod } from './webshopStatistics';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
 
@@ -256,7 +257,7 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
     const scanned = page.getByTestId('statistics-tickets-scanned');
     if (ordersComplete) {
         // The orders are complete: a message says that something is missing
-        await expect.poll(() => toasts.map(toast => toast.message)).toEqual([Toast.fromError(error).message]);
+        await expect.poll(() => toasts.map(toast => toast.message)).toEqual([complete ? Toast.fromError(error).message : 'De gescande tickets konden niet geladen worden. ' + Toast.fromError(error).message]);
         await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
         await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50');
     } else {
@@ -479,4 +480,91 @@ test.each([[true, true], [false, false]])('[Regression] only compares with websh
     } else {
         await expect.element(button).not.toBeInTheDocument();
     }
+});
+
+/** A number of days ago, or later with a negative number. */
+function daysAgo(days: number, hours = 0) {
+    return Formatter.luxon().minus({ days, hours }).toJSDate();
+}
+
+/** Two webshops with orders of € 10, with the first one compared with the second one. */
+async function openComparison(dates: Date[], otherDates: Date[]) {
+    const other = WebshopPreview.create({ id: crypto.randomUUID() });
+    other.meta.name = 'Vorig jaar';
+    other.meta.ticketType = WebshopTicketType.SingleTicket;
+    const context = new SessionContext(Organization.create({ webshops: [other] }), Platform.create({}));
+    const manager = new WebshopManager(context, WebshopPreview.create({ id: crypto.randomUUID() }));
+    const otherManager = new WebshopManager(context, other);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(WebshopManager.prototype, 'verifyOrderAccess').mockResolvedValue();
+    vi.spyOn(WebshopManager.prototype, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({}));
+    vi.spyOn(WebshopManager.prototype, 'loadWebshop').mockResolvedValue(PrivateWebshop.create({}));
+    vi.spyOn(WebshopOrdersRepo.prototype, 'fetchAllUpdated').mockResolvedValue();
+    const downloadTickets = vi.spyOn(WebshopTicketsRepo.prototype, 'fetchAllUpdated').mockResolvedValue();
+    const read = vi.spyOn(WebshopOrdersRepo.prototype, 'stream');
+    let result: ReturnType<typeof renderStatistics> | null = null;
+    onTestFinished(async () => {
+        await result?.unmount();
+        vi.restoreAllMocks();
+        await manager.database.delete();
+        await otherManager.database.delete();
+    });
+    for (const [{ database, preview }, orderDates] of [[manager, dates], [otherManager, otherDates]] as const) {
+        await new OrdersStore({ database }).putAll(orderDates.map((createdAt, index) => PrivateOrder.create({ id: `${preview.id}-${index}`, number: index + 1, webshopId: preview.id, createdAt, data: OrderData.create({ administrationFee: 10_0000 }) })));
+    }
+    await Storage.keyValue.setItem('webshop-statistics-comparison-' + manager.preview.id, 'webshop:' + other.id);
+    result = renderStatistics(manager, context);
+    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(2);
+    return { manager, otherManager, downloadTickets, revenue: page.getByRole('tab', { name: 'Omzet' }) };
+}
+
+test('[Regression] compares with the orders of another webshop, without its tickets', async () => {
+    const { revenue, downloadTickets } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    await expect.element(revenue).toHaveTextContent(/€ 20.*100%.*€ 10/);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(downloadTickets).not.toHaveBeenCalled();
+    await expect.element(revenue).toHaveTextContent('100%');
+});
+
+test('[Regression] a webshop without orders is not compared with the final result of another one', async () => {
+    const { revenue } = await openComparison([], [daysAgo(13), daysAgo(12)]);
+    await expect.element(revenue).toHaveTextContent('€ 0');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await expect.element(revenue).not.toHaveTextContent('%');
+    await expect.element(revenue).not.toHaveTextContent('€ 20');
+});
+
+test('[Regression] shows no difference with a webshop that started later', async () => {
+    const { revenue } = await openComparison([daysAgo(300), daysAgo(200)], [daysAgo(5)]);
+    await expect.element(revenue).toHaveTextContent(/€ 20.*€ 10/);
+    await expect.element(revenue).not.toHaveTextContent('%');
+});
+
+test('[Regression] the comparison moves along while the page stays open without new orders', async () => {
+    // Ten days later, the last order is made in three hours
+    const { manager, revenue } = await openComparison([daysAgo(3)], [daysAgo(13), daysAgo(10, -3)]);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    await expect.element(revenue).toHaveTextContent(/€ 10.*€ 10/);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6 * 60 * 60 * 1000 });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(revenue).toHaveTextContent(/€ 10.*50%.*€ 20/);
+});
+
+test('[Regression] hides the other webshop as soon as its access is gone', async () => {
+    const { otherManager, revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    await expect.element(revenue).toHaveTextContent('100%');
+    await otherManager.rememberOrderDenial(otherManager.syncSignal);
+    await expect.element(revenue).not.toHaveTextContent('100%');
+    await expect.element(revenue).toHaveTextContent('€ 20');
+});
+
+test('[Regression] own dates that cannot be read do not reset the other choices', async () => {
+    const { manager, context } = await openStatistics();
+    await Storage.keyValue.setItem('webshop-statistics', JSON.stringify({ period: StatisticsPeriod.Today }));
+    await Storage.keyValue.setItem('webshop-statistics-range-' + manager.preview.id, '{oops');
+    renderStatistics(manager, context);
+    await expect.element(page.getByRole('button', { name: 'Vandaag' })).toBeInTheDocument();
 });

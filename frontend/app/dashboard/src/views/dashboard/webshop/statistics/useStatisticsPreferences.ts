@@ -26,8 +26,18 @@ function getValid<T extends string>(value: unknown, values: T[]): T | undefined 
     return values.find(v => v === value);
 }
 
+/** The saved choices, or null when they cannot be read. */
+function parse(json: string | null): Record<string, unknown> | null {
+    try {
+        return json ? JSON.parse(json) as Record<string, unknown> | null : null;
+    } catch (error) {
+        console.error(error);
+        return null;
+    }
+}
+
 function parseRange(json: string | null): DateRange | undefined {
-    const saved = (json ? JSON.parse(json) : null) as { start: string; end: string } | null;
+    const saved = parse(json) as { start: string; end: string } | null;
     const start = new Date(saved?.start ?? NaN);
     const end = new Date(saved?.end ?? NaN);
     return start <= end ? { start, end } : undefined;
@@ -46,7 +56,7 @@ export function useStatisticsPreferences(webshopId: string) {
     async function loadPreferences() {
         try {
             const [json, comparison, range] = await Promise.all([generalKey, comparisonKey, rangeKey].map(key => Storage.keyValue.getItem(key)));
-            const saved = json ? JSON.parse(json) : null;
+            const saved = parse(json);
             preferences.value = {
                 metric: getValid(saved?.metric, Object.values(StatisticsMetric)),
                 period: getValid(saved?.period, Object.values(StatisticsPeriod)),

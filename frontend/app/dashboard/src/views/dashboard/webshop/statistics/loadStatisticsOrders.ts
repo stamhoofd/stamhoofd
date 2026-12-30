@@ -29,9 +29,10 @@ export function getFingerprint(orders: PrivateOrderWithTickets[]) {
  *
  * `onOrders` gets the orders before their tickets are loaded: an error in the tickets only hides the ticket statistics.
  * `onProgress` is only called when there is more than one page to download.
+ * `withTickets`: false to only load the orders.
  * Resolves to the sync error if the offline orders were complete enough to use them, and to the version of what was read.
  */
-export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, onProgress?: (progress: StatisticsProgress | null) => void): Promise<{ syncError: Error | null; version: string }> {
+export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, onProgress?: (progress: StatisticsProgress | null) => void, { withTickets = true }: { withTickets?: boolean } = {}): Promise<{ syncError: Error | null; version: string }> {
     const signal = manager.syncSignal;
     const { orders, tickets, settings } = manager;
 
@@ -85,7 +86,7 @@ export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (o
     onOrders([...byId.values()], { withTickets: false });
 
     let ticketsToken = await settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) ?? '';
-    if (manager.preview.meta.ticketType !== WebshopTicketType.None) {
+    if (withTickets && manager.preview.meta.ticketType !== WebshopTicketType.None) {
         // Store the updated tickets locally first: only the local database also has the scans that still have to be sent.
         await tickets.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'tickets' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
         signal.throwIfAborted();

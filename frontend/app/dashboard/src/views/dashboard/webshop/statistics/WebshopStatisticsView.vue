@@ -9,10 +9,10 @@
                     {{ $t('%Pa') }}
                 </STTitle>
                 <div v-if="orders || !failed" ref="controls" class="statistics-controls" :data-loading="isReady ? undefined : ''">
-                    <STFilterButton v-if="canFilter" ref="filterButton" :active="filterButtonActive" @click="editFilter" />
+                    <STFilterButton v-if="canFilter" ref="filterButton" :active="filterButtonActive" @click="openFilter" />
                     <StatisticsDropdownButton v-model="period" :options="periodOptions" icon="calendar" :label="$t('%Ah')" :text="customRangeText" :range="customRange" :next="comparisonOptions.length > 1 ? comparisonChoice : undefined" />
                     <StatisticsDropdownButton v-if="display" v-model="display" :options="displayOptions" icon="stats" :label="$t('Weergave')" />
-                    <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : undefined" class="comparison">
+                    <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : comparisonName ? undefined : $t('Vergelijken met')" class="comparison">
                         <StatisticsDropdownButton v-model="comparison" :options="comparisonOptions" :icon="comparisonName ? undefined : 'sync'" :icon-only="!comparisonName" :label="$t('Vergelijken met')" :text="$t('vs {name}', { name: comparisonName ?? '' })" :searchable="comparisonOptions.length > 10" :disabled="comparisonOptions.length === 1" :loading="loadingComparison" :toggle="futureToggle" />
                     </span>
                 </div>
@@ -177,7 +177,7 @@ import { useSimilarWebshop } from './useSimilarWebshop';
 import { useComparableWebshops, useStatisticsComparison } from './useStatisticsComparison';
 import { useStatisticsPreferences } from './useStatisticsPreferences';
 import type { DateRange, ItemScope, StatisticsCategory, StatisticsTotals } from './webshopStatistics';
-import { getAvailableIntervals, getCheckoutMoments, getCountedProducts, getDaysBetween, getDefaultInterval, getDiscountCodes, getMetricValue, getOccupancy, getOptionMenus, getOrderRange, getPaymentMethods, getPaymentStatuses, getProductsByCategory, getScanRange, getScansByCategory, getSeries, getTotalCapacity, getTotals, formatShare, hasSeveralCategories, shiftDate, StatisticsInterval, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
+import { getAvailableIntervals, getChange, getCheckoutMoments, getCountedProducts, getDaysBetween, getDefaultInterval, getDiscountCodes, getMetricValue, getOccupancy, getOptionMenus, getOrderRange, getPaymentMethods, getPaymentStatuses, getProductsByCategory, getScanRange, getScansByCategory, getSeries, getTotalCapacity, getTotalMoments, getTotals, formatShare, hasSeveralCategories, shiftDate, StatisticsInterval, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
 
 const props = defineProps<{ webshopManager: WebshopManager }>();
 
@@ -203,15 +203,23 @@ function getFilteredWebshop() {
     return JSON.stringify((webshop.value ?? props.webshopManager.preview).encode({ version: Version }), (key, value) => /stock|updatedAt|reservedSeats|usedOrders|usedPersons/i.test(key) ? undefined : value);
 }
 
-// A filter in use belongs to its builders, so those are only replaced when there is none
-watch(webshop, () => {
+/** A filter in use belongs to its builders, so those are only replaced when there is none. */
+function refreshFilters() {
     const latest = getFilteredWebshop();
     if (latest !== filteredWebshop && isEmptyFilter(selectedUIFilter.value?.build() ?? null)) {
         filteredWebshop = latest;
         selectedUIFilter.value = null;
         filters.value = getStatisticsFilterBuilders(webshop.value ?? props.webshopManager.preview);
     }
-});
+}
+watch(webshop, refreshFilters);
+
+/** The webshop can have new articles since the last filter was cleared. */
+function openFilter(event: MouseEvent) {
+    refreshFilters();
+    return editFilter(event);
+}
+
 const { canFilter, pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => filters.value.builders, selectedUIFilter });
 
 const activeFilter = computed(() => splitStatisticsFilter(selectedUIFilter.value, filters.value));
@@ -281,6 +289,9 @@ const today = ref(getToday());
 function getToday() {
     return Formatter.luxon().startOf('day').toMillis();
 }
+
+/** The moment up to which the numbers count, for a page that stays open. */
+const now = ref(new Date());
 
 function getPeriodRange(period: StatisticsPeriod): DateRange | null {
     const { range } = preferences.value;
@@ -394,8 +405,8 @@ const comparisonChoice = computed((): StatisticsChoice => ({
     searchable: comparisonOptions.value.length > 10,
     toggle: futureToggle.value,
 }));
-// Nothing is compared when the webshop that was chosen automatically does not have the articles
-const comparisonName = computed(() => comparison.value === 'none' || (isAutomaticComparison.value && isMissingArticles.value) ? null : comparisonOptions.value.find(option => option.value === comparison.value)?.label);
+// Nothing is compared when the webshop that was chosen automatically does not have the articles, or before the first order
+const comparisonName = computed(() => comparison.value === 'none' || (isAutomaticComparison.value && (isMissingArticles.value || !orders.value?.length)) ? null : comparisonOptions.value.find(option => option.value === comparison.value)?.label);
 const comparedWebshopId = computed(() => comparison.value.startsWith('webshop:') ? comparison.value.substring('webshop:'.length) : null);
 const { compared, loading: loadingComparison } = useStatisticsComparison(webshops, comparedWebshopId, (error) => {
     if (isAutomaticComparison.value) {
@@ -446,8 +457,12 @@ const comparedOrders = computed((): { name: string; orders: PrivateOrderWithTick
         }
         const others = applyFilter(compared.value.orders, scope.value);
         const start = getOrderRange(orders.value ?? [])?.start;
+        if (!start) {
+            // Without a first order it is not known up to which day the other webshop counts
+            return null;
+        }
         const otherStart = getOrderRange(compared.value.orders)?.start;
-        const shiftDays = start && otherStart ? getDaysBetween(otherStart, start) : 0;
+        const shiftDays = otherStart ? getDaysBetween(otherStart, start) : 0;
         return { name: compared.value.name, orders: others, scope: scope.value, shiftDays };
     }
     const range = periodRange.value;
@@ -471,15 +486,14 @@ const comparedFutureEnd = computed((): Date | null => {
         return null;
     }
     const { orders, shiftDays } = comparedOrders.value;
-    const now = new Date();
-    const today = Formatter.luxon(now).endOf('day').toJSDate();
-    if (periodRange.value && periodRange.value.end < now) {
+    const today = Formatter.luxon(now.value).endOf('day').toJSDate();
+    if (periodRange.value && periodRange.value.end < now.value) {
         return null;
     }
     // After the previous period comes this period, which is already in the chart
     const ahead = activeComparison.value === 'previous' ? 0 : periodRange.value ? getDaysBetween(periodRange.value.start, periodRange.value.end) + 1 : Infinity;
     const limit = ahead === Infinity ? null : shiftDate(today, ahead);
-    const future = orders.map(order => shiftDate(order.createdAt, shiftDays)).filter(date => date > now && (!limit || date <= limit));
+    const future = orders.map(order => shiftDate(order.createdAt, shiftDays)).filter(date => date > now.value && (!limit || date <= limit));
     return future.length ? Formatter.luxon(new Date(future.reduce((last, date) => Math.max(last, date.getTime()), 0))).endOf('day').toJSDate() : null;
 });
 const showsFuture = computed(() => preferences.value.future ?? true);
@@ -493,12 +507,14 @@ const comparedTotals = computed((): StatisticsTotals | null => {
         return null;
     }
     const { orders, scope, shiftDays } = comparedOrders.value;
-    const now = new Date();
     return getTotals(orders.filter((order) => {
         const date = shiftDate(order.createdAt, shiftDays);
-        return date <= now && isInRange(date, periodRange.value);
+        return date <= now.value && isInRange(date, periodRange.value);
     }), scope);
 });
+
+/** The other webshop started later, so it had fewer days to sell something. */
+const isComparedWithLater = computed(() => isComparedWithWebshop.value && !!comparedOrders.value && comparedOrders.value.shiftDays < 0);
 
 // Totals
 
@@ -519,7 +535,7 @@ const ordersToday = computed(() => {
 const scanTotals = computed(() => getTotals(filtered.value, scope.value, periodRange.value));
 const showsScans = computed(() => metric.value === StatisticsMetric.Scans && ticketsLoaded.value && !!scanCategories.value.length);
 // Before the event starts, a zero for the scanned tickets says nothing. After it, the total stays with every filter.
-const hasScannedTickets = computed(() => getTotals(orders.value ?? [], null).scannedTickets > 0);
+const hasScannedTickets = computed(() => !!orders.value?.some(order => order.tickets.some(ticket => ticket.scannedAt)));
 
 function formatMetric(value: number, metric: StatisticsMetric) {
     return metric === StatisticsMetric.Revenue || metric === StatisticsMetric.Average ? Formatter.price(value) : Formatter.integer(value);
@@ -541,9 +557,9 @@ function getDetail(id: StatisticsMetric): { comparison?: { trend: 'up' | 'down' 
     if (comparedTotals.value && id !== StatisticsMetric.Scans) {
         const before = getMetricValue(comparedTotals.value, id);
         const value = getMetricValue(totals.value, id);
-        const percentage = before ? Math.round((value - before) / before * 100) : null;
+        const percentage = getChange(value, before);
         return {
-            comparison: { trend: value === before || percentage === 0 ? 'same' : value > before ? 'up' : 'down', percentage },
+            comparison: isComparedWithLater.value ? undefined : { trend: value === before || percentage === 0 ? 'same' : value > before ? 'up' : 'down', percentage },
             detail: formatMetric(before, id),
         };
     }
@@ -598,6 +614,11 @@ const chartRange = computed((): DateRange | null => {
         return { start, end: futureEnd && futureEnd > end ? futureEnd : end };
     }
     const range = getOrderRange(selected.value);
+    // Up to the last order without the filters, so it shows when an article was not sold anymore
+    const last = getOrderRange(orders.value ?? []);
+    if (range && last) {
+        range.end = last.end;
+    }
     const other = isComparedWithWebshop.value && comparedOrders.value ? getOrderRange(comparedOrders.value.orders) : null;
     if (!range || !other) {
         return range;
@@ -686,7 +707,6 @@ const chart = computed(() => {
     if (!range || !display.value) {
         return null;
     }
-    const now = new Date();
     const cumulative = display.value === 'total';
     const days = getDaysBetween(range.start, range.end);
     // People arrive within a few hours, also when there are several days
@@ -701,9 +721,10 @@ const chart = computed(() => {
     const lead = interval === StatisticsInterval.Quarter ? { minutes: 15 } : interval === StatisticsInterval.Hour ? { hours: 1 } : { days: 1 };
     const start = isScanTotal ? Formatter.luxon(range.start).minus(lead).toJSDate() : range.start;
     // The rest of today is only shown when the comparison has something there
-    const end = (showsFuture.value && comparedFutureEnd.value) || range.end < now ? range.end : now;
+    const end = (showsFuture.value && comparedFutureEnd.value) || range.end < now.value ? range.end : now.value;
     const options = { metric: metric.value, range: { start, end }, interval, cumulative };
-    const { dates, values } = getSeries(metric.value === StatisticsMetric.Scans ? filtered.value : selected.value, { ...options, scope: scope.value, until: now, scanPeriod: periodRange.value });
+    const { dates: starts, values } = getSeries(metric.value === StatisticsMetric.Scans ? filtered.value : selected.value, { ...options, scope: scope.value, until: now.value, scanPeriod: periodRange.value });
+    const dates = cumulative ? getTotalMoments(starts, interval, end, now.value) : starts;
     const other = metric.value === StatisticsMetric.Scans ? null : comparedOrders.value;
     const scanShares = isScanTotal ? values.map(value => value === null ? null : value / tickets * 100) : [];
     return {
@@ -714,7 +735,7 @@ const chart = computed(() => {
         values: isScanTotal ? scanShares : values,
         maximum: isScanTotal ? [50, 75].find(maximum => scanShares.every(share => (share ?? 0) <= maximum)) ?? 100 : undefined,
         compare: other
-            ? { label: other.name, values: getSeries(other.orders.filter(order => !periodRange.value || isInRange(shiftDate(order.createdAt, other.shiftDays), range)), { ...options, scope: other.scope, shiftDays: other.shiftDays, until: getComparedUntil(other.shiftDays, now), now }).values }
+            ? { label: other.name, values: getSeries(other.orders.filter(order => !periodRange.value || isInRange(shiftDate(order.createdAt, other.shiftDays), range)), { ...options, scope: other.scope, shiftDays: other.shiftDays, until: getComparedUntil(other.shiftDays, now.value), now: now.value }).values }
             : null,
         format: (value: number) => isScanTotal ? `${Math.round(value)}% · ${(onlyVouchers ? formatItems : formatTickets)(Math.round(value / 100 * tickets))}` : formatMetric(value, metric.value),
         formatAxis: (value: number) => isScanTotal ? `${value}%` : formatAxis(value, metric.value),
@@ -795,7 +816,8 @@ const footnote = computed(() => {
         // Why the payments disappear with such a filter
         scope.value ? $t('Een betaling is voor de hele bestelling. Betaalstatus en betaalmethode zijn daarom niet zichtbaar als je op artikels filtert.') : '',
         showsScans.value ? $t('Bij gescande tickets tellen enkel tickets die al gemaakt zijn. Bij een overschrijving is dat pas na de betaling.') : '',
-        isComparedWithWebshop.value && comparedOrders.value ? $t('Van {webshop} tellen de bestellingen tot evenveel dagen na de eerste bestelling.', { webshop: comparedOrders.value.name }) : '',
+        isComparedWithLater.value ? $t('{webshop} begon later met verkopen en had dus minder dagen. Daarom zie je geen verschil in procent.', { webshop: comparedOrders.value!.name }) : '',
+        isComparedWithWebshop.value && comparedOrders.value && !isComparedWithLater.value ? $t('Van {webshop} tellen de bestellingen tot evenveel dagen na de eerste bestelling.', { webshop: comparedOrders.value.name }) : '',
         // Why the articles do not add up to the revenue
         data.some(order => order.deliveryPrice || order.administrationFee) ? $t('De omzet bevat ook leverings- en administratiekosten, de bedragen per artikel niet.') : '',
         data.some(order => order.appliedPercentageDiscount || order.fixedDiscount) ? $t('Een korting op de hele bestelling is afgetrokken van de omzet, maar niet van de bedragen per artikel.') : '',
@@ -837,7 +859,7 @@ async function update() {
         if (orders.value && version) {
             await props.webshopManager.syncAll({ verifyOrderAccess: true });
             if (await getStatisticsVersion(props.webshopManager) === version) {
-                updatedAt.value = new Date();
+                showUpToDate();
                 return;
             }
         }
@@ -855,7 +877,7 @@ async function update() {
         if (latest!.withTickets === ticketsLoaded.value && getFingerprint(latest!.orders) === getFingerprint(orders.value ?? [])) {
             // The last orders are always downloaded again, also when nothing changed
             version = result.version;
-            updatedAt.value = new Date();
+            showUpToDate();
             return;
         }
         showLatest(latest!, result.version);
@@ -875,14 +897,20 @@ async function update() {
 }
 
 function showLatest(latest: { orders: PrivateOrderWithTickets[]; withTickets: boolean }, latestVersion: string) {
-    const wasAnimated = animated.value;
-    animated.value = false;
     showWebshop();
     orders.value = [...latest.orders];
     ticketsLoaded.value = latest.withTickets;
     version = latestVersion;
     failed.value = false;
-    updatedAt.value = new Date();
+    showUpToDate();
+}
+
+/** The numbers count up to now again, without an animation. What is compared with can change without new orders. */
+function showUpToDate() {
+    const wasAnimated = animated.value;
+    animated.value = false;
+    now.value = new Date();
+    updatedAt.value = now.value;
     nextTick(() => animated.value = wasAnimated).catch(console.error);
 }
 
@@ -959,6 +987,7 @@ async function load() {
         // Together, so what is left fits with what is sold
         const [{ syncError, version: loadedVersion }] = await Promise.all([loadStatisticsOrders(props.webshopManager, (loaded, { withTickets }) => {
             webshop.value = props.webshopManager.webshop;
+            now.value = new Date();
             // A copy, so adding the tickets later updates the page
             orders.value = [...loaded];
             ticketsLoaded.value = withTickets;
@@ -994,6 +1023,7 @@ async function load() {
         errorText.value = toast.message;
         if (orders.value) {
             // Only the tickets are missing, so the error does not replace the page
+            toast.message = $t('De gescande tickets konden niet geladen worden.') + ' ' + toast.message;
             toast.show();
         }
         reportBrowserException('browser.dashboard.webshop_statistics_view', error);
@@ -1035,9 +1065,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-@use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles' as *;
-
 .statistics-header {
     display: flex;
     flex-wrap: wrap;

@@ -187,6 +187,24 @@ function getBuckets(range: DateRange, interval: StatisticsInterval): Date[] {
     return buckets;
 }
 
+/**
+ * The moment that each running total is about. A total per hour or quarter counts up to the end of that interval, and the
+ * last one up to now or the end of the range.
+ */
+export function getTotalMoments(dates: Date[], interval: StatisticsInterval, end: Date, now: Date): Date[] {
+    if (interval !== StatisticsInterval.Quarter && interval !== StatisticsInterval.Hour) {
+        return dates;
+    }
+    const { unit, count } = intervals[interval];
+    return dates.map((date) => {
+        const next = Formatter.luxon(date).plus({ [unit]: count }).toJSDate();
+        if (date <= now && next > now) {
+            return now < end ? now : end;
+        }
+        return next < end ? next : end;
+    });
+}
+
 /** The difference per number of days and per hour: looking up the time zone is slow for thousands of orders. */
 const shifts = new Map<number, Map<number, number>>();
 
@@ -313,7 +331,19 @@ export type Occupancy = {
 
 /** A part of a whole, such as the revenue of one article. */
 export function formatPart(share: number) {
+    if (share > 0.99 && share < 1) {
+        return '> 99%';
+    }
     return share > 0 && share < 0.01 ? '< 1%' : `${Math.round(share * 100)}%`;
+}
+
+/** The change in whole percentages, or null without an earlier value. Only -100% when nothing is left. */
+export function getChange(value: number, before: number) {
+    if (!before) {
+        return null;
+    }
+    const percentage = Math.round((value - before) / before * 100);
+    return percentage === -100 && value ? -99 : percentage;
 }
 
 /** Rounded down, so 100% always means everything. */
@@ -362,11 +392,9 @@ function group<T>(values: T[], getRow: (value: T) => StatisticsRow | null): Stat
 }
 
 /** The photo of an article, or an icon without a photo. */
-function getProductThumbnail(product: Product, webshop: PrivateWebshop | null): StatisticsRow['thumbnail'] {
-    // An order keeps the article as it was: a photo that was added or changed later is in the webshop
-    const image = (webshop?.products.find(({ id }) => id === product.id) ?? product).images[0];
+function getProductThumbnail(product: Product): StatisticsRow['thumbnail'] {
     return {
-        src: image?.getPathForSize(36, 36),
+        src: product.images[0]?.getPathForSize(36, 36),
         icon: getProductIcon(product),
     };
 }
@@ -374,7 +402,8 @@ function getProductThumbnail(product: Product, webshop: PrivateWebshop | null): 
 type Capacity = { total: number; remaining: number };
 
 /**
- * How many of an article can be sold in total: the stock of the article or its prices, or the seats of its seating plan.
+ * How many of an article can be sold in total: the stock of the article, its prices or its options, or the seats of its
+ * seating plan.
  * Of the prices, only those in the scope count.
  */
 function getCapacity(product: Product, webshop: PrivateWebshop, scope: ItemScope): Capacity | null {
@@ -391,6 +420,15 @@ function getCapacity(product: Product, webshop: PrivateWebshop, scope: ItemScope
             total: prices.reduce((total, price) => total + (price.stock ?? 0), 0),
             remaining: prices.reduce((total, price) => total + (price.remainingStock ?? 0), 0),
         });
+    }
+    for (const menu of hasAllPrices ? product.optionMenus : []) {
+        // Customers have to choose one of these options, so together they are the limit
+        if (!menu.multipleChoice && menu.options.length && menu.options.every(option => option.stock !== null)) {
+            limits.push({
+                total: menu.options.reduce((total, option) => total + (option.stock ?? 0), 0),
+                remaining: menu.options.reduce((total, option) => total + (option.remainingStock ?? 0), 0),
+            });
+        }
     }
     const seats = webshop.meta.seatingPlans.find(({ id }) => id === product.seatingPlanId)?.seatCount;
     if (hasAllPrices && seats) {
@@ -449,7 +487,7 @@ function getCombination(options: CartItemOption[]) {
 }
 
 /** The prices of an article with the options below them, or only the options of an article with one price. */
-function getVariants(items: CartItem[]): StatisticsRow[] {
+function getVariants(items: CartItem[], getPriceName: (item: CartItem) => string): StatisticsRow[] {
     const getOptions = (items: CartItem[]) => group(items.filter(item => item.options.length), item => ({
         ...getCombination(item.options),
         amount: item.amount,
@@ -461,7 +499,7 @@ function getVariants(items: CartItem[]): StatisticsRow[] {
     }
     const prices = group(items, item => ({
         id: item.productPrice.id,
-        name: item.productPrice.name || item.product.name,
+        name: getPriceName(item),
         amount: item.amount,
         price: item.getPriceWithDiscounts(),
     }));
@@ -501,14 +539,51 @@ function splitCategories(rows: StatisticsRow[], webshop: PrivateWebshop | null, 
     ].filter(category => category.rows.length > 0);
 }
 
-/** What the row of an article always has. Every order has a copy of the article, so this only looks at the first one. */
+/**
+ * An order keeps the article as it was. This finds the article as it is now in the webshop, such as with its new name or
+ * date, or the one of the order when it was removed.
+ */
+function createProductFinder(webshop: PrivateWebshop | null) {
+    const products = new Map((webshop?.products ?? []).map(product => [product.id, product]));
+    return (product: Product) => products.get(product.id) ?? product;
+}
+
+/** The current name of the price of an item. */
+function createPriceNamer(webshop: PrivateWebshop | null) {
+    const findProduct = createProductFinder(webshop);
+    return ({ product, productPrice }: CartItem) => {
+        const current = findProduct(product);
+        return (current.prices.find(({ id }) => id === productPrice.id) ?? productPrice).name || current.name;
+    };
+}
+
+/** What the row of an article always has. */
 function createProductRow(webshop: PrivateWebshop | null) {
+    const findProduct = createProductFinder(webshop);
     const rows = new Map<string, Pick<StatisticsRow, 'id' | 'name' | 'description' | 'thumbnail'>>();
     return (product: Product) => {
-        const row = rows.get(product.id) ?? { id: product.id, name: product.name, description: getProductDate(product), thumbnail: getProductThumbnail(product, webshop) };
-        rows.set(product.id, row);
+        let row = rows.get(product.id);
+        if (!row) {
+            const current = findProduct(product);
+            row = { id: current.id, name: current.name, description: getProductDate(current), thumbnail: getProductThumbnail(current) };
+            rows.set(product.id, row);
+        }
         return row;
     };
+}
+
+function groupBy<T>(values: T[], getKey: (value: T) => string | undefined) {
+    const groups = new Map<string | undefined, T[]>();
+    for (const value of values) {
+        const key = getKey(value);
+        const group = groups.get(key);
+        if (group) {
+            group.push(value);
+        } else {
+            groups.set(key, [value]);
+        }
+    }
+    return groups;
 }
 
 /** Whether customers can see an article, also when it is sold out or the sale is over. */
@@ -539,6 +614,7 @@ export function getProductsByCategory(orders: PrivateOrderWithTickets[], scope: 
     const current = new Map((webshop?.products ?? []).map(product => [product.id, product]));
     const getStock = (products: Product[], onlyTickets: boolean) => showStock ? getOccupancy(getTotalCapacity(products, webshop, scope), onlyTickets) : undefined;
     const getProduct = createProductRow(webshop);
+    const getPriceName = createPriceNamer(webshop);
     const rows = group(items, item => ({ ...getProduct(item.product), amount: item.amount, price: item.getPriceWithDiscounts() }));
     if (showStock && orders.length) {
         const sold = new Set(rows.map(({ id }) => id));
@@ -546,11 +622,12 @@ export function getProductsByCategory(orders: PrivateOrderWithTickets[], scope: 
         rows.push(...unsold.map(product => ({ ...getProduct(product), amount: 0, price: 0 })));
     }
 
+    const itemsByProduct = groupBy(items, item => item.product.id);
     for (const row of rows) {
         const product = current.get(row.id);
-        const sold = items.filter(item => item.product.id === row.id);
+        const sold = itemsByProduct.get(row.id) ?? [];
         row.occupancy = product && getStock([product], product.type === ProductType.Ticket);
-        row.children = getVariants(sold);
+        row.children = getVariants(sold, getPriceName);
         row.hasPrices = sold.some(item => item.product.prices.length > 1);
         for (const child of row.hasPrices && showStock ? row.children : []) {
             const price = product?.prices.find(({ id }) => id === child.id);
@@ -704,18 +781,21 @@ export function getScansByCategory(orders: PrivateOrderWithTickets[], scope: Ite
     const dates = new Map<string, number>();
     const tickets = orders.flatMap(order => getTickets(order, scope));
     const getProduct = createProductRow(webshop);
+    const getPriceName = createPriceNamer(webshop);
+    const findProduct = createProductFinder(webshop);
     const rows = group(tickets, ({ ticket, item }) => {
-        dates.set(item?.product.id ?? '', item?.product.dateRange?.startDate.getTime() ?? Infinity);
+        dates.set(item?.product.id ?? '', (item && findProduct(item.product).dateRange?.startDate.getTime()) ?? Infinity);
         return {
             ...(item ? getProduct(item.product) : { id: '', name: $t('%1t'), thumbnail: { icon: 'ticket' } }),
             amount: isScanned(ticket, period) ? 1 : 0,
             maximum: 1,
         };
     });
+    const ticketsByProduct = groupBy(tickets, ({ item }) => item?.product.id);
     for (const row of rows) {
-        const prices = group(tickets.filter(({ item }) => item && item.product.id === row.id && item.product.prices.length > 1), ({ ticket, item }) => ({
+        const prices = group((ticketsByProduct.get(row.id) ?? []).filter(({ item }) => item && item.product.prices.length > 1), ({ ticket, item }) => ({
             id: item!.productPrice.id,
-            name: item!.productPrice.name,
+            name: getPriceName(item!),
             amount: isScanned(ticket, period) ? 1 : 0,
             maximum: 1,
         }));
