@@ -2,11 +2,11 @@
     <form class="centered-message-container" :class="{ ios: isIOS, android: isAndroid }" @submit.prevent @mousedown="onClickOutside" @touchdown="onClickOutside">
         <div ref="dialog" class="centered-message" data-testid="centered-message" :class="{'single-button': centeredMessage.buttons.length === 1, 'few-buttons': !isIOS && !isAndroid && centeredMessage.buttons.length <= 2, 'multiple-buttons': centeredMessage.buttons.length > 2}" @mousedown.stop="" @touchdown.stop="">
             <div class="header">
-                <Spinner v-if="centeredMessage.type === 'loading'" class="loading-spinner" />
-                <img v-else-if="centeredMessage.type === 'clock'" class="center" src="@stamhoofd/assets/images/illustrations/clock.svg">
-                <img v-else-if="centeredMessage.type === 'health'" class="center" src="@stamhoofd/assets/images/illustrations/health-data.svg">
-                <img v-else-if="centeredMessage.type === 'sync'" class="center" src="@stamhoofd/assets/images/illustrations/sync.svg">
-                <span v-else-if="centeredMessage.type !== 'none'" :class="'center icon '+centeredMessage.type" />
+                <Spinner v-if="centeredMessage.type === 'loading'" />
+                <img v-else-if="centeredMessage.type === 'clock'" src="@stamhoofd/assets/images/illustrations/clock.svg" alt="">
+                <img v-else-if="centeredMessage.type === 'health'" src="@stamhoofd/assets/images/illustrations/health-data.svg" alt="">
+                <img v-else-if="centeredMessage.type === 'sync'" src="@stamhoofd/assets/images/illustrations/sync.svg" alt="">
+                <span v-else-if="centeredMessage.type !== 'none'" :class="'icon '+centeredMessage.type" />
                 <STIcon v-else-if="centeredMessage.icon && (isIOS || isAndroid)" :name="centeredMessage.icon" />
             </div>
 
@@ -368,8 +368,8 @@ $centered-message-position: translate(calc(-50% + (var(--st-safe-area-left, 0px)
     overflow: auto;
     overflow-x: hidden;
 
-    .loading-spinner {
-        margin-bottom: 12px;
+    > .header:has(> *) {
+        padding-bottom: 12px;
     }
 
     .checkbox-container {
@@ -461,12 +461,7 @@ $centered-message-position: translate(calc(-50% + (var(--st-safe-area-left, 0px)
         margin-top: 10px;
     }
 
-    > img.center, > .icon.center {
-        display: block;
-        margin: 0 auto;
-    }
-
-    > .loading-button {
+    > .header > img {
         display: block;
     }
 
