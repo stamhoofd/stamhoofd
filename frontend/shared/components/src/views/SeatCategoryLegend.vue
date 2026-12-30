@@ -1,16 +1,27 @@
 <template>
-    <ul v-if="visible" class="seat-category-legend" data-testid="seat-category-legend">
-        <li v-for="category of categories" :key="category.id">
+    <ul v-if="visible" class="seat-category-legend" :class="{ floating }" data-testid="seat-category-legend">
+        <li v-for="category of (showCategories ? categories : [])" :key="category.id">
             <span class="color" :class="{ colored: !!category.color }" :style="{ '--color': category.color || undefined }" />
             <span>{{ category.name }}</span>
             <span v-if="category.price !== 0" class="price">{{ formatPriceChange(category.price) }}</span>
+        </li>
+        <li v-if="showOccupied" data-testid="occupied-legend">
+            <span class="occupied" />
+            <span>{{ $t('Bezet') }}</span>
+        </li>
+        <li v-for="marking of accessibility" :key="marking" data-testid="accessibility-legend">
+            <STIcon :name="seatMarkingIcons[marking]" size="small" />
+            <span>{{ getSeatMarkingName(marking) }}</span>
         </li>
     </ul>
 </template>
 
 <script lang="ts" setup>
 import type { SeatingPlan } from '@stamhoofd/structures';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
+
+import { getSeatMarkingName, seatMarkingIcons } from './masterplan/masterplanIcons.ts';
 
 const props = withDefaults(defineProps<{
     seatingPlan: SeatingPlan;
@@ -19,9 +30,15 @@ const props = withDefaults(defineProps<{
      * What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0.
      */
     getExtraCost?: (price: number) => number;
+    /** On top of the masterplan, in a corner */
+    floating?: boolean;
+    /** Explains the gray seats that somebody else already has */
+    showOccupied?: boolean;
 }>(), {
     admin: false,
     getExtraCost: (price: number) => price,
+    floating: false,
+    showOccupied: false,
 });
 
 const categories = computed(() => {
@@ -39,7 +56,9 @@ const categories = computed(() => {
     return rows;
 });
 
-const visible = computed(() => categories.value.length > 1 || categories.value.some(c => c.price !== 0));
+const showCategories = computed(() => categories.value.length > 1 || categories.value.some(c => c.price !== 0));
+const accessibility = computed(() => props.seatingPlan.masterplan ? props.seatingPlan.accessibility : []);
+const visible = computed(() => showCategories.value || accessibility.value.length > 0 || props.showOccupied);
 </script>
 
 <style lang="scss">
@@ -59,6 +78,21 @@ const visible = computed(() => categories.value.length > 1 || categories.value.s
     line-height: 1.4;
     color: $color-dark;
 
+    // In a box of its own
+    &.floating {
+        contain: none;
+        flex-direction: column;
+        gap: 5px;
+        padding: 9px 4px 9px 11px;
+        font-size: 13px;
+
+        // The width of a phone is needed for the seats, but there is room below them
+        @container (max-width: 599px) {
+            flex-flow: row wrap;
+            gap: 3px 14px;
+        }
+    }
+
     > li {
         display: flex;
         align-items: center;
@@ -75,6 +109,14 @@ const visible = computed(() => categories.value.length > 1 || categories.value.s
         &.colored {
             @include color-on-background(var(--color), background-color);
         }
+    }
+
+    .occupied {
+        flex: none;
+        width: 11px;
+        height: 11px;
+        border-radius: 2px 2px 4px 4px;
+        background-color: $color-gray-1;
     }
 
     .price {

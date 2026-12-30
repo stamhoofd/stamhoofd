@@ -62,6 +62,21 @@ export const WholeNumbers: Story = {
     }),
 };
 
+/** Voor een zijpaneel met veel velden naast elkaar, zoals in de plattegrondbouwer. */
+export const Small: Story = {
+    args: { size: 'small', suffix: '', fractionDigits: 0 },
+    render: args => ({
+        components: { STNumberInput },
+        setup: () => ({ args, width: ref<number | null>(320), height: ref<number | null>(150), angle: ref<number | null>(45) }),
+        template: `
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 280px">
+                <STNumberInput v-bind="args" v-model="width" label="Breedte" />
+                <STNumberInput v-bind="args" v-model="height" label="Hoogte" />
+                <STNumberInput v-bind="args" v-model="angle" label="Draaien" suffix="°" />
+            </div>`,
+    }),
+};
+
 export const Focus: Story = {
     render: args => ({
         components: { STNumberInput },

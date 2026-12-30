@@ -73,6 +73,18 @@ test('shows the chosen icon, and choosing another one closes the picker', async 
     await expect.element(trigger).toHaveAccessibleName('Icoon: Muziek');
 });
 
+test('shows the suggestions first with their own name, and every icon only once', async () => {
+    const { icon, trigger } = renderPicker({ suggestions: [{ name: 'music', label: 'Orkest' }, { name: 'emergency-exit', label: 'Nooduitgang' }] });
+    await open(trigger);
+    const names = getIconNames();
+    expect(names.slice(0, 2)).toEqual(['Orkest', 'Nooduitgang']);
+    expect(names).not.toContain('Muziek');
+
+    await getIcons().getByRole('option', { name: 'Orkest' }).click();
+    expect(icon.value).toEqual({ icon: 'music' });
+    await expect.element(trigger).toHaveAccessibleName('Icoon: Orkest');
+});
+
 test('choosing a color keeps the picker open', async () => {
     const { icon, color, trigger } = renderPicker();
     await open(trigger);

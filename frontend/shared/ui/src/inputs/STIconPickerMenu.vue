@@ -60,7 +60,7 @@ import { useBottomSheet } from '../overlays/useBottomSheet.ts';
 import STSecondaryText from '../typography/STSecondaryText.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import { getPickerIcons } from './getPickerIcons.ts';
-import type { PickedIcon, SvgIconOption } from './PickedIcon.ts';
+import type { IconOption, PickedIcon, SvgIconOption } from './PickedIcon.ts';
 import { getPickedIconProps } from './PickedIcon.ts';
 import { searchIcons } from './searchIcons.ts';
 import STColorSwatches from './STColorSwatches.vue';
@@ -74,6 +74,8 @@ const props = defineProps<{
     optional: boolean;
     placeholder: PickedIcon | null;
     placeholderColor: string | null;
+    /** Show first. The same icon does not show again in the rest of the list. */
+    suggestions: IconOption[];
     loadMoreIcons?: () => Promise<SvgIconOption[]>;
     /** Null goes back to no icon. */
     chooseHandler: (icon: PickedIcon | null) => void;
@@ -108,7 +110,7 @@ const color = computed({
     set: value => props.colorHandler(value),
 });
 
-const icons = getPickerIcons($t);
+const icons = [...props.suggestions, ...getPickerIcons($t).filter(icon => !props.suggestions.some(s => s.name === icon.name))];
 const moreIcons = shallowRef<SvgIconOption[] | null>(null);
 const loadingMore = ref(false);
 const loadingFailed = ref(false);

@@ -37,6 +37,20 @@ describe('unit test options', () => {
         expect(parsed.flags).toMatchObject({ 'json-report': '/reports/api.json' });
     });
 
+    it('forwards that the new snapshots are approved', async () => {
+        const parsed = await Parser.parse(['api', 'seatingPlan', '-u'], Test);
+        expect(parsed.argv).toEqual(['api', 'seatingPlan']);
+
+        const command = createCommand(undefined);
+        (command as any).parse = vi.fn(async () => parsed);
+        await command.run();
+
+        expect(runUnitTests).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ update: true, fileFilters: ['seatingPlan'] }),
+        );
+    });
+
     it('forwards the report path', async () => {
         const command = createCommand(undefined);
         (command as any).parse = vi.fn(async () => ({

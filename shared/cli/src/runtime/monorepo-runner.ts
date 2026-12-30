@@ -341,6 +341,8 @@ export type UnitTestOptions = {
     fileFilters?: string[];
     /** Vitest `-t` test-name pattern. */
     testNamePattern?: string;
+    /** Overwrite the stored snapshots and screenshots with the current result. */
+    update?: boolean;
     ci?: boolean;
     /** Skip the automatic `build:shared` step. */
     skipBuild?: boolean;
@@ -410,6 +412,10 @@ export async function runUnitTests(
             }
             if (options.testNamePattern) {
                 args.push('-t', options.testNamePattern);
+            }
+            if (options.update) {
+                // With its value, because the next argument would become that
+                args.push('--update=all');
             }
             args.push(...(options.fileFilters ?? []));
             if (verbose && options.jsonReport === undefined) args.push('--reporter=default');

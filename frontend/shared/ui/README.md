@@ -118,7 +118,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
 | `actions/STViewActionButton.vue`             | the save button of `SaveView` and `EditorView`: the view passes what the button does, and it chooses the text, icon and color                |
 | `inputs/STImageCropper.vue`                  | New: chooses the part of a photo to keep, with a fixed or free format; the view around it zooms with buttons and saves                       |
-| `inputs/STIconPicker.vue`                    | New: chooses an icon and its color, or an own svg or image; `loadMoreIcons` adds another icon set to the search                              |
+| `inputs/STIconPicker.vue`                    | New: chooses an icon and its color, or an own svg or image; `loadMoreIcons` adds another icon set to the search, `suggestions` come first    |
 | `inputs/STColorSwatches.vue`                 | New: a row of colored circles, with an `STColorPicker` below them for any other color                                                        |
 | `inputs/STColorPicker.vue`                   | New: an area for saturation and brightness, a slider for the hue and a hex field                                                             |
 | `inputs/STColorInput.vue`                    | The field of `ColorInput`, with an `STColorPicker` instead of the browser's; `ColorInput` stays the wrapper that validates                   |

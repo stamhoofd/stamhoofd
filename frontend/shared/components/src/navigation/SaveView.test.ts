@@ -197,3 +197,20 @@ test('the delete button follows the listener of the view after it is shown', asy
     canDelete.value = false;
     await vi.waitFor(() => expect(deleteButton()).toBeNull());
 });
+
+test('a view with several steps goes back to its own previous step', async () => {
+    const back = vi.fn();
+    const pop = vi.fn();
+    const screen = render(() => h(SaveView, { title: 'Stap 2', action: { type: 'next' }, back }, { default: () => null }), {
+        global: {
+            provide: { reactive_navigation_pop: pop, reactive_navigation_dismiss: vi.fn(), reactive_navigation_can_dismiss: true },
+            config: { globalProperties: { $t: (key: string) => key } as any },
+            directives: { tooltip: {} },
+        },
+    });
+    await userEvent.click(screen.container.querySelector('.button.navigation')!);
+    expect(back).toHaveBeenCalledOnce();
+    expect(pop).not.toHaveBeenCalled();
+    // Only the first step can be closed
+    expect(screen.container.querySelector('[data-testid="close-button"]')).toBeNull();
+});

@@ -29,6 +29,7 @@ export default class Test extends BaseCommand {
         'stam test api --skip-build',
         'stam test api --shard 1/2 --json-report /reports/api-1.json',
         'stam test components ImageComponent',
+        'stam test components seatingPlanSnapshots --update',
         'stam test api --mysql shared',
     ];
 
@@ -63,6 +64,11 @@ export default class Test extends BaseCommand {
         'test-name': Flags.string({
             char: 't',
             description: 'Only run tests whose name matches this text (vitest -t)',
+        }),
+        update: Flags.boolean({
+            char: 'u',
+            default: false,
+            description: 'Approve the current result of snapshots and screenshots (vitest -u)',
         }),
         'skip-build': Flags.boolean({
             default: false,
@@ -116,6 +122,7 @@ export default class Test extends BaseCommand {
             packages,
             fileFilters,
             testNamePattern: flags['test-name'],
+            update: flags.update,
             ci: flags.ci,
             skipBuild: flags['skip-build'],
             clear: flags.clear,

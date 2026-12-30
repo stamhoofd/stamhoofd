@@ -281,6 +281,21 @@ describe('shared build orchestration', () => {
         );
     });
 
+    it('approves new snapshots without using a file filter as the value of the flag', async () => {
+        await runUnitTests(context, {
+            packages: [{ name: 'utility', path: 'shared/utility', needsDatabase: false }],
+            skipBuild: true,
+            update: true,
+            fileFilters: ['seatingPlan'],
+        });
+
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+            'pnpm',
+            expect.arrayContaining(['exec', 'vitest', 'run', '--update=all', 'seatingPlan']),
+            expect.objectContaining({ cwd: '/repo/shared/utility' }),
+        );
+    });
+
     it('forwards unit sharding', async () => {
         await runUnitTests(context, {
             packages: [{ name: 'utility', path: 'shared/utility', needsDatabase: false }],
