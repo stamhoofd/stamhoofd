@@ -126,6 +126,7 @@ Handlebars.registerHelper('coalesce', (...args) => {
 });
 
 Handlebars.registerHelper('$t', (t: string) => {
+    // oxlint-disable-next-line stamhoofd/no-dynamic-t -- Passes on the literal key of the template.
     return $t(t);
 });
 

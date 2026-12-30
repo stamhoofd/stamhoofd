@@ -12,6 +12,7 @@ import viteSvgToWebfont from 'vite-svg-2-webfont';
 import type { ViteUserConfig } from 'vitest/config';
 import emptyLocalesPlugin from './emptyLocalesPlugin.ts';
 import { exceptionArtifacts } from './exceptionArtifacts.ts';
+import { filterLocalesPlugin } from './filterLocalesPlugin.ts';
 import svgNamespacePlugin from './svgNamespacePlugin.ts';
 import { movedComponentPlugin } from './movedComponentPlugin.ts';
 import { reducedMotionPlugin } from './reducedMotionPlugin.ts';
@@ -114,7 +115,9 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
                 namespace: loadedEnv?.ILLUSTRATIONS_NAMESPACE ?? '',
                 colors: loadedEnv?.ILLUSTRATIONS_COLORS,
             }),
-            options.name === FrontendApp.Calculator ? emptyLocalesPlugin() : null,
+            options.name === FrontendApp.Calculator
+                ? emptyLocalesPlugin()
+                : filterLocalesPlugin({ localesDir: resolve(frontendDir, '../shared/locales/dist/locales') }),
             movedComponentPlugin(),
             isPlaywrightBuild ? reducedMotionPlugin() : null,
             vue({

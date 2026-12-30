@@ -21,6 +21,7 @@ import asyncComponentWithProperties from './rules/async-component-with-propertie
 import asyncRouteComponents from './rules/async-route-components.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
 import noDirectErrorSeverity from './rules/no-direct-error-severity.js';
+import noDynamicT from './rules/no-dynamic-t.js';
 import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
 import noTRouteUrl from './rules/no-t-route-url.js';
@@ -36,6 +37,7 @@ const rules = {
     'async-route-components': asyncRouteComponents,
     'hr-on-own-line': hrOnOwnLine,
     'no-direct-error-severity': noDirectErrorSeverity,
+    'no-dynamic-t': noDynamicT,
     'no-multiline-t': noMultilineT,
     'no-package-self-import': noPackageSelfImport,
     'no-t-route-url': noTRouteUrl,
@@ -155,7 +157,14 @@ const baseRules = [
             stamhoofd: stamhoofdPlugin,
         },
         rules: {
+            'stamhoofd/no-dynamic-t': 'error',
             'stamhoofd/no-multiline-t': 'warn',
+        },
+    },
+    {
+        files: testFiles,
+        rules: {
+            'stamhoofd/no-dynamic-t': 'off',
         },
     },
     {

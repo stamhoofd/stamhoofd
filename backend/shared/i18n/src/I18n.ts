@@ -260,6 +260,7 @@ export class I18n {
     }
 
     t(key: string, replace?: Record<string, string>) {
+        // oxlint-disable-next-line stamhoofd/no-dynamic-t -- Passes on the literal key of the caller.
         return this.$t(key, replace);
     }
 
