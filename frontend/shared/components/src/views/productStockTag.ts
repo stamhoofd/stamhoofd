@@ -1,5 +1,5 @@
 import type { Product, Webshop } from '@stamhoofd/structures';
-import { Cart, CartStockHelper } from '@stamhoofd/structures';
+import { Cart, CartStockHelper, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 export interface ProductStockTag {
@@ -42,6 +42,22 @@ export function getProductStockTag({ product, webshop, cart, admin, editExisting
         };
     }
     const showStockBelow = product.showStockBelow ?? Infinity;
+
+    // The order limits count other products too. An existing item (or the only item in single mode) gets replaced, so that
+    // one doesn't count.
+    let otherItems = cart.items;
+    if (webshop.orderMode === WebshopOrderMode.Single) {
+        otherItems = [];
+    } else if (editExisting) {
+        otherItems = cart.items.filter(i => i.product.id !== product.id);
+    }
+    const orderLimits = CartStockHelper.getOrderLimits({ cart: Cart.create({ items: otherItems }), product, webshop, admin });
+    if (orderLimits.some(limit => limit.remaining === 0)) {
+        return {
+            text: $t('%zD'),
+            style: 'error',
+        };
+    }
 
     if (editExisting) {
         if (remainingWithoutCart === null || remainingWithoutCart > showStockBelow) {

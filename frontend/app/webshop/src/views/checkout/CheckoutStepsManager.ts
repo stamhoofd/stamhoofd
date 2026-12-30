@@ -319,7 +319,7 @@ export class CheckoutStepsManager {
 
     async getNextStep(stepId: string | undefined, reload = false) {
         if (reload) {
-            await this.$webshopManager.reload();
+            await Promise.all([this.$webshopManager.reload(), this.$checkoutManager.updateCustomer()]);
         }
 
         const bulk = this.$webshopManager.webshop.orderMode === WebshopOrderMode.Bulk;
@@ -414,7 +414,7 @@ export class CheckoutStepsManager {
      * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the webshop itself.
      */
     async handleCartError(error: SimpleError | SimpleErrors, navigate: NavigationActions) {
-        await this.$webshopManager.reload();
+        await Promise.all([this.$webshopManager.reload(), this.$checkoutManager.updateCustomer()]);
         const webshop = this.$webshopManager.webshop;
 
         if (error.hasFieldThatStartsWith('uitpasNumbers')) {

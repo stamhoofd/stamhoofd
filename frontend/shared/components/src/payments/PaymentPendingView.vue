@@ -61,9 +61,12 @@ const props = withDefaults(defineProps<{
     cancel?: boolean;
     server: Server;
     finishedHandler: (navigationActions: NavigationActions & { popup: ReturnType<typeof usePopup> }, payment: PaymentGeneral | null) => void;
+    /** The customer goes back to try again, while the payment has no result yet */
+    retryHandler?: null | (() => void);
     errorHandler?: null | ((navigationActions: NavigationActions, error: unknown) => Promise<void> | void);
 }>(), {
     cancel: false,
+    retryHandler: null,
     errorHandler: null,
 });
 
@@ -98,6 +101,7 @@ async function retry() {
 
     if (navigationController.value!.components.length > 1) {
         navigationActions.pop()?.catch(reportCaughtException('browser.navigation.pop'));
+        props.retryHandler?.();
     } else {
         props.finishedHandler({ ...navigationActions, popup }, payment.value);
     }

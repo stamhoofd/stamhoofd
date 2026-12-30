@@ -51,6 +51,7 @@ import { OrderService } from '../../../services/OrderService.js';
 import { PaymentService } from '../../../services/PaymentService.js';
 import { uitpasNumberIPLimiter } from '../../../services/uitpas/uitpasNumberLimiter.js';
 import { UitpasService } from '../../../services/uitpas/UitpasService.js';
+import { WebshopCustomerService } from '../../../services/WebshopCustomerService.js';
 import { WebshopAuthHelper } from './WebshopAuthHelper.js';
 
 type Params = { id: string };
@@ -146,7 +147,11 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             queue: 'webshop-stock',
             id: request.params.id,
             handler: async () => {
-                const webshopWithoutOrganization = await Webshop.getByID(request.params.id);
+                // At the same time, so the other customers in the queue don't have to wait for it
+                const [webshopWithoutOrganization, orderedAmounts] = await Promise.all([
+                    Webshop.getByID(request.params.id),
+                    WebshopCustomerService.getOrderedAmounts(request.params.id, Context.user),
+                ]);
                 if (
                     !webshopWithoutOrganization ||
                     webshopWithoutOrganization.organizationId !== organization.id
@@ -195,6 +200,9 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 }
 
                 const webshopStruct = WebshopStruct.create(webshop);
+                webshopStruct.orderedAmounts = webshop.meta.countsEarlierOrders
+                    ? orderedAmounts
+                    : [];
 
                 const usedCodes = request.body.discountCodes.map((c) => c.code);
                 const uniqueCodes = Formatter.uniqueArray(usedCodes);

@@ -1,6 +1,7 @@
 import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import { describe, expect, it, vi } from 'vitest';
 
+import { OrderLimit, OrderLimitSelection } from './OrderLimit.js';
 import { Product, ProductPrice } from './Product.js';
 import { PrivateWebshop, Webshop, WebshopPreview } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
@@ -158,5 +159,31 @@ describe('Webshop.products 423 <-> 424', () => {
         const patch = PrivateWebshop.patch({});
         patch.products.addPut(Product.create({ name: 'Nieuw', allowMultiple: null }));
         expect(() => patch.encode({ version: 423 })).not.toThrow();
+    });
+});
+
+describe('asksAmount', () => {
+    it('does not ask the amount of a product someone can only order once', () => {
+        const once = Product.create({ name: 'Once' });
+        const several = Product.create({ name: 'Several' });
+        const single = Product.create({ name: 'Single', maxPerOrder: 1 });
+        const webshop = createWebshop({
+            orderMode: WebshopOrderMode.Cart,
+            products: [once, several, single],
+        });
+        webshop.meta.orderLimits = [
+            OrderLimit.create({ maximum: 3 }),
+            OrderLimit.create({
+                maximum: 1,
+                selection: OrderLimitSelection.create({ productIds: [once.id] }),
+            }),
+        ];
+
+        expect(webshop.asksAmount(once, { admin: false })).toBe(false);
+        expect(webshop.asksAmount(several, { admin: false })).toBe(true);
+        expect(webshop.asksAmount(single, { admin: false })).toBe(false);
+
+        // Administrators can order more than the maximum
+        expect(webshop.asksAmount(once, { admin: true })).toBe(true);
     });
 });

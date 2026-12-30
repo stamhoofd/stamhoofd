@@ -1280,7 +1280,9 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
                             count: minimumRemaining.toString(),
                             product: this.product.name,
                         }),
-                    meta: { recoverable: minimumRemaining > 0 },
+                    meta: {
+                        recoverable: minimumRemaining > 0 || !!stockDefinition?.recoverable,
+                    },
                 });
             }
         }

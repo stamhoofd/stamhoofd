@@ -13,6 +13,7 @@ import {
     WebshopFactory,
 } from '@stamhoofd/models';
 import type { OrderResponse } from '@stamhoofd/structures';
+import { OrderLimit, OrderLimitSelection } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     Address,
@@ -25,6 +26,7 @@ import {
     Option,
     OptionMenu,
     OrderData,
+    OrderStatus,
     PaymentConfiguration,
     PaymentMethod,
     PaymentMethodHelper,
@@ -537,6 +539,77 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             expect(order.data.customer.email).toEqual(user.email);
             expect(order.data.customer.firstName).toEqual(user.firstName);
             expect(order.data.customer.lastName).toEqual(user.lastName);
+        });
+
+        test('An order limit counts all orders of the same customer', async () => {
+            webshop.meta.authType = WebshopAuthType.Required;
+            webshop.meta.orderLimits = [
+                OrderLimit.create({
+                    maximum: 2,
+                    selection: OrderLimitSelection.create({ productIds: [personProduct.id] }),
+                }),
+            ];
+            await webshop.save();
+
+            const createToken = async () => {
+                const user = await new UserFactory({ organization }).create();
+                return await SessionService.createSession(user);
+            };
+            const placeOrder = async (token: Token, amount: number) => {
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    OrderData.create({
+                        paymentMethod: PaymentMethod.PointOfSale,
+                        checkoutMethod: onSiteMethod,
+                        timeSlot: slot4,
+                        cart: Cart.create({
+                            items: [
+                                CartItem.create({
+                                    product: personProduct,
+                                    productPrice: personProductPrice,
+                                    amount,
+                                }),
+                            ],
+                        }),
+                        customer,
+                    }),
+                );
+                r.headers.authorization = 'Bearer ' + token.accessToken;
+                return (await testServer.test(endpoint, r)).body.order;
+            };
+
+            const token = await createToken();
+            await expect(placeOrder(token, 3)).rejects.toThrow(
+                STExpect.errorWithCode('product_unavailable'),
+            );
+            const first = await placeOrder(token, 1);
+            await expect(placeOrder(token, 2)).rejects.toThrow(
+                STExpect.errorWithCode('product_unavailable'),
+            );
+            await placeOrder(token, 1);
+            await expect(placeOrder(token, 1)).rejects.toThrow(
+                STExpect.errorWithCode('product_unavailable'),
+            );
+
+            // Someone else has their own maximum
+            await placeOrder(await createToken(), 2);
+
+            // A canceled order no longer counts
+            const model = (await Order.getByID(first.id))!;
+            model.status = OrderStatus.Canceled;
+            await model.save();
+
+            // Only one of two orders at the same time is still allowed
+            const results = await Promise.allSettled([placeOrder(token, 1), placeOrder(token, 1)]);
+            expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+
+            // Without a required login, a signed in customer has no advantage or disadvantage
+            webshop = (await Webshop.getByID(webshop.id))!;
+            webshop.meta.authType = WebshopAuthType.Disabled;
+            await webshop.save();
+            await placeOrder(token, 2);
         });
 
         test('Required-auth webshop order can only be read by owner', async () => {

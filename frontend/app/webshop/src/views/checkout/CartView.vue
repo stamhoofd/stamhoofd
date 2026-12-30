@@ -153,13 +153,14 @@ function editCartItem(cartItem: CartItem) {
 }
 
 async function check() {
-    try {
-        await webshopManager.reload();
-    } catch (e) {
-        // Possible: but don't skip validation
-        reportBrowserException('browser.webshop.cart_view', e);
-        console.error(e);
-    }
+    await Promise.all([
+        webshopManager.reload().catch((e) => {
+            // Possible: but don't skip validation
+            reportBrowserException('browser.webshop.cart_view', e);
+            console.error(e);
+        }),
+        checkoutManager.updateCustomer(),
+    ]);
 
     try {
         cart.value.validate(webshopManager.webshop);
@@ -170,13 +171,6 @@ async function check() {
         errors.errorBox = new ErrorBox(e);
     }
     checkoutManager.saveCart();
-
-    try {
-        await checkoutManager.validateCodes();
-    } catch (e) {
-        reportBrowserException('browser.webshop.cart_view', e);
-        console.error(e);
-    }
 }
 
 // Also runs when the cart opens, and again when the customer comes back from a later step

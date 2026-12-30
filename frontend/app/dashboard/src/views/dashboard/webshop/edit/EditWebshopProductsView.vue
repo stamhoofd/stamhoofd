@@ -65,6 +65,8 @@
                     <span v-else>{{ $t('%Rh') }}</span>
                 </button>
             </p>
+
+            <OrderLimitsBox v-if="webshop.products.length > 0" :webshop="webshop" @patch="addPatch" />
         </SaveView>
 
         <template v-if="showPreview" #preview>
@@ -84,6 +86,7 @@ import CategoryRow from './categories/CategoryRow.vue';
 import OrderModeInput from './OrderModeInput.vue';
 import { usesSeatingPlan } from './orderModeOptions';
 import EditProductBox from './products/EditProductBox.vue';
+import OrderLimitsBox from './products/OrderLimitsBox.vue';
 import ProductRow from './products/ProductRow.vue';
 import { getSingleFormProduct } from './singleForm';
 import type { UseEditWebshopProps } from './useEditWebshop';

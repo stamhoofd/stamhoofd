@@ -472,7 +472,7 @@ onMounted(() => {
         checkoutManager.clear();
 
         // Update stock in background
-        webshopManager.reload().catch((e) => {
+        webshopManager.reload().then(() => checkoutManager.updateCustomer()).catch((e) => {
             reportBrowserException('browser.webshop.order_view', e);
             console.error(e);
         });

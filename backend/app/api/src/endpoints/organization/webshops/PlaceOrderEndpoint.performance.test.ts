@@ -1,6 +1,6 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Organization, Webshop } from '@stamhoofd/models';
-import { OrganizationFactory, WebshopFactory } from '@stamhoofd/models';
+import type { Organization } from '@stamhoofd/models';
+import { OrganizationFactory, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
 import type { Product } from '@stamhoofd/structures';
 import {
     Cart,
@@ -14,15 +14,18 @@ import {
     ProductPrice,
     ProductType,
     TransferSettings,
+    WebshopAuthType,
     WebshopMetaData,
     WebshopPrivateMetaData,
     WebshopTicketType,
 } from '@stamhoofd/structures';
+import { OrderLimit } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { v4 as uuidv4 } from 'uuid';
 import { pinPlatformData, recordQueries } from '../../../../tests/helpers/QuerySnapshot.js';
 import { StripeMocker } from '../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initMembershipOrganization } from '../../../../tests/init/initMembershipOrganization.js';
+import { SessionService } from '../../../services/SessionService.js';
 import { PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
 
 /**
@@ -81,7 +84,7 @@ describe('PlaceOrderEndpoint performance', () => {
         await restorePlatform();
     });
 
-    function prepareOrder(paymentMethod: PaymentMethod) {
+    function prepareOrder(paymentMethod: PaymentMethod, accessToken?: string) {
         const email = `klant-${uuidv4()}@example.com`;
         emails.push(email);
 
@@ -107,19 +110,22 @@ describe('PlaceOrderEndpoint performance', () => {
                 }),
             }),
         );
+        if (accessToken) {
+            request.headers.authorization = 'Bearer ' + accessToken;
+        }
         return () => testServer.test(endpoint, request);
     }
 
     /**
      * The queries of an order, after a first order filled the caches
      */
-    async function recordOrder(paymentMethod: PaymentMethod) {
+    async function recordOrder(paymentMethod: PaymentMethod, accessToken?: string) {
         const options = {
             sharedIds: { organization: organization.id, webshop: webshop.id },
             values: { email: emails },
         };
-        await recordQueries(prepareOrder(paymentMethod), options);
-        return await recordQueries(prepareOrder(paymentMethod), options);
+        await recordQueries(prepareOrder(paymentMethod, accessToken), options);
+        return await recordQueries(prepareOrder(paymentMethod, accessToken), options);
     }
 
     test('An online payment', async () => {
@@ -132,5 +138,27 @@ describe('PlaceOrderEndpoint performance', () => {
         const { snapshot, sharedQueries } = await recordOrder(PaymentMethod.Transfer);
         expect(snapshot).toMatchSnapshot();
         expect(sharedQueries).toBeLessThanOrEqual(5);
+    });
+
+    test('A signed in customer of a webshop with order limits', async () => {
+        const limitedWebshop = (await Webshop.getByID(webshop.id))!;
+        limitedWebshop.meta.authType = WebshopAuthType.Required;
+        limitedWebshop.meta.orderLimits = [OrderLimit.create({ maximum: 10 })];
+        await limitedWebshop.save();
+
+        const email = `klant-${uuidv4()}@example.com`;
+        emails.push(email);
+        const user = await new UserFactory({
+            organization,
+            email,
+            firstName: 'Klant',
+            lastName: 'Test',
+        }).create();
+        const { accessToken } = await SessionService.createSession(user);
+
+        const { snapshot, sharedQueries } = await recordOrder(PaymentMethod.Transfer, accessToken);
+        expect(snapshot).toMatchSnapshot();
+        // Also counts the earlier orders, at the same time as loading the webshop
+        expect(sharedQueries).toBeLessThanOrEqual(6);
     });
 });

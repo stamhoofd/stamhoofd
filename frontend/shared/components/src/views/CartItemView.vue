@@ -599,7 +599,7 @@ const canOrder = computed(() => {
     // return (props.admin || ((maximumRemaining.value === null || maximumRemaining.value > 0 || !!props.oldItem) && product.value.isEnabled)) && !this.areSeatsSoldOut
 });
 
-const canSelectAmount = computed(() => product.value.maxPerOrder !== 1 && props.webshop.allowsMultiple(product.value) && !product.value.enableCustomer);
+const canSelectAmount = computed(() => props.webshop.asksAmount(product.value, { admin: props.admin }) && !product.value.enableCustomer);
 
 // The structure only stores a customer when the product asks for one
 watch(() => product.value.enableCustomer, (enabled) => {

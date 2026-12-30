@@ -86,7 +86,7 @@ import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import type { Payment, Product } from '@stamhoofd/structures';
 import { Cart, CartItem, PaymentStatus, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import { computed, onDeactivated, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onDeactivated, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue';
 import { useCheckoutManager } from '../composables/useCheckoutManager';
 import { useWebshopManager } from '../composables/useWebshopManager';
 import type { CheckoutStep } from './checkout/CheckoutStepsManager';
@@ -107,7 +107,8 @@ const navigationController = useNavigationController();
 const webshopManager = useWebshopManager();
 const checkoutManager = useCheckoutManager();
 const organization = computed(() => webshopManager.organization);
-const webshop = computed(() => webshopManager.webshop);
+// Not reactive itself, because it is always replaced: tracking every property makes long lists slow
+const webshop = computed(() => toRaw(webshopManager.webshop));
 const orderMode = computed(() => webshop.value.orderMode);
 const cartEnabled = computed(() => webshop.value.shouldEnableCart);
 const cartCount = computed(() => checkoutManager.cart.count);
@@ -172,11 +173,22 @@ useMetaInfo({
     ],
 });
 
+let openingCheckout = false;
+
 /**
  * @param reload Reload the webshop first, e.g. so the seats step starts from the latest taken seats
  */
 async function openCheckout(animated = true, reload = false) {
+    // A second click while the webshop is loading would open the same step twice
+    if (openingCheckout) {
+        return;
+    }
+    openingCheckout = true;
     try {
+        if (!reload) {
+            // An earlier order can be canceled in the meantime
+            await checkoutManager.updateCustomer();
+        }
         // Force a save if nothing changed (to fix timeSlot + updated data)
         const nextStep = await CheckoutStepsManager.for(checkoutManager).getNextStep(undefined, reload);
         if (!nextStep) {
@@ -195,6 +207,8 @@ async function openCheckout(animated = true, reload = false) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
         Toast.fromError(e).show();
+    } finally {
+        openingCheckout = false;
     }
 }
 
@@ -250,7 +264,7 @@ function getLiveCartItem(product: Product): CartItem {
             if (isSimpleError(e) && (e.meta as any)?.recoverable) {
                 // E.g. a chosen seat that got taken, or fewer left than chosen: keep the item, the form shows the error
                 existing.cartError = e;
-                if (existing.product.maxPerOrder === 1 && existing.amount > 1) {
+                if (!webshop.value.asksAmount(existing.product, { admin: false }) && existing.amount > 1) {
                     // The form has no field to lower the amount
                     existing.amount = 1;
                     Toast.fromError(e).show();
@@ -505,10 +519,7 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
     onAddItem(cartItem, oldItem, component.canDismiss ? component : null);
 }
 
-/**
-* Update cart
-*/
-async function check() {
+function validateCart() {
     try {
         if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
@@ -528,12 +539,15 @@ async function check() {
         console.error(e);
     }
     checkoutManager.saveCart();
+}
 
-    try {
-        await checkoutManager.validateCodes();
-    } catch (e) {
-        reportBrowserException('browser.webshop.modern_webshop_view', e);
-        console.error(e);
+/**
+* Update cart
+*/
+async function check() {
+    validateCart();
+    if (await checkoutManager.updateCustomer()) {
+        validateCart();
     }
 }
 
@@ -559,7 +573,11 @@ onMounted(() => {
     const params = UrlHelper.shared.getSearchParams();
     UrlHelper.shared.clear();
 
-    check().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+    const resolvingPayment = path.length === 1 && path[0] === 'payment' && !!params.get('id');
+    if (!resolvingPayment) {
+        // Not yet while its order still counts for the stock and the maximum: only when its payment failed, or when the customer tries again
+        check().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+    }
 
     if (path.length === 2 && path[0] === 'code') {
         if (cartEnabled.value) {
@@ -588,7 +606,7 @@ onMounted(() => {
             ],
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.present'));
-    } else if (path.length === 1 && path[0] === 'payment' && params.get('id')) {
+    } else if (resolvingPayment) {
         const paymentId = params.get('id');
         const cancel = params.get('cancel') === 'true';
 
@@ -601,6 +619,9 @@ onMounted(() => {
                     server: webshopManager.server,
                     paymentId,
                     cancel,
+                    retryHandler: () => {
+                        check().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+                    },
                     finishedHandler: function (navigationActions: NavigationActions & { popup: ReturnType<typeof usePopup> }, payment: Payment | null) {
                         if (payment && payment.status === PaymentStatus.Succeeded) {
                             navigationActions.show({
@@ -615,12 +636,13 @@ onMounted(() => {
 
                             // Force reload webshop (stock will have changed: prevent invalidating the cart)
                             // Update stock in background
-                            webshopManager.reload().catch((e) => {
+                            const checked = webshopManager.reload().then(check).catch((e) => {
                                 reportBrowserException('browser.webshop.modern_webshop_view', e);
                                 console.error(e);
                             });
 
                             new CenteredMessage($t('%Je'), $t('%Jf')).addCloseButton(undefined, async () => {
+                                await checked;
                                 await resumeStep('/checkout/payment');
                             }).show();
                         }

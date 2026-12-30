@@ -1,4 +1,5 @@
 import { PrivateWebshop, WebshopMetaData, WebshopPrivateMetaData, WebshopStatus } from '@stamhoofd/structures';
+import { OrderedAmount } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { describe, expect, test } from 'vitest';
 
 import { createWebshopPreviewReadyMessage, createWebshopPreviewUpdateMessage, decodeWebshopPreviewUpdateMessage, forceWebshopOpenForPreview, isWebshopPreviewReadyMessage } from './webshopPreview.ts';
@@ -67,6 +68,13 @@ describe('webshopPreview', () => {
         webshop.meta.availableUntil = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
         expect(forceWebshopOpenForPreview(webshop).isClosed()).toBe(false);
+    });
+
+    test('Ignores what the administrator ordered', () => {
+        const webshop = createWebshop();
+        webshop.orderedAmounts = [OrderedAmount.create({ productId: 'product', amount: 2 })];
+
+        expect(forceWebshopOpenForPreview(webshop).orderedAmounts).toEqual([]);
     });
 
     test('Keeps an end date in the future', () => {

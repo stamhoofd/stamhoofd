@@ -76,7 +76,7 @@ export function productHasChoices(product: Product, webshop: Webshop) {
         || product.customFields.length > 0
         || product.enableCustomer
         || product.seatingPlanId !== null
-        || (product.maxPerOrder !== 1 && webshop.allowsMultiple(product));
+        || webshop.asksAmount(product, { admin: false });
 }
 
 /**

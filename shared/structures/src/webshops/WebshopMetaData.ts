@@ -40,6 +40,7 @@ import { upgradePriceFrom2To4DecimalPlaces } from '../upgradePriceFrom2To4Decima
 import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
 import { Discount } from './Discount.js';
+import { OrderLimit } from './OrderLimit.js';
 import { TransferSettings } from './TransferSettings.js';
 import { WebshopField } from './WebshopField.js';
 
@@ -849,6 +850,19 @@ export class WebshopMetaData extends AutoEncoder {
 
     @field({ decoder: DateDecoder, nullable: true, version: 170 })
     openAt: Date | null = null;
+
+    /**
+     * All of them apply: a product can be in several groups
+     */
+    @field({ decoder: new ArrayDecoder(OrderLimit), ...NextVersion })
+    orderLimits: OrderLimit[] = [];
+
+    /**
+     * Whether the earlier orders of a customer count towards the order limits
+     */
+    get countsEarlierOrders() {
+        return this.orderLimits.length > 0 && this.authType === WebshopAuthType.Required;
+    }
 
     /**
      * Manually close a webshop
