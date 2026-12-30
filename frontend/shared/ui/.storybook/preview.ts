@@ -42,6 +42,7 @@ const deviceKey = ref('');
 setup((app) => {
     setAppIdPrefix(app);
     installWebEnvironment(app, environment);
+    // eslint-disable-next-line stamhoofd/no-dynamic-t -- Passes on the literal key of the caller.
     installTranslate(app, (key, replace) => I18nController.getI18n().$t(key, replace));
 });
 

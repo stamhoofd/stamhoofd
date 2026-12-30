@@ -6,7 +6,7 @@
         <p>{{ $t('%ZlQ') }}</p>
 
         <p v-if="$isStamhoofd" class="warning-box icon feature">
-            {{ $t(('Dit is vernieuwd! Feedback is steeds welkom via hallo@stamhoofd.be')) }}
+            {{ $t('Dit is vernieuwd! Feedback is steeds welkom via hallo@stamhoofd.be') }}
         </p>
 
         <STErrorsDefault :error-box="errorBox" />

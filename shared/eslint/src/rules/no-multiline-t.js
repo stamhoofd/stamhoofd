@@ -1,10 +1,4 @@
-function isTranslateCall(node) {
-    const callee = node.callee;
-    if (callee.type === 'Identifier') {
-        return callee.name === '$t';
-    }
-    return callee.type === 'MemberExpression' && !callee.computed && callee.property.name === '$t';
-}
+import { isTranslateCall } from './helpers/translate-call.js';
 
 export default {
     meta: {
