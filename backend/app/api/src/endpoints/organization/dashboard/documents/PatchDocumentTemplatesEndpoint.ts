@@ -22,7 +22,10 @@ import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
 import { DocumentTemplateAutomaticUpdates } from '../../../../helpers/DocumentTemplateAutomaticUpdates.js';
+import { BelcotaxDocumentStateService } from '../../../../services/belcotax/BelcotaxDocumentStateService.js';
 import { BelcotaxJsonlService } from '../../../../services/belcotax/BelcotaxJsonlService.js';
+import { isBelcotaxEnabled } from '../../../../services/belcotax/isBelcotaxEnabled.js';
+import { BelcotaxConnectionService } from '../../../../services/belcotax/connection/BelcotaxConnectionService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -85,6 +88,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
             this.throwErrorIfMissingFiscalCompanyNumber(template, DocumentStatus.Draft);
             this.throwErrorIfPublishingIncompleteFiscalTemplate(template, DocumentStatus.Draft);
+            await this.throwErrorIfBelcotaxConnectionMissing(template);
 
             await template.save();
 
@@ -114,6 +118,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
             const previousStatus = template.status;
+            const previousUpdatesEnabled = template.updatesEnabled;
             const previousCompanyNumber = FiscalOrganiser.getCompanyNumber(
                 template.settings.fieldAnswers,
             );
@@ -255,6 +260,14 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 this.throwErrorIfMissingFiscalCompanyNumber(template, previousStatus);
             }
             this.throwErrorIfPublishingIncompleteFiscalTemplate(template, previousStatus);
+            // Publishing, restoring or switching automatic changes back on starts keeping Belcotax up to date
+            if (
+                previousStatus === DocumentStatus.Draft ||
+                isRestoring ||
+                (!previousUpdatesEnabled && template.updatesEnabled)
+            ) {
+                await this.throwErrorIfBelcotaxConnectionMissing(template);
+            }
 
             // Deleting a locked template is allowed, so restoring it has to be as well
             await template.save({ forceSave: isRestoring });
@@ -293,6 +306,15 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             if (template.status === DocumentStatus.Draft) {
                 await template.delete();
                 continue;
+            }
+
+            // Without certificates in Belcotax there is nothing to cancel
+            const inBelcotax = await Document.select('id')
+                .where('templateId', template.id)
+                .andWhere('belcotaxHash', '!=', null)
+                .first(false);
+            if (inBelcotax) {
+                await this.throwErrorIfBelcotaxConnectionMissing(template);
             }
 
             // Members may already have downloaded these documents, so they are kept and the template can be restored
@@ -358,6 +380,23 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 ' ' +
                 issues.map((issue) => issue.message).join(' '),
         });
+    }
+
+    /**
+     * Sending a published fiscal template to Belcotax from now on, or cancelling its fiches when it is deleted, needs a
+     * working connection. A published template can not start or stop being sent: its year and type are locked.
+     */
+    private async throwErrorIfBelcotaxConnectionMissing(template: DocumentTemplate) {
+        if (
+            template.status !== DocumentStatus.Published ||
+            !BelcotaxDocumentStateService.isSentToBelcotax(template)
+        ) {
+            return;
+        }
+        if (!(await isBelcotaxEnabled(Context.organization ?? null))) {
+            return;
+        }
+        await BelcotaxConnectionService.requireWorkingConnection(template);
     }
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(
