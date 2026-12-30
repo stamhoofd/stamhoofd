@@ -691,6 +691,41 @@ describe('Order filters (in-memory vs backend SQL parity)', () => {
             await expectFilter({ timeSlotDate: { $neq: null } }, [withSlot]);
         });
 
+        it('timeSlotDate date comparisons and null parity', async () => {
+            const createOrderOn = (date: Date) =>
+                createOrder({ data: orderData({ timeSlot: slot({ date }) }) });
+            const before = await createOrderOn(new Date('2024-05-09T12:00:00Z'));
+            // Exactly on the boundary, so $gte and $lt are not mixed up
+            const onDay = await createOrderOn(new Date('2024-05-10T00:00:00Z'));
+            const after = await createOrderOn(new Date('2024-05-11T12:00:00Z'));
+            const without = await createOrder({ data: orderData({ timeSlot: null }) });
+
+            const startOfDay = new Date('2024-05-10T00:00:00Z');
+            const endOfDay = new Date('2024-05-10T23:59:59.999Z');
+
+            await expectFilter({ timeSlotDate: { $gt: endOfDay } }, [after]);
+            await expectFilter({ timeSlotDate: { $lt: startOfDay } }, [before, without]);
+            // 'Equals' and 'not equals' as built by the date filter in the UI
+            await expectFilter(
+                {
+                    $and: [
+                        { timeSlotDate: { $gte: startOfDay } },
+                        { timeSlotDate: { $lte: endOfDay } },
+                    ],
+                },
+                [onDay],
+            );
+            await expectFilter(
+                {
+                    $or: [
+                        { timeSlotDate: { $lt: startOfDay } },
+                        { timeSlotDate: { $gt: endOfDay } },
+                    ],
+                },
+                [before, after, without],
+            );
+        });
+
         // timeSlotStartTime / timeSlotEndTime hold numbers (minutes since midnight). Numeric comparisons
         // must work in both engines, and a missing time slot must behave like SQL NULL: matched by $eq null
         // and by $lt (NULL is the smallest), not matched by $gt or $neq null.

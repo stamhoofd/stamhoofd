@@ -129,7 +129,7 @@ export const orderFilterCompilers: SQLFilterDefinitions = new Map([
         'timeSlotDate',
         createColumnFilter({
             expression: SQL.jsonExtract(SQL.column('data'), '$.value.timeSlot.date'),
-            type: SQLValueType.JSONString,
+            type: SQLValueType.JSONDate,
             nullable: true,
         }),
     ],
