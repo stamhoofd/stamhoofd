@@ -86,7 +86,10 @@ import { Sorter } from '@stamhoofd/utility';
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { getCensoredPatchList } from '../audit-logs/censoredPatchItems.js';
-import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
+import {
+    getOwnJudicialRecordMinimumAge,
+    judicialRecordReviewedBy,
+} from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { loadProviderPaymentIds } from './loadProviderPaymentIds.js';
@@ -1106,12 +1109,20 @@ export class AuthenticatedStructures {
         await TwoFactorHelper.fillTwoFactorStatus(memberBlobs.flatMap((b) => b.users));
 
         for (const blob of memberBlobs) {
-            blob.responsibilities = responsibilities
-                .filter((r) => r.memberId == blob.id)
-                .map((r) => {
-                    const group = allGroups.get(r.groupId ?? '') ?? null;
-                    return r.getStructure(group);
-                });
+            blob.responsibilities = [];
+            for (const r of responsibilities) {
+                if (r.memberId !== blob.id) {
+                    continue;
+                }
+                const struct = r.getStructure(allGroups.get(r.groupId ?? '') ?? null);
+                if (STAMHOOFD.userMode === 'organization' && r.organizationId) {
+                    struct.judicialRecordMinimumAge = await getOwnJudicialRecordMinimumAge(
+                        r,
+                        await Context.auth.getOrganization(r.organizationId),
+                    );
+                }
+                blob.responsibilities.push(struct);
+            }
             blob.registrationInvitations = memberRegistrationInvitations.get(blob.id) ?? [];
 
             const record = judicialRecords.find((r) => r.memberId === blob.id);

@@ -62,8 +62,8 @@ const props = defineProps<{
 const platform = usePlatform();
 const organization = useOrganization();
 
-/** Only platform responsibilities ask for an extract, so an age on one the organization defined itself means nothing. */
-const judicialRecordMinimumAge = computed(() => organization.value ? null : props.responsibility.judicialRecordMinimumAge);
+/** On a platform only platform responsibilities ask for an extract, so an age on one the organization defined itself means nothing. */
+const judicialRecordMinimumAge = computed(() => organization.value && STAMHOOFD.userMode === 'platform' ? null : props.responsibility.judicialRecordMinimumAge);
 
 function showContextMenu() {
     // todo

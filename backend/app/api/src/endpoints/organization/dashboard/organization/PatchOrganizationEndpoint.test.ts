@@ -477,6 +477,23 @@ describe('Endpoint.PatchOrganization', () => {
             ).rejects.toThrow(STExpect.errorWithCode('invalid_field'));
         });
 
+        test('An individual organization can, because it reviews the extracts itself', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const token = await createAdmin(organization);
+
+            const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                new PatchableArray();
+            responsibilities.addPut(
+                MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: 18 }),
+            );
+
+            await patchResponsibilities(organization, token, responsibilities);
+
+            const updated = await Organization.getByID(organization.id);
+            expect(updated?.privateMeta.responsibilities[0].judicialRecordMinimumAge).toBe(18);
+        });
+
         test('An organization can still add and edit responsibilities that ask for no extract', async () => {
             const organization = await new OrganizationFactory({}).create();
             const existing = MemberResponsibility.create({ name: 'Leiding' });

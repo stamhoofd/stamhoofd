@@ -2,11 +2,18 @@ import { Request } from '@stamhoofd/node-endpoints';
 import {
     JudicialRecord,
     MemberFactory,
+    MemberResponsibilityRecordFactory,
     OrganizationFactory,
     RegistrationFactory,
     UserFactory,
 } from '@stamhoofd/models';
-import { JudicialRecordReviewDecision, JudicialRecordReviewDetails } from '@stamhoofd/structures';
+import {
+    judicialRecordFeatureFlag,
+    JudicialRecordReviewDecision,
+    JudicialRecordReviewDetails,
+    MemberResponsibility,
+} from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
@@ -58,5 +65,45 @@ describe('Endpoint.GetUserMembersEndpoint', () => {
             JudicialRecordReviewDecision.TemporarilyRejected,
         );
         expect(blob?.judicialRecord?.comment).toBe(comment);
+    });
+
+    describe('Judicial record age of a responsibility the organization defines itself', () => {
+        async function fetchAge({ featureFlags }: { featureFlags: string[] }) {
+            const responsibility = MemberResponsibility.create({
+                name: 'Leiding',
+                judicialRecordMinimumAge: 18,
+            });
+            const organization = await new OrganizationFactory({}).create();
+            organization.privateMeta.responsibilities = [responsibility];
+            organization.privateMeta.featureFlags = featureFlags;
+            await organization.save();
+
+            const user = await new UserFactory({ organization }).create();
+            const member = await new MemberFactory({ organization, user }).create();
+            await new MemberResponsibilityRecordFactory({
+                member,
+                organizationId: organization.id,
+                responsibility,
+                startDate: new Date(2020, 0, 1),
+            }).create();
+
+            const members = await fetchMembers(organization, user);
+            return members[0].responsibilities[0].judicialRecordMinimumAge;
+        }
+
+        test('is sent to the member of an individual organization that turned the feature on', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            expect(await fetchAge({ featureFlags: [judicialRecordFeatureFlag] })).toBe(18);
+        });
+
+        test('is not sent while the feature is off', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            expect(await fetchAge({ featureFlags: [] })).toBeNull();
+        });
+
+        test('is not sent on a platform', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            expect(await fetchAge({ featureFlags: [judicialRecordFeatureFlag] })).toBeNull();
+        });
     });
 });

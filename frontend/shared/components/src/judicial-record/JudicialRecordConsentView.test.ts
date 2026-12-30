@@ -1,3 +1,4 @@
+import { TestUtils } from '@stamhoofd/test-utils';
 import { MemberDetails, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember, PlatformPolicy } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -84,6 +85,20 @@ test('Explains who sees the document, what for and for how long', () => {
     expect(text).toContain('Wie kan het bekijken?');
     expect(text).toContain('Waarvoor?');
     expect(text).toContain('Hoe lang?');
+});
+
+test('Says that the full administrators of an individual organization can open the document', () => {
+    TestUtils.setEnvironment('userMode', 'organization');
+    renderView();
+
+    expect(document.body.textContent).toContain('Enkel de hoofdbeheerders van');
+});
+
+test('Says that only the appointed reviewers of a platform can open the document', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
+    renderView();
+
+    expect(document.body.textContent).toContain('Enkel de aangeduide controleurs van');
 });
 
 test('Cannot continue before giving consent', async () => {

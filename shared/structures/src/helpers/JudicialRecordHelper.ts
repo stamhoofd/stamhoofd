@@ -98,8 +98,9 @@ export class JudicialRecordHelper {
      * Whether any responsibility asks for a judicial record extract.
      *
      * Without a single one the status is `NotRequired` for every member, so a column or filter built on it is noise.
-     * Only platform responsibilities can ask for one: the responsibilities an organization defines itself live in
-     * its privateMeta, which the member portal never receives, so the portal could not tell a member they need one.
+     *
+     * A responsibility an organization defines itself only counts in organization mode. On a platform the platform
+     * reviews every extract, so an organization cannot ask for more of them.
      *
      * This is also where the feature flag is answered: everything the feature shows or asks for hangs off this
      * one question, so turning the flag off hides all of it without a second check anywhere else.
@@ -115,7 +116,14 @@ export class JudicialRecordHelper {
             return false;
         }
 
-        return platform.config.responsibilities.some(
+        const responsibilities = [
+            ...platform.config.responsibilities,
+            ...(STAMHOOFD.userMode === 'organization'
+                ? (organization?.privateMeta?.responsibilities ?? [])
+                : []),
+        ];
+
+        return responsibilities.some(
             (responsibility) => responsibility.judicialRecordMinimumAge !== null,
         );
     }

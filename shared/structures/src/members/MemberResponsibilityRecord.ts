@@ -1,4 +1,10 @@
-import { AutoEncoder, DateDecoder, StringDecoder, field } from '@stamhoofd/common-encoding';
+import {
+    AutoEncoder,
+    DateDecoder,
+    IntegerDecoder,
+    StringDecoder,
+    field,
+} from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 import { AuditLogReplacement } from '../AuditLogReplacement.js';
 import { Group } from '../Group.js';
@@ -148,6 +154,16 @@ export class MemberResponsibilityRecordBase extends AutoEncoder {
 export class MemberResponsibilityRecord extends MemberResponsibilityRecordBase {
     @field({ decoder: Group, nullable: true, version: 328 })
     group: Group | null = null;
+
+    /**
+     * Readonly. `judicialRecordMinimumAge` of a responsibility the organization defined itself, null while the
+     * judicial record feature is off for that organization.
+     *
+     * Those responsibilities live in the privateMeta of the organization, which the member portal never receives:
+     * without this the portal could not tell a member that they have to deliver an extract.
+     */
+    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    judicialRecordMinimumAge: number | null = null;
 
     getName(member: PlatformMember, includeOrganization = true) {
         let suffix = this.group ? ' ' + $t('%wR') + ' ' + this.group.settings.name : '';

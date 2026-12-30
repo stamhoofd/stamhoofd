@@ -27,7 +27,7 @@
                         {{ $t('%aAy') }}
                     </h3>
                     <p class="style-description-small">
-                        {{ $t('%aB3', { reviewer }) }}
+                        {{ whoCanOpen }}
                     </p>
                 </STListItem>
 
@@ -108,6 +108,11 @@ const platform = usePlatform();
 const consent = ref(false);
 
 const reviewer = computed(() => STAMHOOFD.userMode === 'organization' ? $t('%aCq') : $t('%aB5'));
+
+/** The full administrators of an individual organization review without being appointed, those of a platform do not. */
+const whoCanOpen = computed(() => STAMHOOFD.userMode === 'organization'
+    ? $t('Enkel de hoofdbeheerders van {reviewer} en wie zij als controleur aanduiden. Andere beheerders zien enkel de status (bv. ‘Gecontroleerd’).', { reviewer: reviewer.value })
+    : $t('%aB3', { reviewer: reviewer.value }));
 
 /**
  * The document is shared with whoever reviews it, so link their privacy policy: the platform's in
