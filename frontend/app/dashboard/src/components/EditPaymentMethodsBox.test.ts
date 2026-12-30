@@ -62,9 +62,10 @@ test('shows an amount of € 0 as second example when no fee is charged for € 
 });
 
 test('only Stamhoofd itself can accept credits and purchase orders', async () => {
-    const { emitted } = renderBox(undefined, { type: 'registration', isSeller: true });
+    const { emitted, container } = renderBox(undefined, { type: 'registration', isSeller: true });
 
-    await page.getByTestId('enable-credits').getByRole('checkbox').click();
+    await expect.element(page.getByTestId('enable-credits')).toBeVisible();
+    container.querySelector<HTMLElement>('[data-testid="enable-credits"] label.text')!.click();
     const patches = emitted('patch:config') as [AutoEncoderPatchType<PaymentConfiguration>][];
     expect(patches.at(-1)![0].enableCredits).toBe(true);
 });
