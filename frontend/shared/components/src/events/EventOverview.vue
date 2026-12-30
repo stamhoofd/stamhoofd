@@ -272,6 +272,7 @@ import type { EventPeriodProblem } from './composables/useEventPeriodProblem';
 import { useGetEventPeriodProblem } from './composables/useEventPeriodProblem';
 import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
+import { isAttendanceAnswerOpen } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import AttendanceOverviewBox from '../attendance/AttendanceOverviewBox.vue';
 import { confirmTakeAttendance } from '../attendance/confirmTakeAttendance.ts';
@@ -473,6 +474,7 @@ const canInvite = computed(() => hasAttendance.value
     && props.event.meta.attendanceByMembers
     && props.event.meta.visible
     && props.event.startDate > new Date()
+    && isAttendanceAnswerOpen(props.event)
     && !attendances.isTaken
     && !attendances.isForbidden
     && canEmailMembers.value);

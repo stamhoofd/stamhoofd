@@ -12,6 +12,8 @@ import { shallowRef } from 'vue';
 export function useAttendanceTotals(memberIds: string[]) {
     const context = useContext();
     const owner = useRequestOwner();
+    // Choosing another filter does not stop an export
+    const exportOwner = useRequestOwner();
     const totals = shallowRef<Map<string, AttendanceTotals> | null>(null);
     const error = shallowRef<Error | null>(null);
 
@@ -27,15 +29,7 @@ export function useAttendanceTotals(memberIds: string[]) {
         }
         error.value = null;
         try {
-            const { data } = await context.value.authenticatedServer.request({
-                method: 'POST',
-                path: '/organization/members/attendance-totals',
-                body: AttendanceTotalsRequest.create({ memberIds, request: new CountFilteredRequest({ filter }) }),
-                decoder: new ArrayDecoder(AttendanceTotals as Decoder<AttendanceTotals>),
-                shouldRetry: true,
-                owner,
-            });
-            totals.value = new Map(data.map(total => [total.id, total]));
+            totals.value = await request(filter, owner);
         } catch (e) {
             if (!Request.isAbortError(e as Error)) {
                 error.value = e as Error;
@@ -43,5 +37,22 @@ export function useAttendanceTotals(memberIds: string[]) {
         }
     }
 
-    return { totals, error, load };
+    async function request(filter: StamhoofdFilter | null, owner: object) {
+        const { data } = await context.value.authenticatedServer.request({
+            method: 'POST',
+            path: '/organization/members/attendance-totals',
+            body: AttendanceTotalsRequest.create({ memberIds, request: new CountFilteredRequest({ filter }) }),
+            decoder: new ArrayDecoder(AttendanceTotals as Decoder<AttendanceTotals>),
+            shouldRetry: true,
+            owner,
+        });
+        return new Map(data.map(total => [total.id, total]));
+    }
+
+    /** For an export, without changing what is shown. */
+    async function fetchTotals(filter: StamhoofdFilter | null) {
+        return await request(filter, exportOwner);
+    }
+
+    return { totals, error, load, fetchTotals };
 }

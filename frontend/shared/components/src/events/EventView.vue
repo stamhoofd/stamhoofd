@@ -20,12 +20,12 @@
                 </p>
 
                 <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus">
-                    <WhoIsComingItem v-if="attendance.data" :attendance="attendance.data" />
+                    <WhoIsComingItem v-if="attendance.data" :attendance="attendance.data" :event="event" />
                     <!-- The longest label: without it, all the values move when it is loaded -->
                     <STDefinitionListItem v-else-if="attendance.isLoading" icon="check-list-filled" :label="$t('Aanwezigheden')" :placeholder="$t('Laden...')" />
                 </EventInfoTable>
 
-                <AttendanceAnswerBox :attendance="attendance" :family="memberManager.family" :can-register="canRegister" />
+                <AttendanceAnswerBox :attendance="attendance" :event="event" :family="memberManager.family" :can-register="canRegister" />
 
                 <template v-if="!$isMobile && canRegister">
                     <hr>

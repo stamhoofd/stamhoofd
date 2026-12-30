@@ -1,14 +1,11 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Group, Organization, User } from '@stamhoofd/models';
 import {
-    BalanceItem,
-    BalanceItemPayment,
     EventFactory,
     GroupFactory,
     Member,
     MemberFactory,
     OrganizationFactory,
-    Payment,
     Registration,
     RegistrationFactory,
     RegistrationPeriod,
@@ -22,7 +19,6 @@ import type { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
-    BalanceItemType,
     Parent,
     BooleanStatus,
     CountFilteredRequest,
@@ -36,8 +32,6 @@ import {
     LimitedFilteredRequest,
     NamedObject,
     OrganizationEventType,
-    PaymentMethod,
-    PaymentStatus,
     Permissions,
     ResourcePermissions,
     TranslatedString,
@@ -113,7 +107,7 @@ describe('AttendanceService', () => {
         organization: Organization,
         group: Group | null,
         firstName: string,
-        { registeredDaysAgo = 60, birthYear = 1990 } = {},
+        { registeredDaysAgo = 100, birthYear = 1990 } = {},
     ) {
         const user = await new UserFactory({ organization }).create();
         const member = await new MemberFactory({
@@ -344,12 +338,13 @@ describe('AttendanceService', () => {
                     answer: AttendanceAnswer.Present,
                 }),
             ]);
-            expect(response.attendees.map((a) => [a.name, a.answer, a.groups])).toEqual([
-                ['Amira', AttendanceAnswer.Present, ['Sopranen']],
-                ['Bram', AttendanceAnswer.Absent, ['Sopranen']],
+            expect(response.attendees.map((a) => [a.name, a.answer])).toEqual([
+                ['Amira', AttendanceAnswer.Present],
+                ['Bram', AttendanceAnswer.Absent],
             ]);
             const encoded = JSON.stringify(response.encode({ version: Version }));
             expect(encoded).not.toContain('Ziek thuis');
+            expect(encoded).not.toContain('Sopranen');
             expect(encoded).not.toContain(bram.member.id);
         });
 
@@ -604,6 +599,63 @@ describe('AttendanceService', () => {
             }
         });
 
+        test.each([
+            { attendanceDaysBefore: 2, startsIn: 3, open: true },
+            { attendanceDaysBefore: 2, startsIn: 1, open: false },
+            { attendanceDaysBefore: 0, startsIn: -1, open: false },
+            { attendanceDaysBefore: null, startsIn: -1, open: true },
+            { attendanceDaysBefore: null, startsIn: -3, open: false },
+        ])(
+            'Members can only answer until the deadline, administrators always: %j',
+            async ({ attendanceDaysBefore, startsIn, open }) => {
+                const { organization, group, admin } = await init();
+                const { user, member } = await createMember(organization, group, 'Amira');
+                const event = await createEvent(
+                    organization,
+                    [group],
+                    { attendanceDaysBefore },
+                    {
+                        startDate: new Date(Date.now() + startsIn * day),
+                        endDate: new Date(Date.now() + (startsIn + 2) * day),
+                    },
+                );
+                expect((await getForMember(event.id, user, organization)).canAnswer).toBe(open);
+                const answered = answer(
+                    event.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Present,
+                    }),
+                );
+                if (open) {
+                    expect((await answered).own[0].answer).toBe(AttendanceAnswer.Present);
+                } else {
+                    await expect(answered).rejects.toThrow(
+                        STExpect.simpleError({ code: 'answers_closed' }),
+                    );
+                }
+
+                // The own answers in the list of events
+                const request = Request.get({
+                    path: '/user/attendances',
+                    host: organization.getApiHost(),
+                    headers: await headers(user),
+                });
+                const { body } = await testServer.test(new GetUserAttendancesEndpoint(), request);
+                expect(body.map((a) => a.eventId)).toEqual(open || startsIn > 0 ? [event.id] : []);
+
+                const changed = await change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: member.id,
+                        answer: AttendanceAnswer.Absent,
+                    }),
+                ]);
+                expect(changed.attendances[0].answer).toBe(AttendanceAnswer.Absent);
+            },
+        );
+
         test('Can not answer once the event started, or maybe when that is disabled', async () => {
             const { organization, group } = await init();
             const { user, member } = await createMember(organization, group, 'Amira');
@@ -624,7 +676,7 @@ describe('AttendanceService', () => {
                         answer: AttendanceAnswer.Present,
                     }),
                 ),
-            ).rejects.toThrow('The event already started');
+            ).rejects.toThrow('Members can not answer for this event now');
 
             organization.meta.attendanceMaybe = false;
             await organization.save();
@@ -743,73 +795,6 @@ describe('AttendanceService', () => {
             return { ...context, event, ...fresh };
         }
 
-        async function pay(
-            organization: Organization,
-            member: Member,
-            registration: Registration,
-            {
-                method = PaymentMethod.Bancontact,
-                price = 50_0000,
-                status = PaymentStatus.Succeeded,
-                paidAt = new Date(),
-            } = {},
-        ) {
-            const balanceItem = new BalanceItem();
-            balanceItem.type = BalanceItemType.Registration;
-            balanceItem.organizationId = organization.id;
-            balanceItem.memberId = member.id;
-            balanceItem.registrationId = registration.id;
-            balanceItem.unitPrice = price;
-            await balanceItem.save();
-            const payment = new Payment();
-            payment.organizationId = organization.id;
-            payment.method = method;
-            payment.status = status;
-            payment.price = price;
-            payment.paidAt = paidAt;
-            await payment.save();
-            const balanceItemPayment = new BalanceItemPayment();
-            balanceItemPayment.organizationId = organization.id;
-            balanceItemPayment.balanceItemId = balanceItem.id;
-            balanceItemPayment.paymentId = payment.id;
-            balanceItemPayment.price = price;
-            await balanceItemPayment.save();
-        }
-
-        test.each([
-            ['', 300],
-            [', also when the organization still uses a period that ended', -2],
-        ])(
-            'A payment from before an administrator unsubscribed someone does not count anymore%s',
-            async (_, endsIn) => {
-                const { organization, event, user, member, registration } = await initNewMember();
-                const period = (await RegistrationPeriod.getByID(organization.periodId))!;
-                period.endDate = new Date(Date.now() + endsIn * day);
-                await period.save();
-                event.startDate = new Date(Date.now() - 3 * day);
-                await event.save();
-                await pay(organization, member, registration!, {
-                    paidAt: new Date(Date.now() - 2 * day),
-                });
-                const getVisibility = async () =>
-                    (await getForMember(event.id, user, organization)).visibility;
-                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
-
-                // Registered again with the same registration
-                const row = new MemberTrust();
-                row.organizationId = organization.id;
-                row.memberId = member.id;
-                row.status = MemberTrustStatus.Unsubscribed;
-                row.reason = MemberTrustReason.Admin;
-                row.changedAt = new Date(Date.now() - day);
-                await row.save();
-                expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
-
-                await pay(organization, member, registration!);
-                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
-            },
-        );
-
         test('A new member can answer but only sees the others after an administrator confirmed them', async () => {
             const { organization, admin, event, user, member } = await initNewMember();
 
@@ -883,40 +868,55 @@ describe('AttendanceService', () => {
         });
 
         test.each([
-            ['right away', 0],
-            ['after more than a month', 35],
+            { registeredDaysAgo: 80, trusted: false },
+            { registeredDaysAgo: 100, trusted: true },
+            // Registered in an earlier period that ended when the current registration started, or before that
+            { registeredDaysAgo: 40, previous: [200, 40], trusted: true },
+            { registeredDaysAgo: 40, previous: [200, 50], trusted: false },
+            { registeredDaysAgo: 40, previous: [60, 40], trusted: false },
         ])(
-            'A registration of an earlier period does not count after being unsubscribed, %s',
-            async (_, daysAgo) => {
-                const { organization, group, admin, user, member, registration, event } =
-                    await initNewMember();
-                const previous = await new RegistrationPeriodFactory({ organization }).create();
-                const oldGroup = await createGroup(organization, 'Vorig jaar');
-                oldGroup.periodId = previous.id;
-                await oldGroup.save();
-                const old = await new RegistrationFactory({ member, group: oldGroup }).create();
-                old.registeredAt = new Date(Date.now() - 400 * day);
-                await old.save();
-                const getVisibility = async () =>
-                    (await getForMember(event.id, user, organization)).visibility;
-                // A member who comes back is no stranger
-                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
-
-                registration!.deactivatedAt = new Date();
-                await registration!.save();
-                await MemberTrustService.onUnsubscribedByAdmin(
-                    [member.id],
-                    organization.id,
-                    admin.id,
+            'Members are trusted after three months without interruption: %j',
+            async ({ registeredDaysAgo, previous, trusted }) => {
+                const { organization, group, event } = await initNewMember();
+                const { user, member } = await createMember(organization, group, 'Amira', {
+                    registeredDaysAgo,
+                });
+                if (previous) {
+                    const period = await new RegistrationPeriodFactory({
+                        organization,
+                        startDate: new Date(Date.now() - 300 * day),
+                        endDate: new Date(Date.now() - previous[1] * day),
+                    }).create();
+                    const oldGroup = await createGroup(organization, 'Vorig jaar');
+                    oldGroup.periodId = period.id;
+                    await oldGroup.save();
+                    const old = await new RegistrationFactory({ member, group: oldGroup }).create();
+                    old.registeredAt = new Date(Date.now() - previous[0] * day);
+                    await old.save();
+                }
+                expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                    trusted ? AttendeesVisibility.Visible : AttendeesVisibility.NotTrusted,
                 );
-                const [row] = await MemberTrust.select().where('memberId', member.id).fetch();
-                expect(row.status).toBe(MemberTrustStatus.Unsubscribed);
-                row.changedAt = new Date(Date.now() - daysAgo * day);
-                await row.save();
-                await new RegistrationFactory({ member, group }).create();
-                expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
             },
         );
+
+        test('Changing to another group is no interruption', async () => {
+            const { organization, group, event } = await initNewMember();
+            const other = await createGroup(organization, 'Andere');
+            const { user, member, registration } = await createMember(organization, other, 'Amira');
+            const next = await new RegistrationFactory({ member, group }).create();
+            next.registeredAt = new Date(Date.now() - 10 * day);
+            await next.save();
+            registration!.deactivatedAt = next.registeredAt;
+            await registration!.save();
+            const getVisibility = async () =>
+                (await getForMember(event.id, user, organization)).visibility;
+            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+
+            registration!.deactivatedAt = new Date(Date.now() - 20 * day);
+            await registration!.save();
+            expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
+        });
 
         test('Who registered again after being unsubscribed, is no stranger in the next period', async () => {
             const { organization, user, member, registration, event } = await initNewMember();
@@ -943,7 +943,10 @@ describe('AttendanceService', () => {
             const group = await createGroup(organization, 'Dit jaar');
             group.periodId = next.id;
             await group.save();
-            await new RegistrationFactory({ member, group }).create();
+            const again = await new RegistrationFactory({ member, group }).create();
+            // Before the previous period ended
+            again.registeredAt = new Date(Date.now() - 5 * day);
+            await again.save();
             event.meta.groups = [NamedObject.create({ id: group.id, name: 'Dit jaar' })];
             await event.save();
             expect((await getForMember(event.id, user, organization)).visibility).toBe(
@@ -1074,40 +1077,28 @@ describe('AttendanceService', () => {
             expect(await getStatus(memberId)).toBeNull();
         });
 
-        test.each([
-            ['is a member for more than a month', 40, false],
-            ['paid online', 1, true],
-        ])(
-            'Moving someone who %s to another group keeps the trust, until they are unsubscribed',
-            async (_, registeredDaysAgo, hasPaid) => {
-                const { organization, group, admin } = await init();
-                const other = await createGroup(organization, 'Andere');
-                other.settings.prices[0].price.price = 0;
-                await other.save();
-                const { member, registration } = await createMember(organization, group, 'Amira', {
-                    registeredDaysAgo,
-                });
-                if (hasPaid) {
-                    await pay(organization, member, registration!);
-                }
-                const getStatus = async () =>
-                    (await getTrust(member.id, admin, organization)).status;
+        test('Moving to another group keeps the trust, until the member is unsubscribed', async () => {
+            const { organization, group, admin } = await init();
+            const other = await createGroup(organization, 'Andere');
+            other.settings.prices[0].price.price = 0;
+            await other.save();
+            const { member, registration } = await createMember(organization, group, 'Amira');
+            const getStatus = async () => (await getTrust(member.id, admin, organization)).status;
 
-                const [moved] = await checkout(admin, organization, {
-                    memberId: member.id,
-                    group: other,
-                    replace: [registration!.id],
-                });
-                expect(moved.id).not.toBe(registration!.id);
-                expect(await getStatus()).toBe(MemberTrustStatus.Trusted);
+            const [moved] = await checkout(admin, organization, {
+                memberId: member.id,
+                group: other,
+                replace: [registration!.id],
+            });
+            expect(moved.id).not.toBe(registration!.id);
+            expect(await getStatus()).toBe(MemberTrustStatus.Trusted);
 
-                await checkout(admin, organization, {
-                    memberId: member.id,
-                    unsubscribe: [moved.id],
-                });
-                expect(await getStatus()).toBeNull();
-            },
-        );
+            await checkout(admin, organization, {
+                memberId: member.id,
+                unsubscribe: [moved.id],
+            });
+            expect(await getStatus()).toBeNull();
+        });
 
         test('Someone an administrator unsubscribed starts as a new member again', async () => {
             const { organization, group, admin, event } = await initNewMember();
@@ -1122,7 +1113,7 @@ describe('AttendanceService', () => {
                 ),
             }).create();
             const { user, member, registration } = await createMember(organization, group, 'Old', {
-                registeredDaysAgo: 40,
+                registeredDaysAgo: 120,
             });
             const memberId = member.id;
             await checkout(limited, organization, { memberId, unsubscribe: [registration!.id] });
@@ -1137,7 +1128,7 @@ describe('AttendanceService', () => {
             expect((await getTrust(memberId, limited, organization)).status).toBeNull();
 
             const row = (await MemberTrust.select().where('memberId', memberId).fetch())[0];
-            row.changedAt = new Date(Date.now() - 35 * day);
+            row.changedAt = new Date(Date.now() - 100 * day);
             await row.save();
             expect((await getForMember(event.id, user, organization)).visibility).toBe(
                 AttendeesVisibility.Visible,
@@ -1170,7 +1161,7 @@ describe('AttendanceService', () => {
             }
         });
 
-        test('Declining wins from being registered for a month', async () => {
+        test('Declining wins from being registered for three months', async () => {
             const { organization, group, admin, event } = await initNewMember();
             const { user, member } = await createMember(organization, group, 'Old');
             expect((await getForMember(event.id, user, organization)).attendees).toHaveLength(1);
@@ -1179,38 +1170,6 @@ describe('AttendanceService', () => {
             const response = await getForMember(event.id, user, organization);
             expect(response.visibility).toBe(AttendeesVisibility.NotTrusted);
             expect(response.attendees).toEqual([]);
-        });
-
-        test.each([
-            [
-                'more than 5 euro online',
-                PaymentMethod.Bancontact,
-                5_0100,
-                PaymentStatus.Succeeded,
-                true,
-            ],
-            [
-                'exactly 5 euro online',
-                PaymentMethod.Bancontact,
-                5_0000,
-                PaymentStatus.Succeeded,
-                false,
-            ],
-            ['via a transfer', PaymentMethod.Transfer, 50_0000, PaymentStatus.Succeeded, false],
-            [
-                'online, but it failed',
-                PaymentMethod.Bancontact,
-                50_0000,
-                PaymentStatus.Failed,
-                false,
-            ],
-        ])('Paying %s', async (_, method, price, status, trusted) => {
-            const { organization, event, user, member, registration } = await initNewMember();
-            await pay(organization, member, registration!, { method, price, status });
-
-            expect((await getForMember(event.id, user, organization)).visibility).toBe(
-                trusted ? AttendeesVisibility.Visible : AttendeesVisibility.NotTrusted,
-            );
         });
 
         test('An event can hide who is coming from its members', async () => {
@@ -2174,7 +2133,7 @@ describe('AttendanceService', () => {
                     lastName: 'Test',
                 }).create();
                 const registration = await new RegistrationFactory({ member, group }).create();
-                registration.registeredAt = new Date(Date.now() - 60 * day);
+                registration.registeredAt = new Date(Date.now() - 100 * day);
                 await registration.save();
                 return member;
             };

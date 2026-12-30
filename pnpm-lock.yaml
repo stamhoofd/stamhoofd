@@ -2254,6 +2254,9 @@ importers:
       '@stamhoofd/common-networking':
         specifier: workspace:*
         version: link:../../../packages/common/networking
+      '@stamhoofd/excel-writer':
+        specifier: workspace:*
+        version: link:../../../shared/excel-writer
       '@stamhoofd/frontend-application':
         specifier: workspace:*
         version: link:../application
@@ -2463,6 +2466,9 @@ importers:
       '@stamhoofd/excel-writer':
         specifier: workspace:*
         version: link:../../../shared/excel-writer
+      '@stamhoofd/frontend-platform':
+        specifier: workspace:*
+        version: link:../platform
       '@stamhoofd/structures':
         specifier: workspace:*
         version: link:../../../shared/structures
@@ -2472,6 +2478,9 @@ importers:
       vue:
         specifier: 3.5.48
         version: 3.5.48(typescript@6.0.3)
+      xlsx:
+        specifier: https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz
+        version: https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz
     devDependencies:
       eslint-plugin-stamhoofd:
         specifier: workspace:*

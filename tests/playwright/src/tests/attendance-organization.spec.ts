@@ -18,6 +18,8 @@ import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profile
 import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { readFile } from 'node:fs/promises';
+import XLSX from 'xlsx';
 import { WorkerData } from '../helpers/index.js';
 
 EmailMocker.infect();
@@ -49,7 +51,7 @@ test.describe('Attendance', () => {
             const member = await new MemberFactory({ organization, user: parent, details: MemberDetails.create({ firstName, lastName: 'Peeters' }) }).create();
             const registration = await new RegistrationFactory({ member, group }).create();
             // Long enough to see who is coming
-            registration.registeredAt = new Date(Date.now() - 60 * day);
+            registration.registeredAt = new Date(Date.now() - 100 * day);
             await registration.save();
             return member;
         };
@@ -398,8 +400,58 @@ test.describe('Attendance', () => {
         await expect(mine).toContainText('0 van de 2 keer');
         await expect(mine).toContainText('100% verontschuldigd');
         await expect(view.getByTestId('attendance-totals').filter({ hasText: 'Lotte Peeters' })).toContainText('100% aanwezig');
+
+        const downloading = page.waitForEvent('download');
+        await page.getByTestId('export-attendances').click();
+        const path = test.info().outputPath('aanwezigheden.xlsx');
+        await (await downloading).saveAs(path);
+        const workbook = XLSX.read(await readFile(path));
+        expect(workbook.SheetNames).toEqual(['Samenvatting', 'Tijdlijn']);
+        const getRows = (name: string) => XLSX.utils.sheet_to_json<(string | number)[]>(workbook.Sheets[name], { header: 1 });
+        expect(getRows('Samenvatting')).toContainEqual(['Mats', 'Peeters', 0, 2, 0, 2, 0]);
+        expect(getRows('Tijdlijn')).toContainEqual(['Mats', 'Peeters', 'Verontschuldigd', 'Verontschuldigd']);
+
         await mine.click();
         await expect(member).toContainText('Mats');
+    });
+
+    test('an administrator lets members answer until the end, and a parent answers during the event', async ({ page, browser }) => {
+        await openInDashboard(page);
+        await page.getByText('Wijzig de naam, beschrijving').click();
+        const deadline = page.getByTestId('attendance-by-members').getByRole('combobox');
+        const days = page.getByTestId('attendance-days-before');
+        await expect(deadline).toHaveValue('start');
+        await expect(days).toHaveCount(0);
+        await deadline.selectOption('days');
+        await days.click();
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.type('12');
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        await expect(deadline).toHaveCount(0);
+        await expect.poll(async () => (await Event.getByID(eventId))!.meta.attendanceDaysBefore).toBe(12);
+
+        const parentPage = await (await browser.newContext()).newPage();
+        await openAsParent(parentPage);
+        const period = parentPage.getByTestId('attendance-answer-period');
+        await expect(period).toHaveText('Je kan niet meer antwoorden.');
+        await expect(parentPage.getByTestId('attendance-answer-row').getByRole('radio').first()).toBeDisabled();
+
+        await page.getByText('Wijzig de naam, beschrijving').click();
+        await expect(deadline).toHaveValue('days');
+        await deadline.selectOption('end');
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        await expect.poll(async () => (await Event.getByID(eventId))!.meta.attendanceDaysBefore).toBeNull();
+
+        // Running now
+        const event = (await Event.getByID(eventId))!;
+        event.startDate = new Date(Date.now() - hour);
+        await event.save();
+        await parentPage.goto(`${WorkerData.urls.registration(organization.uri)}/activiteiten`);
+        await parentPage.getByText('Repetitie', { exact: true }).first().click();
+        await expect(period).toContainText('Je kan antwoorden tot');
+        await parentPage.getByTestId('attendance-answer-row').filter({ hasText: 'Lotte' }).getByRole('radio').first().click({ force: true });
+        await expect.poll(async () => (await getSaved(lotte))?.answer).toBe(AttendanceAnswer.Present);
+        await parentPage.context().close();
     });
 
     test('an administrator sends the invitation without changing it', async ({ page }) => {

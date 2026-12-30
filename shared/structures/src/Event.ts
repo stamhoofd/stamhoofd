@@ -97,6 +97,12 @@ export class EventMeta extends AutoEncoder {
     attendanceByMembers = true;
 
     /**
+     * How many days before the start members have to answer at the latest. 0 is until the start, null until the end.
+     */
+    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    attendanceDaysBefore: number | null = 0;
+
+    /**
      * Members see which other members are coming. Only used when members can answer.
      */
     @field({ decoder: BooleanDecoder, ...NextVersion })

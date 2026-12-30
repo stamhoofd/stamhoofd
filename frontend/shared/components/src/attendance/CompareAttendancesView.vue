@@ -1,5 +1,8 @@
 <template>
     <STView class="compare-attendances-view" fill :title="$t('Aanwezigheden')" data-testid="compare-attendances-view">
+        <template #navigation-right>
+            <STButton v-tooltip="$t('%Gc')" class="navigation" variant="icon" icon="file-excel" :label="$t('%Gc')" :loading="isExporting" :disabled="isEmpty || !!errorBox" data-testid="export-attendances" @click="exportToExcel" />
+        </template>
         <template #title>
             <STTitle>
                 {{ $t('Aanwezigheden') }}
@@ -39,10 +42,12 @@ import { useFeatureFlagComputed } from '#hooks/useFeatureFlag.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { Request } from '@stamhoofd/common-networking';
 import type { PlatformMember } from '@stamhoofd/structures';
 import type { EventAttendanceResults } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STSegmentedControl from '@stamhoofd/ui/inputs/STSegmentedControl.vue';
@@ -83,8 +88,8 @@ const present = usePresent();
 const { filter, addFilter } = useAttendanceFilter();
 const tab = ref(Tab.Timeline);
 const memberIds = people.map(p => p.id);
-const { events, next, error: timelineError, reset, loadMore, refresh: refreshTimeline, change } = useAttendanceComparison(memberIds);
-const { totals, error: totalsError, load: loadTotals } = useAttendanceTotals(memberIds);
+const { events, next, error: timelineError, reset, loadMore, refresh: refreshTimeline, change, fetchAll } = useAttendanceComparison(memberIds);
+const { totals, error: totalsError, load: loadTotals, fetchTotals } = useAttendanceTotals(memberIds);
 const errorBox = computed(() => {
     const error = tab.value === Tab.Timeline ? timelineError.value : totalsError.value;
     return error ? new ErrorBox(error) : null;
@@ -121,6 +126,29 @@ async function refreshTotals() {
     if (tab.value === Tab.Summary) {
         await load();
     }
+}
+
+const isExporting = ref(false);
+/** Everything with the current filter, also what the timeline did not load yet. */
+async function exportToExcel() {
+    if (isExporting.value) {
+        return;
+    }
+    isExporting.value = true;
+    try {
+        const built = filter.build();
+        const [{ exportAttendancesToExcel }, events, totals] = await Promise.all([
+            import('./exportAttendancesToExcel.ts'),
+            fetchAll(built),
+            fetchTotals(built),
+        ]);
+        await exportAttendancesToExcel({ people, events, totals });
+    } catch (e) {
+        if (!Request.isAbortError(e as Error)) {
+            Toast.fromError(e).show();
+        }
+    }
+    isExporting.value = false;
 }
 
 const columns = computed(() => events.value.map((event, index) => {

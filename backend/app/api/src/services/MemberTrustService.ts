@@ -1,18 +1,10 @@
 import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
-import {
-    BalanceItem,
-    BalanceItemPayment,
-    Member,
-    Organization,
-    Payment,
-    RegistrationPeriod,
-} from '@stamhoofd/models';
+import { Member, Organization, RegistrationPeriod } from '@stamhoofd/models';
 import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
 import { SQL } from '@stamhoofd/node-sql';
-import { GroupType, OFFLINE_PAYMENT_METHODS, PaymentStatus } from '@stamhoofd/structures';
+import { GroupType } from '@stamhoofd/structures';
 import {
     MemberTrustDetails,
-    memberTrustMinimumPayment,
     MemberTrustReason,
     MemberTrustStatus,
 } from '@stamhoofd/structures/attendance/MemberTrust.js';
@@ -21,25 +13,35 @@ import { v4 as uuidv4 } from 'uuid';
 
 type Members = MemberWithUsersRegistrationsAndGroups[];
 
+const trustedAfterMonths = 3;
+/** Between two registrations, for example when a member moves to another group */
+const maximumGap = 24 * 60 * 60 * 1000;
+
 /**
  * Everyone can register online, so a new member has to be trusted before they see the names and pictures of other
  * (often minor) members. A member who is registered now is trusted by an organization when:
  * - it stored that: an administrator registered or confirmed them, or they were a member before this existed
- * - or they are registered for at least a month, counted again after an administrator unsubscribed them
- * - or they paid more than 5 euro online for a registration, since an administrator unsubscribed them
+ * - or they are registered for at least three months without interruption, counted again after an administrator
+ *   unsubscribed them
  *
  * When an administrator declined a member, only an administrator can trust them again. Always per organization:
  * otherwise someone could create an own organization, confirm themselves there and look inside another one.
  */
 export class MemberTrustService {
-    private static getActiveRegistrations(member: Members[number], organizationId: string) {
+    /** Also the registrations that ended */
+    private static getRegistrations(member: Members[number], organizationId: string) {
         return member.registrations.filter(
             (r) =>
                 r.organizationId === organizationId &&
                 r.registeredAt !== null &&
-                r.deactivatedAt === null &&
                 r.group.type === GroupType.Membership &&
                 r.group.deletedAt === null,
+        );
+    }
+
+    private static getActiveRegistrations(member: Members[number], organizationId: string) {
+        return this.getRegistrations(member, organizationId).filter(
+            (r) => r.deactivatedAt === null,
         );
     }
 
@@ -57,7 +59,7 @@ export class MemberTrustService {
         const current = new Map<string, Members[number]['registrations']>();
         const periodEnds = new Map<string, Date>();
         const periodIds = members.flatMap((m) =>
-            this.getActiveRegistrations(m, organizationId).map((r) => r.periodId),
+            this.getRegistrations(m, organizationId).map((r) => r.periodId),
         );
         if (periodIds.length === 0) {
             return { current, periodEnds };
@@ -114,10 +116,7 @@ export class MemberTrustService {
                 members.map((m) => m.id),
             )
             .fetch();
-        const monthAgo = Formatter.luxon(now).minus({ months: 1 }).toJSDate();
-        const registrationIds = new Map<string, string>();
-        /** Only payments after this date count, by registration id */
-        const paidAfter = new Map<string, Date>();
+        const trustedSince = Formatter.luxon(now).minus({ months: trustedAfterMonths }).toJSDate();
 
         for (const member of members) {
             const row = rows.find((r) => r.memberId === member.id);
@@ -127,97 +126,37 @@ export class MemberTrustService {
                 }
                 continue;
             }
-
-            // Earlier periods also count, except those that already ended when an administrator unsubscribed the member.
-            // In the other ones, the member can only be registered because they registered again.
-            const registrations = this.getActiveRegistrations(member, organizationId).filter(
-                (r) =>
-                    !row ||
-                    current.get(member.id)!.includes(r) ||
-                    periodEnds.get(r.periodId)! >= row.changedAt,
-            );
-            // Someone who registers again soon keeps the date of the first registration
-            const isRecent = row !== undefined && row.changedAt > monthAgo;
-            if (!isRecent && registrations.some((r) => r.registeredAt! <= monthAgo)) {
-                trusted.add(member.id);
+            if (row && row.changedAt > trustedSince) {
+                // Someone who registers again soon keeps the date of the first registration
                 continue;
             }
-            for (const registration of registrations) {
-                registrationIds.set(registration.id, member.id);
-                if (row) {
-                    paidAfter.set(registration.id, row.changedAt);
+
+            const periods = this.getRegistrations(member, organizationId)
+                .map((r) => {
+                    const end = current.get(member.id)!.includes(r)
+                        ? now
+                        : periodEnds.get(r.periodId)!;
+                    return {
+                        start: r.registeredAt!,
+                        end: r.deactivatedAt && r.deactivatedAt < end ? r.deactivatedAt : end,
+                    };
+                })
+                .sort((a, b) => b.end.getTime() - a.end.getTime());
+            let registeredSince = now;
+            for (const { start, end } of periods) {
+                if (end.getTime() < registeredSince.getTime() - maximumGap) {
+                    break;
+                }
+                if (start < registeredSince) {
+                    registeredSince = start;
                 }
             }
-        }
-
-        for (const registrationId of await this.getPaidOnline(
-            [...registrationIds.keys()],
-            organizationId,
-            paidAfter,
-        )) {
-            trusted.add(registrationIds.get(registrationId)!);
+            if (registeredSince <= trustedSince) {
+                trusted.add(member.id);
+            }
         }
 
         return trusted;
-    }
-
-    /**
-     * The registrations for which more than 5 euro was paid online in one payment
-     */
-    private static async getPaidOnline(
-        registrationIds: string[],
-        organizationId: string,
-        paidAfter: Map<string, Date>,
-    ): Promise<string[]> {
-        if (registrationIds.length === 0) {
-            return [];
-        }
-
-        const balanceItems = await BalanceItem.select()
-            .where('registrationId', registrationIds)
-            .where('organizationId', organizationId)
-            .fetch();
-        if (balanceItems.length === 0) {
-            return [];
-        }
-
-        const balanceItemPayments = await BalanceItemPayment.select()
-            .where(
-                'balanceItemId',
-                balanceItems.map((b) => b.id),
-            )
-            .fetch();
-        if (balanceItemPayments.length === 0) {
-            return [];
-        }
-
-        const payments = await Payment.select()
-            .where('id', Formatter.uniqueArray(balanceItemPayments.map((b) => b.paymentId)))
-            .where('organizationId', organizationId)
-            .where('status', PaymentStatus.Succeeded)
-            .whereNot('method', OFFLINE_PAYMENT_METHODS)
-            // Another organization that pays says nothing about the member
-            .where('payingOrganizationId', null)
-            .fetch();
-
-        const paid = new Set<string>();
-        for (const payment of payments) {
-            const totals = new Map<string, number>();
-            for (const { balanceItemId, price } of balanceItemPayments.filter(
-                (b) => b.paymentId === payment.id,
-            )) {
-                const id = balanceItems.find((b) => b.id === balanceItemId)!.registrationId!;
-                totals.set(id, (totals.get(id) ?? 0) + price);
-            }
-            for (const [id, price] of totals) {
-                const after = paidAfter.get(id);
-                const isOld = after && (!payment.paidAt || payment.paidAt <= after);
-                if (price > memberTrustMinimumPayment && !isOld) {
-                    paid.add(id);
-                }
-            }
-        }
-        return [...paid];
     }
 
     static async getDetails(

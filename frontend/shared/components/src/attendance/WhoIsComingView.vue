@@ -15,7 +15,6 @@
                         <AttendanceThumbnail :person="attendee" />
                     </template>
                     <STListItemTitle :title="attendee.name" />
-                    <STSecondaryText v-if="attendee.groups.length" :label="Formatter.joinLast(attendee.groups, ', ', ' ' + $t('en') + ' ')" />
                 </STListItem>
                 <STListItem v-if="group.anonymousCount" left-align="center" data-testid="anonymous-attendees">
                     <template #left>
@@ -38,7 +37,6 @@ import STTableGroupHeader from '@stamhoofd/ui/layout/STTableGroupHeader.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
-import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { getAnswerStatus } from './attendanceStatus.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';

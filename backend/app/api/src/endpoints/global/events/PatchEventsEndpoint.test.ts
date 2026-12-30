@@ -1274,6 +1274,39 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 
+    test.each([
+        [0, true],
+        [365, true],
+        [null, true],
+        [-1, false],
+        [366, false],
+    ])('Members can answer until %s days before the start: %s', async (days, isValid) => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const event = await new EventFactory({
+            organization,
+            meta: EventMeta.create({ attendanceDaysBefore: 3 }),
+        }).create();
+        const body: Body = new PatchableArray();
+        body.addPatch(
+            Event.patch({ id: event.id, meta: EventMeta.patch({ attendanceDaysBefore: days }) }),
+        );
+
+        const response = TestRequest.patch({ body, user, organization });
+        if (isValid) {
+            await response;
+        } else {
+            await expect(response).rejects.toThrow(
+                STExpect.simpleError({ field: 'meta.attendanceDaysBefore' }),
+            );
+        }
+        const stored = await EventModel.getByID(event.id);
+        expect(stored!.meta.attendanceDaysBefore).toBe(isValid ? days : 3);
+    });
+
     test('A patch of only the html of a description is stored sanitized', async () => {
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({

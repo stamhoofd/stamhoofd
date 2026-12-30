@@ -1,13 +1,14 @@
 <template>
     <STDefinitionListItem v-if="isNotTrusted" icon="check-list-filled" :label="$t('Aanwezigheden')" :value="$t('Nog niet zichtbaar')" :description="notTrustedText" />
     <STDefinitionListItem v-else-if="isVisible" icon="check-list-filled" :label="$t('Aanwezigheden')" :selectable="attendance.attendees.length + attendance.anonymousAnswers.length > 0" data-testid="who-is-coming" @click="open">
-        <span class="count"><AttendeePictures :people="coming" :max="4" /><span>{{ attendance.canAnswer ? getAttendeeCountText(count) : getExpectedCountText(count) }}</span></span>
+        <span class="count"><AttendeePictures :people="coming" :max="4" /><span>{{ isUpcoming ? getAttendeeCountText(count) : getExpectedCountText(count) }}</span></span>
     </STDefinitionListItem>
 </template>
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useShow } from '@stamhoofd/browser-navigation';
+import type { Event } from '@stamhoofd/structures';
 import type { MemberEventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
@@ -17,9 +18,11 @@ import AttendeePictures from './AttendeePictures.vue';
 
 const props = defineProps<{
     attendance: MemberEventAttendance;
+    event: Event;
 }>();
 
 const show = useShow();
+const isUpcoming = computed(() => props.event.startDate > new Date());
 const isVisible = computed(() => props.attendance.own.length > 0 && props.attendance.visibility === AttendeesVisibility.Visible);
 const isNotTrusted = computed(() => props.attendance.own.length > 0 && props.attendance.visibility === AttendeesVisibility.NotTrusted);
 const notTrustedText = computed(() => {

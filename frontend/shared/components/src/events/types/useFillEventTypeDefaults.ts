@@ -5,7 +5,7 @@ import type { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTy
 import type { Ref } from 'vue';
 import { ref, watch } from 'vue';
 
-type DefaultValues = Pick<EventTypeDefaults, 'attendanceEnabled' | 'attendanceByMembers' | 'visible' | 'location'> & Pick<EventMeta, 'showAttendances'>;
+type DefaultValues = Pick<EventTypeDefaults, 'attendanceEnabled' | 'attendanceByMembers' | 'attendanceDaysBefore' | 'visible' | 'location'> & Pick<EventMeta, 'showAttendances'>;
 
 function isSameLocation(a: DefaultValues['location'], b: DefaultValues['location']) {
     const [encodedA, encodedB] = [a, b].map(location => JSON.stringify(location?.encode({ version: Version }) ?? null));
@@ -27,8 +27,8 @@ export function useFillEventTypeDefaults({ event, organization, addPatch }: {
     organization: Ref<Organization | null>;
     addPatch: (patch: AutoEncoderPatchType<Event> | { meta: AutoEncoderPatchType<EventMeta> }) => void;
 }) {
-    const { attendanceEnabled, attendanceByMembers, showAttendances, visible, location } = event.value.meta;
-    const filled: DefaultValues = { attendanceEnabled, attendanceByMembers, showAttendances, visible, location };
+    const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location } = event.value.meta;
+    const filled: DefaultValues = { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location };
     /** How many times we changed the location */
     const locationFillCount = ref(0);
 
@@ -39,9 +39,14 @@ export function useFillEventTypeDefaults({ event, organization, addPatch }: {
 
         const { meta, typeId, organizationId } = event.value;
         const eventOrganization = organizationId === null ? null : organization.value;
-        const { attendanceEnabled, attendanceByMembers, visible, location } = getEventTypeDefaults(typeId, eventOrganization);
-        const defaults: DefaultValues = { attendanceEnabled, attendanceByMembers, visible, location, showAttendances: eventOrganization?.meta.showAttendances ?? true };
+        const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, visible, location } = getEventTypeDefaults(typeId, eventOrganization);
+        const defaults: DefaultValues = { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, visible, location, showAttendances: eventOrganization?.meta.showAttendances ?? true };
         const patch = EventMeta.patch({});
+
+        if (meta.attendanceDaysBefore === filled.attendanceDaysBefore) {
+            patch.attendanceDaysBefore = attendanceDaysBefore;
+            filled.attendanceDaysBefore = attendanceDaysBefore;
+        }
 
         for (const key of ['attendanceEnabled', 'attendanceByMembers', 'showAttendances', 'visible'] as const) {
             if (meta[key] === filled[key]) {

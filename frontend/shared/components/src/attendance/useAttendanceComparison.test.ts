@@ -26,6 +26,14 @@ test('loads the next page once, and stops at the last one', async () => {
     expect(getPages()).toEqual([null, { id: 'next' }]);
 });
 
+test('loads all pages for an export, without changing what is shown', async () => {
+    const { events, fetchAll } = useAttendanceComparison(['amira']);
+    request.mockResolvedValueOnce(respond(['a', 'b'], next)).mockResolvedValueOnce(respond(['c']));
+    expect((await fetchAll(null)).map(e => e.id)).toEqual(['a', 'b', 'c']);
+    expect(getPages()).toEqual([null, { id: 'next' }]);
+    expect(events.value).toEqual([]);
+});
+
 test('ignores what still arrives for the previous filter', async () => {
     const { events, reset } = useAttendanceComparison(['amira']);
     let finish = (_: unknown) => {};

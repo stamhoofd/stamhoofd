@@ -14,6 +14,8 @@ import { changeAttendanceTimeout } from './useEventAttendances.ts';
 export function useAttendanceComparison(memberIds: string[]) {
     const context = useContext();
     const owner = useRequestOwner();
+    // Choosing another filter does not stop an export
+    const exportOwner = useRequestOwner();
     // Thousands of results: not deeply reactive
     const events = shallowRef<EventAttendanceResults[]>([]);
     const next = shallowRef<LimitedFilteredRequest | null>(null);
@@ -56,6 +58,30 @@ export function useAttendanceComparison(memberIds: string[]) {
         });
     }
 
+    async function requestPage(page: LimitedFilteredRequest, owner: object): Promise<PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest>> {
+        const { data } = await context.value.authenticatedServer.request({
+            method: 'POST',
+            path: '/organization/members/attendances',
+            body: CompareAttendancesRequest.create({ memberIds, page }),
+            decoder: new PaginatedResponseDecoder(new ArrayDecoder(EventAttendanceResults as Decoder<EventAttendanceResults>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
+            shouldRetry: true,
+            owner,
+        });
+        return data;
+    }
+
+    /** All events for an export, without changing what is shown. */
+    async function fetchAll(filter: StamhoofdFilter | null): Promise<EventAttendanceResults[]> {
+        const all: EventAttendanceResults[] = [];
+        let page: LimitedFilteredRequest | null = new LimitedFilteredRequest({ filter, limit: 100 });
+        while (page) {
+            const data = await requestPage(page, exportOwner);
+            all.push(...data.results);
+            page = data.next ?? null;
+        }
+        return all;
+    }
+
     /** Loads pages until there are at least this many events. Adds them, or replaces what is there. */
     async function load(page: LimitedFilteredRequest | null, minimum: number, { replace = false } = {}) {
         let loaded: EventAttendanceResults[] = [];
@@ -63,14 +89,7 @@ export function useAttendanceComparison(memberIds: string[]) {
         loading = current;
         try {
             while (page && loaded.length < minimum) {
-                const { data }: { data: PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest> } = await context.value.authenticatedServer.request({
-                    method: 'POST',
-                    path: '/organization/members/attendances',
-                    body: CompareAttendancesRequest.create({ memberIds, page }),
-                    decoder: new PaginatedResponseDecoder(new ArrayDecoder(EventAttendanceResults as Decoder<EventAttendanceResults>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
-                    shouldRetry: true,
-                    owner,
-                });
+                const data = await requestPage(page, owner);
                 if (loading !== current) {
                     return;
                 }
@@ -114,7 +133,7 @@ export function useAttendanceComparison(memberIds: string[]) {
         });
     }
 
-    return { events, next, error, reset, loadMore, refresh, change };
+    return { events, next, error, reset, loadMore, refresh, change, fetchAll };
 }
 
 function applyChanges(event: EventAttendanceResults, { attendances }: EventAttendanceList) {

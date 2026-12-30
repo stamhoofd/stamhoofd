@@ -21,7 +21,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
-import { SheetJsWriterAdapter } from '../../../classes/SheetJsWriterAdapter';
+import { SheetJsWriterAdapter } from '@stamhoofd/frontend-excel-export/SheetJsWriterAdapter';
 import { IndexBoxDecoder } from './IndexBox';
 import { WebshopManager } from './WebshopManager';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';

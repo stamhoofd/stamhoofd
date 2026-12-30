@@ -41,6 +41,10 @@ import {
     MemberEventAttendance,
     OwnAttendance,
 } from '@stamhoofd/structures/attendance/Attendance.js';
+import {
+    getAttendanceDeadline,
+    isAttendanceAnswerOpen,
+} from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import type { AudienceMember } from '@stamhoofd/structures/attendance/audienceInMemoryFilterCompilers.js';
 import { audienceInMemoryFilterCompilers } from '@stamhoofd/structures/attendance/audienceInMemoryFilterCompilers.js';
 import {
@@ -215,10 +219,6 @@ export class AttendanceService {
             event.groupId !== null &&
             this.getActiveRegistrations(member).some((r) => r.groupId === event.groupId)
         );
-    }
-
-    private static getGroupNames(registrations: { group: Group }[]) {
-        return Formatter.uniqueArray(registrations.map((r) => r.group.settings.name.toString()));
     }
 
     private static getPicture(member: Member, organization: Organization): Image | null {
@@ -629,7 +629,7 @@ export class AttendanceService {
         const own = members.filter((m) => this.canMemberAnswer(event, periodId, m));
 
         const response = MemberEventAttendance.create({
-            canAnswer: event.startDate > new Date(),
+            canAnswer: isAttendanceAnswerOpen(event),
             allowMaybe: organization.meta.attendanceMaybe,
             canChangePictures: this.hasMemberPictures(organization),
             visibility: AttendeesVisibility.Hidden,
@@ -684,7 +684,6 @@ export class AttendanceService {
         response.visibility = AttendeesVisibility.Visible;
         const answered = rows.filter((r) => r.answer !== null);
         for (const member of await Member.getBlobByIds(...answered.map((r) => r.memberId))) {
-            const registrations = this.getAudienceRegistrations(event, periodId, member);
             if (!this.canMemberAnswer(event, periodId, member)) {
                 // Left the group after answering
                 continue;
@@ -701,7 +700,6 @@ export class AttendanceService {
                         member.details.pictureConsent && this.hasMemberPictures(organization)
                             ? this.getPicture(member, organization)
                             : null,
-                    groups: this.getGroupNames(registrations),
                     answer,
                 }),
             );
@@ -800,11 +798,18 @@ export class AttendanceService {
                 statusCode: 404,
             });
         }
-        if (event.startDate <= new Date()) {
+        if (!isAttendanceAnswerOpen(event)) {
             throw new SimpleError({
-                code: 'event_started',
-                message: 'The event already started',
-                human: $t('De activiteit is al begonnen. Je kan je antwoord niet meer aanpassen.'),
+                code: 'answers_closed',
+                message: 'Members can not answer for this event now',
+                human:
+                    event.meta.attendanceDaysBefore !== 0
+                        ? $t('Je kon antwoorden tot {date}.', {
+                              date: Formatter.dateTimeWithDay(getAttendanceDeadline(event)),
+                          })
+                        : $t(
+                              'De activiteit is al begonnen. Je kan je antwoord niet meer aanpassen.',
+                          ),
                 statusCode: 400,
             });
         }
@@ -823,7 +828,7 @@ export class AttendanceService {
     }
 
     /**
-     * The members of the user who can answer for an upcoming event, for the list of events
+     * The members of the user who can answer for an upcoming event, or one that is going on, for the list of events
      */
     static async getOwnUpcoming(): Promise<OwnAttendance[]> {
         const members = await this.getOwnMembers();
@@ -840,7 +845,7 @@ export class AttendanceService {
 
         const events = await Event.select()
             .where('organizationId', organizationIds)
-            .where('startDate', '>', new Date())
+            .where('endDate', '>', new Date())
             .where(
                 await compileToSQLFilter(
                     { 'meta.visible': true, 'meta.attendanceEnabled': true },
@@ -871,7 +876,8 @@ export class AttendanceService {
             if (
                 !this.isEnabled(event, organization) ||
                 !event.meta.visible ||
-                !event.meta.attendanceByMembers
+                !event.meta.attendanceByMembers ||
+                (event.startDate <= new Date() && !isAttendanceAnswerOpen(event))
             ) {
                 continue;
             }

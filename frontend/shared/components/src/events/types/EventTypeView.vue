@@ -41,7 +41,7 @@
         <STList>
             <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
             <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
-            <STCheckboxListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" data-testid="attendance-by-members" />
+            <AttendanceByMembersListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" v-model:days-before="attendanceDaysBefore" />
             <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
         </STList>
 
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import AttendanceByMembersListItem from '#attendance/AttendanceByMembersListItem.vue';
 import JumpToContainer from '#containers/JumpToContainer.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { reportCaughtException } from '#errors/reportCaughtException';
@@ -173,6 +174,11 @@ const attendanceEnabled = computed({
 const attendanceByMembers = computed({
     get: () => patched.value.defaults.attendanceByMembers,
     set: attendanceByMembers => addPatch({ defaults: EventTypeDefaults.patch({ attendanceByMembers }) }),
+});
+
+const attendanceDaysBefore = computed({
+    get: () => patched.value.defaults.attendanceDaysBefore,
+    set: attendanceDaysBefore => addPatch({ defaults: EventTypeDefaults.patch({ attendanceDaysBefore }) }),
 });
 
 const visible = computed({

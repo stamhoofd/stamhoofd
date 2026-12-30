@@ -105,7 +105,7 @@
             </STTitle>
             <STList>
                 <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
-                <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible" v-model="attendanceByMembers" :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" data-testid="attendance-by-members" />
+                <AttendanceByMembersListItem v-if="attendanceEnabled && patched.meta.visible" v-model="attendanceByMembers" v-model:days-before="attendanceDaysBefore" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" />
                 <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
                 <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible && attendanceByMembers" v-model="showAttendances" :title="$t('Leden zien van elkaar wie er komt')" :description="$t('Tot het einde van de activiteit. Wie daar niet mee instemt, is anoniem.')" data-testid="show-attendances" />
             </STList>
@@ -306,6 +306,7 @@ import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
+import AttendanceByMembersListItem from '#attendance/AttendanceByMembersListItem.vue';
 import AddressInput from '#inputs/AddressInput.vue';
 import AgeInput from '#inputs/AgeInput.vue';
 import DateSelection from '#inputs/DateSelection.vue';
@@ -700,6 +701,15 @@ const attendanceByMembers = computed({
     set: attendanceByMembers => addPatch({
         meta: EventMeta.patch({
             attendanceByMembers,
+        }),
+    }),
+});
+
+const attendanceDaysBefore = computed({
+    get: () => patched.value.meta.attendanceDaysBefore,
+    set: attendanceDaysBefore => addPatch({
+        meta: EventMeta.patch({
+            attendanceDaysBefore,
         }),
     }),
 });

@@ -45,6 +45,7 @@ const auditLogWords: Record<string, () => string> = {
     defaults: () => $t('Standaardwaarden'),
     attendanceEnabled: () => $t('Aanwezigheden bijhouden'),
     attendanceByMembers: () => $t('Leden kunnen vooraf laten weten of ze komen'),
+    attendanceDaysBefore: () => $t('Aantal dagen vooraf dat leden ten laatste antwoorden'),
     attendanceMaybe: () => $t("Leden kunnen 'misschien' antwoorden"),
     showAttendances: () => $t('Leden zien van elkaar wie er komt'),
     horizontalLogo: () => $t('%a3z'),

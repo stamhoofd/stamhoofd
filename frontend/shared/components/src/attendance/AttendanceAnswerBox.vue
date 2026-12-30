@@ -40,7 +40,7 @@
                 </template>
             </STListItem>
         </STList>
-        <STSecondaryText v-if="!canAnswer" class="below" :label="$t('Je kan niet meer antwoorden.')" />
+        <STSecondaryText v-if="periodText" class="below" :label="periodText" data-testid="attendance-answer-period" />
         <STMessageBox v-if="notRegisteredText" class="below" data-testid="attendance-not-registered">
             {{ notRegisteredText }}
         </STMessageBox>
@@ -57,9 +57,10 @@ import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import type { PlatformFamily } from '@stamhoofd/structures';
+import type { Event, PlatformFamily } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
+import { getAttendanceDeadline } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STStatusPicker from '@stamhoofd/ui/inputs/STStatusPicker.vue';
@@ -79,6 +80,7 @@ import type { MemberEventAttendanceManager } from './useMemberEventAttendance.ts
 /** Where the members of the current user say if they come. */
 const props = defineProps<{
     attendance: MemberEventAttendanceManager;
+    event: Event;
     /** The members of the current user */
     family: PlatformFamily;
     /** Whether the view has a button to register. */
@@ -97,6 +99,16 @@ const labels = computed(() => {
 });
 const own = computed(() => props.attendance.data?.own ?? []);
 const canAnswer = computed(() => props.attendance.data?.canAnswer ?? false);
+
+const periodText = computed(() => {
+    if (!canAnswer.value) {
+        return $t('Je kan niet meer antwoorden.');
+    }
+    // Until the start needs no explanation
+    return props.event.meta.attendanceDaysBefore === 0
+        ? null
+        : $t('Je kan antwoorden tot {date}.', { date: Formatter.dateTimeWithDay(getAttendanceDeadline(props.event)) });
+});
 const allowMaybe = computed(() => props.attendance.data?.allowMaybe ?? true);
 
 const notRegisteredText = computed(() => {

@@ -23,9 +23,11 @@
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",
         "@stamhoofd/excel-writer": "workspace:*",
+        "@stamhoofd/frontend-platform": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
-        "vue": "3.5.48"
+        "vue": "3.5.48",
+        "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
     },
     "devDependencies": {
         "eslint-plugin-stamhoofd": "workspace:*"

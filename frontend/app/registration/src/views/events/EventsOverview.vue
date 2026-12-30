@@ -159,9 +159,11 @@ watchEffect(() => {
 
 function getRequiredFilter(): StamhoofdFilter | null {
     const filter: StamhoofdFilter = {
-        'startDate': {
-            $gt: new Date(),
-        },
+        '$or': [
+            { startDate: { $gt: new Date() } },
+            // Members can still answer
+            { 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceDaysBefore': null },
+        ],
         'meta.visible': true,
     };
 

@@ -55,6 +55,7 @@ import { useAppContext } from '#context/appContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
+import { isAttendanceAnswerOpen } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { getOwnAnswerTags } from '../../attendance/getOwnAnswerTags.ts';
 import EventImageBox from './EventImageBox.vue';
@@ -71,7 +72,8 @@ const platform = usePlatform();
 const organization = useOrganization();
 const app = useAppContext();
 
-const ownAnswers = computed(() => getOwnAnswerTags(props.attendances.filter(a => a.eventId === props.event.id)));
+// Only asks for an answer while members can give one
+const ownAnswers = computed(() => getOwnAnswerTags(props.attendances.filter(a => a.eventId === props.event.id && (a.answer || isAttendanceAnswerOpen(props.event)))));
 
 const levelPrefix = computed(() => {
     const prefixes: string[] = [];

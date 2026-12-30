@@ -16,7 +16,7 @@ export enum MemberTrustStatus {
     Unsubscribed = 'Unsubscribed',
 }
 
-/** Members who registered long enough ago or paid online are trusted without storing it, see MemberTrustService. */
+/** Members who are registered long enough are trusted without storing it, see MemberTrustService. */
 export enum MemberTrustReason {
     /** Was already a trusted member before trust existed, or before moving to another group */
     Existing = 'Existing',
@@ -24,9 +24,6 @@ export enum MemberTrustReason {
     /** An administrator confirmed or declined the member */
     Admin = 'Admin',
 }
-
-/** An online payment has to be higher than this to trust a member (4 decimals, so 5 euro) */
-export const memberTrustMinimumPayment = 5_0000;
 
 /** Trust of one member in one organization, for administrators. */
 export class MemberTrustDetails extends AutoEncoder {

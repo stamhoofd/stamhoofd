@@ -1,4 +1,10 @@
-import { AutoEncoder, BooleanDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
+import {
+    AutoEncoder,
+    BooleanDecoder,
+    field,
+    IntegerDecoder,
+    StringDecoder,
+} from '@stamhoofd/common-encoding';
 import { EventLocation } from '../EventLocation.js';
 import { CustomIcon } from '../files/CustomIcon.js';
 
@@ -9,6 +15,10 @@ export class EventTypeDefaults extends AutoEncoder {
 
     @field({ decoder: BooleanDecoder })
     attendanceByMembers = true;
+
+    /** 0 is until the start, null until the end */
+    @field({ decoder: IntegerDecoder, nullable: true })
+    attendanceDaysBefore: number | null = 0;
 
     @field({ decoder: BooleanDecoder })
     visible = true;

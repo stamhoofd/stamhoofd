@@ -1,3 +1,4 @@
+import { Event } from '@stamhoofd/structures';
 import { AttendeesVisibility, MemberEventAttendance, OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -13,7 +14,7 @@ test.each<[string, Partial<OwnAttendance>[], string]>([
         own: own.map((member, index) => OwnAttendance.create({ eventId: 'event', memberId: index.toString(), ...member })),
     });
     const screen = render(WhoIsComingItem, {
-        props: { attendance },
+        props: { attendance, event: Event.create({}) },
         global: { config: { globalProperties: { $t: (globalThis as any).$t } as any }, directives: { tooltip: {} } },
     });
     await expect.element(screen.getByText(text, { exact: false })).toBeVisible();

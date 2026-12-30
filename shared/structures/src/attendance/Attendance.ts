@@ -125,7 +125,7 @@ export class AttendanceAnswerRequest extends AutoEncoder {
     reason: string | null = null;
 }
 
-/** Someone who answered and agreed to be visible, as other members see them. Never contains a last name, reason or member id. */
+/** Someone who answered and agreed to be visible, as other members see them. Never contains a last name, group, reason or member id. */
 export class EventAttendee extends AutoEncoder {
     /** The nickname, or otherwise the first name */
     @field({ decoder: StringDecoder })
@@ -133,9 +133,6 @@ export class EventAttendee extends AutoEncoder {
 
     @field({ decoder: Image, nullable: true })
     picture: Image | null = null;
-
-    @field({ decoder: new ArrayDecoder(StringDecoder) })
-    groups: string[] = [];
 
     @field({ decoder: new EnumDecoder(AttendanceAnswer) })
     answer: AttendanceAnswer;
