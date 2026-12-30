@@ -2,8 +2,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { Plugin } from 'vite';
 
-const translationKeyPattern = /%[0-9A-Za-z]+/g;
-const onlyTranslationKeyPattern = /^%[0-9A-Za-z]+$/;
+const translationKeyPattern = /%[0-9a-z]+/gi;
+const onlyTranslationKeyPattern = /^%[0-9a-z]+$/i;
 
 /**
  * Only keeps the translations an app uses in the locale JSON files (loaded by I18nController via a dynamic import).
@@ -36,7 +36,7 @@ export function filterLocalesPlugin(options: { localesDir: string }): Plugin {
             }
 
             if (chunk.moduleIds.length !== 1 || chunk.exports.join() !== 'default') {
-                this.error(`Expected ${locale} to have its own chunk with only a default export, so its translations can be filtered.`);
+                this.error(`Expected ${locale} to have its own chunk with only a default export, so its translations can be filtered. Found ${chunk.moduleIds.length} modules and the exports ${chunk.exports.join(', ')}.`);
             }
 
             if (!usedKeys) {
@@ -59,6 +59,11 @@ export function filterLocalesPlugin(options: { localesDir: string }): Plugin {
                 code: `export default JSON.parse(${JSON.stringify(JSON.stringify(used))});\n`,
                 map: { mappings: '' },
             };
+        },
+        generateBundle() {
+            if (!usedKeys) {
+                this.error(`Found no locale files of ${localesDir} in the build, so no translations were filtered.`);
+            }
         },
     };
 }

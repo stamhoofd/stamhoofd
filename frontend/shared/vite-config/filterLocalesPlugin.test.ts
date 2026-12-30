@@ -44,13 +44,13 @@ describe('filterLocalesPlugin', () => {
     }
 
     /** Builds the app and returns the contents and file name of every locale. */
-    async function buildLocales(outDir: string, manualChunks?: (id: string) => string | undefined) {
+    async function buildLocales(outDir: string, { localesDir = 'locales', manualChunks }: { localesDir?: string; manualChunks?: (id: string) => string | undefined } = {}) {
         await build({
             root,
             configFile: false,
             logLevel: 'silent',
             build: { outDir, sourcemap: true, rollupOptions: { output: { manualChunks } } },
-            plugins: [filterLocalesPlugin({ localesDir: path.join(root, 'locales') })],
+            plugins: [filterLocalesPlugin({ localesDir: path.join(root, localesDir) })],
         });
 
         const assets = path.join(root, outDir, 'assets');
@@ -84,6 +84,10 @@ describe('filterLocalesPlugin', () => {
     });
 
     test('fails when a locale shares its chunk with other code, because that code would be lost', async () => {
-        await expect(buildLocales('dist', id => /nl\.json|library\.js/.test(id) ? 'shared' : undefined)).rejects.toThrow('to have its own chunk');
+        await expect(buildLocales('dist', { manualChunks: id => /nl\.json|library\.js/.test(id) ? 'shared' : undefined })).rejects.toThrow('to have its own chunk');
+    });
+
+    test('fails when the build has no locales of the configured folder, because it would include all translations', async () => {
+        await expect(buildLocales('dist', { localesDir: 'moved' })).rejects.toThrow('Found no locale files');
     });
 });

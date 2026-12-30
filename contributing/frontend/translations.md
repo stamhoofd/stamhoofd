@@ -14,7 +14,7 @@ Will get replaced with
 $t('%a7I');
 ```
 
-Always pass a literal text: `$t(variable)` or `$t(a ? 'x' : 'y')` is not allowed (use `a ? $t('x') : $t('y')`). The scripts can't find other texts, and the build of an app only includes the translations whose id is literally in its code ([`filterLocalesPlugin`](../../frontend/shared/vite-config/filterLocalesPlugin.ts)). An id that is missing from the build is shown to the user instead of the text. The lint rule `stamhoofd/no-dynamic-t` checks this.
+Always pass a literal text: `$t(variable)` or `$t(a ? 'x' : 'y')` is not allowed (use `a ? $t('x') : $t('y')`). The scripts can't find other texts, and the build of an app only includes the translations whose id is literally in its code ([`filterLocalesPlugin`](../../frontend/shared/vite-config/filterLocalesPlugin.ts)). An id that is missing from the build is shown to the user instead of the text. The lint rule `stamhoofd/no-dynamic-t` checks this for functions named `$t`, so always use that name: `const $t = useTranslate()`.
 
 To keep the translations readable, use a VSCode extension such as **`i18n-ally`** (this has been configured correctly for our code).
 
