@@ -105,7 +105,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STInput.vue` with `prefix`, `suffix` | Fixed text in a field that is not part of the value: `PrefixInput`, `SuffixInput`                                                            |
 | `inputs/STTextarea.vue`                      | `<textarea class="input">`; the classes `small` and `large` become `size`                                                                    |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
-| `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
+| `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`; `mark` or `icon` without room for a label           |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STStepperInput.vue`                  | The buttons of `StepperInput`, which stays the wrapper with the translated names and the toast at a limit                                    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
@@ -117,6 +117,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
 | `actions/STViewActionButton.vue`             | the save button of `SaveView` and `EditorView`: the view passes what the button does, and it chooses the text, icon and color                |
+| `actions/STToolButton.vue`                   | New: a small button with an icon above one word, for the operations in the side column of an editor                                          |
 | `inputs/STImageCropper.vue`                  | New: chooses the part of a photo to keep, with a fixed or free format; the view around it zooms with buttons and saves                       |
 | `inputs/STIconPicker.vue`                    | New: chooses an icon and its color, or an own svg or image; `loadMoreIcons` adds another icon set to the search, `suggestions` come first    |
 | `inputs/STColorSwatches.vue`                 | New: a row of colored circles, with an `STColorPicker` below them for any other color                                                        |
@@ -128,6 +129,10 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |
+| `overlays/STFloatingPanel.vue`               | New: a small surface with text and buttons that floats above a plan, map or drawing; the parent places it                                    |
+| `overlays/STFloatingButtons.vue`             | New: icon buttons above a plan or map, such as the zoom buttons, with `STFloatingButton` and the short line of `STStepperInput` in between   |
+| `layout/STSidebarItem.vue`                   | New: a row of 30 px in the side column of an editor, such as a layer, with an icon, count, state and actions                                 |
+| `layout/STSidebarSection.vue`                | New: a group of `STSidebarItem`s or fields in the side column of an editor, with a small gray title, a description and actions               |
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |

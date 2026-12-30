@@ -1,7 +1,7 @@
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
 import { Database } from '@stamhoofd/node-database';
-import type { User } from '@stamhoofd/models';
+import type { User, Webshop } from '@stamhoofd/models';
 import {
     MemberFactory,
     OrderFactory,
@@ -23,6 +23,7 @@ import {
     ResourcePermissions,
     SeatingPlan,
     SortItemDirection,
+    Webshop as WebshopStruct,
     WebshopMetaData,
     WebshopStatus,
     WebshopTicketType,
@@ -822,10 +823,6 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
     });
 
     describe('Status filtering', () => {
-        // Note: WebshopStatus.Open is the default value and is NOT stored in the JSON.
-        // The status column is nullable: null in SQL means 'Open'.
-        // To filter Open webshops, use $or: [$eq: 'Open', $eq: null].
-
         test('Can filter webshops by closed status', async () => {
             const organization = await new OrganizationFactory({}).create();
             const user = await new UserFactory({
@@ -865,7 +862,7 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
             expect(response.body.results[0].id).toBe(closedWebshop.id);
         });
 
-        test('Can filter open webshops using $or with null (default value)', async () => {
+        test('Can filter webshops by open status', async () => {
             const organization = await new OrganizationFactory({}).create();
             const user = await new UserFactory({
                 organization,
@@ -888,15 +885,11 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
                 meta: WebshopMetaData.patch({ status: WebshopStatus.Archived }),
             }).create();
 
-            // Open status is not stored in JSON (default value = null in DB).
-            // Use $or to match both the explicit 'Open' value and null (= default Open).
             const request = Request.get({
                 path: baseUrl,
                 host: organization.getApiHost(),
                 query: new LimitedFilteredRequest({
-                    filter: {
-                        $or: [{ status: { $eq: WebshopStatus.Open } }, { status: { $eq: null } }],
-                    },
+                    filter: { status: { $eq: WebshopStatus.Open } },
                     limit: 100,
                 }),
                 headers: { authorization: 'Bearer ' + token.accessToken },
@@ -1046,6 +1039,54 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
             expect(
                 await fetchIds({ $not: { availableUntil: { $eq: null } } }),
             ).toIncludeSameMembers([closesInMarch.id, closesInMay.id]);
+        });
+
+        test('Can filter webshops that are open right now', async () => {
+            const { createWebshop, fetchIds } = await setup();
+            const past = new Date(Date.now() - 60_000);
+            const future = new Date(Date.now() + 60_000);
+
+            const open = [
+                await createWebshop(),
+                await createWebshop({ openAt: past }),
+                await createWebshop({ availableUntil: future }),
+                await createWebshop({ openAt: past, availableUntil: future }),
+            ];
+            const closed = [
+                await createWebshop({ openAt: future }),
+                await createWebshop({ availableUntil: past }),
+                await createWebshop({ openAt: future, availableUntil: future }),
+                await createWebshop({
+                    status: WebshopStatus.Closed,
+                    openAt: past,
+                    availableUntil: future,
+                }),
+                await createWebshop({ status: WebshopStatus.Archived }),
+            ];
+
+            // Webshops saved before the status existed don't have one in the database
+            const withoutStatus = await createWebshop();
+            await Database.update(
+                "UPDATE webshops SET meta = JSON_REMOVE(meta, '$.value.status') WHERE id = ?",
+                [withoutStatus.id],
+            );
+            open.push(withoutStatus);
+
+            // The same as what customers see
+            const isClosed = ({ meta }: Webshop) => WebshopStruct.create({ meta }).isClosed();
+            expect(open.map(isClosed)).toEqual(open.map(() => false));
+            expect(closed.map(isClosed)).toEqual(closed.map(() => true));
+
+            // The default filter of the webshops in the administration portal
+            const openFilter: StamhoofdFilter = {
+                status: WebshopStatus.Open,
+                openAt: { $lte: { $: '$now' } },
+                availableUntil: { $gte: { $: '$now' } },
+            };
+            expect(await fetchIds(openFilter)).toIncludeSameMembers(open.map((w) => w.id));
+            expect(await fetchIds({ $not: openFilter })).toIncludeSameMembers(
+                closed.map((w) => w.id),
+            );
         });
 
         test('Can filter webshops by creation date, also together with a filter on the organization', async () => {

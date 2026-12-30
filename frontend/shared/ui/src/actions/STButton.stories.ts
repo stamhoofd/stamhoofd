@@ -21,7 +21,7 @@ const meta = {
                     '| `primary` | `button primary` |',
                     '| `secondary` | `button secundary` |',
                     '| `destructive` | `button destructive` |',
-                    '| `outline` | `button secundary overlay`, with the border, radius and shadow of an `STDropdown` |',
+                    '| `outline` | `button secundary overlay`, with the border, radius and shadow of an `STDropdown`. Without text it is a square around the icon |',
                     '| `photo` | A pill on top of a photo: yellow text on a dark, see-through background |',
                     '| `text` | `button text` |',
                     '| `icon` | `button icon <name>` |',
@@ -134,6 +134,25 @@ export const FullWidth: Story = {
                 <STButton variant="primary" width="full">Toepassen</STButton>
                 <STButton variant="secondary" width="full">Annuleren</STButton>
                 <STButton variant="destructive" width="full">Verwijderen</STButton>
+            </div>`,
+    }),
+};
+
+/** Een `outline` knop zonder tekst is vierkant. In een grid wordt ze zo breed als haar kolom, zoals de knoppen om te spiegelen in de plattegrondbouwer. */
+export const OutlineIconOnly: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+                <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" />
+                <STButton variant="outline" size="medium" icon="mirror-horizontal" label="Horizontaal spiegelen" />
+                <STButton variant="outline" size="large" icon="mirror-horizontal" label="Horizontaal spiegelen" />
+                <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" disabled />
+                <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" loading />
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 90px;">
+                    <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" />
+                    <STButton variant="outline" size="small" icon="mirror-vertical" label="Verticaal spiegelen" />
+                </div>
             </div>`,
     }),
 };

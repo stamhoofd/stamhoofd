@@ -88,6 +88,18 @@ test.each([
     expect(getComputedStyle(button.querySelector('.icon')!).height).toBe(iconSize);
 });
 
+test.each([['small', 28], ['medium', 36], ['large', 40]] as const)('a %s outline button with only an icon is a square of %s px, with the icon in the middle', (size, side) => {
+    expect(loadLegacyStylesLast()).toBeGreaterThan(0);
+    const screen = render(STButton, { props: { variant: 'outline', size, icon: 'trash', label: 'Verwijderen' } });
+    const button = screen.getByRole('button', { name: 'Verwijderen' }).element();
+    const box = button.getBoundingClientRect();
+    const icon = button.querySelector('.icon')!.getBoundingClientRect();
+
+    expect([box.width, box.height]).toEqual([side, side]);
+    expect(icon.x - box.x).toBeCloseTo(box.right - icon.right, 0);
+    expect(icon.y - box.y).toBeCloseTo(box.bottom - icon.bottom, 0);
+});
+
 test('the icon can have the color of a status', () => {
     const screen = render(STButton, { props: { variant: 'outline', icon: 'clock', iconVariant: 'success' }, slots: { default: () => 'Verwerkt' } });
 

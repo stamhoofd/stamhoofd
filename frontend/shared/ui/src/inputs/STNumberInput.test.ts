@@ -214,3 +214,33 @@ test('valid also reports text that is not a number when autoFix is off', async (
     // The legacy look without autoFix: no error border while typing
     expect(screen.container.querySelector('.st-number-input')!.classList.contains('error')).toBe(false);
 });
+
+describe.each([
+    { mark: 'B' },
+    { mark: 'A', markAlign: 'left' },
+    { icon: 'seat' },
+])('with %o', (props) => {
+    test.each(['small', 'medium'] as const)('a long number stays next to the mark of a %s field, and a click on the mark reaches the field', (size) => {
+        const { input, root } = renderNumberInput({ ...props, size, fractionDigits: 0, suffix: '%' }, 1234567890);
+        (root() as HTMLElement).style.width = '100px';
+        const mark = root().querySelector('.mark')!.getBoundingClientRect();
+        const text = root().querySelector('.left > div')!;
+        const box = text.getBoundingClientRect();
+        const style = getComputedStyle(text);
+
+        // The padding is as wide as the mark, and the text ends before it
+        expect(style.textOverflow).toBe('ellipsis');
+        expect(style.overflow).toBe('hidden');
+        if (props.markAlign === 'left') {
+            expect(box.left + parseFloat(style.paddingLeft)).toBeGreaterThanOrEqual(mark.right);
+        } else {
+            expect(box.right - parseFloat(style.paddingRight)).toBeLessThanOrEqual(mark.left);
+        }
+        expect(document.elementFromPoint(mark.x + mark.width / 2, mark.y + mark.height / 2)).toBe(input.element());
+    });
+});
+
+test('the mark is not part of the name that a label gives the field', async () => {
+    const screen = render(() => h('label', ['Breedte', h(STNumberInput, { mark: 'B', required: false, modelValue: null })]));
+    await expect.element(screen.getByRole('textbox', { name: 'Breedte', exact: true })).toBeInTheDocument();
+});

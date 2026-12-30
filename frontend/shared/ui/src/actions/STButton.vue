@@ -11,6 +11,7 @@
         :aria-busy="loading ? 'true' : undefined"
         :aria-label="label || undefined"
         :data-size="size"
+        :data-icon-only="variant === 'outline' && icon && !$slots.default && !$slots.suffix ? '' : undefined"
         :data-touch-area="touchAreaStyle ? '' : undefined"
         :style="touchAreaStyle"
         @click="onClick"
@@ -39,7 +40,7 @@ type LinkAttributes = Pick<AnchorHTMLAttributes, 'target' | 'rel'>;
 const props = withDefaults(defineProps<{
     /**
      * Look of the button. `outline` is the small bordered button of `button secundary overlay`, with the border,
-     * radius and shadow of an STDropdown.
+     * radius and shadow of an STDropdown. With only an `icon` it is a square, and needs a `label`.
      * `photo` is a pill on top of a photo: yellow text on a dark, see-through background, in both themes.
      * `icon` shows only the icon, and needs a `label`.
      */
@@ -56,7 +57,7 @@ const props = withDefaults(defineProps<{
     icon?: string;
     /** Color of the icon, when it shows a status. Not for icon buttons. */
     iconVariant?: IconVariant;
-    /** Accessible name. Required for icon buttons, which have no visible text. */
+    /** Accessible name. Required for buttons with only an icon, which have no visible text. */
     label?: string;
     disabled?: boolean;
     /** Shows a spinner and ignores clicks, without moving the focus away from the button. */
@@ -293,6 +294,26 @@ function onClick(event: MouseEvent) {
         &::before {
             font-size: 16px;
         }
+    }
+}
+
+// At least a square, so a grid can still stretch it
+.button.st-button.overlay[data-icon-only] {
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 36px;
+    padding: 0;
+
+    &[data-size='small'] {
+        min-width: 28px;
+    }
+
+    &[data-size='large'] {
+        min-width: 40px;
+    }
+
+    > .icon:first-child {
+        margin: 0;
     }
 }
 
