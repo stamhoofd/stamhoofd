@@ -1,5 +1,12 @@
 <template>
-    <div v-if="own.length" class="container" data-testid="attendance-answer-box">
+    <div v-if="attendance.errorBox" class="container">
+        <STSeparator />
+        <STErrorsDefault :error-box="attendance.errorBox" />
+        <STButton variant="text" icon="retry" @click="attendance.retry()">
+            {{ $t('%1EU') }}
+        </STButton>
+    </div>
+    <div v-else-if="own.length" class="container" data-testid="attendance-answer-box">
         <STSeparator />
         <template v-if="own.length === 1 && own[0].isSelf">
             <STStatusPicker
@@ -45,6 +52,7 @@
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useUser } from '#hooks/useUser.ts';
@@ -144,14 +152,16 @@ function openVisibility(member: OwnAttendance, { isEditing }: { isEditing: boole
             attendance: member,
             canChangePicture: data.canChangePictures,
             isEditing,
-            onSaved: async () => await props.attendance.reload(),
+            onSaved: async (isVisible: boolean) => await props.attendance.setVisibility(member.memberId, isVisible),
         })],
         modalDisplayStyle: document.documentElement.clientWidth <= bottomSheetMaxWidth ? 'bottom-sheet' : 'sheet',
     }).catch(console.error);
 }
 
-/** Who made the choice before, and can change it here. */
-const membersWithChoice = computed(() => user.value?.impersonatedBy ? [] : own.value.filter(member => member.showInAttendances !== null));
+/** Who can choose here: also who closed the question, or never got it because they answered with the arrow keys. */
+const membersWithChoice = computed(() => user.value?.impersonatedBy
+    ? []
+    : own.value.filter(member => member.showInAttendances !== null || (member.answer !== null && props.attendance.data?.visibility !== AttendeesVisibility.Hidden)));
 
 async function editVisibility(event: MouseEvent) {
     if (membersWithChoice.value.length === 1) {

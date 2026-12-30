@@ -89,3 +89,11 @@ test('the list also contains the events of the types the user has access to', ()
     const filters = setup([EventTypes, 'rehearsal', Read], [EventTypes, 'concert', None, AccessRight.EventWrite], [EventTypes, 'meeting', None], [Events, 'event', Read]).eventResourceFilters();
     expect(filters).toEqual([{ id: { $in: ['event'] } }, { typeId: { $in: ['rehearsal', 'concert'] } }]);
 });
+
+test.each<[string, Grant[], string[] | null]>([
+    ['one group', [[Groups, 'group', None, AccessRight.EventWrite]], ['group']],
+    ['all groups', [[Groups, PermissionsResourceKey.All, Full]], null],
+    ['all groups of the current period', [[Groups, PermissionsResourceKey.CurrentPeriod, Full]], null],
+])('groupsToFilterEventsOn with %s', (_, grants, expected) => {
+    expect(setup(...grants).groupsToFilterEventsOn()).toEqual(expected);
+});

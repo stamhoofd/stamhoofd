@@ -360,6 +360,38 @@ describe('Event types of an organization', () => {
         ).rejects.toThrow();
     });
 
+    test('Who gives an event a type they can only create, can still edit that event', async () => {
+        const { organization, eventTypes } = await init();
+        const [own, other] = eventTypes;
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({
+                resources: new Map([
+                    [
+                        PermissionsResourceType.EventTypes,
+                        new Map([
+                            [own.id, ResourcePermissions.create({ level: PermissionLevel.Write })],
+                            [
+                                other.id,
+                                ResourcePermissions.create({
+                                    accessRights: [AccessRight.EventWrite],
+                                }),
+                            ],
+                        ]),
+                    ],
+                ]),
+            }),
+        }).create();
+        const event = await new EventFactory({ organization, typeId: own.id }).create();
+        await edit(Event.patch({ id: event.id, typeId: other.id }), user, organization);
+        const [edited] = await edit(
+            Event.patch({ id: event.id, name: 'Aangepast' }),
+            user,
+            organization,
+        );
+        expect(edited.name).toBe('Aangepast');
+    });
+
     test('Validates the types in the settings', async () => {
         const { organization, eventTypes } = await init();
         const addType = (type: OrganizationEventType) => {

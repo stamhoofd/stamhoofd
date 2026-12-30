@@ -17,6 +17,7 @@ export function useOwnAttendances(): Ref<OwnAttendance[]> {
     const context = useContext();
     const owner = useRequestOwner();
     const attendances = ref([]) as Ref<OwnAttendance[]>;
+    const changedEvents = new Set<string>();
 
     onMounted(async () => {
         try {
@@ -27,7 +28,8 @@ export function useOwnAttendances(): Ref<OwnAttendance[]> {
                 shouldRetry: false,
                 owner,
             });
-            attendances.value = response.data;
+            // An event that was opened in the meantime is newer
+            attendances.value = [...response.data.filter(a => !changedEvents.has(a.eventId)), ...attendances.value];
         } catch (error) {
             // The list of events works without it
             if (!Request.isNetworkError(error)) {
@@ -38,6 +40,7 @@ export function useOwnAttendances(): Ref<OwnAttendance[]> {
 
     useGlobalEventListener<OwnAttendance[]>(ownAttendancesChanged, (changed) => {
         const eventIds = changed.map(a => a.eventId);
+        eventIds.forEach(id => changedEvents.add(id));
         attendances.value = [...attendances.value.filter(a => !eventIds.includes(a.eventId)), ...changed];
     });
 

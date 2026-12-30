@@ -38,7 +38,6 @@
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { Request } from '@stamhoofd/common-networking';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -48,7 +47,7 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { getAttendeeCountText, getMemberCountText } from './attendanceStatus.ts';
 import AttendeePictures from './AttendeePictures.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
@@ -66,7 +65,6 @@ const emit = defineEmits<{
 }>();
 
 const errors = useErrors();
-const owner = useRequestOwner();
 const isPhone = useIsPhone();
 // Most past events have recorded attendance, so the label stays the same while loading
 const isTaken = computed(() => props.attendances.list ? props.attendances.isTaken : props.attendances.event.endDate < new Date());
@@ -78,7 +76,7 @@ const countText = computed(() => {
 
 async function load() {
     try {
-        await props.attendances.load({ owner });
+        await props.attendances.load();
         errors.errorBox = null;
     } catch (error) {
         if (Request.isAbortError(error) || props.attendances.isForbidden) {
@@ -91,6 +89,11 @@ async function load() {
 }
 
 onMounted(load);
+// Who the event is meant for can change in the settings
+watch(() => {
+    const { startDate, endDate, group, meta: { groups, defaultAgeGroupIds, minAge, maxAge, allowNonMembers } } = props.attendances.event;
+    return JSON.stringify([startDate, endDate, group?.id, groups?.map(g => g.id), defaultAgeGroupIds, minAge, maxAge, allowNonMembers]);
+}, load);
 useVisibilityChange(() => {
     if (document.visibilityState === 'visible') {
         void load();

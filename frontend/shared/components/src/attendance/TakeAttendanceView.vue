@@ -31,11 +31,11 @@
                         <template #suffix>
                             {{ group.people.length }}
                         </template>
-                        <template v-if="group.canMarkAll && !query && (markedTogether.length || (!hasMarkedAll && getUnmarked(group.people).length))" #actions>
-                            <STButton v-if="markedTogether.length" variant="text" icon="undo" data-testid="undo-mark-all" @click="undoMarkAll">
+                        <template v-if="group.canMarkAll && !query && (marked?.key === group.key || (!markedGroups.has(group.key) && getUnmarked(group.people).length))" #actions>
+                            <STButton v-if="marked?.key === group.key" variant="text" icon="undo" data-testid="undo-mark-all" @click="undoMarkAll">
                                 {{ $t('Ongedaan maken') }}
                             </STButton>
-                            <STButton v-else class="mark-all" variant="text" icon="success" icon-variant="success" data-testid="mark-all" @click="markAll(getUnmarked(group.people))">
+                            <STButton v-else class="mark-all" variant="text" icon="success" icon-variant="success" data-testid="mark-all" @click="markAll(group.key, getUnmarked(group.people))">
                                 {{ getMarkAllText(group.people) }}
                             </STButton>
                         </template>
@@ -67,7 +67,6 @@ import LoadingBox from '#containers/LoadingBox.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Request } from '@stamhoofd/common-networking';
@@ -94,14 +93,13 @@ const props = defineProps<{
 }>();
 
 const errors = useErrors();
-const owner = useRequestOwner();
 const recorder = reactive(new AttendanceRecorder(props.attendances, error => Toast.fromError(error).show())) as AttendanceRecorder;
 const query = ref('');
 /** Marked with one tap, until the first tap on a person: undoing later would also undo the exceptions. */
-const markedTogether = ref<string[]>([]);
+const marked = ref<{ key: AttendanceAnswer | null; ids: string[] } | null>(null);
 
 /** The button does not come back afterwards: who is not marked then was unmarked on purpose. */
-const hasMarkedAll = ref(false);
+const markedGroups = ref(new Set<AttendanceAnswer | null>());
 
 const people = computed(() => props.attendances.attendances);
 const count = computed(() => people.value.filter(p => recorder.isPresent(p.id)).length);
@@ -126,7 +124,7 @@ const groups = computed(() => {
 });
 
 function toggle(person: EventAttendance, isPresent: boolean) {
-    markedTogether.value = [];
+    marked.value = null;
     recorder.set([person.id], isPresent);
 }
 
@@ -200,21 +198,24 @@ function getMarkAllText(group: EventAttendance[]) {
         : $t('Overige {count} aanduiden', { count: count.toString() });
 }
 
-function markAll(group: EventAttendance[]) {
-    hasMarkedAll.value = true;
-    markedTogether.value = group.map(p => p.id);
-    recorder.set(markedTogether.value, true);
+function markAll(key: AttendanceAnswer | null, group: EventAttendance[]) {
+    markedGroups.value.add(key);
+    marked.value = { key, ids: group.map(p => p.id) };
+    recorder.set(marked.value.ids, true);
 }
 
 function undoMarkAll() {
-    recorder.set(markedTogether.value, false);
-    markedTogether.value = [];
-    hasMarkedAll.value = false;
+    if (!marked.value) {
+        return;
+    }
+    recorder.set(marked.value.ids, false);
+    markedGroups.value.delete(marked.value.key);
+    marked.value = null;
 }
 
 async function load() {
     try {
-        await props.attendances.load({ owner });
+        await props.attendances.load();
     } catch (error) {
         if (!Request.isAbortError(error) && !props.attendances.list) {
             errors.errorBox = new ErrorBox(error);

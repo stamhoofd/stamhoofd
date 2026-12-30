@@ -46,6 +46,7 @@ import { confirmTakeAttendance } from './confirmTakeAttendance.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
 import type { EventAttendances } from './useEventAttendances.ts';
 import { createResultChange } from './useEventAttendances.ts';
+import { onActivated } from 'vue';
 
 const props = defineProps<{
     attendances: EventAttendances;
@@ -60,6 +61,8 @@ const { presentPositionableSheet } = usePositionableSheet();
 // Decides the columns, which can't change while the table is open
 const isTaken = props.attendances.isTaken;
 const fetcher = useTableObjectFetcher<EventAttendance>(createAttendancesObjectFetcher(props.attendances));
+// After recording: also the first time, when this table was made below that view
+onActivated(() => fetcher.reset(true, true));
 const getResult = (attendance: EventAttendance) => getResultStatus(attendance.result!);
 
 const compareText = (a: string, b: string) => a.localeCompare(b);
@@ -180,7 +183,6 @@ const actions: TableAction<EventAttendance>[] = [
                 components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), {
                     attendances: props.attendances,
                     allowMaybe: props.allowMaybe,
-                    onVnodeUnmounted: () => fetcher.reset(true, true),
                 })],
             });
         },

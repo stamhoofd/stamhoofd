@@ -22,8 +22,29 @@ async function init() {
     const saved = { answer: Maybe as AttendanceAnswer | null, reason: 'Hangt af van mijn werk' as string | null };
     const getResponse = () => ({ data: MemberEventAttendance.create({ canAnswer: true, own: [OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', ...saved })] }) });
     const requests: { body: AttendanceAnswerRequest; succeed: () => void; fail: () => void }[] = [];
+    let get = () => Promise.resolve(getResponse());
+    /** The next time everything is read, the response has what was saved then but arrives later. */
+    const respondLate = () => {
+        let finish = () => {};
+        const waiting = new Promise<void>(resolve => finish = resolve);
+        const normal = get;
+        get = async () => {
+            get = normal;
+            const response = getResponse();
+            await waiting;
+            return response;
+        };
+        return finish;
+    };
+    const failOnce = () => {
+        const normal = get;
+        get = () => {
+            get = normal;
+            return Promise.reject(new SimpleError({ code: 'internal_error', message: 'Er ging iets mis' }));
+        };
+    };
     const request = ({ method, body }: { method: string; body: AttendanceAnswerRequest }) => method === 'GET'
-        ? Promise.resolve(getResponse())
+        ? get()
         : new Promise((resolve, reject) => {
                 requests.push({
                     body,
@@ -40,7 +61,7 @@ async function init() {
     const own = () => ({ answer: manager.data!.own[0].answer, reason: manager.data!.own[0].reason });
     const answer = (value: AttendanceAnswer) => manager.answer(manager.data!.own[0], value);
     const waitForRequest = (count: number) => vi.waitFor(() => expect(requests).toHaveLength(count));
-    return { manager, requests, own, answer, waitForRequest };
+    return { manager, requests, own, answer, waitForRequest, respondLate, failOnce };
 }
 
 test('shows an answer before it is saved, and clears the reason once the member comes', async () => {
@@ -145,4 +166,40 @@ test('shows an answer that was saved when a later one fails', async () => {
     // Everything in the response, also who else comes
     expect(manager.data).not.toBe(before);
     expect(own()).toEqual({ answer: Present, reason: null });
+});
+
+test('a list that was read before an answer does not replace that answer', async () => {
+    const { manager, own, answer, requests, respondLate, waitForRequest } = await init();
+    const finishReload = respondLate();
+    const reloading = manager.reload();
+    await Promise.resolve();
+    const answering = answer(Absent);
+    await waitForRequest(1);
+    requests[0].succeed();
+    await answering;
+    finishReload();
+    await reloading;
+    expect(own().answer).toBe(Absent);
+});
+
+test('shows who can see a member before the server is asked again', async () => {
+    const { manager, respondLate } = await init();
+    const finishReload = respondLate();
+    const saving = manager.setVisibility('amira', false);
+    expect(manager.data!.own[0].showInAttendances).toBe(false);
+    finishReload();
+    await saving;
+});
+
+test('an error the first time can be retried', async () => {
+    const { manager, failOnce } = await init();
+    manager.data = null;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    failOnce();
+    await manager.retry();
+    expect(manager.errorBox).not.toBeNull();
+    expect(manager.isLoading).toBe(false);
+    await manager.retry();
+    expect(manager.errorBox).toBeNull();
+    expect(manager.data).not.toBeNull();
 });

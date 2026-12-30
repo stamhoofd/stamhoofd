@@ -45,24 +45,35 @@ export class MemberTrustService {
 
     /**
      * Who left, or did not register again for a new period, is a stranger again. The period the organization uses can have
-     * ended already, when it did not start a new one yet.
+     * ended already, when it did not start a new one yet. A registration of an ended period stays active.
+     *
+     * @returns the current registrations by member id, without the members who have none
      */
-    private static async getCurrentMembers(members: Members, organizationId: string, now: Date) {
+    private static async getCurrentRegistrations(
+        members: Members,
+        organizationId: string,
+        now = new Date(),
+    ) {
+        const current = new Map<string, Members[number]['registrations']>();
         const periodIds = members.flatMap((m) =>
             this.getActiveRegistrations(m, organizationId).map((r) => r.periodId),
         );
         if (periodIds.length === 0) {
-            return [];
+            return current;
         }
         const organization = await Organization.getByID(organizationId);
         const periods = (
             await RegistrationPeriod.select().where('id', Formatter.uniqueArray(periodIds)).fetch()
         ).filter((p) => p.endDate >= now || p.id === organization?.periodId);
-        return members.filter((m) =>
-            this.getActiveRegistrations(m, organizationId).some((r) =>
+        for (const member of members) {
+            const registrations = this.getActiveRegistrations(member, organizationId).filter((r) =>
                 periods.some((p) => p.id === r.periodId),
-            ),
-        );
+            );
+            if (registrations.length > 0) {
+                current.set(member.id, registrations);
+            }
+        }
+        return current;
     }
 
     /**
@@ -74,7 +85,8 @@ export class MemberTrustService {
         now = new Date(),
     ): Promise<Set<string>> {
         const trusted = new Set<string>();
-        const members = await this.getCurrentMembers(allMembers, organizationId, now);
+        const current = await this.getCurrentRegistrations(allMembers, organizationId, now);
+        const members = allMembers.filter((m) => current.has(m.id));
         if (members.length === 0) {
             return trusted;
         }
@@ -100,7 +112,10 @@ export class MemberTrustService {
                 continue;
             }
 
-            const registrations = this.getActiveRegistrations(member, organizationId);
+            // Earlier periods also count, unless an administrator unsubscribed the member since then
+            const registrations = row
+                ? current.get(member.id)!
+                : this.getActiveRegistrations(member, organizationId);
             // Someone who registers again soon keeps the date of the first registration
             const isRecent = row !== undefined && row.changedAt > monthAgo;
             if (!isRecent && registrations.some((r) => r.registeredAt! <= monthAgo)) {
@@ -193,9 +208,10 @@ export class MemberTrustService {
             .where('organizationId', organizationId)
             .where('memberId', member.id)
             .first(false);
-        const current = await this.getCurrentMembers([member], organizationId, new Date());
-        const registeredAt = current
-            .flatMap((m) => this.getActiveRegistrations(m, organizationId))
+        const current = await this.getCurrentRegistrations([member], organizationId);
+        const registeredAt = (
+            current.size ? this.getActiveRegistrations(member, organizationId) : []
+        )
             .map((r) => r.registeredAt!)
             .sort((a, b) => a.getTime() - b.getTime())[0];
 
@@ -226,7 +242,7 @@ export class MemberTrustService {
 
     /**
      * An administrator unsubscribed these members. Keeps an earlier decision, and does nothing for who is still registered
-     * in another group.
+     * in another group now.
      */
     static async onUnsubscribedByAdmin(
         memberIds: string[],
@@ -234,10 +250,9 @@ export class MemberTrustService {
         userId: string,
     ) {
         const members = await Member.getBlobByIds(...Formatter.uniqueArray(memberIds));
+        const current = await this.getCurrentRegistrations(members, organizationId);
         await this.store(
-            members
-                .filter((m) => this.getActiveRegistrations(m, organizationId).length === 0)
-                .map((m) => m.id),
+            members.filter((m) => !current.has(m.id)).map((m) => m.id),
             {
                 organizationId,
                 userId,
@@ -285,12 +300,17 @@ export class MemberTrustService {
             return;
         }
         if (!overwrite) {
-            // Being unsubscribed is no decision
+            // Being unsubscribed, or being a member before trust existed, is no decision
             await SQL.delete()
                 .from(SQL.table(MemberTrust.table))
                 .where(SQL.column('organizationId'), organizationId)
                 .where(SQL.column('memberId'), memberIds)
-                .where(SQL.column('status'), MemberTrustStatus.Unsubscribed);
+                .where(
+                    SQL.where(SQL.column('status'), MemberTrustStatus.Unsubscribed).or(
+                        SQL.column('reason'),
+                        MemberTrustReason.Existing,
+                    ),
+                );
         }
 
         const now = new Date();
@@ -333,7 +353,7 @@ export class MemberTrustService {
     }
 
     /**
-     * Run before `other` is deleted. A decision of an administrator to not trust one of both wins.
+     * Run after the registrations are merged, and before `other` is deleted. A decision of an administrator to not trust one of both wins.
      */
     static async merge(baseId: string, otherId: string) {
         const rows = await MemberTrust.select().where('memberId', [baseId, otherId]).fetch();
@@ -342,13 +362,31 @@ export class MemberTrustService {
                 (r) => r.memberId === baseId && r.organizationId === row.organizationId,
             );
             if (!existing) {
+                if (
+                    row.status === MemberTrustStatus.Unsubscribed &&
+                    (
+                        await this.getCurrentRegistrations(
+                            await Member.getBlobByIds(baseId),
+                            row.organizationId,
+                        )
+                    ).size > 0
+                ) {
+                    // Only the double was unsubscribed
+                    await row.delete();
+                    continue;
+                }
                 row.memberId = baseId;
                 await row.save();
                 continue;
             }
+            const isOlderUnsubscribe =
+                existing.status === MemberTrustStatus.Unsubscribed &&
+                row.status === MemberTrustStatus.Unsubscribed &&
+                row.changedAt < existing.changedAt;
             if (
-                existing.status === MemberTrustStatus.Unsubscribed ||
-                row.status === MemberTrustStatus.Declined
+                !isOlderUnsubscribe &&
+                (existing.status === MemberTrustStatus.Unsubscribed ||
+                    row.status === MemberTrustStatus.Declined)
             ) {
                 existing.status = row.status;
                 existing.reason = row.reason;

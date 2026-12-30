@@ -700,9 +700,6 @@ export class AdminPermissionChecker {
         return false;
     }
 
-    /**
-     * Who can see the attendance list of an event. The list itself only contains members the user can access.
-     */
     /** Every member of the organization, in every period */
     async canAccessAllMembersOfOrganization(organizationId: string): Promise<boolean> {
         return (
@@ -711,6 +708,9 @@ export class AdminPermissionChecker {
         );
     }
 
+    /**
+     * Who can see the attendance list of an event. The list itself only contains members the user can access.
+     */
     async canReadEventAttendance(event: Event): Promise<boolean> {
         return (
             event.organizationId !== null &&

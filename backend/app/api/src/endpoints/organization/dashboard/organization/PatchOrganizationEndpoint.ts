@@ -1048,8 +1048,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
 
     /**
      * The rules of the platform only apply to its own types. An own type with the same name would avoid those rules.
+     *
+     * @param savedNames of the types before the change, by id: those don't have to be unique (anymore)
      */
-    /** @param savedNames of the types before the change, by id: those don't have to be unique (anymore) */
     private validateEventTypes(
         organization: Organization,
         platform: PlatformStruct,

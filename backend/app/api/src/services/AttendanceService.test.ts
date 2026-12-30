@@ -673,6 +673,8 @@ describe('AttendanceService', () => {
             ],
             ['a minor without the address of a parent', 2012, 'own', [], false],
             ['a minor of a parent', 2012, 'child@example.com', ['own'], false],
+            ['an adult with another address', 1990, 'child@example.com', [], false],
+            ['an adult without an address', 1990, null, [], true],
         ])(
             'Only says you to the member: %s',
             async (_, birthYear, memberEmail, parentEmails, expected) => {
@@ -680,7 +682,7 @@ describe('AttendanceService', () => {
                 const { user, member } = await createMember(organization, group, 'Lotte', {
                     birthYear,
                 });
-                const toEmail = (email: string) => (email === 'own' ? user.email : email);
+                const toEmail = (email: string | null) => (email === 'own' ? user.email : email);
                 member.details.email = toEmail(memberEmail);
                 member.details.parents = parentEmails.map((email) =>
                     Parent.create({ firstName: 'An', email: toEmail(email) }),
@@ -866,6 +868,59 @@ describe('AttendanceService', () => {
                 await expect(getTrust(member.id, user, organization)).rejects.toThrow();
                 await expect(getMemberAttendances(member.id, user, organization)).rejects.toThrow();
             }
+        });
+
+        test.each([
+            ['right away', 0],
+            ['after more than a month', 35],
+        ])(
+            'A registration of an earlier period does not count after being unsubscribed, %s',
+            async (_, daysAgo) => {
+                const { organization, group, admin, user, member, registration, event } =
+                    await initNewMember();
+                const previous = await new RegistrationPeriodFactory({ organization }).create();
+                const oldGroup = await createGroup(organization, 'Vorig jaar');
+                oldGroup.periodId = previous.id;
+                await oldGroup.save();
+                const old = await new RegistrationFactory({ member, group: oldGroup }).create();
+                old.registeredAt = new Date(Date.now() - 400 * day);
+                await old.save();
+                const getVisibility = async () =>
+                    (await getForMember(event.id, user, organization)).visibility;
+                // A member who comes back is no stranger
+                expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+
+                registration!.deactivatedAt = new Date();
+                await registration!.save();
+                await MemberTrustService.onUnsubscribedByAdmin(
+                    [member.id],
+                    organization.id,
+                    admin.id,
+                );
+                const [row] = await MemberTrust.select().where('memberId', member.id).fetch();
+                expect(row.status).toBe(MemberTrustStatus.Unsubscribed);
+                row.changedAt = new Date(Date.now() - daysAgo * day);
+                await row.save();
+                await new RegistrationFactory({ member, group }).create();
+                expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
+            },
+        );
+
+        test('Being unsubscribed also ends the trust of who was a member before trust existed', async () => {
+            const { organization, admin, member, registration } = await initNewMember();
+            const row = new MemberTrust();
+            row.organizationId = organization.id;
+            row.memberId = member.id;
+            row.status = MemberTrustStatus.Trusted;
+            row.reason = MemberTrustReason.Existing;
+            row.changedAt = new Date();
+            await row.save();
+            registration!.deactivatedAt = new Date();
+            await registration!.save();
+            await MemberTrustService.onUnsubscribedByAdmin([member.id], organization.id, admin.id);
+
+            const rows = await MemberTrust.select().where('memberId', member.id).fetch();
+            expect(rows.map((r) => r.status)).toEqual([MemberTrustStatus.Unsubscribed]);
         });
 
         test('Someone who left is a stranger again, also after being confirmed', async () => {
@@ -2084,6 +2139,32 @@ describe('AttendanceService', () => {
                 await createAdmin(local.organization),
                 local.organization,
             );
+            // An administrator with some access here and full access elsewhere can't look at shared members there
+            const both = await createAdmin(other.organization);
+            both.permissions!.organizationPermissions.set(
+                local.organization.id,
+                permissions(
+                    PermissionsResourceType.Groups,
+                    (await createGroup(local.organization, 'Andere')).id,
+                    PermissionLevel.Full,
+                ),
+            );
+            await both.save();
+            expect((await getList(event.id, both, local.organization)).attendances).toEqual([]);
+            const request = Request.get({
+                path: '/members',
+                host: other.organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter: {
+                        attendances: { $elemMatch: { eventId: event.id, answer: { $neq: null } } },
+                    },
+                    limit: 10,
+                }),
+                headers: await headers(both),
+            });
+            await expect(testServer.test(new GetMembersEndpoint(), request)).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
             expect(list.attendances.map((a) => a.id)).toEqual([bram.id, lotte.id]);
             await expect(
                 getList(event.id, await createAdmin(other.organization), other.organization),
@@ -2092,6 +2173,47 @@ describe('AttendanceService', () => {
     });
 
     describe('Maintenance', () => {
+        test.each([
+            // Only the double was unsubscribed
+            [null, 3, true, null],
+            [null, 3, false, 3],
+            // The last time counts
+            [2, 3, false, 2],
+            [3, 2, false, 2],
+        ])(
+            'Merging keeps the right unsubscribe (%s and %s days ago, still registered: %s)',
+            async (baseDaysAgo, otherDaysAgo, isRegistered, expected) => {
+                const { organization, group } = await init();
+                const base = await createMember(organization, isRegistered ? group : null, 'Amira');
+                const other = await createMember(organization, null, 'Amira');
+                for (const [{ member }, daysAgo] of [
+                    [base, baseDaysAgo],
+                    [other, otherDaysAgo],
+                ] as const) {
+                    if (daysAgo === null) {
+                        continue;
+                    }
+                    const row = new MemberTrust();
+                    row.organizationId = organization.id;
+                    row.memberId = member.id;
+                    row.status = MemberTrustStatus.Unsubscribed;
+                    row.reason = MemberTrustReason.Admin;
+                    row.changedAt = new Date(Date.now() - daysAgo * day);
+                    await row.save();
+                }
+                await MemberTrustService.merge(base.member.id, other.member.id);
+                const rows = await MemberTrust.select()
+                    .where('memberId', [base.member.id, other.member.id])
+                    .fetch();
+                expect(
+                    rows.map((r) => [
+                        r.memberId,
+                        Math.round((Date.now() - r.changedAt.getTime()) / day),
+                    ]),
+                ).toEqual(expected === null ? [] : [[base.member.id, expected]]);
+            },
+        );
+
         test('Merging members keeps the recorded result, the last answer and a declined trust', async () => {
             const { organization, group, admin } = await init();
             const base = await createMember(organization, group, 'Amira');

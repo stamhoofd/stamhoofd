@@ -8,6 +8,7 @@ import { LimitedFilteredRequest, PaginatedResponseDecoder } from '@stamhoofd/str
 import type { AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceChanges, CompareAttendancesRequest, EventAttendanceList, EventAttendanceResults } from '@stamhoofd/structures/attendance/Attendance.js';
 import { shallowRef } from 'vue';
+import { changeAttendanceTimeout } from './useEventAttendances.ts';
 
 /** Loads the events with the recorded attendance of some members, one page at a time. */
 export function useAttendanceComparison(memberIds: string[]) {
@@ -100,6 +101,7 @@ export function useAttendanceComparison(memberIds: string[]) {
                 method: 'PATCH',
                 path: `/organization/events/${eventId}/attendances`,
                 body: AttendanceChanges.create({ changes: [change] }),
+                timeout: changeAttendanceTimeout,
                 decoder: EventAttendanceList as Decoder<EventAttendanceList>,
                 shouldRetry: false,
             });

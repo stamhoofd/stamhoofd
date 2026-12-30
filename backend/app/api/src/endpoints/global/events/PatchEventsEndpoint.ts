@@ -372,9 +372,13 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         }
 
         for (const patch of request.body.getPatches()) {
-            events.push(
-                await Database.instance.beginTransaction(async () => await this.patchEvent(patch)),
+            const event = await Database.instance.beginTransaction(
+                async () => await this.patchEvent(patch),
             );
+            if (patch.typeId) {
+                await this.grantAccessToAuthor(event, user);
+            }
+            events.push(event);
         }
 
         for (const id of request.body.getDeletes()) {
@@ -617,7 +621,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
     /**
      * The right to create events of a type doesn't include editing them. Without this, the author could not edit the
-     * event they just added.
+     * event they just added, or gave another type.
      */
     private async grantAccessToAuthor(event: Event, user: User) {
         if (!event.organizationId || (await Context.auth.canAccessEvent(event))) {

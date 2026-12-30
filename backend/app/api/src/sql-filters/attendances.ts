@@ -90,7 +90,12 @@ function getEventId(filter: StamhoofdFilter) {
 
 async function getAccessibleEvent(eventId: string) {
     const event = await Event.getByID(eventId);
-    if (!event?.organizationId || !(await Context.auth.canReadEventAttendance(event))) {
+    if (
+        !event?.organizationId ||
+        // The members are those of the organization of the request
+        (Context.organization && Context.organization.id !== event.organizationId) ||
+        !(await Context.auth.canReadEventAttendance(event))
+    ) {
         throw Context.auth.error();
     }
     return { organizationId: event.organizationId };

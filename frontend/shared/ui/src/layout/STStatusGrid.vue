@@ -1,5 +1,5 @@
 <template>
-    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" role="table" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick" @keydown="onKeydown">
+    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" :role="isInteractive ? 'grid' : 'table'" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick" @keydown="onKeydown">
         <div class="header" role="row" :style="{ minWidth: totalWidth }">
             <span class="name" role="columnheader" :aria-label="rowsLabel">
                 <span ref="names" v-memo="[rows]" class="all-names" aria-hidden="true">
@@ -29,7 +29,7 @@
                 </component>
             </span>
             <span class="spacer" :style="{ width: firstColumn * columnWidth + 'px' }" />
-            <span v-for="(column, index) of visibleColumns" :key="column.id" class="cell" :class="{ selectable: column.isSelectable && getStatus(row, column) }" role="cell" tabindex="-1" :aria-colindex="firstColumn + index + 2" :data-row="row.id" :data-column="firstColumn + index">
+            <span v-for="(column, index) of visibleColumns" :key="column.id" class="cell" :class="{ selectable: column.isSelectable && getStatus(row, column) }" :role="isInteractive ? 'gridcell' : 'cell'" tabindex="-1" :aria-colindex="firstColumn + index + 2" :data-row="row.id" :data-column="firstColumn + index">
                 <STStatusIcon v-if="getStatus(row, column)" size="medium" v-bind="getStatus(row, column)!" />
             </span>
         </div>
@@ -101,6 +101,8 @@ const firstRow = computed(() => Math.max(0, Math.min(firstVisibleRow.value, prop
 const firstColumn = computed(() => Math.max(0, Math.min(firstVisibleColumn.value, props.columns.length) - step));
 const visibleRows = computed(() => props.rows.slice(firstRow.value, firstVisibleRow.value + Math.ceil(height.value / rowHeight) + step * 2));
 const visibleColumns = computed(() => props.columns.slice(firstColumn.value, firstVisibleColumn.value + Math.ceil(width.value / columnWidth) + step * 2));
+/** Screen readers only pass on the arrow keys in a grid. */
+const isInteractive = computed(() => props.rowsSelectable || props.columns.some(column => column.isSelectable));
 const totalWidth = computed(() => `calc(var(--name-width) + ${props.columns.length * columnWidth}px + ${props.loading ? 80 : 0}px + var(--grid-padding))`);
 
 let frame: number | null = null;

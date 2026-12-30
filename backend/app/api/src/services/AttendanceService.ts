@@ -750,7 +750,7 @@ export class AttendanceService {
         if (details.getMemberEmails().some(isOwnEmail)) {
             return isAdult || parentEmails.length > 0;
         }
-        return isAdult && family.length === 1;
+        return isAdult && family.length === 1 && details.getMemberEmails().length === 0;
     }
 
     private static getOwnStructure(

@@ -863,6 +863,7 @@ async function save() {
             arr.addPatch(patch.value);
         }
 
+        const usesCreateAccess = needsCreateAccess.value;
         const response = await context.value.authenticatedServer.request({
             method: 'PATCH',
             path: '/events',
@@ -875,8 +876,8 @@ async function save() {
         // Make sure original event is patched
         deepSetArray([props.event], response.data);
 
-        if (props.isNew && !context.value.auth.canWriteEventForCurrentOrganization(props.event)) {
-            // The server gave the author access to the new event
+        if (usesCreateAccess && !context.value.auth.canWriteEventForCurrentOrganization(props.event)) {
+            // The server gave the author access to the event
             await context.value.fetchUser().catch(reportCaughtException('browser.components.edit_event_view'));
         }
 

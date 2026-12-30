@@ -58,7 +58,7 @@ const props = defineProps<{
     canChangePicture: boolean;
     /** The user opened this to change an earlier choice */
     isEditing?: boolean;
-    onSaved: () => Promise<void>;
+    onSaved: (isVisible: boolean) => Promise<void>;
 }>();
 
 const pop = usePop();
@@ -107,7 +107,7 @@ const primaryChoice = computed(() => {
     if (!showInAttendances) {
         return 'anonymous';
     }
-    return picture.value && (picture.value.id !== savedPicture?.id || props.member.member.details.pictureConsent) ? 'picture' : 'name';
+    return picture.value && (picture.value.id !== savedPicture?.id || (props.member.member.details.pictureConsent && !props.attendance.needsPictureConsent)) ? 'picture' : 'name';
 });
 const hasChanges = computed(() => nickname.value !== (savedNickname ?? '') || picture.value?.id !== savedPicture?.id);
 
@@ -132,7 +132,7 @@ async function save({ id, visible }: Choice) {
             await manager.save([clone]);
             props.member.family.copyFromClone(clone.family);
             // Doesn't wait: without a connection, loading again can take a while
-            void props.onSaved();
+            void props.onSaved(visible);
             await pop({ force: true });
         }
     } catch (error) {

@@ -12,6 +12,9 @@ export function getEventServer(context: SessionContext, event: Event) {
     return STAMHOOFD.userMode === 'platform' ? context.getAuthenticatedServerForOrganization(event.organizationId) : context.authenticatedServer;
 }
 
+/** Changes wait for each other, so a connection that doesn't answer may not keep them waiting for minutes (in milliseconds). */
+export const changeAttendanceTimeout = 15_000;
+
 /** The attendance of one event, shared by the views of an administrator so they always show the same. */
 export class EventAttendances {
     list: EventAttendanceList | null = null;
@@ -39,15 +42,15 @@ export class EventAttendances {
         return this.attendances.filter(a => this.isTaken ? a.result === AttendanceResult.Present : a.answer === AttendanceAnswer.Present);
     }
 
-    /** Loads the list again, unless it is younger than maxAge (in milliseconds). */
-    async load({ maxAge = 0, owner }: { maxAge?: number; owner?: object } = {}): Promise<EventAttendanceList> {
+    /** Loads the list again, unless it is younger than maxAge (in milliseconds). Views share a request, so closing one of them doesn't cancel it. */
+    async load({ maxAge = 0 }: { maxAge?: number } = {}): Promise<EventAttendanceList> {
         if (this.loading) {
             return await this.loading;
         }
         if (this.list && Date.now() - this.loadedAt < maxAge) {
             return this.list;
         }
-        this.loading = this.request(owner);
+        this.loading = this.request();
         try {
             const list = await this.loading;
             this.isForbidden = false;
@@ -62,7 +65,7 @@ export class EventAttendances {
         }
     }
 
-    private async request(owner?: object) {
+    private async request() {
         this.recentChanges.clear();
         this.recentIsTaken = null;
         const response = await getEventServer(this.context, this.event).request({
@@ -70,7 +73,6 @@ export class EventAttendances {
             path: `/organization/events/${this.event.id}/attendances`,
             decoder: EventAttendanceList as Decoder<EventAttendanceList>,
             shouldRetry: false,
-            owner,
         });
         const list = response.data;
         list.attendances = list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
@@ -90,6 +92,7 @@ export class EventAttendances {
             method: 'PATCH',
             path: `/organization/events/${this.event.id}/attendances`,
             body: AttendanceChanges.create({ changes, recordEveryone }),
+            timeout: changeAttendanceTimeout,
             decoder: EventAttendanceList as Decoder<EventAttendanceList>,
             shouldRetry: false,
             owner,

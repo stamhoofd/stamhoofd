@@ -120,8 +120,11 @@ test.describe('Attendance', () => {
         // Not asked again
         await row.getByRole('radio', { name: 'Misschien' }).check({ force: true });
         await page.getByRole('button', { name: 'Geen reden' }).click();
-        await expect(row.getByRole('radio', { name: 'Misschien' })).toBeChecked();
-        await expect(question).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Geen reden' })).toHaveCount(0);
+        await expect.poll(async () => (await getSaved(lotte))?.answer).toBe(AttendanceAnswer.Maybe);
+        // Opens the choice itself: the question would cover this button
+        await page.getByTestId('attendance-visibility-button').click();
+        await expect(question).toContainText('Mogen andere leden zien of Lotte komt?');
     });
 
     test('a parent sets a nickname and hides the picture, and an administrator makes the member anonymous', async ({ page, browser }) => {
@@ -274,11 +277,23 @@ test.describe('Attendance', () => {
         await expect(page.getByText('Op kamp')).toBeVisible();
         expect(await getSaved(mats)).toEqual({ answer: AttendanceAnswer.Absent, reason: 'Op kamp', result: null });
 
+        const recordFromList = async (name: RegExp, member: Member, result: AttendanceResult) => {
+            await page.getByRole('checkbox', { name }).click();
+            await expect.poll(async () => (await getSaved(member))?.result).toBe(result);
+        };
+        // The first tap already changes the table below, the second one comes after that
         await page.locator('button.icon.check-list-filled:visible').click();
-        await page.getByRole('checkbox', { name: /Lotte/ }).click();
+        await recordFromList(/Lotte/, lotte, AttendanceResult.Present);
+        await recordFromList(/Mats/, mats, AttendanceResult.Present);
+        await page.goBack();
+        await expect(page.getByRole('button', { name: /Mats/ })).toBeVisible();
+        await expect(page.getByText('Verontschuldigd', { exact: true })).toHaveCount(0);
+
+        // Also the changes of a second time
+        await page.locator('button.icon.check-list-filled:visible').click();
+        await recordFromList(/Mats/, mats, AttendanceResult.Excused);
         await page.goBack();
         await expect(page.getByText('Verontschuldigd', { exact: true }).first()).toBeVisible();
-        await expect(page.getByRole('button', { name: /Lotte/ })).toContainText('Aanwezig');
         expect((await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
     });
 

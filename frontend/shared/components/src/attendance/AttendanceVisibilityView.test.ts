@@ -122,3 +122,8 @@ test('stays open while the choice is being saved', async () => {
     finish();
     await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
 });
+
+test('a picture that was replaced since is not the current choice', async () => {
+    const { screen } = renderView({ isEditing: true, showInAttendances: true, picture: image, pictureConsent: true, needsPictureConsent: true });
+    await expect.element(screen.getByTestId('attendance-name')).toHaveClass('primary');
+});

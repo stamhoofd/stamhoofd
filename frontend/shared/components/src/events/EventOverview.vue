@@ -481,7 +481,7 @@ const canEmailMembers = computed(() => auth.canSendEmails() && props.event.organ
 
 async function invite(button: HTMLElement) {
     try {
-        const list = await attendances.load({ maxAge: 60_000, owner });
+        const list = await attendances.load();
         await inviteForAttendance(button, {
             event: props.event,
             link: link.value,
@@ -497,7 +497,7 @@ defineRoute({
     url: Routes.Attendances,
     component: async () => (await import('../attendance/AttendancesView.vue')).default,
     defaultProperties: async () => {
-        await attendances.load({ maxAge: 10_000, owner });
+        await attendances.load({ maxAge: 10_000 });
         return {
             attendances,
             allowMaybe: eventOrganization.value?.meta.attendanceMaybe ?? true,

@@ -128,6 +128,10 @@ export function useEventPermissions() {
     }
 
     function groupsToFilterEventsOn(): string[] | null {
+        if (permissions?.hasResourceAccessRight(PermissionsResourceType.Groups, PermissionsResourceKey.CurrentPeriod, AccessRight.EventWrite)) {
+            // Every group of now
+            return null;
+        }
         return filterEventsOn(PermissionsResourceType.Groups);
     }
 
