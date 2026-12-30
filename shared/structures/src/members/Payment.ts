@@ -326,9 +326,9 @@ export class PrivatePayment extends Payment {
     /**
      * Transaction costs that we charge afterwards instead of withholding them. Excludes VAT.
      */
-    @field({ decoder: IntegerDecoder, ...NextVersion })
+    @field({ decoder: IntegerDecoder, version: 434 })
     transferFeeManual = 0;
 
-    @field({ decoder: IntegerDecoder, ...NextVersion })
+    @field({ decoder: IntegerDecoder, version: 434 })
     transferFeeManualCharged = 0;
 }

@@ -74,7 +74,7 @@ export class SeatingPlanSeat extends AutoEncoder {
         decoder: NumberDecoder,
         field: 'w',
         optional: true,
-        ...NextVersion,
+        version: 434,
         downgrade: (width: number) => Math.max(1, Math.round(width)),
     })
     blockWidth = 2;
@@ -93,7 +93,7 @@ export class SeatingPlanSeat extends AutoEncoder {
         decoder: new ArrayDecoder(new EnumDecoder(SeatMarkings)),
         optional: true,
         field: 'm',
-        ...NextVersion,
+        version: 434,
         // Older versions can not read this marking
         downgrade: (markings: SeatMarkings[]) =>
             markings.filter((m) => m !== SeatMarkings.LimitedMobility),
@@ -577,19 +577,19 @@ export class SeatingPlan extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(SeatingPlanCategory), version: 214 })
     categories: SeatingPlanCategory[] = [];
 
-    @field({ decoder: SeatingMasterplan, nullable: true, ...NextVersion })
+    @field({ decoder: SeatingMasterplan, nullable: true, version: 434 })
     masterplan: SeatingMasterplan | null = null;
 
     /**
      * What customers have to confirm when they choose a place for a wheelchair. Empty for the default text.
      */
-    @field({ decoder: StringDecoder, ...NextVersion })
+    @field({ decoder: StringDecoder, version: 434 })
     wheelchairPolicy = '';
 
     /**
      * The same for a seat for people that have trouble walking
      */
-    @field({ decoder: StringDecoder, ...NextVersion })
+    @field({ decoder: StringDecoder, version: 434 })
     limitedMobilityPolicy = '';
 
     /**

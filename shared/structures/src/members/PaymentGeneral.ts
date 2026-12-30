@@ -34,7 +34,7 @@ export class PaymentGeneral extends PrivatePayment {
     /**
      * Which credits a payment with credits used
      */
-    @field({ decoder: new ArrayDecoder(CreditUsage), ...NextVersion })
+    @field({ decoder: new ArrayDecoder(CreditUsage), version: 434 })
     creditUsages: CreditUsage[] = [];
 
     get calculatedPrice() {
