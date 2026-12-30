@@ -11,7 +11,7 @@ import {
     SQLValueType,
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
-import { OrderStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { OrderStatus, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
 import { organizationFilterCompilers } from './organizations.js';
 
@@ -114,8 +114,12 @@ export const webshopFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'status',
         createColumnFilter({
-            expression: SQL.jsonExtract(SQL.column('webshops', 'meta'), '$.value.status'),
-            type: SQLValueType.JSONString,
+            // Webshops that were last saved before the status existed are open
+            expression: SQL.coalesce(
+                SQL.jsonValue(webshopMeta, '$.value.status', 'CHAR'),
+                SQL.scalar(WebshopStatus.Open),
+            ),
+            type: SQLValueType.String,
             nullable: false,
         }),
     ],

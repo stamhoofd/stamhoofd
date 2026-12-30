@@ -141,9 +141,23 @@ test.describe('Webshops admin', () => {
     });
 
     test('@extra standaard filter toont alleen open webshops', async ({ page }) => {
-        // Create a closed and an archived webshop alongside the default open webshop
+        // Webshops where nobody can order right now, alongside the default open webshop
         const closedName = `Gesloten webshop ${WorkerData.id}`;
         const archivedName = `Gearchiveerd ${WorkerData.id}`;
+        const notYetOpenName = `Opent morgen ${WorkerData.id}`;
+        const alreadyClosedName = `Sloot gisteren ${WorkerData.id}`;
+        const day = 24 * 60 * 60 * 1000;
+
+        await new WebshopFactory({
+            organizationId: organization.id,
+            name: notYetOpenName,
+            meta: WebshopMetaData.patch({ openAt: new Date(Date.now() + day) }),
+        }).create();
+        await new WebshopFactory({
+            organizationId: organization.id,
+            name: alreadyClosedName,
+            meta: WebshopMetaData.patch({ availableUntil: new Date(Date.now() - day) }),
+        }).create();
 
         await new WebshopFactory({
             organizationId: organization.id,
@@ -166,13 +180,27 @@ test.describe('Webshops admin', () => {
         // The open webshop is visible
         await expect(table.getRow(webshopName)).toBeVisible();
 
-        // The closed and archived webshops must NOT appear (default filter = Open only)
+        // The other webshops must NOT appear
         await expect(table.getRow(closedName)).toHaveCount(0);
         await expect(table.getRow(archivedName)).toHaveCount(0);
+        await expect(table.getRow(notYetOpenName)).toHaveCount(0);
+        await expect(table.getRow(alreadyClosedName)).toHaveCount(0);
     });
 
-    test('@extra filter op status toont gesloten webshops', async ({ page }) => {
+    test('@extra filter op nu open toont gesloten webshops', async ({ page }) => {
         const closedName = `Gesloten filter test ${WorkerData.id}`;
+        const notYetOpenName = `Opent later ${WorkerData.id}`;
+        const expiredName = `Verlopen ${WorkerData.id}`;
+        await new WebshopFactory({
+            organizationId: organization.id,
+            name: notYetOpenName,
+            meta: WebshopMetaData.patch({ openAt: new Date('2099-03-01T12:00:00Z') }),
+        }).create();
+        await new WebshopFactory({
+            organizationId: organization.id,
+            name: expiredName,
+            meta: WebshopMetaData.patch({ availableUntil: new Date('2020-03-01T12:00:00Z') }),
+        }).create();
 
         await new WebshopFactory({
             organizationId: organization.id,
@@ -190,13 +218,13 @@ test.describe('Webshops admin', () => {
         // Open the filter panel by clicking the 'Filter' button
         await page.locator('button.button.text').filter({ hasText: 'Filter' }).click();
 
-        // Choosing Status opens the existing 'Status is Open' filter instead of adding a second one
-        await page.locator('.positionable-sheet').getByRole('option', { name: 'Status', exact: true }).click();
+        // Choosing 'Nu open' opens the existing 'Nu open is Ja' filter instead of adding a second one
+        await page.locator('.positionable-sheet').getByRole('option', { name: 'Nu open', exact: true }).click();
 
-        // The status options appear – deselect 'Open' and select 'Gesloten', which changes the filter right away
+        // The options appear – deselect 'Ja' and select 'Nee', which changes the filter right away
         const sheet = page.locator('.positionable-sheet');
-        await sheet.getByRole('option', { name: /Open$/ }).click();
-        await sheet.getByRole('option', { name: /Gesloten$/ }).click();
+        await sheet.getByRole('option', { name: /Ja$/ }).click();
+        await sheet.getByRole('option', { name: /Nee$/ }).click();
 
         // Escape goes back to the list of filters, a second Escape closes the sheet
         await page.keyboard.press('Escape');
@@ -208,7 +236,11 @@ test.describe('Webshops admin', () => {
         await table.getRow(closedName).waitFor({ timeout: 10000 });
         await expect(table.getRow(closedName)).toBeVisible();
 
-        // The open webshop should NOT appear (it's now filtered to Closed only)
+        // The status column says why a webshop is not open
+        await expect(table.getRow(notYetOpenName)).toContainText(/Opent op 1 \S+ 2099/);
+        await expect(table.getRow(expiredName)).toContainText(/Gesloten sinds 1 \S+ 2020/);
+
+        // The open webshop should NOT appear (only the webshops that are not open are left)
         await expect(table.getRow(webshopName)).toHaveCount(0);
     });
 
