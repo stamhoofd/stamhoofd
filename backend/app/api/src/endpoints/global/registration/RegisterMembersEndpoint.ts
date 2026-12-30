@@ -1848,9 +1848,11 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                         .filter(
                             ({ item }) =>
                                 item.group.type === GroupType.Membership &&
-                                // Moving or editing says nothing about knowing the member
+                                // Moving or editing in the same period says nothing about knowing the member
                                 !item.replaceRegistrations.some(
-                                    (r) => r.group.type === GroupType.Membership,
+                                    (r) =>
+                                        r.group.type === GroupType.Membership &&
+                                        r.group.periodId === item.group.periodId,
                                 ),
                         )
                         .map(({ registration }) => registration.memberId),

@@ -522,6 +522,22 @@ describe('AttendanceService', () => {
                     'Derde keer niet verwittigd',
                 );
             }
+
+            // A new reason of the member is never lost
+            await answer(
+                event.id,
+                user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: member.id,
+                    answer: AttendanceAnswer.Absent,
+                    reason: 'Toch ziek',
+                }),
+            );
+            expect((await getList(event.id, admin, organization)).attendances[0]).toMatchObject({
+                result: AttendanceResult.Excused,
+                reason: 'Toch ziek',
+            });
         });
 
         test('A family always gets its members in the same order', async () => {
@@ -1132,6 +1148,34 @@ describe('AttendanceService', () => {
                 unsubscribe: [moved.id],
             });
             expect(await getStatus()).toBeNull();
+        });
+
+        test('Moving to a group of the next period keeps the trust once that period starts', async () => {
+            const { organization, group, admin } = await init();
+            const { member, registration } = await createMember(organization, group, 'Amira');
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+            period.endDate = new Date(Date.now() - 20 * day);
+            await period.save();
+            const next = await new RegistrationPeriodFactory({
+                organization,
+                startDate: new Date(Date.now() - 19 * day),
+                endDate: new Date(Date.now() + 300 * day),
+            }).create();
+            const nextGroup = await createGroup(organization, 'Volgend jaar');
+            nextGroup.periodId = next.id;
+            nextGroup.settings.prices[0].price.price = 0;
+            await nextGroup.save();
+
+            await checkout(admin, organization, {
+                memberId: member.id,
+                group: nextGroup,
+                replace: [registration!.id],
+            });
+            organization.periodId = next.id;
+            await organization.save();
+            expect((await getTrust(member.id, admin, organization)).status).toBe(
+                MemberTrustStatus.Trusted,
+            );
         });
 
         test('Someone an administrator unsubscribed starts as a new member again', async () => {

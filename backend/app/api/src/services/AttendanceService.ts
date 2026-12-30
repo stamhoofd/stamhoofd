@@ -839,7 +839,7 @@ export class AttendanceService {
             memberId: member.id,
             answer,
             ...(!reason && hasHiddenReason ? {} : { reason }),
-            keepReason: hasHiddenReason && !!row?.result,
+            keepReason: !reason && hasHiddenReason && !!row?.result,
         };
         await this.save(event, user, [change], { keepResults: true });
         return await this.getForUser(event.id);
