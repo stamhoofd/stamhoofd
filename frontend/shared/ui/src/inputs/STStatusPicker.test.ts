@@ -17,7 +17,7 @@ const options: StatusOption<Answer>[] = [
     { value: 'absent', label: 'Ik kom niet', icon: 'canceled', variant: 'error' },
 ];
 
-function renderPicker(props: { initial?: Answer | null; size?: 'small' | 'medium'; disabled?: boolean; refuse?: boolean; options?: StatusOption<any>[]; width?: number } = {}) {
+function renderPicker(props: { initial?: Answer | null; size?: 'small' | 'medium'; labels?: 'none' | 'selected' | 'all'; disabled?: boolean; refuse?: boolean; options?: StatusOption<any>[]; width?: number } = {}) {
     const model = ref<Answer | null>(props.initial ?? null);
     const events: string[] = [];
     const screen = render(() => h('div', { style: `width: ${props.width ?? 340}px; font-family: Metropolis` }, [
@@ -26,6 +26,7 @@ function renderPicker(props: { initial?: Answer | null; size?: 'small' | 'medium
             'options': props.options ?? options,
             'label': 'Kom je?',
             'size': props.size,
+            'labels': props.labels,
             'disabled': props.disabled,
             'modelValue': model.value,
             'onUpdate:modelValue': (value: Answer | null) => {
@@ -105,6 +106,19 @@ test('small only shows icons of 44 px, which keep their name', () => {
     expect(field.title).toBe('Misschien');
     expect(field.getBoundingClientRect().width).toBe(44);
     expect(field.getBoundingClientRect().height).toBe(44);
+});
+
+test('small shows the text of every option, or only of the choice when there is little room', async () => {
+    const texts = (container: Element) => [...container.querySelectorAll('.text')].map(text => text.textContent);
+    const all = renderPicker({ size: 'small', labels: 'all' });
+    expect(texts(all.screen.container)).toEqual(['Ik kom', 'Misschien', 'Ik kom niet']);
+    await all.screen.unmount();
+
+    const { screen, radio } = renderPicker({ size: 'small', labels: 'selected' });
+    expect(texts(screen.container)).toEqual(['Ik kom']);
+    await radio('Misschien').click({ force: true });
+    expect(texts(screen.container)).toEqual(['Misschien']);
+    expect(radio('Ik kom niet').element().parentElement!.getBoundingClientRect().width).toBe(44);
 });
 
 test('only the chosen field has a color once there is a choice', async () => {

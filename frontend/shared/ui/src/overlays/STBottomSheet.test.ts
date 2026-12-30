@@ -351,14 +351,14 @@ test('starts the title of a view without navigation buttons just below the handl
     main.style.setProperty('--current-view-safe-area-top', '20px');
 
     // The handle band and some extra space
-    expect(resolveLength(main, '--st-navigation-bar-correction')).toBe('28px');
+    expect(resolveLength(main, '--st-navigation-bar-correction')).toBe('40px');
     expect(getComputedStyle(inSheet.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('none');
 
     // Outside a sheet, main leaves room for the bar
     const alone = render(view);
     const aloneMain = alone.container.querySelector<HTMLElement>('main')!;
     aloneMain.style.setProperty('--current-view-safe-area-top', '20px');
-    expect(resolveLength(aloneMain, '--st-navigation-bar-correction')).not.toBe('28px');
+    expect(resolveLength(aloneMain, '--st-navigation-bar-correction')).not.toBe('40px');
     expect(getComputedStyle(alone.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('auto');
 });
 

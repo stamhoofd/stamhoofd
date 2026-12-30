@@ -39,13 +39,13 @@ const meta = {
                     '<STStatusPicker v-model="answer" :options="answers" label="Kom je?" @choose="askReason" />',
                     '```',
                     '',
-                    'Gebruik `size="small"` in een lijstrij die de keuze ook in tekst toont.',
+                    'Gebruik `size="small"` in een lijstrij. Met `labels="all"` staat bij elk icoon ook de tekst. Met `labels="selected"` enkel bij de keuze, of bij de eerste status zonder keuze: voor op een telefoon. Zonder labels toont de rij de keuze zelf in tekst.',
                 ].join('\n'),
             },
         },
     },
-    argTypes: { size: { control: 'inline-radio', options: ['small', 'medium'] } },
-    args: { modelValue: null, options: answers, label: 'Kom je?', size: 'medium', disabled: false },
+    argTypes: { size: { control: 'inline-radio', options: ['small', 'medium'] }, labels: { control: 'inline-radio', options: ['none', 'selected', 'all'] } },
+    args: { modelValue: null, options: answers, label: 'Kom je?', size: 'medium', labels: 'none', disabled: false },
     render: args => ({
         components: { STStatusPicker },
         setup: () => ({ args, value: ref(args.modelValue) }),
@@ -100,3 +100,6 @@ export const Small: Story = {
             </STList>`,
     }),
 };
+
+export const SmallWithLabels: Story = { args: { size: 'small', labels: 'all' } };
+export const SmallWithSelectedLabel: Story = { args: { size: 'small', labels: 'selected', modelValue: 'maybe' } };

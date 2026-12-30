@@ -161,8 +161,8 @@ defineExpose({
     --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
     --st-bottom-sheet-handle-band: 20px;
     --st-bottom-sheet-handle-side: 0px;
-    // Extra space below the handle for a view without buttons in its navigation bar
-    --st-bottom-sheet-content-gap: 8px;
+    // Extra space below the handle for a view without buttons in its navigation bar, so its title is not close to the rounded corners
+    --st-bottom-sheet-content-gap: 20px;
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
     // Height the content can use: the screen minus the space above. The handle band lies over the content, which pads
     // the bottom safe area and the keyboard itself. The height of the screen comes from the viewport prop: without

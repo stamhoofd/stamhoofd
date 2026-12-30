@@ -6,7 +6,8 @@
             class="option"
             :data-variant="option.variant ?? 'gray'"
             :data-selected="option.value === model ? '' : undefined"
-            :title="size === 'small' ? option.label : undefined"
+            :data-labeled="hasText(option) ? '' : undefined"
+            :title="hasText(option) ? undefined : option.label"
         >
             <input
                 ref="inputs"
@@ -16,13 +17,13 @@
                 :value="option.value"
                 :checked="option.value === model"
                 :disabled="disabled"
-                :aria-label="size === 'small' ? option.label : undefined"
+                :aria-label="hasText(option) ? undefined : option.label"
                 @keydown="onKeydown($event, option.value)"
                 @keyup="movesWithArrow = false"
                 @click="onClick(option.value)"
             >
             <STIcon class="symbol" :name="option.icon" />
-            <span v-if="size !== 'small'" class="text">{{ option.label }}</span>
+            <span v-if="hasText(option)" class="text">{{ option.label }}</span>
         </label>
     </div>
 </template>
@@ -40,11 +41,17 @@ const props = withDefaults(defineProps<{
     options: StatusOption<T>[];
     /** Translated name of the question, for screen readers. */
     label: string;
-    /** Medium (84 px high, as wide as its container) shows the icon and the text. Small (44 px squares) only shows the icons, for in a list row that shows the answer as text. */
+    /** Medium (84 px high, as wide as its container) shows the icon and the text. Small (44 px high) shows the icons, for in a list row. */
     size?: 'small' | 'medium';
+    /**
+     * Which options of a small picker also show their text, next to the icon. `selected` is for little room: only the
+     * chosen option, or the first one without a choice. Without texts, the row has to show the answer as text.
+     */
+    labels?: 'none' | 'selected' | 'all';
     disabled?: boolean;
 }>(), {
     size: 'medium',
+    labels: 'none',
     disabled: false,
 });
 
@@ -59,6 +66,13 @@ const emit = defineEmits<{
 const name = useId();
 const inputs = useTemplateRef<HTMLInputElement[]>('inputs');
 const answered = computed(() => props.options.some(option => option.value === model.value));
+
+function hasText(option: StatusOption<T>) {
+    if (props.size !== 'small' || props.labels === 'all') {
+        return true;
+    }
+    return props.labels === 'selected' && option.value === (answered.value ? model.value : props.options[0]?.value);
+}
 
 /** Browsers also send a click to the radio that an arrow key selects. */
 let movesWithArrow = false;
@@ -108,7 +122,7 @@ function syncInputs() {
     gap: 8px;
 
     &[data-size='small'] {
-        grid-auto-columns: 44px;
+        grid-auto-columns: minmax(44px, max-content);
         gap: 6px;
         width: max-content;
     }
@@ -205,8 +219,23 @@ function syncInputs() {
 }
 
 .st-status-picker[data-size='small'] > .option {
+    flex-direction: row;
+    gap: 6px;
     min-height: 44px;
     padding: 0;
+    font-size: 14px;
+    white-space: nowrap;
+
+    &[data-labeled] {
+        padding: 0 12px 0 10px;
+
+        // Leaves more room for the name in the row
+        @media (max-width: 380px) {
+            gap: 4px;
+            padding: 0 8px 0 6px;
+            font-size: 13px;
+        }
+    }
 
     > .symbol {
         --st-icon-size: 22px;
@@ -214,7 +243,7 @@ function syncInputs() {
 }
 
 // Darker than with a text, because the icon is all there is
-.st-status-picker[data-size='small'][data-answered] > .option:not([data-selected]) > .symbol {
+.st-status-picker[data-size='small'][data-answered] > .option:not([data-selected]):not([data-labeled]) > .symbol {
     color: $color-gray-1;
 }
 </style>

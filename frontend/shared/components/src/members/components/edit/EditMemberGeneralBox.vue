@@ -8,15 +8,6 @@
             <div>
                 <PersonNameInput v-model:first-name="firstName" v-model:last-name="lastName" v-model:picture="profilePicture" :error-box="errors.errorBox" :title="$t(`%1Os`)" :validator="validator" />
 
-                <template v-if="showNickname">
-                    <STInputBox error-fields="nickname" :error-box="errors.errorBox" :title="$t('Bijnaam (optioneel)')">
-                        <STInput v-model="nickname" :label="$t('Bijnaam')" autocomplete="off" :placeholder="member.patchedMember.details.firstName" data-testid="member-nickname-input" />
-                    </STInputBox>
-                    <p class="style-description-small">
-                        {{ $t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden. Initialen mogen ook.') }}
-                    </p>
-                </template>
-
                 <BirthDayInput v-if="isPropertyEnabled('birthDay') || birthDay" v-model="birthDay" :title="isPropertyRequired('birthDay', true) ? $t(`%17w`) : $t(`%fN`)" :validator="validator" :required="isPropertyRequired('birthDay')">
                     <template v-if="!trackingYear && isAdmin" #right>
                         <button class="button icon more-horizontal small gray" type="button" @click="showBirthDayMenu" />
@@ -47,11 +38,6 @@
                         </Radio>
                     </RadioGroup>
                 </STInputBox>
-
-                <STList v-if="showVisibility && showInAttendances !== null">
-                    <STCheckboxListItem v-model="showInAttendances" :title="$t('Andere leden zien of {name} naar activiteiten komt', { name: member.patchedMember.details.publicName })" :description="canAllowVisibility ? $t('Met de naam {name} en het antwoord. Anders is {name} anoniem.', { name: member.patchedMember.details.publicName }) : $t('Enkel het lid of de ouders kunnen dit opnieuw aanzetten.')" data-testid="member-show-in-attendances" />
-                    <STCheckboxListItem v-if="canAllowVisibility && showInAttendances && member.patchedMember.details.profilePicture" v-model="showPicture" :title="$t('Toon ook de profielfoto')" :description="$t('Anders zien andere leden enkel de initialen.')" data-testid="member-show-picture" />
-                </STList>
 
                 <STInputBox v-if="canEditMemberNumber" error-fields="details.memberNumber" :error-box="errors.errorBox" :title="$t('%19j')">
                     <input v-model.trim="memberNumber" class="input" data-testid="member-number-input" type="text" autocomplete="off" :placeholder="$t('%a34')">
@@ -116,18 +102,12 @@
 
 <script setup lang="ts">
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
-import { useUser } from '#hooks/useUser.ts';
 import { useShowMemberLanguage } from '#members/hooks/useShowMemberLanguage.ts';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { BooleanStatus, Gender, LanguageHelper } from '@stamhoofd/structures';
-import { getFamilyPictureConsent, ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
+import { Gender, LanguageHelper } from '@stamhoofd/structures';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
-import { useHasNickname } from '../../hooks/useHasNickname';
-import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
-import STInput from '@stamhoofd/ui/inputs/STInput.vue';
-import STList from '@stamhoofd/ui/layout/STList.vue';
 import { computed } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { ErrorBox } from '../../../errors/ErrorBox';
@@ -170,7 +150,6 @@ const isAdmin = app === 'dashboard' || app === 'admin';
 const showLanguage = useShowMemberLanguage(computed(() => props.member));
 const availableLanguages = I18nController.shared.availableLanguages;
 const canEditEmails = useCanEditEmails(props.member);
-const user = useUser();
 const getFeatureFlag = useFeatureFlag();
 const canEditMemberNumber = computed(() => isAdmin && getFeatureFlag('edit-member-number'));
 
@@ -179,41 +158,6 @@ const showProfilePicture = computed(() => !props.member.isNew && getFeatureFlag(
 const profilePicture = computed({
     get: () => showProfilePicture.value ? props.member.patchedMember.details.profilePicture : undefined,
     set: profilePicture => props.member.addDetailsPatch({ profilePicture }),
-});
-
-const hasNickname = useHasNickname(() => props.member);
-const showNickname = computed(() => !props.member.isNew && hasNickname.value);
-
-const nickname = computed({
-    get: () => props.member.patchedMember.details.nickname ?? '',
-    set: (nickname: string) => props.member.addDetailsPatch({ nickname: nickname || null }),
-});
-
-/** Null until someone was asked, together with the first answer for an activity */
-const showInAttendances = computed({
-    get: () => props.member.patchedMember.details.showInAttendances?.value ?? null,
-    set: (value: boolean | null) => {
-        props.member.addDetailsPatch({ showInAttendances: BooleanStatus.create({ value: !!value }) });
-        if (value && canAllowVisibility && !showPicture.value) {
-            // The checkbox for the picture is now visible and off, so that is their choice
-            showPicture.value = false;
-        }
-    },
-});
-
-/** Administrators can only make a member anonymous */
-const canAllowVisibility = !isAdmin && !user.value?.impersonatedBy;
-const showVisibility = computed(() => showNickname.value
-    && (canAllowVisibility ? showInAttendances.value !== null : !!props.member.member.details.showInAttendances?.value));
-
-const showPicture = computed({
-    get: () => getFamilyPictureConsent(props.member.patchedMember.details, props.member.member.details.profilePicture) ?? false,
-    set: (value: boolean) => {
-        const picture = props.member.patchedMember.details.profilePicture;
-        if (picture) {
-            props.member.addDetailsPatch({ profilePictureConsent: ProfilePictureConsent.create({ pictureId: picture.id, value }) });
-        }
-    },
 });
 
 const memberNumber = computed({
