@@ -8,9 +8,11 @@ import {
     WebauthnChallengePurpose,
 } from '@stamhoofd/models';
 import {
+    EncryptionKeyChallengePurpose,
     EncryptionKeyChallengeRequest,
     EncryptionKeyChallengeResponse,
 } from '@stamhoofd/structures';
+import crypto from 'crypto';
 
 import { WebauthnHelper } from '../../../helpers/WebauthnHelper.js';
 import { EncryptionKeyService } from '../../../services/EncryptionKeyService.js';
@@ -21,7 +23,8 @@ type Body = EncryptionKeyChallengeRequest;
 type ResponseBody = EncryptionKeyChallengeResponse;
 
 /**
- * Generate a single-use WebAuthn challenge to register a new security key.
+ * Generate a single-use WebAuthn challenge, to register a new security key or to prove access
+ * to an active one. A challenge is only accepted for the purpose it was requested for.
  */
 export class CreateEncryptionKeyChallengeEndpoint extends Endpoint<
     Params,
@@ -42,11 +45,21 @@ export class CreateEncryptionKeyChallengeEndpoint extends Endpoint<
         return [false];
     }
 
-    async handle(_request: DecodedRequest<Params, Query, Body>) {
+    async handle(request: DecodedRequest<Params, Query, Body>) {
         const { user, organization } = await EncryptionKeyService.authenticate({
             sensitive: true,
         });
         const organizationId = organization?.id ?? null;
+
+        if (request.body.purpose === EncryptionKeyChallengePurpose.Approval) {
+            const challenge = crypto.randomBytes(32).toString('base64url');
+            await WebauthnChallenge.createFor(
+                user.id,
+                challenge,
+                WebauthnChallengePurpose.EncryptionKeyApproval,
+            );
+            return new Response(EncryptionKeyChallengeResponse.create({ challenge }));
+        }
 
         // Refuse before the user touches a key that cannot be added anyway
         await EncryptionKeyService.assertCanAddKey(organizationId);

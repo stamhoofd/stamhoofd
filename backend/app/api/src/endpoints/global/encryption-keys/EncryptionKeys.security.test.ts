@@ -544,10 +544,10 @@ describe('Encryption keys security', () => {
     });
 
     // -----------------------------------------------------------------------
-    // A later key needs approval, which is not available yet
+    // A later key needs approval
     // -----------------------------------------------------------------------
     describe('approval', () => {
-        test('a second key is refused while the level has an active key', async () => {
+        test('a second key is pending while the level has an active key', async () => {
             for (const organization of [await new OrganizationFactory({}).create(), null]) {
                 if (!organization) {
                     await deletePlatformKeys();
@@ -555,29 +555,33 @@ describe('Encryption keys security', () => {
                 const user = await Helper.admin(organization);
                 const existing = await Helper.createKey(organization);
 
-                const err = await captureError(
-                    add(organization, await Helper.freshToken(user), await validBody(user)),
+                const response = await add(
+                    organization,
+                    await Helper.freshToken(user),
+                    await validBody(user),
                 );
-                expect(err.code).toBe('encryption_key_approval_not_available');
-                expect(err.human).toBeTruthy();
+                expect(response.body.isPending).toBe(true);
 
                 const keys = await EncryptionKey.getForLevel(organization?.id ?? null);
-                expect(keys.map((k) => k.id)).toEqual([existing.id]);
+                expect(keys.filter((k) => k.isActive).map((k) => k.id)).toEqual([existing.id]);
+                expect(keys).toHaveLength(2);
             }
         });
 
-        test('the first key of an organization is refused while it has encrypted data', async () => {
+        test('the first key of an organization is pending while it has encrypted data', async () => {
             const organization = await new OrganizationFactory({}).create();
             const user = await Helper.admin(organization);
             const data = new EncryptedData();
             data.organizationId = organization.id;
             await data.save();
 
-            const err = await captureError(
-                add(organization, await Helper.freshToken(user), await validBody(user)),
+            const response = await add(
+                organization,
+                await Helper.freshToken(user),
+                await validBody(user),
             );
-            expect(err.code).toBe('encryption_key_approval_not_available');
-            expect(await EncryptionKey.getForLevel(organization.id)).toHaveLength(0);
+            expect(response.body.isPending).toBe(true);
+            expect(await EncryptionKey.hasActiveForLevel(organization.id)).toBe(false);
         });
 
         test('the first key of the platform is refused while an organization has encrypted data', async () => {
@@ -625,7 +629,7 @@ describe('Encryption keys security', () => {
                 const results = await Promise.allSettled(
                     requests.map(([token, body]) => add(organization, token, body)),
                 );
-                expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+                expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(4);
 
                 const keys = await EncryptionKey.getForLevel(organization?.id ?? null);
                 expect(keys.filter((k) => k.isActive)).toHaveLength(1);

@@ -56,6 +56,7 @@ const newWrappedKeys = await rewrapKeys({
     wrappedKeys: [{ dataId, keyId, algorithm, wrappedKey }], // the wraps of the unlocked key
     recipient: { keyId: pendingKeyId, algorithm, publicKey: pendingPublicKey },
 });
+// The server checks each one with validateWrappedKey(wrappedKey, algorithm) before it stores them.
 ```
 
 Create the key pair of a new security key only with a PRF output of an assertion, never with one that

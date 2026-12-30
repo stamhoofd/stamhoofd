@@ -47,31 +47,19 @@ export class EncryptionKeyService {
     }
 
     /**
-     * Only the first key of a level can be added for now: it is active right away. A later
-     * key has to be approved by an active key, which is not possible yet.
+     * An organization adds keys only after the platform, because every item of an organization
+     * is also encrypted for the keys of the platform, and only the platform can open data of
+     * an organization that lost all its keys.
      *
-     * A first key is only active right away when there is no data it has to read yet: an
-     * active key would have to make that data readable for it, which is approving it. An
-     * organization adds keys only after the platform, because every item of an organization
-     * is also encrypted for the keys of the platform, and only the platform can open data
-     * of an organization that lost all its keys.
-     *
-     * Once keys can be approved, the key is stored as pending instead.
+     * The platform itself has nobody above it: once there is data and none of its keys is
+     * active, no key could approve a new one.
      */
     static async assertCanAddKey(organizationId: string | null): Promise<void> {
-        if (await EncryptionKey.hasActiveForLevel(organizationId)) {
-            throw new SimpleError({
-                code: 'encryption_key_approval_not_available',
-                message:
-                    'This level already has an active security key, and approving an additional key is not available yet',
-                human: $t(
-                    'Er is al een actieve beveiligingssleutel. Een extra beveiligingssleutel toevoegen is nog niet mogelijk.',
-                ),
-                statusCode: 400,
-            });
+        if (await EncryptionKey.hasActiveForLevel(null)) {
+            return;
         }
 
-        if (organizationId !== null && !(await EncryptionKey.hasActiveForLevel(null))) {
+        if (organizationId !== null) {
             throw new SimpleError({
                 code: 'encryption_key_platform_key_required',
                 message: 'The platform has no active security key yet',
@@ -82,10 +70,7 @@ export class EncryptionKeyService {
             });
         }
 
-        if (!(await this.hasDataForKeysOf(organizationId))) {
-            return;
-        }
-        if (organizationId === null) {
+        if (await this.hasDataForKeysOf(null)) {
             throw new SimpleError({
                 code: 'encryption_key_existing_data',
                 message: 'There is encrypted data that a new key of the platform cannot read',
@@ -95,15 +80,18 @@ export class EncryptionKeyService {
                 statusCode: 400,
             });
         }
-        throw new SimpleError({
-            code: 'encryption_key_approval_not_available',
-            message:
-                'This organization already has encrypted data, and approving a key is not available yet',
-            human: $t(
-                'Er is al versleutelde data. Een nieuwe beveiligingssleutel moet goedgekeurd worden, en dat is nog niet mogelijk.',
-            ),
-            statusCode: 400,
-        });
+    }
+
+    /**
+     * Whether a new key of the level is pending until an active key approves it. Only the first
+     * key of a level is active right away, and only when there is no data yet that has to be
+     * made readable for it.
+     */
+    static async needsApproval(organizationId: string | null): Promise<boolean> {
+        return (
+            (await EncryptionKey.hasActiveForLevel(organizationId)) ||
+            (await this.hasDataForKeysOf(organizationId))
+        );
     }
 
     /**
@@ -220,13 +208,30 @@ export class EncryptionKeyService {
         });
     }
 
+    static async logKeyAdded(key: EncryptionKey, user: User) {
+        const log = this.createLog(AuditLogType.EncryptionKeyAdded, key, user);
+
+        const type = AuditLogReplacement.enum('EncryptionKeyType', key.type);
+        if (type) {
+            log.replacements.set('type', type);
+        }
+
+        await log.save();
+    }
+
+    static async logKeyApproved(key: EncryptionKey, approver: EncryptionKey, user: User) {
+        const log = this.createLog(AuditLogType.EncryptionKeyApproved, key, user);
+        log.replacements.set('approver', AuditLogReplacement.string(approver.name));
+        await log.save();
+    }
+
     /**
      * The keys decide who can read encrypted data, and they are not an audit-logged model:
      * a change is logged explicitly, at the moment it is effective.
      */
-    static async logKeyAdded(key: EncryptionKey, user: User) {
+    private static createLog(type: AuditLogType, key: EncryptionKey, user: User) {
         const log = new AuditLog();
-        log.type = AuditLogType.EncryptionKeyAdded;
+        log.type = type;
         log.source = AuditLogSource.User;
         log.userId = user.id;
         log.objectId = key.id;
@@ -235,12 +240,6 @@ export class EncryptionKeyService {
         log.organizationId = key.organizationId;
 
         log.replacements = new Map([['k', AuditLogReplacement.string(key.name)]]);
-
-        const type = AuditLogReplacement.enum('EncryptionKeyType', key.type);
-        if (type) {
-            log.replacements.set('type', type);
-        }
-
-        await log.save();
+        return log;
     }
 }

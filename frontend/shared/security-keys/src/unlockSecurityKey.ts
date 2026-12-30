@@ -16,6 +16,8 @@ import { assertCanUseSecurityKeys, getPrfInput, getPrfSecret, isCancelled, unsup
  */
 const TIMEOUT = 2 * 60 * 1000;
 
+type AuthenticationResponse = Awaited<ReturnType<typeof startAuthentication>>;
+
 function noKeysError() {
     return new SimpleError({
         code: 'no_security_key_to_unlock',
@@ -52,7 +54,15 @@ function normalizeCredentialId(id: string) {
  * @throws security_key_unsupported when the browser or the touched authenticator has no PRF
  * @throws security_key_unlock_failed when the touched key does not open its private key
  */
-export async function unlockSecurityKey({ context, owner }: { context: SessionContext; owner: object }): Promise<UnlockedPrivateKey | null> {
+export async function unlockSecurityKey(options: { context: SessionContext; owner: object }): Promise<UnlockedPrivateKey | null> {
+    return (await touchSecurityKey(options))?.privateKey ?? null;
+}
+
+/**
+ * The same touch, that also proves access to the key: `assertion` is its answer to `challenge`.
+ * Without a challenge of the server nobody can verify the assertion.
+ */
+export async function touchSecurityKey({ context, owner, challenge }: { context: SessionContext; owner: object; challenge?: string }): Promise<{ privateKey: UnlockedPrivateKey; assertion: AuthenticationResponse } | null> {
     assertCanUseSecurityKeys(domain => $t('Je kan hier geen beveiligingssleutel gebruiken. Open deze pagina via {domain}.', { domain }));
 
     const response = await context.authenticatedServer.request({
@@ -71,8 +81,8 @@ export async function unlockSecurityKey({ context, owner }: { context: SessionCo
     }
 
     const optionsJSON = {
-        // Nobody verifies this assertion: it is only made for the PRF output
-        challenge: encodeBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32))),
+        // Without a challenge of the server, the assertion is only made for the PRF output
+        challenge: challenge ?? encodeBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32))),
         rpId,
         allowCredentials: keys.map(key => ({
             id: key.credentialId,
@@ -89,7 +99,7 @@ export async function unlockSecurityKey({ context, owner }: { context: SessionCo
     } as unknown as PublicKeyCredentialRequestOptionsJSON;
 
     await waitForFocus();
-    let assertion: Awaited<ReturnType<typeof startAuthentication>>;
+    let assertion: AuthenticationResponse;
     try {
         assertion = await startAuthentication({ optionsJSON });
     } catch (error) {
@@ -111,12 +121,13 @@ export async function unlockSecurityKey({ context, owner }: { context: SessionCo
         }
 
         try {
-            return await unlockPrivateKey({
+            const privateKey = await unlockPrivateKey({
                 keyId: key.id,
                 algorithm: key.algorithm,
                 publicKey: key.publicKey,
                 encryptedPrivateKey: key.encryptedPrivateKey,
             }, prfSecret);
+            return { privateKey, assertion };
         } catch (error) {
             if (error instanceof EncryptionError && error.code === 'unsupported_algorithm') {
                 throw new SimpleError({

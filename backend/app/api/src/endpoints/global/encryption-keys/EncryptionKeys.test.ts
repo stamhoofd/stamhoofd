@@ -165,16 +165,6 @@ describe('Encryption keys', () => {
             };
             expect(options.excludeCredentials.map((c) => c.id)).toEqual([pending.credentialId]);
         });
-
-        test('a challenge is refused while a second key cannot be added', async () => {
-            const organization = await new OrganizationFactory({}).create();
-            const user = await Helper.admin(organization);
-            await Helper.createKey(organization);
-
-            await expect(Helper.requestChallenge(organization, user)).rejects.toThrow(
-                /already has an active security key/,
-            );
-        });
     });
 
     describe('adding the first key', () => {
@@ -263,26 +253,6 @@ describe('Encryption keys', () => {
             );
             expect(struct.organizationId).toBe(organization.id);
             expect(struct.isPending).toBe(false);
-        });
-
-        test('the first key of an organization is refused while the organization has encrypted data', async () => {
-            // It could not read that data: an active key would have to approve it
-            const organization = await new OrganizationFactory({}).create();
-            const user = await Helper.admin(organization);
-            const challenge = await Helper.requestChallenge(organization, user);
-            await createData(organization);
-
-            await expect(Helper.requestChallenge(organization, user)).rejects.toMatchObject({
-                code: 'encryption_key_approval_not_available',
-            });
-            await expect(
-                addKey(
-                    organization,
-                    user,
-                    Helper.addKeyBody(Helper.createRegistration({ challenge })),
-                ),
-            ).rejects.toMatchObject({ code: 'encryption_key_approval_not_available' });
-            expect(await EncryptionKey.getForLevel(organization.id)).toHaveLength(0);
         });
 
         test('data of another organization or of the platform does not block the first key of an organization', async () => {

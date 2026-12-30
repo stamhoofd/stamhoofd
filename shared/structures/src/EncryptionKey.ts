@@ -9,7 +9,7 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 
-import { WebauthnRegistrationCredential } from './MFA.js';
+import { WebauthnAuthenticationCredential, WebauthnRegistrationCredential } from './MFA.js';
 
 /**
  * What kind of authenticator holds a security key. Only used to show the right icon.
@@ -121,6 +121,11 @@ export enum EncryptionKeyChallengePurpose {
      * Register a new security key.
      */
     Registration = 'registration',
+
+    /**
+     * Prove access to an active security key, to approve a pending one with it.
+     */
+    Approval = 'approval',
 }
 
 export class EncryptionKeyChallengeRequest extends AutoEncoder {
@@ -137,6 +142,13 @@ export class EncryptionKeyChallengeResponse extends AutoEncoder {
      */
     @field({ decoder: AnyDecoder, nullable: true })
     registrationOptions: unknown = null;
+
+    /**
+     * The challenge an active security key has to sign (base64url). Only set for the approval
+     * purpose: the browser already knows which keys it can ask.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    challenge: string | null = null;
 }
 
 /**
@@ -315,4 +327,45 @@ export class EncryptedItemKeys extends AutoEncoder {
 
     @field({ decoder: new ArrayDecoder(EncryptedDataKey) })
     wrappedKeys: EncryptedDataKey[] = [];
+}
+
+/**
+ * The wrap of one encrypted item for one security key, which is known from the request.
+ */
+export class EncryptionKeyWrap extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    dataId = '';
+
+    @field({ decoder: IntegerDecoder })
+    algorithm = 0;
+
+    /**
+     * Base64url, without the algorithm.
+     */
+    @field({ decoder: StringDecoder })
+    wrappedKey = '';
+}
+
+/**
+ * Request body to approve a pending security key with an active one.
+ */
+export class ApproveEncryptionKeyRequest extends AutoEncoder {
+    /**
+     * The active key that approves.
+     */
+    @field({ decoder: StringDecoder })
+    approvedByKeyId: string;
+
+    /**
+     * What the active key answered to the challenge, returned by startAuthentication().
+     */
+    @field({ decoder: WebauthnAuthenticationCredential })
+    response: WebauthnAuthenticationCredential;
+
+    /**
+     * Exactly one wrap for the pending key per item it has to read: the items of
+     * `GET /encryption-keys/@id/wraps`.
+     */
+    @field({ decoder: new ArrayDecoder(EncryptionKeyWrap) })
+    wraps: EncryptionKeyWrap[];
 }

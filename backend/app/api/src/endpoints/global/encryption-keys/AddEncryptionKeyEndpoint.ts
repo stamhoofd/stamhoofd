@@ -50,10 +50,8 @@ function invalidField(field: string, message: string, human: string) {
 /**
  * Add a security key to the level of the request.
  *
- * The first key of a level (no active key of its own yet) is active right away. A later
- * key needs approval of an active key, which is not available yet: it is refused for now,
- * and so is a first key when there is already data it has to read. See
- * EncryptionKeyService.assertCanAddKey.
+ * The first key of a level is active right away. A later key is pending until an active key
+ * approves it (see ApproveEncryptionKeyEndpoint and EncryptionKeyService.needsApproval).
  */
 export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     bodyDecoder = AddEncryptionKeyRequest as Decoder<AddEncryptionKeyRequest>;
@@ -123,7 +121,7 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
             }
 
             await EncryptionKeyService.assertCanAddKey(organizationId);
-            const isFirstKey = !(await EncryptionKey.hasActiveForLevel(organizationId));
+            const needsApproval = await EncryptionKeyService.needsApproval(organizationId);
 
             const key = new EncryptionKey();
             key.organizationId = organizationId;
@@ -144,8 +142,7 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
             key.rpId = result.rpId;
             key.createdByUserId = user.id;
 
-            // Only the first key of a level is active without approval
-            key.approvedAt = isFirstKey ? new Date() : null;
+            key.approvedAt = needsApproval ? null : new Date();
             key.approvedByKeyId = null;
             await key.save();
             return key;
