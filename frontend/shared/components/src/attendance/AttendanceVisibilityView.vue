@@ -7,24 +7,13 @@
             </STTitle>
             <STSecondaryText :label="description" />
             <STErrorsDefault :error-box="errors.errorBox" />
-            <STInputBox width="full" class="field" :label="onlyPicture ? $t('Weergave voor andere deelnemers') : $t('Weergave voor andere leden')">
-                <template v-if="canChangePicture" #right>
-                    <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="picture" :save="setPicture" :validator="errors.validator" menu>
-                        <span class="upload">
-                            <STSpinner v-if="loading" />
-                            <STIcon v-else :name="hoverIcon" size="medium" />
-                        </span>
-                    </ProfilePictureButton>
-                </template>
-                <template #default="{ id }">
-                    <STInput :id="id" v-model="nickname" autocomplete="off" :placeholder="name" data-testid="attendance-nickname-input">
-                        <template v-if="canChangePicture" #actions>
-                            <AttendanceThumbnail class="preview" :person="preview" />
-                        </template>
-                    </STInput>
-                    <STSecondaryText class="explanation" :label="isSelf ? $t('Je kan een bijnaam of initialen invullen. Anders tonen we je voornaam.') : $t('Je kan een bijnaam of initialen invullen. Anders tonen we {name}.', { name })" />
-                </template>
-            </STInputBox>
+            <div class="fields">
+                <ProfilePictureInput v-if="canChangePicture" v-model="picture" class="picture" compact :validator="errors.validator" />
+                <STInputBox v-slot="{ id }" class="nickname" width="full" :label="onlyPicture ? $t('Weergave voor andere deelnemers') : $t('Weergave voor andere leden')">
+                    <STInput :id="id" v-model="nickname" autocomplete="off" :placeholder="name" data-testid="attendance-nickname-input" />
+                </STInputBox>
+            </div>
+            <STSecondaryText class="explanation" :label="isSelf ? $t('Je kan een bijnaam of initialen invullen. Anders tonen we je voornaam.') : $t('Je kan een bijnaam of initialen invullen. Anders tonen we {name}.', { name })" />
             <div class="buttons">
                 <STButton v-for="choice of choices" :key="choice.id" :variant="choice.id === primaryChoice ? 'primary' : 'secondary'" width="full" :loading="saving === choice.id" :disabled="saving !== null" :data-testid="'attendance-' + choice.id" @click="save(choice)">
                     {{ choice.name }}
@@ -38,7 +27,7 @@
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
-import ProfilePictureButton from '#images/ProfilePictureButton.vue';
+import ProfilePictureInput from '#inputs/ProfilePictureInput.vue';
 import { usePlatformFamilyManager } from '#members/PlatformFamilyManager.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -47,17 +36,14 @@ import { BooleanStatus } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import STSpinner from '@stamhoofd/ui/feedback/STSpinner.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STNavigationBar from '@stamhoofd/ui/navigation/STNavigationBar.vue';
 import { useBottomSheet, useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
-import AttendanceThumbnail from './AttendanceThumbnail.vue';
 
 type Choice = { id: 'picture' | 'name' | 'anonymous'; name: string; visible: boolean };
 
@@ -87,8 +73,6 @@ const { isSelf, picture: savedPicture } = props.attendance;
 const onlyPicture = props.attendance.needsPictureConsent && !props.isEditing;
 const nickname = ref(savedNickname ?? '');
 const picture = ref(savedPicture) as Ref<Image | null>;
-/** How other members see the picture, or the initial without one */
-const preview = computed(() => ({ name: nickname.value.trim() || name, picture: picture.value }));
 /** The choice that is being saved */
 const saving = ref<Choice['id'] | null>(null);
 
@@ -126,10 +110,6 @@ const primaryChoice = computed(() => {
     return picture.value && (picture.value.id !== savedPicture?.id || props.member.member.details.pictureConsent) ? 'picture' : 'name';
 });
 const hasChanges = computed(() => nickname.value !== (savedNickname ?? '') || picture.value?.id !== savedPicture?.id);
-
-function setPicture(image: Image | null) {
-    picture.value = image;
-}
 
 async function save({ id, visible }: Choice) {
     if (saving.value !== null) {
@@ -174,24 +154,23 @@ defineExpose({
     --st-vertical-padding: var(--st-horizontal-padding);
 }
 
-.field {
-    margin: 6px 0 14px;
-}
+.fields {
+    display: flex;
+    gap: 14px;
+    margin-top: 6px;
 
-.upload {
-    display: block;
-    // Easier to tap, without moving what is around it
-    padding: 12px;
-    margin: -12px;
-}
+    > .picture {
+        flex: none;
+    }
 
-.preview {
-    // As high as the field allows
-    --block-width: 28px;
+    > .nickname {
+        flex: 1;
+        min-width: 0;
+    }
 }
 
 .explanation {
-    margin-top: 6px;
+    margin-bottom: 18px;
 }
 
 .buttons {
