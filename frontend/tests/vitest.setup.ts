@@ -14,6 +14,9 @@ TestUtils.setup();
 TestUtils.loadEnvironment();
 configureFrontendServices();
 
+// Test files run next to each other in one browser, so most of their pages do not have the focus
+document.hasFocus = () => true;
+
 Error.stackTraceLimit = Infinity;
 
 beforeAll(async () => {

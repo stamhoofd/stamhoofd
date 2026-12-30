@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
  *
  * Chromium only, which is the only browser these tests run in.
  */
-export async function installVirtualAuthenticator(page: Page): Promise<void> {
+export async function installVirtualAuthenticator(page: Page, { hasPrf = false } = {}): Promise<void> {
     const client = await page.context().newCDPSession(page);
     await client.send('WebAuthn.enable');
     await client.send('WebAuthn.addVirtualAuthenticator', {
@@ -16,6 +16,7 @@ export async function installVirtualAuthenticator(page: Page): Promise<void> {
             protocol: 'ctap2',
             transport: 'internal',
             hasResidentKey: true,
+            hasPrf,
             hasUserVerification: true,
             isUserVerified: true,
             automaticPresenceSimulation: true,

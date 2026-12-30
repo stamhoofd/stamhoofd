@@ -918,9 +918,10 @@ pnpm stam test platform                              # browser/native platform m
 pnpm stam test session                               # session infrastructure
 pnpm stam test notifications                         # shared toast service
 pnpm stam test application                           # login and session coordination
+pnpm stam test security-keys                         # adding and unlocking security keys
 ```
 
-`ui`, `web-environment`, `components`, `networking`, `sgv-frontend`, and `pdf-viewer` run in vitest browser mode and need a Playwright Chromium (`pnpm exec playwright install chromium`); they are part of `stam test unit` too.
+`ui`, `web-environment`, `components`, `networking`, `sgv-frontend`, `security-keys`, and `pdf-viewer` run in vitest browser mode and need a Playwright Chromium (`pnpm exec playwright install chromium`); they are part of `stam test unit` too.
 
 Use `stam test unit` and `stam test coverage` directly. Coverage runs serially and is uncached.
 

@@ -56,10 +56,12 @@ const newWrappedKeys = await rewrapKeys({
 });
 ```
 
-A hardware key never returns the PRF output when a credential is created, only when it is used,
-and some passkey providers do the same. Adding such a key takes a second touch: an assertion with
-the credential that was just created, with the same `userVerification`. When that second touch
-fails or is cancelled, the authenticator has the credential but the server never stores it:
+Create the key pair of a new security key only with a PRF output of an assertion, never with one that
+came with the creation of the credential. A hardware key gives no output at creation, and data is
+encrypted for a key as soon as it is active: the output has to be one that a later touch gives again.
+Adding a key therefore takes a second touch: an assertion with the credential that was just created,
+with the same `userVerification`. When that second touch fails or is cancelled, the authenticator has
+the credential but the server never stores it:
 
 - A passkey provider (such as iCloud Keychain or Google Password Manager) keeps it in its list. A
   browser with the WebAuthn Signal API can ask the provider to remove it

@@ -2275,6 +2275,9 @@ importers:
       '@stamhoofd/frontend-platform':
         specifier: workspace:*
         version: link:../platform
+      '@stamhoofd/frontend-security-keys':
+        specifier: workspace:*
+        version: link:../security-keys
       '@stamhoofd/frontend-session':
         specifier: workspace:*
         version: link:../session
@@ -2704,6 +2707,52 @@ importers:
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../assets
+
+  frontend/shared/security-keys:
+    dependencies:
+      '@simplewebauthn/browser':
+        specifier: 13.3.0
+        version: 13.3.0
+      '@stamhoofd/common-encoding':
+        specifier: workspace:*
+        version: link:../../../packages/common/encoding
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
+      '@stamhoofd/encryption':
+        specifier: workspace:*
+        version: link:../../../shared/encryption
+      '@stamhoofd/frontend-application':
+        specifier: workspace:*
+        version: link:../application
+      '@stamhoofd/frontend-session':
+        specifier: workspace:*
+        version: link:../session
+      '@stamhoofd/structures':
+        specifier: workspace:*
+        version: link:../../../shared/structures
+      vue:
+        specifier: 3.5.48
+        version: 3.5.48(typescript@6.0.3)
+    devDependencies:
+      '@stamhoofd/types':
+        specifier: workspace:*
+        version: link:../../../shared/types
+      '@stamhoofd/vite-config':
+        specifier: workspace:*
+        version: link:../vite-config
+      '@vue/test-utils':
+        specifier: 2.6.0
+        version: 2.6.0(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3))
+      eslint-plugin-stamhoofd:
+        specifier: workspace:*
+        version: link:../../../shared/eslint
+      vite:
+        specifier: 8.4.5
+        version: 8.4.5(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(vite@8.4.5(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))
 
   frontend/shared/session:
     dependencies:

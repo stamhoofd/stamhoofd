@@ -153,7 +153,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
-import { getPasskeyDomain, getPasskeyUnavailableReason } from './passkeyAvailability.ts';
+import { getPasskeyDomain, getPasskeyUnavailableReason } from '@stamhoofd/frontend-application/passkeyAvailability.ts';
 import { useFreshAction } from './useFreshAction';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 

@@ -59,7 +59,7 @@ import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation'
 import { MFAManager } from '@stamhoofd/frontend-application/MFAManager';
 import { computed, ref } from 'vue';
 
-import { canUsePasskeysOnThisDomain } from './passkeyAvailability.ts';
+import { canUsePasskeysOnThisDomain } from '@stamhoofd/frontend-application/passkeyAvailability.ts';
 import type { FreshAction } from './FreshAction';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';

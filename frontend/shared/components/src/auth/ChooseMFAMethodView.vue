@@ -88,7 +88,7 @@ import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
-import { getPasskeyDomain, getPasskeyUnavailableReason } from './passkeyAvailability.ts';
+import { getPasskeyDomain, getPasskeyUnavailableReason } from '@stamhoofd/frontend-application/passkeyAvailability.ts';
 
 const props = withDefaults(defineProps<{
     // Set isRefreshing true to indicate that we ask for the CURRENT authenticator, not a new one

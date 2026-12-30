@@ -106,6 +106,10 @@ export class DatabaseHelper {
         );
         await Database.delete('DELETE FROM `organizations`');
 
+        // Keys and encrypted data of the platform have no organization that deletes them
+        await Database.delete('DELETE FROM `encrypted_data`');
+        await Database.delete('DELETE FROM `encryption_keys`');
+
         // In platform mode periods are global: leftovers overlap with the periods of the next tests, so looking up a period by date would return a random one
         await Database.delete(
             'DELETE FROM `registration_periods` WHERE NOT EXISTS (SELECT 1 FROM `platform` WHERE `platform`.`periodId` = `registration_periods`.`id`)'

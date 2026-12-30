@@ -9,6 +9,7 @@ The networking package is being split without changing storage formats, authenti
 | `@stamhoofd/frontend-platform`      | Platform metadata and native capability contracts                                                         |
 | `@stamhoofd/frontend-session`       | Session state, authentication middleware, tokens, permissions and platform loading                        |
 | `@stamhoofd/frontend-application`   | Session preparation and login orchestration, locale/theme coordination, review policy and domain managers |
+| `@stamhoofd/frontend-security-keys` | Adding, approving and unlocking security keys and decrypting data, as functions and hooks without views   |
 | `@stamhoofd/frontend-i18n`          | Translation loading and locale handling                                                                   |
 | `@stamhoofd/frontend-notifications` | Reactive toast handles, factories, error formatting and delivery                                          |
 | `@stamhoofd/components`             | Concrete presentation and Vue lifecycle hooks                                                             |
