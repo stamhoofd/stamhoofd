@@ -22,6 +22,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     BalanceItemType,
+    Parent,
     BooleanStatus,
     EventMeta,
     File,
@@ -654,6 +655,38 @@ describe('AttendanceService', () => {
             const response = await testServer.test(new GetUserAttendancesEndpoint(), request);
             expect(response.body).toEqual([]);
         });
+
+        test.each([
+            ['an adult with an own address', 1990, 'own', [], true],
+            ['an adult who shares the address of a parent', 1990, 'own', ['own'], false],
+            [
+                'a minor whose parents have another address',
+                2012,
+                'own',
+                ['parent@example.com'],
+                true,
+            ],
+            ['a minor without the address of a parent', 2012, 'own', [], false],
+            ['a minor of a parent', 2012, 'child@example.com', ['own'], false],
+        ])(
+            'Only says you to the member: %s',
+            async (_, birthYear, memberEmail, parentEmails, expected) => {
+                const { organization, group } = await init();
+                const { user, member } = await createMember(organization, group, 'Lotte', {
+                    birthYear,
+                });
+                const toEmail = (email: string) => (email === 'own' ? user.email : email);
+                member.details.email = toEmail(memberEmail);
+                member.details.parents = parentEmails.map((email) =>
+                    Parent.create({ firstName: 'An', email: toEmail(email) }),
+                );
+                await member.save();
+                const event = await createEvent(organization, [group]);
+
+                const { own } = await getForMember(event.id, user, organization);
+                expect(own.map((o) => o.isSelf)).toEqual([expected]);
+            },
+        );
 
         test('Lists the own answers for upcoming events, and who still has to register', async () => {
             const { organization, group } = await init();

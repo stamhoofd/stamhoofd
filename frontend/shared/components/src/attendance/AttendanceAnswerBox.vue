@@ -25,7 +25,7 @@
                         :labels="labels"
                         :model-value="member.answer"
                         :options="getAnswerOptions({ allowMaybe })"
-                        :label="$t('Komt {name}?', { name: member.firstName })"
+                        :label="member.isSelf ? $t('Kom je?') : $t('Komt {name}?', { name: member.firstName })"
                         :disabled="!canAnswer"
                         @update:model-value="answer(member, $event)"
                         @choose="askQuestions(member, $event)"
@@ -96,7 +96,7 @@ const notRegisteredText = computed(() => {
     if (!members.length || !props.canRegister) {
         return null;
     }
-    if (members[0].isSelf) {
+    if (members.length === 1 && members[0].isSelf) {
         return $t('Je bent nog niet ingeschreven. Dat doe je apart, met de knop Inschrijven.');
     }
     const names = Formatter.joinLast(members.map(m => m.firstName), ', ', ' ' + $t('en') + ' ');

@@ -41,7 +41,7 @@ const hasPrivacy = computed(() => app === 'registration' && !user.value?.imperso
 
 async function save(profilePicture: Image | null) {
     // Saved immediately, and the picture can not be restored
-    if (!profilePicture && !await CenteredMessage.confirm({ title: $t('Profielfoto van {name} verwijderen?', { name: details.value.firstName }), confirmText: $t('Verwijderen') })) {
+    if (!profilePicture && !await CenteredMessage.confirm({ title: $t('Profielfoto verwijderen?'), confirmText: $t('Verwijderen') })) {
         return;
     }
     await patchDetails(props.member, MemberDetails.patch({ profilePicture }));

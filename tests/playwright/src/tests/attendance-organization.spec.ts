@@ -107,7 +107,7 @@ test.describe('Attendance', () => {
         const row = page.getByTestId('attendance-answer-row').filter({ hasText: 'Lotte' });
         await row.getByRole('radio', { name: 'Komt', exact: true }).check({ force: true });
         const question = page.getByTestId('attendance-visibility-view');
-        await expect(question).toContainText('Mogen andere leden de profielfoto van Lotte zien?');
+        await expect(question).toContainText('Mogen andere deelnemers de nieuwe profielfoto zien?');
         expect(await getPictureConsent()).toBeNull();
         await question.getByTestId('attendance-name').click();
         await expect(question).toHaveCount(0);

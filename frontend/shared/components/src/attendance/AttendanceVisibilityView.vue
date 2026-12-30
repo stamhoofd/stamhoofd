@@ -7,12 +7,12 @@
             </STTitle>
             <STSecondaryText :label="description" />
             <STErrorsDefault :error-box="errors.errorBox" />
-            <STInputBox width="full" class="field" :label="$t('Weergave voor andere leden')">
+            <STInputBox width="full" class="field" :label="onlyPicture ? $t('Weergave voor andere deelnemers') : $t('Weergave voor andere leden')">
                 <template v-if="canChangePicture" #right>
                     <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="picture" :save="setPicture" :validator="errors.validator" menu>
                         <span class="upload">
                             <STSpinner v-if="loading" />
-                            <STIcon v-else :name="hoverIcon" />
+                            <STIcon v-else :name="hoverIcon" size="medium" />
                         </span>
                     </ProfilePictureButton>
                 </template>
@@ -22,7 +22,7 @@
                             <AttendanceThumbnail class="preview" :person="preview" />
                         </template>
                     </STInput>
-                    <STSecondaryText class="explanation" :label="$t('Je kan een bijnaam invullen. Anders tonen we {name}.', { name })" />
+                    <STSecondaryText class="explanation" :label="isSelf ? $t('Je kan een bijnaam of initialen invullen. Anders tonen we je voornaam.') : $t('Je kan een bijnaam of initialen invullen. Anders tonen we {name}.', { name })" />
                 </template>
             </STInputBox>
             <div class="buttons">
@@ -93,10 +93,10 @@ const preview = computed(() => ({ name: nickname.value.trim() || name, picture: 
 const saving = ref<Choice['id'] | null>(null);
 
 const title = onlyPicture
-    ? (isSelf ? $t('Mogen andere leden je profielfoto zien?') : $t('Mogen andere leden de profielfoto van {name} zien?', { name }))
+    ? (isSelf ? $t('Mogen andere deelnemers je nieuwe profielfoto zien?') : $t('Mogen andere deelnemers de nieuwe profielfoto zien?'))
     : (isSelf ? $t('Mogen andere leden zien of je komt?') : $t('Mogen andere leden zien of {name} komt?', { name }));
 const description = onlyPicture
-    ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later nog wijzigen.')
+    ? $t('Er is een nieuwe profielfoto ingesteld. Andere deelnemers zien die pas als jij dat goedvindt. Je kan dit later nog wijzigen.')
     : (isSelf
             ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je keuze geldt voor alle activiteiten en kan je later nog wijzigen.')
             : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je keuze geldt voor alle activiteiten en kan je later nog wijzigen.'));
@@ -104,8 +104,8 @@ const description = onlyPicture
 const choices = computed<Choice[]>(() => {
     if (onlyPicture) {
         return [
-            ...(picture.value ? [{ id: 'picture' as const, name: $t('Ja, toon de foto'), visible: true }] : []),
-            { id: 'name', name: $t('Nee, toon enkel de naam'), visible: true },
+            ...(picture.value ? [{ id: 'picture' as const, name: isSelf ? $t('Ja, toon mijn foto') : $t('Ja, toon de foto'), visible: true }] : []),
+            { id: 'name', name: isSelf ? $t('Nee, toon enkel mijn naam') : $t('Nee, toon enkel de naam'), visible: true },
         ];
     }
     return [
@@ -181,8 +181,8 @@ defineExpose({
 .upload {
     display: block;
     // Easier to tap, without moving what is around it
-    padding: 10px;
-    margin: -10px;
+    padding: 12px;
+    margin: -12px;
 }
 
 .preview {

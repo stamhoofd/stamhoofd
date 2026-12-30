@@ -168,7 +168,7 @@ export class OwnAttendance extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true })
     reason: string | null = null;
 
-    /** The only member of the account, and an adult: then we can say “you” instead of their name */
+    /** The current user is probably this member, so we can say “you” instead of their name */
     @field({ decoder: BooleanDecoder })
     isSelf = false;
 

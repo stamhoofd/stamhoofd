@@ -685,6 +685,24 @@ export class AttendanceService {
         return await administrator.hasFullAccess(organizationId);
     }
 
+    /**
+     * Only used to address someone as “you”. A parent often fills in their own address for a child, so for a minor
+     * the parents need another address.
+     */
+    private static isCurrentUser({ details }: LoadedMember, family: LoadedMember[]): boolean {
+        const isOwnEmail = (email: string) =>
+            email.toLowerCase() === Context.auth.user.email.toLowerCase();
+        const parentEmails = details.getParentEmails();
+        if (parentEmails.some(isOwnEmail)) {
+            return false;
+        }
+        const isAdult = (details.age ?? 0) >= 18;
+        if (details.getMemberEmails().some(isOwnEmail)) {
+            return isAdult || parentEmails.length > 0;
+        }
+        return isAdult && family.length === 1;
+    }
+
     private static getOwnStructure(
         event: OrganizationEvent,
         member: LoadedMember,
@@ -710,7 +728,7 @@ export class AttendanceService {
             answer: row?.answer ?? null,
             // What an administrator wrote is not meant for the member
             reason: member.users.some((u) => u.id === row?.reasonBy) ? row!.reason : null,
-            isSelf: family.length === 1 && (member.details.age ?? 0) >= 18,
+            isSelf: this.isCurrentUser(member, family),
             needsRegistration:
                 event.groupId !== null &&
                 !this.getActiveRegistrations(member).some((r) => r.groupId === event.groupId),

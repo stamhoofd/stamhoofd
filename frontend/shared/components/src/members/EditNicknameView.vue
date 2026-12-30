@@ -1,9 +1,9 @@
 <template>
     <SaveView :title="$t('Bijnaam')" :loading="saving" :disabled="!hasChanges" data-testid="edit-nickname-view" @save="save">
-        <STTitle>{{ $t('Bijnaam van {name}', { name: firstName }) }}</STTitle>
-        <STSecondaryText :label="$t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden. Initialen mogen ook.')" />
+        <STTitle>{{ $t('Bijnaam') }}</STTitle>
+        <STSecondaryText :label="$t('Andere leden zien deze naam in plaats van de voornaam, bijvoorbeeld bij aanwezigheden.')" />
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox v-slot="{ id }" class="nickname" width="full" :label="$t('Bijnaam (optioneel)')">
+        <STInputBox v-slot="{ id }" class="nickname" width="full" :label="$t('Bijnaam of initialen (optioneel)')">
             <STInput :id="id" v-model="nickname" autocomplete="off" :placeholder="firstName" data-testid="nickname-input" />
         </STInputBox>
     </SaveView>
