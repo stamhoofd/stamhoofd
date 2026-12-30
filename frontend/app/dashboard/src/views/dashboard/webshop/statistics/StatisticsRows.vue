@@ -52,6 +52,7 @@
 
 <script lang="ts" setup>
 import { getProductPriceName } from '@stamhoofd/components/webshops/productDisplay.ts';
+import { formatProgress } from '@stamhoofd/ui/feedback/formatProgress.ts';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
@@ -63,7 +64,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import StatisticsOccupancy from './StatisticsOccupancy.vue';
 import type { StatisticsRow } from './statisticsRows';
-import { formatPart, formatShare } from './formatStatistics';
+import { formatPart } from './formatStatistics';
 
 /**
  * Rows with a number. The number goes from blue to purple-red: by the amount or price next to the other rows, or by the progress to the maximum of the row.
@@ -138,7 +139,7 @@ function getNumber(row: StatisticsRow) {
     switch (props.type) {
         case 'price': return Formatter.price(row.price ?? 0);
         case 'amount': return props.formatAmount(row.amount);
-        case 'progress': return formatShare(getShare(row));
+        case 'progress': return formatProgress(getShare(row));
     }
 }
 

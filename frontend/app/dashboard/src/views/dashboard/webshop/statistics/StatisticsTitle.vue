@@ -30,7 +30,7 @@ defineProps<{
 }>();
 
 defineSlots<{
-    /** Next to the title, such as a StatisticsRing. */
+    /** Next to the title, such as an STProgressPercentage. */
     default?(): any;
 }>();
 

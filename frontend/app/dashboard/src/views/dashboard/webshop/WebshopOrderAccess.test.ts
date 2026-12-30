@@ -278,7 +278,7 @@ test.each([
     }
     if (view === 'statistics') {
         await expect.element(page.getByTestId('statistics-failed')).toHaveTextContent(Toast.fromError(manager.orderAccessError()).message);
-        await expect.element(page.getByTestId('statistics-orders-count')).not.toBeInTheDocument();
+        await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).not.toBeInTheDocument();
     } else {
         await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
     }
@@ -344,7 +344,7 @@ test('clears loaded statistics without interaction when another tab loses access
             stubs: { STNavigationBar: true, IntervalChart: true },
         },
     });
-    const count = page.getByTestId('statistics-orders-count');
+    const count = page.getByTestId('statistics-orders-count').getByTestId('metric-amount');
     await expect.element(count).toHaveTextContent('1');
     await revokeInAnotherTab();
     await expect.element(count).not.toBeInTheDocument();

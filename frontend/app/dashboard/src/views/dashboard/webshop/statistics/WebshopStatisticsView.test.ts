@@ -62,8 +62,8 @@ test('recovers the remaining payment before publishing statistics after an empty
     const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[1].clone());
 
     renderStatistics(manager, context);
-    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
-    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50');
+    await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).toHaveTextContent('2');
+    await expect.element(page.getByTestId('statistics-orders-average').getByTestId('metric-amount')).toHaveTextContent('€ 1,50');
     expect(refresh).toHaveBeenCalledExactlyOnceWith('b', manager.syncSignal);
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
@@ -88,7 +88,7 @@ test.each([[499_0000, false], [501_0000, true]])('[Regression] only asks for a r
     });
 
     const result = renderStatistics(manager, context);
-    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('1');
+    await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).toHaveTextContent('1');
     // Asked five seconds after the statistics are loaded
     const delayed = () => timeout.mock.calls.filter(([, delay]) => delay === 5000).map(([handler]) => handler as () => void);
     if (asksReview) {
@@ -262,21 +262,21 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
     const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
     const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
     const error = scenario.startsWith('denied') ? denied : scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
-    const scanned = page.getByTestId('statistics-tickets-scanned');
+    const scanned = page.getByTestId('statistics-tickets-scanned').getByTestId('metric-amount');
     if (ordersComplete) {
         // The orders are complete: a message says that something is missing
         await expect.poll(() => toasts.map(toast => toast.message)).toEqual([complete ? Toast.fromError(error).message : 'De gescande tickets konden niet geladen worden. ' + Toast.fromError(error).message]);
-        await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
-        await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50');
+        await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).toHaveTextContent('2');
+        await expect.element(page.getByTestId('statistics-orders-average').getByTestId('metric-amount')).toHaveTextContent('€ 1,50');
     } else {
         // No numbers at all, instead of numbers that are too low
         await expect.element(failure).toHaveTextContent(Toast.fromError(error).message);
-        await expect.element(page.getByTestId('statistics-orders-count')).not.toBeInTheDocument();
+        await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).not.toBeInTheDocument();
         expect(toasts).toHaveLength(0);
     }
     if (complete) {
         await expect.element(scanned).toHaveTextContent('1');
-        await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent('van één ticket');
+        await expect.element(page.getByTestId('statistics-tickets-scanned').getByTestId('metric-description')).toHaveTextContent('van één ticket');
     } else {
         await expect.element(scanned).not.toBeInTheDocument();
     }
@@ -346,9 +346,9 @@ test.each(['downloaded', 'offline scan', 'offline undo'])('counts revenue, order
     }
     const scans = vi.spyOn(manager.tickets, 'streamAll');
     renderStatistics(manager, context);
-    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(`${expected}`);
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 1');
-    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('1');
+    await expect.element(page.getByTestId('statistics-tickets-scanned').getByTestId('metric-amount')).toHaveTextContent(`${expected}`);
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 1');
+    await expect.element(page.getByTestId('statistics-orders-count').getByTestId('metric-amount')).toHaveTextContent('1');
     expect(scans).toHaveBeenCalledExactlyOnceWith(expect.any(Function), manager.syncSignal);
 });
 
@@ -409,7 +409,7 @@ async function openStatistics(organization: Organization | null = null) {
 test('choosing an article only counts that article, until the choice is cleared', async () => {
     const { manager, context } = await openStatistics();
     renderStatistics(manager, context);
-    const revenue = page.getByTestId('graph-value');
+    const revenue = page.getByTestId('graph-value').getByTestId('metric-amount');
     await expect.element(revenue).toHaveTextContent('€ 30');
     await page.getByTestId('statistics-product-row').filter({ hasText: 'Toegang' }).click();
     await expect.element(revenue).toHaveTextContent('€ 10');
@@ -429,14 +429,14 @@ test('[Regression] a phone also shows which article is chosen', async () => {
     renderStatistics(manager, context);
     await page.getByTestId('statistics-product-row').filter({ hasText: 'Toegang' }).click();
     await expect.element(page.getByTestId('filter-pill')).toHaveTextContent('Toegang');
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 10');
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 10');
 });
 
 test('shows a new scan by itself', async () => {
     const { manager, context, ticket } = await openStatistics();
     renderStatistics(manager, context);
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
-    await expect.element(page.getByTestId('statistics-tickets-scanned')).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 30');
+    await expect.element(page.getByTestId('statistics-tickets-scanned').getByTestId('metric-amount')).not.toBeInTheDocument();
     ticket.scannedAt = new Date();
     vi.spyOn(manager, 'syncAll').mockImplementation(async () => {
         await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
@@ -444,7 +444,7 @@ test('shows a new scan by itself', async () => {
     });
     // Coming back to the page does not wait for the next update
     document.dispatchEvent(new Event('visibilitychange'));
-    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent('1');
+    await expect.element(page.getByTestId('statistics-tickets-scanned').getByTestId('metric-amount')).toHaveTextContent('1');
     // The update already downloaded everything
     expect(manager.orders.fetchAllUpdated).toHaveBeenCalledOnce();
 });
@@ -468,7 +468,7 @@ test('loads again after a failure', async () => {
     vi.mocked(manager.orders.fetchAllUpdated).mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     renderStatistics(manager, context);
     await page.getByTestId('statistics-failed').getByRole('button').click();
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 30');
 });
 
 test('[Regression] trying again waits for an update that is still running', async () => {
@@ -489,7 +489,7 @@ test('[Regression] trying again waits for an update that is still running', asyn
     expect(download).toHaveBeenCalledTimes(2);
     finish();
     await expect.poll(() => download.mock.calls.length).toBe(3);
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 30');
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(download).toHaveBeenCalledTimes(3);
 });
@@ -514,7 +514,7 @@ test('[Regression] shows the page once a webshop without orders loads after a fa
     renderStatistics(manager, context);
     await expect.element(page.getByTestId('statistics-failed')).toBeInTheDocument();
     document.dispatchEvent(new Event('visibilitychange'));
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 0');
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 0');
 });
 
 test('[Regression] stops looking for new orders when the page is closed while it loads', async () => {
@@ -540,7 +540,7 @@ test('[Regression] the period moves along when the page stays open after midnigh
     await Storage.keyValue.setItem('webshop-statistics', JSON.stringify({ period: StatisticsPeriod.Today }));
     vi.spyOn(manager, 'syncAll').mockResolvedValue();
     renderStatistics(manager, context);
-    const revenue = page.getByTestId('graph-value');
+    const revenue = page.getByTestId('graph-value').getByTestId('metric-amount');
     await expect.element(revenue).toHaveTextContent('€ 30');
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
     onTestFinished(() => {
@@ -556,7 +556,7 @@ test.each([[true, true], [false, false]])('[Regression] only compares with websh
     // Without read access, the user can still scan the tickets of the other webshop
     vi.mocked(context.auth.canAccessWebshop).mockImplementation((webshop, _, includesScanning = true) => webshop.id !== other.id || canRead || includesScanning);
     renderStatistics(manager, context);
-    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    await expect.element(page.getByTestId('graph-value').getByTestId('metric-amount')).toHaveTextContent('€ 30');
     const button = page.getByRole('button', { name: 'Vergelijken met' });
     if (isShown) {
         await expect.element(button).toBeInTheDocument();

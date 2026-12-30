@@ -1,6 +1,6 @@
 import type { PrivateOrderWithTickets, PrivateWebshop, Product } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { formatShare } from './formatStatistics';
+import { formatProgress } from '@stamhoofd/ui/feedback/formatProgress.ts';
 import type { ItemScope } from './webshopStatistics';
 
 /** How much of the stock or the seats is taken. */
@@ -72,7 +72,7 @@ export function getOccupancy(capacity: Capacity | null, onlyTickets: boolean): O
         return undefined;
     }
     const share = Math.min(1, Math.max(0, 1 - capacity.remaining / capacity.total));
-    const replacements = { percentage: formatShare(share), remaining: Formatter.integer(capacity.remaining), stock: Formatter.integer(capacity.total) };
+    const replacements = { percentage: formatProgress(share), remaining: Formatter.integer(capacity.remaining), stock: Formatter.integer(capacity.total) };
     return {
         ...capacity,
         share,

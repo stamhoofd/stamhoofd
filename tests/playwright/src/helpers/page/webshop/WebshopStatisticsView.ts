@@ -11,26 +11,26 @@ export class WebshopStatisticsView {
     }
 
     get ordersCount(): Locator {
-        return this.view.getByTestId('statistics-orders-count');
+        return this.view.getByTestId('statistics-orders-count').getByTestId('metric-amount');
     }
 
     get averageOrderPrice(): Locator {
-        return this.view.getByTestId('statistics-orders-average');
+        return this.view.getByTestId('statistics-orders-average').getByTestId('metric-amount');
     }
 
     get ticketsCount(): Locator {
-        return this.view.getByTestId('statistics-tickets-count');
+        return this.view.getByTestId('statistics-tickets-scanned').getByTestId('metric-description');
     }
 
     get scannedTicketsCount(): Locator {
-        return this.view.getByTestId('statistics-tickets-scanned');
+        return this.view.getByTestId('statistics-tickets-scanned').getByTestId('metric-amount');
     }
 
     /**
      * The revenue of the chosen period and filters (everything by default).
      */
     get revenue(): Locator {
-        return this.view.getByTestId('graph-value');
+        return this.view.getByTestId('graph-value').getByTestId('metric-amount');
     }
 
     get fetchErrorToast(): Locator {

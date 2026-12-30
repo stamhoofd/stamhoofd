@@ -74,7 +74,7 @@
                 <template v-for="category of categories" :key="category.id">
                     <StatisticsTitle :title="hasCategories ? category.name : showsScans ? $t('%V1') : $t('%Rv')" :filtered="canClearItems" :selectable="hasCategories && !canClearItems && category.selectable" data-testid="statistics-items-title" @clear="clearItemFilter" @select="selectArticles(category.articles)">
                         <template v-if="getCategoryTotal(category)">
-                            <StatisticsRing v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('%V1')" />
+                            <STProgressPercentage v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('%V1')" />
                             <StatisticsOccupancy v-else-if="category.total.occupancy" :occupancy="category.total.occupancy" />
                         </template>
                     </StatisticsTitle>
@@ -138,6 +138,7 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STEmptyState from '@stamhoofd/ui/feedback/STEmptyState.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STProgressPercentage from '@stamhoofd/ui/feedback/STProgressPercentage.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -152,7 +153,6 @@ import StatisticsDropdownButton from './StatisticsDropdownButton.vue';
 import StatisticsLoading from './StatisticsLoading.vue';
 import StatisticsMetrics from './StatisticsMetrics.vue';
 import StatisticsOccupancy from './StatisticsOccupancy.vue';
-import StatisticsRing from './StatisticsRing.vue';
 import StatisticsRows from './StatisticsRows.vue';
 import StatisticsRowsSkeleton from './StatisticsRowsSkeleton.vue';
 import StatisticsTitle from './StatisticsTitle.vue';
