@@ -19,6 +19,8 @@ export function getProductFilterBuilder(products: Product[], wrapper: WrapperFil
         icon: 'basket',
         key: 'id',
         wrapper,
+        // Without articles, such as with a preview of a webshop, it still shows a filter that was made before, such as that of an email
+        allowCreation: products.length > 0,
         relationFetcher,
         getLoadedOption: (id) => {
             const product = products.find(product => product.id === id);

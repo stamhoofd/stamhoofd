@@ -31,6 +31,8 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
     const compared = shallowRef<{ id: string; name: string; webshop: PrivateWebshop | null; orders: PrivateOrderWithTickets[]; isOutdated: boolean } | null>(null);
     const loading = ref(false);
     let manager: WebshopManager | null = null;
+    /** What was read last, to only read all orders again when something changed. */
+    let version: string | undefined;
     let unsubscribe: (() => void) | null = null;
 
     function close() {
@@ -38,6 +40,7 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
         unsubscribe = null;
         manager?.closeDatabase();
         manager = null;
+        version = undefined;
         loading.value = false;
     }
 
@@ -54,16 +57,18 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
 
     async function load(current: WebshopManager) {
         const { id, meta } = current.preview;
-        let orders: PrivateOrderWithTickets[] = [];
-        const { syncError } = await loadStatisticsOrders(current, loaded => orders = loaded, { withTickets: false });
+        let loaded = null as PrivateOrderWithTickets[] | null;
+        const result = await loadStatisticsOrders(current, orders => loaded = orders, { withTickets: false, knownVersion: version });
         if (manager !== current) {
             return;
         }
-        const previous = compared.value;
-        if (previous?.id === id && previous.isOutdated === !!syncError && getFingerprint(previous.orders) === getFingerprint(orders)) {
-            return;
+        version = result.version;
+        const isOutdated = !!result.syncError;
+        const previous = compared.value?.id === id ? compared.value : null;
+        const isChanged = !previous || (!!loaded && getFingerprint(previous.orders) !== getFingerprint(loaded));
+        if (isChanged || previous.isOutdated !== isOutdated) {
+            compared.value = { id, name: meta.name, webshop: current.webshop, orders: (isChanged ? loaded : null) ?? previous?.orders ?? [], isOutdated };
         }
-        compared.value = { id, name: meta.name, webshop: current.webshop, orders, isOutdated: !!syncError };
     }
 
     const { start, stop } = useLiveUpdates(async () => {

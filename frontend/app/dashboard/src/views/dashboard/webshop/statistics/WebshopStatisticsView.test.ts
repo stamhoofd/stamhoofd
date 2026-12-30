@@ -480,12 +480,18 @@ test('[Regression] trying again waits for an update that is still running', asyn
     await expect.element(button).toBeInTheDocument();
     document.dispatchEvent(new Event('visibilitychange'));
     await expect.poll(() => download.mock.calls.length).toBe(2);
-    await button.click();
+    const element = button.element() as HTMLElement;
+    element.click();
+    element.click();
+    // Shows that something happens while it waits
+    await expect.element(button).not.toBeInTheDocument();
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(download).toHaveBeenCalledTimes(2);
     finish();
     await expect.poll(() => download.mock.calls.length).toBe(3);
     await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(download).toHaveBeenCalledTimes(3);
 });
 
 test('[Regression] the prices of an article that has one price now are no buttons', async () => {
@@ -574,6 +580,7 @@ async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 
     const manager = new WebshopManager(context, WebshopPreview.create({ id: crypto.randomUUID() }));
     manager.preview.meta.name = names[0];
     const webshop = PrivateWebshop.create({ meta: manager.preview.meta, products: [Product.create({ name: 'Toegang' })] });
+    manager.webshop = webshop;
     const otherManager = new WebshopManager(context, other);
     vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(WebshopManager.prototype, 'verifyOrderAccess').mockResolvedValue();
@@ -597,7 +604,7 @@ async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 
     }
     result = renderStatistics(manager, context);
     await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(comparison && !comparison.startsWith('webshop:') ? 1 : 2);
-    return { manager, otherManager, download, downloadTickets, revenue: page.getByRole('tab', { name: 'Omzet' }) };
+    return { manager, otherManager, download, downloadTickets, read, revenue: page.getByRole('tab', { name: 'Omzet' }) };
 }
 
 test('[Regression] compares with the orders of another webshop, without its tickets', async () => {
@@ -646,7 +653,8 @@ test('[Regression] hides the other webshop as soon as its access is gone', async
     await expect.element(revenue).not.toHaveTextContent('100%');
     await expect.element(revenue).toHaveTextContent('€ 20');
     await expect.element(page.getByRole('button', { name: 'Vergelijken met: Niet vergelijken' })).toBeInTheDocument();
-    expect(toasts).toHaveLength(1);
+    // A message about the connection of an earlier test can still follow
+    expect(toasts.filter(toast => toast.message.includes('geen toegang'))).toHaveLength(1);
 });
 
 test('[Regression] own dates that cannot be read do not reset the other choices', async () => {
@@ -690,6 +698,55 @@ test('[Regression] follows the other webshop, and says when its newest orders ar
     document.dispatchEvent(new Event('visibilitychange'));
     await expect.element(revenue).toHaveTextContent('€ 40');
     await expect.element(warning).toBeInTheDocument();
+});
+
+test('[Regression] only reads the orders of the other webshop again when they changed', async () => {
+    const { manager, download, read, revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    await expect.element(revenue).toHaveTextContent('100%');
+    const count = download.mock.calls.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.poll(() => download.mock.calls.length).toBe(count + 1);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(read).toHaveBeenCalledTimes(2);
+    await expect.element(revenue).toHaveTextContent('100%');
+});
+
+test('explains why it cannot compare with a filter on the payment status, and compares again without it', async () => {
+    const { revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    await expect.element(revenue).toHaveTextContent('100%');
+    await page.getByTestId('statistics-payment-status').getByTestId('statistics-product-row').first().click();
+    const message = page.getByText('Vergelijken kan niet met een filter op betaalstatus');
+    await expect.element(message).toBeInTheDocument();
+    await expect.element(revenue).not.toHaveTextContent('%');
+    await page.getByTestId('statistics-clear').click();
+    await expect.element(message).not.toBeInTheDocument();
+    await expect.element(revenue).toHaveTextContent('100%');
+});
+
+test('explains that the other webshop does not have the chosen article', async () => {
+    const { revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    await expect.element(revenue).toHaveTextContent('100%');
+    await page.getByTestId('statistics-product-row').filter({ hasText: 'Toegang' }).click();
+    await expect.element(page.getByText('Vorig jaar heeft de artikels uit je filter niet')).toBeInTheDocument();
+    await expect.element(revenue).not.toHaveTextContent('%');
+});
+
+test.each([[StatisticsPeriod.All, true], [StatisticsPeriod.Today, false]])('shows what is still available and what was ordered today, but not for a period (%s)', async (period, isShown) => {
+    const { manager, context } = await openStatistics();
+    await Storage.keyValue.setItem('webshop-statistics', JSON.stringify({ period }));
+    const { products } = await manager.loadWebshopIfNeeded(false);
+    for (const product of products) {
+        product.stock = 10;
+        product.usedStock = 1;
+    }
+    manager.webshop = PrivateWebshop.create({ products });
+    renderStatistics(manager, context);
+    const items = page.getByRole('tab', { name: 'Verkochte artikels' });
+    await expect.element(items).toHaveTextContent('2');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(items.element().textContent?.includes('18 beschikbaar')).toBe(isShown);
+    expect(page.getByRole('tab', { name: 'Bestellingen' }).element().textContent?.includes('1 vandaag')).toBe(isShown);
 });
 
 test('[Regression] after today, last year does not repeat the orders of this year', async () => {

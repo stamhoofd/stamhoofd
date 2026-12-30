@@ -92,8 +92,7 @@ export function getOrderPaymentStatusFilterBuilder() {
 /** `items` (the filters on articles), `paymentStatus` and `paymentMethod` are for a view that needs to recognize them. `hiddenStatuses` are those of orders that the view never shows. */
 export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview, { items = [getOrderProductFilterBuilder(preview)], paymentStatus = getOrderPaymentStatusFilterBuilder(), paymentMethod, hiddenStatuses = [OrderStatus.Deleted] }: { items?: UIFilterBuilders; paymentStatus?: MultipleChoiceFilterBuilder; paymentMethod?: MultipleChoiceFilterBuilder; hiddenStatuses?: OrderStatus[] } = {}) {
     const builders: UIFilterBuilders = [
-        // A preview does not have the articles
-        ...(preview instanceof Webshop ? items : []),
+        ...items,
         new NumberFilterBuilder({
             name: $t('%xA'),
             icon: 'ol',

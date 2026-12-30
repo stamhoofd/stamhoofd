@@ -208,6 +208,11 @@ export class WebshopManager {
                 }
             } catch (error) {
                 void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
+            } finally {
+                // A listener can have closed this webshop, and storing the denial then opened the database again
+                if (connection === undefined && signal.aborted) {
+                    this.database.close();
+                }
             }
         }
     }

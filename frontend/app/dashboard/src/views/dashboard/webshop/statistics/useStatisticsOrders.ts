@@ -214,11 +214,15 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
     }
 
     async function retry() {
+        // Such as after a double click
+        if (!failed.value) {
+            return;
+        }
+        failed.value = false;
+        errorText.value = '';
         // An update that is still running would put its older orders back
         stopLive();
         await running?.catch(() => {});
-        failed.value = false;
-        errorText.value = '';
         await load();
     }
 

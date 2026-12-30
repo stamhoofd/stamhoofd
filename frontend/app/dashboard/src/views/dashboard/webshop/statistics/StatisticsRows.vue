@@ -19,16 +19,18 @@
                     </template>
                 </STListItemTitle>
                 <STSecondaryText v-if="row.description" :label="row.description" />
-                <template v-for="child of row.children?.slice(0, maximumChildren)" :key="child.id">
-                    <STButton v-if="hasButtons(row)" variant="plain" class="child" data-testid="statistics-price" @click.stop="emit('selectPrice', { id: child.id, name: getProductPriceName(row.name, child.name) })">
-                        <STSecondaryText :label="getChildText(child)" />
-                        <template #suffix>
-                            <STIcon v-if="child.soldOut" v-tooltip="$t('%12p')" class="sold-out" name="success" variant="success" :label="$t('%12p')" />
-                            <STIcon name="arrow-right-small" size="small" class="arrow" />
-                        </template>
-                    </STButton>
-                    <STSecondaryText v-else :label="getChildText(child)" />
-                </template>
+                <div v-if="row.children?.length" class="children" :class="{ buttons: hasButtons(row) }">
+                    <template v-for="child of row.children.slice(0, maximumChildren)" :key="child.id">
+                        <STButton v-if="hasButtons(row)" variant="plain" data-testid="statistics-price" @click.stop="emit('selectPrice', { id: child.id, name: getProductPriceName(row.name, child.name) })">
+                            <STSecondaryText :label="getChildText(child)" />
+                            <template #suffix>
+                                <STIcon v-if="child.soldOut" v-tooltip="$t('%12p')" class="sold-out" name="success" variant="success" :label="$t('%12p')" />
+                                <STIcon name="arrow-right-small" size="small" class="arrow" />
+                            </template>
+                        </STButton>
+                        <STSecondaryText v-else :label="getChildText(child)" />
+                    </template>
+                </div>
                 <STSecondaryText v-if="row.children && row.children.length > maximumChildren" :label="$t('en nog {count} andere', { count: row.children.length - maximumChildren })" />
 
                 <template #right>
@@ -186,10 +188,14 @@ function getDetail(row: StatisticsRow) {
 @use '@stamhoofd/scss/base/variables' as *;
 @use '@stamhoofd/scss/base/text-styles' as *;
 
-// Enough room for a finger
-.child {
-    @media (pointer: coarse) {
-        min-height: 32px;
+.children {
+    display: grid;
+
+    // Enough room for a finger
+    &.buttons {
+        @media (pointer: coarse) {
+            grid-auto-rows: minmax(32px, auto);
+        }
     }
 }
 
