@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { EncryptionKeyTestHelper, STPackageService } from '@stamhoofd/backend/tests/helpers';
-import type { Member, Organization, User } from '@stamhoofd/models';
-import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
-import { judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import type { Group, Member, Organization, User } from '@stamhoofd/models';
+import { GroupFactory, JudicialRecord, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { judicialRecordFeatureFlag, JudicialRecordFile, JudicialRecordFileRemovedReason, JudicialRecordReviewDecision, MemberDetails, MemberResponsibility, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
 
@@ -22,6 +22,7 @@ export class JudicialRecordOrganizationScenario {
     admin!: User;
     portalUser!: User;
     member!: Member;
+    group!: Group;
 
     /** With `configured` the function already asks for an extract, and there is a security key to encrypt it for. */
     async seed({ configured }: { configured: boolean }) {
@@ -59,7 +60,7 @@ export class JudicialRecordOrganizationScenario {
             organization: this.organization,
         }).create();
 
-        const group = await new GroupFactory({ organization: this.organization, price: 0 }).create();
+        this.group = await new GroupFactory({ organization: this.organization, price: 0 }).create();
         this.member = await new MemberFactory({
             organization: this.organization,
             user: this.portalUser,
@@ -70,13 +71,31 @@ export class JudicialRecordOrganizationScenario {
                 birthDay: new Date(1995, 4, 12),
             }),
         }).create();
-        await new RegistrationFactory({ member: this.member, group }).create();
+        await new RegistrationFactory({ member: this.member, group: this.group }).create();
         await new MemberResponsibilityRecordFactory({
             member: this.member,
             organizationId: this.organization.id,
             responsibility,
             startDate: new Date(2024, 0, 1),
         }).create();
+    }
+
+    /** Someone who comes after `member` in the list of extracts to review. The document itself is not stored. */
+    async addWaitingMember(firstName: string) {
+        const member = await new MemberFactory({
+            organization: this.organization,
+            details: MemberDetails.create({ firstName, lastName: 'Janssens', birthDay: new Date(1996, 2, 3) }),
+        }).create();
+        await new RegistrationFactory({ member, group: this.group }).create();
+
+        const record = new JudicialRecord();
+        record.memberId = member.id;
+        record.identityHash = member.identityHash!;
+        record.reviewDecision = JudicialRecordReviewDecision.UnderReview;
+        record.file = JudicialRecordFile.create({ reference: null, removedAt: new Date(), removedReason: JudicialRecordFileRemovedReason.Retention });
+        // The list sorts on whole seconds, so in the same second the order would be random
+        record.createdAt = new Date(Date.now() + 1000);
+        await record.save();
     }
 
     async login(page: Page, user: User) {

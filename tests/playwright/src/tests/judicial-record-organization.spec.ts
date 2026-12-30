@@ -59,6 +59,7 @@ test.describe('Judicial record of an individual organization @judicial-record-or
         });
 
         await test.step('open the extract with the security key and ask for another one', async () => {
+            await scenario.addWaitingMember('Jonas');
             await page.goto(`${dashboard}/uittreksels-strafregister`);
             await page.getByTestId('judicial-records-review').click();
             await page.getByText('Lotte Peeters').first().click();
@@ -68,6 +69,14 @@ test.describe('Judicial record of an individual organization @judicial-record-or
             await page.locator('textarea').fill('Dit is het verkeerde document.');
             await page.getByTestId('save-button').filter({ visible: true }).last().click();
             await expect.poll(() => storage.find('judicial-records/')).toHaveLength(0);
+        });
+
+        await test.step('go on to the next extract, and come back to a list with only what is left', async () => {
+            await expect(page.getByTestId('judicial-record-member').getByText('Jonas Janssens')).toBeVisible();
+            await expect(page.getByText('De beoordeling van Lotte is opgeslagen.')).toBeVisible();
+            await page.locator('.judicial-record-review-view').getByTestId('close-button').click();
+            await expect(page.getByText('Jonas Janssens').first()).toBeVisible();
+            await expect(page.getByText('Lotte Peeters')).toHaveCount(0);
         });
 
         await test.step('ask the member again, with the reason', async () => {

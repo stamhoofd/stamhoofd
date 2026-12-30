@@ -70,7 +70,7 @@ export interface JudicialRecordCheckOutcome {
  * could say anything, so the content is only parsed once the signature holds.
  */
 export async function checkJudicialRecord(request: JudicialRecordCheckRequest): Promise<JudicialRecordCheckOutcome> {
-    const { authentic, signedAt, certificatePath } = await checkSignature(request.data);
+    const { authentic, signedAt, certificatePath } = await checkSignature(request.data, request.review !== undefined);
 
     if (signedAt === null) {
         return {
@@ -92,7 +92,7 @@ export async function checkJudicialRecord(request: JudicialRecordCheckRequest): 
         // Its own message says what to do about a pdf we cannot read the text of, and that is the
         // same answer for all four content checks
         return {
-            report: report([authentic, ...pending(CONTENT_CHECKS, human(error))]),
+            report: report([authentic, ...pending(CONTENT_CHECKS, (request.review ? getReviewerTextReason(error.code) : null) ?? human(error))]),
             certificatePath,
             extract: null,
         };
@@ -108,7 +108,7 @@ export async function checkJudicialRecord(request: JudicialRecordCheckRequest): 
 }
 
 /** Answers with the signing time too, because that is the one date here covered by the signature. */
-async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRecordCheckResult; signedAt: Date | null; certificatePath: pkijs.Certificate[] | null }> {
+async function checkSignature(data: Uint8Array, forReviewer: boolean): Promise<{ authentic: JudicialRecordCheckResult; signedAt: Date | null; certificatePath: pkijs.Certificate[] | null }> {
     try {
         const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(data);
 
@@ -129,7 +129,7 @@ async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRe
             : JudicialRecordCheckStatus.Failed;
 
         return {
-            authentic: result(JudicialRecordCheck.Authentic, status, human(error)),
+            authentic: result(JudicialRecordCheck.Authentic, status, (forReviewer ? getReviewerReason(error.code) : null) ?? human(error)),
             signedAt: null,
             certificatePath: null,
         };
@@ -141,11 +141,13 @@ export function checkJudicialRecordContent(extract: JudicialRecordExtract, reque
     if (extract.language === null) {
         // Nothing was read off this document, so every check failing on a value it did not find
         // would hide the one thing there is to say about it
-        return failed(CONTENT_CHECKS, $t('%aEJ', { signerName: SIGNER_NAME }));
+        return failed(CONTENT_CHECKS, request.review
+            ? $t('We herkennen dit document niet als een uittreksel uit het strafregister. We lezen enkel Nederlandstalige en Franstalige uittreksels.')
+            : $t('%aEJ', { signerName: SIGNER_NAME }));
     }
 
     return [
-        checkModel(extract, layout),
+        checkModel(extract, layout, request.review !== undefined),
         checkIdentity(extract, request),
         checkAge(extract, signedAt, request, atDate),
         checkEmptyRecord(extract, signedAt, layout),
@@ -159,7 +161,7 @@ export function checkJudicialRecordContent(extract: JudicialRecordExtract, reque
  * The layout is this check's too: a document that names the right model while printing it somewhere
  * else, or over more pages than this model has, is not the document these checks read.
  */
-function checkModel(extract: JudicialRecordExtract, layout: JudicialRecordLayout): JudicialRecordCheckResult {
+function checkModel(extract: JudicialRecordExtract, layout: JudicialRecordLayout, forReviewer: boolean): JudicialRecordCheckResult {
     if (extract.purpose === null) {
         return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aCr'));
     }
@@ -169,11 +171,15 @@ function checkModel(extract: JudicialRecordExtract, layout: JudicialRecordLayout
     }
 
     if (layout.hasUnexpectedPageCount) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aCs', { model: JUDICIAL_RECORD_MODEL, signerName: SIGNER_NAME }));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, forReviewer
+            ? $t('Een uittreksel model {model} is één pagina, dit document bevat meer.', { model: JUDICIAL_RECORD_MODEL })
+            : $t('%aCs', { model: JUDICIAL_RECORD_MODEL, signerName: SIGNER_NAME }));
     }
 
     if (layout.hasUnexpectedPositions) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aDS', { signerName: SIGNER_NAME }));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, forReviewer
+            ? $t('De opmaak van dit document is niet die van een uittreksel van {signerName}.', { signerName: SIGNER_NAME })
+            : $t('%aDS', { signerName: SIGNER_NAME }));
     }
 
     return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Passed, $t('%aAl', { model: JUDICIAL_RECORD_MODEL }));
@@ -292,6 +298,47 @@ function human(error: { human?: string; code: string }): string {
     return error.human ?? $t('%aDW', { signerName: SIGNER_NAME });
 }
 
+/**
+ * What is wrong with the signature, without telling the reader to upload the original: only the member can do that.
+ *
+ * Null for an error whose own message does not ask for anything.
+ */
+function getReviewerReason(code: string): string | null {
+    switch (code) {
+        case 'not_a_pdf':
+            return $t('Dit bestand is geen pdf.');
+        case 'file_too_large':
+            return $t('Dit bestand is te groot om te controleren.');
+        case 'no_signature':
+            return $t('Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden.');
+        case 'incomplete_coverage':
+            return $t('Dit bestand werd gewijzigd nadat het ondertekend werd.');
+        case 'invalid_signature':
+            return $t('De digitale ondertekening van dit bestand klopt niet.');
+        case 'multiple_signatures':
+        case 'multiple_signers':
+            return $t('Dit bestand bevat meer dan één digitale ondertekening.');
+        case 'signed_in_the_future':
+            return $t('Volgens de digitale ondertekening werd dit bestand in de toekomst ondertekend.');
+        case 'unsupported_signature_format':
+        case 'unsupported_digest_algorithm':
+        case 'unsupported_signature_algorithm':
+            return $t('De digitale ondertekening van dit bestand heeft een vorm die we niet kunnen controleren.');
+        case 'malformed_signature_dictionary':
+        case 'malformed_signature_container':
+        case 'missing_signing_time':
+        case 'signature_not_detached':
+        case 'unexpected_signed_content_type':
+        case 'unexpected_signing_certificate':
+            return $t('De digitale ondertekening van dit bestand is onleesbaar.');
+        case 'unexpected_signer':
+        case 'signer_is_certificate_authority':
+            return $t('Dit bestand werd niet ondertekend door {signerName}.', { signerName: SIGNER_NAME });
+        default:
+            return null;
+    }
+}
+
 /** Accents, capitals and punctuation are how a name is written, not which name it is. */
 function normalizeName(value: string): string {
     return Formatter.removeAccents(value).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -321,4 +368,23 @@ function isSameDay(left: Date, right: Date): boolean {
 
 function ageInDays(documentDate: Date, atDate: Date): number {
     return Formatter.luxon(atDate).startOf('day').diff(Formatter.luxon(documentDate).startOf('day'), 'days').days;
+}
+
+/**
+ * The same for a document whose signature holds, but whose text we cannot read: a reviewer can still
+ * read it.
+ */
+function getReviewerTextReason(code: string): string | null {
+    switch (code) {
+        case 'invalid_pdf':
+            return $t('We konden de tekst van dit document niet lezen. Kijk zelf na of alles klopt.');
+        case 'pdf_without_text':
+            return $t('Dit document bevat geen tekst die we kunnen lezen. Kijk zelf na of alles klopt.');
+        case 'pdf_too_large':
+            return $t('Dit document is te groot om automatisch te lezen. Kijk zelf na of alles klopt.');
+        case 'pdf_too_many_pages':
+            return $t("Dit document heeft te veel pagina's om automatisch te lezen. Kijk zelf na of alles klopt.");
+        default:
+            return null;
+    }
 }

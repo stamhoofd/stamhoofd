@@ -58,6 +58,7 @@ export class GetMemberJudicialRecordReviewEndpoint extends Endpoint<
 
         return new Response(
             JudicialRecordReviewView.create({
+                recordId: record.id,
                 reviewDecision: record.reviewDecision,
                 reviewDetails: record.reviewDetails,
                 reviewedAt: record.reviewedAt,

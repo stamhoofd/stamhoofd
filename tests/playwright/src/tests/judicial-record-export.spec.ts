@@ -228,7 +228,7 @@ test.describe('Judicial record status export @judicial-record-export', () => {
 
         const sheet = await readSheet(await downloadExcel(page, exportView), 'Leden', test.info().outputPath('members.xlsx'));
 
-        expect(sheet.statusOf(scenario.names.required)).toBe('Ontbreekt');
+        expect(sheet.statusOf(scenario.names.required)).toBe('Ontbrekend');
         expect(sheet.statusOf(scenario.names.tooYoung)).toBe('Niet vereist');
         expect(sheet.statusOf(scenario.names.notAsked)).toBe('Niet vereist');
     });
@@ -269,7 +269,7 @@ test.describe('Judicial record status export @judicial-record-export', () => {
 
         const sheet = await readSheet(await downloadExcel(page, exportView), 'Inschrijvingen', test.info().outputPath('registrations.xlsx'));
 
-        expect(sheet.statusOf(scenario.names.required)).toBe('Ontbreekt');
+        expect(sheet.statusOf(scenario.names.required)).toBe('Ontbrekend');
         expect(sheet.statusOf(scenario.names.tooYoung)).toBe('Niet vereist');
         expect(sheet.statusOf(scenario.names.notAsked)).toBe('Niet vereist');
     });

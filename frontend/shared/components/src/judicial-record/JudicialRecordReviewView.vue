@@ -17,6 +17,26 @@
                     {{ $t('%aEW', { date: Formatter.dateTime(deliveredAt) }) }}
                 </p>
 
+                <STList>
+                    <STListItem :selectable="true" element-name="button" class="left-center" data-testid="judicial-record-member" @click="showMember">
+                        <template #left>
+                            <!-- Members have no profile picture yet -->
+                            <STThumbnail size="large" :initials="member.patchedMember.details.getShortCode(2)" :color="ColorHelper.getColorForId(member.id)" icon="user" />
+                        </template>
+
+                        <h3 class="style-title-list">
+                            {{ member.patchedMember.name }}
+                        </h3>
+                        <p v-if="member.patchedMember.details.birthDay" class="style-description-small">
+                            {{ $t('Geboren op {date}', { date: Formatter.date(member.patchedMember.details.birthDay, true) }) }}
+                        </p>
+
+                        <template #right>
+                            <STIcon name="arrow-right-small" />
+                        </template>
+                    </STListItem>
+                </STList>
+
                 <STErrorsDefault :error-box="errors.errorBox" />
 
                 <!-- Already decided: the document is gone, what is left is who decided what, and when -->
@@ -57,21 +77,31 @@
                 </template>
 
                 <template v-else-if="!loadFailed">
-                    <hr>
-                    <h2>{{ $t('%aCC') }}</h2>
+                    <template v-if="!checkCrashed">
+                        <hr>
+                        <h2>{{ $t('%aCC') }}</h2>
 
-                    <JudicialRecordCheckList :report="report" />
+                        <JudicialRecordCheckList :report="report" />
+                    </template>
 
                     <!-- Without the room for a column, the document is read right here. -->
                     <div v-if="pdfData && !previewWide && !viewerFailed" class="container">
                         <hr>
-                        <JudicialRecordPdfPreview :data="pdfData" :in-column="false" :file-menu-items="fileMenuItems" @error="onViewerError" />
+                        <JudicialRecordPdfPreview :data="pdfData" :in-column="false" :file-menu-items="[]" @error="onViewerError" />
                     </div>
 
-                    <p v-if="viewerFailed" class="warning-box icon file">
+                    <STMessageBox v-if="documentFile && viewerFailed" variant="warning" data-testid="judicial-record-viewer-failed">
                         {{ $t('%aBq') }}
-                    </p>
+                        <template #button>
+                            <STButton variant="outline" size="small" data-testid="judicial-record-download" @click="download(documentFile)">
+                                {{ $t('%1B7') }}
+                            </STButton>
+                        </template>
+                    </STMessageBox>
+                </template>
 
+                <!-- A decision deletes the extract, so there is none to take before the document is there -->
+                <template v-if="canDecide">
                     <hr>
                     <h2>{{ $t('%al') }}</h2>
 
@@ -93,16 +123,19 @@
                             </template>
                         </STListItem>
                     </STList>
+                </template>
 
-                    <p class="style-description-small">
-                        {{ $t('%aB9') }}
-                    </p>
+                <template v-if="hasNext && !showBackForward">
+                    <hr>
+                    <STButton icon="arrow-down" data-testid="judicial-record-skip" @click="goForward">
+                        {{ $t('Volgende uittreksel') }}
+                    </STButton>
                 </template>
             </main>
         </div>
 
         <template v-if="pdfData && previewWide && !viewerFailed" #preview>
-            <JudicialRecordPdfPreview :data="pdfData" :in-column="true" :file-menu-items="fileMenuItems" @error="onViewerError" />
+            <JudicialRecordPdfPreview :data="pdfData" :in-column="true" :file-menu-items="[]" @error="onViewerError" />
         </template>
     </PreviewPanel>
 </template>
@@ -111,14 +144,20 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
-import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import { ColorHelper } from '../ColorHelper';
+import { useMemberViewLoaders } from '../members/memberViewLoaders';
 import { AsyncComponent } from '../containers/AsyncComponent';
 import { useBackForward } from '../hooks/useBackForward';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
 import { useDecryptedItem } from '@stamhoofd/frontend-security-keys/useDecryptedItem.ts';
 import { useSecurityKeyUnlock } from '@stamhoofd/frontend-security-keys/useSecurityKeyUnlock.ts';
 import type { EncryptedItemKeys, JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
-import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
+import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewAction, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
@@ -131,12 +170,12 @@ import STListItem from '../layout/STListItem.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import SecurityKeyUnlockPrompt from '../security-keys/SecurityKeyUnlockPrompt.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { ContextMenuItem } from '../overlays/ContextMenu';
 import JudicialRecordCheckList from '../members/components/judicial-record/JudicialRecordCheckList.vue';
 import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
 import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
 import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './judicialRecordLimits';
+import type { JudicialRecordReviewSession } from './JudicialRecordReviewSession';
 import { JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS, useJudicialRecordDocument, useJudicialRecordReviewView, useSubmitJudicialRecordReview } from './useJudicialRecordReview';
 
 const props = withDefaults(defineProps<{
@@ -148,8 +187,12 @@ const props = withDefaults(defineProps<{
     /** Supplied by the list this member was opened from, so the arrows only appear when there is a list. */
     getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
     getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
+
+    /** Supplied by the list, to know when the reviewer comes back to it and whether it is still up to date then. */
+    session?: JudicialRecordReviewSession | null;
 }>(), {
     savedHandler: null,
+    session: null,
     getPrevious: null,
     getNext: null,
 });
@@ -162,6 +205,7 @@ const errors = useErrors();
 const fetchDocument = useJudicialRecordDocument();
 const fetchReviewView = useJudicialRecordReviewView();
 const submitReview = useSubmitJudicialRecordReview();
+const memberViewLoaders = useMemberViewLoaders();
 
 const memberName = props.member.patchedMember.firstName;
 
@@ -180,6 +224,7 @@ const isLocked = computed(() => encryptedDocument.value !== null && privateKey.v
 
 const report = ref<JudicialRecordCheckReport | null>(null);
 const deliveredAt = ref<Date | null>(null);
+const recordId = ref<string | null>(null);
 const documentMissing = ref(false);
 
 /** Set when the extract was decided before: there is nothing left to decide, only to read back. */
@@ -189,69 +234,47 @@ const viewerFailed = ref(false);
 /** Set when the screen could not load what there is to judge, which is not the same as there being nothing. */
 const loadFailed = ref(false);
 
-/** The colour and badge of each outcome, so the three read apart before they are read at all. */
-function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
+const checkCrashed = ref(false);
+
+const canDecide = computed(() => pdfData.value !== null && !isLocked.value && !decided.value && !documentMissing.value && !loadFailed.value);
+
+/** The colour and badge of each outcome, so they read apart before they are read at all. */
+function getOutcomeAppearance(outcome: JudicialRecordReviewAction): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
             return { color: 'success', badge: 'success' };
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return { color: 'secondary', badge: 'clock' };
-        case JudicialRecordReviewDecision.PermanentlyRejected:
-            return { color: 'error', badge: 'canceled' };
+            return { color: 'secondary', badge: 'error' };
+        case JudicialRecordReviewAction.NotAdmitted:
+            return { color: 'error', badge: 'declined' };
         case JudicialRecordReviewDecision.UnderReview:
             return { color: 'gray', badge: 'clock' };
     }
 }
 
-function getOutcomeDescription(outcome: JudicialRecordReviewDecision): string {
+function getOutcomeDescription(outcome: JudicialRecordReviewAction): string {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
-            return $t('%aBo');
+            return $t('{member} mag werken met minderjarigen.', { member: memberName });
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return $t('%aDz');
-        case JudicialRecordReviewDecision.PermanentlyRejected:
-            return $t('%aDE');
+            return $t('Geef opmerkingen en vraag het lid een nieuw uittreksel te uploaden.');
+        case JudicialRecordReviewAction.NotAdmitted:
+            return $t('Contacteer {member} en de betrokkenen om afspraken te maken.', { member: memberName });
         case JudicialRecordReviewDecision.UnderReview:
             return '';
     }
 }
 
 /**
- * Only offered once the viewer could not draw the document, never on the normal path.
+ * Only offered for download once the viewer could not draw it, never on the normal path.
  *
  * The extract is deleted the moment a decision is recorded, which is what the member is promised; a menu that
  * invites every reviewer to keep a copy of every document they open would make that promise about our storage
  * rather than about the document. A reviewer who cannot see it at all still has to be able to do their job.
  */
-const fileMenuItems = computed((): ContextMenuItem[] => {
-    const file = documentFile.value;
-
-    if (file === null || !viewerFailed.value) {
-        return [];
-    }
-
-    return [
-        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('%aBt'), icon: 'external', action: () => openInNewTab(file) })]),
-        new ContextMenuItem({ name: $t('%1B7'), icon: 'download', action: () => download(file) }),
-    ];
-});
-
 const documentFile = computed((): File | null => {
     return pdfData.value === null ? null : new File([pdfData.value as BlobPart], 'uittreksel.pdf', { type: 'application/pdf' });
 });
-
-let objectUrl: string | null = null;
-
-onBeforeUnmount(() => {
-    if (objectUrl !== null) {
-        URL.revokeObjectURL(objectUrl);
-    }
-});
-
-function openInNewTab(file: File) {
-    objectUrl ??= URL.createObjectURL(file);
-    window.open(objectUrl, '_blank');
-}
 
 function download(file: File) {
     AppManager.shared.downloadFile(file, file.name).catch((error: unknown) => {
@@ -260,7 +283,12 @@ function download(file: File) {
 }
 
 onMounted(() => {
+    props.session?.open();
     load().catch(reportCaughtException('browser.components.judicial_record_review_view'));
+});
+
+onBeforeUnmount(() => {
+    props.session?.close();
 });
 
 /**
@@ -285,6 +313,7 @@ async function fetchAndCheck() {
     const view = await fetchReviewView(props.member.id);
 
     deliveredAt.value = view.deliveredAt;
+    recordId.value = view.recordId;
 
     if (view.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
         decided.value = view;
@@ -322,9 +351,13 @@ watch(decryptedDocument, (data) => {
         // The key was locked: what it opened may not stay on the screen
         pdfData.value = null;
         report.value = null;
+        checkCrashed.value = false;
         return;
     }
-    errors.errorBox = null;
+    // Any other error is about something else, such as a decision that came too late for this extract
+    if (errors.errorBox?.hasCode('security_key_cannot_open_item')) {
+        errors.errorBox = null;
+    }
     openDocument(data).catch(reportCaughtException('browser.components.judicial_record_review_view'));
 });
 
@@ -367,6 +400,7 @@ async function openDocument(data: Uint8Array<ArrayBuffer>) {
     } catch (error) {
         // Not a verdict on the document: the reviewer reads it themselves, which is what they are here for
         console.error(error);
+        checkCrashed.value = true;
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'judicial_record_check_crashed',
             message: $t('%aCx'),
@@ -388,30 +422,45 @@ function getCommentPrompt(): { description: string; placeholder: string; missing
     };
 }
 
-/**
- * The decision is the click, not a separate save: the outcome that rests on a comment asks for it in a sheet
- * first, the two that carry none only confirm.
- */
-async function decide(outcome: JudicialRecordReviewDecision) {
-    if (saving.value || documentMissing.value || loadFailed.value || decided.value) {
+async function decide(outcome: JudicialRecordReviewAction) {
+    if (saving.value || !canDecide.value) {
+        return;
+    }
+
+    // The screen can load a newer extract while a sheet or popup is open, and that one has not been read yet
+    const reviewedId = recordId.value;
+
+    if (outcome === JudicialRecordReviewAction.NotAdmitted) {
+        await present({
+            components: [
+                AsyncComponent(() => import('./JudicialRecordNotAdmittedView.vue'), {
+                    member: props.member,
+                    removeHandler: () => sendReview(outcome, null, reviewedId),
+                    removedHandler: continueAfterDecision,
+                }),
+            ],
+            modalDisplayStyle: 'popup',
+        });
         return;
     }
 
     if (!JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(outcome)) {
-        const name = JudicialRecordHelper.getReviewDecisionName(outcome);
-
         const confirmed = await CenteredMessage.confirm({
-            title: $t('%aDg', { member: memberName, outcome: name.toLocaleLowerCase() }),
-            confirmText: name,
+            title: $t('Uittreksel van {member} goedkeuren?', { member: memberName }),
+            confirmText: $t('Goedkeuren'),
             description: $t('%aCH'),
-            destructive: outcome === JudicialRecordReviewDecision.PermanentlyRejected,
+            destructive: false,
         });
 
         if (!confirmed) {
             return;
         }
 
-        await submit(outcome, null);
+        try {
+            await submit(outcome, null, reviewedId);
+        } catch {
+            // Shown in the view by submit, which only throws for the sheet with the comment
+        }
         return;
     }
 
@@ -435,7 +484,7 @@ async function decide(outcome: JudicialRecordReviewDecision) {
                         });
                     }
 
-                    await submit(outcome, value.trim());
+                    await submit(outcome, value.trim(), reviewedId);
                 },
             }),
         ],
@@ -443,32 +492,67 @@ async function decide(outcome: JudicialRecordReviewDecision) {
     });
 }
 
-async function submit(outcome: JudicialRecordReviewDecision, comment: string | null) {
+async function sendReview(outcome: JudicialRecordReviewAction, comment: string | null, reviewedId: string | null) {
+    try {
+        const blob = await submitReview(props.member.id, outcome, comment, reviewedId);
+        props.member.family.insertFromBlob(blob);
+    } catch (error) {
+        if ((isSimpleError(error) || isSimpleErrors(error)) && (error.hasCode('judicial_record_already_reviewed') || error.hasCode('judicial_record_not_found'))) {
+            // Another reviewer was faster: show what they decided, or the extract that was delivered since
+            props.session?.changed();
+            pdfData.value = null;
+            encryptedDocument.value = null;
+            report.value = null;
+            viewerFailed.value = false;
+            checkCrashed.value = false;
+            await load();
+        }
+        throw error;
+    }
+    props.session?.changed();
+}
+
+async function submit(outcome: JudicialRecordReviewAction, comment: string | null, reviewedId: string | null) {
     saving.value = true;
     errors.errorBox = null;
 
     try {
-        const blob = await submitReview(props.member.id, outcome, comment);
-
-        props.member.family.insertFromBlob(blob);
-
-        if (props.savedHandler) {
-            await props.savedHandler(navigate);
-            return;
-        }
-
-        // Opened from a list: on to the next extract, which is what the reviewer came to work through
-        if (hasNext.value) {
-            await goForward();
-            return;
-        }
-
-        await navigate.pop({ force: true });
+        await sendReview(outcome, comment, reviewedId);
+        await continueAfterDecision();
     } catch (error) {
         errors.errorBox = new ErrorBox(error);
         throw error;
     } finally {
         saving.value = false;
     }
+}
+
+/** Opens the member on top of the review, so the reviewer comes back to the extract when they close it. */
+async function showMember() {
+    await present({
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(memberViewLoaders.member, { member: props.member }),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
+
+async function continueAfterDecision() {
+    Toast.success($t('De beoordeling van {member} is opgeslagen.', { member: memberName })).show();
+
+    if (props.savedHandler) {
+        await props.savedHandler(navigate);
+        return;
+    }
+
+    // Opened from a list: on to the next extract, which is what the reviewer came to work through
+    if (hasNext.value) {
+        await goForward();
+        return;
+    }
+
+    await navigate.pop({ force: true });
 }
 </script>

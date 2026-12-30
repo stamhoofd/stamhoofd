@@ -1,5 +1,5 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
-import type { JudicialRecordReviewDecision, MembersBlob } from '@stamhoofd/structures';
+import type { JudicialRecordReviewAction, MembersBlob } from '@stamhoofd/structures';
 import { JudicialRecordReviewView, MembersBlob as MembersBlobStruct } from '@stamhoofd/structures';
 import { useContext } from '../hooks/useContext';
 import { useRequestOwner } from '../hooks/networking/useRequestOwner';
@@ -50,7 +50,7 @@ export function useJudicialRecordReviewView() {
 }
 
 /**
- * Records the decision. Answers with the member, because the status the rest of the application reads is
+ * Submits the review. Answers with the member, because the status the rest of the application reads is
  * derived from the record together with the member's responsibilities and age - the client is told it rather
  * than working out what the outcome implies.
  */
@@ -58,11 +58,11 @@ export function useSubmitJudicialRecordReview() {
     const context = useContext();
     const owner = useRequestOwner();
 
-    return async function submitJudicialRecordReview(memberId: string, reviewDecision: JudicialRecordReviewDecision, comment: string | null): Promise<MembersBlob> {
+    return async function submitJudicialRecordReview(memberId: string, reviewDecision: JudicialRecordReviewAction, comment: string | null, recordId: string | null): Promise<MembersBlob> {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             path: `/members/${encodeURIComponent(memberId)}/judicial-record/review`,
-            body: { reviewDecision, comment },
+            body: { reviewDecision, comment, recordId },
             decoder: MembersBlobStruct as Decoder<MembersBlob>,
             shouldRetry: false,
             owner,

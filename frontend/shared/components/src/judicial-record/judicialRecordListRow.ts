@@ -8,7 +8,6 @@ const decisionIcons: Record<JudicialRecordReviewDecision, Omit<ListRowPill, 'lab
     [JudicialRecordReviewDecision.UnderReview]: { icon: 'clock', variant: 'warning' },
     [JudicialRecordReviewDecision.Ok]: { icon: 'success', variant: 'success' },
     [JudicialRecordReviewDecision.TemporarilyRejected]: { icon: 'undo', variant: 'secondary' },
-    [JudicialRecordReviewDecision.PermanentlyRejected]: { icon: 'canceled', variant: 'error' },
 };
 
 export const judicialRecordListRow: ListRow<PlatformMember> = {

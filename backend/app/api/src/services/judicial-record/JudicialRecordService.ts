@@ -12,7 +12,11 @@ import {
 } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
-import type { MemberResponsibility, Platform as PlatformStruct } from '@stamhoofd/structures';
+import type {
+    JudicialRecordForMember,
+    MemberResponsibility,
+    Platform as PlatformStruct,
+} from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
@@ -20,6 +24,7 @@ import {
     JudicialRecordFile,
     JudicialRecordFileRemovedReason,
     JudicialRecordHelper,
+    JudicialRecordReviewAction,
     JudicialRecordReviewDecision,
     JudicialRecordReviewDetails,
     JudicialRecordStatus,
@@ -42,7 +47,10 @@ export interface JudicialRecordReviewRequestWithReviewer {
     /** The member whose current record is being decided. */
     member: Member;
 
-    outcome: JudicialRecordReviewDecision;
+    outcome: JudicialRecordReviewAction;
+
+    /** The record the reviewer looked at. Null for a client that does not send it yet. */
+    recordId?: string | null;
 
     /** The reason for a rejection for now. */
     comment: string | null;
@@ -141,7 +149,7 @@ export class JudicialRecordService {
     }
 
     /**
-     * Records a reviewer's decision on the member's current record and gets rid of the document.
+     * Reviews the current extract. NotAdmitted removes the entire record without storing the decision.
      *
      * The decision and the removal succeed or fail together (see `removeDocument`): a decision that is final
      * while the document is still in the bucket is the one outcome we promised the member cannot happen.
@@ -157,6 +165,39 @@ export class JudicialRecordService {
             });
         }
 
+        await this.transaction(async () => {
+            // Locked: of two reviewers who decide at the same time, the second one has to see the first decision
+            const record = await this.getCurrentRecord(request.member, { lock: true });
+
+            // Another id: a colleague rejected the extract the reviewer looked at, and the member delivered a new
+            // one since, which this reviewer has not seen
+            if (
+                record.reviewDecision !== JudicialRecordReviewDecision.UnderReview ||
+                (request.recordId && request.recordId !== record.id)
+            ) {
+                throw new SimpleError({
+                    code: 'judicial_record_already_reviewed',
+                    message: 'This judicial record was already reviewed',
+                    human: $t('Iemand anders heeft intussen al beslist over dit uittreksel.'),
+                    statusCode: 409,
+                });
+            }
+
+            if (request.outcome === JudicialRecordReviewAction.NotAdmitted) {
+                await this.removeIfNoLongerRequired(request.member);
+                return;
+            }
+
+            await this.saveDecision(record, request.outcome, request);
+        });
+    }
+
+    /** Call this in the transaction that locked the record. */
+    private static async saveDecision(
+        record: JudicialRecord,
+        outcome: JudicialRecordReviewDecision,
+        request: JudicialRecordReviewRequestWithReviewer,
+    ): Promise<void> {
         const comment = request.comment?.trim() ?? '';
 
         if (comment.length > JUDICIAL_RECORD_MAX_COMMENT_LENGTH) {
@@ -169,10 +210,9 @@ export class JudicialRecordService {
             });
         }
 
-        if (
-            JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome) &&
-            comment.length === 0
-        ) {
+        const needsComment = JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(outcome);
+
+        if (needsComment && comment.length === 0) {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'This outcome needs a comment',
@@ -182,57 +222,39 @@ export class JudicialRecordService {
             });
         }
 
-        // An approval or a rejection for good says all it has to say; a comment on one would be a note about the
-        // member that nobody asked for and that the member then reads about themselves.
-        const keepsComment =
-            comment.length > 0 &&
-            JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome);
+        const reference = record.file?.reference ?? null;
 
-        await this.transaction(async () => {
-            // Locked: of two reviewers who decide at the same time, the second one has to see the first decision
-            const record = await this.getCurrentRecord(request.member, { lock: true });
-
-            if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
-                throw new SimpleError({
-                    code: 'judicial_record_already_reviewed',
-                    message: 'This judicial record was already reviewed',
-                    human: $t('%aDe'),
-                    statusCode: 409,
-                });
-            }
-
-            const reference = record.file?.reference ?? null;
-
-            // The reviewer has to have been able to read what they decide on
-            if (reference === null) {
-                throw new SimpleError({
-                    code: 'judicial_record_document_removed',
-                    message: 'The document of this judicial record is no longer stored',
-                    human: $t('%aBf'),
-                    statusCode: 409,
-                });
-            }
-
-            record.file = JudicialRecordFile.create({
-                reference: null,
-                removedAt: new Date(),
-                removedReason: JudicialRecordFileRemovedReason.Reviewed,
+        // The reviewer has to have been able to read what they decide on
+        if (reference === null) {
+            throw new SimpleError({
+                code: 'judicial_record_document_removed',
+                message: 'The document of this judicial record is no longer stored',
+                human: $t('%aBf'),
+                statusCode: 409,
             });
+        }
 
-            record.reviewDecision = request.outcome;
-            record.reviewedAt = new Date();
-            record.reviewDetails = JudicialRecordReviewDetails.create({
-                userId: request.reviewer.id,
-                name: request.reviewer.name,
-                email: request.reviewer.email,
-                organizationId: request.reviewer.organizationId,
-                comment: keepsComment ? comment : null,
-            });
-
-            await record.save();
-
-            await this.removeDocument(record.id, reference);
+        record.file = JudicialRecordFile.create({
+            reference: null,
+            removedAt: new Date(),
+            removedReason: JudicialRecordFileRemovedReason.Reviewed,
         });
+
+        record.reviewDecision = outcome;
+        record.reviewedAt = new Date();
+        record.reviewDetails = JudicialRecordReviewDetails.create({
+            userId: request.reviewer.id,
+            name: request.reviewer.name,
+            email: request.reviewer.email,
+            organizationId: request.reviewer.organizationId,
+            // An approval says all it has to say; a comment on one would be a note about the member that nobody
+            // asked for and that the member then reads about themselves
+            comment: needsComment ? comment : null,
+        });
+
+        await record.save();
+
+        await this.removeDocument(record.id, reference);
     }
 
     /**
@@ -256,6 +278,27 @@ export class JudicialRecordService {
             await record.save();
             await this.removeDocument(record.id, null);
         });
+    }
+
+    /** Re-evaluate the member without the extract before removing it and all review data. */
+    private static async removeIfNoLongerRequired(member: Member): Promise<void> {
+        const records = await MemberResponsibilityRecord.where({ memberId: member.id });
+        const organizations = await this.getOrganizations(records);
+        const { status } = await this.getStatus(member, null, { records, organizations });
+
+        if (status !== JudicialRecordStatus.NotRequired) {
+            throw new SimpleError({
+                code: 'judicial_record_still_required',
+                message: 'The member still holds a responsibility that requires a judicial record',
+                human: $t(
+                    `{name} heeft nog een functie waarvoor een uittreksel vereist is. Pas eerst de functies van {name} aan, en verwijder het uittreksel daarna.`,
+                    { name: member.details.firstName },
+                ),
+                statusCode: 409,
+            });
+        }
+
+        await this.removeCurrentRecord(member.id);
     }
 
     /**
@@ -414,29 +457,12 @@ export class JudicialRecordService {
 
         this.assertFeatureEnabled(platform, organizations);
 
-        const minimumAges = await getJudicialRecordMinimumAges(organizations);
         const stored =
             (await JudicialRecord.select().where('memberId', member.id).fetch())[0] ?? null;
 
-        const { status, description } = JudicialRecordHelper.getForMember({
-            firstName: member.details.firstName,
-            birthDay: member.details.birthDay,
-            responsibilities: records.map((record) => ({
-                startDate: record.startDate,
-                endDate: record.endDate,
-                minimumAge: minimumAges.get(record.responsibilityId) ?? null,
-            })),
-            record:
-                stored === null
-                    ? null
-                    : {
-                          reviewDecision: stored.reviewDecision,
-                          identityMatches: stored.identityHash === member.identityHash,
-                          // A new delivery replaces the row, so the row is as old as the extract on it
-                          deliveredAt: stored.createdAt,
-                          reviewedAt: stored.reviewedAt,
-                          hasDocument: (stored.file?.reference ?? null) !== null,
-                      },
+        const { status, description } = await this.getStatus(member, stored, {
+            records,
+            organizations,
         });
 
         if (status === JudicialRecordStatus.NotRequired) {
@@ -468,6 +494,39 @@ export class JudicialRecordService {
                 statusCode: 400,
             });
         }
+    }
+
+    /** The status `stored` gives the member today, or the one they would have without a record when it is null. */
+    private static async getStatus(
+        member: Member,
+        stored: JudicialRecord | null,
+        {
+            records,
+            organizations,
+        }: { records: MemberResponsibilityRecord[]; organizations: Organization[] },
+    ): Promise<JudicialRecordForMember> {
+        const minimumAges = await getJudicialRecordMinimumAges(organizations);
+
+        return JudicialRecordHelper.getForMember({
+            firstName: member.details.firstName,
+            birthDay: member.details.birthDay,
+            responsibilities: records.map((record) => ({
+                startDate: record.startDate,
+                endDate: record.endDate,
+                minimumAge: minimumAges.get(record.responsibilityId) ?? null,
+            })),
+            record:
+                stored === null
+                    ? null
+                    : {
+                          reviewDecision: stored.reviewDecision,
+                          identityMatches: stored.identityHash === member.identityHash,
+                          // A new delivery replaces the row, so the row is as old as the extract on it
+                          deliveredAt: stored.createdAt,
+                          reviewedAt: stored.reviewedAt,
+                          hasDocument: (stored.file?.reference ?? null) !== null,
+                      },
+        });
     }
 
     /**

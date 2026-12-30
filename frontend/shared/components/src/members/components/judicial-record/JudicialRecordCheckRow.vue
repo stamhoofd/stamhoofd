@@ -1,53 +1,40 @@
 <template>
-    <STListItem class="judicial-record-check-row left-center" :class="{'is-pending': isPending}">
+    <STListItem left-align="center" data-testid="judicial-record-check">
         <template #left>
-            <STThumbnail size="large" :icon="icon" :variant="variant" :badge="badge.icon" :badge-variant="badge.variant" />
+            <STIcon :name="getIcon(check)" size="medium" />
         </template>
 
-        <h3 class="style-title-list">
-            {{ title }}
-        </h3>
-        <p v-if="reason" class="style-description-small">
-            {{ reason }}
-        </p>
+        <STListItemTitle :title="getTitle(check)" />
+
+        <template v-if="appearance" #right>
+            <STIcon :name="appearance.icon" :variant="appearance.variant" :label="appearance.label" size="medium" />
+        </template>
     </STListItem>
 </template>
 
 <script setup lang="ts">
-import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
-import STListItem from '#layout/STListItem.vue';
-import { JudicialRecordCheckResult, JudicialRecordCheckStatus } from '@stamhoofd/structures';
+import type { JudicialRecordCheck, JudicialRecordCheckResult } from '@stamhoofd/structures';
+import { JudicialRecordCheckStatus } from '@stamhoofd/structures';
+import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
-import { getJudicialRecordCheckBadge, getJudicialRecordCheckVariant, useJudicialRecordCheckTranslations } from './useJudicialRecordCheckTranslations';
+import { useJudicialRecordCheckTranslations } from './useJudicialRecordCheckTranslations';
 
 const props = defineProps<{
-    result: JudicialRecordCheckResult;
+    check: JudicialRecordCheck;
 
-    /** The backend's sentence, or null when the row above already said it. */
-    reason: string | null;
+    /** Null while the checks are still running, which is not the same as a check without a verdict. */
+    result: JudicialRecordCheckResult | null;
 }>();
 
 const { getTitle, getIcon } = useJudicialRecordCheckTranslations();
 
-/**
- * The title is ours, the reason is the backend's. The checks lean on packages that already answer
- * with a sentence meant for whoever uploaded the file - which step of the signature refused it,
- * which limit a pdf did not fit - so re-wording that here would throw away the part that tells
- * someone what to do about it.
- */
-const title = computed(() => getTitle(props.result.check));
-const icon = computed(() => getIcon(props.result.check));
-const variant = computed(() => getJudicialRecordCheckVariant(props.result.status));
-const badge = computed(() => getJudicialRecordCheckBadge(props.result.status));
-const isPending = computed(() => props.result.status === JudicialRecordCheckStatus.Pending);
+const appearances: Record<JudicialRecordCheckStatus, { icon: string; variant?: IconVariant; label: string }> = {
+    [JudicialRecordCheckStatus.Passed]: { icon: 'success', variant: 'success', label: $t('In orde') },
+    [JudicialRecordCheckStatus.Failed]: { icon: 'canceled', variant: 'error', label: $t('Niet in orde') },
+    [JudicialRecordCheckStatus.Pending]: { icon: 'help', label: $t('Niet gecontroleerd') },
+};
+const appearance = computed(() => props.result === null ? null : appearances[props.result.status]);
 </script>
-
-<style lang="scss">
-@use "@stamhoofd/scss/base/variables" as *;
-
-.judicial-record-check-row {
-    &.is-pending > .main > div > .middle > h3 {
-        color: $color-gray-text;
-    }
-}
-</style>

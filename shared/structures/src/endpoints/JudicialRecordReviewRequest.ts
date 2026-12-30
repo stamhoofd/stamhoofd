@@ -9,23 +9,26 @@ import {
 
 import { EncryptedItemKeys } from '../EncryptionKey.js';
 import {
+    JudicialRecordReviewAction,
     JudicialRecordReviewDetails,
     JudicialRecordReviewDecision,
 } from '../members/JudicialRecordReview.js';
 
-/**
- * The outcome a reviewer recorded for a delivered extract.
- *
- * `UnderReview` is refused by the endpoint rather than left out of the decoder: the four outcomes are one enum
- * on the wire, and a second one holding three of them would have to be kept in step with it forever.
- */
+/** The submitted action may remove the record without persisting a decision. */
 export class JudicialRecordReviewRequest extends AutoEncoder {
-    @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
-    reviewDecision: JudicialRecordReviewDecision;
+    @field({ decoder: new EnumDecoder(JudicialRecordReviewAction) })
+    reviewDecision: JudicialRecordReviewAction;
 
     /** The reason for a rejection for now. */
     @field({ decoder: StringDecoder, nullable: true })
     comment: string | null = null;
+
+    /**
+     * `JudicialRecordReviewView.recordId` of the extract the reviewer looked at, so a decision never lands on
+     * a newer one. Null for clients that do not know it.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    recordId: string | null = null;
 }
 
 /**
@@ -35,6 +38,10 @@ export class JudicialRecordReviewRequest extends AutoEncoder {
  * and what they wrote down. The member blob carries the status alone.
  */
 export class JudicialRecordReviewView extends AutoEncoder {
+    /** Send this along with the decision. Every delivery has its own id. */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    recordId: string | null = null;
+
     @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
     reviewDecision: JudicialRecordReviewDecision;
 

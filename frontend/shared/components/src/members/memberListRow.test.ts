@@ -273,7 +273,7 @@ test('wraps the full judicial record status in both lists on a narrow screen', (
     for (const row of rows) {
         (row.element as HTMLElement).style.width = '200px';
         const detail = row.get('.fact');
-        expect(detail.text()).toBe('Uittreksel uit het strafregister Ontbreekt');
+        expect(detail.text()).toBe('Uittreksel uit het strafregister Ontbrekend');
         const text = detail.element;
         expect(text.clientWidth).toBeGreaterThan(0);
         expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);

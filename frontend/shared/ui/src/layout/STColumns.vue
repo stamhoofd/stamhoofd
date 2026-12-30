@@ -18,6 +18,10 @@ defineSlots<{
 .st-columns {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
-    gap: 25px 20px;
+    gap: 25px 35px;
+
+    // A list widens itself by the padding of the view, which would run its lines into the next column. The 15px that
+    // remain are part of its rows, so the gap makes room for them.
+    --st-horizontal-padding: 0px;
 }
 </style>
