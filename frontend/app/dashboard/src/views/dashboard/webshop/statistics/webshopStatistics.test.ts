@@ -272,14 +272,26 @@ describe('options', () => {
         const orders = [createOrder([createItem(barbecue, { options: [choose(first, 0), choose(second, 1)] }), createItem(barbecue, { amount: 2, options: [choose(first, 1), choose(second, 0)] }), createItem(barbecue, { options: [choose(first, 0), choose(second, 0)] })])];
         const [row] = getProductsByCategory(orders, null, null)[0].rows;
         expect(row.children?.map(({ name, amount }) => [name, amount])).toEqual([['Worst + Ribbetjes', 3], ['Worst + Worst', 1]]);
-        expect(getOptionMenus(orders, null)).toMatchObject([{ rows: [{ name: 'Worst', amount: 5 }, { name: 'Ribbetjes', amount: 3 }] }]);
+        expect(getOptionMenus(orders, null, null)).toMatchObject([{ rows: [{ name: 'Worst', amount: 5 }, { name: 'Ribbetjes', amount: 3 }] }]);
+    });
+
+    test('[Regression] a menu or option with another name is still the same one', () => {
+        const createSauce = (name: string, sausage: string) => OptionMenu.create({ id: 'sauce', name, options: [Option.create({ id: 'a', name: sausage }), Option.create({ id: 'b', name: 'Mayonaise' })] });
+        const createProduct = (menu: OptionMenu) => Product.create({ id: 'fries', name: 'Frieten', optionMenus: [menu] });
+        const [before, after] = [createSauce('Saus', 'Ketchup'), createSauce('Dipsaus', 'Curryketchup')];
+        const orders = [before, before, after].map(menu => createOrder([createItem(createProduct(menu), { options: [choose(menu, 0)] })])).concat(createOrder([createItem(createProduct(before), { options: [choose(before, 1)] })]));
+        const webshop = PrivateWebshop.create({ products: [createProduct(after)] });
+        expect(getOptionMenus(orders, null, webshop)).toMatchObject([{ name: 'Dipsaus', rows: [{ name: 'Curryketchup', amount: 3 }, { name: 'Mayonaise', amount: 1 }] }]);
+        expect(getProductsByCategory(orders, null, webshop)[0].rows[0].children?.map(({ name, amount }) => [name, amount])).toEqual([['Curryketchup', 3], ['Mayonaise', 1]]);
+        // Also when it is not in the webshop anymore
+        expect(getOptionMenus(orders, null, null)).toHaveLength(1);
     });
 
     test('keeps two different questions with the same options apart', () => {
         const [vegetarian, parking] = [createMenu('Vegetarisch', ['Ja', 'Nee']), createMenu('Parking', ['Ja', 'Nee'])];
         const product = Product.create({ name: 'Menu', optionMenus: [vegetarian, parking] });
         const orders = [createOrder([createItem(product, { options: [choose(vegetarian, 0), choose(parking, 1)] }), createItem(product, { options: [choose(vegetarian, 1), choose(parking, 0)] })])];
-        expect(getOptionMenus(orders, null).map(({ name }) => name)).toEqual(['Vegetarisch', 'Parking']);
+        expect(getOptionMenus(orders, null, null).map(({ name }) => name)).toEqual(['Vegetarisch', 'Parking']);
         expect(getProductsByCategory(orders, null, null)[0].rows[0].children?.map(({ name }) => name)).toEqual(['Ja + Nee', 'Nee + Ja']);
     });
 });

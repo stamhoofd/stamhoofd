@@ -135,7 +135,8 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
         }
     }
 
-    const { isLive, isStarted, start: startLive, stop: stopLive } = useLiveUpdates(update);
+    let running: Promise<void> | null = null;
+    const { isLive, isStarted, start: startLive, stop: stopLive } = useLiveUpdates(() => running = update());
 
     function clearStatistics() {
         orders.value = null;
@@ -213,6 +214,9 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
     }
 
     async function retry() {
+        // An update that is still running would put its older orders back
+        stopLive();
+        await running?.catch(() => {});
         failed.value = false;
         errorText.value = '';
         await load();

@@ -150,6 +150,7 @@ export function useStatisticsChart({ metric, metricNames, name, orders, filtered
         const other = metric.value === StatisticsMetric.Scans ? null : comparedOrders.value;
         const scanShares = isScanTotal ? values.map(value => value === null ? null : value / tickets * 100) : [];
         return {
+            name: metricNames.value[metric.value],
             label: !other ? metricNames.value[metric.value] : isWithWebshop.value ? name.value : $t('Deze periode'),
             labels: dates.map(date => getLabel(date, interval, days)),
             titles: dates.map(date => getTitle(date, interval)),

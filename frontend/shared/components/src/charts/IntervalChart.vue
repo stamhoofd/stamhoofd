@@ -2,7 +2,7 @@
     <div class="interval-chart">
         <span ref="colors" class="colors" aria-hidden="true"><i class="primary" /><i class="fill-start" /><i class="fill-end" /><i class="compare" /><i class="text" /><i class="grid" /><i class="cursor-line" /><i class="surface" /><i class="dark" /><i class="tooltip" /><i class="border" /></span>
         <div class="canvas">
-            <canvas ref="canvas" role="img" :aria-label="[label, compare?.label].filter(Boolean).join(', ')" />
+            <canvas ref="canvas" role="img" :aria-label="[...new Set([name, label, compare?.label])].filter(Boolean).join(', ')" />
         </div>
     </div>
 </template>
@@ -13,6 +13,8 @@ import type { ChartConfiguration, ChartDataset, Plugin, Point, Scale, Scriptable
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 
 const props = withDefaults(defineProps<{
+    /** What the values are, such as “Omzet”, for screen readers. */
+    name?: string;
     /** Name of the drawn values, such as “2026”. */
     label: string;
     /** Short names of the intervals, below the axis. */
@@ -29,6 +31,7 @@ const props = withDefaults(defineProps<{
     /** Moves to the next values. Turn it off for values that change without the user asking for others, such as while loading. */
     animated?: boolean;
 }>(), {
+    name: undefined,
     maximum: undefined,
     compare: null,
     animated: true,

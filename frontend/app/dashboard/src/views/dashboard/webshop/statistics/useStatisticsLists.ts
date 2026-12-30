@@ -71,7 +71,7 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
         ].filter(Boolean).join(' · ');
     }
 
-    const optionMenus = computed(() => getOptionMenus(selected.value, scope.value));
+    const optionMenus = computed(() => getOptionMenus(selected.value, scope.value, webshop.value));
     const moments = computed(() => getCheckoutMoments(selected.value, scope.value));
     const answers = computed(() => questions.value.map(question => ({ question, rows: getAnswerRows(selected.value, question, scope.value, rowType.value) })).filter(({ rows }) => rows.length));
     // With only online payments, every order is paid right away

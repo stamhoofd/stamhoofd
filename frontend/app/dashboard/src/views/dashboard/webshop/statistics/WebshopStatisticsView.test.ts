@@ -471,6 +471,34 @@ test('loads again after a failure', async () => {
     await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
 });
 
+test('[Regression] trying again waits for an update that is still running', async () => {
+    const { manager, context } = await openStatistics();
+    let finish!: () => void;
+    const download = vi.mocked(manager.orders.fetchAllUpdated).mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' })).mockReturnValueOnce(new Promise(resolve => finish = resolve));
+    renderStatistics(manager, context);
+    const button = page.getByTestId('statistics-failed').getByRole('button');
+    await expect.element(button).toBeInTheDocument();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.poll(() => download.mock.calls.length).toBe(2);
+    await button.click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(download).toHaveBeenCalledTimes(2);
+    finish();
+    await expect.poll(() => download.mock.calls.length).toBe(3);
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
+});
+
+test('[Regression] the prices of an article that has one price now are no buttons', async () => {
+    const { manager, context } = await openStatistics();
+    const product = Product.create({ name: 'Toegang', prices: ['Volwassene', 'Kind'].map(name => ProductPrice.create({ name, price: 10_0000 })) });
+    const items = product.prices.map(productPrice => CartItem.create({ product, productPrice, calculatedPrices: [CartItemPrice.create({ price: 10_0000 })] }));
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id, data: OrderData.create({ cart: Cart.create({ items }) }) })]);
+    vi.mocked(manager.loadWebshopIfNeeded).mockResolvedValue(PrivateWebshop.create({ products: [Product.create({ ...product, prices: [product.prices[0]] })] }));
+    renderStatistics(manager, context);
+    await expect.element(page.getByTestId('statistics-product-row').first()).toHaveTextContent('Kind');
+    await expect.element(page.getByTestId('statistics-price')).not.toBeInTheDocument();
+});
+
 test('[Regression] shows the page once a webshop without orders loads after a failure', async () => {
     const { manager, context } = await openStatistics();
     vi.spyOn(manager.orders, 'stream').mockResolvedValue(0);
@@ -609,11 +637,16 @@ test('[Regression] the comparison moves along while the page stays open without 
 });
 
 test('[Regression] hides the other webshop as soon as its access is gone', async () => {
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(() => Toast.removeListener(toasts));
     const { otherManager, revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
     await expect.element(revenue).toHaveTextContent('100%');
     await otherManager.rememberOrderDenial(otherManager.syncSignal);
     await expect.element(revenue).not.toHaveTextContent('100%');
     await expect.element(revenue).toHaveTextContent('€ 20');
+    await expect.element(page.getByRole('button', { name: 'Vergelijken met: Niet vergelijken' })).toBeInTheDocument();
+    expect(toasts).toHaveLength(1);
 });
 
 test('[Regression] own dates that cannot be read do not reset the other choices', async () => {

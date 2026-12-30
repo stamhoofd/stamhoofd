@@ -22,13 +22,15 @@ function getProductThumbnail(product: Product): StatisticsRow['thumbnail'] {
  * The chosen options together. The order of the choices does not matter in menus that only differ in their number: first
  * a sausage and then ribs is the same plate as first ribs and then a sausage.
  */
-function getCombination(options: CartItemOption[]) {
+function getCombination(chosen: CartItemOption[], findOption: ReturnType<typeof createOptionFinder>) {
+    const options = chosen.map(findOption);
     const menus = options.map(({ optionMenu }) => getMenuKey(optionMenu));
     const choices = options
         .map(({ option, optionMenu }, index) => ({
             id: `${menus[index]}\n${normalizeName(option.name)}`,
             name: option.name,
             menu: menus.indexOf(menus[index]),
+            // An option that was removed from the webshop comes first
             index: optionMenu.options.findIndex(({ id }) => id === option.id),
         }))
         .sort((a, b) => a.menu - b.menu || a.index - b.index);
@@ -36,9 +38,9 @@ function getCombination(options: CartItemOption[]) {
 }
 
 /** The prices of an article with the options below them, or only the options of an article with one price. */
-function getVariants(items: CartItem[], getPriceName: (item: CartItem) => string): StatisticsRow[] {
+function getVariants(items: CartItem[], getPriceName: (item: CartItem) => string, findOption: ReturnType<typeof createOptionFinder>): StatisticsRow[] {
     const getOptions = (items: CartItem[]) => group(items.filter(item => item.options.length), item => ({
-        ...getCombination(item.options),
+        ...getCombination(item.options, findOption),
         amount: item.amount,
         price: item.getPriceWithDiscounts(),
     }));
@@ -109,6 +111,15 @@ function createPriceNamer(webshop: PrivateWebshop | null) {
     };
 }
 
+/** The chosen option and its menu as they are now in the webshop, such as with their new names. */
+function createOptionFinder(webshop: PrivateWebshop | null) {
+    const menus = new Map((webshop?.products ?? []).flatMap(product => product.optionMenus).map(menu => [menu.id, menu]));
+    return ({ option, optionMenu }: CartItemOption) => {
+        const menu = menus.get(optionMenu.id) ?? optionMenu;
+        return { optionMenu: menu, option: menu.options.find(({ id }) => id === option.id) ?? option };
+    };
+}
+
 /** What the row of an article always has. */
 function createProductRow(webshop: PrivateWebshop | null) {
     const findProduct = createProductFinder(webshop);
@@ -142,6 +153,7 @@ export function getProductsByCategory(orders: PrivateOrderWithTickets[], scope: 
     const getStock = (products: Product[], onlyTickets: boolean) => showStock ? getOccupancy(getTotalCapacity(products, webshop, scope), onlyTickets) : undefined;
     const getProduct = createProductRow(webshop);
     const getPriceName = createPriceNamer(webshop);
+    const findOption = createOptionFinder(webshop);
     const rows = group(items, item => ({ ...getProduct(item.product), amount: item.amount, price: item.getPriceWithDiscounts() }));
     if (showStock && orders.length) {
         const sold = new Set(rows.map(({ id }) => id));
@@ -154,7 +166,7 @@ export function getProductsByCategory(orders: PrivateOrderWithTickets[], scope: 
         const product = current.get(row.id);
         const sold = itemsByProduct.get(row.id) ?? [];
         row.occupancy = product && getStock([product], product.type === ProductType.Ticket);
-        row.children = getVariants(sold, getPriceName);
+        row.children = getVariants(sold, getPriceName, findOption);
         row.hasPrices = sold.some(item => item.product.prices.length > 1);
         for (const child of row.hasPrices && showStock ? row.children : []) {
             const price = product?.prices.find(({ id }) => id === child.id);
@@ -209,20 +221,22 @@ function getMenuKey(menu: OptionMenu) {
  * menu here, and so are those with the same options that only differ in their number, such as the first and the second
  * piece of meat of a barbecue. The same options alone are not enough: that can be yes and no for two different questions.
  */
-export function getOptionMenus(orders: PrivateOrderWithTickets[], scope: ItemScope): { id: string; name: string; rows: StatisticsRow[] }[] {
-    const menus: { id: string; names: Set<string>; optionKeys: Set<string>; choices: { name: string; amount: number }[] }[] = [];
+export function getOptionMenus(orders: PrivateOrderWithTickets[], scope: ItemScope, webshop: PrivateWebshop | null): { id: string; name: string; rows: StatisticsRow[] }[] {
+    const findOption = createOptionFinder(webshop);
+    const menus: { id: string; ids: Set<string>; names: Set<string>; optionKeys: Set<string>; choices: { name: string; amount: number }[] }[] = [];
     for (const item of orders.flatMap(order => getItems(order, scope))) {
-        for (const { option, optionMenu } of item.options) {
+        for (const { option, optionMenu } of item.options.map(findOption)) {
             const name = optionMenu.name.trim();
             const optionKey = getOptionKey(optionMenu);
-            let menu = menus.find(({ names, optionKeys }) => [...names].some(other => normalizeName(other) === normalizeName(name) || (optionKeys.has(optionKey) && getUnnumberedName(other) === getUnnumberedName(name))));
+            let menu = menus.find(({ ids, names, optionKeys }) => ids.has(optionMenu.id) || [...names].some(other => normalizeName(other) === normalizeName(name) || (optionKeys.has(optionKey) && getUnnumberedName(other) === getUnnumberedName(name))));
             if (!menu) {
-                menu = { id: optionMenu.id, names: new Set(), optionKeys: new Set(), choices: [] };
+                menu = { id: optionMenu.id, ids: new Set(), names: new Set(), optionKeys: new Set(), choices: [] };
                 menus.push(menu);
             }
             if (![...menu.names].some(other => normalizeName(other) === normalizeName(name))) {
                 menu.names.add(name);
             }
+            menu.ids.add(optionMenu.id);
             menu.optionKeys.add(optionKey);
             menu.choices.push({ name: option.name.trim(), amount: item.amount });
         }

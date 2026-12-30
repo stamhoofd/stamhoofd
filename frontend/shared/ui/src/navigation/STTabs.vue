@@ -34,9 +34,10 @@
 </template>
 
 <script setup lang="ts" generic="T">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useResizeObserver } from '../hooks/useResizeObserver.ts';
 import STIcon from '../typography/STIcon.vue';
+import { useTabIndicator } from './useTabIndicator.ts';
 import { useTabKeyboard } from './useTabKeyboard.ts';
 
 /** The selected value: one of the items. No tab is selected for another value. */
@@ -84,17 +85,7 @@ function getTab(index: number) {
 }
 
 // The line below the selected tab, which slides to the next selected tab
-const indicator = ref<{ x: number; width: number } | null>(null);
-
-function updateIndicator() {
-    const tab = getTab(selectedIndex.value);
-    const next = tab && tab.offsetWidth ? { x: tab.offsetLeft, width: tab.offsetWidth } : null;
-    if (next?.x !== indicator.value?.x || next?.width !== indicator.value?.width) {
-        indicator.value = next;
-    }
-}
-
-onMounted(updateIndicator);
+const { indicator, updateIndicator } = useTabIndicator(() => getTab(selectedIndex.value));
 useResizeObserver(tabElements, updateIndicator);
 
 // A selected tab outside the visible part is shown right away, once the bar has a size

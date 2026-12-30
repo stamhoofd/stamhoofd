@@ -41,6 +41,17 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
         loading.value = false;
     }
 
+    /** Stops comparing. A download that fails because the access is gone also reports that itself. */
+    function fail(current: WebshopManager, error: unknown) {
+        if (manager !== current) {
+            return;
+        }
+        close();
+        stop();
+        compared.value = null;
+        onFailed(error);
+    }
+
     async function load(current: WebshopManager) {
         const { id, meta } = current.preview;
         let orders: PrivateOrderWithTickets[] = [];
@@ -74,14 +85,14 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
         manager = current;
         loading.value = true;
         // Also when another tab finds out
-        unsubscribe = current.onOrderAccessDenied(() => compared.value = null);
+        unsubscribe = current.onOrderAccessDenied(() => fail(current, current.orderAccessError()));
         try {
             // The offline copy can be old, and would replace the webshop in the menu
             await current.loadWebshop(false).catch(() => signal.throwIfAborted());
             await load(current);
         } catch (error) {
             if (!isSyncCancelled(signal, error)) {
-                onFailed(error);
+                fail(current, error);
             }
         } finally {
             if (manager === current) {

@@ -37,7 +37,7 @@
                         </span>
                     </button>
                 </div>
-                <div v-if="indicator && !loading" class="indicator" :class="{ animated }" :style="indicator" />
+                <div v-if="indicator && !loading" class="indicator" :class="{ animated }" :style="{ transform: `translate(${indicator.x}px, ${indicator.y}px)`, width: `${indicator.width}px`, height: `${indicator.height}px` }" />
             </div>
             <div class="content" :aria-busy="loading || undefined">
                 <svg v-if="loading" class="chart-skeleton" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -56,10 +56,11 @@
 <script lang="ts" setup>
 import STSkeleton from '@stamhoofd/ui/feedback/STSkeleton.vue';
 import STCard from '@stamhoofd/ui/layout/STCard.vue';
+import { useTabIndicator } from '@stamhoofd/ui/navigation/useTabIndicator.ts';
 import { useTabKeyboard } from '@stamhoofd/ui/navigation/useTabKeyboard.ts';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import StatisticsRing from './StatisticsRing.vue';
 import type { StatisticsMetricTab } from './StatisticsMetricTab';
 import type { StatisticsMetric } from './webshopStatistics';
@@ -96,24 +97,20 @@ const tabIndex = computed(() => Math.max(0, selectedIndex.value));
 const getTab = (index: number) => list.value?.children[index] as HTMLElement | undefined;
 
 // The surface behind the selected tab
-const indicator = ref<{ transform: string; width: string; height: string } | null>(null);
+const { indicator, updateIndicator } = useTabIndicator(() => getTab(selectedIndex.value));
 const animated = ref(false);
 
-function updateIndicator(animate: boolean) {
-    const tab = getTab(selectedIndex.value);
-    const next = tab?.offsetWidth ? { transform: `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`, width: `${tab.offsetWidth}px`, height: `${tab.offsetHeight}px` } : null;
-    if (next?.transform !== indicator.value?.transform || next?.width !== indicator.value?.width || next?.height !== indicator.value?.height) {
+function moveIndicator(animate: boolean) {
+    if (updateIndicator()) {
         animated.value = animate;
-        indicator.value = next;
     }
 }
 
-onMounted(() => updateIndicator(false));
 // Follows the tabs at once when they get another size or place
-useResizeObserver(tabs, () => updateIndicator(false));
+useResizeObserver(tabs, () => moveIndicator(false));
 watch(selectedIndex, async () => {
     await nextTick();
-    updateIndicator(true);
+    moveIndicator(true);
 });
 
 const onKeydown = useTabKeyboard({

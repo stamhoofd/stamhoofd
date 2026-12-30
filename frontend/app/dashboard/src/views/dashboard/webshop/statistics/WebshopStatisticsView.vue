@@ -79,7 +79,7 @@
                         </template>
                     </StatisticsTitle>
                     <STSecondaryText v-if="getCategoryTotal(category)" :label="getCategoryTotal(category)" class="subtitle" data-testid="statistics-category-total" />
-                    <StatisticsRows :rows="category.rows" :format-amount="formatItems" :type="showsScans ? 'progress' : rowType" :highest="highestProduct" :total="showsScans ? undefined : { ...category.total, name: hasCategories ? category.name : undefined }" :selectable="category.selectable" :selectable-prices="!hasPriceFilter" :format-missing="formatMissingScans" @select="row => selectArticles([row])" @select-price="selectPrice" />
+                    <StatisticsRows :rows="category.rows" :format-amount="formatItems" :type="showsScans ? 'progress' : rowType" :highest="highestProduct" :total="showsScans ? undefined : { ...category.total, name: hasCategories ? category.name : undefined }" :selectable="category.selectable" :selectable-prices="!hasPriceFilter && !!filters.items.price" :format-missing="formatMissingScans" @select="row => selectArticles([row])" @select-price="selectPrice" />
                     <STSeparator />
                 </template>
 
