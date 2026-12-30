@@ -23,7 +23,11 @@ export function useLiveUpdates(update: () => Promise<void>) {
         timer = isStarted ? setTimeout(run, Math.max(interval, duration * pauseFactor)) : null;
     }
 
-    async function run() {
+    function run() {
+        updateIfVisible().catch(console.error);
+    }
+
+    async function updateIfVisible() {
         // Continues with the event that ends this
         if (!isStarted || isRunning || document.visibilityState !== 'visible' || !navigator.onLine) {
             return;

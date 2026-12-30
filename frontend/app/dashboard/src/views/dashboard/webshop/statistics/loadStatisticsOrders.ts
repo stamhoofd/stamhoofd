@@ -31,7 +31,7 @@ export function getFingerprint(orders: PrivateOrderWithTickets[]) {
  * `onProgress` is only called when there is more than one page to download.
  * Resolves to the sync error if the offline orders were complete enough to use them, and to the version of what was read.
  */
-export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, onProgress?: (progress: StatisticsProgress | null) => void): Promise<{ syncError: unknown; version: string }> {
+export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, onProgress?: (progress: StatisticsProgress | null) => void): Promise<{ syncError: Error | null; version: string }> {
     const signal = manager.syncSignal;
     const { orders, tickets, settings } = manager;
 
@@ -41,7 +41,7 @@ export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (o
     signal.throwIfAborted();
 
     // Show one sync warning only if the offline cache can still be read in full.
-    let syncError: unknown;
+    let syncError = null as Error | null;
     const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
         signal.throwIfAborted();
         // Another tab can finish or clear the cache without updating this manager's sync state.
@@ -50,7 +50,7 @@ export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (o
         }
         signal.throwIfAborted();
         reportBrowserException('browser.dashboard.webshop_statistics_view', error);
-        syncError ??= error;
+        syncError ??= error as Error;
     };
 
     await orders.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'orders' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));

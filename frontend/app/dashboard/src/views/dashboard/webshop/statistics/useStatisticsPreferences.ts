@@ -27,9 +27,9 @@ function getValid<T extends string>(value: unknown, values: T[]): T | undefined 
 }
 
 function parseRange(json: string | null): DateRange | undefined {
-    const saved = json ? JSON.parse(json) : null;
-    const start = new Date(saved?.start);
-    const end = new Date(saved?.end);
+    const saved = (json ? JSON.parse(json) : null) as { start: string; end: string } | null;
+    const start = new Date(saved?.start ?? NaN);
+    const end = new Date(saved?.end ?? NaN);
     return start <= end ? { start, end } : undefined;
 }
 
