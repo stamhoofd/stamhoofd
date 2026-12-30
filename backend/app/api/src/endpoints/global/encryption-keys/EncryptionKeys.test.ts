@@ -460,6 +460,18 @@ describe('Encryption keys', () => {
             { field: 'prfSalt', value: undefined },
             { field: 'name', value: undefined },
             { field: 'algorithm', value: 65536 },
+            // Only the algorithms of @stamhoofd/encryption
+            { field: 'algorithm', value: 2 },
+            { field: 'algorithm', value: 65535 },
+            // Not a point on the curve, and not the length of a public key
+            { field: 'publicKey', value: Buffer.alloc(133, 7).toString('base64url') },
+            { field: 'publicKey', value: Helper.publicKey().slice(0, -4) },
+            // Not base64url, and too short to contain a private key
+            { field: 'encryptedPrivateKey', value: 'not base64url!' },
+            { field: 'encryptedPrivateKey', value: Buffer.alloc(28, 1).toString('base64url') },
+            // Would make every unlock of the level fail
+            { field: 'prfSalt', value: 'not base64url!' },
+            { field: 'prfSalt', value: Buffer.alloc(31, 1).toString('base64url') },
             { field: 'publicKey', value: '' },
             { field: 'publicKey', value: 'a'.repeat(10_001) },
             { field: 'encryptedPrivateKey', value: '' },
@@ -505,8 +517,8 @@ describe('Encryption keys', () => {
         });
     });
 
-    describe('algorithm range', () => {
-        test.each([1, 65535])('algorithm %i is accepted', async (algorithm) => {
+    describe('algorithm', () => {
+        test.each([1])('algorithm %i is accepted', async (algorithm) => {
             const organization = await new OrganizationFactory({}).create();
             const user = await Helper.admin(organization);
             const challenge = await Helper.requestChallenge(organization, user);

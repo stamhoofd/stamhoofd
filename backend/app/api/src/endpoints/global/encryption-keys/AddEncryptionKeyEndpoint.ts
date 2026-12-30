@@ -3,6 +3,12 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
+    EncryptionError,
+    validateEncryptedPrivateKey,
+    validatePrfSalt,
+    validatePublicKey,
+} from '@stamhoofd/encryption';
+import {
     EncryptionKey,
     WebauthnChallenge,
     WebauthnChallengePurpose,
@@ -29,8 +35,8 @@ const MIN_ALGORITHM = 1;
 const MAX_ALGORITHM = 65535;
 
 /**
- * The key material of the browser is opaque for the server. These limits only keep
- * nonsense out of the database; they leave room for larger (post-quantum) keys.
+ * These limits only keep nonsense out of the database; they leave room for larger (post-quantum)
+ * keys. See validateKeyMaterial for the form.
  */
 const MAX_PUBLIC_KEY_LENGTH = 10_000;
 const MAX_ENCRYPTED_PRIVATE_KEY_LENGTH = 20_000;
@@ -72,6 +78,7 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
         // Validate before the challenge is consumed, so a typo does not cost a new touch
         const name = request.body.name.trim();
         this.validate(request.body, name);
+        await this.validateKeyMaterial(request.body);
 
         const challenge = await WebauthnChallenge.consumeForUser(
             user.id,
@@ -148,6 +155,33 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
 
         const [struct] = await EncryptionKeyService.getStructures([key]);
         return new Response(struct);
+    }
+
+    /**
+     * A public key that cannot be encrypted for would break every later encryption for the
+     * level, and a salt that cannot be decoded every unlock. Whether the public key belongs to the
+     * encrypted private key cannot be checked here: only the security key can open that.
+     */
+    private async validateKeyMaterial(body: AddEncryptionKeyRequest) {
+        const checks = {
+            publicKey: () => validatePublicKey(body.publicKey, body.algorithm),
+            encryptedPrivateKey: () => validateEncryptedPrivateKey(body.encryptedPrivateKey),
+            prfSalt: () => validatePrfSalt(body.prfSalt),
+        };
+        for (const [field, check] of Object.entries(checks)) {
+            try {
+                await check();
+            } catch (error) {
+                if (error instanceof EncryptionError) {
+                    throw invalidField(
+                        error.code === 'unsupported_algorithm' ? 'algorithm' : field,
+                        error.message,
+                        $t('De beveiligingssleutel is ongeldig. Probeer opnieuw.'),
+                    );
+                }
+                throw error;
+            }
+        }
     }
 
     private validate(body: AddEncryptionKeyRequest, name: string) {

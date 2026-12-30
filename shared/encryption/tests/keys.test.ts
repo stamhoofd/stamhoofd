@@ -6,6 +6,9 @@ import {
     EncryptionError,
     PRF_SALT,
     unlockPrivateKey,
+    validateEncryptedPrivateKey,
+    validatePrfSalt,
+    validatePublicKey,
 } from '../src/index.js';
 import { createKeyPair, getPrivateKeyHandle } from '../src/keys.js';
 import { createTestSecurityKey, tamper } from './helpers.js';
@@ -52,6 +55,73 @@ describe('createKeyPair', () => {
         await expect(
             createKeyPair(new Uint8Array(32), 2 as EncryptionAlgorithm),
         ).rejects.toMatchObject({ code: 'unsupported_algorithm' });
+    });
+});
+
+describe('validatePublicKey', () => {
+    test('accepts the public key of a new key pair', async () => {
+        const key = await createTestSecurityKey('key-1');
+
+        await expect(validatePublicKey(key.stored.publicKey, algorithm)).resolves.toBeUndefined();
+    });
+
+    test.each([
+        ['a key of another length', (publicKey: string) => publicKey.slice(0, -4)],
+        ['a point that is not on the curve', (publicKey: string) => tamper(publicKey, 10)],
+        ['a value that is not base64url', () => 'not base64url!'],
+        ['an empty value', () => ''],
+    ])('rejects %s', async (_, change) => {
+        const key = await createTestSecurityKey('key-1');
+
+        await expect(
+            validatePublicKey(change(key.stored.publicKey), algorithm),
+        ).rejects.toMatchObject({
+            code: 'invalid_input',
+        });
+    });
+
+    test.each([0, 2, 65535])('rejects the unknown algorithm %i', async (unknown) => {
+        const key = await createTestSecurityKey('key-1');
+
+        await expect(validatePublicKey(key.stored.publicKey, unknown)).rejects.toMatchObject({
+            code: 'unsupported_algorithm',
+        });
+    });
+});
+
+describe('validatePrfSalt', () => {
+    test('accepts the salt of new keys', () => {
+        expect(() => validatePrfSalt(PRF_SALT)).not.toThrow();
+    });
+
+    test.each([
+        ['31 bytes', Buffer.alloc(31, 1).toString('base64url')],
+        ['33 bytes', Buffer.alloc(33, 1).toString('base64url')],
+        ['a value that is not base64url', Buffer.alloc(32, 0xff).toString('base64')],
+        ['a length that base64url cannot have', 'a'.repeat(41)],
+        ['an empty value', ''],
+    ])('rejects %s', (_, salt) => {
+        expect(() => validatePrfSalt(salt)).toThrow(
+            expect.objectContaining({ code: 'invalid_input' }),
+        );
+    });
+});
+
+describe('validateEncryptedPrivateKey', () => {
+    test('accepts the encrypted private key of a new key pair', async () => {
+        const key = await createTestSecurityKey('key-1');
+
+        expect(() => validateEncryptedPrivateKey(key.stored.encryptedPrivateKey)).not.toThrow();
+    });
+
+    test.each([
+        ['only a nonce and a tag', Buffer.alloc(28, 1).toString('base64url')],
+        ['a value that is not base64url', Buffer.alloc(200, 0xff).toString('base64')],
+        ['an empty value', ''],
+    ])('rejects %s', (_, encryptedPrivateKey) => {
+        expect(() => validateEncryptedPrivateKey(encryptedPrivateKey)).toThrow(
+            expect.objectContaining({ code: 'invalid_input' }),
+        );
     });
 });
 

@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 /**
  * A security key (passkey or hardware key) of an organization or of the platform.
  *
- * The browser encrypts sensitive data for the `publicKey` of every active key, so only the
+ * Sensitive data is encrypted for the `publicKey` of every active key, so only the
  * holders of a key can read it. A security key is not a login method and does not count as
  * two-factor authentication: it has nothing to do with WebauthnCredential.
  */
@@ -150,8 +150,42 @@ export class EncryptionKey extends QueryableModel {
     }
 
     /**
+     * The active keys that data of a level is encrypted for: the keys of the level and, for
+     * an organization, also the keys of the platform. Keys of the level come first.
+     *
+     * With `lock`, the keys of both levels (pending ones included) are read with a shared
+     * lock, which has to happen inside a transaction. Until that transaction ends, no key of
+     * these levels can be added, approved or deleted: data that is stored in the same
+     * transaction is wrapped for exactly the keys that are active when it commits, and a
+     * change of the keys that waits for the lock sees that data.
+     */
+    static async getActiveForData(
+        organizationId: string | null,
+        options: { lock?: boolean } = {},
+    ): Promise<EncryptionKey[]> {
+        const levels = organizationId === null ? [null] : [organizationId, null];
+        const keys: EncryptionKey[] = [];
+
+        for (const level of levels) {
+            if (options.lock) {
+                keys.push(...(await this.lockLevel(level, 'share')).filter((k) => k.isActive));
+            } else {
+                keys.push(
+                    ...(await this.select()
+                        .where('organizationId', level)
+                        .where('approvedAt', SQLWhereSign.NotEqual, null)
+                        .orderBy('createdAt')
+                        .orderBy('id')
+                        .fetch()),
+                );
+            }
+        }
+        return keys;
+    }
+
+    /**
      * The keys of one level, pending keys included, locked until the transaction ends. Take the
-     * lock of an organization before the one of the platform.
+     * lock of an organization before the one of the platform, like `getActiveForData`.
      *
      * `update` also waits until no transaction is storing data for these keys, and makes new ones
      * wait: use it to change which keys are active. No key can be added to a locked level either,
