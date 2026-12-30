@@ -13,25 +13,34 @@ function renderAbovePlan(clickThrough: boolean) {
         h('div', { style: 'position: absolute; inset: 0', onClick: onPlan }),
         h(STFloatingPanel, { clickThrough, style: 'position: absolute; top: 20px; left: 20px' }, {
             default: () => 'Klik op elke hoek',
-            actions: () => h(STButton, { variant: 'text', size: 'small', onClick: onButton }, () => 'Annuleren'),
+            actions: () => [
+                h(STButton, { size: 'small' }, () => 'Klaar'),
+                h(STButton, { variant: 'text', size: 'small', onClick: onButton }, () => 'Annuleren'),
+            ],
         }),
     ]));
-    // What is at the text of the panel, for a real click
+    // Click what is really there, like a mouse
+    const clickAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement).click();
     const clickText = () => {
         const { x, y, width, height } = screen.getByText('Klik op elke hoek').element().getBoundingClientRect();
-        (document.elementFromPoint(x + width / 2, y + height / 2) as HTMLElement).click();
+        clickAt(x + width / 2, y + height / 2);
     };
-    return { screen, onPlan, onButton, clickText };
+    const clickBetweenButtons = () => {
+        const { right, y, height } = screen.getByRole('button', { name: 'Klaar' }).element().getBoundingClientRect();
+        clickAt(right + 2, y + height / 2);
+    };
+    return { screen, onPlan, onButton, clickText, clickBetweenButtons };
 }
 
-test('a click on the text reaches the plan below a click-through panel', async () => {
-    const { screen, onPlan, onButton, clickText } = renderAbovePlan(true);
+test('a click next to the buttons reaches the plan below a click-through panel', async () => {
+    const { screen, onPlan, onButton, clickText, clickBetweenButtons } = renderAbovePlan(true);
     clickText();
-    expect(onPlan).toHaveBeenCalledOnce();
+    clickBetweenButtons();
+    expect(onPlan).toHaveBeenCalledTimes(2);
 
     await screen.getByRole('button', { name: 'Annuleren' }).click();
     expect(onButton).toHaveBeenCalledOnce();
-    expect(onPlan).toHaveBeenCalledOnce();
+    expect(onPlan).toHaveBeenCalledTimes(2);
 });
 
 test('a panel keeps clicks by default', () => {

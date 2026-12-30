@@ -79,9 +79,9 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** Shows the error border, e.g. when the parent rejects the value. Out of range or invalid text always shows it. */
     invalid?: boolean;
-    /** Small for a side panel with many fields next to each other. Its padding is `--st-number-input-padding`, for a mark on top of the field. */
+    /** Small for a side panel with many fields next to each other. For a letter or icon in the field, use `mark` or `icon`. */
     size?: 'small' | 'medium';
-    /** One letter that says what the number is, where there is no room for a label above the field, e.g. `B` for the width. Screen readers only read `label`. */
+    /** One letter that says what the number is, where there is no room for a label above the field, e.g. `B` for the width. Screen readers only read `label`: also show it to others, e.g. in a tooltip on the field. */
     mark?: string;
     /** Icon instead of a letter as `mark`. */
     icon?: string;
@@ -273,6 +273,12 @@ defineExpose({
     .clear > .left {
         > input, > div {
             padding-right: var(--st-number-input-mark-width);
+        }
+
+        // A long number ends before the mark
+        > div {
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
     }
 

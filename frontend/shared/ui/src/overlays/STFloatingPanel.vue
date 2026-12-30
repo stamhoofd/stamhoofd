@@ -13,7 +13,7 @@
 withDefaults(defineProps<{
     /** Row for a short text with buttons next to it, column for icon buttons below each other. */
     direction?: 'row' | 'column';
-    /** Clicks and drags on the text and around the actions reach what is below the panel, e.g. a plan you draw on. */
+    /** Clicks and drags next to the actions reach what is below the panel, e.g. a plan you draw on. */
     clickThrough?: boolean;
 }>(), {
     direction: 'row',
@@ -67,7 +67,7 @@ defineSlots<{
     &[data-direction='column'] {
         padding: 8px;
 
-        // Icon buttons react to a click up to halfway the next one
+        // Room for the touch area around the icon buttons
         > .actions {
             flex-direction: column;
             gap: 16px;
@@ -77,7 +77,7 @@ defineSlots<{
     &[data-click-through] {
         pointer-events: none;
 
-        > .actions {
+        > .actions > :slotted(*) {
             pointer-events: auto;
         }
     }

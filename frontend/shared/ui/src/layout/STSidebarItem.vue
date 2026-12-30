@@ -30,7 +30,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** A small STIcon or STSpinner that shows a state, e.g. a lock. Part of the button. */
+    /** A small STIcon or STSpinner that shows a state, e.g. a lock. Part of the button, so its `label` is read with the name of the item. */
     right?(): unknown;
     /** Small icon buttons with their own action, e.g. to delete the item. */
     actions?(): unknown;
@@ -53,7 +53,7 @@ defineSlots<{
         }
     }
 
-    &:has(> .main:active) {
+    &:not([data-selected]):has(> .main:active) {
         background: $color-background-shade-darker;
     }
 

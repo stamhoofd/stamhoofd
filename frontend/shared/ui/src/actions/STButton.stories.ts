@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { landscapePhoto } from '../../tests/sampleImages.ts';
+import STNumberInput from '../inputs/STNumberInput.vue';
 import STIcon from '../typography/STIcon.vue';
 import STButton from './STButton.vue';
 
@@ -141,7 +142,7 @@ export const FullWidth: Story = {
 /** Een `outline` knop zonder tekst is vierkant. In een grid wordt ze zo breed als haar kolom, zoals de knoppen om te spiegelen in de plattegrondbouwer. */
 export const OutlineIconOnly: Story = {
     render: () => ({
-        components: { STButton },
+        components: { STButton, STNumberInput },
         template: `
             <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
                 <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" />
@@ -149,7 +150,8 @@ export const OutlineIconOnly: Story = {
                 <STButton variant="outline" size="large" icon="mirror-horizontal" label="Horizontaal spiegelen" />
                 <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" disabled />
                 <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" loading />
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 90px;">
+                <div style="display: grid; grid-template-columns: 82px 1fr 1fr; align-items: center; gap: 6px; width: 176px;">
+                    <STNumberInput size="small" mark="B" label="Breedte" :fraction-digits="0" :model-value="320" />
                     <STButton variant="outline" size="small" icon="mirror-horizontal" label="Horizontaal spiegelen" />
                     <STButton variant="outline" size="small" icon="mirror-vertical" label="Verticaal spiegelen" />
                 </div>

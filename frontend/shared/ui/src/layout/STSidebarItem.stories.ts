@@ -43,7 +43,7 @@ const list = {
             <STSidebarItem label="Balkon" icon="seat" :count="64" />
             <STSidebarItem label="Een zone met een heel lange naam" icon="seat" :count="12" />
             <STSidebarItem label="Podium" icon="flag">
-                <template #right><STIcon name="lock" size="small" /></template>
+                <template #right><STIcon name="lock" size="small" label="Vergrendeld" /></template>
             </STSidebarItem>
             <STSidebarItem label="Afbeelding" icon="image">
                 <template #right><STSpinner size="small" /></template>
