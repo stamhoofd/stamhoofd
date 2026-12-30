@@ -1,9 +1,10 @@
 import { EmailMocker } from '@stamhoofd/email';
-import type { Organization } from '@stamhoofd/models';
+import type { Member, Organization } from '@stamhoofd/models';
 import {
     Email,
     EmailRecipient,
     EmailTemplateFactory,
+    JudicialRecord,
     MemberFactory,
     MemberResponsibilityRecordFactory,
     OrganizationFactory,
@@ -13,6 +14,8 @@ import {
 import {
     BooleanStatus,
     EmailTemplateType,
+    JudicialRecordFile,
+    JudicialRecordReviewDecision,
     judicialRecordFeatureFlag,
     MemberDetails,
     MemberResponsibility,
@@ -37,7 +40,12 @@ describe('cron.judicial-record-emails', () => {
             judicialRecordMinimumAge: 16,
         }).create();
 
-        await new EmailTemplateFactory({ type: EmailTemplateType.JudicialRecordRequired }).create();
+        for (const type of [
+            EmailTemplateType.JudicialRecordRequired,
+            EmailTemplateType.JudicialRecordReminder,
+        ]) {
+            await new EmailTemplateFactory({ type }).create();
+        }
     });
 
     afterAll(async () => {
@@ -280,6 +288,69 @@ describe('cron.judicial-record-emails', () => {
             await sendJudicialRecordEmails();
 
             expect(await getSentEmails()).toHaveLength(2);
+        });
+
+        describe('reminders', () => {
+            /** Pretends the emails of this member were sent at `date`. */
+            async function setEmailedAt(member: Member, date: Date) {
+                await EmailRecipient.update()
+                    .set('createdAt', date)
+                    .where('memberId', member.id)
+                    .update();
+            }
+
+            const firstRun = new Date('2026-01-15T09:05:00Z');
+
+            test.each([
+                { date: '2026-02-14T09:00:00Z', expected: [] },
+                {
+                    date: '2026-02-15T09:00:00Z',
+                    expected: [EmailTemplateType.JudicialRecordReminder],
+                },
+                {
+                    date: '2026-07-14T09:00:00Z',
+                    expected: [EmailTemplateType.JudicialRecordReminder],
+                },
+                {
+                    date: '2026-07-15T09:00:00Z',
+                    expected: [EmailTemplateType.JudicialRecordRequired],
+                },
+                // E.g. the approval expired
+                {
+                    date: '2029-01-15T09:00:00Z',
+                    expected: [EmailTemplateType.JudicialRecordRequired],
+                },
+            ])('emailed on 2026-01-15, run on $date sends $expected', async (scenario) => {
+                const member = await createMember(await createOrganization());
+                await sendJudicialRecordEmails(firstRun);
+                await setEmailedAt(member, firstRun);
+
+                await sendJudicialRecordEmails(new Date(scenario.date));
+
+                const [first, ...next] = await getSentEmails();
+                expect(first.subject).toBe(EmailTemplateType.JudicialRecordRequired);
+                expect(next.map((email) => email.subject)).toEqual(scenario.expected);
+                for (const email of next) {
+                    expect(email.html).toContain(`/start/strafregister/${member.id}`);
+                }
+            });
+
+            test('no reminder is sent once the extract is uploaded', async () => {
+                const member = await createMember(await createOrganization());
+                await sendJudicialRecordEmails(firstRun);
+                await setEmailedAt(member, firstRun);
+
+                const record = new JudicialRecord();
+                record.memberId = member.id;
+                record.identityHash = member.identityHash!;
+                record.reviewDecision = JudicialRecordReviewDecision.UnderReview;
+                record.file = JudicialRecordFile.create({ reference: 'extract.pdf' });
+                await record.save();
+
+                await sendJudicialRecordEmails(new Date('2026-02-20T09:00:00Z'));
+
+                expect(await getSentEmails()).toHaveLength(1);
+            });
         });
     });
 
