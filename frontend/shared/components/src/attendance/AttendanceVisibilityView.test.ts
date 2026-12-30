@@ -1,6 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { File, Image } from '@stamhoofd/structures';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -12,15 +13,15 @@ vi.mock('#members/PlatformFamilyManager.ts', () => ({ usePlatformFamilyManager: 
 
 const image = Image.create({ source: new File({ id: 'a', server: 'https://example.com', path: 'a', size: 1 }) });
 
-function renderView({ canChangePicture = false, nickname = null as string | null, picture = null as Image | null, needsPictureConsent = false } = {}) {
+function renderView({ canChangePicture = false, nickname = null as string | null, picture = null as Image | null, needsPictureConsent = false, isEditing = false, showInAttendances = null as boolean | null, pictureConsent = null as boolean | null } = {}) {
     const { member, organization } = createTaxCertificateMember();
-    Object.assign(member.member.details, { firstName: 'Mats', nickname });
+    Object.assign(member.member.details, { firstName: 'Mats', nickname, profilePicture: picture, profilePictureConsent: picture && pictureConsent !== null ? ProfilePictureConsent.create({ pictureId: picture.id, value: pictureConsent }) : null });
     const pop = vi.fn().mockResolvedValue(undefined);
     const onSaved = vi.fn().mockResolvedValue(undefined);
     save.mockReset();
     save.mockResolvedValue(undefined);
     const screen = render(AttendanceVisibilityView, {
-        props: { member, attendance: OwnAttendance.create({ eventId: 'event', memberId: member.id, picture, needsPictureConsent }), canChangePicture, onSaved },
+        props: { member, attendance: OwnAttendance.create({ eventId: 'event', memberId: member.id, picture, needsPictureConsent, showInAttendances }), canChangePicture, isEditing, onSaved },
         global: {
             provide: { reactive_navigation_pop: pop, $context: { organization } },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
@@ -86,4 +87,22 @@ test('only asks about the picture after it was replaced', async () => {
     await screen.getByTestId('attendance-name').click();
     await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
     expect(getSaved()).toMatchObject({ showInAttendances: { value: true }, profilePictureConsent: { pictureId: image.id, value: false } });
+});
+
+test('someone who changes their choice can become anonymous, also when the picture is new', async () => {
+    const { screen, getSaved, pop } = renderView({ canChangePicture: true, picture: image, needsPictureConsent: true, showInAttendances: true, isEditing: true });
+    await screen.getByTestId('attendance-anonymous').click();
+    await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
+    expect(getSaved()).toMatchObject({ showInAttendances: { value: false } });
+});
+
+test.each([
+    [{ showInAttendances: null }, 'attendance-picture'],
+    [{ showInAttendances: false }, 'attendance-anonymous'],
+    [{ showInAttendances: true, pictureConsent: false }, 'attendance-name'],
+    [{ showInAttendances: true, pictureConsent: true }, 'attendance-picture'],
+])('highlights the current choice: %o', async (options, button) => {
+    const { screen } = renderView({ canChangePicture: true, picture: image, isEditing: true, ...options });
+    await expect.element(screen.getByTestId(button)).toHaveClass('primary');
+    expect(screen.container.querySelectorAll('.primary')).toHaveLength(1);
 });

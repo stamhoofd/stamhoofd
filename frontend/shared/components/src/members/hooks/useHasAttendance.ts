@@ -5,8 +5,8 @@ import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFe
 import type { ComputedRef } from 'vue';
 import { computed } from 'vue';
 
-/** Whether a member has a nickname, and chooses if other members can see them: only where attendance is turned on. */
-export function useHasNickname(getMember: () => PlatformMember): ComputedRef<boolean> {
+/** Whether attendance is turned on for a member. Only then they have a nickname, and choose if other members can see them. */
+export function useHasAttendance(getMember: () => PlatformMember): ComputedRef<boolean> {
     const currentOrganization = useOrganization();
     const platform = usePlatform();
 

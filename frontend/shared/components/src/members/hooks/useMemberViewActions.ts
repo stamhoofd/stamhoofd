@@ -9,6 +9,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useChooseGroupForMember } from '#members/checkout/useCheckoutRegisterItem.ts';
 import { useEditMember } from '#members/hooks/useEditMember.ts';
+import { useMemberNickname } from '#members/hooks/useMemberNickname.ts';
 import { usePlatformFamilyManager } from '#members/PlatformFamilyManager';
 import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { computed } from 'vue';
@@ -20,6 +21,7 @@ export function useMemberViewActions(member: PlatformMember) {
     const dismiss = useDismiss();
     const platformFamilyManager = usePlatformFamilyManager();
     const chooseGroupForMember = useChooseGroupForMember();
+    const { hasNickname, editText: nicknameText, edit: editNickname } = useMemberNickname(() => member);
 
     async function editMember() {
         await $editMember(member, { title: $t('%XO') });
@@ -65,6 +67,7 @@ export function useMemberViewActions(member: PlatformMember) {
     return computed<SecondaryViewAction[]>(() => [
         { name: $t('%fk', { member: member.patchedMember.firstName }), placement: 'main', action: addRegistration },
         { name: $t('%XO'), placement: 'icon', icon: 'edit', testId: 'edit-member-button', action: editMember },
+        { name: nicknameText.value, icon: 'label', enabled: hasNickname.value, action: editNickname },
         { name: $t('%ek'), icon: 'trash', destructive: true, enabled: member.patchedMember.registrations.length === 0, action: deleteMember },
     ]);
 }

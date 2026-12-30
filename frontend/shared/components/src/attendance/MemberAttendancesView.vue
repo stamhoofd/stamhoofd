@@ -27,6 +27,12 @@
                 </STList>
             </template>
         </template>
+        <div v-if="visibility" class="visibility" data-testid="member-visibility">
+            <STSecondaryText :label="visibility" />
+            <STButton v-if="canHide" variant="text" size="small" :loading="hiding" data-testid="hide-member" @click="hide">
+                {{ $t('Maak anoniem') }}
+            </STButton>
+        </div>
     </STView>
 </template>
 
@@ -46,17 +52,22 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '#filt
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
+import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { usePatchMemberDetails } from '#members/hooks/usePatchMemberDetails.ts';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { baseInMemoryFilterCompilers, BooleanStatus, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, LimitedFilteredRequest, MemberDetails } from '@stamhoofd/structures';
 import type { MemberAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { getEventTypes } from '@stamhoofd/structures/helpers/getEventTypes.js';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STProportionBar from '@stamhoofd/ui/feedback/STProportionBar.vue';
@@ -80,12 +91,48 @@ const props = defineProps<{
 
 const organization = useOrganization();
 const platform = usePlatform();
+const auth = useAuth();
+const patchDetails = usePatchMemberDetails();
 const errors = useErrors();
 const present = usePresent();
 const eventsFetcher = useEventsObjectFetcher();
 const { load: loadAttendances } = useMemberAttendances();
 const attendances = ref(null) as Ref<MemberAttendance[] | null>;
 const title = computed(() => $t('Aanwezigheden van {name}', { name: props.member.patchedMember.details.firstName }));
+
+/** Who sees the member at activities. Null until the member or a parent was asked. */
+const visibility = computed(() => {
+    const { showInAttendances, publicName: name, profilePicture, pictureConsent } = props.member.patchedMember.details;
+    if (!showInAttendances) {
+        return null;
+    }
+    if (!showInAttendances.value) {
+        return $t('{name} is anoniem voor andere leden. Enkel het lid of de ouders kunnen dit wijzigen.', { name });
+    }
+    return profilePicture && !pictureConsent
+        ? $t('Andere leden zien of {name} naar activiteiten komt, zonder profielfoto.', { name })
+        : $t('Andere leden zien of {name} naar activiteiten komt.', { name });
+});
+const canHide = computed(() => !!props.member.patchedMember.details.showInAttendances?.value && auth.canAccessPlatformMember(props.member, PermissionLevel.Write));
+const hiding = ref(false);
+
+async function hide() {
+    const { publicName: name } = props.member.patchedMember.details;
+    if (hiding.value || !await CenteredMessage.confirm({
+        title: $t('{name} anoniem maken?', { name }),
+        description: $t('Andere leden zien dan enkel nog een anoniem lid. Enkel het lid of de ouders kunnen dit terugdraaien.'),
+        confirmText: $t('Maak anoniem'),
+    })) {
+        return;
+    }
+    hiding.value = true;
+    try {
+        await patchDetails(props.member, MemberDetails.patch({ showInAttendances: BooleanStatus.create({ value: false }) }));
+    } catch (error) {
+        Toast.fromError(error).show();
+    }
+    hiding.value = false;
+}
 
 onMounted(load);
 
@@ -189,6 +236,14 @@ async function open(attendance: MemberAttendance) {
     align-items: center;
     min-height: 34px;
     margin: 0 0 12px;
+}
+
+.visibility {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-top: 20px;
 }
 
 .proportions {

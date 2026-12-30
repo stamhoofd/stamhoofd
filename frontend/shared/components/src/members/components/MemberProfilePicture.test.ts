@@ -1,4 +1,5 @@
-import { MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
+import { BooleanStatus, File, Image, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { render } from 'vitest-browser-vue';
 import { expect, test } from 'vitest';
 import MemberProfilePicture from './MemberProfilePicture.vue';
@@ -23,4 +24,36 @@ test.each([[true, 1], [false, 0]])('the picture is a button only when the member
 
     expect(container.querySelector('[data-initials]')).not.toBeNull();
     expect(container.querySelectorAll('button')).toHaveLength(buttons);
+});
+
+const picture = Image.create({ source: new File({ id: 'a', server: 'https://example.com', path: 'a', size: 1 }) });
+const visible = BooleanStatus.create({ value: true });
+
+test.each([
+    ['a parent', {}, true],
+    ['an administrator', { app: 'dashboard' }, false],
+    ['an administrator who looks at the account', { user: { impersonatedBy: { id: 'admin', email: 'admin@example.com' } } }, false],
+    ['a parent of an anonymous member', { showInAttendances: null }, false],
+    ['a parent without a picture', { profilePicture: null }, false],
+    ['a parent without attendance', { flags: [] }, false],
+])('whether %s can choose who sees the picture', (_, { app = 'registration', user = null, flags = [attendanceFeatureFlag], showInAttendances = visible, profilePicture = picture }: { app?: string; user?: object | null; flags?: string[]; showInAttendances?: BooleanStatus | null; profilePicture?: Image | null }, expected) => {
+    const platform = Platform.create({});
+    platform.config.featureFlags = flags;
+    const family = new PlatformFamily({ platform });
+    const member = new PlatformMember({
+        family,
+        member: MemberWithRegistrationsBlob.create({ details: MemberDetails.create({ firstName: 'Lotte', lastName: 'Peeters', profilePicture, showInAttendances }) }),
+    });
+    family.add(member);
+
+    const { container } = render(MemberProfilePicture, {
+        props: { member, editable: true },
+        global: {
+            directives: { tooltip: {} },
+            provide: { $context: { organization: null, platform, user }, stamhoofd_app: app },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+        },
+    });
+
+    expect(container.querySelector('[data-testid="picture-privacy-button"]') !== null).toBe(expected);
 });

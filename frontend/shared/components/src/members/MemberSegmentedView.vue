@@ -1,6 +1,6 @@
 <template>
     <div class="st-view member-segmented-view">
-        <STNavigationBar :title="member.member.details.name">
+        <STNavigationBar :title="nickname ?? member.member.details.name">
             <template #right>
                 <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
@@ -14,7 +14,8 @@
                 <span v-if="showProfilePictures" class="block-icon">
                     <MemberProfilePicture :member="member" :editable="hasWrite" />
                 </span>
-                <span class="icon-spacer">{{ member.member.details.firstName }}</span>
+                <span class="icon-spacer">{{ nickname ?? member.member.details.firstName }}</span>
+                <STButton v-if="nickname && hasWrite" variant="icon" size="small" icon="edit" :label="nicknameText" data-testid="edit-nickname-button" @click="editNickname" />
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
             </h1>
@@ -45,6 +46,8 @@ import { useMemberTrust } from '../attendance/useMemberTrust.ts';
 import NewMemberNotice from '../attendance/NewMemberNotice.vue';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
+import { useMemberNickname } from '#members/hooks/useMemberNickname.ts';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -140,6 +143,7 @@ const canTrust = computed(() => !!organization.value
 const trust = useMemberTrust(member, canTrust);
 const attendances = useMemberAttendances();
 const buildActions = useMemberActions();
+const { hasNickname, nickname, editText: nicknameText, edit: editNickname } = useMemberNickname(() => member.value);
 
 function getBuilder() {
     return buildActions({
@@ -158,6 +162,16 @@ async function showContextMenu(event: MouseEvent) {
 
     const actions = await getBuilder().getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
     actions.push(...trust.getActions());
+    if (hasNickname.value && hasWrite.value) {
+        actions.push(new InMemoryTableAction<PlatformMember>({
+            name: nicknameText.value,
+            icon: 'label',
+            priority: 1,
+            groupIndex: 7,
+            singleSelection: true,
+            handler: editNickname,
+        }));
+    }
     if (attendances.canView(member.value)) {
         // Next to the history
         actions.push(new InMemoryTableAction<PlatformMember>({

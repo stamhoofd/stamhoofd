@@ -1,5 +1,5 @@
 <template>
-    <div v-if="own.length" ref="box" class="container" data-testid="attendance-answer-box">
+    <div v-if="own.length" class="container" data-testid="attendance-answer-box">
         <STSeparator />
         <template v-if="own.length === 1 && own[0].isSelf">
             <STStatusPicker
@@ -13,15 +13,16 @@
             <STSecondaryText v-if="own[0].reason" class="below" :label="$t('Reden: {reason}', { reason: own[0].reason })" />
         </template>
         <STList v-else>
-            <STListItem v-for="member of own" :key="member.memberId" :data-member-id="member.memberId" left-align="center" data-testid="attendance-answer-row">
+            <STListItem v-for="member of own" :key="member.memberId" left-align="center" data-testid="attendance-answer-row">
                 <template #left>
                     <AttendanceThumbnail :person="member" />
                 </template>
                 <STListItemTitle :title="member.firstName" />
-                <STSecondaryText :label="[getAnswerStatus(member.answer).label, member.reason].filter(text => !!text).join(' · ')" />
+                <STSecondaryText v-if="getDescription(member)" :label="getDescription(member)" />
                 <template #right>
                     <STStatusPicker
                         size="small"
+                        :labels="labels"
                         :model-value="member.answer"
                         :options="getAnswerOptions({ allowMaybe })"
                         :label="$t('Komt {name}?', { name: member.firstName })"
@@ -36,25 +37,32 @@
         <STMessageBox v-if="notRegisteredText" class="below" data-testid="attendance-not-registered">
             {{ notRegisteredText }}
         </STMessageBox>
+        <STButton v-if="membersWithChoice.length" class="below" variant="text" size="small" icon="eye" data-testid="attendance-visibility-button" @click="editVisibility">
+            {{ $t('Wat andere leden zien') }}
+        </STButton>
     </div>
 </template>
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
+import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useUser } from '#hooks/useUser.ts';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import type { PlatformFamily } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendeesVisibility } from '@stamhoofd/structures/attendance/Attendance.js';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STStatusPicker from '@stamhoofd/ui/inputs/STStatusPicker.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import { bottomSheetMaxWidth } from '@stamhoofd/ui/overlays/usePositionableSheet.ts';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, useTemplateRef } from 'vue';
+import { computed } from 'vue';
 import { askAttendanceReason } from './askAttendanceReason.ts';
 import { getAnswerOptions, getAnswerStatus, getOwnAnswerOptions } from './attendanceStatus.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
@@ -69,9 +77,16 @@ const props = defineProps<{
     canRegister: boolean;
 }>();
 
-const { presentPositionableSheet } = usePositionableSheet();
+const present = usePresentLoaded();
 const user = useUser();
-const box = useTemplateRef<HTMLElement>('box');
+const deviceWidth = useDeviceWidth();
+const labels = computed(() => {
+    if (deviceWidth.value > bottomSheetMaxWidth) {
+        return 'all';
+    }
+    // On small phones a text next to the icon leaves no room for the name
+    return deviceWidth.value >= 370 ? 'selected' : 'none';
+});
 const own = computed(() => props.attendance.data?.own ?? []);
 const canAnswer = computed(() => props.attendance.data?.canAnswer ?? false);
 const allowMaybe = computed(() => props.attendance.data?.allowMaybe ?? true);
@@ -90,6 +105,10 @@ const notRegisteredText = computed(() => {
         : $t('{names} zijn nog niet ingeschreven. Dat doe je apart, met de knop Inschrijven.', { names });
 });
 
+function getDescription(member: OwnAttendance) {
+    return [labels.value === 'none' ? getAnswerStatus(member.answer).label : null, member.reason].filter(text => !!text).join(' · ');
+}
+
 function answer(member: OwnAttendance, answer: AttendanceAnswer | null) {
     if (answer) {
         void props.attendance.answer(member, answer);
@@ -106,23 +125,44 @@ function askVisibility(memberId: string) {
     if (member.showInAttendances !== null && !member.needsPictureConsent) {
         return;
     }
-    if (user.value?.impersonatedBy) {
+    openVisibility(member, { isEditing: false });
+}
+
+function openVisibility(member: OwnAttendance, { isEditing }: { isEditing: boolean }) {
+    const data = props.attendance.data;
+    if (!data || user.value?.impersonatedBy) {
         // An administrator who looks at the account can't choose for the member
         return;
     }
-    const platformMember = props.family.members.find(m => m.id === memberId);
+    const platformMember = props.family.members.find(m => m.id === member.memberId);
     if (!platformMember) {
         return;
     }
-    const anchor = box.value?.querySelector(`[data-member-id="${memberId}"]`) ?? box.value;
-    presentPositionableSheet({ currentTarget: anchor } as unknown as MouseEvent, {
+    present({
         components: [AsyncComponent(() => import('./AttendanceVisibilityView.vue'), {
             member: platformMember,
             attendance: member,
             canChangePicture: data.canChangePictures,
+            isEditing,
             onSaved: async () => await props.attendance.reload(),
         })],
-    }, { width: 440, padding: 4, minimumHeight: 460 }).catch(console.error);
+        modalDisplayStyle: document.documentElement.clientWidth <= bottomSheetMaxWidth ? 'bottom-sheet' : 'sheet',
+    }).catch(console.error);
+}
+
+/** Who made the choice before, and can change it here. */
+const membersWithChoice = computed(() => user.value?.impersonatedBy ? [] : own.value.filter(member => member.showInAttendances !== null));
+
+async function editVisibility(event: MouseEvent) {
+    if (membersWithChoice.value.length === 1) {
+        openVisibility(membersWithChoice.value[0], { isEditing: true });
+        return;
+    }
+    await new ContextMenu([membersWithChoice.value.map(member => new ContextMenuItem({
+        name: member.firstName,
+        description: member.showInAttendances ? $t('Zichtbaar') : $t('Anoniem'),
+        action: () => openVisibility(member, { isEditing: true }),
+    }))]).show({ button: event.currentTarget as HTMLElement, yOffset: 5 });
 }
 
 function askQuestions(member: OwnAttendance, answer: AttendanceAnswer) {

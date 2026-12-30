@@ -1,8 +1,5 @@
 import type { MemberDetails } from '@stamhoofd/structures';
-import {
-    getFamilyPictureConsent,
-    ProfilePictureConsent,
-} from '@stamhoofd/structures/members/ProfilePictureConsent.js';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { Context } from '../helpers/Context.js';
 
 /**
@@ -40,11 +37,15 @@ export class MemberVisibilityService {
         }
 
         const picture = details.profilePicture;
-        const value = getFamilyPictureConsent(details, previous.profilePicture);
-        if (picture && value !== null && details.pictureConsent === null) {
+        if (
+            picture &&
+            picture.id !== previous.profilePicture?.id &&
+            details.pictureConsent === null
+        ) {
+            // They chose this picture themselves: their previous choice stays, and otherwise they agree
             details.profilePictureConsent = ProfilePictureConsent.create({
                 pictureId: picture.id,
-                value,
+                value: details.profilePictureConsent?.value ?? true,
             });
         }
     }

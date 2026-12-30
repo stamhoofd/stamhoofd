@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Member, Organization, User } from '@stamhoofd/models';
-import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, Platform, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { appToUri, BooleanStatus, EventMeta, File, Image, MemberDetails, NamedObject, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -117,8 +117,58 @@ test.describe('Attendance', () => {
         // Not asked again
         await row.getByRole('radio', { name: 'Misschien' }).check({ force: true });
         await page.getByRole('button', { name: 'Geen reden' }).click();
-        await expect(row).toContainText('Misschien');
+        await expect(row.getByRole('radio', { name: 'Misschien' })).toBeChecked();
         await expect(question).toHaveCount(0);
+    });
+
+    test('a parent sets a nickname and hides the picture, and an administrator makes the member anonymous', async ({ page, browser }) => {
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = [profilePictureFeatureFlag];
+        await platform.save();
+        lotte.details.showInAttendances = BooleanStatus.create({ value: true });
+        lotte.details.profilePicture = Image.create({ source: new File({ id: 'new', server: 'https://example.com', path: 'new.png', size: 1 }) });
+        lotte.details.profilePictureConsent = ProfilePictureConsent.create({ pictureId: lotte.details.profilePicture.id, value: true });
+        await lotte.save();
+        const getDetails = async () => (await MemberModel.getByID(lotte.id))!.details;
+
+        await signIn(page, parent);
+        await page.goto(`${WorkerData.urls.registration(organization.uri)}/leden`);
+        await page.getByTestId('open-member-button').filter({ hasText: 'Lotte' }).click();
+        const view = page.getByTestId('member-view');
+        await view.getByTestId('view-actions-more').click();
+        await page.getByText('Bijnaam instellen').click();
+        await page.getByTestId('nickname-input').fill('Otter');
+        await page.getByTestId('edit-nickname-view').getByTestId('save-button').click();
+        await expect(view.locator('main h1')).toContainText('Otter');
+        await expect(view.getByTestId('edit-nickname-button')).toBeVisible();
+        expect((await getDetails()).nickname).toBe('Otter');
+
+        await view.getByTestId('edit-nickname-button').click();
+        await page.getByTestId('nickname-input').fill('');
+        await page.getByTestId('edit-nickname-view').getByTestId('save-button').click();
+        await expect(view.locator('main h1')).toContainText('Lotte Peeters');
+        await expect(view.getByTestId('edit-nickname-button')).toHaveCount(0);
+        expect((await getDetails()).nickname).toBeNull();
+
+        await view.getByTestId('picture-privacy-button').click();
+        await page.getByText('Toon aan andere leden').click();
+        await expect.poll(async () => (await getDetails()).pictureConsent).toBe(false);
+
+        const context = await browser.newContext();
+        const adminPage = await context.newPage();
+        await signIn(adminPage, admin);
+        await adminPage.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
+        await adminPage.getByRole('button', { name: 'Open Lotte Peeters' }).click();
+        const memberView = adminPage.locator('.member-segmented-view');
+        await expect(memberView.locator('main h1')).toContainText('Lotte');
+        await memberView.locator('button.more').first().click();
+        await adminPage.getByText('Aanwezigheden', { exact: true }).last().click();
+        await expect(adminPage.getByTestId('member-visibility')).toContainText('zonder profielfoto');
+        await adminPage.getByTestId('hide-member').click();
+        await adminPage.getByRole('button', { name: 'Maak anoniem' }).last().click();
+        await expect(adminPage.getByTestId('member-visibility')).toContainText('anoniem');
+        expect(await getVisibility(lotte)).toBe(false);
+        await context.close();
     });
 
     test('a parent answers for both children, and gives a reason', async ({ page }) => {
@@ -144,6 +194,18 @@ test.describe('Attendance', () => {
         await expect(rows.filter({ hasText: 'Mats' })).toContainText('Terug op vrijdag');
         await expect.poll(async () => await getVisibility(mats)).toBe(false);
         expect(await getVisibility(lotte)).toBe(true);
+
+        // One of them changes their mind
+        await page.getByTestId('attendance-visibility-button').click();
+        await page.getByText('Anoniem', { exact: true }).click();
+        await expect(question).toContainText('Mogen andere leden zien of Mats komt?');
+        await question.getByTestId('attendance-name').click();
+        await expect.poll(async () => await getVisibility(mats)).toBe(true);
+        await page.getByTestId('attendance-visibility-button').click();
+        await page.getByText('Mats', { exact: true }).last().click();
+        await question.getByTestId('attendance-anonymous').click();
+        await expect.poll(async () => await getVisibility(mats)).toBe(false);
+        await expect(question).toHaveCount(0);
 
         await page.getByTestId('who-is-coming').getByRole('button').click();
         await expect(page.getByText('1 anoniem lid')).toBeVisible();

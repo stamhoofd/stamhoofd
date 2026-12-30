@@ -1,6 +1,6 @@
 <template>
     <div class="st-view" :style="bottomSheetStyle" data-testid="attendance-visibility-view">
-        <STNavigationBar v-if="bottomSheet" :title="title" disable-dismiss />
+        <STNavigationBar :title="title" :disable-dismiss="!!bottomSheet" />
         <main>
             <STTitle :level="2" size="large">
                 {{ title }}
@@ -15,7 +15,7 @@
                 </STInputBox>
             </div>
             <div class="buttons">
-                <STButton v-for="choice of choices" :key="choice.id" :variant="choice.id === choices[0].id ? 'primary' : 'secondary'" width="full" :loading="saving === choice.id" :disabled="saving !== null" :data-testid="'attendance-' + choice.id" @click="save(choice)">
+                <STButton v-for="choice of choices" :key="choice.id" :variant="choice.id === primaryChoice ? 'primary' : 'secondary'" width="full" :loading="saving === choice.id" :disabled="saving !== null" :data-testid="'attendance-' + choice.id" @click="save(choice)">
                     {{ choice.name }}
                 </STButton>
             </div>
@@ -49,13 +49,15 @@ type Choice = { id: 'picture' | 'name' | 'anonymous'; name: string; visible: boo
 
 /**
  * Asks whether other members can see a member, and how. Opens with the first answer, and again after an administrator
- * chose another picture. Closing it without a choice changes nothing, and asks again with the next answer.
+ * chose another picture. Members can also open it themselves to change their choice. Closing it without a choice changes nothing, and asks again with the next answer.
  */
 const props = defineProps<{
     member: PlatformMember;
     /** The details of the member can be older than this */
     attendance: OwnAttendance;
     canChangePicture: boolean;
+    /** The user opened this to change an earlier choice */
+    isEditing?: boolean;
     onSaved: () => Promise<void>;
 }>();
 
@@ -66,25 +68,25 @@ const bottomSheetStyle = useBottomSheetViewStyle();
 const bottomSheet = useBottomSheet();
 
 const { firstName: name, nickname: savedNickname } = props.member.member.details;
-const { isSelf, needsPictureConsent, picture: savedPicture } = props.attendance;
+const { isSelf, picture: savedPicture } = props.attendance;
+/** Only the picture is new. Someone who opens it to change their choice still gets all choices. */
+const onlyPicture = props.attendance.needsPictureConsent && !props.isEditing;
 const nickname = ref(savedNickname ?? '');
 const picture = ref(savedPicture) as Ref<Image | null>;
 /** The choice that is being saved */
 const saving = ref<Choice['id'] | null>(null);
 
-const title = needsPictureConsent
+const title = onlyPicture
     ? (isSelf ? $t('Mogen andere leden je profielfoto zien?') : $t('Mogen andere leden de profielfoto van {name} zien?', { name }))
     : (isSelf ? $t('Mogen andere leden zien of je komt?') : $t('Mogen andere leden zien of {name} komt?', { name }));
-const description = needsPictureConsent
-    ? (isSelf
-            ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij je gegevens.')
-            : $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij de gegevens van {name}.', { name }))
+const description = onlyPicture
+    ? $t('Er is een nieuwe profielfoto ingesteld. Andere leden zien die pas als jij dat goedvindt. Je kan dit later aanpassen bij elke activiteit.')
     : (isSelf
-            ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je kan dit later aanpassen bij je gegevens.')
-            : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je kan dit later aanpassen bij de gegevens van {name}.', { name }));
+            ? $t('Ze zien dan je antwoord en wat je hieronder kiest. Nooit je familienaam of een reden. Je kan dit later aanpassen bij elke activiteit.')
+            : $t('Ze zien dan het antwoord en wat je hieronder kiest. Nooit de familienaam of een reden. Je kan dit later aanpassen bij elke activiteit.'));
 
 const choices = computed<Choice[]>(() => {
-    if (needsPictureConsent) {
+    if (onlyPicture) {
         return [
             ...(picture.value ? [{ id: 'picture' as const, name: $t('Ja, toon de foto'), visible: true }] : []),
             { id: 'name', name: $t('Nee, toon enkel de naam'), visible: true },
@@ -95,6 +97,17 @@ const choices = computed<Choice[]>(() => {
         { id: 'name', name: picture.value ? $t('Ja, zonder profielfoto') : $t('Ja, dat mag'), visible: true },
         { id: 'anonymous', name: $t('Nee, blijf anoniem'), visible: false },
     ];
+});
+/** The current choice when changing it, and otherwise the first one */
+const primaryChoice = computed(() => {
+    const { showInAttendances } = props.attendance;
+    if (onlyPicture || showInAttendances === null) {
+        return choices.value[0].id;
+    }
+    if (!showInAttendances) {
+        return 'anonymous';
+    }
+    return picture.value && (picture.value.id !== savedPicture?.id || props.member.member.details.pictureConsent) ? 'picture' : 'name';
 });
 const hasChanges = computed(() => nickname.value !== (savedNickname ?? '') || picture.value?.id !== savedPicture?.id);
 
