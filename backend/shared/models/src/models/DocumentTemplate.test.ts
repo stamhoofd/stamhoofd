@@ -1,5 +1,6 @@
 import {
     Address,
+    BelcotaxDocument,
     DocumentStatus,
     FiscalOrganiserField,
     GroupSettings,
@@ -17,7 +18,14 @@ import {
     TranslatedString,
 } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
+import { BalanceItemFactory } from '../factories/BalanceItemFactory.js';
 import { DocumentTemplateFactory } from '../factories/DocumentTemplateFactory.js';
+import { GroupFactory } from '../factories/GroupFactory.js';
+import { MemberFactory } from '../factories/MemberFactory.js';
+import { OrganizationFactory } from '../factories/OrganizationFactory.js';
+import { RegistrationFactory } from '../factories/RegistrationFactory.js';
+import { Document } from './Document.js';
+import type { DocumentTemplate } from './DocumentTemplate.js';
 import { getTaxDependentDebtors, splitPrice } from './DocumentTemplate.js';
 import { Group } from './Group.js';
 import { Member } from './Member.js';
@@ -325,6 +333,160 @@ describe('Model.getTaxDependentDebtors', () => {
             { debtor: linda, missingData: true },
             { debtor: john, missingData: false },
         ]);
+    });
+});
+
+/**
+ * From income year 2026 the certificates are sent to the Belcotax API, so a certificate Belcotax would refuse has to be
+ * incomplete as soon as it is built, not only when it is sent.
+ */
+describe('Model.DocumentTemplate fiscal certificates Belcotax would refuse', () => {
+    const address = Address.create({
+        street: 'Kerkstraat',
+        number: '1',
+        postalCode: '9000',
+        city: 'Gent',
+        country: Country.Belgium,
+    });
+    const debtorNationalRegisterNumber = '85073003328';
+
+    async function createCertificate(
+        year: number,
+        {
+            // A valid number, but the one of the debtor: only Belcotax refuses it
+            nationalRegisterNumber = debtorNationalRegisterNumber,
+            companyNumber = '0123456749',
+        } = {},
+    ) {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const template = await new DocumentTemplateFactory({
+            groups: [group],
+            type: 'fiscal',
+            year,
+        }).createWithoutSave();
+        template.settings.fieldAnswers.set(
+            FiscalOrganiserField.CompanyNumber,
+            RecordTextAnswer.create({
+                settings: RecordSettings.create({
+                    id: FiscalOrganiserField.CompanyNumber,
+                    type: RecordType.Text,
+                }),
+                value: companyNumber,
+            }),
+        );
+        // Named like in the fiscal definition, so the field itself refuses a wrong check digit
+        const nationalRegisterNumberName = TranslatedString.create('Rijksregisternummer');
+        for (const category of template.privateSettings.templateDefinition
+            .documentFieldCategories) {
+            for (const record of category.records) {
+                if (record.id === 'member.nationalRegisterNumber') {
+                    record.name = nationalRegisterNumberName;
+                }
+            }
+        }
+        template.privateSettings.templateDefinition.documentFieldCategories.push(
+            RecordCategory.create({
+                records: [
+                    RecordSettings.create({
+                        id: 'debtor.firstName',
+                        required: true,
+                        type: RecordType.Text,
+                    }),
+                    RecordSettings.create({
+                        id: 'debtor.lastName',
+                        required: true,
+                        type: RecordType.Text,
+                    }),
+                    RecordSettings.create({
+                        id: 'debtor.nationalRegisterNumber',
+                        name: nationalRegisterNumberName,
+                        required: false,
+                        type: RecordType.Text,
+                    }),
+                    RecordSettings.create({
+                        id: 'debtor.address',
+                        required: true,
+                        type: RecordType.Address,
+                    }),
+                ],
+            }),
+        );
+        await template.save();
+
+        const member = await new MemberFactory({
+            organization,
+            details: MemberDetails.create({
+                firstName: 'Noah',
+                lastName: 'Claes',
+                birthDay: new Date(2018, 4, 5),
+                nationalRegisterNumber,
+                address,
+                parents: [
+                    Parent.create({
+                        firstName: 'An',
+                        lastName: 'Claes',
+                        nationalRegisterNumber: debtorNationalRegisterNumber,
+                        address,
+                    }),
+                ],
+            }),
+        }).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+        registration.startDate = new Date(2026, 6, 1);
+        registration.endDate = new Date(2026, 6, 5);
+        await registration.save();
+        await new BalanceItemFactory({
+            organizationId: organization.id,
+            memberId: member.id,
+            registrationId: registration.id,
+            amount: 1,
+            unitPrice: 75_0000,
+            pricePaid: 75_0000,
+        }).create();
+
+        await template.buildAll();
+        return { template, member };
+    }
+
+    async function getDocument(template: DocumentTemplate) {
+        const documents = await Document.where({ templateId: template.id });
+        expect(documents).toHaveLength(1);
+        return documents[0];
+    }
+
+    it('are incomplete until the data is fixed', async () => {
+        const { template, member } = await createCertificate(2026);
+
+        const document = await getDocument(template);
+        expect(document.status).toBe(DocumentStatus.MissingData);
+        expect(BelcotaxDocument.getIssues(document.data.fieldAnswers)).toEqual([
+            { field: 'member.nationalRegisterNumber', message: expect.any(String) },
+        ]);
+
+        member.details.nationalRegisterNumber = '18050512372';
+        await member.save();
+        await template.buildAll();
+
+        const fixed = await getDocument(template);
+        expect(fixed.status).toBe(DocumentStatus.Draft);
+        expect(BelcotaxDocument.getIssues(fixed.data.fieldAnswers)).toEqual([]);
+    });
+
+    // Members cannot fix these, publishing the template asks for them instead
+    it('do not depend on the organiser, contact person or certifier', async () => {
+        const { template } = await createCertificate(2026, {
+            nationalRegisterNumber: '18050512372',
+            companyNumber: '12345',
+        });
+
+        expect((await getDocument(template)).status).toBe(DocumentStatus.Draft);
+    });
+
+    it('are not checked before 2026, where the XML file is downloaded', async () => {
+        const { template } = await createCertificate(2025);
+
+        expect((await getDocument(template)).status).toBe(DocumentStatus.Draft);
     });
 });
 
