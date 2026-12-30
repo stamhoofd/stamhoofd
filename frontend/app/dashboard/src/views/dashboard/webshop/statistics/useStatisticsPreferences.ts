@@ -52,6 +52,8 @@ export function useStatisticsPreferences(webshopId: string) {
     const rangeKey = 'webshop-statistics-range-' + webshopId;
     const preferences = ref<StatisticsPreferences>({});
     const report = reportCaughtException('browser.dashboard.webshop_statistics_view');
+    let finishLoading!: () => void;
+    const isLoaded = new Promise<void>(resolve => finishLoading = resolve);
 
     async function loadPreferences() {
         try {
@@ -70,20 +72,28 @@ export function useStatisticsPreferences(webshopId: string) {
             };
         } catch (error) {
             report(error);
+        } finally {
+            finishLoading();
         }
     }
 
     function savePreferences(changes: StatisticsPreferences) {
         preferences.value = { ...preferences.value, ...changes };
+        store(changes).catch(report);
+    }
+
+    async function store(changes: StatisticsPreferences) {
+        // The saved choices are not known yet, and would be replaced by only this one
+        await isLoaded;
         const { comparison, range, ...general } = preferences.value;
         if (changes.comparison) {
-            Storage.keyValue.setItem(comparisonKey, changes.comparison).catch(report);
+            await Storage.keyValue.setItem(comparisonKey, changes.comparison);
             return;
         }
         if (changes.range) {
-            Storage.keyValue.setItem(rangeKey, JSON.stringify(changes.range)).catch(report);
+            await Storage.keyValue.setItem(rangeKey, JSON.stringify(changes.range));
         }
-        Storage.keyValue.setItem(generalKey, JSON.stringify(general)).catch(report);
+        await Storage.keyValue.setItem(generalKey, JSON.stringify(general));
     }
 
     return { preferences, loadPreferences, savePreferences };

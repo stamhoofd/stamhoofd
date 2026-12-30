@@ -1,6 +1,6 @@
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Product, ProductPrice } from '@stamhoofd/structures';
-import { getProductDate, getProductIcon } from '../../webshops/productDisplay';
+import { getProductDate, getProductIcon, getProductPriceName } from '../../webshops/productDisplay';
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 import { RelationFetcher } from '../RelationFetcher';
 
@@ -47,11 +47,6 @@ export function createProductsRelationFetcher(products: Product[]) {
 }
 
 export type ProductPriceOption = { id: string; product: Product; price: ProductPrice };
-
-/** The price with its article, because every article has its own prices. */
-export function getProductPriceName(productName: string, priceName: string) {
-    return `${productName} (${priceName})`;
-}
 
 /** The prices of the articles that have several prices. */
 export function createProductPricesRelationFetcher(options: ProductPriceOption[]) {

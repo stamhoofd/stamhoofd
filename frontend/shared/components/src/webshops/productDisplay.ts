@@ -15,3 +15,8 @@ export function getProductIcon(product: Product) {
 export function getProductDate(product: Product) {
     return product.dateRange ? `${Formatter.dateWithDayShort(product.dateRange.startDate)}, ${Formatter.time(product.dateRange.startDate)}` : undefined;
 }
+
+/** The price with its article, because every article has its own prices. */
+export function getProductPriceName(productName: string, priceName: string) {
+    return `${productName} (${priceName})`;
+}

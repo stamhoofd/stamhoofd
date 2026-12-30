@@ -2,16 +2,11 @@ import { reportCaughtException } from '@stamhoofd/components/errors/reportCaught
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { Request } from '@stamhoofd/common-networking';
 import type { PrivateWebshop, WebshopPreview } from '@stamhoofd/structures';
-import { StringCompare } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { onBeforeUnmount, ref } from 'vue';
 import { isSyncCancelled } from '../repositories/syncProgress';
 import { WebshopManager } from '../WebshopManager';
-
-/** The words of a name, without years and other numbers: `Toneel 2027` and `Toneel 2026` are the same. */
-function getWords(name: string) {
-    return StringCompare.normalize(name).split(/[^\p{L}\p{N}]+/u).filter(word => word && !/\d/.test(word));
-}
+import { getNameWords } from './getNameWords';
 
 /** From 0 (nothing in common) to 1 (the same). */
 function getOverlap(a: string[], b: string[]) {
@@ -21,14 +16,14 @@ function getOverlap(a: string[], b: string[]) {
 }
 
 export function getNameSimilarity(a: string, b: string) {
-    const left = getWords(a);
-    const right = getWords(b);
+    const left = getNameWords(a);
+    const right = getNameWords(b);
     // `Spaghetti avond` and `Spaghettiavond` are the same
     return left.length && left.join('') === right.join('') ? 1 : getOverlap(left, right);
 }
 
 export function getProductSimilarity(a: PrivateWebshop, b: PrivateWebshop) {
-    const getNames = (webshop: PrivateWebshop) => webshop.products.map(product => getWords(product.name).join(' ') || product.name);
+    const getNames = (webshop: PrivateWebshop) => webshop.products.map(product => getNameWords(product.name).join(' ') || product.name);
     return getOverlap(getNames(a), getNames(b));
 }
 

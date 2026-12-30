@@ -9,9 +9,9 @@ const pauseFactor = 10;
  * `isLive` is false while the last update failed or there is no internet.
  */
 export function useLiveUpdates(update: () => Promise<void>) {
-    const isLive = ref(true);
+    const isLive = ref(false);
+    const isStarted = ref(false);
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let isStarted = false;
     let isRunning = false;
     let isClosed = false;
     let duration = 0;
@@ -20,7 +20,7 @@ export function useLiveUpdates(update: () => Promise<void>) {
         if (timer) {
             clearTimeout(timer);
         }
-        timer = isStarted ? setTimeout(run, Math.max(interval, duration * pauseFactor)) : null;
+        timer = isStarted.value ? setTimeout(run, Math.max(interval, duration * pauseFactor)) : null;
     }
 
     function run() {
@@ -29,14 +29,14 @@ export function useLiveUpdates(update: () => Promise<void>) {
 
     async function updateIfVisible() {
         // Continues with the event that ends this
-        if (!isStarted || isRunning || document.visibilityState !== 'visible' || !navigator.onLine) {
+        if (!isStarted.value || isRunning || document.visibilityState !== 'visible' || !navigator.onLine) {
             return;
         }
         isRunning = true;
         const startedAt = performance.now();
         try {
             await update();
-            isLive.value = true;
+            isLive.value = navigator.onLine;
         } catch {
             isLive.value = false;
         } finally {
@@ -57,7 +57,7 @@ export function useLiveUpdates(update: () => Promise<void>) {
     });
 
     function stop() {
-        isStarted = false;
+        isStarted.value = false;
         schedule();
     }
 
@@ -71,12 +71,13 @@ export function useLiveUpdates(update: () => Promise<void>) {
 
     return {
         isLive,
+        isStarted,
         /** The first update follows after the interval. `isUpToDate` is false when what is shown now can be old. Does nothing when the page is closed. */
         start(isUpToDate: boolean) {
             if (isClosed) {
                 return;
             }
-            isStarted = true;
+            isStarted.value = true;
             isLive.value = isUpToDate && navigator.onLine;
             schedule();
         },

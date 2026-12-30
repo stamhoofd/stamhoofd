@@ -39,10 +39,13 @@ const props = withDefaults(defineProps<{
     size?: 'medium' | 'large';
     /** Small text above the title, e.g. the name of the organization or the type of the object. */
     prefix?: string;
+    /** For the title of a view that shares a row with buttons, so it is not directly in the view: the same look, without the space below it. */
+    inRow?: boolean;
 }>(), {
     level: 1,
     size: 'medium',
     prefix: undefined,
+    inRow: false,
 });
 
 defineSlots<{
@@ -71,6 +74,9 @@ function headingClass() {
     if (props.size === 'large') {
         classes.push('larger');
     }
+    if (props.inRow) {
+        classes.push('st-title-in-row');
+    }
     if (hasActions()) {
         classes.push('style-with-button');
     }
@@ -78,7 +84,14 @@ function headingClass() {
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/text-styles' as *;
+
+.st-title-in-row {
+    @extend %style-navigation-title;
+    padding-bottom: 0;
+}
+
 .title-suffix {
     margin-inline-start: 5px;
 }

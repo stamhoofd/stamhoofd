@@ -1,5 +1,5 @@
 <template>
-    <span class="st-secondary-text" :data-variant="variant">
+    <span class="st-secondary-text" :data-variant="variant" :data-contrast="contrast ? '' : undefined">
         <STSpinner v-if="loading" size="small" class="detail-spinner" />
         <STIcon v-else-if="icon" :name="icon" class="detail-icon" :data-variant="variant" />
         <span>{{ label }}</span>
@@ -19,6 +19,8 @@ defineProps<{
     variant?: 'warning' | 'success';
     /** Show a small spinner instead of the icon. Say what is loading in the label. */
     loading?: boolean;
+    /** A darker gray, for text above something else, such as above the placeholder of what is loading. */
+    contrast?: boolean;
 }>();
 </script>
 
@@ -37,6 +39,10 @@ defineProps<{
 
     &[data-variant='success'] {
         color: $color-dark;
+    }
+
+    &[data-contrast] {
+        color: $color-dark-lighter;
     }
 }
 

@@ -499,6 +499,22 @@ export class WebshopManager {
     }
 
     /**
+     * Waits for the webshop, but not longer than this number of milliseconds. Without internet and without an offline copy
+     * the webshop can keep loading until there is a connection.
+     */
+    async waitForWebshop(maximum: number): Promise<void> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            await Promise.race([
+                this.loadWebshopIfNeeded(false),
+                new Promise(resolve => timer = setTimeout(resolve, maximum)),
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    /**
      * Force fetch a new webshop, but prevent fetching multiple times at the same time
      */
     async loadWebshop(shouldRetry = true): Promise<PrivateWebshop> {

@@ -438,6 +438,22 @@ test('shows a new scan by itself', async () => {
     // Coming back to the page does not wait for the next update
     document.dispatchEvent(new Event('visibilitychange'));
     await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent('1');
+    // The update already downloaded everything
+    expect(manager.orders.fetchAllUpdated).toHaveBeenCalledOnce();
+});
+
+test('[Regression] shows a changed webshop by itself, also without new orders', async () => {
+    const { manager, context } = await openStatistics();
+    const webshop = await manager.loadWebshopIfNeeded(false);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    manager.webshop = webshop;
+    renderStatistics(manager, context);
+    const row = page.getByTestId('statistics-product-row');
+    await expect.element(row.filter({ hasText: 'Toegang' })).toBeInTheDocument();
+    manager.webshop = webshop.clone();
+    manager.webshop.products[0].name = 'Inkom';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(row.filter({ hasText: 'Inkom' })).toBeInTheDocument();
 });
 
 test('loads again after a failure', async () => {

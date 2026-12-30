@@ -1,12 +1,13 @@
 <template>
-    <STCard size="small" class="statistics-card">
+    <STCard size="small" smartphone-layout="edge">
         <div class="statistics-panel">
             <div class="tabs">
-                <div ref="list" class="statistics-metrics" role="tablist" :aria-label="$t('Cijfers')">
+                <div ref="list" class="statistics-metrics" role="tablist" :aria-label="$t('Cijfers')" :style="{ '--value-size': valueSize }">
                     <button
                         v-for="(metric, index) of metrics"
                         :key="metric.id"
                         ref="tabs"
+                        v-tooltip="metric.exactValue"
                         type="button"
                         role="tab"
                         class="metric"
@@ -55,29 +56,18 @@
 <script lang="ts" setup>
 import STSkeleton from '@stamhoofd/ui/feedback/STSkeleton.vue';
 import STCard from '@stamhoofd/ui/layout/STCard.vue';
+import { useTabKeyboard } from '@stamhoofd/ui/navigation/useTabKeyboard.ts';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import StatisticsRing from './StatisticsRing.vue';
+import type { StatisticsMetricTab } from './StatisticsMetricTab';
 import type { StatisticsMetric } from './webshopStatistics';
+import { formatShare } from './webshopStatistics';
 
 /** The totals as tabs above the chart, in one card. The gray surface slides to the selected tab, like in STSegmentedControl. */
 const props = defineProps<{
-    metrics: {
-        id: StatisticsMetric;
-        name: string;
-        value: string;
-        /** The change since what it is compared with. The percentage is null when that was zero. */
-        comparison?: { trend: 'up' | 'down' | 'same'; percentage: number | null };
-        /** A ring after the value, such as the part of the tickets that is scanned. */
-        progress?: { share: number; text: string };
-        /** The earlier value in a comparison, or something else about the total. */
-        detail?: string;
-        /** Below the earlier value in a comparison, such as what still has to be paid. */
-        secondDetail?: string;
-        testId?: string;
-        detailTestId?: string;
-    }[];
+    metrics: StatisticsMetricTab[];
     /** Shows the names with a placeholder for the numbers and the chart, in the same place. */
     loading?: boolean;
 }>();
@@ -122,53 +112,39 @@ watch(selectedIndex, async () => {
     updateIndicator(true);
 });
 
-function onKeydown(event: KeyboardEvent, index: number) {
-    // Leave shortcuts such as Alt + arrow left (back) to the browser
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-    }
-    const count = props.metrics.length;
-    let next: number;
-    switch (event.key) {
-        case 'ArrowLeft':
-            next = (index - 1 + count) % count;
-            break;
-        case 'ArrowRight':
-            next = (index + 1) % count;
-            break;
-        case 'Home':
-            next = 0;
-            break;
-        case 'End':
-            next = count - 1;
-            break;
-        default:
-            return;
-    }
-    event.preventDefault();
-    getTab(next)?.focus();
-    model.value = props.metrics[next].id;
+const onKeydown = useTabKeyboard({
+    getCount: () => props.metrics.length,
+    getTab,
+    select: index => model.value = props.metrics[index].id,
+});
+
+/** The width of a text in em. A bit too wide, so it always fits. */
+function getTextWidth(text: string) {
+    return [...text].reduce((width, character) => width + (/\d/.test(character) ? 0.61 : /[.,\s]/.test(character) ? 0.29 : 0.68), 0);
 }
+
+/** The room in pixels for what is next to the value, with the space before it. */
+function getSuffixWidth({ comparison, progress }: StatisticsMetricTab) {
+    if (comparison) {
+        return comparison.trend === 'same' || comparison.percentage === null ? 24 : 26 + getTextWidth(`${Math.abs(comparison.percentage)}%`) * 12;
+    }
+    return progress ? 24 + getTextWidth(formatShare(progress.share)) * 12 : 0;
+}
+
+/** The largest size at which every value still fits in its tab, together with the change next to it. All tabs have the same size. */
+const valueSize = computed(() => `min(${props.metrics.map(metric => `(100cqi - ${Math.ceil(getSuffixWidth(metric))}px) / ${getTextWidth(metric.value).toFixed(2)}`).join(', ')})`);
 </script>
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
 
-// From edge to edge on a phone, with only a line at the top, so the chart gets as much room as possible
-.st-card.statistics-card {
-    @media (max-width: 600px) {
-        width: auto;
-        margin-inline: calc(-1 * var(--st-horizontal-padding, 40px));
-        // With the padding of the tabs, their text lines up with the title of the page
-        padding: 12px 5px 0;
-        border-width: $border-width-thin 0 0;
-        border-radius: 0;
-        box-shadow: none;
-    }
-}
-
 .statistics-panel {
     container-type: inline-size;
+
+    // The card runs from edge to edge there. With the padding of the tabs, their text lines up with the title of the page.
+    @media (max-width: 600px) {
+        margin-inline: -10px;
+    }
 }
 
 .tabs {
@@ -310,19 +286,21 @@ function onKeydown(event: KeyboardEvent, index: number) {
 }
 
 .value {
-    font-size: 24px;
+    // Smaller in a narrow tab, and as small as needed for a long number with a change next to it
+    --maximum-size: 24px;
+
+    font-size: clamp(11px, var(--value-size), var(--maximum-size));
     font-weight: $font-weight-semibold;
     line-height: 1.4;
     white-space: nowrap;
     color: $color-dark;
 
-    // Leaves room for the change next to it, without the padding of the tab
     @container (max-width: 175px) {
-        font-size: 20px;
+        --maximum-size: 20px;
     }
 
     @container (max-width: 130px) {
-        font-size: 18px;
+        --maximum-size: 18px;
     }
 }
 

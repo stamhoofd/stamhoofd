@@ -4,7 +4,7 @@ import type { RecordAnswer } from '@stamhoofd/structures';
 import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, Product, ProductDateRange, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
-import { clearItems, getStatisticsFilterBuilders, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
+import { clearItems, containsFilter, getStatisticsFilterBuilders, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
 import { getFingerprint } from './loadStatisticsOrders';
 import { getAnswerFilterOptions, getAnswerOptions, getAnswerRows, getStatisticsFilterCompilers, getStatisticsQuestions } from './statisticsQuestions';
 import { getNameSimilarity, getProductSimilarity } from './useSimilarWebshop';
@@ -49,6 +49,13 @@ describe('getSeries', () => {
         expect(getSeries(orders, { ...options, now }).values).toEqual([10_0000, 10_0000, 10_0000, 0]);
         // What followed later that day is still in the total of the next day
         expect(getSeries(orders, { ...options, now, cumulative: true }).values).toEqual([10_0000, 20_0000, 40_0000, 40_0000]);
+    });
+
+    test('[Regression] an order after the end is still in the last interval when the clock of this device is behind', () => {
+        const until = at('2027-01-12 08:00');
+        expect(getSeries(orders, { ...options, until, includesLater: true }).values).toEqual([10_0000, 20_0000, 10_0000, null]);
+        const last = createOrder([createItem(show)], { createdAt: at('2027-01-14 00:01') });
+        expect(getSeries([...orders, last], { ...options, includesLater: true, cumulative: true }).values.at(-1)).toBe(50_0000);
     });
 
     test('puts orders of another period on the same days', () => {
@@ -360,6 +367,22 @@ describe('splitStatisticsFilter', () => {
         expect(count(filters.paymentStatus, OrderPaymentStatus.Unpaid)).toBe(2);
         expect(count(filters.paymentStatus, OrderPaymentStatus.Paid)).toBe(0);
     });
+});
+
+test('[Regression] finds a filter on the payment status inside a filter group', () => {
+    const filters = getStatisticsFilterBuilders(PrivateWebshop.create({ products: [show] }));
+    const [root, group] = [0, 1].map(() => filters.builders[0].create() as GroupUIFilter);
+    root.filters.push(group);
+    expect(containsFilter(root, filters.paymentStatus)).toBe(false);
+    toggleOption(group, filters.paymentStatus, OrderPaymentStatus.Paid);
+    expect(containsFilter(root, filters.paymentStatus)).toBe(true);
+});
+
+test('[Regression] the fingerprint also changes when an order is saved again in the same second', () => {
+    const order = createOrder([createItem(show)]);
+    const before = getFingerprint([order]);
+    order.data.cart.items[0].amount = 2;
+    expect(getFingerprint([order])).not.toBe(before);
 });
 
 test('the fingerprint only changes with an order or a scan', () => {

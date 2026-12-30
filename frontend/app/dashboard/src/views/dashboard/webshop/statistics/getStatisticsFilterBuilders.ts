@@ -61,9 +61,10 @@ function isItemFilter(filter: UIFilter, { article, price }: ItemFilterBuilders):
 
 /**
  * Splits the filter in the orders that count and the articles in those orders that count. `isGeneral`: the filter on the
- * orders also works in another webshop. Pick-up methods, questions and dates are different there.
+ * orders also works in another webshop. Pick-up methods, questions and dates are different there, and older orders are
+ * paid by now.
  */
-export function splitStatisticsFilter(filter: UIFilter | null, { items, paymentStatus, paymentMethod }: StatisticsFilterBuilders): { orders: StamhoofdFilter | null; scope: ItemScope; isGeneral: boolean } {
+export function splitStatisticsFilter(filter: UIFilter | null, { items, paymentMethod }: StatisticsFilterBuilders): { orders: StamhoofdFilter | null; scope: ItemScope; isGeneral: boolean } {
     if (!(filter instanceof GroupUIFilter) || filter.mode !== GroupUIFilterMode.And) {
         const orders = filter?.build() ?? null;
         return { orders, scope: null, isGeneral: isEmptyFilter(orders) };
@@ -78,7 +79,7 @@ export function splitStatisticsFilter(filter: UIFilter | null, { items, paymentS
     });
     return {
         orders: mergeFilters(others.map(child => child.build())),
-        isGeneral: others.every(child => child.builder === paymentStatus || child.builder === paymentMethod || isEmptyFilter(child.build())),
+        isGeneral: others.every(child => child.builder === paymentMethod || isEmptyFilter(child.build())),
         scope: conditions.length ? (product, priceId) => conditions.every(condition => condition(product, priceId)) : null,
     };
 }
@@ -103,6 +104,11 @@ export function clearItems(filter: GroupUIFilter, items: ItemFilterBuilders) {
 
 export function hasFilter(filter: UIFilter | null, builder: UIFilter['builder']) {
     return filter instanceof GroupUIFilter && filter.filters.some(child => child.builder === builder);
+}
+
+/** Also finds the filter inside a filter group. */
+export function containsFilter(filter: UIFilter | null, builder: UIFilter['builder']): boolean {
+    return filter instanceof GroupUIFilter && filter.filters.some(child => child.builder === builder || containsFilter(child, builder));
 }
 
 /** Shows only the orders with this value, such as a payment method, or all orders without one. Choosing the same again shows all orders. */

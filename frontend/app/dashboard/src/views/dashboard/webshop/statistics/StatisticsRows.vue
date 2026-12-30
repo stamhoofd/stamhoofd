@@ -1,12 +1,19 @@
 <template>
     <div ref="box" class="statistics-rows" :class="{ limited }">
         <STList class="list">
-            <STListItem v-for="(row, index) of visibleRows" :key="row.id" :class="{ 'without-thumbnail': !hasThumbnails }" :selectable="selectable" :left-align="row.description || row.children?.length ? 'top' : 'center'" right-align="top" v-bind="{ ...getRowAttributes(row), inert: limited && index === limit - 1 }" data-testid="statistics-product-row" @click="selectable && emit('select', row)">
+            <STListItem v-for="(row, index) of visibleRows" :key="row.id" :element-name="hasButtons(row) ? 'div' : 'article'" :selectable="selectable" :text-align="hasThumbnails ? 'center' : 'top'" :left-align="row.description || row.children?.length ? 'top' : 'center'" right-align="top" v-bind="{ inert: limited && index === limit - 1 }" data-testid="statistics-product-row" @click="selectable && emit('select', row)">
                 <template v-if="hasThumbnails" #left>
                     <STThumbnail icon="box" variant="gray" v-bind="row.thumbnail" size="large" />
                 </template>
 
-                <STListItemTitle :title="row.name">
+                <button v-if="hasButtons(row)" type="button" class="name" @click.stop="emit('select', row)">
+                    <STListItemTitle :title="row.name">
+                        <template v-if="row.occupancy" #suffix>
+                            <StatisticsOccupancy :occupancy="row.occupancy" />
+                        </template>
+                    </STListItemTitle>
+                </button>
+                <STListItemTitle v-else :title="row.name">
                     <template v-if="row.occupancy" #suffix>
                         <StatisticsOccupancy :occupancy="row.occupancy" />
                     </template>
@@ -40,7 +47,7 @@
 </template>
 
 <script lang="ts" setup>
-import { getProductPriceName } from '@stamhoofd/components/filters/relation-fetchers/products.ts';
+import { getProductPriceName } from '@stamhoofd/components/webshops/productDisplay.ts';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
@@ -101,33 +108,15 @@ async function showAll(event: MouseEvent) {
     // Clicked with the keyboard: the button is gone, so continue from the row behind it
     const row = box.value?.querySelector<HTMLElement>('[inert]');
     await nextTick();
-    row?.focus({ preventScroll: true });
+    (row?.matches('button') ? row : row?.querySelector('button'))?.focus({ preventScroll: true });
 }
 
 // Without any picture, a column of the same icons says nothing
 const hasThumbnails = computed(() => props.rows.some(row => row.thumbnail));
 
-// A row with buttons for its prices cannot be a button itself
+// A row with buttons for its prices cannot be a button itself: its name is one, and a click next to them still chooses the row
 function hasButtons(row: StatisticsRow) {
     return props.selectable && props.selectablePrices && !!row.hasPrices;
-}
-
-/** Keeps a row that is no button usable with the keyboard. */
-function getRowAttributes(row: StatisticsRow): Record<string, unknown> {
-    if (!hasButtons(row)) {
-        return {};
-    }
-    return {
-        'elementName': 'div',
-        'role': 'group',
-        'aria-label': row.name,
-        'tabindex': 0,
-        'onKeydown': (event: KeyboardEvent) => {
-            if (event.key === 'Enter' && event.target === event.currentTarget) {
-                emit('select', row);
-            }
-        },
-    };
 }
 
 function getValue(row: StatisticsRow) {
@@ -195,9 +184,15 @@ function getDetail(row: StatisticsRow) {
 @use '@stamhoofd/scss/base/variables' as *;
 @use '@stamhoofd/scss/base/text-styles' as *;
 
-// A name without a description stays next to its number
-.without-thumbnail > :deep(.main) > div > .middle {
-    align-self: flex-start;
+// Chooses the article, for the keyboard and screen readers
+.name {
+    display: block;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-outline;
+    }
 }
 
 // Selects the price instead of the article

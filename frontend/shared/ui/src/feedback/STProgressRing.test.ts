@@ -97,3 +97,26 @@ test('stays in place when the opacity changes at the moment loading ends', async
     expect(svg.style.transform).toBe('');
     expect(svg.style.opacity).toBe('0');
 });
+
+test('an exact ring counts its round ends as part of the progress', async () => {
+    const screen = render(STProgressRing, { props: { ...props, progress: 0.5, exact: true } });
+    const bar = screen.container.querySelector<SVGCircleElement>('.bar')!;
+    const getLength = () => circumference - parseFloat(bar.style.strokeDashoffset);
+    // Each round end adds half of the stroke of 3 px
+    expect(getLength() + 3).toBeCloseTo(circumference / 2, 2);
+
+    await screen.rerender({ progress: 1 });
+    expect(getLength()).toBeCloseTo(circumference, 2);
+
+    await screen.rerender({ progress: 0 });
+    expect(getComputedStyle(bar).visibility).toBe('hidden');
+});
+
+test('shows the color and the track', () => {
+    const getStrokes = (options: Partial<typeof props>) => [...render(STProgressRing, { props: { ...props, progress: 0.5, ...options } }).container.querySelectorAll('circle')].map(circle => getComputedStyle(circle).stroke);
+    const [track, bar] = getStrokes({});
+    const [noTrack, warning] = getStrokes({ track: 'none', color: 'warning' });
+    expect(warning).not.toBe(bar);
+    expect(noTrack).toBe('rgba(0, 0, 0, 0)');
+    expect(track).not.toBe(noTrack);
+});

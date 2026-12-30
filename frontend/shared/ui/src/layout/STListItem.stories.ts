@@ -185,3 +185,18 @@ export const InlineLeftOnPhone: Story = {
             </STListItem>`,
     }),
 };
+
+/** A title without a description stays next to the first line of the right slot. */
+export const TextAtTheTop: Story = {
+    name: 'Text at the top',
+    args: { textAlign: 'top', rightAlign: 'top' },
+    render: args => ({
+        components: { STListItem, STListItemTitle, STSecondaryText },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <STListItemTitle title="Kapoenen" />
+                <template #right><STSecondaryText label="24 leden\n3 leiding\n1 wachtlijst" /></template>
+            </STListItem>`,
+    }),
+};

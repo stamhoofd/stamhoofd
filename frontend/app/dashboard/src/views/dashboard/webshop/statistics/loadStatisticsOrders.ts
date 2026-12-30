@@ -1,5 +1,5 @@
 import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
-import { PrivateOrderWithTickets, WebshopTicketType } from '@stamhoofd/structures';
+import { PrivateOrderWithTickets, Version, WebshopTicketType } from '@stamhoofd/structures';
 import type { TicketPrivate } from '@stamhoofd/structures';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import type { SyncProgress } from '../repositories/syncProgress';
@@ -17,8 +17,21 @@ export async function getStatisticsVersion({ orders, settings }: WebshopManager)
 
 /** Differs when an order, a payment or a scan changed. */
 export function getFingerprint(orders: PrivateOrderWithTickets[]) {
+    const last = orders.reduce((last, order) => Math.max(last, order.updatedAt.getTime()), 0);
     return orders
-        .map(order => [order.id, order.updatedAt.getTime(), order.status, order.openBalance, ...order.tickets.map(ticket => `${ticket.id} ${ticket.scannedAt?.getTime()}`).sort()].join())
+        .map((order) => {
+            const payments = order.balanceItems.flatMap(item => item.payments).map(({ payment, price }) => `${payment.id} ${payment.status} ${payment.method} ${price}`).sort();
+            return [
+                order.id,
+                order.updatedAt.getTime(),
+                order.status,
+                order.openBalance,
+                ...payments,
+                ...order.tickets.map(ticket => `${ticket.id} ${ticket.scannedAt?.getTime()}`).sort(),
+                // An order can change again in the same second, which does not change its date
+                order.updatedAt.getTime() === last ? JSON.stringify(order.data.encode({ version: Version })) : '',
+            ].join();
+        })
         .sort()
         .join('\n');
 }
@@ -29,15 +42,17 @@ export function getFingerprint(orders: PrivateOrderWithTickets[]) {
  *
  * `onOrders` gets the orders before their tickets are loaded: an error in the tickets only hides the ticket statistics.
  * `onProgress` is only called when there is more than one page to download.
- * `withTickets`: false to only load the orders.
+ * `withTickets`: false to only load the orders. `isSynced`: everything was just downloaded, so this only reads it.
  * Resolves to the sync error if the offline orders were complete enough to use them, and to the version of what was read.
  */
-export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, onProgress?: (progress: StatisticsProgress | null) => void, { withTickets = true }: { withTickets?: boolean } = {}): Promise<{ syncError: Error | null; version: string }> {
+export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (orders: PrivateOrderWithTickets[], options: { withTickets: boolean }) => void, { onProgress, withTickets = true, isSynced = false }: { onProgress?: (progress: StatisticsProgress | null) => void; withTickets?: boolean; isSynced?: boolean } = {}): Promise<{ syncError: Error | null; version: string }> {
     const signal = manager.syncSignal;
     const { orders, tickets, settings } = manager;
 
-    await manager.checkOrderAccess();
-    signal.throwIfAborted();
+    if (!isSynced) {
+        await manager.checkOrderAccess();
+        signal.throwIfAborted();
+    }
     await manager.loadWebshopIfNeeded(false);
     signal.throwIfAborted();
 
@@ -54,8 +69,10 @@ export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (o
         syncError ??= error as Error;
     };
 
-    await orders.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'orders' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
-    signal.throwIfAborted();
+    if (!isSynced) {
+        await orders.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'orders' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        signal.throwIfAborted();
+    }
     if (!syncError) {
         // An empty incremental sync can leave a payment that another tab recovered in the local queue.
         await orders.refreshInvalidatedCandidates(null, signal);
@@ -88,8 +105,10 @@ export async function loadStatisticsOrders(manager: WebshopManager, onOrders: (o
     let ticketsToken = await settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) ?? '';
     if (withTickets && manager.preview.meta.ticketType !== WebshopTicketType.None) {
         // Store the updated tickets locally first: only the local database also has the scans that still have to be sent.
-        await tickets.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'tickets' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
-        signal.throwIfAborted();
+        if (!isSynced) {
+            await tickets.fetchAllUpdated({ signal, onProgress: progress => onProgress?.(progress && { ...progress, part: 'tickets' }) }).catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
+            signal.throwIfAborted();
+        }
 
         ticketsToken = await settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) ?? '';
         const byOrder = new Map<string, Map<string, TicketPrivate>>();

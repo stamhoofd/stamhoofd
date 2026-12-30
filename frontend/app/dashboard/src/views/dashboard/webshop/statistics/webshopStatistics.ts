@@ -4,8 +4,9 @@ import { getProductDate, getProductIcon } from '@stamhoofd/components/webshops/p
 import { checkoutMethodIcons } from '@stamhoofd/components/webshops/orderListMetadata';
 import { CheckoutMethodType, OrderStatus, PaymentMethodHelper, PaymentStatus, PaymentType, ProductType } from '@stamhoofd/structures';
 import type { CartItem, CartItemOption, OptionMenu, PaymentMethod, PrivateOrderWithTickets, PrivateWebshop, Product, TicketPrivate } from '@stamhoofd/structures';
-import { Formatter, StringCompare } from '@stamhoofd/utility';
+import { Formatter } from '@stamhoofd/utility';
 import type { DateTime } from 'luxon';
+import { getNameWords } from './getNameWords';
 
 export enum StatisticsMetric {
     Revenue = 'Revenue',
@@ -240,9 +241,10 @@ function findBucket(buckets: Date[], date: Date) {
  *
  * `shiftDays` moves the orders in time, to put another period or webshop on the same axis. `until` leaves out the
  * intervals that did not start yet, instead of drawing a flat line. `now` counts the interval of today up to this moment,
- * like the totals of a comparison. An average has no value without orders.
+ * like the totals of a comparison. `includesLater` counts what is later than the end or `until` in the last interval: an
+ * order or scan can be a bit in the future when the clock of this device is behind. An average has no value without orders.
  */
-export function getSeries(orders: PrivateOrderWithTickets[], { metric, scope, range, interval, cumulative = false, shiftDays = 0, until = null, now = null, scanPeriod = null }: {
+export function getSeries(orders: PrivateOrderWithTickets[], { metric, scope, range, interval, cumulative = false, shiftDays = 0, until = null, now = null, scanPeriod = null, includesLater = false }: {
     metric: StatisticsMetric;
     scope: ItemScope;
     range: DateRange;
@@ -252,6 +254,7 @@ export function getSeries(orders: PrivateOrderWithTickets[], { metric, scope, ra
     until?: Date | null;
     now?: Date | null;
     scanPeriod?: DateRange | null;
+    includesLater?: boolean;
 }): { dates: Date[]; values: (number | null)[] } {
     const dates = getBuckets(range, interval);
     const values = dates.map(() => 0);
@@ -260,8 +263,12 @@ export function getSeries(orders: PrivateOrderWithTickets[], { metric, scope, ra
     /** What follows after now in the current interval: only counts in the running total from the next interval. */
     let later = 0;
 
+    const last = until && until < range.end ? until : range.end;
     const add = (date: Date, value: number) => {
-        const shifted = shiftDate(date, shiftDays);
+        let shifted = shiftDate(date, shiftDays);
+        if (includesLater && shifted > last) {
+            shifted = last;
+        }
         if (shifted < range.start) {
             // What was sold before the first day still counts in a running total
             if (cumulative) {
@@ -652,15 +659,23 @@ const ordinals = new Set(['eerste', 'tweede', 'derde', 'vierde', 'vijfde', 'zesd
 
 /** The name of a menu without its number: `Eerste stuk vlees` and `Stuk vlees 2` are the same. */
 function getUnnumberedName(name: string) {
-    return StringCompare.normalize(name).split(/[^\p{L}\p{N}]+/u).filter(word => word && !/\d/.test(word) && !ordinals.has(word)).join(' ');
+    return getNameWords(name).filter(word => !ordinals.has(word)).join(' ');
 }
 
 function normalizeName(name: string) {
     return name.trim().toLowerCase();
 }
 
+/** Every sold item has its own copy of the menu, which is looked at again after every change of the filters. */
+const optionKeys = new WeakMap<OptionMenu, string>();
+
 function getOptionKey(menu: OptionMenu) {
-    return menu.options.map(option => normalizeName(option.name)).sort().join('\n');
+    let key = optionKeys.get(menu);
+    if (key === undefined) {
+        key = menu.options.map(option => normalizeName(option.name)).sort().join('\n');
+        optionKeys.set(menu, key);
+    }
+    return key;
 }
 
 /** The same for menus that only differ in their number. */

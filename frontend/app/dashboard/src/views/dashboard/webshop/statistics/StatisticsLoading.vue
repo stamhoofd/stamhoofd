@@ -3,8 +3,8 @@
         <STProgressRing :radius="10" :stroke="2" :progress="share" :loading="!progress" />
         <div class="text">
             <STListItemTitle :title="title" />
-            <STSecondaryText v-if="progress" :label="$t('{count} van {total}', { count: Formatter.integer(Math.min(progress.count, progress.total)), total: Formatter.integer(progress.total) })" class="count" />
-            <STSecondaryText :label="$t('Bij veel bestellingen kan dit even duren. De volgende keer gaat het sneller.')" />
+            <STSecondaryText v-if="progress" :label="$t('{count} van {total}', { count: Formatter.integer(Math.min(progress.count, progress.total)), total: Formatter.integer(progress.total) })" contrast class="count" />
+            <STSecondaryText :label="$t('Bij veel bestellingen kan dit even duren. De volgende keer gaat het sneller.')" contrast />
         </div>
     </div>
 </template>
@@ -44,8 +44,6 @@ const share = computed(() => {
 </script>
 
 <style lang="scss" scoped>
-@use '@stamhoofd/scss/base/variables' as *;
-
 .statistics-loading {
     display: flex;
     flex-direction: column;
@@ -61,10 +59,6 @@ const share = computed(() => {
     flex-direction: column;
     align-items: center;
     gap: 2px;
-
-    > .st-secondary-text {
-        color: $color-dark-lighter;
-    }
 }
 
 // The width stays the same while counting

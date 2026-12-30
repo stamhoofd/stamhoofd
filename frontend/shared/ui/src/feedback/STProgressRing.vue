@@ -4,6 +4,8 @@
         class="st-progress-ring"
         aria-hidden="true"
         :data-loading="cachedLoading ? '' : undefined"
+        :data-color="color"
+        :data-track="track"
         :height="radius * 2"
         :width="radius * 2"
         :style="{ 'borderWidth': borderWidth + 'px', '--circle-circumference': circumference.toFixed(4) + 'px', 'opacity': opacity.toFixed(2) }"
@@ -21,7 +23,7 @@
             class="bar"
             fill="transparent"
             :stroke-dasharray="circumference + ' ' + circumference"
-            :style="{ strokeDashoffset }"
+            :style="{ strokeDashoffset, rotate: roundEnds ? `${roundEnds * 180}deg` : undefined, visibility: exact && progress <= 0 && !cachedLoading ? 'hidden' : undefined }"
             :stroke-width="stroke"
             :r="normalizedRadius"
             :cx="radius"
@@ -46,11 +48,22 @@ const props = withDefaults(defineProps<{
     loading?: boolean;
     /** Fades to this opacity, e.g. to 0 when the progress is complete. The ring keeps its space. */
     opacity?: number;
+    color?: 'primary' | 'success' | 'warning' | 'error';
+    /** The rest of the ring: `light` is a lighter gray, and with `none` the opening of an almost full ring is easier to see. */
+    track?: 'default' | 'light' | 'none';
+    /**
+     * For a ring that stands for a number, such as 91%. The round ends of the line are then part of the progress, instead
+     * of making the line longer, and nothing is drawn at 0.
+     */
+    exact?: boolean;
 }>(), {
     progress: 0,
     borderWidth: 0,
     loading: false,
     opacity: 1,
+    color: 'primary',
+    track: 'default',
+    exact: false,
 });
 
 const ring = useTemplateRef<SVGSVGElement>('ring');
@@ -58,10 +71,15 @@ const bar = useTemplateRef<SVGCircleElement>('bar');
 const normalizedRadius = computed(() => props.radius - props.stroke);
 const circumference = computed(() => normalizedRadius.value * 2 * Math.PI);
 
+/** Both round ends of the line together, as a part of the circle. A full ring has none. */
+const roundEnds = computed(() => props.exact && !cachedLoading.value && props.progress < 1 ? props.stroke / circumference.value : 0);
+// Without a line there are no round ends either
+const length = computed(() => props.exact ? Math.min(1, Math.max(0.001, props.progress - roundEnds.value)) : props.progress);
+
 /** Follows the loading prop, but only after the current position of the animation has been taken over. */
 const cachedLoading = ref(props.loading);
 const lockedDashoffset = ref<string | undefined>(undefined);
-const strokeDashoffset = computed(() => cachedLoading.value ? lockedDashoffset.value : circumference.value - (props.progress * circumference.value));
+const strokeDashoffset = computed(() => cachedLoading.value ? lockedDashoffset.value : circumference.value - (length.value * circumference.value));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -143,8 +161,28 @@ function stopLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
         stroke: var(--color-gray-2, red);
     }
 
+    &[data-track='light'] > .track {
+        stroke: $color-border;
+    }
+
+    &[data-track='none'] > .track {
+        stroke: transparent;
+    }
+
     > .bar {
         @include color-on-background($color-primary, stroke);
+    }
+
+    &[data-color='success'] > .bar {
+        @include color-on-background($color-success, stroke);
+    }
+
+    &[data-color='warning'] > .bar {
+        @include color-on-background($color-warning, stroke);
+    }
+
+    &[data-color='error'] > .bar {
+        @include color-on-background($color-error, stroke);
     }
 
     &[data-loading] {
