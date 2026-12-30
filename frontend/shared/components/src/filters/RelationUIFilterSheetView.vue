@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="title" :loading="loading" @reach-end="reachEnd">
+    <STMenu :title="title" :loading="loading" :empty-text="query || options.length ? undefined : emptyText" @reach-end="reachEnd">
         <template v-if="searchEnabled || errorBox" #prefix>
             <STMenuSearch v-if="searchEnabled" v-model="query" />
             <STErrorsDefault v-if="errorBox" :error-box="errorBox" />
@@ -57,8 +57,11 @@ const props = withDefaults(defineProps<{
     /** Called after every change, so the table and its pill update while ticking values. */
     saveHandler: (filter: UIFilter) => void;
     searchEnabled?: boolean;
+    /** Shown when there are no values to choose from. */
+    emptyText?: string;
 }>(), {
     searchEnabled: true,
+    emptyText: undefined,
 });
 
 // A new filter is not reactive yet: it only becomes part of the table at the first change

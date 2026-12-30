@@ -1,6 +1,6 @@
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import STCard from './STCard.vue';
 import STList from './STList.vue';
@@ -170,4 +170,18 @@ test('a small card has less padding, also around the rows of its list', async ()
     expect(getComputedStyle(container.querySelector('.st-card')!).padding).toBe('12px 15px');
     expect(list.marginLeft).toBe('-15px');
     expect(list.getPropertyValue('--st-list-padding')).toBe('10px');
+});
+
+test('runs from edge to edge on a phone with smartphoneLayout edge', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const screen = render(defineComponent(() => () => h('div', { style: 'padding: 0 15px; --st-horizontal-padding: 15px' }, [h(STCard, { title: 'Omzet', smartphoneLayout: 'edge' })])));
+    const card = screen.container.querySelector<HTMLElement>('.st-card')!;
+    const parent = card.parentElement!;
+    await page.viewport(393, 800);
+    expect(card.getBoundingClientRect().width).toBe(parent.getBoundingClientRect().width);
+    expect(getComputedStyle(card).borderLeftWidth).toBe('0px');
+    await page.viewport(900, 800);
+    expect(card.getBoundingClientRect().width).toBe(parent.getBoundingClientRect().width - 30);
+    expect(getComputedStyle(card).borderLeftWidth).not.toBe('0px');
 });

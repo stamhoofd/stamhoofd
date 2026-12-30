@@ -11,6 +11,7 @@
             'left-center': leftAlign === 'center',
             'right-stack': rightLayout === 'stack',
             'right-top': rightAlign === 'top',
+            'text-top': textAlign === 'top',
             'smartphone-inline-left': smartphoneLeft === 'inline'
         }, $attrs.class]"
         :type="dynamicElementName === 'button' ? 'button' : undefined"
@@ -69,6 +70,8 @@ const props = withDefaults(
         rightLayout?: 'default' | 'stack';
         /** Where the right slot sits next to the text: centered, or at the top beside the first line, such as a menu button in a high row. */
         rightAlign?: 'top' | 'center';
+        /** Where the text sits next to a higher right slot: centered, or at the top, so a title stays next to the first line of the right slot. */
+        textAlign?: 'top' | 'center';
         /** On a phone, inline places a large STThumbnail before the STListItemTitle (the first element), so what follows the title gets the full width. */
         smartphoneLeft?: 'beside' | 'inline';
     } & /* @vue-ignore */ ElementAttributes>(),
@@ -81,6 +84,7 @@ const props = withDefaults(
         leftAlign: 'top',
         rightLayout: 'default',
         rightAlign: 'center',
+        textAlign: 'center',
         smartphoneLeft: 'beside',
     },
 );
@@ -185,6 +189,12 @@ button.st-list-item {
 
     &.right-top {
         > .main > div > .right {
+            align-self: flex-start;
+        }
+    }
+
+    &.text-top {
+        > .main > div > .middle {
             align-self: flex-start;
         }
     }

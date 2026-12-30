@@ -427,6 +427,11 @@ describe('orders (WebshopOrdersView + OrderActionBuilder.openMail)', () => {
         expect(readSelection({ type, filter, search: 'jan' })).toEqual({ title: 'Spaghettiavond', description: 'Bestellers', pills: ['“jan”', 'Status is Nieuw, Verwerkt'] });
     });
 
+    test('[Regression] shows the articles that the orders were filtered on', () => {
+        const filter = mergeFilters([{ items: { $elemMatch: { product: { id: { $: '$rel', name: 'Toegang', value: 'product' } } } } }, webshopOrders]);
+        expect(readSelection({ type, filter }).pills).toEqual(['Artikel is Toegang']);
+    });
+
     test('names the customers of the selected orders, with the webshop', async () => {
         const orders = [['Jan', 'Peeters'], ['An', 'Claes']].map(([firstName, lastName], index) => PrivateOrder.create({ id: `order-${index}`, number: index + 1, webshopId: webshop.id, payment: null, data: OrderData.create({ customer: Customer.create({ firstName, lastName }) }) }));
         const read = (selected: PrivateOrder[]) => renderSelections([EmailRecipientSubfilter.create({ type, filter: mergeFilters([{ id: { $in: selected.map(order => order.id) } }, webshopOrders]) })], { responses: { '/webshop/orders': selected } }).selections;

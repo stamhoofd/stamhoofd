@@ -38,4 +38,6 @@ export type RelationUIFilterViewProperties<T extends string | number | Date | nu
         defaultOptions: RelationFilterOption<T>[];
     };
     searchEnabled?: boolean;
+    /** Shown when there are no values to choose from, such as for a webshop without articles. */
+    emptyText?: string;
 };

@@ -12,7 +12,7 @@ export type { RelationFilterOption, RelationUIFilterViewProperties } from './Rel
 import type { UIFilterBuilder, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
-type RelationUIFilterViewOptions<T extends string | number | Date | null | boolean> = Pick<RelationUIFilterViewProperties<T>, 'searchEnabled'>;
+type RelationUIFilterViewOptions<T extends string | number | Date | null | boolean> = Pick<RelationUIFilterViewProperties<T>, 'searchEnabled' | 'emptyText'>;
 
 export class RelationUIFilter<T extends string | number | Date | null | boolean> extends UIFilter<RelationFilterBuilder<T>> {
     readonly relationFetcher: RelationFetcher<any, T>;
@@ -143,7 +143,13 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
      */
     private readonly defaultOptions: RelationFilterOption<T>[];
 
-    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean | (() => boolean); relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; viewProperties?: RelationUIFilterViewOptions<T> }) {
+    /**
+     * Finds the option of a value that is already loaded, such as an article of a webshop. A stored filter then shows its
+     * current name and image, and a filter that was stored as a list of values without names can still be read.
+     */
+    readonly getLoadedOption?: (value: T) => RelationFilterOption<T> | null;
+
+    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean | (() => boolean); relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; getLoadedOption?: (value: T) => RelationFilterOption<T> | null; viewProperties?: RelationUIFilterViewOptions<T> }) {
         this.key = data.key;
         this.type = data.type;
         this.wrapFilter = data.wrapFilter;
@@ -155,6 +161,7 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
         this.keywords = data.keywords;
         this.relationFetcher = data.relationFetcher;
         this.defaultOptions = data.defaultOptions || [];
+        this.getLoadedOption = data.getLoadedOption;
         this.viewProperties = data.viewProperties ?? {};
     }
 
@@ -187,14 +194,20 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
 
         for (const item of array) {
             if (!isMagicRelationFilter(item)) {
-                return null;
+                // Only in a list: a single value without a name can be part of another filter
+                const option = Array.isArray(filter) ? this.getLoadedOption?.(item as T) : null;
+                if (!option) {
+                    return null;
+                }
+                values.push(option);
+                continue;
             }
 
             if (type === null && item.type) {
                 type = item.type;
             }
 
-            values.push({
+            values.push(this.getLoadedOption?.(item.value as T) ?? {
                 name: item.name,
                 value: item.value as T,
             });

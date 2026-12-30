@@ -63,13 +63,11 @@ test.describe('Webshop statistics offline', () => {
      */
     async function expectStatistics(statistics: WebshopStatisticsView) {
         await expect(statistics.ordersCount).toHaveText('2');
-        await expect(statistics.averageOrderPrice).toHaveText('€ 22,50 / bestelling');
-        await expect(statistics.ticketsCount).toHaveText('2');
-        await expect(statistics.scannedTicketsCount).toHaveText('1 gescand');
-        await expect(statistics.getProductAmount('Product 1')).toHaveText('3');
-
-        // total revenue of the 'Omzet' graph
-        await expect(statistics.graphTotal).toHaveText('€ 45');
+        await expect(statistics.averageOrderPrice).toHaveText('€ 22,50');
+        await expect(statistics.ticketsCount).toContainText('2');
+        await expect(statistics.scannedTicketsCount).toHaveText('1');
+        await expect(statistics.getProductAmount('Product 1')).toContainText('3');
+        await expect(statistics.revenue).toHaveText('€ 45');
     }
 
     test.beforeAll(async () => {

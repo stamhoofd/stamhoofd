@@ -899,3 +899,11 @@ it('rejects a ticket cursor aborted after its last result', async () => {
     await expect(manager.tickets.streamAll(vi.fn())).rejects.toBeInstanceOf(Error);
     expect(aborted).toHaveBeenCalledOnce();
 });
+
+it('waits for the webshop, but not forever', async () => {
+    const { manager } = await useTicketOrders();
+    const load = vi.spyOn(manager, 'loadWebshopIfNeeded').mockReturnValue(new Promise(() => {}));
+    await manager.waitForWebshop(20);
+    load.mockRejectedValue(new Error('No access'));
+    await expect(manager.waitForWebshop(60_000)).rejects.toThrow('No access');
+});

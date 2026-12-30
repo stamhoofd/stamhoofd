@@ -208,6 +208,11 @@ export class WebshopManager {
                 }
             } catch (error) {
                 void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
+            } finally {
+                // A listener can have closed this webshop, and storing the denial then opened the database again
+                if (connection === undefined && signal.aborted) {
+                    this.database.close();
+                }
             }
         }
     }
@@ -496,6 +501,22 @@ export class WebshopManager {
                 this.webshopPromise = null;
             }
         });
+    }
+
+    /**
+     * Waits for the webshop, but not longer than this number of milliseconds. Without internet and without an offline copy
+     * the webshop can keep loading until there is a connection.
+     */
+    async waitForWebshop(maximum: number): Promise<void> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            await Promise.race([
+                this.loadWebshopIfNeeded(false),
+                new Promise(resolve => timer = setTimeout(resolve, maximum)),
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     /**

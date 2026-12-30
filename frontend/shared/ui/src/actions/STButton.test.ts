@@ -305,3 +305,10 @@ test('the photo variant looks the same in both themes, with a touch area of 44 p
     expect(button.getBoundingClientRect().height).toBe(32);
     expect(getComputedStyle(button, '::after').inset).toBe('-6px');
 });
+
+test('the plain variant keeps the style of its content', () => {
+    const { container } = render(() => h('h2', { style: 'font-size: 21px; font-weight: 700; color: rgb(1, 2, 3)' }, [h(STButton, { variant: 'plain' }, () => 'Tickets')]));
+    const style = getComputedStyle(container.querySelector('button')!);
+
+    expect([style.fontSize, style.fontWeight, style.color, style.backgroundColor]).toEqual(['21px', '700', 'rgb(1, 2, 3)', 'rgba(0, 0, 0, 0)']);
+});

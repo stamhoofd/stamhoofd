@@ -54,3 +54,13 @@ export const SectionWithActions: Story = {
             </main></div>`,
     }),
 };
+
+/** In a row with something else, such as the buttons that change what the view shows. */
+export const InRow: Story = {
+    args: { inRow: true },
+    render: args => ({
+        components: { STTitle },
+        setup: () => ({ args }),
+        template: '<div class="st-view"><main><div style="display: flex; justify-content: space-between; align-items: center"><STTitle v-bind="args">Statistieken</STTitle><span>Altijd</span></div></main></div>',
+    }),
+};

@@ -31,3 +31,8 @@ export const Success: Story = {
 export const Loading: Story = {
     args: { loading: true, label: 'Opzoeken' },
 };
+
+/** Darker, for text above the placeholder of what is loading. */
+export const Contrast: Story = {
+    args: { label: 'Bij veel bestellingen kan dit even duren.', contrast: true },
+};

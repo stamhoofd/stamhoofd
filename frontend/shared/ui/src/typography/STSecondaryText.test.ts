@@ -43,3 +43,8 @@ test('wraps an unbroken label beside the icon in a narrow row', () => {
     expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth);
     expect(detail.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(detail).lineHeight));
 });
+
+test('is darker with contrast', () => {
+    const getColor = (contrast: boolean) => getComputedStyle(render(STSecondaryText, { props: { label: 'Even geduld', contrast } }).container.querySelector('.st-secondary-text')!).color;
+    expect(getColor(true)).not.toBe(getColor(false));
+});

@@ -114,3 +114,11 @@ test('places the parts of the footer 10 px apart, unless a part has its own spac
 
     expect(margins).toEqual(['0px', '10px', '15px']);
 });
+
+test('keeps the text at the top next to a higher right slot with textAlign top', async () => {
+    const screen = render(STListItem, { slots: { default: () => h('span', 'Titel'), right: () => h('div', { style: 'height: 200px' }) } });
+    const getTop = () => screen.container.querySelector('.middle')!.getBoundingClientRect().top - screen.container.querySelector('.st-list-item')!.getBoundingClientRect().top;
+    expect(getTop()).toBeGreaterThan(50);
+    await screen.rerender({ textAlign: 'top' });
+    expect(getTop()).toBeLessThan(5);
+});

@@ -17,6 +17,7 @@
         :class="{ selectable, disabled }"
         :data-align="align === 'center' ? 'center' : undefined"
         :data-size="size"
+        :data-phone="smartphoneLayout"
         :type="selectable ? 'button' : undefined"
         :disabled="selectable && disabled ? true : undefined"
         @click="emit('click', $event)"
@@ -75,6 +76,11 @@ const props = withDefaults(
         align?: 'left' | 'center';
         /** Small has less padding, also around the rows of a list in the card, for a card inside a list row. */
         size?: 'small' | 'medium';
+        /**
+         * On a phone, edge places the card from one side of the screen to the other, with only a line at the top. For
+         * content that needs all the room there is, such as a chart.
+         */
+        smartphoneLayout?: 'card' | 'edge';
     }>(),
     {
         title: '',
@@ -84,6 +90,7 @@ const props = withDefaults(
         disabled: false,
         align: 'left',
         size: 'medium',
+        smartphoneLayout: 'card',
     },
 );
 
@@ -261,6 +268,18 @@ provideCard({
 
     &[data-align='center'] > .st-card-main {
         text-align: center;
+    }
+
+    &[data-phone='edge'] {
+        @media (max-width: 600px) {
+            width: auto;
+            margin-inline: calc(-1 * var(--st-horizontal-padding, 40px));
+            padding-inline: var(--st-horizontal-padding, 40px);
+            padding-bottom: 0;
+            border-width: $border-width-thin 0 0;
+            border-radius: 0;
+            box-shadow: none;
+        }
     }
 }
 </style>

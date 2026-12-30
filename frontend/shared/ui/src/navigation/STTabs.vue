@@ -34,9 +34,11 @@
 </template>
 
 <script setup lang="ts" generic="T">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useResizeObserver } from '../hooks/useResizeObserver.ts';
 import STIcon from '../typography/STIcon.vue';
+import { useTabIndicator } from './useTabIndicator.ts';
+import { useTabKeyboard } from './useTabKeyboard.ts';
 
 /** The selected value: one of the items. No tab is selected for another value. */
 const model = defineModel<T>({ required: true });
@@ -83,17 +85,7 @@ function getTab(index: number) {
 }
 
 // The line below the selected tab, which slides to the next selected tab
-const indicator = ref<{ x: number; width: number } | null>(null);
-
-function updateIndicator() {
-    const tab = getTab(selectedIndex.value);
-    const next = tab && tab.offsetWidth ? { x: tab.offsetLeft, width: tab.offsetWidth } : null;
-    if (next?.x !== indicator.value?.x || next?.width !== indicator.value?.width) {
-        indicator.value = next;
-    }
-}
-
-onMounted(updateIndicator);
+const { indicator, updateIndicator } = useTabIndicator(() => getTab(selectedIndex.value));
 useResizeObserver(tabElements, updateIndicator);
 
 // A selected tab outside the visible part is shown right away, once the bar has a size
@@ -138,33 +130,7 @@ function selectItem(index: number) {
     model.value = props.items[index];
 }
 
-function onKeydown(event: KeyboardEvent, index: number) {
-    // Leave shortcuts such as Alt + arrow left (back) to the browser
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-    }
-    const count = props.items.length;
-    let next: number;
-    switch (event.key) {
-        case 'ArrowLeft':
-            next = (index - 1 + count) % count;
-            break;
-        case 'ArrowRight':
-            next = (index + 1) % count;
-            break;
-        case 'Home':
-            next = 0;
-            break;
-        case 'End':
-            next = count - 1;
-            break;
-        default:
-            return;
-    }
-    event.preventDefault();
-    getTab(next)?.focus();
-    selectItem(next);
-}
+const onKeydown = useTabKeyboard({ getCount: () => props.items.length, getTab, select: selectItem });
 </script>
 
 <style lang="scss" scoped>

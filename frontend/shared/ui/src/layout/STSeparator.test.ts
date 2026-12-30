@@ -1,5 +1,6 @@
 import '../../.storybook/preview.scss';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTitle from '../typography/STTitle.vue';
@@ -47,4 +48,15 @@ test('is as wide as a legacy hr in an STView and gives the next section title ro
     expect(getComputedStyle(separator).marginTop).toBe('20px');
     expect(getComputedStyle(main.querySelector('h2:not(.legacy)')!).marginTop).toBe('40px');
     expect(getComputedStyle(main.querySelector('h2.legacy')!).marginTop).toBe('40px');
+});
+
+test('smartphoneOnly only shows the line on a phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { container } = render(STSeparator, { props: { smartphoneOnly: true } });
+    const separator = container.querySelector('hr')!;
+    await page.viewport(393, 800);
+    expect(separator.offsetHeight).toBe(1);
+    await page.viewport(900, 800);
+    expect(getComputedStyle(separator).display).toBe('none');
 });

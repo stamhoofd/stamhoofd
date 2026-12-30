@@ -78,6 +78,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getImage?: (object: OBJECT) => Image | null;
     private readonly largeImage: boolean;
     private readonly getInitials?: (object: OBJECT) => ThumbnailInitials | null;
+    private readonly getIcon?: (object: OBJECT) => string;
     private readonly getCount?: (object: OBJECT) => number | null;
     private readonly canChoose?: (object: OBJECT) => boolean;
     private readonly valueFilterKey?: string;
@@ -92,7 +93,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly requestedValues = markRaw(new Set<T>());
     private pendingValues = markRaw<T[]>([]);
 
-    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, largeImage, getInitials, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, largeImage, getInitials, getIcon, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
@@ -105,6 +106,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         largeImage?: boolean;
         /** Letters and color shown before the name of an option without an image. */
         getInitials?: (object: OBJECT) => ThumbnailInitials | null;
+        /** Icon shown before the name of an option without an image and initials. */
+        getIcon?: (object: OBJECT) => string;
         /** Number shown after the name of an option, only when the object already has it (no request per option). */
         getCount?: (object: OBJECT) => number | null;
         /** Leaves the objects out of the list that the user cannot filter on, such as groups the admin cannot read. */
@@ -127,6 +130,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getImage = getImage;
         this.largeImage = largeImage ?? false;
         this.getInitials = getInitials;
+        this.getIcon = getIcon;
         this.getCount = getCount;
         this.canChoose = canChoose;
         this.valueFilterKey = valueFilterKey;
@@ -198,6 +202,9 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         const initials = this.getInitials?.(object);
         if (initials) {
             visual.initials = initials;
+        }
+        if (this.getIcon) {
+            visual.icon = this.getIcon(object);
         }
         return visual;
     }

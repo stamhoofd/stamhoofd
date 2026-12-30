@@ -53,6 +53,20 @@ export const Steps: Story = {
     }),
 };
 
+/** For a ring next to its number: the line is as long as the number says, including its round ends. */
+export const Exact: Story = {
+    name: 'Exact, with colors and tracks',
+    render: () => ({
+        components: { STProgressRing },
+        template: `
+            <div style="display: grid; gap: 16px">
+                <div v-for="track in ['default', 'light', 'none']" :key="track" style="display: flex; gap: 16px; align-items: center">
+                    <STProgressRing v-for="[progress, color] in [[0, 'error'], [0.02, 'error'], [0.36, 'error'], [0.65, 'warning'], [0.91, 'success'], [1, 'primary']]" :key="progress" :radius="6" :stroke="2" :progress="progress" :color="color" :track="track" exact />
+                </div>
+            </div>`,
+    }),
+};
+
 export const InThumbnail: Story = {
     name: 'In the corner of an STThumbnail',
     render: () => ({

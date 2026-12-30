@@ -162,3 +162,10 @@ export const SmallTitleAbove: Story = {
             </STCard>`,
     }),
 };
+
+/** On a phone, the card runs from one side of the screen to the other. */
+export const PhoneEdge: Story = {
+    name: 'Phone, from edge to edge',
+    globals: { viewport: { value: 'phone', isRotated: false } },
+    args: { title: 'Omzet', description: 'Van de afgelopen 7 dagen', smartphoneLayout: 'edge' },
+};
