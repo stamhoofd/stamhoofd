@@ -106,8 +106,6 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     allowCreation?: boolean | undefined;
     icon?: string;
     keywords?: string[];
-    /** Shown in the list of options when there are none, such as for a webshop without articles. */
-    emptyText?: string;
     /**
      * Whether a search in the list of filters also finds its options, such as the separate types of the audit log, to
      * add a filter on one of them straight away.
@@ -128,8 +126,6 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         icon?: string;
         keywords?: string[];
         options: MultipleChoiceUIFilterOption[];
-        /** Shown in the list of options when there are none, such as for a webshop without articles. */
-        emptyText?: string;
         searchOptions?: boolean;
         wrapper?: WrapperFilter;
         additionalUnwrappers?: WrapperFilter[];
@@ -141,7 +137,6 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         this.name = data.name;
         this.description = data.description ?? '';
         this.multipleChoiceOptions = data.options;
-        this.emptyText = data.emptyText;
         this.searchOptions = data.searchOptions ?? false;
         this.wrapper = data.wrapper;
         this.wrapFilter = data.wrapFilter;

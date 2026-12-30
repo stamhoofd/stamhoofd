@@ -8,15 +8,92 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoice
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { UIFilterBuilders } from '../UIFilter';
-import { getCartFilterBuilder } from './checkout';
+import { getCartFilterBuilder, getProductFilterBuilder, getProductPriceFilterBuilder } from './checkout';
 import { simpleMultipleChoiceFilterFactory } from './helpers';
 import { PaymentFilterBuilders } from './payments';
 import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { orderStatusGroup } from '#webshops/orderListMetadata';
 
-export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview) {
+/** Orders with one of the chosen articles. Conditions on more than the article itself are in the filter on the cart. */
+export function getOrderProductFilterBuilder(webshop: PrivateWebshop | WebshopPreview) {
+    return getProductFilterBuilder(webshop instanceof Webshop ? webshop.products : [], { items: { $elemMatch: { product: FilterWrapperMarker } } });
+}
+
+/** Orders with an article at one of the chosen prices. */
+export function getOrderProductPriceFilterBuilder(webshop: PrivateWebshop | WebshopPreview) {
+    return getProductPriceFilterBuilder(webshop instanceof Webshop ? webshop.products : [], { items: { $elemMatch: { productPrice: FilterWrapperMarker } } });
+}
+
+/** The options of the filter on what still has to be paid. */
+export enum OrderPaymentStatus {
+    Paid = 'Paid',
+    Unpaid = 'Unpaid',
+    Refund = 'Refund',
+}
+
+export function getOrderPaymentStatusFilterBuilder() {
+    return simpleMultipleChoiceFilterFactory({
+        name: $t('%M6'),
+        icon: 'card',
+        filterMode: MultipleChoiceUIFilterMode.Or,
+        options: [
+            {
+                name: $t('%1Py'),
+                value: OrderPaymentStatus.Paid,
+                filter: {
+                    $or: [
+                        {
+                            status: {
+                                $in: [OrderStatus.Canceled, OrderStatus.Deleted],
+                            },
+                        },
+                        {
+                            amountToPay: {
+                                $lte: 0,
+                            },
+                        },
+                    ],
+                },
+            },
+            {
+                name: $t('%1Ps'),
+                value: OrderPaymentStatus.Unpaid,
+                filter: {
+                    status: {
+                        $not: {
+                            $in: [OrderStatus.Canceled, OrderStatus.Deleted],
+                        },
+                    },
+                    amountToPay: {
+                        $gt: 0,
+                    },
+                },
+            },
+            {
+                name: $t('%10b'),
+                value: OrderPaymentStatus.Refund,
+                filter: {
+                    // Not amountToPay: that ignores that nothing has to be paid for a canceled order
+                    openBalance: {
+                        $lt: 0,
+                    },
+                },
+                legacyFilter: {
+                    amountToPay: {
+                        $lt: 0,
+                    },
+                },
+            },
+        ],
+    });
+}
+
+/** `items` (the filters on articles), `paymentStatus` and `paymentMethod` are for a view that needs to recognize them. `hiddenStatuses` are those of orders that the view never shows. */
+export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview, { items = [getOrderProductFilterBuilder(preview)], paymentStatus = getOrderPaymentStatusFilterBuilder(), paymentMethod, hiddenStatuses = [OrderStatus.Deleted] }: { items?: UIFilterBuilders; paymentStatus?: MultipleChoiceFilterBuilder; paymentMethod?: MultipleChoiceFilterBuilder; hiddenStatuses?: OrderStatus[] } = {}) {
     const builders: UIFilterBuilders = [
+        // A preview does not have the articles
+        ...(preview instanceof Webshop ? items : []),
         new NumberFilterBuilder({
             name: $t('%xA'),
             icon: 'ol',
@@ -26,7 +103,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
             name: $t('%1A'),
             icon: 'flag',
             options: Object.values(OrderStatus)
-                .filter(s => s !== OrderStatus.Deleted)
+                .filter(s => !hiddenStatuses.includes(s))
                 .map((status) => {
                     return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(orderStatusGroup.getName(status)), status, orderStatusGroup.getStyle(status));
                 }),
@@ -60,60 +137,10 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         }));
     }
 
-    builders.push(simpleMultipleChoiceFilterFactory({
-        name: $t('%M6'),
-        icon: 'card',
-        filterMode: MultipleChoiceUIFilterMode.Or,
-        options: [
-            {
-                name: $t('%1Py'),
-                value: 0,
-                filter: {
-                    $or: [
-                        {
-                            status: {
-                                $in: [OrderStatus.Canceled, OrderStatus.Deleted],
-                            },
-                        },
-                        {
-                            amountToPay: {
-                                $lte: 0,
-                            },
-                        },
-                    ],
-                },
-            },
-            {
-                name: $t('%1Ps'),
-                value: 1,
-                filter: {
-                    status: {
-                        $not: {
-                            $in: [OrderStatus.Canceled, OrderStatus.Deleted],
-                        },
-                    },
-                    amountToPay: {
-                        $gt: 0,
-                    },
-                },
-            },
-            {
-                name: $t('%10b'),
-                value: 2,
-                filter: {
-                    // Not amountToPay: that ignores that nothing has to be paid for a canceled order
-                    openBalance: {
-                        $lt: 0,
-                    },
-                },
-                legacyFilter: {
-                    amountToPay: {
-                        $lt: 0,
-                    },
-                },
-            },
-        ],
-    }));
+    builders.push(paymentStatus);
+    if (paymentMethod) {
+        builders.push(paymentMethod);
+    }
 
     const relations: UIFilterBuilders = [getPaymentGroupFilterBuilder()];
 

@@ -7,8 +7,8 @@ import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { openInFilterSheet } from '../../../tests/helpers/openFilterSheet';
 import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
-import type { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
-import MultipleChoiceUIFilterSheetView from '../MultipleChoiceUIFilterSheetView.vue';
+import type { RelationFilterBuilder } from '../RelationUIFilter';
+import RelationUIFilterSheetView from '../RelationUIFilterSheetView.vue';
 import type { UIFilter } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 import { getCartFilterBuilder, useCheckoutInMemoryFilterBuilders } from './checkout';
@@ -65,11 +65,12 @@ describe('getCartFilterBuilder', () => {
     });
 
     test('says that a webshop without articles has no articles, instead of no results', async () => {
-        const artikel = getCartFilterBuilder(Webshop.create({ products: [] })).builders.find(b => b.name === 'Artikel') as MultipleChoiceFilterBuilder;
+        const artikel = getCartFilterBuilder(Webshop.create({ products: [] })).builders.find(b => b.name === 'Artikel') as RelationFilterBuilder<string>;
+        const filter = artikel.create();
 
         // A test renders the view right away, without loading it asynchronously
         // eslint-disable-next-line stamhoofd/async-component-with-properties
-        await openInFilterSheet(new ComponentWithProperties(MultipleChoiceUIFilterSheetView, { filter: artikel.create(), saveHandler: () => {} }));
+        await openInFilterSheet(new ComponentWithProperties(RelationUIFilterSheetView, { filter, saveHandler: () => {}, ...filter.viewProperties }));
 
         await expect.element(page.getByRole('status')).toHaveTextContent('Deze webshop heeft nog geen artikels');
         await expect.element(page.getByText('Geen resultaten')).not.toBeInTheDocument();
