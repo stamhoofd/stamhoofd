@@ -15,6 +15,8 @@
                 </template>
             </STTitle>
 
+            <BelcotaxStatusBox :template="template" :document="document" />
+
             <p v-if="unlinkedAnswers.length" class="info-box">
                 {{ $t('%5T', { unlinkedAnswersText }) }}
                 <button class="button text" type="button" @click="resetDocument">
@@ -73,6 +75,7 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 
 import { computed } from 'vue';
+import BelcotaxStatusBox from './BelcotaxStatusBox.vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
 import { documentStatusVisuals } from './documentListRow';
 import { getBelcotaxWarnings } from './getBelcotaxWarnings';

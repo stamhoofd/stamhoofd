@@ -387,6 +387,13 @@ export class Document extends AutoEncoder implements ObjectWithRecords {
     @field({ decoder: BooleanDecoder, nullable: true, ...NextVersion })
     belcotaxUpToDate: boolean | null = null;
 
+    /**
+     * Belcotax refused the document as it is now. It is only sent again after a change, or when an administrator
+     * chooses to.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    belcotaxRefused = false;
+
     isRecordEnabled(_record: RecordSettings): boolean {
         return true;
     }

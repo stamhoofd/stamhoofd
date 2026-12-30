@@ -1433,15 +1433,16 @@ export class AuthenticatedStructures {
             }
         }
 
-        const belcotaxUpToDate =
+        const belcotaxStates =
             documents.length > 0 && (await isBelcotaxEnabled(Context.organization ?? null))
-                ? await BelcotaxDocumentStateService.getUpToDate(documents)
-                : new Map<string, boolean | null>();
+                ? await BelcotaxDocumentStateService.getStates(documents)
+                : null;
 
         for (const document of documents) {
             const struct = DocumentStruct.create({
                 ...document,
-                belcotaxUpToDate: belcotaxUpToDate.get(document.id) ?? null,
+                belcotaxUpToDate: belcotaxStates?.get(document.id)?.upToDate ?? null,
+                belcotaxRefused: belcotaxStates?.get(document.id)?.refused ?? false,
             });
 
             result.push(struct);

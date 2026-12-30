@@ -14,3 +14,10 @@ export function hasDocumentNumbers(template: DocumentTemplatePrivate) {
 export function getBelcotaxKey(template: DocumentTemplatePrivate, document: Document) {
     return BelcotaxDocument.ficheKey(template.year, document.id);
 }
+
+/**
+ * With the feature flag, the API sends the documents of these templates to Belcotax
+ */
+export function isSentToBelcotax(template: DocumentTemplatePrivate) {
+    return !hasDocumentNumbers(template);
+}

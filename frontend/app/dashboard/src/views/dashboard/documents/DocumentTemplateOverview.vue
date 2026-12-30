@@ -31,6 +31,8 @@
 
             <STSeparator />
 
+            <BelcotaxStatusBox :template="template" />
+
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Documents)">
                     <template #left>
@@ -66,13 +68,13 @@
             <template v-if="canAlterUpdates && !isLocked && !isDeleted">
                 <hr>
                 <h2>{{ $t('%Kc') }}</h2>
-                <p>{{ $t('%4C') }}</p>
+                <p>{{ updatesDescription }}</p>
 
                 <Checkbox :model-value="template.updatesEnabled" :disabled="settingUpdatesEnabled" @update:model-value="toggleUpdatesEnabled">
                     {{ $t('%Kd') }}
                 </Checkbox>
 
-                <STMessageBox v-if="!isDraft && template.updatesEnabled" variant="warning">
+                <STMessageBox v-if="!isDraft && template.updatesEnabled && !sentToBelcotax" variant="warning">
                     {{ $t('%aTL') }}
                 </STMessageBox>
             </template>
@@ -97,6 +99,7 @@ import { ComponentWithProperties, defineRoutes, NavigationController, useNavigat
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -106,6 +109,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PatchAnswers, RecordAnswer } from '@stamhoofd/structures';
 import { DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 
@@ -114,8 +118,10 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 
+import BelcotaxStatusBox from './BelcotaxStatusBox.vue';
 import { fiscal } from './definitions/fiscal';
 import { participation } from './definitions/participation.ts';
+import { isSentToBelcotax } from './hasDocumentNumbers';
 
 const props = defineProps<{
     template: DocumentTemplatePrivate;
@@ -160,6 +166,9 @@ defineRoutes([
 const isDraft = computed(() => props.template.status === DocumentStatus.Draft);
 const isLocked = computed(() => props.template.isLocked);
 const isDeleted = computed(() => props.template.deletedAt !== null);
+
+const belcotaxEnabled = useFeatureFlagComputed(BelcotaxFeatureFlag);
+const sentToBelcotax = computed(() => belcotaxEnabled.value && isSentToBelcotax(props.template));
 
 const restoring = ref(false);
 
@@ -278,6 +287,30 @@ async function patchTemplate(patch: AutoEncoderPatchType<DocumentTemplatePrivate
     }
 }
 
+const updatesDescription = computed(() => {
+    if (!sentToBelcotax.value) {
+        return $t('%4C');
+    }
+    if (!props.template.updatesEnabled) {
+        return $t('Als dit aanstaat en gegevens van leden wijzigen, passen we de attesten aan en sturen we ze opnieuw naar Belcotax.');
+    }
+    const description = $t('Laat dit aanstaan: als gegevens van leden wijzigen, passen we de attesten aan en sturen we ze opnieuw naar Belcotax.');
+    if (fiscalDocumentYearHelper.isAfterDeadline(props.template.year)) {
+        // Only switched off on the day of the deadline itself, not when switched back on later
+        return description;
+    }
+    return description + ' ' + $t('Op 1 maart {year} zetten we dit automatisch uit.', { year: (props.template.year + 1).toString() });
+});
+
+function getToggleUpdatesDescription(updatesEnabled: boolean) {
+    if (!sentToBelcotax.value) {
+        return updatesEnabled ? $t('%1Lc') : $t('%1Ld');
+    }
+    return updatesEnabled
+        ? $t('Alle attesten worden meteen bijgewerkt, je kan dit niet ongedaan maken. Gewijzigde attesten sturen we opnieuw naar Belcotax.')
+        : $t('Wijzigingen aan leden komen dan niet meer in de attesten en in Belcotax.');
+}
+
 async function toggleUpdatesEnabled() {
     if (settingUpdatesEnabled.value) {
         return;
@@ -294,7 +327,7 @@ async function toggleUpdatesEnabled() {
     if (!(await CenteredMessage.confirm({
         title: updatesEnabled ? $t('%1LY') : $t('%1LZ'),
         confirmText,
-        description: updatesEnabled ? $t('%1Lc') : $t('%1Ld'),
+        description: getToggleUpdatesDescription(updatesEnabled),
         destructive: updatesEnabled,
         availabilityDelay: updatesEnabled && confirmText !== $t('%4X') ? 1_000 : undefined,
     }))) {
