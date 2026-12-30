@@ -1,29 +1,17 @@
 <template>
-    <STButton variant="text" :icon="icon" :disabled="disabled" :label="[label, selected?.label ?? text].filter(Boolean).join(': ')" aria-haspopup="listbox" @click="open">
-        <template v-if="!iconOnly" #default>
-            {{ text ?? selected?.label }}
-        </template>
-        <template #suffix>
-            <span class="suffix" :data-after-icon="iconOnly ? '' : undefined" :data-loading="loading ? '' : undefined">
-                <STSpinner v-if="loading" size="small" />
-                <STIcon v-else name="arrow-down-small" size="small" />
-            </span>
-        </template>
-    </STButton>
+    <STDropdownButton :icon="icon" :text="iconOnly ? undefined : shownText" :label="[label, iconOnly ? selected?.label : shownText].filter(Boolean).join(': ')" :disabled="disabled" :loading="loading" @click="open" />
 </template>
 
 <script setup lang="ts" generic="T extends string">
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { usePositionableSheet } from '@stamhoofd/components/tables/usePositionableSheet';
-import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import STSpinner from '@stamhoofd/ui/feedback/STSpinner.vue';
+import STDropdownButton from '@stamhoofd/ui/actions/STDropdownButton.vue';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
 import type { StatisticsChoice } from './StatisticsChoice';
 import StatisticsMenu from './StatisticsMenu.vue';
 
-/** A choice as a text button like STFilterButton, which opens a menu with the options. */
+/** An STDropdownButton that opens a menu with the options. */
 const model = defineModel<T>({ required: true });
 
 const props = withDefaults(defineProps<{
@@ -54,6 +42,7 @@ const props = withDefaults(defineProps<{
 
 const { presentPositionableSheet } = usePositionableSheet();
 const selected = computed(() => props.options.find(option => option.value === model.value));
+const shownText = computed(() => props.text ?? selected.value?.label);
 
 // Not loaded asynchronously: the menu is small and opens without waiting
 // eslint-disable-next-line stamhoofd/async-component-with-properties
@@ -83,24 +72,3 @@ async function open(event: MouseEvent) {
     await presentPositionableSheet(event, { components: [menu] }, { width: 280, padding: 6, align: 'end' });
 }
 </script>
-
-<style lang="scss" scoped>
-.suffix {
-    display: flex;
-    align-items: center;
-    height: 100%;
-    // The arrow is smaller than its icon
-    margin: 0 -5px 0 1px;
-
-    // The icon keeps the margin it has before a text
-    &[data-after-icon] {
-        margin-left: -7px;
-    }
-
-    // The spinner has no space around it like the arrow. Takes as much room as the arrow, so the buttons do not move when it is loaded
-    &[data-loading] {
-        --st-spinner-color: currentColor;
-        margin: 0 -3px 0 5px;
-    }
-}
-</style>

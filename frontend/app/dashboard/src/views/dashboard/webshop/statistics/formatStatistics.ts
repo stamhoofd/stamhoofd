@@ -54,8 +54,3 @@ export function getChange(value: number, before: number) {
     const percentage = Math.round((value - before) / before * 100);
     return percentage === -100 && value ? -99 : percentage;
 }
-
-/** Rounded down, so 100% always means everything. */
-export function formatShare(share: number) {
-    return share > 0 && share < 0.01 ? '< 1%' : `${Math.floor(share * 100 + 1e-9)}%`;
-}

@@ -16,5 +16,4 @@ export interface StatisticsMetricTab {
     /** Below the earlier value in a comparison, such as what still has to be paid. */
     secondDetail?: string;
     testId?: string;
-    detailTestId?: string;
 }

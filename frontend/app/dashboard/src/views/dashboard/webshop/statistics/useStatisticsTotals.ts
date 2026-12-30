@@ -1,9 +1,10 @@
 import type { PrivateOrderWithTickets, PrivateWebshop } from '@stamhoofd/structures';
 import { ProductType } from '@stamhoofd/structures';
+import { formatProgress } from '@stamhoofd/ui/feedback/formatProgress.ts';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed } from 'vue';
-import { formatItems, formatMetric, formatShare, formatShortMetric, formatTickets, getChange } from './formatStatistics';
+import { formatItems, formatMetric, formatShortMetric, formatTickets, getChange } from './formatStatistics';
 import type { StatisticsMetricTab } from './StatisticsMetricTab';
 import type { useStatisticsComparison } from './useStatisticsComparison';
 import type { useStatisticsPreferences } from './useStatisticsPreferences';
@@ -85,7 +86,7 @@ export function useStatisticsTotals({ orders, webshop, filtered, selected, scope
                 return orders ? { detail: items === orders ? $t('1 artikel') : $t('{count} artikels', { count: Formatter.float(Math.round(items / orders * 10) / 10) }) } : {};
             case StatisticsMetric.Scans:
                 return {
-                    progress: tickets ? { share: scannedTickets / tickets, text: $t('{percentage} gescand', { percentage: formatShare(scannedTickets / tickets) }) } : undefined,
+                    progress: tickets ? { share: scannedTickets / tickets, text: $t('{percentage} gescand', { percentage: formatProgress(scannedTickets / tickets) }) } : undefined,
                     detail: tickets ? $t('van {total}', { total: (onlyVouchers ? formatItems : formatTickets)(tickets) }) : undefined,
                 };
         }
@@ -104,7 +105,7 @@ export function useStatisticsTotals({ orders, webshop, filtered, selected, scope
         { id: StatisticsMetric.Orders, testId: 'statistics-orders-count' },
         { id: StatisticsMetric.Items, testId: 'statistics-items-count' },
         { id: StatisticsMetric.Average, testId: 'statistics-orders-average' },
-        ...(hasScannedTickets.value ? [{ id: StatisticsMetric.Scans, testId: 'statistics-tickets-scanned', detailTestId: 'statistics-tickets-count' }] : []),
+        ...(hasScannedTickets.value ? [{ id: StatisticsMetric.Scans, testId: 'statistics-tickets-scanned' }] : []),
     ].map(item => ({
         ...item,
         name: names.value[item.id],

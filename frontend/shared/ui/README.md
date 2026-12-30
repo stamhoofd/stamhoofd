@@ -111,10 +111,12 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
 | `navigation/STSteps.vue`                     | the progress of the webshop checkout: the steps of a flow with a progress bar, or "Stap 2 van 4" when they don't fit                         |
 | `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
+| `navigation/STMetricTabs.vue`                | New: totals as tabs above a chart or list, with an `STMetricTab` per total: an amount with a change or a ring                                |
 | `inputs/STDropdown.vue`                      | `Dropdown` from `@stamhoofd/components`; `options` with an icon or image open in an `STMenu`, `searchable` adds a search field               |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
+| `actions/STDropdownButton.vue`               | New: a text button with an arrow that opens a menu with options, next to an `STFilterButton`                                                 |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
 | `actions/STViewActionButton.vue`             | the save button of `SaveView` and `EditorView`: the view passes what the button does, and it chooses the text, icon and color                |
 | `actions/STToolButton.vue`                   | New: a small button with an icon above one word, for the operations in the side column of an editor                                          |
@@ -126,6 +128,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STSvgIcon.vue`                   | New: draws the svg of a user in the color of the text. Safe for any svg: it only draws shapes, so never use `v-html` for an svg              |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
+| `feedback/STProgressPercentage.vue`          | New: a small ring with its percentage, such as how much is sold; `checkmark` shows a checkmark when it is full                               |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |

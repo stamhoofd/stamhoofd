@@ -9,7 +9,7 @@ import { clearItems, containsFilter, getStatisticsFilterBuilders, splitStatistic
 import { getFingerprint } from './loadStatisticsOrders';
 import { getAnswerFilterOptions, getAnswerOptions, getAnswerRows, getStatisticsFilterCompilers, getStatisticsQuestions } from './statisticsQuestions';
 import { getNameSimilarity, getProductSimilarity } from './useSimilarWebshop';
-import { formatPart, formatShare, getChange } from './formatStatistics';
+import { formatPart, getChange } from './formatStatistics';
 import { getAvailableIntervals, getDefaultInterval, getSeries, getTotalMoments } from './statisticsSeries';
 import { getCheckoutMoments, getDiscountCodes, getPaymentMethods, getPaymentStatuses } from './statisticsOrderRows';
 import { getCountedProducts, getTotalCapacity } from './statisticsStock';
@@ -150,7 +150,6 @@ test('shiftDate keeps the time when the clock changes in between', () => {
 });
 
 test('shares are only rounded to 100% when they are complete', () => {
-    expect([0, 0.004, 0.915, 0.999, 1].map(formatShare)).toEqual(['0%', '< 1%', '91%', '99%', '100%']);
     expect([0, 0.004, 0.915, 0.999].map(formatPart)).toEqual(['0%', '< 1%', '92%', '> 99%']);
     expect(formatPart(1)).toBe('100%');
     expect([[0, 100], [1, 1000], [50, 100], [150, 100]].map(([value, before]) => getChange(value, before))).toEqual([-100, -99, -50, 50]);
