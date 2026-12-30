@@ -806,6 +806,10 @@ async function doSend(): Promise<boolean> {
     if (hasMoreSettings.value) {
         // Just save the patch
         try {
+            if (!email.value.html && editor.value && !editor.value.isEmpty) {
+                // Nobody changed the content the email was opened with, so its html and text are not stored yet
+                await contentLanguage.flush();
+            }
             await patchEmail(false);
         } catch (e) {
             errors.errorBox = new ErrorBox(e);

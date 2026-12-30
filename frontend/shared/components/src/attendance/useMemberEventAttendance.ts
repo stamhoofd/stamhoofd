@@ -24,6 +24,8 @@ export class MemberEventAttendanceManager {
     /** Answers are sent one by one, so the last answer always wins. */
     private queue: Promise<void> = Promise.resolve();
     private waiting = 0;
+    /** Saved while a later answer was still waiting. Shown if that answer fails. */
+    private lastResponse: MemberEventAttendance | null = null;
     /** Goes away once an answer is saved after all. */
     private errorToast: Toast | null = null;
 
@@ -102,13 +104,15 @@ export class MemberEventAttendanceManager {
                     shouldRetry: false,
                 });
                 this.setSaved(response.data);
+                this.lastResponse = response.data;
                 this.errorToast?.hide();
-                // A later answer is still on its way: this response does not have it yet
-                if (this.waiting === 1) {
-                    this.setData(response.data);
-                }
             } finally {
                 this.waiting--;
+                // With a later answer on its way, this response does not have it yet
+                if (this.waiting === 0 && this.lastResponse) {
+                    this.setData(this.lastResponse);
+                    this.lastResponse = null;
+                }
             }
         });
         this.queue = request.catch(() => {});

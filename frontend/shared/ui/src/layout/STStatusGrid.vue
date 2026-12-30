@@ -1,5 +1,5 @@
 <template>
-    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" role="table" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick">
+    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" role="table" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick" @keydown="onKeydown">
         <div class="header" role="row" :style="{ minWidth: totalWidth }">
             <span class="name" role="columnheader" :aria-label="rowsLabel">
                 <span ref="names" v-memo="[rows]" class="all-names" aria-hidden="true">
@@ -29,7 +29,7 @@
                 </component>
             </span>
             <span class="spacer" :style="{ width: firstColumn * columnWidth + 'px' }" />
-            <span v-for="(column, index) of visibleColumns" :key="column.id" class="cell" :class="{ selectable: column.isSelectable && getStatus(row, column) }" role="cell" :aria-colindex="firstColumn + index + 2" :data-row="row.id" :data-column="firstColumn + index">
+            <span v-for="(column, index) of visibleColumns" :key="column.id" class="cell" :class="{ selectable: column.isSelectable && getStatus(row, column) }" role="cell" tabindex="-1" :aria-colindex="firstColumn + index + 2" :data-row="row.id" :data-column="firstColumn + index">
                 <STStatusIcon v-if="getStatus(row, column)" size="medium" v-bind="getStatus(row, column)!" />
             </span>
         </div>
@@ -54,6 +54,7 @@ import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 /**
  * One status per row and column, such as who was present when. Scrolls in both directions below a fixed header and next to
  * fixed names, so give it a height, for example in an STView with `fill`. Only draws the rows and columns in view.
+ * With a keyboard, the arrow keys move from a name (`rowsSelectable`) to the statuses, and Enter selects one.
  */
 const props = defineProps<{
     rows: Row[];
@@ -158,6 +159,45 @@ function onClick(event: MouseEvent) {
     showTooltip(event.target);
 }
 
+const directions: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+function onKeydown(event: KeyboardEvent) {
+    const current = event.target instanceof Element ? event.target.closest<HTMLElement>('.name-content, .cell') : null;
+    if (!current || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+    }
+    if (current.matches('.cell') && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        current.click();
+        return;
+    }
+    const direction = directions[event.key];
+    if (!direction) {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const row = current.closest('.row')!;
+    const nextRow = direction[0] === 0 ? row : direction[0] < 0 ? getDrawnRow(row, 'previousElementSibling') : getDrawnRow(row, 'nextElementSibling');
+    const index = getFocusable(row).indexOf(current) + direction[1];
+    if (index === 0 && direction[1] < 0 && firstColumn.value > 0) {
+        // The columns before this one are not drawn yet
+        return;
+    }
+    if (nextRow) {
+        getFocusable(nextRow)[index]?.focus();
+    }
+}
+
+function getDrawnRow(row: Element, key: 'previousElementSibling' | 'nextElementSibling') {
+    const sibling = row[key];
+    return sibling?.matches('.row') ? sibling : null;
+}
+
+function getFocusable(row: Element) {
+    return [...row.querySelectorAll<HTMLElement>('.name-content, .cell')];
+}
+
 function hideTooltip() {
     window.clearTimeout(hoverTimer);
     tooltip.value = null;
@@ -182,6 +222,8 @@ onBeforeUnmount(() => {
     position: relative;
     overflow: auto;
     overscroll-behavior: contain;
+    // What gets the focus is never below the names or the header
+    scroll-padding: 44px 44px 44px var(--name-width);
     padding-bottom: max(15px, var(--st-safe-area-bottom, 0px));
     box-sizing: border-box;
     background: var(--color-current-background, #{$color-background});
@@ -317,6 +359,9 @@ button.name-content {
         opacity: 0.6;
     }
 
+}
+
+button.name-content, .cell {
     &:focus-visible {
         outline: 2px solid $color-primary;
         outline-offset: -2px;

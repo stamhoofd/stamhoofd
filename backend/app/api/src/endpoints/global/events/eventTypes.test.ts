@@ -5,6 +5,7 @@ import {
     EventFactory,
     GroupFactory,
     OrganizationFactory,
+    OrganizationRegistrationPeriodFactory,
     Platform,
     PlatformEventTypeFactory,
     RegistrationPeriod,
@@ -15,6 +16,8 @@ import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd
 import {
     Event,
     EventMeta,
+    Group as GroupStruct,
+    GroupSettings,
     GroupType,
     LimitedFilteredRequest,
     Organization as OrganizationStruct,
@@ -22,10 +25,11 @@ import {
     OrganizationMetaData,
     Permissions,
     ResourcePermissions,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -217,6 +221,46 @@ describe('Event types of an organization', () => {
         expect(await auth.canAccessGroup(old)).toBe(false);
     });
 
+    test('Write access to a type can set up registrations for its events, only in a current period', async () => {
+        const { organization, eventTypes } = await init();
+        const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Full);
+        const previous = await new RegistrationPeriodFactory({
+            organization,
+            startDate: new Date(Date.now() - 600 * day),
+            endDate: new Date(Date.now() - 301 * day),
+        }).create();
+        const current = (await RegistrationPeriod.getByID(organization.periodId))!;
+        for (const period of [current, previous]) {
+            await new OrganizationRegistrationPeriodFactory({ organization, period }).create();
+        }
+        const addGroup = async (daysAgo: number, periodId: string, admin = user) => {
+            const startDate = new Date(Date.now() - daysAgo * day);
+            const event = await new EventFactory({
+                organization,
+                typeId: eventTypes[0].id,
+                startDate,
+                endDate: startDate,
+            }).create();
+            const group = GroupStruct.create({
+                organizationId: organization.id,
+                periodId,
+                type: GroupType.EventRegistration,
+                settings: GroupSettings.create({ name: new TranslatedString('Inschrijvingen') }),
+            });
+            const [result] = await edit(Event.patch({ id: event.id, group }), admin, organization);
+            return result.group?.type;
+        };
+
+        expect(await addGroup(-1, organization.periodId)).toBe(GroupType.EventRegistration);
+        await expect(addGroup(400, previous.id)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+        const reader = await createAdmin(organization, eventTypes[0], PermissionLevel.Read);
+        await expect(addGroup(-1, organization.periodId, reader)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+    });
+
     test('Access to a type can not be used to get access to an event of an earlier period', async () => {
         const { organization, eventTypes } = await init();
         const user = await createAdmin(organization, eventTypes[0], PermissionLevel.Write);
@@ -384,6 +428,19 @@ describe('Event types of an organization', () => {
         await organization.save();
         const other = OrganizationMetaData.patch({ attendanceMaybe: false });
         expect((await patchMeta(other, organization)).meta.attendanceMaybe).toBe(false);
+        // Nor changes of other types
+        const another = OrganizationMetaData.patch({});
+        another.eventTypes.addPut(OrganizationEventType.create({ name: 'Iets anders' }));
+        expect((await patchMeta(another, organization)).meta.eventTypes).toHaveLength(2);
+        const renamed = OrganizationMetaData.patch({});
+        renamed.eventTypes.addPatch(
+            OrganizationEventType.patch({
+                id: organization.meta.eventTypes[0].id,
+                name: builtIn.name + ' ',
+                description: 'Nieuw',
+            }),
+        );
+        await patchMeta(renamed, organization);
         organization.meta.eventTypes = [];
         await organization.save();
 

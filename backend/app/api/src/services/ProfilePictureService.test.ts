@@ -447,11 +447,21 @@ describe('ProfilePictureService', () => {
         test('only after the family agreed to that picture', async () => {
             const { admin, user, asFamily, asAdmin } = await initFamily();
             const own = await upload(user);
+            // Choosing a picture says nothing about who can see it
             expect(await asFamily(MemberDetails.patch({ profilePicture: own }))).toEqual([
                 null,
+                null,
+            ]);
+            expect(await asFamily(MemberDetails.patch(show(true)))).toEqual([true, null]);
+            expect(
+                await asFamily(MemberDetails.patch({ profilePictureConsent: agree(own) })),
+            ).toEqual([true, true]);
+            // From then on it does
+            const next = await upload(user);
+            expect(await asFamily(MemberDetails.patch({ profilePicture: next }))).toEqual([
+                true,
                 true,
             ]);
-            expect(await asFamily(MemberDetails.patch(show(true)))).toEqual([true, true]);
 
             const replaced = await upload(admin);
             expect(

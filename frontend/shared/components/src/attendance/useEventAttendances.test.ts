@@ -27,10 +27,11 @@ test('a list that was read before a change does not undo that change', async () 
 
     const loading = attendances.load();
     const changing = attendances.change([AttendanceChange.create({ memberId: 'amira', result: Present })]);
-    requests[2].respond(list({ id: 'amira', result: Present }));
+    requests[2].respond(EventAttendanceList.create({ ...list({ id: 'amira', result: Present }), isTaken: true }));
     await changing;
     requests[1].respond(list({ id: 'amira' }, { id: 'bram' }));
     await loading;
+    expect(attendances.isTaken).toBe(true);
     expect(results()).toEqual([['amira', Present], ['bram', null]]);
 });
 

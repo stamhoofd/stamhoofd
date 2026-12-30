@@ -258,13 +258,17 @@ describe('ContextPermissions of the type of an event', () => {
         expect(auth.canWriteEventForOrganization(event, organization)).toBe(expected.write);
     });
 
-    test('also in another period and for the waiting list', () => {
-        const { auth, group, organization } = setup(ResourcePermissions.create({ level: PermissionLevel.Read }), { periodId: 'other' });
-        const waitingList = Group.create({ organizationId: organization.id, periodId: 'other', type: GroupType.WaitingList });
+    test('also for the waiting list, but not in another period', () => {
+        const { auth, group, organization } = setup(ResourcePermissions.create({ level: PermissionLevel.Read }));
+        const waitingList = Group.create({ organizationId: organization.id, periodId: group.periodId, type: GroupType.WaitingList });
         waitingList.parentGroup = group;
 
         expect(auth.canAccessGroup(group)).toBe(true);
         expect(auth.canAccessGroup(waitingList)).toBe(true);
+
+        const other = setup(ResourcePermissions.create({ level: PermissionLevel.Full }), { periodId: 'other' });
+        expect(other.auth.canAccessGroup(other.group)).toBe(false);
+        expect(other.auth.canWriteEventForOrganization(other.event, other.organization)).toBe(true);
     });
 
     test('the right to create events gives no access to the events of others', () => {

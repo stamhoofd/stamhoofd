@@ -204,7 +204,16 @@ export class AttendanceService {
     ) {
         return (
             event.meta.allowNonMembers ||
+            this.isRegisteredFor(event, member) ||
             this.getAudienceRegistrations(event, periodId, member).length > 0
+        );
+    }
+
+    /** An administrator can also register someone for the event itself who it is not meant for */
+    private static isRegisteredFor(event: OrganizationEvent, member: LoadedMember) {
+        return (
+            event.groupId !== null &&
+            this.getActiveRegistrations(member).some((r) => r.groupId === event.groupId)
         );
     }
 
@@ -230,19 +239,38 @@ export class AttendanceService {
 
     // ---- Administrators
 
-    private static async getListWhere(event: OrganizationEvent) {
+    /** @param memberIds only for these members */
+    private static async getListWhere(event: OrganizationEvent, memberIds?: string[]) {
         const filter = getEventAttendanceListFilter(event, await this.getPeriodId(event));
-        const where = await compileToSQLFilter(filter, internalAudienceFilterCompilers);
+        let where = await compileToSQLFilter(filter, internalAudienceFilterCompilers);
+        if (memberIds) {
+            where = where.and(SQL.column('members', 'id'), memberIds);
+        } else if (STAMHOOFD.userMode === 'platform') {
+            // Otherwise the database checks the filter for every member of the platform
+            where = where.and(SQL.column('members', 'id'), await this.getCandidateIds(event));
+        }
         return STAMHOOFD.userMode === 'organization'
             ? where.and(SQL.column('members', 'organizationId'), event.organizationId)
             : where;
     }
 
-    private static async canAccessAllMembers(organizationId: string): Promise<boolean> {
-        return (
-            Context.auth.canAccessAllPlatformMembers(PermissionLevel.Read) ||
-            (await Context.auth.hasFullAccess(organizationId))
-        );
+    /** Everyone who can be in the list of an event: only narrows down the filter */
+    private static async getCandidateIds(event: OrganizationEvent): Promise<string[]> {
+        const registrations = SQL.table('registrations');
+        const registered = await SQL.select(SQL.column('registrations', 'memberId'))
+            .from(registrations)
+            .where(SQL.column('registrations', 'organizationId'), event.organizationId)
+            .whereNot(SQL.column('registrations', 'registeredAt'), null)
+            .groupBy(SQL.column('registrations', 'memberId'))
+            .fetch();
+        const rows = await SQL.select(SQL.column(Attendance.table, 'memberId'))
+            .from(SQL.table(Attendance.table))
+            .where(SQL.column(Attendance.table, 'eventId'), event.id)
+            .fetch();
+        return Formatter.uniqueArray([
+            ...registered.map((row) => row.registrations.memberId as string),
+            ...rows.map((row) => row[Attendance.table].memberId as string),
+        ]);
     }
 
     /**
@@ -255,16 +283,12 @@ export class AttendanceService {
         const query = Member.select()
             .setMaxExecutionTime(15 * 1000)
             .from(SQL.table('members'))
-            .where(await this.getListWhere(event));
+            .where(await this.getListWhere(event, memberIds));
 
-        if (memberIds) {
-            query.where('id', memberIds);
-        }
-
-        if (!(await this.canAccessAllMembers(event.organizationId))) {
+        if (!(await Context.auth.canAccessAllMembersOfOrganization(event.organizationId))) {
             let scope: StamhoofdFilter | undefined;
             try {
-                scope = await getMemberScopeFilter();
+                scope = await getMemberScopeFilter(undefined, { includeWaitingLists: false });
             } catch (error) {
                 if (!isSimpleError(error)) {
                     throw error;
@@ -391,7 +415,8 @@ export class AttendanceService {
             this.validateReason(reason);
         }
 
-        // One at a time, so two administrators who start together don't clear each other's results
+        // One at a time, so two administrators who start together don't clear each other's results. Not across processes:
+        // then someone who was excused in the very first change can become absent. Who is present is never cleared.
         const isRecordingEveryone = await QueueHandler.schedule({
             queue: 'event-attendance',
             id: event.id,
@@ -563,7 +588,7 @@ export class AttendanceService {
             values.resultAt = now;
             values.resultBy = user.id;
         }
-        if (change.answer === AttendanceAnswer.Present) {
+        if (change.answer === AttendanceAnswer.Present || change.answer === null) {
             values.reason = null;
             values.reasonBy = null;
         } else if (change.reason !== undefined) {
@@ -660,7 +685,7 @@ export class AttendanceService {
         const answered = rows.filter((r) => r.answer !== null);
         for (const member of await Member.getBlobByIds(...answered.map((r) => r.memberId))) {
             const registrations = this.getAudienceRegistrations(event, periodId, member);
-            if (registrations.length === 0 && !event.meta.allowNonMembers) {
+            if (!this.canMemberAnswer(event, periodId, member)) {
                 // Left the group after answering
                 continue;
             }
@@ -754,9 +779,7 @@ export class AttendanceService {
             // What an administrator wrote is not meant for the member
             reason: member.users.some((u) => u.id === row?.reasonBy) ? row!.reason : null,
             isSelf: this.isCurrentUser(member, family),
-            needsRegistration:
-                event.groupId !== null &&
-                !this.getActiveRegistrations(member).some((r) => r.groupId === event.groupId),
+            needsRegistration: event.groupId !== null && !this.isRegisteredFor(event, member),
         });
     }
 
@@ -1125,7 +1148,10 @@ export class AttendanceService {
         memberIds: string[],
         organization: Organization,
     ): Promise<string[]> {
-        if (memberIds.length === 0 || (await this.canAccessAllMembers(organization.id))) {
+        if (
+            memberIds.length === 0 ||
+            (await Context.auth.canAccessAllMembersOfOrganization(organization.id))
+        ) {
             return memberIds;
         }
         // The same access as for the attendance of one member: not through an event or waiting list

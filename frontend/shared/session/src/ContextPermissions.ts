@@ -613,7 +613,8 @@ export class ContextPermissions {
             return true;
         }
 
-        if (permissions.hasResourceAccess(PermissionsResourceType.EventTypes, event.typeId, permissionLevel)) {
+        // A type has events in every period, but this gives access to the members who registered
+        if (isPeriodInUse && permissions.hasResourceAccess(PermissionsResourceType.EventTypes, event.typeId, permissionLevel)) {
             return true;
         }
 

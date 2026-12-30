@@ -421,6 +421,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
 
                 const savedPackages = organization.meta.packages;
+                const savedTypeNames = new Map(
+                    organization.meta.eventTypes.map((t) => [t.id, t.name]),
+                );
                 organization.meta.patchOrPut(request.body.meta);
                 organization.meta.packages = savedPackages;
 
@@ -431,7 +434,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         isPatchableArray(types) ? types.changes.length > 0 : !!types,
                     )
                 ) {
-                    this.validateEventTypes(organization, await Platform.getSharedStruct());
+                    this.validateEventTypes(
+                        organization,
+                        await Platform.getSharedStruct(),
+                        savedTypeNames,
+                    );
                 }
 
                 // check payconiq + mollie
@@ -1042,15 +1049,19 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
     /**
      * The rules of the platform only apply to its own types. An own type with the same name would avoid those rules.
      */
-    private validateEventTypes(organization: Organization, platform: PlatformStruct) {
+    /** @param savedNames of the types before the change, by id: those don't have to be unique (anymore) */
+    private validateEventTypes(
+        organization: Organization,
+        platform: PlatformStruct,
+        savedNames: Map<string, string>,
+    ) {
         const { eventTypes, platformEventTypes } = organization.meta;
         // A name without letters of our alphabet has no slug
         const getKey = (name: string) => Formatter.slug(name) || name.trim().toLowerCase();
-        const names = new Set(
+        const platformNames =
             STAMHOOFD.userMode === 'platform'
                 ? platform.config.eventTypes.map((t) => getKey(t.name))
-                : [],
-        );
+                : [];
 
         for (const type of eventTypes) {
             type.name = type.name.trim();
@@ -1065,8 +1076,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     statusCode: 400,
                 });
             }
-            const key = getKey(type.name);
-            if (names.has(key)) {
+            const names = [
+                ...platformNames,
+                ...eventTypes.filter((t) => t !== type).map((t) => getKey(t.name)),
+            ];
+            if (type.name !== savedNames.get(type.id) && names.includes(getKey(type.name))) {
                 throw new SimpleError({
                     code: 'invalid_field',
                     field: 'name',
@@ -1075,7 +1089,6 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     statusCode: 400,
                 });
             }
-            names.add(key);
         }
 
         if (STAMHOOFD.userMode === 'organization' && eventTypes.length === 0) {

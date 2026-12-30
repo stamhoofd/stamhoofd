@@ -53,11 +53,13 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
             return;
         }
         saving.value = true;
+        // The view can show another member once it is saved
+        const { id, patchedMember: { details: { firstName: name } } } = member.value;
         try {
-            await request('POST', member.value.id, MemberTrustRequest.create({ trusted }));
+            await request('POST', id, MemberTrustRequest.create({ trusted }));
             Toast.success(trusted
-                ? $t('{name} ziet nu wie er naar activiteiten komt', { name: member.value.patchedMember.details.firstName })
-                : $t('{name} ziet niet wie er naar activiteiten komt. Je kan dit later aanpassen via de knop met de drie puntjes.', { name: member.value.patchedMember.details.firstName })).show();
+                ? $t('{name} ziet nu wie er naar activiteiten komt', { name })
+                : $t('{name} ziet niet wie er naar activiteiten komt. Je kan dit later aanpassen via de knop met de drie puntjes.', { name })).show();
         } catch (error) {
             Toast.fromError(error).show();
         }

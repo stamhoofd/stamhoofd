@@ -72,6 +72,8 @@ export function createInvitationContent(event: Event, link: string, senderName: 
             paragraph(),
             paragraph($t('Tot dan!')),
             paragraph(senderName),
+            // Every email to members needs this
+            { type: 'paragraph', content: [{ type: 'smartButtonInline', attrs: { id: 'unsubscribeUrl' }, content: [{ type: 'text', text: $t('%zu') }] }] },
         ],
     };
 }

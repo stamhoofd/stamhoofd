@@ -130,3 +130,19 @@ test('loading again does not replace an answer that is on its way', async () => 
     await answering;
     expect(own().answer).toBe(Absent);
 });
+
+test('shows an answer that was saved when a later one fails', async () => {
+    const { manager, requests, own, answer, waitForRequest } = await init();
+    const before = manager.data;
+    const answers = [answer(Present), answer(Absent)];
+    await waitForRequest(1);
+    requests[0].succeed();
+    await waitForRequest(2);
+    expect(manager.data).toBe(before);
+    requests[1].fail();
+    await Promise.all(answers);
+
+    // Everything in the response, also who else comes
+    expect(manager.data).not.toBe(before);
+    expect(own()).toEqual({ answer: Present, reason: null });
+});

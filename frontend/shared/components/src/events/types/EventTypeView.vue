@@ -82,6 +82,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useValidation } from '#errors/useValidation.ts';
+import { useContext } from '#hooks/useContext.ts';
 import { useRequiredOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import AddressInput from '#inputs/AddressInput.vue';
@@ -122,6 +123,7 @@ const props = defineProps<{
     isBuiltIn: boolean;
 }>();
 
+const context = useContext();
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const pop = usePop();
@@ -229,12 +231,16 @@ function openAccess() {
     }).catch(reportCaughtException('browser.navigation.present'));
 }
 
+function hasBuiltInSettings() {
+    return organization.value.meta.platformEventTypes.some(t => t.id === props.type.id);
+}
+
 function createMetaPatch() {
     const meta = OrganizationMetaData.patch({});
 
     if (props.isBuiltIn) {
         const settings = PlatformEventTypeSettings.patch({ id: props.type.id, icon: patch.value.icon, color: patch.value.color, defaults: patch.value.defaults });
-        if (organization.value.meta.platformEventTypes.some(t => t.id === props.type.id)) {
+        if (hasBuiltInSettings()) {
             meta.platformEventTypes.addPatch(settings);
         } else {
             meta.platformEventTypes.addPut(PlatformEventTypeSettings.create({ id: props.type.id }).patch(settings));
@@ -259,6 +265,10 @@ async function save() {
             if (location.value && !location.value.name.trim() && !location.value.address) {
                 // Added, but nothing filled in
                 location.value = null;
+            }
+            if (props.isBuiltIn && !hasBuiltInSettings()) {
+                // Another administrator can have added them since, and adding them again would replace those
+                await context.value.fetchOrganization(false);
             }
             await patchOrganization(Organization.patch({ meta: createMetaPatch() }), { cancelOnUnmount: false });
             new Toast($t('%HA'), 'success green').show();

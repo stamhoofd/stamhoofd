@@ -144,3 +144,23 @@ test('selects a row by its name, only when asked', async () => {
     grid.remove();
     expect((await renderGrid()).grid.querySelector('button')).toBeNull();
 });
+
+test('moves over the names and statuses with the arrow keys, and selects with Enter', async () => {
+    const { grid, status, onSelect } = await renderGrid({ rowsSelectable: true, columns: createColumns(300).map(column => ({ ...column, isSelectable: true })) });
+    grid.querySelector<HTMLElement>('.row button')!.focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}');
+    expect(document.activeElement!.contains(status(1, 0))).toBe(true);
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelect.mock.calls[0].slice(0, 2).map(({ id }) => id)).toEqual(['1', '0']);
+
+    // Scrolls along, and draws new columns on the way
+    for (let i = 1; i <= 30; i++) {
+        await userEvent.keyboard('{ArrowRight}');
+        await vi.waitFor(() => expect(status(1, i + 1)).not.toBeNull());
+    }
+    const cell = document.activeElement!.getBoundingClientRect();
+    expect(document.activeElement!.contains(status(1, 30))).toBe(true);
+    expect(cell.right).toBeLessThanOrEqual(grid.getBoundingClientRect().right);
+    expect(cell.left).toBeGreaterThanOrEqual(grid.querySelector('.row .name')!.getBoundingClientRect().right);
+});

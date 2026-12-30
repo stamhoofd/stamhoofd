@@ -24,12 +24,13 @@ function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?
     const request = vi.fn(({ body }: { body: Organization }) => Promise.resolve({ data: organization.patch(body) }));
     const pop = vi.fn().mockResolvedValue(undefined);
     const present = vi.fn().mockResolvedValue(undefined);
+    const fetchOrganization = vi.fn().mockResolvedValue(undefined);
 
     render(EventTypeView, {
         props: { isNew: false, isBuiltIn: false, ...props },
         global: {
             provide: {
-                $context: { organization, platform: Platform.create({}), authenticatedServer: { request }, updateOrganization: vi.fn() },
+                $context: { organization, platform: Platform.create({}), authenticatedServer: { request }, updateOrganization: vi.fn(), fetchOrganization },
                 reactive_navigation_pop: pop,
                 reactive_navigation_dismiss: vi.fn(),
                 reactive_navigation_present: present,
@@ -41,6 +42,8 @@ function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?
     });
 
     return {
+        organization,
+        fetchOrganization,
         request,
         pop,
         present,
@@ -153,4 +156,18 @@ test.each([false, true])('the chosen icon and color are saved, built-in: %s', as
 
     const meta = await saved();
     expect(isBuiltIn ? meta.platformEventTypes[0] : meta.eventTypes[0]).toMatchObject({ id: type.id, icon: { name: 'music', svg: null, image: null }, color: '#7c4dff' });
+});
+
+test('keeps what another administrator changed on a built-in type in the meantime', async () => {
+    const { organization, fetchOrganization, save, saved } = setup({ type: concert, isBuiltIn: true });
+    fetchOrganization.mockImplementation(() => {
+        organization.meta.platformEventTypes = [PlatformEventTypeSettings.create({ id: concert.id, color: '#ff0000' })];
+        return Promise.resolve(organization);
+    });
+    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    await save();
+
+    const { platformEventTypes } = await saved();
+    expect(platformEventTypes).toHaveLength(1);
+    expect(platformEventTypes[0]).toMatchObject({ color: '#ff0000', defaults: { attendanceEnabled: true } });
 });

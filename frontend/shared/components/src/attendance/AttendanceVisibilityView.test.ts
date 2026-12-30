@@ -106,3 +106,19 @@ test.each([
     await expect.element(screen.getByTestId(button)).toHaveClass('primary');
     expect(screen.container.querySelectorAll('.primary')).toHaveLength(1);
 });
+
+test('stays open while the choice is being saved', async () => {
+    const { screen, pop } = renderView({ isEditing: true, showInAttendances: true });
+    let finish = () => {};
+    save.mockReturnValue(new Promise<void>((resolve) => {
+        finish = resolve;
+    }));
+    const view = screen.container.querySelector('[data-testid="attendance-visibility-view"]') as any;
+    const { shouldNavigateAway } = view.__vueParentComponent.exposed;
+    await expect(shouldNavigateAway()).resolves.toBe(true);
+    await screen.getByTestId('attendance-anonymous').click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    await expect(shouldNavigateAway()).resolves.toBe(false);
+    finish();
+    await vi.waitFor(() => expect(pop).toHaveBeenCalledOnce());
+});

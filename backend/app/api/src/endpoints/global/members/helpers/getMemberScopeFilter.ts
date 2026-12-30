@@ -7,9 +7,13 @@ import { Context } from '../../../../helpers/Context.js';
 /**
  * Filter that limits members to the ones the current user can access, for endpoints that cannot rely
  * on the caller having access to every member. Returns undefined when no scoping is needed.
+ *
+ * @param options.includeWaitingLists also members the user only has access to through a waiting list, such as the one of
+ * an event
  */
 export async function getMemberScopeFilter(
     permissionLevel: PermissionLevel = PermissionLevel.Read,
+    { includeWaitingLists = true }: { includeWaitingLists?: boolean } = {},
 ): Promise<StamhoofdFilter | undefined> {
     const organization = Context.organization;
 
@@ -80,7 +84,7 @@ export async function getMemberScopeFilter(
     // can hold a grant on a group of a period the organization already left.
     const groups = await Group.getAll(organization.id, null, true, [
         GroupType.Membership,
-        GroupType.WaitingList,
+        ...(includeWaitingLists ? [GroupType.WaitingList] : []),
     ]);
     Context.auth.cacheGroups(groups);
     const groupIds: string[] = [];

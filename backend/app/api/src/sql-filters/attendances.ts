@@ -3,6 +3,7 @@ import { Event } from '@stamhoofd/models';
 import type { SQLFilterCompiler, SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
+    compileToSQLFilter,
     createColumnFilter,
     createExistsFilter,
     SQL,
@@ -10,8 +11,10 @@ import {
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { getMemberScopeFilter } from '../endpoints/global/members/helpers/getMemberScopeFilter.js';
 import { Context } from '../helpers/Context.js';
 import { eventFilterCompilers } from './events.js';
+import { memberFilterCompilers } from './members.js';
 
 /**
  * Internal filter without permission checks. Use memberAttendancesFilterCompiler for filters of users.
@@ -51,7 +54,8 @@ export const attendancesFilterCompiler = createExistsFilter(
 
 /**
  * The attendances of a member, for the filters of members. Always for one event that the user can access: without an
- * event, a filter would tell something about the attendances of other events and organizations.
+ * event, a filter would tell something about the attendances of other events and organizations. Members of whom the user
+ * can't see the attendance never match.
  */
 export const memberAttendancesFilterCompiler: SQLFilterCompiler = (filter, ...args) => {
     const runner = attendancesFilterCompiler(filter, ...args);
@@ -59,8 +63,15 @@ export const memberAttendancesFilterCompiler: SQLFilterCompiler = (filter, ...ar
         return;
     }
     return async (column) => {
-        await checkEventAttendanceAccess(getEventId(filter));
-        return await runner(column);
+        const { organizationId } = await getAccessibleEvent(getEventId(filter));
+        const where = await runner(column);
+        if (await Context.auth.canAccessAllMembersOfOrganization(organizationId)) {
+            return where;
+        }
+        const scope = await getMemberScopeFilter(undefined, { includeWaitingLists: false });
+        return scope
+            ? where.and(await compileToSQLFilter(scope, memberFilterCompilers(organizationId)))
+            : where;
     };
 };
 
@@ -77,11 +88,12 @@ function getEventId(filter: StamhoofdFilter) {
     return eventId;
 }
 
-async function checkEventAttendanceAccess(eventId: string) {
+async function getAccessibleEvent(eventId: string) {
     const event = await Event.getByID(eventId);
-    if (!event || !(await Context.auth.canReadEventAttendance(event))) {
+    if (!event?.organizationId || !(await Context.auth.canReadEventAttendance(event))) {
         throw Context.auth.error();
     }
+    return { organizationId: event.organizationId };
 }
 
 const periodFilterCompiler = createExistsFilter(

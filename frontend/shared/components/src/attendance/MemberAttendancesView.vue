@@ -129,7 +129,7 @@ async function load() {
     errors.errorBox = null;
     try {
         const loaded = await loadAttendances(props.member);
-        if (loaded.length && !loaded.some(a => a.periodId === organization.value?.period.period.id)) {
+        if (attendances.value === null && loaded.length && !loaded.some(a => a.periodId === organization.value?.period.period.id)) {
             // Nothing yet in the current period, so show what there is
             filter.filters = [];
         }

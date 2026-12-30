@@ -176,7 +176,13 @@ const actions: TableAction<EventAttendance>[] = [
             if (!await confirmTakeAttendance(props.attendances.event)) {
                 return;
             }
-            await show({ components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), { attendances: props.attendances, allowMaybe: props.allowMaybe })] });
+            await show({
+                components: [AsyncComponent(() => import('./TakeAttendanceView.vue'), {
+                    attendances: props.attendances,
+                    allowMaybe: props.allowMaybe,
+                    onVnodeUnmounted: () => fetcher.reset(true, true),
+                })],
+            });
         },
     }),
     new InMemoryTableAction<EventAttendance>({

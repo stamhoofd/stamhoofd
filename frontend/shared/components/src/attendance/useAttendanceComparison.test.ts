@@ -140,3 +140,17 @@ test('loads again when the filter changed during a save', async () => {
     await saving;
     await vi.waitFor(() => expect(get()).toEqual([[Present, undefined, Absent, 'Ziek']]));
 });
+
+test('a change that is saved while the next page loads stays', async () => {
+    const { get, setAmira, loadMore, next: nextPage } = await initChanges();
+    nextPage.value = next;
+    let finish = (_: unknown) => {};
+    request.mockReturnValueOnce(new Promise((resolve) => {
+        finish = resolve;
+    })).mockResolvedValueOnce(saved({ id: 'amira', result: Excused }));
+    const loading = loadMore();
+    await setAmira(Excused);
+    finish(respond(['c']));
+    await loading;
+    expect(get().map(([amira]) => amira)).toEqual([Excused, Absent, undefined]);
+});

@@ -244,7 +244,17 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             putGroup.organizationId = event.organizationId;
         }
 
-        if (!(await Context.auth.hasSomeAccessInPeriod(period.id, putGroup.organizationId))) {
+        // Access to the event itself or its type is checked before, but only gives access to registrations in a current period
+        const isOwnEventInUse =
+            event.organizationId !== null &&
+            Context.auth.isPeriodInUse(
+                period.id,
+                await Context.auth.getOrganization(event.organizationId),
+            );
+        if (
+            !isOwnEventInUse &&
+            !(await Context.auth.hasSomeAccessInPeriod(period.id, putGroup.organizationId))
+        ) {
             throw Context.auth.error($t('%1HQ'));
         }
 

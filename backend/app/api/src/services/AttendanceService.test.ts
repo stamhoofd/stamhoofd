@@ -1,5 +1,5 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Group, Organization, User } from '@stamhoofd/models';
+import type { Group, Organization, Registration, User } from '@stamhoofd/models';
 import {
     BalanceItem,
     BalanceItemPayment,
@@ -740,6 +740,62 @@ describe('AttendanceService', () => {
             return { ...context, event, ...fresh };
         }
 
+        async function pay(
+            organization: Organization,
+            member: Member,
+            registration: Registration,
+            {
+                method = PaymentMethod.Bancontact,
+                price = 50_0000,
+                status = PaymentStatus.Succeeded,
+                paidAt = new Date(),
+            } = {},
+        ) {
+            const balanceItem = new BalanceItem();
+            balanceItem.type = BalanceItemType.Registration;
+            balanceItem.organizationId = organization.id;
+            balanceItem.memberId = member.id;
+            balanceItem.registrationId = registration.id;
+            balanceItem.unitPrice = price;
+            await balanceItem.save();
+            const payment = new Payment();
+            payment.organizationId = organization.id;
+            payment.method = method;
+            payment.status = status;
+            payment.price = price;
+            payment.paidAt = paidAt;
+            await payment.save();
+            const balanceItemPayment = new BalanceItemPayment();
+            balanceItemPayment.organizationId = organization.id;
+            balanceItemPayment.balanceItemId = balanceItem.id;
+            balanceItemPayment.paymentId = payment.id;
+            balanceItemPayment.price = price;
+            await balanceItemPayment.save();
+        }
+
+        test('A payment from before an administrator unsubscribed someone does not count anymore', async () => {
+            const { organization, event, user, member, registration } = await initNewMember();
+            await pay(organization, member, registration!, {
+                paidAt: new Date(Date.now() - 2 * day),
+            });
+            const getVisibility = async () =>
+                (await getForMember(event.id, user, organization)).visibility;
+            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+
+            // Registered again with the same registration
+            const row = new MemberTrust();
+            row.organizationId = organization.id;
+            row.memberId = member.id;
+            row.status = MemberTrustStatus.Unsubscribed;
+            row.reason = MemberTrustReason.Admin;
+            row.changedAt = new Date(Date.now() - day);
+            await row.save();
+            expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
+
+            await pay(organization, member, registration!);
+            expect(await getVisibility()).toBe(AttendeesVisibility.Visible);
+        });
+
         test('A new member can answer but only sees the others after an administrator confirmed them', async () => {
             const { organization, admin, event, user, member } = await initNewMember();
 
@@ -995,25 +1051,7 @@ describe('AttendanceService', () => {
             ],
         ])('Paying %s', async (_, method, price, status, trusted) => {
             const { organization, event, user, member, registration } = await initNewMember();
-            const balanceItem = new BalanceItem();
-            balanceItem.type = BalanceItemType.Registration;
-            balanceItem.organizationId = organization.id;
-            balanceItem.memberId = member.id;
-            balanceItem.registrationId = registration!.id;
-            balanceItem.unitPrice = price;
-            await balanceItem.save();
-            const payment = new Payment();
-            payment.organizationId = organization.id;
-            payment.method = method;
-            payment.status = status;
-            payment.price = price;
-            await payment.save();
-            const balanceItemPayment = new BalanceItemPayment();
-            balanceItemPayment.organizationId = organization.id;
-            balanceItemPayment.balanceItemId = balanceItem.id;
-            balanceItemPayment.paymentId = payment.id;
-            balanceItemPayment.price = price;
-            await balanceItemPayment.save();
+            await pay(organization, member, registration!, { method, price, status });
 
             expect((await getForMember(event.id, user, organization)).visibility).toBe(
                 trusted ? AttendeesVisibility.Visible : AttendeesVisibility.NotTrusted,
@@ -1408,6 +1446,63 @@ describe('AttendanceService', () => {
             ).toEqual(['Guest', 'Left']);
         });
 
+        test('Someone an administrator registered for the event can answer, until they are unsubscribed', async () => {
+            const { organization, group, admin } = await init();
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+            }).create();
+            const guest = await createMember(
+                organization,
+                await createGroup(organization, 'Alten'),
+                'Guest',
+            );
+            const registration = await new RegistrationFactory({
+                member: guest.member,
+                group: eventGroup,
+            }).create();
+            const event = await createEvent(organization, [group], {}, { group: eventGroup });
+            const getNames = async () =>
+                (await getList(event.id, admin, organization)).attendances.map((a) => a.firstName);
+
+            const response = await answer(
+                event.id,
+                guest.user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: guest.member.id,
+                    answer: AttendanceAnswer.Present,
+                }),
+            );
+            expect(response.own).toMatchObject([{ answer: AttendanceAnswer.Present }]);
+            expect(response.anonymousAnswers).toEqual([AttendanceAnswer.Present]);
+            expect(await getNames()).toEqual(['Guest']);
+
+            registration.deactivatedAt = new Date();
+            await registration.save();
+            expect(await getNames()).toEqual([]);
+            expect((await getForMember(event.id, guest.user, organization)).own).toEqual([]);
+        });
+
+        test('Removing an answer also removes the reason', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            const get = async (values: Partial<AttendanceChange>) => {
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({ memberId: member.id, ...values }),
+                ]);
+                const { answer, reason } = (await getList(event.id, admin, organization))
+                    .attendances[0];
+                return [answer, reason];
+            };
+            expect(await get({ answer: AttendanceAnswer.Absent, reason: 'Ziek' })).toEqual([
+                AttendanceAnswer.Absent,
+                'Ziek',
+            ]);
+            expect(await get({ answer: null })).toEqual([null, null]);
+        });
+
         test('Everyone with a result stays in the list after leaving the group', async () => {
             const { organization, group, admin } = await init();
             const present = await createMember(organization, group, 'Present');
@@ -1678,7 +1773,7 @@ describe('AttendanceService', () => {
         });
 
         test('Access to an event or its waiting list gives no access to the attendance of its members', async () => {
-            const { organization, admin, amira } = await initEvents();
+            const { organization, admin, amira, chris, both, other } = await initEvents();
             const waitingList = await new GroupFactory({
                 organization,
                 type: GroupType.WaitingList,
@@ -1705,7 +1800,80 @@ describe('AttendanceService', () => {
             expect((await compare([amira], limited, organization)).results).toEqual([]);
             expect(await getTotals([amira], limited, organization)).toEqual([]);
             await expect(getMemberAttendances(amira.id, limited, organization)).rejects.toThrow();
+            await expect(getList(both.id, limited, organization)).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
+            await expect(findAnswered(both.id, limited, organization)).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
+
+            // With a group, only for the members of that group
+            const withGroup = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Events,
+                            new Map([
+                                [
+                                    event.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Full }),
+                                ],
+                            ]),
+                        ],
+                        [
+                            PermissionsResourceType.Groups,
+                            new Map([
+                                [
+                                    other.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Full }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            expect(
+                (await getList(both.id, withGroup, organization)).attendances.map((a) => a.id),
+            ).toEqual([chris.id]);
+            for (const member of [amira, chris]) {
+                await answerAs(admin, organization, both.id, member);
+            }
+            expect(await findAnswered(both.id, admin, organization)).toIncludeSameMembers([
+                amira.id,
+                chris.id,
+            ]);
+            expect(await findAnswered(both.id, withGroup, organization)).toEqual([chris.id]);
         });
+
+        /** An administrator writes down an answer */
+        async function answerAs(
+            admin: User,
+            organization: Organization,
+            eventId: string,
+            member: Member,
+        ) {
+            await change(eventId, admin, organization, [
+                AttendanceChange.create({ memberId: member.id, answer: AttendanceAnswer.Maybe }),
+            ]);
+        }
+
+        /** The members who answered, with the filter for members */
+        async function findAnswered(eventId: string, user: User, organization: Organization) {
+            const request = Request.get({
+                path: '/members',
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter: {
+                        attendances: { $elemMatch: { eventId, answer: { $neq: null } } },
+                    },
+                    limit: 10,
+                }),
+                headers: await headers(user),
+            });
+            const { body } = await testServer.test(new GetMembersEndpoint(), request);
+            return body.results.members.map((m) => m.id);
+        }
 
         test('Contains the reasons, and who can change the results', async () => {
             const { organization, group, admin, amira, bram, both, first } = await initEvents();
@@ -1759,6 +1927,59 @@ describe('AttendanceService', () => {
             ]);
             await expect(compare([amira], other.admin, organization)).rejects.toThrow();
             await expect(getTotals([amira], other.admin, organization)).rejects.toThrow();
+        });
+
+        test('In a platform, each organization only sees its own events of a member of both', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const createLocal = async () => {
+                const organization = await new OrganizationFactory({}).create();
+                organization.privateMeta.featureFlags = [attendanceFeatureFlag];
+                await organization.save();
+                const group = await createGroup(organization, 'Jins');
+                const admin = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                return { organization, group, admin };
+            };
+            const locals = [await createLocal(), await createLocal()];
+            const lotte = await new MemberFactory({ firstName: 'Lotte' }).create();
+            const eventIds: string[] = [];
+            for (const { organization, group, admin } of locals) {
+                const registration = await new RegistrationFactory({
+                    member: lotte,
+                    group,
+                }).create();
+                registration.registeredAt = new Date(Date.now() - 60 * day);
+                await registration.save();
+                const event = await createEvent(
+                    organization,
+                    [group],
+                    {},
+                    {
+                        startDate: new Date(Date.now() - 2 * day),
+                        endDate: new Date(Date.now() - day),
+                    },
+                );
+                await change(event.id, admin, organization, [
+                    AttendanceChange.create({
+                        memberId: lotte.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ]);
+                eventIds.push(event.id);
+            }
+
+            for (const [index, { organization, admin }] of locals.entries()) {
+                const { results } = await compare([lotte], admin, organization);
+                expect(results.map((e) => [e.id, e.canEdit])).toEqual([[eventIds[index], true]]);
+                expect(await getTotals([lotte], admin, organization)).toMatchObject([
+                    { id: lotte.id, total: 1 },
+                ]);
+                await expect(
+                    compare([lotte], admin, locals[1 - index].organization),
+                ).rejects.toThrow();
+            }
         });
 
         test('Is not for members, organizations without the feature or too many members', async () => {

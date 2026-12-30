@@ -81,3 +81,11 @@ test('lets taps through the empty header of a navigation bar without buttons', (
     const headers = withButton.container.querySelectorAll<HTMLElement>('.st-navigation-bar > .header');
     expect(getComputedStyle(headers[headers.length - 1]).pointerEvents).toBe('all');
 });
+
+test('the content can fill the view and scroll itself, below a title that stays', () => {
+    const screen = render(() => h(STView, { title: 'Aanwezigheden', fill: true, style: 'height: 400px; display: flex; flex-direction: column' }, () => h('div', { class: 'content', style: 'flex: 1; min-height: 0; overflow: auto' }, h('div', { style: 'height: 2000px' }))));
+    const main = screen.container.querySelector('main')!;
+    const content = screen.container.querySelector('.content')!;
+    expect(main.scrollHeight).toBeLessThanOrEqual(main.clientHeight);
+    expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+});

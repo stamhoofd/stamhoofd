@@ -41,7 +41,7 @@ export function useAttendanceComparison(memberIds: string[]) {
 
     async function loadMore() {
         if (next.value && !loading && !error.value) {
-            await load(next.value, events.value, events.value.length + 1);
+            await load(next.value, 1);
         }
     }
 
@@ -50,13 +50,14 @@ export function useAttendanceComparison(memberIds: string[]) {
         await enqueue(async () => {
             if (first && !error.value) {
                 // Replaces the page that is being loaded now
-                await load(first, [], Math.max(1, events.value.length + (loading ? 1 : 0)));
+                await load(first, Math.max(1, events.value.length + (loading ? 1 : 0)), { replace: true });
             }
         });
     }
 
-    /** Adds pages to the given events until there are enough of them. */
-    async function load(page: LimitedFilteredRequest | null, loaded: EventAttendanceResults[], minimum: number) {
+    /** Loads pages until there are at least this many events. Adds them, or replaces what is there. */
+    async function load(page: LimitedFilteredRequest | null, minimum: number, { replace = false } = {}) {
+        let loaded: EventAttendanceResults[] = [];
         const current = {};
         loading = current;
         try {
@@ -75,7 +76,8 @@ export function useAttendanceComparison(memberIds: string[]) {
                 loaded = [...loaded, ...data.results];
                 page = data.next ?? null;
             }
-            events.value = loaded;
+            // Not what was there when it started: a result can be changed in the meantime
+            events.value = replace ? loaded : [...events.value, ...loaded];
             next.value = page;
         } catch (e) {
             if (loading === current) {

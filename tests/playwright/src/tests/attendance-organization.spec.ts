@@ -7,10 +7,11 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { EmailMocker } from '@stamhoofd/email';
 import type { Member, Organization, User } from '@stamhoofd/models';
 import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, Platform, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
-import { appToUri, BooleanStatus, EventMeta, File, Image, MemberDetails, NamedObject, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, BooleanStatus, EventMeta, File, Image, MemberDetails, NamedObject, OrganizationEmail, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
@@ -18,6 +19,8 @@ import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePict
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
+
+EmailMocker.infect();
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
@@ -275,6 +278,7 @@ test.describe('Attendance', () => {
         await page.getByRole('checkbox', { name: /Lotte/ }).click();
         await page.goBack();
         await expect(page.getByText('Verontschuldigd', { exact: true }).first()).toBeVisible();
+        await expect(page.getByRole('button', { name: /Lotte/ })).toContainText('Aanwezig');
         expect((await getSaved(lotte))?.result).toBe(AttendanceResult.Present);
     });
 
@@ -381,5 +385,35 @@ test.describe('Attendance', () => {
         await expect(view.getByTestId('attendance-totals').filter({ hasText: 'Lotte Peeters' })).toContainText('100% aanwezig');
         await mine.click();
         await expect(member).toContainText('Mats');
+    });
+
+    test('an administrator sends the invitation without changing it', async ({ page }) => {
+        EmailMocker.transactional.reset();
+        EmailMocker.broadcast.reset();
+        organization.privateMeta.emails.push(OrganizationEmail.create({ email: `koor-${WorkerData.id}@example.com`, name: 'Koor', default: true }));
+        await organization.save();
+        lotte.details.email = `lotte-${WorkerData.id}@example.com`;
+        lotte.details.birthDay = new Date('1990-01-01');
+        await lotte.save();
+
+        await openInDashboard(page);
+        await page.getByTestId('attendance-overview').getByRole('button', { name: 'Uitnodigen' }).click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Iedereen' }).click();
+        const subject = page.locator('#mail-subject');
+        await expect(subject).toHaveValue('Kom je? Repetitie');
+        await expect(page.locator('.ProseMirror').first()).toContainText('Kom je naar deze activiteit?');
+        await page.locator('form').filter({ has: subject }).first().evaluate((form: HTMLFormElement) => form.requestSubmit());
+
+        const settings = page.locator('.st-view', { has: page.locator('h1', { hasText: 'Bericht versturen' }) }).last();
+        await settings.getByRole('button', { name: 'Versturen' }).click();
+        await page.getByTestId('centered-message').getByRole('button', { name: 'Versturen' }).click();
+
+        const find = async () => (await EmailMocker.getSucceededEmails()).find(email => email.to.includes(lotte.details.email!));
+        await expect.poll(async () => !!await find(), { timeout: 20_000 }).toBe(true);
+        const { html, text } = (await find())!;
+        expect(html).toContain('Laat weten of je komt');
+        expect(html).toContain('activiteiten');
+        expect(text).toContain('Kom je naar deze activiteit?');
+        expect(html).not.toContain('{{');
     });
 });

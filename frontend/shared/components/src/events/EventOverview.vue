@@ -244,6 +244,7 @@ import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useRegistrationInvitationsObjectFetcher } from '../fetchers/useRegistrationInvitationsObjectFetcher';
 
+import { useEventPermissions } from '#events/composables/useEventPermissions.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
 import type { SecondaryViewAction } from '#navigation/viewActions.ts';
@@ -379,6 +380,7 @@ function setGroupOrganization(o: Organization) {
     groupOrganization.value = o;
 }
 
+const eventPermissions = useEventPermissions();
 const canWriteEvent = computed(() => auth.canWriteEventForOrganization(props.event, eventOrganization.value));
 
 // Roles are edited in the scope the event belongs to: organization roles for an organization event, platform roles for a national event.
@@ -472,6 +474,7 @@ const canInvite = computed(() => hasAttendance.value
     && props.event.meta.visible
     && props.event.startDate > new Date()
     && !attendances.isTaken
+    && !attendances.isForbidden
     && canEmailMembers.value);
 // In another organization than the one of the event, there are no senders for these members
 const canEmailMembers = computed(() => auth.canSendEmails() && props.event.organizationId === organization.value?.id);
@@ -894,7 +897,7 @@ const eventActions = computed<SecondaryViewAction[]>(() => [
     { name: $t('Uitnodigen via e-mail'), icon: 'email', enabled: canInvite.value, action: invite },
     { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
     { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },
-    { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate, action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },
+    { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate && eventPermissions.canUseType(props.event, props.event.typeId), action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },
 ]);
 
 async function copyLink() {

@@ -131,7 +131,8 @@ async function save({ id, visible }: Choice) {
             });
             await manager.save([clone]);
             props.member.family.copyFromClone(clone.family);
-            await props.onSaved();
+            // Doesn't wait: without a connection, loading again can take a while
+            void props.onSaved();
             await pop({ force: true });
         }
     } catch (error) {
@@ -141,10 +142,11 @@ async function save({ id, visible }: Choice) {
 }
 
 defineExpose({
-    shouldNavigateAway: async () => !hasChanges.value || await CenteredMessage.confirm({
+    // Closing cancels the request, and then nobody knows whether the choice was saved
+    shouldNavigateAway: async () => saving.value === null && (!hasChanges.value || await CenteredMessage.confirm({
         title: $t('%A0'),
         confirmText: $t('%4X'),
-    }),
+    })),
 });
 </script>
 

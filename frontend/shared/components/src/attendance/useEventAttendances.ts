@@ -19,6 +19,7 @@ export class EventAttendances {
     private loading: Promise<EventAttendanceList> | null = null;
     /** Changed since the last request for the whole list started, which can have read them just before. */
     private readonly recentChanges = new Map<string, EventAttendance>();
+    private recentIsTaken: boolean | null = null;
     /** The administrator can open the event, but none of its members. */
     isForbidden = false;
 
@@ -63,6 +64,7 @@ export class EventAttendances {
 
     private async request(owner?: object) {
         this.recentChanges.clear();
+        this.recentIsTaken = null;
         const response = await getEventServer(this.context, this.event).request({
             method: 'GET',
             path: `/organization/events/${this.event.id}/attendances`,
@@ -72,6 +74,7 @@ export class EventAttendances {
         });
         const list = response.data;
         list.attendances = list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
+        list.isTaken = this.recentIsTaken ?? list.isTaken;
         this.list = list;
         this.loadedAt = Date.now();
         return list;
@@ -94,6 +97,7 @@ export class EventAttendances {
         for (const attendance of response.data.attendances) {
             this.recentChanges.set(attendance.id, attendance);
         }
+        this.recentIsTaken = response.data.isTaken;
         if (this.list) {
             const changed = new Map(response.data.attendances.map(a => [a.id, a]));
             const sent = new Set(changes.map(c => c.memberId));

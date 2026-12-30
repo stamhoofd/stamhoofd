@@ -26,7 +26,7 @@ type Members = MemberWithUsersRegistrationsAndGroups[];
  * (often minor) members. A member who is registered now is trusted by an organization when:
  * - it stored that: an administrator registered or confirmed them, or they were a member before this existed
  * - or they are registered for at least a month, counted again after an administrator unsubscribed them
- * - or they paid more than 5 euro online for a registration
+ * - or they paid more than 5 euro online for a registration, since an administrator unsubscribed them
  *
  * When an administrator declined a member, only an administrator can trust them again. Always per organization:
  * otherwise someone could create an own organization, confirm themselves there and look inside another one.
@@ -88,6 +88,8 @@ export class MemberTrustService {
             .fetch();
         const monthAgo = Formatter.luxon(now).minus({ months: 1 }).toJSDate();
         const registrationIds = new Map<string, string>();
+        /** Only payments after this date count, by registration id */
+        const paidAfter = new Map<string, Date>();
 
         for (const member of members) {
             const row = rows.find((r) => r.memberId === member.id);
@@ -107,12 +109,16 @@ export class MemberTrustService {
             }
             for (const registration of registrations) {
                 registrationIds.set(registration.id, member.id);
+                if (row) {
+                    paidAfter.set(registration.id, row.changedAt);
+                }
             }
         }
 
         for (const registrationId of await this.getPaidOnline(
             [...registrationIds.keys()],
             organizationId,
+            paidAfter,
         )) {
             trusted.add(registrationIds.get(registrationId)!);
         }
@@ -126,6 +132,7 @@ export class MemberTrustService {
     private static async getPaidOnline(
         registrationIds: string[],
         organizationId: string,
+        paidAfter: Map<string, Date>,
     ): Promise<string[]> {
         if (registrationIds.length === 0) {
             return [];
@@ -168,7 +175,9 @@ export class MemberTrustService {
                 totals.set(id, (totals.get(id) ?? 0) + price);
             }
             for (const [id, price] of totals) {
-                if (price > memberTrustMinimumPayment) {
+                const after = paidAfter.get(id);
+                const isOld = after && (!payment.paidAt || payment.paidAt <= after);
+                if (price > memberTrustMinimumPayment && !isOld) {
                     paid.add(id);
                 }
             }

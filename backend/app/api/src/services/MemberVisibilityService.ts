@@ -40,12 +40,13 @@ export class MemberVisibilityService {
         if (
             picture &&
             picture.id !== previous.profilePicture?.id &&
-            details.pictureConsent === null
+            details.pictureConsent === null &&
+            details.profilePictureConsent
         ) {
-            // They chose this picture themselves: their previous choice stays, and otherwise they agree
+            // They chose this picture themselves, so their previous choice stays. Without one, we still ask it.
             details.profilePictureConsent = ProfilePictureConsent.create({
                 pictureId: picture.id,
-                value: details.profilePictureConsent?.value ?? true,
+                value: details.profilePictureConsent.value,
             });
         }
     }

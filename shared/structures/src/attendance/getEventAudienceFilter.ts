@@ -24,7 +24,7 @@ export function getEventAudienceFilter(event: EventForAudience, periodId: string
                 $elemMatch: {
                     organizationId: event.organizationId,
                     registeredAt: { $lte: event.endDate },
-                    $or: [{ deactivatedAt: null }, { deactivatedAt: { $gt: event.startDate } }],
+                    ...getStillRegisteredFilter(event),
                     ...(event.meta.groups
                         ? { groupId: { $in: event.meta.groups.map((g) => g.id) } }
                         : { periodId }),
@@ -56,6 +56,11 @@ export function getEventAudienceFilter(event: EventForAudience, periodId: string
     return filters.length === 1 ? filters[0] : { $and: filters };
 }
 
+/** Not who left or unsubscribed before the event started */
+function getStillRegisteredFilter(event: Pick<Event, 'startDate'>) {
+    return { $or: [{ deactivatedAt: null }, { deactivatedAt: { $gt: event.startDate } }] };
+}
+
 /**
  * Matches the members in the attendance list of an event: who it is meant for, who registered for the event itself, and
  * who has a recorded result. An event for non-members can't list everyone it is meant for, so there we add who answered.
@@ -79,7 +84,11 @@ export function getEventAttendanceListFilter(
         },
     ];
     if (event.groupId) {
-        filters.push({ registrations: { $elemMatch: { groupId: event.groupId } } });
+        filters.push({
+            registrations: {
+                $elemMatch: { groupId: event.groupId, ...getStillRegisteredFilter(event) },
+            },
+        });
     }
     return { $or: filters };
 }
