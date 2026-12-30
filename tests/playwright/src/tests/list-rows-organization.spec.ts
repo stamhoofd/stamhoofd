@@ -32,6 +32,9 @@ async function loginAs(page: Page, user: User) {
 async function seedMember() {
     const organization = await new OrganizationFactory({ packages: [STPackageBundle.Members] }).create();
     await STPackageService.updateOrganizationPackages(organization.id);
+    await organization.refresh();
+    organization.privateMeta.featureFlags.push(judicialRecordFeatureFlag);
+    await organization.save();
     const period = await RegistrationPeriod.getByID(organization.periodId);
     if (!period) {
         throw new Error('Missing registration period');
@@ -124,13 +127,13 @@ for (const mobile of [false, true]) {
 
         test.beforeEach(async () => {
             const platform = await Platform.getForEditing();
-            platform.config.featureFlags = [...platform.config.featureFlags.filter(flag => flag !== 'table-list-view' && flag !== judicialRecordFeatureFlag), judicialRecordFeatureFlag];
+            platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== 'table-list-view');
             await platform.save();
         });
 
         test.afterEach(async () => {
             const platform = await Platform.getForEditing();
-            platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== 'table-list-view' && flag !== judicialRecordFeatureFlag);
+            platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== 'table-list-view');
             await platform.save();
             await WorkerData.resetDatabase();
         });

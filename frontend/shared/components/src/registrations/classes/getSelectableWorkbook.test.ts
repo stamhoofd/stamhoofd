@@ -20,7 +20,7 @@ describe('getSelectableWorkbook', () => {
         const organization = organizationAge === undefined
             ? null
             : Organization.create({
-                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)] }),
+                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)], featureFlags: [judicialRecordFeatureFlag] }),
                 });
 
         const workbook = getSelectableWorkbook(platform, organization, [], new ContextPermissions(statusReader, organization, platform));
@@ -29,6 +29,7 @@ describe('getSelectableWorkbook', () => {
     }
 
     it('offers the judicial record status of the member when a platform responsibility asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(getColumnIds({ platformAge: 18 })).toContain('member.judicialRecordStatus');
     });
 

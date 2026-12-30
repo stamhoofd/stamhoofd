@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
-import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, PlatformResponsibilityFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, PlatformResponsibilityFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
 import type { MemberResponsibility } from '@stamhoofd/structures';
 import { appToUri, GroupCategory, GroupCategorySettings, judicialRecordFeatureFlag, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -52,6 +52,11 @@ test.describe('Judicial record status export @judicial-record-export', () => {
         }).create();
         await STPackageService.updateOrganizationPackages(organization.id);
 
+        // The judicial record column is only offered while the feature flag is on
+        await organization.refresh();
+        organization.privateMeta.featureFlags.push(judicialRecordFeatureFlag);
+        await organization.save();
+
         const period = await RegistrationPeriod.getByID(organization.periodId);
         if (!period) {
             throw new Error('Missing registration period for organization');
@@ -68,11 +73,6 @@ test.describe('Judicial record status export @judicial-record-export', () => {
         organizationPeriod.settings.categories.push(category);
         organizationPeriod.settings.rootCategory?.categoryIds.push(category.id);
         await organizationPeriod.save();
-
-        // The judicial record column is only offered while the feature flag is on
-        const platform = await Platform.getForEditing();
-        platform.config.featureFlags.push(judicialRecordFeatureFlag);
-        await platform.save();
 
         const asksForExtract = await new PlatformResponsibilityFactory({
             name: `Takleiding ${runId}`,

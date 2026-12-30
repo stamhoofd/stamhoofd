@@ -4,9 +4,13 @@ setup();
 
 // other imports
 import { expect } from '@playwright/test';
+import { JudicialRecordEmailService } from '@stamhoofd/backend/services/judicial-record/JudicialRecordEmailService';
+import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import { Organization } from '@stamhoofd/models';
 import { appToUri } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
+import { Language } from '@stamhoofd/types/Language';
 import { JudicialRecordOrganizationScenario, PDF } from '../flows/JudicialRecordOrganizationScenario.js';
 import { FakeFileStorage } from '../helpers/FakeFileStorage.js';
 import { installVirtualAuthenticator } from '../helpers/installVirtualAuthenticator.js';
@@ -52,6 +56,12 @@ test.describe('Judicial record of an individual organization @judicial-record-or
             const portal = await context.newPage();
             await scenario.login(portal, scenario.portalUser);
             await scenario.deliver(portal);
+
+            // The link of the email does not start the flow again
+            await portal.goto(JudicialRecordEmailService.getUploadUrl(scenario.member.id, scenario.organization, new I18n(Language.Dutch, Country.Belgium)));
+            await expect(portal.getByTestId('judicial-record-not-expected')).toContainText('Geüpload op', { timeout: 30_000 });
+            await portal.getByTestId('judicial-record-leave').click();
+            await expect(portal.getByTestId('members-start-view')).toBeVisible();
             await context.close();
 
             const [stored] = storage.find('judicial-records/');

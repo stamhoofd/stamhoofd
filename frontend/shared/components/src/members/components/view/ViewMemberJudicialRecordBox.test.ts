@@ -1,5 +1,6 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import { Group, GroupPrice, GroupSettings, judicialRecordFeatureFlag, JudicialRecordReviewDecision, JudicialRecordReviewDetails, JudicialRecordReviewedBy, MemberDetails, MemberJudicialRecord, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Organization, OrganizationTag, Permissions, Platform, PlatformFamily, PlatformMember, Registration, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Group, GroupPrice, GroupSettings, judicialRecordFeatureFlag, JudicialRecordReviewDecision, JudicialRecordReviewDetails, JudicialRecordReviewedBy, MemberDetails, MemberJudicialRecord, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Organization, OrganizationPrivateMetaData, OrganizationTag, Permissions, Platform, PlatformFamily, PlatformMember, Registration, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -28,7 +29,10 @@ function createMember({ minimumAge = 18, birthDay = new Date(1990, 0, 1), judici
     platform.config.featureFlags.push(judicialRecordFeatureFlag);
     platform.config.responsibilities.push(responsibility);
 
-    const organization = Organization.create({ name: 'KSA Sint-Jan' });
+    const organization = Organization.create({
+        name: 'KSA Sint-Jan',
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: [judicialRecordFeatureFlag] }),
+    });
     const family = new PlatformFamily({ platform, contextOrganization: organization });
 
     const blob = MemberWithRegistrationsBlob.create({
@@ -165,6 +169,7 @@ function renderForTagAdmin({ tagGrantsViewRight }: { tagGrantsViewRight: boolean
 }
 
 test('a platform admin reads the status through the tag of the member\'s organization', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
     renderForTagAdmin({ tagGrantsViewRight: true });
 
     expect(document.body.textContent).toContain('Uittreksel strafregister');
@@ -172,6 +177,7 @@ test('a platform admin reads the status through the tag of the member\'s organiz
 });
 
 test('a platform admin whose tag does not carry the right does not see the status', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
     renderForTagAdmin({ tagGrantsViewRight: false });
 
     expect(document.body.textContent).not.toContain('Uittreksel strafregister');

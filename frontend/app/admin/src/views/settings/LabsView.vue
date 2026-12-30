@@ -106,7 +106,7 @@
             {{ $t('%Zta') }}
         </Checkbox>
 
-        <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)">
+        <Checkbox v-if="$isPlatform" :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)">
             {{ $t('%aEG') }}
         </Checkbox>
 
