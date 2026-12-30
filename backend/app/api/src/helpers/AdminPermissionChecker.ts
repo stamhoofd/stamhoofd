@@ -814,17 +814,14 @@ export class AdminPermissionChecker {
         organizationId: string,
         permissionLevel: PermissionLevel = PermissionLevel.Read,
     ) {
-        if (
-            !(await this.hasSomeAccess(organizationId)) ||
-            !(await this.canAccessMember(member, permissionLevel))
-        ) {
+        if (!(await this.hasSomeAccess(organizationId))) {
             return false;
         }
         if (
             this.canAccessAllPlatformMembers(permissionLevel) ||
             (await this.hasFullAccess(organizationId))
         ) {
-            return true;
+            return await this.canAccessMember(member, permissionLevel);
         }
         for (const registration of member.registrations) {
             if (registration.organizationId !== organizationId) {

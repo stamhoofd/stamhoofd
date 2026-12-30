@@ -91,6 +91,7 @@ export async function mergeTwoMembers(
     }
 
     if (other.existsInDatabase) {
+        await MemberTrustService.merge(base.id, other.id);
         await mergeRegistrations(base, other);
         await mergeUsers(base, other);
         // await mergeUserMembers(base, other);
@@ -99,7 +100,6 @@ export async function mergeTwoMembers(
         await mergeDocuments(base, other);
         await mergeMemberPlatformMemberships(base, other);
         await AttendanceService.merge(base.id, other.id);
-        await MemberTrustService.merge(base.id, other.id);
     }
 
     // Force review of all details

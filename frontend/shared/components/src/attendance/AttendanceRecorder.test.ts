@@ -1,6 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { AttendanceAnswer, AttendanceChange, AttendanceResult, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { reactive } from 'vue';
 import { AttendanceRecorder } from './AttendanceRecorder.ts';
 import type { EventAttendances } from './useEventAttendances.ts';
 
@@ -15,7 +16,7 @@ afterEach(() => {
 const networkError = () => new SimpleError({ code: 'network_error', message: 'Network error' });
 
 function init() {
-    const attendances = [EventAttendance.create({ id: 'amira' }), EventAttendance.create({ id: 'bram' })];
+    const attendances = reactive([EventAttendance.create({ id: 'amira' }), EventAttendance.create({ id: 'bram' })]);
     const requests: { changes: AttendanceChange[]; recordEveryone: boolean; resolve: () => void; reject: (error: unknown) => void }[] = [];
     const change = (changes: AttendanceChange[], { recordEveryone = false }: { recordEveryone?: boolean } = {}) => new Promise<void>((resolve, reject) => {
         requests.push({

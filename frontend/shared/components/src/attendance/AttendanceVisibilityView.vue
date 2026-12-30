@@ -44,6 +44,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
+import { changeAttendanceTimeout } from './useEventAttendances.ts';
 
 type Choice = { id: 'picture' | 'name' | 'anonymous'; name: string; visible: boolean };
 
@@ -129,7 +130,7 @@ async function save({ id, visible }: Choice) {
                     ? { profilePictureConsent: ProfilePictureConsent.create({ pictureId: picture.value.id, value: id === 'picture' }) }
                     : {}),
             });
-            await manager.save([clone]);
+            await manager.save([clone], false, changeAttendanceTimeout);
             props.member.family.copyFromClone(clone.family);
             // Doesn't wait: without a connection, loading again can take a while
             void props.onSaved(visible);

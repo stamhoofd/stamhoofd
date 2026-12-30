@@ -1,6 +1,7 @@
 import { Request } from '@stamhoofd/common-networking';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
+import { computed } from 'vue';
 import type { EventAttendances } from './useEventAttendances.ts';
 
 type Results = Map<string, AttendanceResult | null>;
@@ -21,6 +22,7 @@ export class AttendanceRecorder {
     private readonly previous: Results = new Map();
     /** Members for whom saving failed at least once. */
     private readonly failed = new Set<string>();
+    private readonly getSavedResult: (memberId: string) => AttendanceResult | null;
     private saving: Promise<void> | null = null;
     private retryTimer: ReturnType<typeof setTimeout> | null = null;
     /** The first time someone is present, everyone else is recorded too: also who was added since the last time. */
@@ -31,11 +33,15 @@ export class AttendanceRecorder {
         /** An error that does not go away by trying again, such as missing permissions. */
         private readonly onError: (error: unknown) => void,
         private readonly retryDelay = 3000,
-    ) {}
+    ) {
+        // A tap reads the result of everyone, so searching each of them in the list is slow for a large group
+        const results = computed(() => new Map(attendances.attendances.map(a => [a.id, a.result])));
+        this.getSavedResult = memberId => results.value.get(memberId) ?? null;
+    }
 
     private getResult(memberId: string) {
         const pending = this.pending.get(memberId);
-        return pending !== undefined ? pending : this.attendances.attendances.find(a => a.id === memberId)?.result ?? null;
+        return pending !== undefined ? pending : this.getSavedResult(memberId);
     }
 
     isPresent(memberId: string) {

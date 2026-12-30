@@ -1,3 +1,6 @@
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
+import { render } from 'vitest-browser-vue';
+import { defineComponent } from 'vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -5,7 +8,8 @@ import { Event, EventMeta } from '@stamhoofd/structures';
 import type { AttendanceAnswerRequest } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, MemberEventAttendance, OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { MemberEventAttendanceManager } from './useMemberEventAttendance.ts';
+import { MemberEventAttendanceManager, useMemberEventAttendance } from './useMemberEventAttendance.ts';
+import { useOwnAttendances } from './useOwnAttendances.ts';
 
 const { Present, Maybe, Absent } = AttendanceAnswer;
 
@@ -202,4 +206,22 @@ test('an error the first time can be retried', async () => {
     await manager.retry();
     expect(manager.errorBox).toBeNull();
     expect(manager.data).not.toBeNull();
+});
+
+test.each([true, false])('loads again after the user registered in another tab, only when members can answer (%s)', async (attendanceEnabled) => {
+    const request = vi.fn(({ path }: { path: string }) => Promise.resolve({ data: path === '/user/attendances' ? [] : MemberEventAttendance.create({}) }));
+    const event = Event.create({ id: 'event', organizationId: 'organization', typeId: '', meta: EventMeta.create({ attendanceEnabled }) });
+    const { unmount } = render(defineComponent({
+        setup() {
+            useMemberEventAttendance(event);
+            useOwnAttendances();
+            return () => null;
+        },
+    }), { global: { provide: { $context: { authenticatedServer: { request } } } } });
+    const count = (path: string) => request.mock.calls.filter(([r]) => r.path === path).length;
+    await vi.waitFor(() => expect(count('/user/attendances')).toBe(1));
+    await GlobalEventBus.sendEvent('members-added', []);
+    await vi.waitFor(() => expect(count('/user/attendances')).toBe(2));
+    expect(count('/events/event/attendance')).toBe(attendanceEnabled ? 2 : 0);
+    unmount();
 });

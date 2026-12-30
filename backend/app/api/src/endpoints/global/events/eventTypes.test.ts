@@ -390,6 +390,18 @@ describe('Event types of an organization', () => {
             organization,
         );
         expect(edited.name).toBe('Aangepast');
+
+        // Not for an event of before: that would give access to who registered back then
+        const old = await new EventFactory({
+            organization,
+            typeId: own.id,
+            startDate: new Date(Date.now() - 500 * day),
+            endDate: new Date(Date.now() - 499 * day),
+        }).create();
+        await edit(Event.patch({ id: old.id, typeId: other.id }), user, organization);
+        await expect(
+            edit(Event.patch({ id: old.id, name: 'Aangepast' }), user, organization),
+        ).rejects.toThrow();
     });
 
     test('Validates the types in the settings', async () => {

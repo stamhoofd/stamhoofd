@@ -1,6 +1,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
@@ -12,7 +13,7 @@ import type { Event } from '@stamhoofd/structures';
 import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceAnswerRequest, MemberEventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { onMounted, reactive } from 'vue';
-import { getEventServer } from './useEventAttendances.ts';
+import { changeAttendanceTimeout, getEventServer } from './useEventAttendances.ts';
 import { ownAttendancesChanged } from './useOwnAttendances.ts';
 
 /** What a member can answer and see for one event in the member portal. */
@@ -20,6 +21,7 @@ export class MemberEventAttendanceManager {
     /** Null while loading, and when this event keeps no attendance for members. */
     data: MemberEventAttendance | null = null;
     isLoading: boolean;
+    private readonly isEnabled: boolean;
     /** The first time failed, so nothing can be shown. */
     errorBox: ErrorBox | null = null;
     /** What the server confirmed last, for when saving an answer fails. */
@@ -36,7 +38,8 @@ export class MemberEventAttendanceManager {
 
     constructor(private readonly context: SessionContext, private readonly event: Event, private readonly owner: object) {
         const { attendanceEnabled, attendanceByMembers } = event.meta;
-        this.isLoading = !!event.organizationId && attendanceEnabled && attendanceByMembers;
+        this.isEnabled = !!event.organizationId && attendanceEnabled && attendanceByMembers;
+        this.isLoading = this.isEnabled;
     }
 
     async load() {
@@ -62,8 +65,11 @@ export class MemberEventAttendanceManager {
         await this.reload();
     }
 
-    /** After the details of a member changed */
+    /** After the details or registrations of a member changed */
     async reload() {
+        if (!this.isEnabled) {
+            return;
+        }
         while (this.waiting > 0) {
             await this.queue;
         }
@@ -128,6 +134,7 @@ export class MemberEventAttendanceManager {
                     method: 'POST',
                     path: `/events/${this.event.id}/attendance`,
                     body: AttendanceAnswerRequest.create({ memberId, answer, reason }),
+                    timeout: changeAttendanceTimeout,
                     decoder: MemberEventAttendance as Decoder<MemberEventAttendance>,
                     shouldRetry: false,
                 });
@@ -162,5 +169,7 @@ export function useMemberEventAttendance(event: Event): MemberEventAttendanceMan
     const owner = useRequestOwner();
     const manager = reactive(new MemberEventAttendanceManager(context.value, event, owner)) as MemberEventAttendanceManager;
     onMounted(() => manager.load());
+    // The page stays open in its tab while the user registers in the cart
+    useGlobalEventListener('members-added', async () => await manager.reload());
     return manager;
 }

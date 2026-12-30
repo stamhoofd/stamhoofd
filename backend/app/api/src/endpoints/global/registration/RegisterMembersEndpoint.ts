@@ -1456,6 +1456,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         {
             checkout,
             members,
+            groups,
             payRegistrations,
             deactivatedRegistrations,
             balanceItemsModels,
@@ -1865,7 +1866,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
 
             if (checkout.isAdminFromSameOrganization) {
                 await MemberTrustService.onUnsubscribedByAdmin(
-                    deactivatedRegistrations.map((r) => r.memberId),
+                    deactivatedRegistrations
+                        .filter(
+                            (r) =>
+                                // Not who doesn't come to an event after all
+                                groups.find((g) => g.id === r.groupId)?.type ===
+                                GroupType.Membership,
+                        )
+                        .map((r) => r.memberId),
                     organization.id,
                     user.id,
                 );

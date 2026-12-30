@@ -375,7 +375,8 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             const event = await Database.instance.beginTransaction(
                 async () => await this.patchEvent(patch),
             );
-            if (patch.typeId) {
+            // An event of an earlier period would give access to who registered back then
+            if (patch.typeId && (await Context.auth.isEventPeriodInUse(event))) {
                 await this.grantAccessToAuthor(event, user);
             }
             events.push(event);

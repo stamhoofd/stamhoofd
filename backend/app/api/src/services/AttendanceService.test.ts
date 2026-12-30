@@ -1,5 +1,5 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Group, Organization, Registration, User } from '@stamhoofd/models';
+import type { Group, Organization, User } from '@stamhoofd/models';
 import {
     BalanceItem,
     BalanceItemPayment,
@@ -9,6 +9,7 @@ import {
     MemberFactory,
     OrganizationFactory,
     Payment,
+    Registration,
     RegistrationFactory,
     RegistrationPeriod,
     RegistrationPeriodFactory,
@@ -905,6 +906,59 @@ describe('AttendanceService', () => {
                 expect(await getVisibility()).toBe(AttendeesVisibility.NotTrusted);
             },
         );
+
+        test('Who registered again after being unsubscribed, is no stranger in the next period', async () => {
+            const { organization, user, member, registration, event } = await initNewMember();
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+            const row = new MemberTrust();
+            row.organizationId = organization.id;
+            row.memberId = member.id;
+            row.status = MemberTrustStatus.Unsubscribed;
+            row.reason = MemberTrustReason.Admin;
+            row.changedAt = new Date(Date.now() - 200 * day);
+            await row.save();
+            registration!.registeredAt = new Date(Date.now() - 190 * day);
+            await registration!.save();
+
+            period.endDate = new Date(Date.now() - 2 * day);
+            await period.save();
+            const next = await new RegistrationPeriodFactory({
+                organization,
+                startDate: new Date(Date.now() - day),
+                endDate: new Date(Date.now() + 300 * day),
+            }).create();
+            organization.periodId = next.id;
+            await organization.save();
+            const group = await createGroup(organization, 'Dit jaar');
+            group.periodId = next.id;
+            await group.save();
+            await new RegistrationFactory({ member, group }).create();
+            event.meta.groups = [NamedObject.create({ id: group.id, name: 'Dit jaar' })];
+            await event.save();
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                AttendeesVisibility.Visible,
+            );
+        });
+
+        test('Unsubscribing someone from an event does not make them a new member', async () => {
+            const { organization, admin } = await init();
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+            }).create();
+            // Did not register for the new period yet
+            const { member } = await createMember(organization, null, 'Amira');
+            const registration = await new RegistrationFactory({
+                member,
+                group: eventGroup,
+            }).create();
+            await checkout(admin, organization, {
+                memberId: member.id,
+                unsubscribe: [registration.id],
+            });
+            expect((await Registration.getByID(registration.id))!.deactivatedAt).not.toBeNull();
+            expect(await MemberTrust.select().where('memberId', member.id).fetch()).toEqual([]);
+        });
 
         test('Being unsubscribed also ends the trust of who was a member before trust existed', async () => {
             const { organization, admin, member, registration } = await initNewMember();
@@ -2175,17 +2229,29 @@ describe('AttendanceService', () => {
     describe('Maintenance', () => {
         test.each([
             // Only the double was unsubscribed
-            [null, 3, true, null],
-            [null, 3, false, 3],
+            [null, 3, 'base', null],
+            [3, null, 'other', null],
+            [null, 3, 'nobody', 3],
+            [3, null, 'nobody', 3],
+            [3, null, 'base', 3],
+            [null, 3, 'other', 3],
             // The last time counts
-            [2, 3, false, 2],
-            [3, 2, false, 2],
+            [2, 3, 'nobody', 2],
+            [3, 2, 'nobody', 2],
         ])(
-            'Merging keeps the right unsubscribe (%s and %s days ago, still registered: %s)',
-            async (baseDaysAgo, otherDaysAgo, isRegistered, expected) => {
+            'Merging keeps the right unsubscribe (%s and %s days ago, registered: %s)',
+            async (baseDaysAgo, otherDaysAgo, registered, expected) => {
                 const { organization, group } = await init();
-                const base = await createMember(organization, isRegistered ? group : null, 'Amira');
-                const other = await createMember(organization, null, 'Amira');
+                const base = await createMember(
+                    organization,
+                    registered === 'base' ? group : null,
+                    'Amira',
+                );
+                const other = await createMember(
+                    organization,
+                    registered === 'other' ? group : null,
+                    'Amira',
+                );
                 for (const [{ member }, daysAgo] of [
                     [base, baseDaysAgo],
                     [other, otherDaysAgo],
