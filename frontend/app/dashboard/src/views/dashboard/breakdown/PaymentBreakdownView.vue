@@ -32,7 +32,7 @@
                 <STDefinitionListItem v-if="breakdown.pricePending" :label="$t('%1OL')" :value="formatPrice(breakdown.pricePending)" :description="$t('%Ziv')" />
                 <STDefinitionListItem v-if="breakdown.priceFailed" :label="$t('%Zig')" :value="formatPrice(breakdown.priceFailed)" :description="$t('%ZjU')" />
                 <STDefinitionListItem v-if="breakdown.transferFee" :label="$t('%wZ')" :value="formatPrice(breakdown.transferFee)" :description="$t('%ZiP')" />
-                <STDefinitionListItem v-if="breakdown.serviceFeeManual" :label="$t('%1UX')" :value="formatPrice(breakdown.serviceFeeManual)" :description="$t('Dit bedrag rekenen we later aan. We gebruiken eerst je credits, daarna je gekoppelde betaalmethode.')" />
+                <STDefinitionListItem v-if="breakdown.serviceFeeManual" :label="$t('%1UX')" :value="formatPrice(breakdown.serviceFeeManual)" :description="$t('%afu')" />
                 <STDefinitionListItem v-if="breakdown.serviceFeePayout" :label="$t('%Zjl')" :value="formatPrice(breakdown.serviceFeePayout)" :description="$t('%Zim')" />
             </STDefinitionList>
 

@@ -46,9 +46,9 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
     /** Older orders are paid by now. Comparing would look as if more has to be paid than back then. */
     const blockedText = computed(() => {
         if (hasPaymentStatusFilter.value) {
-            return $t('Vergelijken kan niet met een filter op betaalstatus: vroegere bestellingen zijn intussen vaker betaald.');
+            return $t('%aeP');
         }
-        return canCompareWebshops.value ? undefined : $t('Vergelijken met een andere webshop kan niet met deze filter.');
+        return canCompareWebshops.value ? undefined : $t('%agn');
     });
     /** The user chose to compare, but that does not work with the filter. */
     const isBlocked = computed(() => {
@@ -60,17 +60,17 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
     const canCompare = computed(() => period.value !== StatisticsPeriod.All || webshops.value.length > 0);
 
     const options = computed((): DropdownOption<string>[] => [
-        { value: 'none', label: $t('Niet vergelijken') },
+        { value: 'none', label: $t('%aaS') },
         ...(period.value === StatisticsPeriod.All || hasPaymentStatusFilter.value
             ? []
             : [
-                    { value: 'previous', label: $t('Vorige periode') },
-                    { value: 'year', label: $t('Zelfde periode vorig jaar') },
+                    { value: 'previous', label: $t('%aez') },
+                    { value: 'year', label: $t('%aiR') },
                 ]),
         ...(canCompareWebshops.value ? webshops.value : []).map(webshop => ({
             value: `webshop:${webshop.id}`,
             label: webshop.meta.name,
-            description: $t('Webshop van {year}', { year: Formatter.year(webshop.createdAt) }),
+            description: $t('%afM', { year: Formatter.year(webshop.createdAt) }),
         })),
     ]);
 
@@ -148,7 +148,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
             : Formatter.luxon(range.start).minus({ days: getDaysBetween(range.start, range.end) + 1 }).toJSDate();
         const shiftDays = getDaysBetween(previousStart, range.start);
         return {
-            name: activeComparison.value === 'year' ? $t('Vorig jaar') : $t('Vorige periode'),
+            name: activeComparison.value === 'year' ? $t('%agQ') : $t('%aez'),
             // After today, the orders of this period would follow, which are already in the chart
             orders: filtered.value.filter(order => order.createdAt < range.start || shiftDate(order.createdAt, shiftDays) <= now.value),
             scope: scope.value,
@@ -169,7 +169,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
     });
     const showsFuture = computed(() => preferences.value.future ?? true);
     const futureToggle = computed((): StatisticsChoice['toggle'] => availableFutureEnd.value
-        ? { label: $t('Toon ook na vandaag'), checked: showsFuture.value, change: future => savePreferences({ future }) }
+        ? { label: $t('%acN'), checked: showsFuture.value, change: future => savePreferences({ future }) }
         : undefined);
 
     /** Totals up to the same moment, so a webshop that is still open is not compared with the final result of last year. */
@@ -219,7 +219,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
         futureEnd: computed(() => showsFuture.value ? availableFutureEnd.value : null),
         /** The same choice, in the menu of the period. */
         choice: computed((): StatisticsChoice => ({
-            label: $t('Vergelijken met'),
+            label: $t('%ahP'),
             options: options.value,
             selected: comparison.value,
             choose: value => comparison.value = value,

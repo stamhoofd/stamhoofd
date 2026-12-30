@@ -103,7 +103,7 @@ export function getAnswerRows(orders: PrivateOrderWithTickets[], { record, build
     return builder.multipleChoiceOptions
         .flatMap(({ name, value }) => {
             const total = totals.get(value as string);
-            return total ? [{ id: value as string, name, description: $t('{percentage} van de bestellingen', { percentage: formatPart(total.amount / orders.length) }), ...total }] : [];
+            return total ? [{ id: value as string, name, description: $t('%agy', { percentage: formatPart(total.amount / orders.length) }), ...total }] : [];
         })
         .sort((a, b) => Number(a.id === noAnswer) - Number(b.id === noAnswer) || b[sortBy] - a[sortBy]);
 }

@@ -51,8 +51,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ buyCredits: [] }>();
 
-const title = $t('Via bestelbon of pro forma aanvragen');
+const title = $t('%ag6');
 const description = computed(() => props.needsCredits
-    ? $t('Je koopt eerst credits aan met je bestelbon. Daarmee betaal je daarna dit pakket.')
-    : $t('Je krijgt een pro forma en betaalt nog niets. Daarmee vraag je een bestelbon aan of betaal je later.'));
+    ? $t('%agi')
+    : $t('%afb'));
 </script>

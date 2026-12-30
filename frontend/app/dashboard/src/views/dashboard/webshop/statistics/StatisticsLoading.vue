@@ -3,8 +3,8 @@
         <STProgressRing :radius="10" :stroke="2" :progress="share" :loading="!progress" />
         <div class="text">
             <STListItemTitle :title="title" />
-            <STSecondaryText v-if="progress" :label="$t('{count} van {total}', { count: Formatter.integer(Math.min(progress.count, progress.total)), total: Formatter.integer(progress.total) })" contrast class="count" />
-            <STSecondaryText :label="$t('Bij veel bestellingen kan dit even duren. De volgende keer gaat het sneller.')" contrast />
+            <STSecondaryText v-if="progress" :label="$t('%afF', { count: Formatter.integer(Math.min(progress.count, progress.total)), total: Formatter.integer(progress.total) })" contrast class="count" />
+            <STSecondaryText :label="$t('%abC')" contrast />
         </div>
     </div>
 </template>
@@ -29,7 +29,7 @@ const title = computed(() => {
     if (!props.progress) {
         return $t('%1M3');
     }
-    return props.progress.part === 'orders' ? $t('%Zxg') : $t('Tickets ophalen...');
+    return props.progress.part === 'orders' ? $t('%Zxg') : $t('%aab');
 });
 
 /** The tickets are the second half, so the ring never goes back. */

@@ -4,8 +4,8 @@
         <!-- The steps are in the navigation bar, where the title would appear while scrolling -->
         <SaveView :title="showSteps ? '' : title" :action="action" :actions="actions" :back="numbering || (showSteps && (step > 0 || beforeRebuild)) ? goBack : null" @save="next">
             <template v-if="editing" #navigation-buttons>
-                <STButton v-tooltip="$t('Ongedaan maken')" variant="icon" icon="undo" :label="$t('Ongedaan maken')" :disabled="!undoStack.length" data-testid="seats-undo-button" @click="undo" />
-                <STButton v-tooltip="$t('Opnieuw')" variant="icon" icon="redo" :label="$t('Opnieuw')" :disabled="!redoStack.length" @click="redo" />
+                <STButton v-tooltip="$t('%aer')" variant="icon" icon="undo" :label="$t('%aer')" :disabled="!undoStack.length" data-testid="seats-undo-button" @click="undo" />
+                <STButton v-tooltip="$t('%Y9')" variant="icon" icon="redo" :label="$t('%Y9')" :disabled="!redoStack.length" @click="redo" />
             </template>
 
             <STTitle>{{ title }}</STTitle>
@@ -17,7 +17,7 @@
 
             <template v-if="editing">
                 <STMessageBox v-if="soldSeats.length" variant="warning">
-                    {{ describeSoldSeats(soldSeats.length) }} {{ $t('Verander de nummers liever niet meer, want ze staan op de tickets.') }}
+                    {{ describeSoldSeats(soldSeats.length) }} {{ $t('%aiD') }}
                 </STMessageBox>
                 <STMessageBox v-if="problem && showProblem" variant="error" data-testid="zone-problem">
                     {{ problem }}
@@ -77,7 +77,7 @@ const section = computed(() => patched.value.sections.find(s => s.id === props.s
 const zone = computed(() => patched.value.masterplan!.zones.find(z => z.sectionId === props.sectionId)!);
 
 /** A new zone starts with the wizard. Its last step is the seat editor, that you also get when you open the zone again. */
-const steps = [$t('Figuur'), $t('Aantallen'), $t('Nummers'), $t('Zelf bijsturen')];
+const steps = [$t('%agv'), $t('%adi'), $t('%agW'), $t('%ahv')];
 const numberStep = 2;
 const editStep = 3;
 const building = ref(!section.value.seatCount);
@@ -94,43 +94,43 @@ const renumbering = useTemplateRef<InstanceType<typeof ZoneSeatsWizard>>('renumb
 
 const title = computed(() => {
     if (numbering.value) {
-        return $t('Hernummeren');
+        return $t('%adf');
     }
     if (building.value) {
-        return [$t('Kies een figuur'), $t('Hoeveel zetels?'), $t('Hoe nummer je de zetels?'), $t('Stuur zelf bij')][step.value];
+        return [$t('%acc'), $t('%acJ'), $t('%acp'), $t('%ag0')][step.value];
     }
-    return section.value.name ? $t('Zetels in {name}', { name: section.value.name }) : $t('Zetels');
+    return section.value.name ? $t('%aho', { name: section.value.name }) : $t('%ahx');
 });
 
-const editDescription = $t('Klik op een zetel om het nummer of de rij aan te passen. Sleep om meerdere zetels tegelijk te kiezen.');
+const editDescription = $t('%adj');
 const description = computed(() => {
     if (numbering.value) {
-        return $t('Alle zetels blijven staan en krijgen een nieuw nummer.');
+        return $t('%agV');
     }
     if (editing.value) {
         return editDescription;
     }
     return [
-        $t('Neem wat er het best op lijkt. In de laatste stap stuur je elke zetel nog zelf bij.'),
-        $t('Wijkt er een rij af? Dat pas je in de laatste stap nog aan.'),
-        $t('Eén zetel of rij een ander nummer geven kan in de laatste stap.'),
+        $t('%adB'),
+        $t('%acE'),
+        $t('%aep'),
     ][step.value];
 });
 
 const action = computed<ViewAction>(() => {
     if (numbering.value) {
-        return { type: 'action', text: $t('Nummers toepassen') };
+        return { type: 'action', text: $t('%ahk') };
     }
     if (!editing.value) {
         return { type: 'next' };
     }
-    return { type: building.value ? 'finish' : 'action', text: $t('Klaar') };
+    return { type: building.value ? 'finish' : 'action', text: $t('%K8') };
 });
 
 const actions = computed<SecondaryViewAction[]>(() => editing.value
     ? [
-            { name: $t('Hernummeren'), icon: 'ol', action: () => { numbering.value = true; } },
-            ...(building.value ? [] : [{ name: $t('Opnieuw opbouwen'), icon: 'wand', action: rebuild }]),
+            { name: $t('%adf'), icon: 'ol', action: () => { numbering.value = true; } },
+            ...(building.value ? [] : [{ name: $t('%ah3'), icon: 'wand', action: rebuild }]),
         ]
     : []);
 
@@ -329,9 +329,9 @@ async function confirmMovedSeats() {
         zone: props.seatingPlan.masterplan!.zones.find(z => z.sectionId === props.sectionId)!,
     }, { section: section.value, zone: zone.value });
     return !moved.length || await CenteredMessage.confirm({
-        title: $t('Verkochte zetels veranderen?'),
-        description: $t('Op deze tickets staat straks een zetel die ergens anders staat of niet meer bestaat: {seats}', { seats: describeSeats(patched.value, moved) }),
-        confirmText: $t('Toch veranderen'),
+        title: $t('%aeH'),
+        description: $t('%afl', { seats: describeSeats(patched.value, moved) }),
+        confirmText: $t('%abp'),
     });
 }
 

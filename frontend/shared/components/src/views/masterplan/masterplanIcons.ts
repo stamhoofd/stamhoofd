@@ -26,7 +26,7 @@ export const seatMarkingDrawings: Record<SeatMarkings, MasterplanIcon> = {
 
 export function getSeatMarkingName(marking: SeatMarkings): string {
     return {
-        [SeatMarkings.DisabledPerson]: $t('Rolstoelplaats'),
-        [SeatMarkings.LimitedMobility]: $t('Plaats voor beperkte mobiliteit'),
+        [SeatMarkings.DisabledPerson]: $t('%afa'),
+        [SeatMarkings.LimitedMobility]: $t('%aiW'),
     }[marking];
 }

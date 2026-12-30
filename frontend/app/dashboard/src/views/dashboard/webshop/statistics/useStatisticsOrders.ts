@@ -199,7 +199,7 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
             errorText.value = toast.message;
             if (orders.value) {
                 // Only the tickets are missing, so the error does not replace the page
-                toast.message = $t('De gescande tickets konden niet geladen worden.') + ' ' + toast.message;
+                toast.message = $t('%agO') + ' ' + toast.message;
                 toast.show();
             }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);

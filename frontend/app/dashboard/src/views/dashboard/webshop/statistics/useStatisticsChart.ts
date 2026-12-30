@@ -71,11 +71,11 @@ export function useStatisticsChart({ metric, metricNames, name, orders, filtered
     });
 
     const intervalNames: Record<StatisticsInterval, string> = {
-        [StatisticsInterval.Quarter]: $t('Per kwartier'),
-        [StatisticsInterval.Hour]: $t('Per uur'),
-        [StatisticsInterval.Day]: $t('Per dag'),
-        [StatisticsInterval.Week]: $t('Per week'),
-        [StatisticsInterval.Month]: $t('Per maand'),
+        [StatisticsInterval.Quarter]: $t('%aeN'),
+        [StatisticsInterval.Hour]: $t('%ai6'),
+        [StatisticsInterval.Day]: $t('%I6'),
+        [StatisticsInterval.Week]: $t('%afo'),
+        [StatisticsInterval.Month]: $t('%agF'),
         [StatisticsInterval.Year]: $t('%1aT'),
     };
 
@@ -83,7 +83,7 @@ export function useStatisticsChart({ metric, metricNames, name, orders, filtered
         const options = Formatter.uniqueArray([...intervals.value, ...(display.value && display.value !== 'total' ? [display.value] : [])]);
         return [
             ...Object.values(StatisticsInterval).filter(interval => options.includes(interval)).map(interval => ({ value: interval, label: intervalNames[interval] })),
-            ...(canAddUp.value ? [{ value: 'total', label: $t('Opgeteld') }] : []),
+            ...(canAddUp.value ? [{ value: 'total', label: $t('%ahj') }] : []),
         ];
     });
 
@@ -151,7 +151,7 @@ export function useStatisticsChart({ metric, metricNames, name, orders, filtered
         const scanShares = isScanTotal ? values.map(value => value === null ? null : value / tickets * 100) : [];
         return {
             name: metricNames.value[metric.value],
-            label: !other ? metricNames.value[metric.value] : isWithWebshop.value ? name.value : $t('Deze periode'),
+            label: !other ? metricNames.value[metric.value] : isWithWebshop.value ? name.value : $t('%afU'),
             labels: dates.map(date => getLabel(date, interval, days)),
             titles: dates.map(date => getTitle(date, interval)),
             // The scanned tickets fill up to all tickets. The first scans get more height.

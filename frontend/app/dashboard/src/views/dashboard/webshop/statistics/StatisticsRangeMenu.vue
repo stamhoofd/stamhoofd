@@ -40,7 +40,7 @@ const endError = computed(() => {
     if (!isSubmitted.value) {
         return undefined;
     }
-    return !end.value ? $t('%yx') : isReversed.value ? $t('De einddatum ligt voor de begindatum') : undefined;
+    return !end.value ? $t('%yx') : isReversed.value ? $t('%aek') : undefined;
 });
 
 async function apply() {

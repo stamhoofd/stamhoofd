@@ -2163,9 +2163,53 @@
     "original": "Deze groep hoort bij een andere eenheid",
     "translation": "Ce groupe appartient à une autre unité"
   },
+  "%aUh": {
+    "original": "werk, beroep, beroepseenheid, netwerken, kantoor, zakelijk, congres, job, stage, secretariaat, contract, bureau",
+    "translation": "travail, profession, unité professionnelle, réseautage, bureau, affaires, congrès, emploi, stage, secrétariat, contrat, poste de travail"
+  },
+  "%aVN": {
+    "original": "Log bij Stripe in met je bestaande login. Meestal stelt Stripe dan voor om de gegevens van je eenheid over te nemen. Je krijgt wel een nieuw, apart account.",
+    "translation": "Connectez-vous à Stripe avec vos identifiants habituels. Stripe vous propose généralement de reprendre les données de votre unité. Vous disposerez toutefois d’un nouveau compte distinct."
+  },
+  "%aWK": {
+    "original": "Heeft je eenheid al een Stripe-account?",
+    "translation": "Votre unité dispose-t-elle déjà d'un compte Stripe ?"
+  },
+  "%aZR": {
+    "original": "onbekende eenheid",
+    "translation": "unité inconnue"
+  },
+  "%aZV": {
+    "original": "onbekende eenheden",
+    "translation": "unités inconnues"
+  },
+  "%aby": {
+    "original": "Betaal Keeo vooraf, ook met een bestelbon.",
+    "translation": "Payez Keeo à l’avance, y compris avec un bon de commande."
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre unité doit d'abord ajouter un expéditeur que vous pourrez utiliser pour envoyer un message."
+  },
+  "%adP": {
+    "original": "Dit is geen factuur. Open deze pro forma in Keeo om te betalen of om eerst een factuur te krijgen.",
+    "translation": "Ceci n’est pas une facture. Ouvrez cette facture pro forma dans Keeo pour payer ou pour obtenir d’abord une facture."
+  },
+  "%aem": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Keeo in je school. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Tu établis un bon de commande ? Mentionne le numéro de cette facture pro forma et transmets le numéro du bon de commande à l’administrateur de Keeo de ton école. Il pourra l’ajouter via Plus, Comptabilité, puis Factures et paramètres de paiement. Le numéro figurera alors sur la facture."
+  },
+  "%agt": {
+    "original": "Met credits betaal je Keeo vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.",
+    "translation": "Les crédits vous permettent de payer Keeo à l’avance. Les nouveaux frais sont automatiquement réglés avec vos crédits, sans que vous ayez à effectuer un paiement ou à fournir un bon de commande à chaque fois."
+  },
+  "%ai3": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Keeo in je organisatie. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Vous établissez un bon de commande ? Indiquez-y le numéro de cette facture pro forma et communiquez le numéro du bon de commande à l’administrateur de Keeo de votre organisation. Celui-ci le saisira dans Plus > Comptabilité > Factures et paramètres de paiement. Le numéro figurera alors sur la facture."
+  },
+  "%aiS": {
+    "original": "Keeo vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon.",
+    "translation": "Payer Keeo à l’avance avec des crédits et régler les montants dus à l’aide d’une facture pro forma et d’un bon de commande."
   },
   "%cZ": {
     "original": "Verplicht actieve aansluiting bij FOS Open Scouting vóór leden kunnen inschrijven",

@@ -1,26 +1,26 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <SaveView v-if="mandates !== null" :title="title" :loading="loading" :error-box="errors.errorBox" :action="{ type: 'finish', text: $t('Betalen'), icon: 'card' }" data-testid="pay-pro-forma-view" @save="pay">
+        <SaveView v-if="mandates !== null" :title="title" :loading="loading" :error-box="errors.errorBox" :action="{ type: 'finish', text: $t('%eX'), icon: 'card' }" data-testid="pay-pro-forma-view" @save="pay">
             <STTitle>{{ title }}</STTitle>
             <p v-if="proForma.createdInvoice">
-                {{ $t('Kies hoe je factuur {number} betaalt.', { number: proForma.createdInvoice.number ?? '' }) }}
+                {{ $t('%ah1', { number: proForma.createdInvoice.number ?? '' }) }}
             </p>
             <p v-else>
-                {{ $t('Je krijgt de factuur zodra we je betaling ontvangen.') }}
+                {{ $t('%ahM') }}
             </p>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <STDefinitionList>
-                <STDefinitionListItem :label="$t('Te betalen')">
+                <STDefinitionListItem :label="$t('%m0')">
                     <STPrice :label="formatPrice(proForma.invoice.totalWithVAT)" />
                 </STDefinitionListItem>
-                <STDefinitionListItem v-if="purchaseOrderNumber" :label="$t('Bestelbonnummer')" :value="purchaseOrderNumber" />
+                <STDefinitionListItem v-if="purchaseOrderNumber" :label="$t('%acF')" :value="purchaseOrderNumber" />
             </STDefinitionList>
 
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Betaalmethode') }}
+                {{ $t('%M7') }}
             </STTitle>
             <STGrid v-if="mandates.length > 0">
                 <PaymentMandateRadioRow v-for="mandate of mandates" :key="mandate.id" v-model="mandateId" :mandate="mandate" />
@@ -28,8 +28,8 @@
                     <template #left>
                         <Radio v-model="mandateId" name="choose-mandate" :value="null" />
                     </template>
-                    <STListItemTitle :title="$t('Andere betaalmethode')" />
-                    <STSecondaryText :label="$t('Je kiest ze hieronder.')" />
+                    <STListItemTitle :title="$t('%agu')" />
+                    <STSecondaryText :label="$t('%afv')" />
                     <template #right>
                         <STThumbnail size="large" icon="card" variant="gray" />
                     </template>
@@ -79,7 +79,7 @@ const props = defineProps<{
     purchaseOrderNumber: string | null;
 }>();
 
-const title = $t('Betalen');
+const title = $t('%eX');
 const errors = useErrors();
 const loading = ref(false);
 const context = useContext();

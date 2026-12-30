@@ -52,7 +52,7 @@ export class CreditPurposeHelper {
     static getName(purpose: CreditPurpose) {
         switch (purpose) {
             case CreditPurpose.Tickets:
-                return $t('Ticketverkoop');
+                return $t('%abN');
             case CreditPurpose.Webshops:
                 return $t('%1Pd');
             case CreditPurpose.Members:
@@ -63,11 +63,11 @@ export class CreditPurposeHelper {
     private static getNameInSentence(purpose: CreditPurpose) {
         switch (purpose) {
             case CreditPurpose.Tickets:
-                return $t('ticketverkoop');
+                return $t('%aiK');
             case CreditPurpose.Webshops:
-                return $t('webshops');
+                return $t('%aM5');
             case CreditPurpose.Members:
-                return $t('ledenadministratie');
+                return $t('%add');
         }
     }
 
@@ -77,9 +77,9 @@ export class CreditPurposeHelper {
             .filter((purpose) => purposes.includes(purpose))
             .map((purpose) => this.getNameInSentence(purpose));
         if (names.length === 0) {
-            return $t('Vooraf betaald tegoed');
+            return $t('%ag2');
         }
-        return $t('Vooraf betaald tegoed voor {purposes}', {
+        return $t('%agd', {
             purposes: Formatter.joinLast(names, ', ', ' ' + $t('%M1') + ' '),
         });
     }
@@ -157,7 +157,7 @@ export class CreditUsage extends AutoEncoder {
         if (!this.invoiceNumber || !this.invoicedAt) {
             return purchase;
         }
-        return $t('{purchase}, zie {number} van {date}', {
+        return $t('%agc', {
             purchase,
             number: this.invoiceNumber,
             date: Formatter.date(this.invoicedAt, true),
@@ -169,9 +169,9 @@ export class CreditUsage extends AutoEncoder {
             return getVATExcemptReasonName(this.VATExcempt);
         }
         if (this.VATExcempt) {
-            return $t('Aangekocht met verlegde btw');
+            return $t('%acd');
         }
-        return $t('Aangekocht met {percentage} btw', {
+        return $t('%ahh', {
             percentage: Formatter.percentage(this.VATPercentage * 100),
         });
     }

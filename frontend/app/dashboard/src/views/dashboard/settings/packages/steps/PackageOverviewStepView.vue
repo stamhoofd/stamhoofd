@@ -19,7 +19,7 @@
                 <template #left>
                     <STThumbnail size="large" icon="ticket" />
                 </template>
-                <STListItemTitle :title="$t('{price} credits', { price: formatPrice(model.checkout.purchases.credits) })" />
+                <STListItemTitle :title="$t('%afS', { price: formatPrice(model.checkout.purchases.credits) })" />
                 <STSecondaryText v-if="creditsDescription" :label="creditsDescription" />
                 <template #right>
                     <STPrice :label="formatPrice(model.checkout.purchases.credits)" />

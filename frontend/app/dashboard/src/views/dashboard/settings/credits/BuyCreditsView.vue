@@ -1,24 +1,24 @@
 <template>
     <SaveView :title="title" :loading="loading" :action="{ type: 'next' }" :error-box="errors.errorBox" @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Met credits betaal je Stamhoofd vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.') }}</p>
+        <p>{{ $t('%agt') }}</p>
 
         <STMessageBox data-testid="credits-no-refund">
-            {{ $t('Credits betalen we niet terug. Koop dus niet meer aan dan je nodig hebt.') }}
+            {{ $t('%ah2') }}
         </STMessageBox>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STInputBox :title="$t('Bedrag (incl. btw)')" error-fields="credits" :error-box="errors.errorBox">
+        <STInputBox :title="$t('%ady')" error-fields="credits" :error-box="errors.errorBox">
             <STPriceInput v-model="credits" :min="MINIMUM_CREDITS_PURCHASE" data-testid="credits-price" />
         </STInputBox>
-        <STSecondaryText :label="$t('Je koopt minstens voor {price} credits. Wat je niet meteen gebruikt, blijft staan voor later.', { price: formatPrice(MINIMUM_CREDITS_PURCHASE) })" />
+        <STSecondaryText :label="$t('%agR', { price: formatPrice(MINIMUM_CREDITS_PURCHASE) })" />
 
         <STSeparator />
         <STTitle :level="2">
-            {{ $t('Waarvoor koop je credits aan?') }}
+            {{ $t('%aeo') }}
         </STTitle>
-        <p>{{ $t('Dit komt op de pro forma en de factuur, zodat je aankoopdienst weet waarover het gaat. Je kan de credits altijd voor alles gebruiken.') }}</p>
+        <p>{{ $t('%abk') }}</p>
 
         <STList>
             <STCheckboxListItem v-for="purpose of Object.values(CreditPurpose)" :key="purpose" :title="CreditPurposeHelper.getName(purpose)" :model-value="purposes.includes(purpose)" :data-testid="'credit-purpose-' + purpose" @update:model-value="setPurpose(purpose, $event)" />
@@ -50,7 +50,7 @@ const props = defineProps<{
     saveHandler: (navigate: NavigationActions) => Promise<void>;
 }>();
 
-const title = $t('Credits aankopen');
+const title = $t('%abe');
 const errors = useErrors();
 const loading = ref(false);
 const navigate = useNavigationActions();

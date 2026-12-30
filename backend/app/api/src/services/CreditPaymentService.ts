@@ -105,10 +105,7 @@ export class CreditPaymentService {
             throw new SimpleError({
                 code: 'insufficient_credits',
                 message: 'Not enough credits to activate a package',
-                human: $t(
-                    'Je hebt minstens {price} credits nodig om een pakket te activeren. Koop credits bij of kies een andere betaalmethode.',
-                    { price: Formatter.price(MINIMUM_CREDITS_FOR_PACKAGE) },
-                ),
+                human: $t('%agZ', { price: Formatter.price(MINIMUM_CREDITS_FOR_PACKAGE) }),
             });
         }
     }
@@ -117,7 +114,7 @@ export class CreditPaymentService {
         return new SimpleError({
             code: 'insufficient_credits',
             message: 'Not enough credits',
-            human: $t('Er zijn niet genoeg credits meer over om dit te betalen.'),
+            human: $t('%ahH'),
         });
     }
 
@@ -734,7 +731,7 @@ export class CreditPaymentService {
             throw new SimpleError({
                 code: 'invalid_payment_method',
                 message: 'Cannot buy credits with credits',
-                human: $t('Je kan geen credits aankopen met credits.'),
+                human: $t('%ad7'),
             });
         }
 
@@ -742,9 +739,7 @@ export class CreditPaymentService {
             throw new SimpleError({
                 code: 'invalid_payment_method',
                 message: 'Credits cannot pay balance items without a VAT percentage',
-                human: $t(
-                    'Je kan deze bedragen niet met credits betalen, omdat het btw-tarief ontbreekt.',
-                ),
+                human: $t('%agP'),
             });
         }
 

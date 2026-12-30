@@ -27,7 +27,7 @@ export function formatAxis(value: number, metric: StatisticsMetric) {
 }
 
 export function formatTickets(amount: number) {
-    return Formatter.pluralText(amount, $t('ticket'), $t('tickets'));
+    return Formatter.pluralText(amount, $t('%abt'), $t('%aas'));
 }
 
 export function formatItems(amount: number) {

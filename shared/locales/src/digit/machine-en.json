@@ -1751,9 +1751,53 @@
     "original": "Deze groep hoort bij een andere groep",
     "translation": "This group is part of another group"
   },
+  "%aUh": {
+    "original": "werk, beroep, beroepsgroep, netwerken, kantoor, zakelijk, congres, job, stage, secretariaat, contract, bureau",
+    "translation": "work, profession, professional group, networking, office, business, conference, job, internship, secretariat, contract, desk"
+  },
+  "%aVN": {
+    "original": "Log bij Stripe in met je bestaande login. Meestal stelt Stripe dan voor om de gegevens van je groep over te nemen. Je krijgt wel een nieuw, apart account.",
+    "translation": "Log in to Stripe using your existing login details. Stripe will usually offer to reuse your group's data. You'll still get a new, separate account."
+  },
+  "%aWK": {
+    "original": "Heeft je groep al een Stripe-account?",
+    "translation": "Does your group already have a Stripe account?"
+  },
+  "%aZR": {
+    "original": "onbekende groep",
+    "translation": "unknown group"
+  },
+  "%aZV": {
+    "original": "onbekende groepen",
+    "translation": "unknown groups"
+  },
+  "%aby": {
+    "original": "Betaal Ravot vooraf, ook met een bestelbon.",
+    "translation": "Pay Ravot in advance, with or without a purchase order."
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "A main administrator from your group needs to add a sender before you can send a message."
+  },
+  "%adP": {
+    "original": "Dit is geen factuur. Open deze pro forma in Ravot om te betalen of om eerst een factuur te krijgen.",
+    "translation": "This is not an invoice. Open this pro forma invoice in Ravot to pay or to request an invoice first."
+  },
+  "%aem": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Ravot in je school. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Creating a purchase order? Include the number of this pro forma invoice and give the purchase order number to your school's Ravot administrator. They can enter it under More, Accounting, then Invoices and payment settings. The number will then appear on the invoice."
+  },
+  "%agt": {
+    "original": "Met credits betaal je Ravot vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.",
+    "translation": "Credits let you pay Ravot in advance. New charges are automatically paid using your credits, so you don't need to make a payment or issue a purchase order each time."
+  },
+  "%ai3": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Ravot in je organisatie. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Creating a purchase order? Include the number of this pro forma invoice and send the purchase order number to your organisation's Ravot administrator. They can enter it under More, Accounting, then Invoices and payment settings. The number will then appear on the invoice."
+  },
+  "%aiS": {
+    "original": "Ravot vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon.",
+    "translation": "Pay for Ravot in advance with credits and settle outstanding amounts using a pro forma invoice and purchase order."
   },
   "%cQ": {
     "original": "Leden kunnen zelf inschrijven via ‘Mijn account’ als je deze optie open zet. Ze betalen het opgegeven tarief dan zelf via de betaalmethodes die je hebt ingesteld bij de instellingen van jouw groep.",

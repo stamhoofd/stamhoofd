@@ -33,7 +33,7 @@
         </STMessageBox>
 
         <STMessageBox v-if="showMollieDisconnected" variant="error" data-testid="mollie-disconnected">
-            {{ $t('Mollie is niet meer gekoppeld. Betalingen via Mollie mislukken tot je opnieuw koppelt.') }}
+            {{ $t('%acZ') }}
             <template #button>
                 <STButton variant="outline" size="small" icon="sync" @click="linkMollie(true)">
                     {{ $t('%ZqJ') }}

@@ -1,23 +1,23 @@
 <template>
-    <SaveView class="seating-masterplan-editor" :title="patched.name || $t('Plattegrond')" show-title fill hide-toolbar :action="{ type: 'action', text: $t('Klaar') }" data-testid="seating-masterplan-editor" @save="save">
+    <SaveView class="seating-masterplan-editor" :title="patched.name || $t('%ahy')" show-title fill hide-toolbar :action="{ type: 'action', text: $t('%K8') }" data-testid="seating-masterplan-editor" @save="save">
         <template #buttons>
             <STButton :variant="isReady ? 'primary' : 'secondary'" size="small" :loading="uploading" data-testid="masterplan-done-button" @click="save">
-                {{ $t('Klaar') }}
+                {{ $t('%K8') }}
             </STButton>
         </template>
         <template #navigation-buttons>
-            <STButton v-tooltip="$t('Ongedaan maken')" variant="icon" icon="undo" :label="$t('Ongedaan maken')" :disabled="!undoStack.length" data-testid="undo-button" @click="undo" />
-            <STButton v-tooltip="$t('Opnieuw')" variant="icon" icon="redo" :label="$t('Opnieuw')" :disabled="!redoStack.length" data-testid="redo-button" @click="redo" />
-            <STButton v-tooltip="$t('Uitzoomen')" variant="icon" icon="zoom-out" :label="$t('Uitzoomen')" @click="zoomBy(1 / 1.4)" />
-            <STButton v-tooltip="$t('Inzoomen')" variant="icon" icon="zoom-in" :label="$t('Inzoomen')" @click="zoomBy(1.4)" />
-            <STButton v-tooltip="$t('Alles tonen')" variant="icon" icon="fullscreen" :label="$t('Alles tonen')" @click="showAll" />
-            <STButton v-tooltip="$t('Voorbeeld voor bestellers')" variant="icon" icon="eye" :label="$t('Voorbeeld voor bestellers')" data-testid="masterplan-preview-button" @click="openPreview" />
+            <STButton v-tooltip="$t('%aer')" variant="icon" icon="undo" :label="$t('%aer')" :disabled="!undoStack.length" data-testid="undo-button" @click="undo" />
+            <STButton v-tooltip="$t('%Y9')" variant="icon" icon="redo" :label="$t('%Y9')" :disabled="!redoStack.length" data-testid="redo-button" @click="redo" />
+            <STButton v-tooltip="$t('%aRY')" variant="icon" icon="zoom-out" :label="$t('%aRY')" @click="zoomBy(1 / 1.4)" />
+            <STButton v-tooltip="$t('%aPA')" variant="icon" icon="zoom-in" :label="$t('%aPA')" @click="zoomBy(1.4)" />
+            <STButton v-tooltip="$t('%acx')" variant="icon" icon="fullscreen" :label="$t('%acx')" @click="showAll" />
+            <STButton v-tooltip="$t('%adX')" variant="icon" icon="eye" :label="$t('%adX')" data-testid="masterplan-preview-button" @click="openPreview" />
         </template>
 
         <div class="columns">
             <aside class="menu">
                 <STTitle :level="2">
-                    {{ $t('Toevoegen') }}
+                    {{ $t('%SN') }}
                 </STTitle>
                 <LayerRow v-for="tool of tools" :key="tool.name" :name="tool.name" :icon="tool.icon" :selected="drawing?.id === tool.id" :data-testid="'add-' + tool.id" @click="tool.action($event)">
                     <template v-if="tool.id === 'image' && uploading" #right>
@@ -28,9 +28,9 @@
 
                 <template v-if="masterplan.zones.length">
                     <STTitle :level="2">
-                        {{ $t('Zones') }}
+                        {{ $t('%aco') }}
                     </STTitle>
-                    <LayerRow v-for="{ zone, section, seatCount } of zones" :key="zone.sectionId" :name="section.name || $t('Zone')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
+                    <LayerRow v-for="{ zone, section, seatCount } of zones" :key="zone.sectionId" :name="section.name || $t('%abh')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
                         <template #right>
                             <span class="count">{{ seatCount }}</span>
                         </template>
@@ -39,18 +39,18 @@
 
                 <template v-if="unplaced.length">
                     <STTitle :level="2">
-                        {{ $t('Nog te plaatsen') }}
+                        {{ $t('%ahC') }}
                     </STTitle>
-                    <STSecondaryText class="unplaced-hint" :label="$t('Bestellers zien de plattegrond pas als deze zones erop staan.')" />
+                    <STSecondaryText class="unplaced-hint" :label="$t('%afp')" />
                     <div v-for="section of unplaced" :key="section.id" class="unplaced-zone">
-                        <LayerRow :name="section.name || $t('Zone zonder naam')" icon="add" data-testid="unplaced-zone-row" @click="drawZone(section)" />
-                        <STButton variant="icon" icon="trash" size="small" :label="$t('Verwijderen')" @click="deleteSection(section)" />
+                        <LayerRow :name="section.name || $t('%ahd')" icon="add" data-testid="unplaced-zone-row" @click="drawZone(section)" />
+                        <STButton variant="icon" icon="trash" size="small" :label="$t('%CJ')" @click="deleteSection(section)" />
                     </div>
                 </template>
 
                 <template v-if="masterplan.elements.length">
                     <STTitle :level="2">
-                        {{ $t('Onderdelen') }}
+                        {{ $t('%adF') }}
                     </STTitle>
                     <!-- The front one first, like the layers of other editors -->
                     <LayerRow v-for="element of [...masterplan.elements].reverse()" :key="element.id" :name="getElementName(element)" :icon="getElementIcon(element)" :selected="isSelected('element', element.id)" @click="selectLayer('element', element.id)" @contextmenu.prevent="openRowMenu($event, 'element', element.id)">
@@ -120,16 +120,16 @@
                                 </template>
                                 <circle v-for="(p, index) of linePoints" :key="'point-' + index" :cx="p.x" :cy="p.y" r="6" class="handle point" :data-handle="'point-' + index" :data-testid="'point-handle-' + index" />
                                 <!-- Yellow, like the other handles that change the shape -->
-                                <circle v-for="middle of lineMiddles" :key="'bend-' + middle.index" v-tooltip="$t('Sleep om de lijn te buigen')" :cx="middle.x" :cy="middle.y" r="6" class="handle bend" :data-handle="'bend-' + middle.index" :data-testid="'bend-handle-' + middle.index" />
+                                <circle v-for="middle of lineMiddles" :key="'bend-' + middle.index" v-tooltip="$t('%ad8')" :cx="middle.x" :cy="middle.y" r="6" class="handle bend" :data-handle="'bend-' + middle.index" :data-testid="'bend-handle-' + middle.index" />
                                 <template v-if="rotateHandle">
                                     <line :x1="rotateHandle.from.x" :y1="rotateHandle.from.y" :x2="rotateHandle.to.x" :y2="rotateHandle.to.y" />
                                     <circle :cx="rotateHandle.to.x" :cy="rotateHandle.to.y" r="7" class="handle rotate" data-handle="rotate" data-testid="rotate-handle" />
                                 </template>
-                                <g v-if="skewHandle" v-tooltip="$t('Sleep om de rijen scheef te trekken')" :transform="`translate(${skewHandle.x} ${skewHandle.y}) rotate(${selectedBox.rotation + selectedZone!.skew})`" class="handle skew" data-handle="skew" data-testid="skew-handle">
+                                <g v-if="skewHandle" v-tooltip="$t('%ae3')" :transform="`translate(${skewHandle.x} ${skewHandle.y}) rotate(${selectedBox.rotation + selectedZone!.skew})`" class="handle skew" data-handle="skew" data-testid="skew-handle">
                                     <rect x="-9" y="-17" width="18" height="34" rx="9" />
                                     <path d="M-3.5 -4V9L3.5 4V-9Z" />
                                 </g>
-                                <g v-if="curveHandle" v-tooltip="$t('Sleep om de rijen te buigen')" :transform="`translate(${curveHandle.x} ${curveHandle.y}) rotate(${selectedBox.rotation})`" class="handle curve" data-handle="curve" data-testid="curve-handle">
+                                <g v-if="curveHandle" v-tooltip="$t('%abB')" :transform="`translate(${curveHandle.x} ${curveHandle.y}) rotate(${selectedBox.rotation})`" class="handle curve" data-handle="curve" data-testid="curve-handle">
                                     <rect x="-17" y="-9" width="34" height="18" rx="9" />
                                     <path d="M-8 -2.5Q0 5 8 -2.5" />
                                 </g>
@@ -157,10 +157,10 @@
                     <div v-if="drawing" class="drawing-bar" data-testid="drawing-bar" @pointerdown.stop>
                         <span>{{ drawing.hint }}</span>
                         <STButton v-if="drawing.points && drawing.points.length > 1" size="small" data-testid="finish-line-button" @click="finishLine(false)">
-                            {{ $t('Klaar') }}
+                            {{ $t('%K8') }}
                         </STButton>
                         <STButton variant="text" size="small" @click="stopDrawing">
-                            {{ $t('Annuleren') }}
+                            {{ $t('%1Lh') }}
                         </STButton>
                     </div>
                 </div>
@@ -170,31 +170,31 @@
                 <template v-if="!selection || !selectedBox">
                     <div v-if="!drawing" class="empty">
                         <template v-if="!patched.sections.length">
-                            <STSecondaryText :label="$t('Teken eerst een zone, daarna plaats je er de zetels in. Heb je een foto of tekening van de zaal? Voeg die eerst toe als afbeelding en teken erover.')" />
+                            <STSecondaryText :label="$t('%abc')" />
                             <STButton variant="primary" size="medium" width="full" icon="seat" data-testid="first-zone-button" @click="drawZone()">
-                                {{ $t('Zone tekenen') }}
+                                {{ $t('%adh') }}
                             </STButton>
                         </template>
-                        <STSecondaryText v-else :label="$t('Klik op een zone of onderdeel om het aan te passen.')" />
+                        <STSecondaryText v-else :label="$t('%aam')" />
                     </div>
                 </template>
 
                 <template v-else>
                     <STTitle :level="2">
-                        {{ selectedZone ? $t('Zone') : getElementType(selectedElement!) }}
+                        {{ selectedZone ? $t('%abh') : getElementType(selectedElement!) }}
                         <template #actions>
-                            <STButton v-if="selectedElement" v-tooltip="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" variant="icon" size="small" :icon="selectedElement.locked ? 'lock' : 'unlock'" :label="selectedElement.locked ? $t('Ontgrendelen') : $t('Vergrendelen')" @click="toggleLock" />
-                            <STButton v-tooltip="$t('Dupliceren')" variant="icon" size="small" icon="copy" :label="$t('Dupliceren')" @click="duplicate(false)" />
-                            <STButton v-tooltip="$t('Verwijderen')" variant="icon" size="small" icon="trash" :label="$t('Verwijderen')" @click="remove" />
+                            <STButton v-if="selectedElement" v-tooltip="selectedElement.locked ? $t('%Zak') : $t('%ae7')" variant="icon" size="small" :icon="selectedElement.locked ? 'lock' : 'unlock'" :label="selectedElement.locked ? $t('%Zak') : $t('%ae7')" @click="toggleLock" />
+                            <STButton v-tooltip="$t('%KK')" variant="icon" size="small" icon="copy" :label="$t('%KK')" @click="duplicate(false)" />
+                            <STButton v-tooltip="$t('%CJ')" variant="icon" size="small" icon="trash" :label="$t('%CJ')" @click="remove" />
                         </template>
                     </STTitle>
 
                     <div class="name-field">
-                        <STInput v-if="selectedZone" v-model="zoneName" class="name" :label="$t('Naam van de zone')" :placeholder="$t('Naam van de zone')" autocomplete="off" data-testid="zone-name-input" />
-                        <STInput v-else v-model="elementLabel" class="name" :label="$t('Label')" :placeholder="$t('Label, bv. Podium')" autocomplete="off" data-testid="element-label-input" />
-                        <STSecondaryText v-if="sameName" :label="$t('Zones met dezelfde naam zijn voor bestellers één deel van de zaal.')" />
+                        <STInput v-if="selectedZone" v-model="zoneName" class="name" :label="$t('%adC')" :placeholder="$t('%adC')" autocomplete="off" data-testid="zone-name-input" />
+                        <STInput v-else v-model="elementLabel" class="name" :label="$t('%af2')" :placeholder="$t('%aaQ')" autocomplete="off" data-testid="element-label-input" />
+                        <STSecondaryText v-if="sameName" :label="$t('%aar')" />
                     </div>
-                    <div v-if="arrangeCommands.length" class="tools" role="toolbar" :aria-label="$t('Schikken')" data-testid="arrange-tools">
+                    <div v-if="arrangeCommands.length" class="tools" role="toolbar" :aria-label="$t('%afn')" data-testid="arrange-tools">
                         <button v-for="item of arrangeCommands" :key="item.id" v-tooltip="item.name" type="button" class="tool" :aria-label="item.name" :disabled="!!item.disabled" :data-testid="'arrange-' + item.id" @click="item.action()">
                             <STIcon :name="item.icon" size="small" />
                             <span>{{ item.short }}</span>
@@ -207,69 +207,69 @@
 
                     <section>
                         <div v-if="shownValues" class="fields" data-testid="position-fields">
-                            <InspectorField prefix="X" :label="$t('Plaats van links')" :model-value="shownValues.x" :disabled="selectedLocked" data-testid="position-x" @update:model-value="movePosition({ ...position, x: $event })" />
-                            <InspectorField prefix="Y" :label="$t('Plaats van boven')" :model-value="shownValues.y" :disabled="selectedLocked" data-testid="position-y" @update:model-value="movePosition({ ...position, y: $event })" />
+                            <InspectorField prefix="X" :label="$t('%agT')" :model-value="shownValues.x" :disabled="selectedLocked" data-testid="position-x" @update:model-value="movePosition({ ...position, x: $event })" />
+                            <InspectorField prefix="Y" :label="$t('%ahG')" :model-value="shownValues.y" :disabled="selectedLocked" data-testid="position-y" @update:model-value="movePosition({ ...position, y: $event })" />
                             <template v-if="canResize">
-                                <InspectorField prefix="°" :label="$t('Draaien')" :model-value="shownValues.rotation" :disabled="selectedLocked" data-testid="position-rotation" @update:model-value="setRotation" />
-                                <InspectorField :prefix="$t('B')" :label="$t('Breedte')" :model-value="shownValues.width" :min="0" :disabled="selectedLocked" data-testid="position-width" @update:model-value="setSize({ width: $event })" />
-                                <InspectorField :prefix="$t('H')" :label="$t('Hoogte')" :model-value="shownValues.height" :min="0" :disabled="selectedLocked" data-testid="position-height" @update:model-value="setSize({ height: $event })" />
+                                <InspectorField prefix="°" :label="$t('%abX')" :model-value="shownValues.rotation" :disabled="selectedLocked" data-testid="position-rotation" @update:model-value="setRotation" />
+                                <InspectorField :prefix="$t('%ab1')" :label="$t('%Hg')" :model-value="shownValues.width" :min="0" :disabled="selectedLocked" data-testid="position-width" @update:model-value="setSize({ width: $event })" />
+                                <InspectorField :prefix="$t('%ac1')" :label="$t('%ahT')" :model-value="shownValues.height" :min="0" :disabled="selectedLocked" data-testid="position-height" @update:model-value="setSize({ height: $event })" />
                                 <div v-if="canMirror" class="flips">
                                     <STButton v-for="item of mirrorCommands" :key="item.id" v-tooltip="item.name" variant="icon" size="small" :icon="item.icon" :label="item.name" :disabled="!!item.disabled" :data-testid="'arrange-' + item.id" @click="item.action()" />
                                 </div>
-                                <InspectorField icon="tilt" :label="selectedZone ? $t('Rijen scheef trekken, in graden') : $t('Scheef trekken, in graden')" :model-value="shownValues.skew" :min="-50" :max="50" :disabled="selectedLocked" data-testid="position-skew" @update:model-value="setSelectedSkew" />
-                                <InspectorField v-if="selectedZone" icon="curve" :label="$t('Rijen buigen, in graden')" :model-value="shownValues.curve" :min="0" :max="180" data-testid="zone-curve-input" @update:model-value="setZoneCurve" />
+                                <InspectorField icon="tilt" :label="selectedZone ? $t('%aiQ') : $t('%aaX')" :model-value="shownValues.skew" :min="-50" :max="50" :disabled="selectedLocked" data-testid="position-skew" @update:model-value="setSelectedSkew" />
+                                <InspectorField v-if="selectedZone" icon="curve" :label="$t('%adV')" :model-value="shownValues.curve" :min="0" :max="180" data-testid="zone-curve-input" @update:model-value="setZoneCurve" />
                             </template>
                         </div>
                     </section>
 
                     <section v-if="selectedElement && (selectedElement.label || selectedElement.type === SeatingMasterplanElementType.Icon)">
                         <STList>
-                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Text" :model-value="selectedElement.fixed" :title="$t('Vast op het plan')" :description="$t('Het label blijft altijd op zijn plaats. Anders schuift het opzij voor de zetels.')" data-testid="fixed-checkbox" @update:model-value="setFixed" />
-                            <STCheckboxListItem v-if="isSign(selectedElement)" :model-value="selectedElement.scales" :title="$t('Meeschalen met het plan')" :description="selectedElement.scales ? $t('Wordt groter als je inzoomt en kleiner als je uitzoomt.') : $t('Blijft altijd even groot, hoe ver je ook in- of uitzoomt.')" data-testid="scales-checkbox" @update:model-value="updateElement(e => e.scales = $event)" />
-                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Icon" :model-value="selectedElement.showDirection" :title="$t('Aan de rand tonen')" :description="$t('Is het icoon uit beeld, dan zie je aan de rand welke kant het op is.')" data-testid="show-direction-checkbox" @update:model-value="updateElement(e => e.showDirection = $event)" />
-                            <STCheckboxListItem v-else :model-value="selectedElement.landmark" :title="$t('De richting aanwijzen')" :description="$t('Wie inzoomt, ziet een pijltje naar {name}. Nieuwe zones kijken ook die kant op.', { name: selectedElement.label })" data-testid="landmark-checkbox" @update:model-value="updateElement(e => e.landmark = $event)" />
-                            <STCheckboxListItem v-if="!selectedElement.landmark" :model-value="selectedElement.labelVisibility === SeatingMasterplanLabelVisibility.ZoomedIn" :title="$t('Alleen tonen bij inzoomen')" @update:model-value="updateElement(e => e.labelVisibility = $event ? SeatingMasterplanLabelVisibility.ZoomedIn : SeatingMasterplanLabelVisibility.Always)" />
+                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Text" :model-value="selectedElement.fixed" :title="$t('%aeX')" :description="$t('%acV')" data-testid="fixed-checkbox" @update:model-value="setFixed" />
+                            <STCheckboxListItem v-if="isSign(selectedElement)" :model-value="selectedElement.scales" :title="$t('%agK')" :description="selectedElement.scales ? $t('%aia') : $t('%aiL')" data-testid="scales-checkbox" @update:model-value="updateElement(e => e.scales = $event)" />
+                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Icon" :model-value="selectedElement.showDirection" :title="$t('%acB')" :description="$t('%aga')" data-testid="show-direction-checkbox" @update:model-value="updateElement(e => e.showDirection = $event)" />
+                            <STCheckboxListItem v-else :model-value="selectedElement.landmark" :title="$t('%acT')" :description="$t('%afY', { name: selectedElement.label })" data-testid="landmark-checkbox" @update:model-value="updateElement(e => e.landmark = $event)" />
+                            <STCheckboxListItem v-if="!selectedElement.landmark" :model-value="selectedElement.labelVisibility === SeatingMasterplanLabelVisibility.ZoomedIn" :title="$t('%agl')" @update:model-value="updateElement(e => e.labelVisibility = $event ? SeatingMasterplanLabelVisibility.ZoomedIn : SeatingMasterplanLabelVisibility.Always)" />
                         </STList>
                     </section>
 
                     <section v-if="selectedZone && selectedSection" data-testid="zone-seats-summary">
                         <template v-if="selectedSeatCount">
                             <STTitle :level="3">
-                                {{ $t('Zetels') }}
+                                {{ $t('%ahx') }}
                             </STTitle>
                             <STSecondaryText :label="seatsSummary" />
-                            <STInputBox v-slot="{ id }" :label="$t('Prijscategorie')" width="full">
-                                <STDropdown :id="id" :model-value="zoneCategory" :label="$t('Prijscategorie')" :options="categoryOptions" :placeholder="zoneCategory === null ? $t('Verschillende prijscategorieën') : $t('Geen prijscategorie')" width="full" data-testid="zone-category-dropdown" @update:model-value="setZoneCategory" />
+                            <STInputBox v-slot="{ id }" :label="$t('%aiX')" width="full">
+                                <STDropdown :id="id" :model-value="zoneCategory" :label="$t('%aiX')" :options="categoryOptions" :placeholder="zoneCategory === null ? $t('%ahV') : $t('%aiY')" width="full" data-testid="zone-category-dropdown" @update:model-value="setZoneCategory" />
                             </STInputBox>
-                            <STInputBox v-if="aisleWidth !== null" :label="$t('Breedte van de gangen')" width="full">
-                                <InspectorField icon="seat" :label="$t('Breedte van de gangen, in zetels')" :model-value="Math.round(aisleWidth * 100)" :min="10" :max="5000" :fraction-digits="2" :suffix="aisleWidth === 1 ? $t('zetel') : $t('zetels')" data-testid="aisle-width-input" @update:model-value="changeAisleWidth($event / 100)" />
+                            <STInputBox v-if="aisleWidth !== null" :label="$t('%aej')" width="full">
+                                <InspectorField icon="seat" :label="$t('%abU')" :model-value="Math.round(aisleWidth * 100)" :min="10" :max="5000" :fraction-digits="2" :suffix="aisleWidth === 1 ? $t('%abd') : $t('%ado')" data-testid="aisle-width-input" @update:model-value="changeAisleWidth($event / 100)" />
                             </STInputBox>
-                            <STInputBox :label="$t('Ruimte tussen de zetels')" width="full">
-                                <InspectorField icon="seat" :label="$t('Ruimte tussen de zetels, in procent van de breedte van een zetel')" :model-value="selectedZone.seatGap" :min="0" :max="100" suffix="%" data-testid="seat-gap-input" @update:model-value="setSeatGap($event, selectedZone.sectionId)" />
+                            <STInputBox :label="$t('%ai5')" width="full">
+                                <InspectorField icon="seat" :label="$t('%acq')" :model-value="selectedZone.seatGap" :min="0" :max="100" suffix="%" data-testid="seat-gap-input" @update:model-value="setSeatGap($event, selectedZone.sectionId)" />
                             </STInputBox>
                         </template>
                         <STButton :variant="selectedSeatCount ? 'secondary' : 'primary'" size="medium" width="full" icon="seat" data-testid="edit-seats-button" @click="openSeats">
-                            {{ selectedSeatCount ? $t('Zetels bewerken') : $t('Zetels plaatsen') }}
+                            {{ selectedSeatCount ? $t('%agN') : $t('%afO') }}
                         </STButton>
                     </section>
 
                     <section v-if="hasColor || selectedElement?.type === SeatingMasterplanElementType.Image">
                         <STTitle :level="3">
-                            {{ $t('Uiterlijk') }}
+                            {{ $t('%aiF') }}
                         </STTitle>
-                        <STInputBox v-if="selectedElement?.type === SeatingMasterplanElementType.Icon" v-slot="{ id }" :label="$t('Icoon')" width="full">
-                            <STIconPicker :id="id" :key="selectedElement.id" v-model="pickedIcon" v-model:color="elementColor" :label="$t('Icoon')" :suggestions="iconSuggestions" :load-more-icons="loadMaterialIcons" :loading="uploading" data-testid="icon-picker" @upload="replaceIconByImage" />
+                        <STInputBox v-if="selectedElement?.type === SeatingMasterplanElementType.Icon" v-slot="{ id }" :label="$t('%aVp')" width="full">
+                            <STIconPicker :id="id" :key="selectedElement.id" v-model="pickedIcon" v-model:color="elementColor" :label="$t('%aVp')" :suggestions="iconSuggestions" :load-more-icons="loadMaterialIcons" :loading="uploading" data-testid="icon-picker" @upload="replaceIconByImage" />
                         </STInputBox>
                         <ColorInput v-else-if="hasColor" :key="selectedElement!.id" v-model="elementColor" class="max" :title="''" :required="true" :validator="errors.validator" />
                         <div v-if="hasLineWidth || hasRoundness" class="fields">
-                            <InspectorField v-if="hasLineWidth" icon="line-width" :label="$t('Dikte van de lijn')" :model-value="lineWidth" :min="1" :max="100" data-testid="line-width-input" @update:model-value="lineWidth = $event" />
-                            <InspectorField v-if="hasRoundness" icon="corner" :label="$t('Ronde hoeken')" :model-value="selectedElement!.roundness" :min="0" :max="100" suffix="%" data-testid="roundness-input" @update:model-value="percentage => updateElement(e => e.roundness = percentage)" />
+                            <InspectorField v-if="hasLineWidth" icon="line-width" :label="$t('%ad6')" :model-value="lineWidth" :min="1" :max="100" data-testid="line-width-input" @update:model-value="lineWidth = $event" />
+                            <InspectorField v-if="hasRoundness" icon="corner" :label="$t('%ai4')" :model-value="selectedElement!.roundness" :min="0" :max="100" suffix="%" data-testid="roundness-input" @update:model-value="percentage => updateElement(e => e.roundness = percentage)" />
                         </div>
                         <STList v-if="selectedElement">
-                            <STCheckboxListItem v-if="canFill(selectedElement)" :model-value="selectedElement.filled" :title="isSign(selectedElement) ? $t('Gekleurde achtergrond') : $t('Opvullen')" data-testid="filled-checkbox" @update:model-value="setFilled" />
-                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="!selectedElement.onlyInEditor" :title="$t('Tonen aan bestellers')" :description="$t('Laat dit uit als je er alleen over tekent')" data-testid="image-visible-checkbox" @update:model-value="updateElement(e => e.onlyInEditor = !$event)" />
-                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="selectedElement.invertInDarkMode" :title="$t('Aanpassen aan donkere modus')" :description="$t('Wit wordt donker en zwart wordt licht. Laat dit uit voor een foto.')" data-testid="invert-image-checkbox" @update:model-value="updateElement(e => e.invertInDarkMode = $event)" />
-                            <STCheckboxListItem :model-value="selectedElement.overlay" :title="$t('Boven de zetels tonen')" @update:model-value="updateElement(e => e.overlay = $event)" />
+                            <STCheckboxListItem v-if="canFill(selectedElement)" :model-value="selectedElement.filled" :title="isSign(selectedElement) ? $t('%agz') : $t('%acw')" data-testid="filled-checkbox" @update:model-value="setFilled" />
+                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="!selectedElement.onlyInEditor" :title="$t('%aaw')" :description="$t('%adW')" data-testid="image-visible-checkbox" @update:model-value="updateElement(e => e.onlyInEditor = !$event)" />
+                            <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="selectedElement.invertInDarkMode" :title="$t('%ac7')" :description="$t('%agq')" data-testid="invert-image-checkbox" @update:model-value="updateElement(e => e.invertInDarkMode = $event)" />
+                            <STCheckboxListItem :model-value="selectedElement.overlay" :title="$t('%acg')" @update:model-value="updateElement(e => e.overlay = $event)" />
                         </STList>
                     </section>
                 </template>
@@ -544,9 +544,9 @@ function getElementName(element: SeatingMasterplanElement) {
 
 function getElementType(element: SeatingMasterplanElement) {
     if (element.landmark && (element.type === SeatingMasterplanElementType.Rectangle || element.type === SeatingMasterplanElementType.Ellipse)) {
-        return $t('Podium');
+        return $t('%a4K');
     }
-    return { image: $t('Afbeelding'), rectangle: $t('Rechthoek'), ellipse: $t('Cirkel'), line: $t('Lijn'), stairs: $t('Trap'), text: $t('Label'), icon: $t('Icoon') }[element.type];
+    return { image: $t('%la'), rectangle: $t('%afw'), ellipse: $t('%ags'), line: $t('%adN'), stairs: $t('%abI'), text: $t('%af2'), icon: $t('%aVp') }[element.type];
 }
 
 watch(() => selection.value?.id, () => editingPoints.value = false);
@@ -623,7 +623,7 @@ const elementColor = computed({ get: () => selectedElement.value?.color ?? null,
 const seatsSummary = computed(() => {
     const labels = getSeatRows(selectedSection.value!).map(r => r.label);
     const [first, last] = [labels[0], labels[labels.length - 1]];
-    return formatSeatCount(selectedSeatCount.value) + ', ' + (labels.length > 1 ? $t('rij {first} tot {last}', { first, last }) : $t('rij {row}', { row: first ?? '' }));
+    return formatSeatCount(selectedSeatCount.value) + ', ' + (labels.length > 1 ? $t('%ag9', { first, last }) : $t('rij {row}', { row: first ?? '' }));
 });
 
 // -- Place and size
@@ -652,7 +652,7 @@ function setSize(size: { width?: number; height?: number }) {
     // The top left corner stays where it is
     commitMasterplan(resize(kind, id, next, { x: -1, y: -1 }), 'size ' + id);
     if (isLargerThan(next)) {
-        Toast.info($t('Kleiner kan niet, want dan raken de rijen elkaar.')).show();
+        Toast.info($t('%adK')).show();
     }
 }
 
@@ -779,9 +779,9 @@ async function mirror(direction: 'horizontal' | 'vertical') {
     }
     const sold = getSoldDescription(selection.value!.id);
     if (sold && !await CenteredMessage.confirm({
-        title: $t('Deze zone spiegelen?'),
-        confirmText: $t('Spiegelen'),
-        description: sold + ' ' + $t('Die plaatsen staan daarna aan de andere kant van de zone.'),
+        title: $t('%ahs'),
+        confirmText: $t('%acM'),
+        description: sold + ' ' + $t('%acQ'),
     })) {
         return;
     }
@@ -808,17 +808,17 @@ const arrangeGroups = computed<Command[][]>(() => {
         groups.push([
             ...(canMirror.value
                 ? [
-                        { id: 'mirror-horizontal', name: $t('Horizontaal spiegelen'), icon: 'mirror-horizontal', disabled: locked, action: () => mirror('horizontal') },
-                        { id: 'mirror-vertical', name: $t('Verticaal spiegelen'), icon: 'mirror-vertical', disabled: locked, action: () => mirror('vertical') },
+                        { id: 'mirror-horizontal', name: $t('%af9'), icon: 'mirror-horizontal', disabled: locked, action: () => mirror('horizontal') },
+                        { id: 'mirror-vertical', name: $t('%aeh'), icon: 'mirror-vertical', disabled: locked, action: () => mirror('vertical') },
                     ]
                 : []),
-            ...(landmark && landmark.id !== selection.value?.id ? [{ id: 'mirror-copy', name: $t('Kopie aan de andere kant van {name}', { name: landmark.label }), short: selectedElement.value?.type === SeatingMasterplanElementType.Image ? undefined : $t('Spiegelkopie'), icon: 'mirror-copy', action: () => duplicate(true) }] : []),
+            ...(landmark && landmark.id !== selection.value?.id ? [{ id: 'mirror-copy', name: $t('%aeK', { name: landmark.label }), short: selectedElement.value?.type === SeatingMasterplanElementType.Image ? undefined : $t('Spiegelkopie'), icon: 'mirror-copy', action: () => duplicate(true) }] : []),
         ]);
     }
     if (selectedZone.value && landmark) {
         groups.push([
-            { id: 'face', name: $t('Richt naar {name}', { name: landmark.label }), short: $t('Richten'), icon: 'aim', action: faceLandmark },
-            { id: 'curve-around', name: $t('Buig rond {name}', { name: landmark.label }), short: $t('Buigen'), icon: 'curve-around', action: () => turnZone(z => curveAround(z, landmark)) },
+            { id: 'face', name: $t('%acb', { name: landmark.label }), short: $t('Richten'), icon: 'aim', action: faceLandmark },
+            { id: 'curve-around', name: $t('%aal', { name: landmark.label }), short: $t('Buigen'), icon: 'curve-around', action: () => turnZone(z => curveAround(z, landmark)) },
         ]);
     }
     const element = selectedElement.value;
@@ -827,10 +827,10 @@ const arrangeGroups = computed<Command[][]>(() => {
         const front = elements.at(-1)?.id === element.id;
         const back = elements[0]?.id === element.id;
         groups.push([
-            { id: 'front', name: $t('Naar voorgrond'), short: $t('Vooraan'), icon: 'layer-front', disabled: front, action: () => moveLayer(Infinity) },
-            { id: 'forward', name: $t('Eén laag naar voren'), icon: 'arrow-up', disabled: front, action: () => moveLayer(1) },
-            { id: 'backward', name: $t('Eén laag naar achteren'), icon: 'arrow-down', disabled: back, action: () => moveLayer(-1) },
-            { id: 'back', name: $t('Naar achtergrond'), short: $t('Achteraan'), icon: 'layer-back', disabled: back, action: () => moveLayer(-Infinity) },
+            { id: 'front', name: $t('%ace'), short: $t('%afN'), icon: 'layer-front', disabled: front, action: () => moveLayer(Infinity) },
+            { id: 'forward', name: $t('%ae4'), icon: 'arrow-up', disabled: front, action: () => moveLayer(1) },
+            { id: 'backward', name: $t('%aat'), icon: 'arrow-down', disabled: back, action: () => moveLayer(-1) },
+            { id: 'back', name: $t('%abP'), short: $t('%adz'), icon: 'layer-back', disabled: back, action: () => moveLayer(-Infinity) },
         ]);
     }
     return groups.filter(g => g.length);
@@ -839,7 +839,7 @@ const arrangeGroups = computed<Command[][]>(() => {
 const mirrorCommands = computed(() => arrangeGroups.value.flat().filter(c => c.id === 'mirror-horizontal' || c.id === 'mirror-vertical'));
 /** The other ones are only in the menu of the right mouse button */
 const arrangeCommands = computed(() => [
-    ...(isLine.value && selectedElement.value!.points.length > 2 ? [{ id: 'points', name: $t('Punten bewerken'), short: $t('Punten'), icon: 'edit', action: () => { editingPoints.value = !editingPoints.value; } } as Command] : []),
+    ...(isLine.value && selectedElement.value!.points.length > 2 ? [{ id: 'points', name: $t('%aeM'), short: $t('%abQ'), icon: 'edit', action: () => { editingPoints.value = !editingPoints.value; } } as Command] : []),
     ...arrangeGroups.value.flat().filter(c => c.short),
 ]);
 
@@ -899,7 +899,7 @@ function getLayerItem({ kind, id }: Layer) {
     const element = kind === 'element' ? masterplan.value.elements.find(e => e.id === id) : null;
     const section = patched.value.sections.find(s => s.id === id);
     return new ContextMenuItem({
-        name: element ? getElementName(element) : (section?.name || $t('Zone')),
+        name: element ? getElementName(element) : (section?.name || $t('%abh')),
         icon: element ? getElementIcon(element) : 'seat',
         selected: isSelected(kind, id),
         action: () => select(kind, id),
@@ -935,51 +935,51 @@ async function openLineMenu(event: MouseEvent, handle: string) {
     const { bulge } = line.points[index];
     await new ContextMenu([handle.startsWith('point-')
         ? [new ContextMenuItem({
-                name: $t('Punt verwijderen'),
+                name: $t('%ae9'),
                 icon: 'trash',
                 destructive: true,
                 disabled: line.points.length <= (line.closed ? 3 : 2),
                 action: () => updateElement(e => setLinePoints(e, getLinePoints(e).filter((_, i) => i !== index))),
             })]
         : [
-                new ContextMenuItem({ name: $t('Punt toevoegen'), icon: 'add', action: () => {
+                new ContextMenuItem({ name: $t('%aeO'), icon: 'add', action: () => {
                     updateElement(e => addLinePoint(e, index));
                     editingPoints.value = true;
                 } }),
-                new ContextMenuItem({ name: $t('Recht'), selected: bulge === 0, action: () => setBulge(0) }),
-                new ContextMenuItem({ name: $t('Halve cirkel'), selected: Math.abs(bulge) === 1, action: () => setBulge(bulge < 0 ? -1 : 1) }),
+                new ContextMenuItem({ name: $t('%afs'), selected: bulge === 0, action: () => setBulge(0) }),
+                new ContextMenuItem({ name: $t('%acl'), selected: Math.abs(bulge) === 1, action: () => setBulge(bulge < 0 ? -1 : 1) }),
             ],
     ]).show({ clickEvent: event });
 }
 
 async function showMenu(event: MouseEvent, point?: Point, layers: Layer[] = []) {
     const toItem = ({ name, icon, disabled, action }: Command) => new ContextMenuItem({ name, icon, disabled, action });
-    const pasteItem = new ContextMenuItem({ name: $t('Plakken'), disabled: !clipboard.value, action: () => paste(point) });
+    const pasteItem = new ContextMenuItem({ name: $t('%afz'), disabled: !clipboard.value, action: () => paste(point) });
 
     if (!selection.value) {
         await new ContextMenu([
-            [pasteItem, new ContextMenuItem({ name: $t('Alles tonen'), icon: 'fullscreen', action: showAll })],
+            [pasteItem, new ContextMenuItem({ name: $t('%acx'), icon: 'fullscreen', action: showAll })],
         ]).show({ clickEvent: event });
         return;
     }
     const element = selectedElement.value;
     await new ContextMenu([
         [
-            ...(selectedZone.value ? [new ContextMenuItem({ name: selectedSeatCount.value ? $t('Zetels bewerken') : $t('Zetels plaatsen'), icon: 'seat', action: openSeats })] : []),
-            ...(selectedSeatCount.value ? [new ContextMenuItem({ name: $t('Prijscategorie'), icon: 'category', childMenu: new ContextMenu([categoryOptions.value.map(o => new ContextMenuItem({ name: o.label, icon: o.icon, selected: o.value === zoneCategory.value, action: () => setZoneCategory(o.value) }))]) })] : []),
-            ...(isLine.value && element!.points.length > 2 ? [new ContextMenuItem({ name: $t('Punten bewerken'), icon: 'edit', action: () => editingPoints.value = true })] : []),
+            ...(selectedZone.value ? [new ContextMenuItem({ name: selectedSeatCount.value ? $t('%agN') : $t('%afO'), icon: 'seat', action: openSeats })] : []),
+            ...(selectedSeatCount.value ? [new ContextMenuItem({ name: $t('%aiX'), icon: 'category', childMenu: new ContextMenu([categoryOptions.value.map(o => new ContextMenuItem({ name: o.label, icon: o.icon, selected: o.value === zoneCategory.value, action: () => setZoneCategory(o.value) }))]) })] : []),
+            ...(isLine.value && element!.points.length > 2 ? [new ContextMenuItem({ name: $t('%aeM'), icon: 'edit', action: () => editingPoints.value = true })] : []),
         ],
-        layers.length > 1 ? [new ContextMenuItem({ name: $t('Selecteer'), childMenu: new ContextMenu([layers.map(getLayerItem)]) })] : [],
+        layers.length > 1 ? [new ContextMenuItem({ name: $t('%jc'), childMenu: new ContextMenu([layers.map(getLayerItem)]) })] : [],
         [
-            new ContextMenuItem({ name: $t('Knippen'), disabled: selectedLocked.value, action: cutSelection }),
-            new ContextMenuItem({ name: $t('Kopiëren'), action: copySelection }),
+            new ContextMenuItem({ name: $t('%acG'), disabled: selectedLocked.value, action: cutSelection }),
+            new ContextMenuItem({ name: $t('%R7'), action: copySelection }),
             pasteItem,
-            new ContextMenuItem({ name: $t('Dupliceren'), action: () => duplicate(false) }),
+            new ContextMenuItem({ name: $t('%KK'), action: () => duplicate(false) }),
         ],
         ...arrangeGroups.value.map(group => group.map(toItem)),
         [
-            ...(element ? [new ContextMenuItem({ name: element.locked ? $t('Ontgrendelen') : $t('Vergrendelen'), icon: element.locked ? 'unlock' : 'lock', action: toggleLock })] : []),
-            new ContextMenuItem({ name: $t('Verwijderen'), icon: 'trash', destructive: true, action: remove }),
+            ...(element ? [new ContextMenuItem({ name: element.locked ? $t('%Zak') : $t('%ae7'), icon: element.locked ? 'unlock' : 'lock', action: toggleLock })] : []),
+            new ContextMenuItem({ name: $t('%CJ'), icon: 'trash', destructive: true, action: remove }),
         ],
     ]).show({ clickEvent: event });
 }
@@ -1088,7 +1088,7 @@ function openSeats() {
                 keepVisible();
                 if (getArea() > before * 1.25) {
                     // Not for long, because it covers the buttons of the next popup
-                    Toast.info($t('De zone is groter geworden, zodat alle zetels erin passen.')).setHide(4000).show();
+                    Toast.info($t('%ahl')).setHide(4000).show();
                 }
             },
         })],
@@ -1155,14 +1155,14 @@ const drawing = shallowRef<Drawing | null>(null);
 const drawnBox = shallowRef<Box | null>(null);
 
 const tools = computed(() => [
-    { id: 'zone', name: $t('Zone'), icon: 'seat', action: chooseZone },
-    { id: 'stage', name: $t('Podium'), icon: 'flag', action: () => drawElement('stage', $t('Sleep op het plan om het podium te tekenen'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('Podium'), landmark: true }) },
-    { id: 'figure', name: $t('Figuur'), icon: 'square', action: chooseFigure },
-    { id: 'line', name: $t('Lijn'), icon: 'pencil', action: drawLine },
-    { id: 'stairs', name: $t('Trap'), icon: 'stairs', action: () => drawElement('stairs', $t('Sleep op het plan om de trap te tekenen'), { type: SeatingMasterplanElementType.Stairs, width: 1.2 * seatingGridSize, height: 3 * seatingGridSize, color: lineColor, lineWidth: 0.03 * seatingGridSize }) },
-    { id: 'label', name: $t('Label'), icon: 'label', action: drawLabel },
-    { id: 'icon', name: $t('Icoon'), icon: 'emergency-exit', action: chooseIcon },
-    { id: 'image', name: $t('Afbeelding'), icon: 'image', action: () => fileInput.value!.click() },
+    { id: 'zone', name: $t('%abh'), icon: 'seat', action: chooseZone },
+    { id: 'stage', name: $t('%a4K'), icon: 'flag', action: () => drawElement('stage', $t('%aaV'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true }) },
+    { id: 'figure', name: $t('%agv'), icon: 'square', action: chooseFigure },
+    { id: 'line', name: $t('%adN'), icon: 'pencil', action: drawLine },
+    { id: 'stairs', name: $t('%abI'), icon: 'stairs', action: () => drawElement('stairs', $t('%agm'), { type: SeatingMasterplanElementType.Stairs, width: 1.2 * seatingGridSize, height: 3 * seatingGridSize, color: lineColor, lineWidth: 0.03 * seatingGridSize }) },
+    { id: 'label', name: $t('%af2'), icon: 'label', action: drawLabel },
+    { id: 'icon', name: $t('%aVp'), icon: 'emergency-exit', action: chooseIcon },
+    { id: 'image', name: $t('%la'), icon: 'image', action: () => fileInput.value!.click() },
 ]);
 
 function drawElement(id: string, hint: string, properties: Partial<SeatingMasterplanElement>) {
@@ -1172,19 +1172,19 @@ function drawElement(id: string, hint: string, properties: Partial<SeatingMaster
 }
 
 function drawEllipse() {
-    drawElement('figure', $t('Sleep op het plan om de cirkel te tekenen'), { type: SeatingMasterplanElementType.Ellipse, width: 124, height: 124 });
+    drawElement('figure', $t('%abK'), { type: SeatingMasterplanElementType.Ellipse, width: 124, height: 124 });
 }
 
 /** Texts and icons start with a readable size, how far you are zoomed in */
 function drawLabel() {
-    drawElement('label', $t('Klik op het plan om het label te plaatsen'), { type: SeatingMasterplanElementType.Text, label: $t('Nieuw label'), fixed: true, filled: false, color: signColor, roundness: 40, height: 22 / camera.scale });
+    drawElement('label', $t('%adq'), { type: SeatingMasterplanElementType.Text, label: $t('%aap'), fixed: true, filled: false, color: signColor, roundness: 40, height: 22 / camera.scale });
 }
 
 async function drawIcon(picked: PickedIcon, color: string | null) {
     const { icon, svg } = await readPickedIcon(picked);
     const { sign, showDirection = false, label } = iconSuggestions.find(o => o.name === icon) ?? {};
     const size = 20 / camera.scale;
-    drawElement('icon', label ? $t('Klik op het plan om het icoon te plaatsen: {name}', { name: label }) : $t('Klik op het plan om het icoon te plaatsen'), { type: SeatingMasterplanElementType.Icon, icon, svg, showDirection, filled: !!sign, color: color ?? sign ?? signColor, roundness: 30, width: size, height: size });
+    drawElement('icon', label ? $t('%ab6', { name: label }) : $t('Klik op het plan om het icoon te plaatsen'), { type: SeatingMasterplanElementType.Icon, icon, svg, showDirection, filled: !!sign, color: color ?? sign ?? signColor, roundness: 30, width: size, height: size });
 }
 
 const { show: showIconPicker } = useIconPickerMenu();
@@ -1192,7 +1192,7 @@ const { show: showIconPicker } = useIconPickerMenu();
 async function chooseIcon(event: MouseEvent) {
     const color = ref<string | null>(null);
     await showIconPicker(event, {
-        label: $t('Icoon'),
+        label: $t('%aVp'),
         getIcon: () => null,
         getColor: () => color.value,
         placeholderColor: signColor,
@@ -1242,7 +1242,7 @@ function drawLine() {
     drawing.value = {
         id: 'line',
         type: SeatingMasterplanElementType.Line,
-        hint: $t('Klik op elke hoek. Dubbelklik om te stoppen, of klik op het eerste punt om de vorm te sluiten.'),
+        hint: $t('%afL'),
         size: { width: 0, height: 0 },
         create: () => {},
         points: [],
@@ -1252,7 +1252,7 @@ function drawLine() {
 /** Such as a stage with slanted corners */
 function drawShape() {
     drawLine();
-    drawing.value = { ...drawing.value!, id: 'figure', filled: true, hint: $t('Klik op elke hoek en daarna opnieuw op het eerste punt') };
+    drawing.value = { ...drawing.value!, id: 'figure', filled: true, hint: $t('%ahZ') };
 }
 
 function stopDrawing() {
@@ -1326,7 +1326,7 @@ function drawZone(section?: SeatingPlanSection) {
     drawing.value = {
         id: 'zone',
         type: SeatingMasterplanElementType.Rectangle,
-        hint: section ? $t('Sleep op het plan om {name} te tekenen', { name: section.name }) : $t('Sleep op het plan om de zone te tekenen'),
+        hint: section ? $t('%abx', { name: section.name }) : $t('Sleep op het plan om de zone te tekenen'),
         size: section?.rows.length ? getUsualZoneSize(section) : { width, height },
         create: box => addZone(box, section),
     };
@@ -1338,9 +1338,9 @@ async function chooseZone(event: MouseEvent) {
         return;
     }
     await new ContextMenu([
-        [new ContextMenuItem({ name: $t('Nieuwe zone'), icon: 'add', action: () => drawZone() })],
+        [new ContextMenuItem({ name: $t('%aeg'), icon: 'add', action: () => drawZone() })],
         unplaced.value.map(section => new ContextMenuItem({
-            name: section.name || $t('Zone zonder naam'),
+            name: section.name || $t('%ahd'),
             description: formatSeatCount(section.seatCount),
             action: () => drawZone(section),
         })),
@@ -1349,9 +1349,9 @@ async function chooseZone(event: MouseEvent) {
 
 async function chooseFigure(event: MouseEvent) {
     await new ContextMenu([[
-        new ContextMenuItem({ name: $t('Rechthoek'), icon: 'square', action: () => drawElement('figure', $t('Sleep op het plan om de rechthoek te tekenen'), {}) }),
-        new ContextMenuItem({ name: $t('Cirkel'), icon: 'circle', action: drawEllipse }),
-        new ContextMenuItem({ name: $t('Vrije vorm'), icon: 'edit', action: drawShape }),
+        new ContextMenuItem({ name: $t('%afw'), icon: 'square', action: () => drawElement('figure', $t('%afd'), {}) }),
+        new ContextMenuItem({ name: $t('%ags'), icon: 'circle', action: drawEllipse }),
+        new ContextMenuItem({ name: $t('%afI'), icon: 'edit', action: drawShape }),
     ]]).show({ button: event.currentTarget as HTMLElement, xPlacement: 'right', yPlacement: 'bottom' });
 }
 
@@ -1387,7 +1387,7 @@ function addZone(box: Box, existing?: SeatingPlanSection) {
 
 function getNewZoneName(original?: string) {
     const isTaken = (name: string) => patched.value.sections.some(s => s.name === name);
-    const getName = (number: number) => original ? `${original.replace(/ \d+$/, '')} ${number}` : $t('Zone {number}', { number: number.toString() });
+    const getName = (number: number) => original ? `${original.replace(/ \d+$/, '')} ${number}` : $t('%agA', { number: number.toString() });
     let number = original ? 2 : 1;
     while (isTaken(getName(number))) {
         number++;
@@ -1448,7 +1448,7 @@ async function readImage(file: File) {
         return { width: image.naturalWidth || 300, height: image.naturalHeight || 150 };
     } catch (e) {
         console.error(e);
-        throw new SimpleError({ code: 'invalid_image', message: 'Failed to read the image', human: $t('Deze afbeelding kan niet gelezen worden. Gebruik een PNG, JPG of SVG.') });
+        throw new SimpleError({ code: 'invalid_image', message: 'Failed to read the image', human: $t('%aeZ') });
     } finally {
         URL.revokeObjectURL(url);
     }
@@ -1508,9 +1508,9 @@ async function remove() {
 
 async function confirmDeleteZone(id: string) {
     return await CenteredMessage.confirm({
-        title: $t('Deze zone verwijderen?'),
+        title: $t('%act'),
         confirmText: $t('%CJ'),
-        description: [getSoldDescription(id), $t('Je verwijdert ook de zetels in deze zone.')].filter(Boolean).join(' '),
+        description: [getSoldDescription(id), $t('%abf')].filter(Boolean).join(' '),
     });
 }
 
@@ -1745,7 +1745,7 @@ const sizeLabel = computed(() => {
         return null;
     }
     const box = drawing.value || !canResize.value ? null : selectedBox.value;
-    const text = isTurning.value ? `${Math.round(box?.rotation ?? 0)}°` : (isSmallest.value ? $t('Kleiner kan niet, de rijen raken elkaar') : null);
+    const text = isTurning.value ? `${Math.round(box?.rotation ?? 0)}°` : (isSmallest.value ? $t('%adT') : null);
     if (!box || text === null) {
         return null;
     }
@@ -1783,8 +1783,8 @@ const tagOffsets = new Map<string, Point & { covered: number }>();
 const zoneTags = computed(() => {
     // The name of the selected zone is in the panel, and its handles need the room
     const all = zones.value.filter(({ zone, seatCount }) => !seatCount || !isSelected('zone', zone.sectionId)).map(({ zone, section, seatCount }) => {
-        const detail = seatCount ? null : $t('Nog geen zetels');
-        const name = section.name || $t('Zone');
+        const detail = seatCount ? null : $t('%aeY');
+        const name = section.name || $t('%abh');
         const width = Math.max(measureText(name, 13), detail ? measureText(detail, 12) : 0) + 20;
         return { id: section.id, zone, section, name, detail, width, height: detail ? 40 : 26, ...toScreen(getZoneMiddle(zone)) };
         // Without the ones outside of the view, which would otherwise stick to its edge
@@ -2234,7 +2234,7 @@ function getShortcut(event: KeyboardEvent): (() => void) | null {
     }
     const general: Record<string, () => void> = command
         ? { 'v': () => paste(), '=': () => zoomBy(1.4), '+': () => zoomBy(1.4), '-': () => zoomBy(1 / 1.4), '0': showAll }
-        : { r: () => drawElement('figure', $t('Sleep op het plan om de rechthoek te tekenen'), {}), o: drawEllipse, l: drawLine, t: drawLabel, z: () => drawZone() };
+        : { r: () => drawElement('figure', $t('%afd'), {}), o: drawEllipse, l: drawLine, t: drawLabel, z: () => drawZone() };
     if (general[key] && !event.shiftKey && !event.altKey) {
         return general[key];
     }
@@ -2327,10 +2327,10 @@ async function save() {
     }
     const empty = zones.value.filter(z => !z.seatCount);
     if ((empty.length || !patched.value.seatCount) && !await CenteredMessage.confirm({
-        title: !empty.length ? $t('Er zijn nog geen zetels') : empty.length === 1 ? $t('{name} heeft nog geen zetels', { name: empty[0].section.name }) : $t('{count} zones hebben nog geen zetels', { count: empty.length.toString() }),
-        description: $t('Bestellers kunnen er nog geen plaats kiezen. Je kan de zetels later nog plaatsen.'),
-        confirmText: $t('Toch stoppen'),
-        cancelText: $t('Verder werken'),
+        title: !empty.length ? $t('%ac2') : empty.length === 1 ? $t('%ai1', { name: empty[0].section.name }) : $t('{count} zones hebben nog geen zetels', { count: empty.length.toString() }),
+        description: $t('%ai9'),
+        confirmText: $t('%abz'),
+        cancelText: $t('%aac'),
         destructive: false,
     })) {
         return;

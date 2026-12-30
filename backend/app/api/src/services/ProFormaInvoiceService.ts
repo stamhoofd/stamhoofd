@@ -50,7 +50,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'unavailable',
                 message: 'Invoices are not enabled for this organization',
-                human: $t('Betalen met credits of een bestelbon is hier niet mogelijk.'),
+                human: $t('%agk'),
             });
         }
     }
@@ -162,9 +162,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'unavailable',
                 message: 'Packages cannot be bought with a pro forma invoice',
-                human: $t(
-                    'Functionaliteiten kan je niet rechtstreeks met een bestelbon betalen. Koop eerst credits aan met je bestelbon.',
-                ),
+                human: $t('%af4'),
             });
         }
 
@@ -240,9 +238,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'missing_vat',
                 message: 'Cannot create an invoice for balance items without VAT percentage',
-                human: $t(
-                    'Voor deze openstaande bedragen kan geen factuur gemaakt worden, omdat het btw-tarief ontbreekt.',
-                ),
+                human: $t('%agE'),
             });
         }
 
@@ -250,7 +246,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'nothing_to_pay',
                 message: 'Cannot create a pro forma invoice without a price',
-                human: $t('Er is niets te betalen, dus een pro forma factuur is niet nodig.'),
+                human: $t('%acu'),
             });
         }
 
@@ -259,9 +255,7 @@ export class ProFormaInvoiceService {
                 code: 'missing_company_number',
                 message:
                     'Pro forma invoices are only available for companies with a company number',
-                human: $t(
-                    'Een pro forma factuur aanvragen kan enkel met een ondernemingsnummer. Vul het aan bij je facturatiegegevens.',
-                ),
+                human: $t('%adp'),
             });
         }
 
@@ -274,7 +268,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'invalid_payment_method',
                 message: 'The invoice of a pro forma invoice can always be paid via transfer',
-                human: $t('Betalen via overschrijving is niet mogelijk voor dit bedrag.'),
+                human: $t('%aic'),
             });
         }
 
@@ -514,7 +508,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'missing_purchase_order_number',
                 message: 'An invoice before the payment requires a purchase order number',
-                human: $t('Vul eerst je bestelbonnummer in.'),
+                human: $t('%aad'),
                 field: 'purchaseOrderNumber',
             });
         }
@@ -972,9 +966,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'payment_pending',
                 message: 'The last online payment is still pending',
-                human: $t(
-                    'Je vorige online betaling is nog bezig. Rond die af, of probeer het later opnieuw.',
-                ),
+                human: $t('%ahE'),
             });
         }
         // The transfer is restored when the online payment failed
@@ -1060,7 +1052,7 @@ export class ProFormaInvoiceService {
         return new SimpleError({
             code: 'already_paid',
             message: 'This pro forma invoice is already paid',
-            human: $t('Dit is al betaald.'),
+            human: $t('%aey'),
         });
     }
 
@@ -1069,7 +1061,7 @@ export class ProFormaInvoiceService {
             statusCode: 404,
             code: 'not_found',
             message: 'Pro forma invoice not found',
-            human: $t('Deze pro forma factuur bestaat niet meer.'),
+            human: $t('%ahX'),
         });
     }
 
@@ -1077,7 +1069,7 @@ export class ProFormaInvoiceService {
         return new SimpleError({
             code: 'already_converted',
             message: 'This pro forma invoice has already been converted to an invoice',
-            human: $t('Voor deze pro forma factuur is al een factuur gemaakt.'),
+            human: $t('%ahn'),
         });
     }
 
@@ -1087,7 +1079,7 @@ export class ProFormaInvoiceService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Purchase order number is too long',
-                human: $t('Dit bestelbonnummer is te lang.'),
+                human: $t('%afG'),
                 field: 'purchaseOrderNumber',
             });
         }
@@ -1183,9 +1175,7 @@ export class ProFormaInvoiceService {
                 throw new SimpleError({
                     code: 'balance_changed',
                     message: 'The balance items of the pro forma invoice are no longer open',
-                    human: $t(
-                        'De openstaande bedragen op deze pro forma factuur zijn ondertussen gewijzigd of betaald. Verwijder ze en vraag een nieuwe pro forma factuur aan.',
-                    ),
+                    human: $t('%aai'),
                 });
             }
             balanceItems.set(model, amount);

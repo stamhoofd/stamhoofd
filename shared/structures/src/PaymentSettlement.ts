@@ -193,7 +193,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
         return new PaymentSettlementGroup({
             id: CREDITS_ID,
             name: PaymentMethodHelper.getNameCapitalized(PaymentMethod.Credits),
-            description: $t('Betaald met credits die eerder aangekocht werden.'),
+            description: $t('%aeC'),
             icon: 'ticket',
             order: PaymentSettlementOrder.Credits,
             filter: {

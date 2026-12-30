@@ -44,7 +44,7 @@ export function getPaymentMethods(orders: PrivateOrderWithTickets[]): Statistics
         }
     }
     return [...rows.entries()]
-        .map(([id, { orders: paid, price, name }]) => ({ id, name, description: $t('{percentage} van de bestellingen', { percentage: formatPart(paid.size / orders.length) }), amount: paid.size, price, thumbnail: getPaymentMethodThumbnail({ method: id, type: PaymentType.Payment }) }))
+        .map(([id, { orders: paid, price, name }]) => ({ id, name, description: $t('%agy', { percentage: formatPart(paid.size / orders.length) }), amount: paid.size, price, thumbnail: getPaymentMethodThumbnail({ method: id, type: PaymentType.Payment }) }))
         .sort((a, b) => b.price - a.price);
 }
 

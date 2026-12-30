@@ -7,7 +7,7 @@
         </li>
         <li v-if="showOccupied" data-testid="occupied-legend">
             <span class="occupied" />
-            <span>{{ $t('Bezet') }}</span>
+            <span>{{ $t('%aiG') }}</span>
         </li>
         <li v-for="marking of accessibility" :key="marking" data-testid="accessibility-legend">
             <STIcon :name="seatMarkingIcons[marking]" size="small" />

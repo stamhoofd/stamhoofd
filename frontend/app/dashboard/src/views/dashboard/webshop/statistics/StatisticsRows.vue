@@ -31,7 +31,7 @@
                         <STSecondaryText v-else :label="getChildText(child)" />
                     </template>
                 </div>
-                <STSecondaryText v-if="row.children && row.children.length > maximumChildren" :label="$t('en nog {count} andere', { count: row.children.length - maximumChildren })" />
+                <STSecondaryText v-if="row.children && row.children.length > maximumChildren" :label="$t('%ahu', { count: row.children.length - maximumChildren })" />
 
                 <template #right>
                     <div class="numbers">
@@ -154,7 +154,7 @@ function getChildText(child: StatisticsRow) {
     }
     const parts = child.parts ?? [];
     // Too many to read next to other articles: choosing the article shows them
-    const text = parts.length > maximumChildren.value ? $t('{count} combinaties', { count: parts.length }) : parts.map(getQuantity).join(', ');
+    const text = parts.length > maximumChildren.value ? $t('%acS', { count: parts.length }) : parts.map(getQuantity).join(', ');
     return `${getQuantity(child)}${text ? ` (${text})` : ''} · ${Formatter.price(child.price ?? 0)}`;
 }
 
@@ -166,9 +166,9 @@ function getPercentage(row: StatisticsRow, key: 'amount' | 'price') {
     }
     const percentage = formatPart(value / total[key]);
     if (total.name) {
-        return key === 'price' ? $t('{percentage} van de omzet van {category}', { percentage, category: total.name }) : $t('{percentage} van de verkochte stuks van {category}', { percentage, category: total.name });
+        return key === 'price' ? $t('%acL', { percentage, category: total.name }) : $t('{percentage} van de verkochte stuks van {category}', { percentage, category: total.name });
     }
-    return key === 'price' ? $t('{percentage} van de omzet', { percentage }) : $t('{percentage} van de verkochte stuks', { percentage });
+    return key === 'price' ? $t('%acs', { percentage }) : $t('{percentage} van de verkochte stuks', { percentage });
 }
 
 function getMissingText(row: StatisticsRow) {

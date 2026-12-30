@@ -20,14 +20,14 @@
                     </p>
                 </div>
                 <div v-if="credits && credits.balance !== 0" data-testid="billing-credits">
-                    <STInputBox :title="$t('Credits')">
+                    <STInputBox :title="$t('%aaR')">
                         <button class="style-price-big" type="button" @click="$navigate(Routes.Credits)">
                             <span>{{ formatPrice(credits.balance) }}</span>
                             <span class="icon arrow-right" />
                         </button>
                     </STInputBox>
                     <p class="style-description-small">
-                        {{ $t('Je openstaand bedrag wordt automatisch met je credits betaald.') }}
+                        {{ $t('%agD') }}
                     </p>
                 </div>
             </div>
@@ -70,16 +70,16 @@
             <template v-if="proFormaInvoices.length > 0">
                 <STSeparator />
                 <STTitle :level="2">
-                    {{ $t('Pro forma’s en openstaande facturen') }}
+                    {{ $t('%aeF') }}
                 </STTitle>
-                <p>{{ $t('Open een pro forma om je bestelbonnummer aan te vullen, een factuur te krijgen of te betalen.') }}</p>
+                <p>{{ $t('%ahQ') }}</p>
 
                 <STList>
                     <STListItem v-for="proForma of proFormaInvoices" :key="proForma.id" selectable left-align="center" right-layout="stack" data-testid="pro-forma-row" @click="openProForma(proForma)">
                         <template #left>
                             <STThumbnail size="large" :icon="proForma.createdInvoice ? 'invoice' : 'pro-forma-invoice'" />
                         </template>
-                        <STListItemTitle :title="proForma.createdInvoice ? $t('Factuur {number}', { number: proForma.createdInvoice.number ?? '' }) : $t('Pro forma factuur {number}', { number: proForma.number })" />
+                        <STListItemTitle :title="proForma.createdInvoice ? $t('%aeb', { number: proForma.createdInvoice.number ?? '' }) : $t('Pro forma factuur {number}', { number: proForma.number })" />
                         <STSecondaryText :label="getProFormaStatus(proForma)" />
                         <STSecondaryText :label="formatDate(proForma.createdAt, true)" />
                         <template #right>
@@ -143,8 +143,8 @@
                         <template #left>
                             <STThumbnail size="large" icon="ticket" />
                         </template>
-                        <STListItemTitle :title="$t('Credits')" />
-                        <STSecondaryText :label="$t('Betaal Stamhoofd vooraf, ook met een bestelbon.')" />
+                        <STListItemTitle :title="$t('%aaR')" />
+                        <STSecondaryText :label="$t('%aby')" />
                         <template #right>
                             <STListItemArrow />
                         </template>
@@ -273,9 +273,9 @@ useGlobalEventListener(PRO_FORMA_INVOICES_CHANGED, async () => {
 
 function getProFormaStatus(proForma: ProFormaInvoice) {
     if (proForma.invoice.payments.some(p => p.method !== PaymentMethod.Transfer)) {
-        return $t('Online betaling bezig');
+        return $t('%adr');
     }
-    return proForma.createdInvoice || proForma.invoice.payments.length > 0 ? $t('Wacht op betaling') : $t('Wacht op bestelbonnummer of betaling');
+    return proForma.createdInvoice || proForma.invoice.payments.length > 0 ? $t('%aen') : $t('%ab3');
 }
 
 async function openProForma(proForma: ProFormaInvoice) {
@@ -426,9 +426,9 @@ async function payBalance() {
     const existing = proFormaInvoices.value.find(p => !p.createdInvoice && p.invoice.payments.length === 0
         && p.invoice.items.some(i => payable.some(b => b.id === i.balanceItemId)));
     if (existing && !await CenteredMessage.confirm({
-        title: $t('Je hebt al een pro forma voor dit bedrag'),
-        description: $t('Open pro forma {number} om ze te betalen. Betaal je op een andere manier, dan vervalt ze.', { number: existing.number }),
-        confirmText: $t('Toch anders betalen'),
+        title: $t('%ai7'),
+        description: $t('%ab0', { number: existing.number }),
+        confirmText: $t('%aci'),
         destructive: false,
     })) {
         return;

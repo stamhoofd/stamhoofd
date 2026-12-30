@@ -68,7 +68,7 @@ export class CreditService {
                 statusCode: 404,
                 code: 'unavailable',
                 message: 'Credits and purchase orders are not enabled for this organization',
-                human: $t('Betalen met credits of een bestelbon is hier niet mogelijk.'),
+                human: $t('%agk'),
             });
         }
     }
@@ -180,7 +180,7 @@ export class CreditService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Credits purchase below the minimum',
-                human: $t('Je moet minstens voor {price} credits aankopen.', {
+                human: $t('%ah0', {
                     price: Formatter.price(MINIMUM_CREDITS_PURCHASE),
                 }),
                 field: 'credits',
@@ -204,8 +204,8 @@ export class CreditService {
         item.VATIncluded = !item.VATExcempt; // Makes sure price with VAT always matches unitPrice
         // The invoice also shows the price without VAT next to this name
         item.name = item.VATIncluded
-            ? $t('{price} credits (incl. btw)', { price: Formatter.price(credits) })
-            : $t('{price} credits', { price: Formatter.price(credits) });
+            ? $t('%ahI', { price: Formatter.price(credits) })
+            : $t('%afS', { price: Formatter.price(credits) });
         item.quantity = 1;
         item.unitPrice = credits;
         item.createdAt = new Date();

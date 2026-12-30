@@ -66,7 +66,7 @@ export function useStatisticsTotals({ orders, webshop, filtered, selected, scope
     }
 
     function getOpenText(openBalance: number) {
-        return openBalance > 0 && !scope.value ? $t('{price} openstaand', { price: Formatter.price(openBalance) }) : undefined;
+        return openBalance > 0 && !scope.value ? $t('%adt', { price: Formatter.price(openBalance) }) : undefined;
     }
 
     function getDetail(id: StatisticsMetric): Partial<StatisticsMetricTab> {
@@ -76,18 +76,18 @@ export function useStatisticsTotals({ orders, webshop, filtered, selected, scope
             case StatisticsMetric.Revenue:
                 return { detail: getOpenText(openBalance) };
             case StatisticsMetric.Orders:
-                return ordersToday.value && period.value !== StatisticsPeriod.Today ? { detail: $t('{count} vandaag', { count: Formatter.integer(ordersToday.value) }) } : {};
+                return ordersToday.value && period.value !== StatisticsPeriod.Today ? { detail: $t('%agL', { count: Formatter.integer(ordersToday.value) }) } : {};
             case StatisticsMetric.Items:
                 if (ticketItems && ticketItems < items) {
                     return { detail: formatTickets(ticketItems) };
                 }
-                return capacity.value ? { progress: getOccupancy(capacity.value, onlyTickets.value), detail: $t('{count} beschikbaar', { count: Formatter.integer(capacity.value.remaining) }) } : {};
+                return capacity.value ? { progress: getOccupancy(capacity.value, onlyTickets.value), detail: $t('%aao', { count: Formatter.integer(capacity.value.remaining) }) } : {};
             case StatisticsMetric.Average:
-                return orders ? { detail: items === orders ? $t('1 artikel') : $t('{count} artikels', { count: Formatter.float(Math.round(items / orders * 10) / 10) }) } : {};
+                return orders ? { detail: items === orders ? $t('%aeJ') : $t('%aeV', { count: Formatter.float(Math.round(items / orders * 10) / 10) }) } : {};
             case StatisticsMetric.Scans:
                 return {
-                    progress: tickets ? { share: scannedTickets / tickets, text: $t('{percentage} gescand', { percentage: formatProgress(scannedTickets / tickets) }) } : undefined,
-                    detail: tickets ? $t('van {total}', { total: (onlyVouchers ? formatItems : formatTickets)(tickets) }) : undefined,
+                    progress: tickets ? { share: scannedTickets / tickets, text: $t('%afJ', { percentage: formatProgress(scannedTickets / tickets) }) } : undefined,
+                    detail: tickets ? $t('%abR', { total: (onlyVouchers ? formatItems : formatTickets)(tickets) }) : undefined,
                 };
         }
     }
@@ -95,8 +95,8 @@ export function useStatisticsTotals({ orders, webshop, filtered, selected, scope
     const names = computed((): Record<StatisticsMetric, string> => ({
         [StatisticsMetric.Revenue]: $t('%a2i'),
         [StatisticsMetric.Orders]: $t('%1JX'),
-        [StatisticsMetric.Items]: onlyTickets.value ? $t('Verkochte tickets') : $t('Verkochte artikels'),
-        [StatisticsMetric.Average]: $t('Per bestelling'),
+        [StatisticsMetric.Items]: onlyTickets.value ? $t('%af0') : $t('%afy'),
+        [StatisticsMetric.Average]: $t('%Zom'),
         [StatisticsMetric.Scans]: $t('%V1'),
     }));
 

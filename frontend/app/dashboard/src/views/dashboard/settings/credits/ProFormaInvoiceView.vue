@@ -8,44 +8,44 @@
             {{ proForma.number }}
         </STTitle>
         <p v-if="purchaseOrderNumber">
-            {{ $t('Je bestelbonnummer is ingevuld. Maak nu je factuur aan. Daarna betaal je ze via overschrijving of online.') }}
+            {{ $t('%abT') }}
         </p>
         <p v-else-if="created">
-            {{ $t('Download deze pro forma en bezorg ze aan wie je bestelbon maakt. Heb je het bestelbonnummer? Open de pro forma dan opnieuw via Meer, Boekhouding en Facturen en betaalinstellingen.') }}
+            {{ $t('%aeL') }}
         </p>
         <p v-else>
-            {{ $t('Heb je een bestelbon? Vul het nummer in en vraag je factuur aan. Zonder bestelbon kan je ook meteen betalen.') }}
+            {{ $t('%afZ') }}
         </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STMessageBox v-if="!transfer && hasOutstandingAmounts" data-testid="pro-forma-stays-open">
-            {{ $t('Dit bedrag blijft openstaan tot het betaald is. Betaal je het op een andere manier, dan vervalt deze pro forma.') }}
+            {{ $t('%ahr') }}
         </STMessageBox>
 
         <STDefinitionList>
-            <STDefinitionListItem :label="$t('Datum')" :value="formatDate(proForma.createdAt, true)" />
-            <STDefinitionListItem :label="$t('Te betalen')">
+            <STDefinitionListItem :label="$t('%7R')" :value="formatDate(proForma.createdAt, true)" />
+            <STDefinitionListItem :label="$t('%m0')">
                 <STPrice :label="formatPrice(proForma.invoice.totalWithVAT)" />
             </STDefinitionListItem>
-            <STDefinitionListItem :label="$t('Bestelbonnummer')" :value="purchaseOrderNumber" :placeholder="$t('Nog niet ingevuld')" data-testid="purchase-order-number">
+            <STDefinitionListItem :label="$t('%acF')" :value="purchaseOrderNumber" :placeholder="$t('%aj')" data-testid="purchase-order-number">
                 <template v-if="purchaseOrderNumber" #actions>
-                    <STButton variant="icon" icon="edit" :aria-label="$t('Bestelbonnummer wijzigen')" data-testid="edit-purchase-order-number" @click="editPurchaseOrderNumber" />
+                    <STButton variant="icon" icon="edit" :aria-label="$t('%ahU')" data-testid="edit-purchase-order-number" @click="editPurchaseOrderNumber" />
                 </template>
             </STDefinitionListItem>
         </STDefinitionList>
 
         <STSeparator />
         <STTitle :level="2">
-            {{ purchaseOrderNumber ? $t('Of betaal meteen') : $t('Volgende stap') }}
+            {{ purchaseOrderNumber ? $t('%agp') : $t('%ad1') }}
         </STTitle>
         <STList>
             <STListItem v-if="!purchaseOrderNumber" selectable left-align="center" data-testid="edit-purchase-order-number" @click="editPurchaseOrderNumber">
                 <template #left>
                     <STThumbnail size="large" icon="edit" />
                 </template>
-                <STListItemTitle :title="$t('Bestelbonnummer invullen')" />
-                <STSecondaryText :label="$t('Dit nummer komt op de factuur.')" />
+                <STListItemTitle :title="$t('%ahO')" />
+                <STSecondaryText :label="$t('%adD')" />
                 <template #right>
                     <STListItemArrow />
                 </template>
@@ -54,8 +54,8 @@
                 <template #left>
                     <STThumbnail size="large" icon="invoice" />
                 </template>
-                <STListItemTitle :title="$t('Eerst de factuur, later betalen')" />
-                <STSecondaryText :label="$t('Vul eerst je bestelbonnummer in.')" />
+                <STListItemTitle :title="$t('%aef')" />
+                <STSecondaryText :label="$t('%aad')" />
                 <template #right>
                     <STListItemArrow />
                 </template>
@@ -64,8 +64,8 @@
                 <template #left>
                     <STThumbnail size="large" icon="card" />
                 </template>
-                <STListItemTitle :title="$t('Nu betalen, daarna de factuur')" />
-                <STSecondaryText :label="$t('Je kiest een betaalmethode en krijgt de factuur zodra je betaald hebt.')" />
+                <STListItemTitle :title="$t('%afr')" />
+                <STSecondaryText :label="$t('%aiO')" />
                 <template #right>
                     <STListItemArrow />
                 </template>
@@ -75,30 +75,30 @@
         <template v-if="transfer?.transferSettings?.iban">
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Overschrijving') }}
+                {{ $t('%abo') }}
             </STTitle>
             <STDefinitionList data-testid="pro-forma-transfer-details">
-                <STDefinitionListItem :label="$t('Begunstigde')" :value="transfer.transferSettings.creditor ?? proForma.invoice.seller.name" copyable />
-                <STDefinitionListItem :label="$t('Rekeningnummer')" :value="Formatter.iban(transfer.transferSettings.iban)" copyable />
-                <STDefinitionListItem :label="$t('Mededeling')" :value="transfer.transferDescription" copyable />
+                <STDefinitionListItem :label="$t('%J5')" :value="transfer.transferSettings.creditor ?? proForma.invoice.seller.name" copyable />
+                <STDefinitionListItem :label="$t('%kc')" :value="Formatter.iban(transfer.transferSettings.iban)" copyable />
+                <STDefinitionListItem :label="$t('%J8')" :value="transfer.transferDescription" copyable />
             </STDefinitionList>
         </template>
 
         <STSeparator />
         <STTitle :level="2">
-            {{ $t('Overzicht') }}
+            {{ $t('%YI') }}
         </STTitle>
         <InvoiceItemsBox :invoice="proForma.invoice" />
 
         <template #toolbar-right>
             <STButton icon="download" data-testid="download-pro-forma" @click="downloadProFormaInvoice(proForma)">
-                {{ $t('Pro forma downloaden') }}
+                {{ $t('%ahR') }}
             </STButton>
             <STButton v-if="purchaseOrderNumber" variant="primary" :loading="loading" data-testid="create-invoice" @click="convert">
-                {{ $t('Factuur aanmaken') }}
+                {{ $t('%abG') }}
             </STButton>
             <STButton v-else variant="primary" data-testid="done" @click="dismiss({ force: true })">
-                {{ $t('Klaar') }}
+                {{ $t('%K8') }}
             </STButton>
         </template>
     </STView>
@@ -143,7 +143,7 @@ const props = withDefaults(defineProps<{
     created: false,
 });
 
-const title = $t('Pro forma factuur');
+const title = $t('%agx');
 const errors = useErrors();
 const loading = ref(false);
 const deleting = ref(false);
@@ -161,10 +161,10 @@ function editPurchaseOrderNumber() {
         return;
     }
     CenteredMessage.prompt({
-        title: $t('Bestelbonnummer'),
-        description: $t('Dit nummer komt op de factuur.'),
-        confirmText: $t('Bestelbonnummer opslaan'),
-        input: { label: $t('Bestelbonnummer'), value: purchaseOrderNumber.value ?? '' },
+        title: $t('%acF'),
+        description: $t('%adD'),
+        confirmText: $t('%abZ'),
+        input: { label: $t('%acF'), value: purchaseOrderNumber.value ?? '' },
         action: async (value) => {
             const saved = await savePurchaseOrderNumber(props.sellingOrganization.id, props.proForma.id, value);
             purchaseOrderNumber.value = saved.purchaseOrderNumber;
@@ -224,10 +224,10 @@ async function remove() {
     }
 
     if (!await CenteredMessage.confirm({
-        title: $t('Deze pro forma factuur verwijderen?'),
+        title: $t('%aie'),
         description: transfer.value
-            ? $t('Heb je al betaald? Verwijder ze dan niet, want dan kunnen we je betaling niet meer verwerken.')
-            : $t('Je kan er daarna geen factuur meer voor aanmaken. Je kan altijd een nieuwe pro forma factuur aanvragen.'),
+            ? $t('%afk')
+            : $t('%aiI'),
         confirmText: $t('%CJ'),
     })) {
         return;

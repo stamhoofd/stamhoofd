@@ -1,7 +1,7 @@
 <template>
     <div class="seating-masterplan-box" data-testid="seating-masterplan">
-        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('Hele zaal'), seats.length > 1 ? $t('%kS') : $t('Jouw plaats')]" :label="$t('Delen van de zaal')" @update:model-value="showPart" @reselect="showPart" />
-        <STTabs v-else-if="scene.zones.length > 1" :model-value="activeZone" :items="zoneItems" :labels="zoneLabels" :label="$t('Delen van de zaal')" @update:model-value="showZone($event)" @reselect="showZone($event)">
+        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('%acW'), seats.length > 1 ? $t('%kS') : $t('%agY')]" :label="$t('%aiU')" @update:model-value="showPart" @reselect="showPart" />
+        <STTabs v-else-if="scene.zones.length > 1" :model-value="activeZone" :items="zoneItems" :labels="zoneLabels" :label="$t('%aiU')" @update:model-value="showZone($event)" @reselect="showZone($event)">
             <template #suffix="{ item }">
                 <span v-if="item !== null" class="free-count">{{ freeCounts.get(item) }}</span>
             </template>
@@ -12,7 +12,7 @@
             <canvas
                 ref="canvas"
                 role="img"
-                :aria-label="$t('Plattegrond van de zaal')"
+                :aria-label="$t('%afQ')"
                 @pointerdown="onPointerDown"
                 @pointermove="onPointerMove"
                 @pointerup="onPointerUp"
@@ -40,9 +40,9 @@
                 <div class="legend-box">
                     <div class="legend-content" :inert="!showLegend">
                         <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
-                        <STButton v-tooltip="$t('Legende verbergen')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('Legende verbergen')" data-testid="close-legend-button" @click="toggleLegend(false)" />
+                        <STButton v-tooltip="$t('%acY')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('%acY')" data-testid="close-legend-button" @click="toggleLegend(false)" />
                     </div>
-                    <STButton v-tooltip="$t('Legende tonen')" variant="icon" icon="info-circle" class="open-legend" :label="$t('Legende tonen')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
+                    <STButton v-tooltip="$t('%agw')" variant="icon" icon="info-circle" class="open-legend" :label="$t('%agw')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
                 </div>
             </div>
 
@@ -156,7 +156,7 @@ const hasOccupiedSeats = computed(() => scene.value.seats.some(isOccupied));
 
 const activeZone = ref<string | null>(null);
 const zoneItems = computed(() => [null, ...scene.value.zones.map(z => z.name)]);
-const zoneLabels = computed(() => [$t('Hele zaal'), ...scene.value.zones.map(z => z.name)]);
+const zoneLabels = computed(() => [$t('%acW'), ...scene.value.zones.map(z => z.name)]);
 const freeCounts = computed(() => new Map(scene.value.zones.map(z => [z.name, z.seats.filter(s => !isOccupied(s)).length])));
 
 // -- Camera
@@ -822,7 +822,7 @@ function updateHover(point: Point) {
     const category = props.seatingPlan.categories.length > 1 ? props.seatingPlan.categories.find(c => c.id === seat.seat.category)?.name : undefined;
     clearTimeout(tooltipTimeout);
     // The tab already shows the name of the zone
-    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, $t('Rij {row}, zetel {seat}', { row: seat.row.label, seat: seat.seat.label }), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
+    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, $t('%aca', { row: seat.row.label, seat: seat.seat.label }), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
 }
 
 // -- Drawing

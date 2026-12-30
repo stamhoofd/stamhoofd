@@ -492,11 +492,11 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.CreditNoteUnpaid:
                 return $t('%1Uu');
             case EmailTemplateType.CreditsLow:
-                return $t('Credits bijna op');
+                return $t('%abD');
             case EmailTemplateType.CreditsEmpty:
-                return $t('Credits op');
+                return $t('%adw');
             case EmailTemplateType.CreditsAvailable:
-                return $t('Credits klaar voor gebruik');
+                return $t('%aiA');
 
             case EmailTemplateType.ChargebackPayingOrganization:
                 return $t('%1cK');

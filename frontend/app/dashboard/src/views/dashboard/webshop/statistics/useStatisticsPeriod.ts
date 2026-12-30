@@ -21,11 +21,11 @@ export function useStatisticsPeriod({ preferences, savePreferences }: Pick<Retur
     const periodOptions: DropdownOption<StatisticsPeriod>[] = [
         { value: StatisticsPeriod.All, label: $t('%bW') },
         { value: StatisticsPeriod.Today, label: $t('%gd') },
-        { value: StatisticsPeriod.Week, label: $t('7 dagen') },
-        { value: StatisticsPeriod.Month, label: $t('1 maand') },
-        { value: StatisticsPeriod.Quarter, label: $t('3 maanden') },
-        { value: StatisticsPeriod.HalfYear, label: $t('6 maanden') },
-        { value: StatisticsPeriod.Year, label: $t('1 jaar') },
+        { value: StatisticsPeriod.Week, label: $t('%agG') },
+        { value: StatisticsPeriod.Month, label: $t('%aib') },
+        { value: StatisticsPeriod.Quarter, label: $t('%agI') },
+        { value: StatisticsPeriod.HalfYear, label: $t('%aiZ') },
+        { value: StatisticsPeriod.Year, label: $t('%ai0') },
     ];
 
     /** The start of the day, as a number so it only changes at midnight. */

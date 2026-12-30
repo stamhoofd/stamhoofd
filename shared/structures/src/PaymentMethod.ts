@@ -101,7 +101,7 @@ export class PaymentMethodHelper {
             case PaymentMethod.AccountDeductions:
                 return $t('%1cq');
             case PaymentMethod.Credits:
-                return $t('credits');
+                return $t('%aaz');
         }
     }
 
@@ -128,7 +128,7 @@ export class PaymentMethodHelper {
                 case PaymentMethod.AccountDeductions:
                     return $t('%1cq');
                 case PaymentMethod.Credits:
-                    return $t('credits');
+                    return $t('%aaz');
             }
         }
 
@@ -165,7 +165,7 @@ export class PaymentMethodHelper {
             case PaymentMethod.AccountDeductions:
                 return $t('%1Ym');
             case PaymentMethod.Credits:
-                return $t('credits');
+                return $t('%aaz');
         }
     }
 
