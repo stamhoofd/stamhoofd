@@ -147,11 +147,13 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
         const previousStart = activeComparison.value === 'year'
             ? Formatter.luxon(range.start).minus({ years: 1 }).toJSDate()
             : Formatter.luxon(range.start).minus({ days: getDaysBetween(range.start, range.end) + 1 }).toJSDate();
+        const shiftDays = getDaysBetween(previousStart, range.start);
         return {
             name: activeComparison.value === 'year' ? $t('Vorig jaar') : $t('Vorige periode'),
-            orders: filtered.value,
+            // After today, the orders of this period would follow, which are already in the chart
+            orders: filtered.value.filter(order => order.createdAt < range.start || shiftDate(order.createdAt, shiftDays) <= now.value),
             scope: scope.value,
-            shiftDays: getDaysBetween(previousStart, range.start),
+            shiftDays,
         };
     });
 
@@ -162,9 +164,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
         }
         const { orders, shiftDays } = comparedOrders.value;
         const today = Formatter.luxon(now.value).endOf('day').toJSDate();
-        // After the previous period comes this period, which is already in the chart
-        const ahead = activeComparison.value === 'previous' ? 0 : periodRange.value ? getDaysBetween(periodRange.value.start, periodRange.value.end) + 1 : Infinity;
-        const limit = ahead === Infinity ? null : shiftDate(today, ahead);
+        const limit = periodRange.value ? shiftDate(today, getDaysBetween(periodRange.value.start, periodRange.value.end) + 1) : null;
         const future = orders.map(order => shiftDate(order.createdAt, shiftDays)).filter(date => date > now.value && (!limit || date <= limit));
         return future.length ? Formatter.luxon(new Date(future.reduce((last, date) => Math.max(last, date.getTime()), 0))).endOf('day').toJSDate() : null;
     });
@@ -209,6 +209,8 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
         /** The webshop that the user chose does not have the articles of the filter. */
         webshopWithoutArticles: computed(() => compared.value && isMissingArticles.value && !isAutomatic.value ? compared.value.name : null),
         isWithWebshop,
+        /** The newest orders of the other webshop could not be downloaded. */
+        isOutdated: computed(() => isWithWebshop.value && !!compared.value?.isOutdated),
         comparedOrders,
         comparedTotals,
         /** The other webshop started later, so it had fewer days to sell something. */

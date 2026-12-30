@@ -112,7 +112,7 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
             showWebshop();
             const { orders: loaded, withTickets } = latest!;
             // The last orders are always downloaded again, also when nothing changed
-            if (withTickets !== ticketsLoaded.value || getFingerprint(loaded) !== getFingerprint(orders.value ?? [])) {
+            if (!orders.value || withTickets !== ticketsLoaded.value || getFingerprint(loaded) !== getFingerprint(orders.value ?? [])) {
                 orders.value = [...loaded];
                 ticketsLoaded.value = withTickets;
                 ticketsFinished.value = true;
@@ -203,6 +203,8 @@ export function useStatisticsOrders(webshopManager: WebshopManager) {
             }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
         } finally {
+            clearTimeout(slowTimer);
+            isSlow.value = false;
             ticketsFinished.value = !hasTickets || !!orders.value;
             if (!signal.aborted && !isDenied) {
                 startLive(isUpToDate);

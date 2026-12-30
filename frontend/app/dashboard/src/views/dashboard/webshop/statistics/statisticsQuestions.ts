@@ -3,8 +3,10 @@ import type { InMemoryFilterCompiler, InMemoryFilterDefinitions, PrivateOrderWit
 import { compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, privateOrderWithTicketsFilterCompilers, RecordCheckboxAnswer, RecordChooseOneAnswer, RecordIntegerAnswer, RecordMultipleChoiceAnswer, RecordTextAnswer, RecordType } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import { markRaw } from 'vue';
-import type { ItemScope, StatisticsRow } from './webshopStatistics';
-import { formatPart, getRevenue } from './webshopStatistics';
+import type { ItemScope } from './webshopStatistics';
+import type { StatisticsRow } from './statisticsRows';
+import { formatPart } from './formatStatistics';
+import { getRevenue } from './webshopStatistics';
 
 /** A question of the order details, such as the class of a pupil. The filter chooses the orders with some of its answers. */
 export type StatisticsQuestion = { record: RecordSettings; builder: MultipleChoiceFilterBuilder };

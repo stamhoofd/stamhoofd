@@ -37,3 +37,25 @@ export function formatItems(amount: number) {
 export function formatOrders(amount: number) {
     return Formatter.pluralText(amount, $t('%aHi'), $t('%aRK'));
 }
+
+/** A part of a whole, such as the revenue of one article. */
+export function formatPart(share: number) {
+    if (share > 0.99 && share < 1) {
+        return '> 99%';
+    }
+    return share > 0 && share < 0.01 ? '< 1%' : `${Math.round(share * 100)}%`;
+}
+
+/** The change in whole percentages, or null without an earlier value. Only -100% when nothing is left. */
+export function getChange(value: number, before: number) {
+    if (!before) {
+        return null;
+    }
+    const percentage = Math.round((value - before) / before * 100);
+    return percentage === -100 && value ? -99 : percentage;
+}
+
+/** Rounded down, so 100% always means everything. */
+export function formatShare(share: number) {
+    return share > 0 && share < 0.01 ? '< 1%' : `${Math.floor(share * 100 + 1e-9)}%`;
+}

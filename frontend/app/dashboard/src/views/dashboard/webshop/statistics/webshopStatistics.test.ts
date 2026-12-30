@@ -1,14 +1,20 @@
 import { OrderPaymentStatus } from '@stamhoofd/components/filters/filter-builders/orders.ts';
 import type { GroupUIFilter } from '@stamhoofd/components/filters/GroupUIFilter.ts';
 import type { RecordAnswer } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, Product, ProductDateRange, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Cart, CartItem, CartItemOption, CartItemPrice, Category, compileToInMemoryFilter, DiscountCode, isEmptyFilter, Option, OptionMenu, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, Product, ProductDateRange, ProductPrice, ProductType, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TicketPrivate, TranslatedString, WebshopMetaData, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
 import { clearItems, containsFilter, getStatisticsFilterBuilders, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
 import { getFingerprint } from './loadStatisticsOrders';
 import { getAnswerFilterOptions, getAnswerOptions, getAnswerRows, getStatisticsFilterCompilers, getStatisticsQuestions } from './statisticsQuestions';
 import { getNameSimilarity, getProductSimilarity } from './useSimilarWebshop';
-import { formatPart, formatShare, getAvailableIntervals, getChange, getCheckoutMoments, getCountedProducts, getDefaultInterval, getDiscountCodes, getOptionMenus, getPaymentMethods, getPaymentStatuses, getProductsByCategory, getScanRange, getScansByCategory, getSeries, getTotalCapacity, getTotalMoments, getTotals, hasSeveralCategories, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
+import { formatPart, formatShare, getChange } from './formatStatistics';
+import { getAvailableIntervals, getDefaultInterval, getSeries, getTotalMoments } from './statisticsSeries';
+import { getCheckoutMoments, getDiscountCodes, getPaymentMethods, getPaymentStatuses } from './statisticsOrderRows';
+import { getCountedProducts, getTotalCapacity } from './statisticsStock';
+import { getOptionMenus, getProductsByCategory, getScansByCategory, hasSeveralCategories } from './statisticsProducts';
+import { getScanRange, getTotals, shiftDate, StatisticsInterval, StatisticsMetric } from './webshopStatistics';
 
 /** A moment in Belgium, whatever the time zone of the computer is. */
 function at(text: string) {
@@ -392,4 +398,17 @@ test('the fingerprint only changes with an order or a scan', () => {
     expect(getFingerprint([...orders].reverse())).toBe(before);
     ticket.scannedAt = new Date();
     expect(getFingerprint(orders)).not.toBe(before);
+});
+
+test('[Regression] orders the moments by day and time, whatever the time in the date of a slot', () => {
+    const method = WebshopTakeoutMethod.create({ name: 'Zaal', address: Address.createDefault(Country.Belgium) });
+    const createSlot = (date: string, startTime: number, endTime: number) => WebshopTimeSlot.create({ date: at(date), startTime: startTime * 60, endTime: endTime * 60 });
+    const slots = [createSlot('2027-01-11 07:00', 9, 10), createSlot('2027-01-10 08:00', 12, 13), createSlot('2027-01-10 09:00', 10, 11), createSlot('2027-01-10 15:00', 10, 11), createSlot('2027-01-10 09:00', 10, 12)];
+    const orders = slots.map(timeSlot => createOrder([createItem(show)], { checkoutMethod: method, timeSlot }));
+    expect(getCheckoutMoments(orders, null).rows.map(row => [row.name.split(' ').slice(-5).join(' '), row.amount])).toEqual([
+        ['10 januari, 10:00 - 11:00', 2],
+        ['10 januari, 10:00 - 12:00', 1],
+        ['10 januari, 12:00 - 13:00', 1],
+        ['11 januari, 9:00 - 10:00', 1],
+    ]);
 });

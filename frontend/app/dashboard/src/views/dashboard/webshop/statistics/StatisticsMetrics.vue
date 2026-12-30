@@ -63,7 +63,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import StatisticsRing from './StatisticsRing.vue';
 import type { StatisticsMetricTab } from './StatisticsMetricTab';
 import type { StatisticsMetric } from './webshopStatistics';
-import { formatShare } from './webshopStatistics';
+import { formatShare } from './formatStatistics';
 
 /** The totals as tabs above the chart, in one card. The gray surface slides to the selected tab, like in STSegmentedControl. */
 const props = defineProps<{

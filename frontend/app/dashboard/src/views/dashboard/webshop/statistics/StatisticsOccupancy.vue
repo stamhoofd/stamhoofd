@@ -11,7 +11,7 @@
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
 import StatisticsRing from './StatisticsRing.vue';
-import type { Occupancy } from './webshopStatistics';
+import type { Occupancy } from './statisticsStock';
 
 /**
  * A small ring with how much of the stock is sold, next to a name or before a text. The color shows how full it is,

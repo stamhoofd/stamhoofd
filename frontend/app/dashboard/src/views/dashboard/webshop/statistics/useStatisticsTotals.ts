@@ -3,13 +3,14 @@ import { ProductType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed } from 'vue';
-import { formatItems, formatMetric, formatShortMetric, formatTickets } from './formatStatistics';
+import { formatItems, formatMetric, formatShare, formatShortMetric, formatTickets, getChange } from './formatStatistics';
 import type { StatisticsMetricTab } from './StatisticsMetricTab';
 import type { useStatisticsComparison } from './useStatisticsComparison';
 import { isInRange } from './useStatisticsPeriod';
 import type { useStatisticsPreferences } from './useStatisticsPreferences';
 import type { DateRange, ItemScope } from './webshopStatistics';
-import { formatShare, getChange, getCountedProducts, getMetricValue, getOccupancy, getTotalCapacity, getTotals, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
+import { getCountedProducts, getOccupancy, getTotalCapacity } from './statisticsStock';
+import { getMetricValue, getTotals, StatisticsMetric, StatisticsPeriod } from './webshopStatistics';
 
 /** The numbers in the tabs above the chart, and which of them is chosen. */
 export function useStatisticsTotals({ orders, webshop, filtered, selected, scope, hasOrderFilter, period, periodRange, todayRange, preferences: { preferences, savePreferences }, comparison: { comparedTotals, isWithLater } }: {

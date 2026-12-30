@@ -10,7 +10,7 @@ import type { Ref } from 'vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { clearItems, containsFilter, getStatisticsFilterBuilders, hasFilter, splitStatisticsFilter, toggleItems, toggleOption } from './getStatisticsFilterBuilders';
 import { getAnswerFilterOptions, getAnswerOptions, getStatisticsFilterCompilers } from './statisticsQuestions';
-import { getDiscountCodes } from './webshopStatistics';
+import { getDiscountCodes } from './statisticsOrderRows';
 import type { ItemScope } from './webshopStatistics';
 
 /** The filters of the statistics, which are also set by choosing a row. `onChoose` is called after choosing one. */
@@ -33,7 +33,12 @@ export function useStatisticsFilters(preview: WebshopPreview, webshop: Readonly<
             filters.value = getStatisticsFilterBuilders(webshop.value ?? preview);
         }
     }
-    watch(webshop, refreshFilters);
+    watch(webshop, () => {
+        // An empty filter can be open in the filter sheet, which changes it. Opening the sheet again refreshes the filters.
+        if (!selectedUIFilter.value) {
+            refreshFilters();
+        }
+    });
 
     const { canFilter, activeFilterCount, editFilter, clearFilter } = useListFilter({ filterBuilders: () => filters.value.builders, selectedUIFilter });
 

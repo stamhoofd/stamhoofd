@@ -7,11 +7,14 @@ import { formatItems, formatTickets } from './formatStatistics';
 import type { StatisticsQuestion } from './statisticsQuestions';
 import { getAnswerRows } from './statisticsQuestions';
 import type { useStatisticsComparison } from './useStatisticsComparison';
-import type { DateRange, ItemScope, StatisticsCategory, StatisticsTotals } from './webshopStatistics';
-import { getCheckoutMoments, getDiscountCodes, getOptionMenus, getPaymentMethods, getPaymentStatuses, getProductsByCategory, getScansByCategory, hasSeveralCategories, StatisticsMetric } from './webshopStatistics';
+import type { DateRange, ItemScope, StatisticsTotals } from './webshopStatistics';
+import type { StatisticsCategory } from './statisticsProducts';
+import { getCheckoutMoments, getDiscountCodes, getPaymentMethods, getPaymentStatuses } from './statisticsOrderRows';
+import { getOptionMenus, getProductsByCategory, getScansByCategory, hasSeveralCategories } from './statisticsProducts';
+import { StatisticsMetric } from './webshopStatistics';
 
 /** The lists below the chart, such as the articles per category, the answers to questions and the payments. */
-export function useStatisticsLists({ preview, webshop, orders, filtered, selected, scope, questions, periodRange, metric, ticketsLoaded, totals, onlyTickets, showsStock, comparison: { comparedOrders, comparedTotals, isWithWebshop, isWithLater } }: {
+export function useStatisticsLists({ preview, webshop, orders, filtered, selected, scope, questions, periodRange, metric, ticketsLoaded, totals, onlyTickets, showsStock, comparison: { comparedOrders, comparedTotals, isWithWebshop, isWithLater, isOutdated } }: {
     preview: WebshopPreview;
     webshop: Readonly<Ref<PrivateWebshop | null>>;
     /** All orders, those that match the filters, and those that are also in the period. */
@@ -26,7 +29,7 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
     totals: Readonly<Ref<StatisticsTotals>>;
     onlyTickets: Readonly<Ref<boolean>>;
     showsStock: Readonly<Ref<boolean>>;
-    comparison: Pick<ReturnType<typeof useStatisticsComparison>, 'comparedOrders' | 'comparedTotals' | 'isWithWebshop' | 'isWithLater'>;
+    comparison: Pick<ReturnType<typeof useStatisticsComparison>, 'comparedOrders' | 'comparedTotals' | 'isWithWebshop' | 'isWithLater' | 'isOutdated'>;
 }) {
     const formatMissingScans = (amount: number) => periodRange.value ? $t('{count} niet gescand in deze periode', { count: Formatter.integer(amount) }) : $t('{count} niet gescand', { count: Formatter.integer(amount) });
 
@@ -90,6 +93,7 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
             showsScans.value ? $t('Bij gescande tickets tellen enkel tickets die al gemaakt zijn. Bij een overschrijving is dat pas na de betaling.') : '',
             isWithLater.value ? $t('{webshop} begon later met verkopen en had dus minder dagen. Daarom zie je geen verschil in procent.', { webshop: comparedOrders.value!.name }) : '',
             isWithWebshop.value && comparedOrders.value && !isWithLater.value ? $t('Van {webshop} tellen de bestellingen tot evenveel dagen na de eerste bestelling.', { webshop: comparedOrders.value.name }) : '',
+            comparedOrders.value && isOutdated.value ? $t('De nieuwste bestellingen van {webshop} konden niet geladen worden.', { webshop: comparedOrders.value.name }) : '',
             // Why the articles do not add up to the revenue
             data.some(order => order.deliveryPrice || order.administrationFee) ? $t('De omzet bevat ook leverings- en administratiekosten, de bedragen per artikel niet.') : '',
             data.some(order => order.appliedPercentageDiscount || order.fixedDiscount) ? $t('Een korting op de hele bestelling is afgetrokken van de omzet, maar niet van de bedragen per artikel.') : '',

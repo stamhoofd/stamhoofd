@@ -1,6 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-const interval = 15 * 1000;
 /** Reading many orders keeps the browser busy, so it then waits this many times longer than the last update took. */
 const pauseFactor = 10;
 
@@ -8,7 +7,7 @@ const pauseFactor = 10;
  * Calls `update` again and again while the page is visible and online, and right away when the user comes back to it.
  * `isLive` is false while the last update failed or there is no internet.
  */
-export function useLiveUpdates(update: () => Promise<void>) {
+export function useLiveUpdates(update: () => Promise<void>, interval = 15 * 1000) {
     const isLive = ref(false);
     const isStarted = ref(false);
     let timer: ReturnType<typeof setTimeout> | null = null;

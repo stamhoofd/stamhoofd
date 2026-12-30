@@ -6,13 +6,13 @@
                     <STThumbnail icon="box" variant="gray" v-bind="row.thumbnail" size="large" />
                 </template>
 
-                <button v-if="hasButtons(row)" type="button" class="name" @click.stop="emit('select', row)">
+                <STButton v-if="hasButtons(row)" variant="plain" @click.stop="emit('select', row)">
                     <STListItemTitle :title="row.name">
                         <template v-if="row.occupancy" #suffix>
                             <StatisticsOccupancy :occupancy="row.occupancy" />
                         </template>
                     </STListItemTitle>
-                </button>
+                </STButton>
                 <STListItemTitle v-else :title="row.name">
                     <template v-if="row.occupancy" #suffix>
                         <StatisticsOccupancy :occupancy="row.occupancy" />
@@ -20,11 +20,13 @@
                 </STListItemTitle>
                 <STSecondaryText v-if="row.description" :label="row.description" />
                 <template v-for="child of row.children?.slice(0, maximumChildren)" :key="child.id">
-                    <button v-if="hasButtons(row)" type="button" class="child" data-testid="statistics-price" @click.stop="emit('selectPrice', { id: child.id, name: getProductPriceName(row.name, child.name) })">
+                    <STButton v-if="hasButtons(row)" variant="plain" class="child" data-testid="statistics-price" @click.stop="emit('selectPrice', { id: child.id, name: getProductPriceName(row.name, child.name) })">
                         <STSecondaryText :label="getChildText(child)" />
-                        <STIcon v-if="child.soldOut" v-tooltip="$t('%12p')" class="sold-out" name="success" variant="success" :label="$t('%12p')" />
-                        <STIcon name="arrow-right-small" size="small" />
-                    </button>
+                        <template #suffix>
+                            <STIcon v-if="child.soldOut" v-tooltip="$t('%12p')" class="sold-out" name="success" variant="success" :label="$t('%12p')" />
+                            <STIcon name="arrow-right-small" size="small" class="arrow" />
+                        </template>
+                    </STButton>
                     <STSecondaryText v-else :label="getChildText(child)" />
                 </template>
                 <STSecondaryText v-if="row.children && row.children.length > maximumChildren" :label="$t('en nog {count} andere', { count: row.children.length - maximumChildren })" />
@@ -58,8 +60,8 @@ import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import StatisticsOccupancy from './StatisticsOccupancy.vue';
-import type { StatisticsRow } from './webshopStatistics';
-import { formatPart, formatShare } from './webshopStatistics';
+import type { StatisticsRow } from './statisticsRows';
+import { formatPart, formatShare } from './formatStatistics';
 
 /**
  * Rows with a number. The number goes from blue to purple-red: by the amount or price next to the other rows, or by the progress to the maximum of the row.
@@ -184,56 +186,21 @@ function getDetail(row: StatisticsRow) {
 @use '@stamhoofd/scss/base/variables' as *;
 @use '@stamhoofd/scss/base/text-styles' as *;
 
-// Chooses the article, for the keyboard and screen readers
-.name {
-    display: block;
-    text-align: left;
-    cursor: pointer;
-
-    &:focus-visible {
-        @include focus-outline;
-    }
-}
-
-// Selects the price instead of the article
+// Enough room for a finger
 .child {
-    display: flex;
-    align-items: center;
-    width: fit-content;
-    max-width: 100%;
-    text-align: left;
-    cursor: pointer;
-    touch-action: manipulation;
-
-    // Enough room for a finger
     @media (pointer: coarse) {
         min-height: 32px;
     }
+}
 
-    > .icon:not(.sold-out) {
-        color: $color-gray-1;
-    }
+.arrow {
+    color: $color-gray-1;
+}
 
-    > .sold-out {
-        --st-icon-size: 14.4px;
+.sold-out {
+    --st-icon-size: 14.4px;
 
-        margin-left: 4px;
-    }
-
-    @media (hover: hover) {
-        &:hover > * {
-            text-decoration: underline;
-            color: $color-dark;
-        }
-    }
-
-    &:active {
-        opacity: 0.4;
-    }
-
-    &:focus-visible {
-        @include focus-outline;
-    }
+    margin-left: 4px;
 }
 
 .statistics-rows {

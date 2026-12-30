@@ -7,6 +7,7 @@ import { Cart, CartItem, CartItemPrice, OrderData, Organization, Platform, Priva
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
+import { defineComponent, h } from 'vue';
 import { WebshopManager } from '../WebshopManager';
 import { Formatter } from '@stamhoofd/utility';
 import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from '../repositories/WebshopOrdersRepo';
@@ -20,6 +21,12 @@ beforeEach(async () => {
     await Storage.keyValue.removeItem('webshop-statistics');
 });
 
+/** Shows the values instead of drawing them. */
+const chartStub = defineComponent({
+    props: ['labels', 'values', 'compare'],
+    setup: props => () => h('div', { 'data-testid': 'chart' }, JSON.stringify({ labels: props.labels.length, compare: props.compare?.values })),
+});
+
 function renderStatistics(manager: WebshopManager, context: SessionContext) {
     // Without this the page also downloads the webshop, for the current stock
     vi.spyOn(manager, 'loadWebshop').mockImplementation(async () => await manager.loadWebshopIfNeeded(false));
@@ -28,7 +35,7 @@ function renderStatistics(manager: WebshopManager, context: SessionContext) {
         global: {
             provide: { $context: context },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
-            stubs: { STNavigationBar: true, IntervalChart: true },
+            stubs: { STNavigationBar: true, IntervalChart: chartStub },
             directives: { tooltip: () => {} },
         },
     });
@@ -464,6 +471,18 @@ test('loads again after a failure', async () => {
     await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 30');
 });
 
+test('[Regression] shows the page once a webshop without orders loads after a failure', async () => {
+    const { manager, context } = await openStatistics();
+    vi.spyOn(manager.orders, 'stream').mockResolvedValue(0);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.mocked(manager.orders.fetchAllUpdated).mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    manager.preview.meta.ticketType = WebshopTicketType.None;
+    renderStatistics(manager, context);
+    await expect.element(page.getByTestId('statistics-failed')).toBeInTheDocument();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 0');
+});
+
 test('[Regression] stops looking for new orders when the page is closed while it loads', async () => {
     const { manager, context } = await openStatistics();
     let finish!: () => void;
@@ -518,18 +537,21 @@ function daysAgo(days: number, hours = 0) {
 }
 
 /** Two webshops with orders of € 10, with the first one compared with the second one. */
-async function openComparison(dates: Date[], otherDates: Date[]) {
+async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 'Vorig jaar'], comparison }: { names?: [string, string]; comparison?: string | null } = {}) {
     const other = WebshopPreview.create({ id: crypto.randomUUID() });
-    other.meta.name = 'Vorig jaar';
+    other.meta.name = names[1];
+    other.createdAt = daysAgo(400);
     other.meta.ticketType = WebshopTicketType.SingleTicket;
     const context = new SessionContext(Organization.create({ webshops: [other] }), Platform.create({}));
     const manager = new WebshopManager(context, WebshopPreview.create({ id: crypto.randomUUID() }));
+    manager.preview.meta.name = names[0];
+    const webshop = PrivateWebshop.create({ meta: manager.preview.meta, products: [Product.create({ name: 'Toegang' })] });
     const otherManager = new WebshopManager(context, other);
     vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(WebshopManager.prototype, 'verifyOrderAccess').mockResolvedValue();
-    vi.spyOn(WebshopManager.prototype, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({}));
-    vi.spyOn(WebshopManager.prototype, 'loadWebshop').mockResolvedValue(PrivateWebshop.create({}));
-    vi.spyOn(WebshopOrdersRepo.prototype, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(WebshopManager.prototype, 'loadWebshopIfNeeded').mockResolvedValue(webshop);
+    vi.spyOn(WebshopManager.prototype, 'loadWebshop').mockResolvedValue(webshop);
+    const download = vi.spyOn(WebshopOrdersRepo.prototype, 'fetchAllUpdated').mockResolvedValue();
     const downloadTickets = vi.spyOn(WebshopTicketsRepo.prototype, 'fetchAllUpdated').mockResolvedValue();
     const read = vi.spyOn(WebshopOrdersRepo.prototype, 'stream');
     let result: ReturnType<typeof renderStatistics> | null = null;
@@ -542,10 +564,12 @@ async function openComparison(dates: Date[], otherDates: Date[]) {
     for (const [{ database, preview }, orderDates] of [[manager, dates], [otherManager, otherDates]] as const) {
         await new OrdersStore({ database }).putAll(orderDates.map((createdAt, index) => PrivateOrder.create({ id: `${preview.id}-${index}`, number: index + 1, webshopId: preview.id, createdAt, data: OrderData.create({ administrationFee: 10_0000 }) })));
     }
-    await Storage.keyValue.setItem('webshop-statistics-comparison-' + manager.preview.id, 'webshop:' + other.id);
+    if (comparison !== null) {
+        await Storage.keyValue.setItem('webshop-statistics-comparison-' + manager.preview.id, comparison ?? 'webshop:' + other.id);
+    }
     result = renderStatistics(manager, context);
-    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(2);
-    return { manager, otherManager, downloadTickets, revenue: page.getByRole('tab', { name: 'Omzet' }) };
+    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(comparison && !comparison.startsWith('webshop:') ? 1 : 2);
+    return { manager, otherManager, download, downloadTickets, revenue: page.getByRole('tab', { name: 'Omzet' }) };
 }
 
 test('[Regression] compares with the orders of another webshop, without its tickets', async () => {
@@ -598,4 +622,47 @@ test('[Regression] own dates that cannot be read do not reset the other choices'
     await Storage.keyValue.setItem('webshop-statistics-range-' + manager.preview.id, '{oops');
     renderStatistics(manager, context);
     await expect.element(page.getByRole('button', { name: 'Vandaag' })).toBeInTheDocument();
+});
+
+test('compares with a similar webshop by itself', async () => {
+    const { revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)], { names: ['Toneel 2027', 'Toneel 2026'], comparison: null });
+    await expect.element(revenue).toHaveTextContent('100%');
+    await expect.element(page.getByRole('button', { name: 'Vergelijken met: Toneel 2026' })).toBeInTheDocument();
+});
+
+test('does not compare with a similar webshop without orders', async () => {
+    const { revenue } = await openComparison([daysAgo(3)], [], { names: ['Toneel 2027', 'Toneel 2026'], comparison: null });
+    await expect.element(revenue).toHaveTextContent('€ 10');
+    await expect.element(page.getByRole('button', { name: 'Vergelijken met: Niet vergelijken' })).toBeInTheDocument();
+    await expect.element(revenue).not.toHaveTextContent('%');
+});
+
+test('does not compare with a similar webshop when the user turned that off', async () => {
+    const { revenue } = await openComparison([daysAgo(3)], [daysAgo(13)], { names: ['Toneel 2027', 'Toneel 2026'], comparison: 'none' });
+    await expect.element(revenue).toHaveTextContent('€ 10');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await expect.element(revenue).not.toHaveTextContent('%');
+});
+
+test('[Regression] follows the other webshop, and says when its newest orders are missing', async () => {
+    const { manager, otherManager, download, revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    await expect.element(revenue).toHaveTextContent('100%');
+    const order = PrivateOrder.create({ id: 'later', number: 2, webshopId: otherManager.preview.id, createdAt: daysAgo(12.5), data: OrderData.create({ administrationFee: 30_0000 }) });
+    await new OrdersStore({ database: otherManager.database }).putAll([order]);
+    await otherManager.settings.set(WebshopSettingsKeys.OrdersSyncCompleted, true);
+    const warning = page.getByText('De nieuwste bestellingen van Vorig jaar konden niet geladen worden.');
+    await expect.element(warning).not.toBeInTheDocument();
+    download.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(revenue).toHaveTextContent('€ 40');
+    await expect.element(warning).toBeInTheDocument();
+});
+
+test('[Regression] after today, last year does not repeat the orders of this year', async () => {
+    await Storage.keyValue.setItem('webshop-statistics', JSON.stringify({ period: StatisticsPeriod.Year, display: 'Month' }));
+    await openComparison([daysAgo(200), daysAgo(20), daysAgo(500)], [], { comparison: 'year' });
+    const getChart = () => JSON.parse(page.getByTestId('chart').element().textContent!) as { labels: number; compare?: (number | null)[] };
+    await expect.poll(() => getChart().compare?.reduce((total, value) => total! + (value ?? 0), 0)).toBe(10_0000);
+    expect(getChart().labels).toBeLessThanOrEqual(13);
 });

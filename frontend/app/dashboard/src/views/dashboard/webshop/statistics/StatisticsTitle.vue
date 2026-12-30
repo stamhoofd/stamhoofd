@@ -1,10 +1,12 @@
 <template>
     <STTitle :level="2">
         <span class="statistics-title">
-            <button v-if="selectable" type="button" class="name" data-testid="statistics-category" @click="emit('select')">
+            <STButton v-if="selectable" variant="plain" data-testid="statistics-category" @click="emit('select')">
                 {{ title }}
-                <STIcon name="arrow-right-small" size="small" />
-            </button>
+                <template #suffix>
+                    <STIcon name="arrow-right-small" size="small" class="arrow" />
+                </template>
+            </STButton>
             <template v-else>
                 {{ title }}
             </template>
@@ -45,34 +47,7 @@ const emit = defineEmits<{ clear: []; select: [] }>();
     max-width: 100%;
 }
 
-// Changes the filter
-.name {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 100%;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-    touch-action: manipulation;
-
-    > .icon {
-        color: $color-gray-1;
-    }
-
-    @media (hover: hover) {
-        &:hover {
-            opacity: 0.6;
-        }
-    }
-
-    &:active {
-        opacity: 0.4;
-    }
-
-    &:focus-visible {
-        @include focus-outline;
-    }
+.arrow {
+    color: $color-gray-1;
 }
 </style>

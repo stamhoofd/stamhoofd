@@ -230,3 +230,18 @@ export const TouchArea: Story = {
             </div>`,
     }),
 };
+
+/** A line of text or a title that can be clicked, with the style it already has. */
+export const Plain: Story = {
+    render: () => ({
+        components: { STButton, STIcon },
+        template: `
+            <div style="display: grid; gap: 16px">
+                <h2 style="margin: 0">
+                    <STButton variant="plain">Tickets<template #suffix><STIcon name="arrow-right-small" size="small" /></template></STButton>
+                </h2>
+                <STButton variant="plain">105 × Volwassene · € 1.260<template #suffix><STIcon name="arrow-right-small" size="small" /></template></STButton>
+                <STButton variant="plain" disabled>33 × Kind · € 231</STButton>
+            </div>`,
+    }),
+};

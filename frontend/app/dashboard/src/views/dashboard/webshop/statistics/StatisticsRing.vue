@@ -7,7 +7,7 @@
 
 <script lang="ts" setup>
 import STProgressRing from '@stamhoofd/ui/feedback/STProgressRing.vue';
-import { formatShare } from './webshopStatistics';
+import { formatShare } from './formatStatistics';
 
 /** A small ring with its percentage. */
 withDefaults(defineProps<{

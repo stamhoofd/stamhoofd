@@ -43,8 +43,9 @@ const props = withDefaults(defineProps<{
      * radius and shadow of an STDropdown. With only an `icon` it is a square, and needs a `label`.
      * `photo` is a pill on top of a photo: yellow text on a dark, see-through background, in both themes.
      * `icon` shows only the icon, and needs a `label`.
+     * `plain` has no look of its own: for a title or a line of text that can be clicked, and keeps the style of its content.
      */
-    variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'photo' | 'text' | 'icon';
+    variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'photo' | 'text' | 'icon' | 'plain';
     /**
      * Primary, secondary, destructive and outline buttons are 28 px (small), 36 px (medium) or 40 px (large).
      * Photo buttons always have the same size. Text and icon buttons have a small size, and look the same as medium and large.
@@ -106,6 +107,7 @@ const variantClasses = {
     photo: ['photo'],
     text: ['text'],
     icon: ['icon'],
+    plain: ['plain'],
 } as const;
 
 const classes = computed(() => [
@@ -196,6 +198,40 @@ function onClick(event: MouseEvent) {
 
     &[data-size='large'] {
         height: 40px;
+    }
+}
+
+.button.st-button.plain {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: fit-content;
+    max-width: 100%;
+    font: inherit;
+    text-align: left;
+
+    > span {
+        min-width: 0;
+    }
+
+    @media (hover: hover) {
+        &:hover:not(:disabled, .disabled) {
+            opacity: 0.6;
+        }
+    }
+
+    &:active:not(:disabled, .disabled) {
+        opacity: 0.4;
+    }
+
+    &:focus-visible {
+        @include focus-outline;
+    }
+
+    &:disabled,
+    &.disabled {
+        opacity: 0.4;
+        cursor: default;
     }
 }
 

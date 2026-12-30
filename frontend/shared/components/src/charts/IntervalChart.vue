@@ -39,6 +39,7 @@ Chart.register(LineController, LineElement, PointElement, CategoryScale, LinearS
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const colors = useTemplateRef<HTMLElement>('colors');
 let chart: Chart | null = null;
+let theme: ReturnType<typeof readColors>;
 
 const fontFamily = 'Metropolis, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
@@ -61,7 +62,7 @@ const cursor: Plugin = {
         }
         const { ctx, chartArea } = chart;
         ctx.save();
-        ctx.fillStyle = readColors().cursorLine;
+        ctx.fillStyle = theme.cursorLine;
         ctx.fillRect(active.element.x - 0.5, chartArea.top, 1, chartArea.bottom - chartArea.top);
         ctx.restore();
     },
@@ -116,7 +117,7 @@ function skipLabels(axis: Scale, font: string) {
 }
 
 /** From left to right, from the primary to the secundary color. */
-function getFill({ chart: { ctx, chartArea } }: ScriptableContext<'line'>, theme: ReturnType<typeof readColors>) {
+function getFill({ chart: { ctx, chartArea } }: ScriptableContext<'line'>) {
     // Without a size before the first layout
     if (!chartArea) {
         return 'transparent';
@@ -127,7 +128,7 @@ function getFill({ chart: { ctx, chartArea } }: ScriptableContext<'line'>, theme
     return gradient;
 }
 
-function getDatasets(theme: ReturnType<typeof readColors>): ChartDataset<'line'>[] {
+function getDatasets(): ChartDataset<'line'>[] {
     const last = props.values.findLastIndex(value => value !== null);
     const series = [
         { label: props.label, values: props.values, color: theme.primary, main: true },
@@ -148,7 +149,7 @@ function getDatasets(theme: ReturnType<typeof readColors>): ChartDataset<'line'>
         // Shows points on the edge as a whole
         clip: pointSpace,
         fill: main,
-        backgroundColor: context => getFill(context, theme),
+        backgroundColor: getFill,
         // The last value stands out: the other line can continue after it
         pointRadius: ({ dataIndex }) => main && dataIndex === last ? 3 : 0,
         pointHoverRadius: 4,
@@ -169,10 +170,10 @@ function draw() {
     if (!canvas.value) {
         return;
     }
-    const theme = readColors();
+    theme = readColors();
     const font = { family: fontFamily, size: 11, weight: '500' };
     chart = new Chart(canvas.value, {
-        data: { labels: props.labels, datasets: getDatasets(theme) },
+        data: { labels: props.labels, datasets: getDatasets() },
         plugins: [straighten, cursor],
         options: {
             maintainAspectRatio: false,
