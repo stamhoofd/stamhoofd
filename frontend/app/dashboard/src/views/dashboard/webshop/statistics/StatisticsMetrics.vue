@@ -29,7 +29,10 @@
                         </span>
                         <span class="detail">
                             <STSkeleton v-if="loading" class="detail-skeleton" />
-                            <span v-else-if="metric.detail" class="description" :data-testid="metric.detailTestId">{{ metric.detail }}</span>
+                            <template v-else>
+                                <span v-if="metric.detail" class="description" :data-testid="metric.detailTestId">{{ metric.detail }}</span>
+                                <span v-if="metric.secondDetail" class="description">{{ metric.secondDetail }}</span>
+                            </template>
                         </span>
                     </button>
                 </div>
@@ -70,6 +73,8 @@ const props = defineProps<{
         progress?: { share: number; text: string };
         /** The earlier value in a comparison, or something else about the total. */
         detail?: string;
+        /** Below the earlier value in a comparison, such as what still has to be paid. */
+        secondDetail?: string;
         testId?: string;
         detailTestId?: string;
     }[];

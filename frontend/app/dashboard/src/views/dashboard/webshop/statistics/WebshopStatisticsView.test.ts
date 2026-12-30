@@ -85,7 +85,8 @@ test.each([[499_0000, false], [501_0000, true]])('[Regression] only asks for a r
     // Asked five seconds after the statistics are loaded
     const delayed = () => timeout.mock.calls.filter(([, delay]) => delay === 5000).map(([handler]) => handler as () => void);
     if (asksReview) {
-        await expect.poll(() => delayed().length).toBeGreaterThan(0);
+        // The page also waits at most five seconds for the comparison
+        await expect.poll(() => delayed().length).toBe(2);
     } else {
         await new Promise(resolve => setTimeout(resolve, 300));
     }
@@ -411,6 +412,19 @@ test('choosing an article only counts that article, until the choice is cleared'
     await expect.element(revenue).toHaveTextContent('€ 30');
 });
 
+test('[Regression] a phone also shows which article is chosen', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(393, 852);
+    onTestFinished(async () => {
+        await page.viewport(innerWidth, innerHeight);
+    });
+    const { manager, context } = await openStatistics();
+    renderStatistics(manager, context);
+    await page.getByTestId('statistics-product-row').filter({ hasText: 'Toegang' }).click();
+    await expect.element(page.getByTestId('filter-pill')).toHaveTextContent('Toegang');
+    await expect.element(page.getByTestId('graph-value')).toHaveTextContent('€ 10');
+});
+
 test('shows a new scan by itself', async () => {
     const { manager, context, ticket } = await openStatistics();
     renderStatistics(manager, context);
@@ -520,7 +534,8 @@ async function openComparison(dates: Date[], otherDates: Date[]) {
 
 test('[Regression] compares with the orders of another webshop, without its tickets', async () => {
     const { revenue, downloadTickets } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)]);
-    await expect.element(revenue).toHaveTextContent(/€ 20.*100%.*€ 10/);
+    // Nothing is paid yet, which stays visible next to the comparison
+    await expect.element(revenue).toHaveTextContent(/€ 20.*100%.*€ 10.*€ 20 openstaand/);
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(downloadTickets).not.toHaveBeenCalled();
     await expect.element(revenue).toHaveTextContent('100%');

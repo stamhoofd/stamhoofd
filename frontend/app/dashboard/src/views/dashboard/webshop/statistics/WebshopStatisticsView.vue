@@ -9,7 +9,7 @@
                     {{ $t('%Pa') }}
                 </STTitle>
                 <div v-if="orders || !failed" ref="controls" class="statistics-controls" :data-loading="isReady ? undefined : ''">
-                    <STFilterButton v-if="canFilter" ref="filterButton" :active="filterButtonActive" @click="openFilter" />
+                    <STFilterButton v-if="canFilter" ref="filterButton" @click="openFilter" />
                     <StatisticsDropdownButton v-model="period" :options="periodOptions" icon="calendar" :label="$t('%Ah')" :text="customRangeText" :range="customRange" :next="comparisonOptions.length > 1 ? comparisonChoice : undefined" />
                     <StatisticsDropdownButton v-if="display" v-model="display" :options="displayOptions" icon="stats" :label="$t('Weergave')" />
                     <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : comparisonName ? undefined : $t('Vergelijken met')" class="comparison">
@@ -19,7 +19,7 @@
             </div>
         </template>
 
-        <ListFilterPills :filter="pillsFilter" @add="editFilter" />
+        <ListFilterPills class="active-filters" :filter="activeFilters" @add="editFilter" />
 
         <STEmptyState v-if="failed && !orders" icon="stats" :title="$t('De statistieken konden niet geladen worden')" :description="errorText" data-testid="statistics-failed">
             <template #actions>
@@ -132,7 +132,7 @@ import { reportBrowserException, reportCaughtException } from '@stamhoofd/compon
 import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import ListFilterPills from '@stamhoofd/components/filters/components/ListFilterPills.vue';
 import { useListFilter } from '@stamhoofd/components/filters/components/useListFilter.ts';
-import type { GroupUIFilter } from '@stamhoofd/components/filters/GroupUIFilter.ts';
+import { GroupUIFilter } from '@stamhoofd/components/filters/GroupUIFilter.ts';
 import type { MultipleChoiceFilterBuilder } from '@stamhoofd/components/filters/MultipleChoiceUIFilter.ts';
 import { MultipleChoiceUIFilterOption } from '@stamhoofd/components/filters/MultipleChoiceUIFilter.ts';
 import type { RelationFilterBuilder } from '@stamhoofd/components/filters/RelationUIFilter.ts';
@@ -220,7 +220,9 @@ function openFilter(event: MouseEvent) {
     return editFilter(event);
 }
 
-const { canFilter, pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => filters.value.builders, selectedUIFilter });
+const { canFilter, activeFilterCount, editFilter, clearFilter } = useListFilter({ filterBuilders: () => filters.value.builders, selectedUIFilter });
+/** Also shown on a phone, unlike above a table: a tap on a row sets a filter, and every number is then about something else. */
+const activeFilters = computed(() => selectedUIFilter.value instanceof GroupUIFilter && selectedUIFilter.value.filters.length ? selectedUIFilter.value : null);
 
 const activeFilter = computed(() => splitStatisticsFilter(selectedUIFilter.value, filters.value));
 const scope = computed(() => activeFilter.value.scope);
@@ -551,9 +553,10 @@ function formatAxis(value: number, metric: StatisticsMetric) {
     return `${isPrice ? '€\u00A0' : ''}${Formatter.float(thousands, { maximumFractionDigits: 2 })}k`;
 }
 
-function getDetail(id: StatisticsMetric): { comparison?: { trend: 'up' | 'down' | 'same'; percentage: number | null }; progress?: { share: number; text: string }; detail?: string } {
+function getDetail(id: StatisticsMetric): { comparison?: { trend: 'up' | 'down' | 'same'; percentage: number | null }; progress?: { share: number; text: string }; detail?: string; secondDetail?: string } {
     const { openBalance, orders, items, ticketItems } = totals.value;
     const { tickets, scannedTickets, onlyVouchers } = scanTotals.value;
+    const openText = openBalance > 0 && !scope.value ? $t('{price} openstaand', { price: Formatter.price(openBalance) }) : undefined;
     if (comparedTotals.value && id !== StatisticsMetric.Scans) {
         const before = getMetricValue(comparedTotals.value, id);
         const value = getMetricValue(totals.value, id);
@@ -561,11 +564,12 @@ function getDetail(id: StatisticsMetric): { comparison?: { trend: 'up' | 'down' 
         return {
             comparison: isComparedWithLater.value ? undefined : { trend: value === before || percentage === 0 ? 'same' : value > before ? 'up' : 'down', percentage },
             detail: formatMetric(before, id),
+            secondDetail: id === StatisticsMetric.Revenue ? openText : undefined,
         };
     }
     switch (id) {
         case StatisticsMetric.Revenue:
-            return openBalance > 0 && !scope.value ? { detail: $t('{price} openstaand', { price: Formatter.price(openBalance) }) } : {};
+            return { detail: openText };
         case StatisticsMetric.Orders:
             return ordersToday.value && period.value !== StatisticsPeriod.Today ? { detail: $t('{count} vandaag', { count: Formatter.integer(ordersToday.value) }) } : {};
         case StatisticsMetric.Items:
@@ -1074,6 +1078,13 @@ onBeforeUnmount(() => {
 
     > :deep(h1) {
         padding-bottom: 0;
+    }
+}
+
+// The line at the top of the card is right below it on a phone
+.active-filters {
+    @media (max-width: 600px) {
+        padding-bottom: 8px;
     }
 }
 
