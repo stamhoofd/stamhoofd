@@ -24,4 +24,6 @@ The letters in the images are thicker than in the app: macOS and Linux draw the 
 1. Export the plan in the dashboard and place the `.plan` file in `fixtures`. This repository is public: only use invented halls, never the plan of an association.
 2. Run the test with `--update` and check the new images.
 
-Keep existing files as they are. They also prove that a plan that was exported with an older version can still be imported. Do not export them again with a newer version, but add another file.
+If the plan uses a field that is not released yet (`...NextVersion`), the `version` in its `plan.json` is the number of the next release. When there is a release before your change is merged, that number is taken and the test no longer reads the new field: raise the `version` to `ReleasedVersion + 1` again before you merge.
+
+Keep existing files that are merged as they are. They also prove that a plan that was exported with an older version can still be imported. Do not export them again with a newer version, but add another file.
