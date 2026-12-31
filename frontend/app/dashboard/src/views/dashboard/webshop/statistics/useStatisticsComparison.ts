@@ -36,7 +36,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
     const { scope, filtered, applyFilter, hasPaymentStatusFilter } = filters;
     const webshops = useComparableWebshops(webshopManager.preview.id);
     // Compared with until the user makes a choice, so nobody has to discover that comparing is possible
-    const { similarWebshopId, findSimilarWebshop } = useSimilarWebshop(webshops);
+    const { similarWebshopId, findSimilarWebshop, chooseNextWebshop } = useSimilarWebshop(webshops);
 
     /**
      * Another webshop has other pick-up methods, questions and dates, so many filters would give wrong numbers there. The
@@ -108,9 +108,10 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
     watch(compared, (compared) => {
         // Such as a webshop that was only made to try something
         if (compared && !compared.orders.length && isAutomatic.value) {
-            similarWebshopId.value = null;
+            chooseNextWebshop();
         }
-    });
+        // Immediately, so the page keeps loading until the next webshop is loaded
+    }, { flush: 'sync' });
 
     /** Whether the other webshop never had the chosen articles. A zero would then look as if it sold none of them. */
     const isMissingArticles = computed(() => {
