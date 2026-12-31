@@ -131,6 +131,24 @@ test('refreshes everything that was loaded, and keeps showing it in the meantime
     expect(nextPage.value).toBe(next);
 });
 
+test('loads the next page after refreshing, when someone scrolled to the end in the meantime', async () => {
+    const { events, reset, loadMore, refresh } = useAttendanceComparison(['amira']);
+    request.mockResolvedValueOnce(respond(['a'], next));
+    await reset(null);
+
+    let finish = (_: unknown) => {};
+    request.mockReturnValueOnce(new Promise((resolve) => {
+        finish = resolve;
+    })).mockResolvedValueOnce(respond(['b']));
+    const refreshing = refresh();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await loadMore();
+    expect(request).toHaveBeenCalledTimes(2);
+    finish(respond(['a'], next));
+    await refreshing;
+    expect(events.value.map(e => e.id)).toEqual(['a', 'b']);
+});
+
 test('loads again when the filter changed during a save', async () => {
     const { get, reset, change } = await initChanges();
     let finish = (_: unknown) => {};

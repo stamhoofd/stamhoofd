@@ -23,6 +23,8 @@ export function useAttendanceComparison(memberIds: string[]) {
     let first: LimitedFilteredRequest | null = null;
     /** The last started load: an older one no longer changes anything. */
     let loading: object | null = null;
+    /** Someone scrolled to the end while something else was loading. */
+    let needsMore = false;
     /** Changes are saved one by one, so the last choice for a member always wins. */
     let queue: Promise<unknown> = Promise.resolve();
 
@@ -43,7 +45,9 @@ export function useAttendanceComparison(memberIds: string[]) {
     }
 
     async function loadMore() {
-        if (next.value && !loading && !error.value) {
+        if (loading) {
+            needsMore = true;
+        } else if (next.value && !error.value) {
             await load(next.value, 1);
         }
     }
@@ -56,6 +60,10 @@ export function useAttendanceComparison(memberIds: string[]) {
                 await load(first, Math.max(1, events.value.length + (loading ? 1 : 0)), { replace: true });
             }
         });
+        if (needsMore && !loading) {
+            // The number of events can stay the same, so the table does not ask again
+            await loadMore();
+        }
     }
 
     async function requestPage(page: LimitedFilteredRequest, owner: object): Promise<PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest>> {
@@ -87,6 +95,7 @@ export function useAttendanceComparison(memberIds: string[]) {
         let loaded: EventAttendanceResults[] = [];
         const current = {};
         loading = current;
+        needsMore = false;
         try {
             while (page && loaded.length < minimum) {
                 const data = await requestPage(page, owner);

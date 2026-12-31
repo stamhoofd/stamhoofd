@@ -686,15 +686,24 @@ const allowNonMembers = computed({
     }),
 });
 
+/**
+ * An event of before attendance existed shows who is coming, so it still needs the default of the organization. Only the first
+ * time, and never to show it again: that would overwrite the choice of someone.
+ */
+let needsDefaultVisibility = !props.fillTypeDefaults && !props.event.meta.attendanceEnabled;
+
 const attendanceEnabled = computed({
     get: () => patched.value.meta.attendanceEnabled,
-    set: attendanceEnabled => addPatch({
-        meta: EventMeta.patch({
-            attendanceEnabled,
-            // An event of before starts with the default of the organization
-            ...(attendanceEnabled && !props.event.meta.attendanceEnabled ? { showAttendances: externalOrganization.value?.meta.showAttendances ?? true } : {}),
-        }),
-    }),
+    set: (attendanceEnabled) => {
+        const patch = EventMeta.patch({ attendanceEnabled });
+        if (attendanceEnabled && needsDefaultVisibility && externalOrganization.value) {
+            needsDefaultVisibility = false;
+            if (!externalOrganization.value.meta.showAttendances) {
+                patch.showAttendances = false;
+            }
+        }
+        addPatch({ meta: patch });
+    },
 });
 
 const attendanceByMembers = computed({

@@ -29,16 +29,18 @@ beforeEach(() => {
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
-function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null }: {
+function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null, showAttendances = true }: {
     event?: Partial<Event>;
     props: { isNew: boolean; fillTypeDefaults?: boolean };
     flags?: string[];
     permissions?: Permissions;
     globalPermissions?: Permissions | null;
+    /** The default of the organization */
+    showAttendances?: boolean;
 }) {
     const organization = Organization.create({
         name: 'Demokoor',
-        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert] }),
+        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert], showAttendances }),
         privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flags }),
     });
     const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
@@ -148,6 +150,33 @@ test('with only attendance, the defaults of a type are not filled in', async () 
     expect(typeDropdown().elements()).toHaveLength(0);
     await page.getByText($t('Aanwezigheden bijhouden')).click();
     expect(valuesOf(await saved())).toEqual({ typeId: rehearsal.id, attendanceEnabled: true, attendanceByMembers: true, visible: true, location: null });
+});
+
+test.each([
+    { isNew: true, showAttendances: true },
+    { isNew: true, showAttendances: false },
+    { isNew: false, showAttendances: true },
+    { isNew: false, showAttendances: false },
+])('turning attendance on again keeps the choice who sees who is coming (new: $isNew, default: $showAttendances)', async ({ isNew, showAttendances }) => {
+    const { saved } = setup({ props: { isNew, fillTypeDefaults: isNew }, flags: [attendanceFeatureFlag], event: { typeId: rehearsal.id }, showAttendances });
+    const toggleAttendance = async () => await page.getByText($t('Aanwezigheden bijhouden')).click();
+    const checkbox = page.getByTestId('show-attendances').getByRole('checkbox');
+    await toggleAttendance();
+    await expect.element(checkbox).toHaveProperty('checked', showAttendances);
+
+    await page.getByTestId('show-attendances').click();
+    await toggleAttendance();
+    await expect.element(checkbox).not.toBeInTheDocument();
+    await toggleAttendance();
+    await expect.element(checkbox).toHaveProperty('checked', !showAttendances);
+    expect((await saved()).meta.showAttendances).toBe(!showAttendances);
+});
+
+test('an activity that hides who is coming still does when attendance is turned on again', async () => {
+    const { saved } = setup({ props: { isNew: false }, event: { meta: EventMeta.create({ showAttendances: false }) } });
+    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    const { attendanceEnabled, showAttendances } = (await saved()).meta;
+    expect({ attendanceEnabled, showAttendances }).toEqual({ attendanceEnabled: true, showAttendances: false });
 });
 
 test('a national activity only has the types of the platform, and no attendance', async () => {
