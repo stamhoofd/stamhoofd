@@ -9,8 +9,11 @@ import { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import type { Ref } from 'vue';
 import { ref, watch } from 'vue';
 
-/** Sent with the OwnAttendance[] of one event, after the user answered or opened that event. */
+/** Sent with an OwnAttendancesChange, after the user answered or opened that event. */
 export const ownAttendancesChanged = 'own-attendances-changed';
+
+/** Everyone who can answer for the event: empty when nobody can anymore. */
+export type OwnAttendancesChange = { eventId: string; attendances: OwnAttendance[] };
 
 /**
  * Whether the members of the current user are coming to the upcoming events.
@@ -54,10 +57,9 @@ export function useOwnAttendances(isEnabled: Ref<boolean>): Ref<OwnAttendance[]>
     // Someone who registered can answer for more events
     useGlobalEventListener('members-added', load);
 
-    useGlobalEventListener<OwnAttendance[]>(ownAttendancesChanged, (changed) => {
-        const eventIds = changed.map(a => a.eventId);
-        eventIds.forEach(id => changedEvents.add(id));
-        attendances.value = [...attendances.value.filter(a => !eventIds.includes(a.eventId)), ...changed];
+    useGlobalEventListener<OwnAttendancesChange>(ownAttendancesChanged, ({ eventId, attendances: changed }) => {
+        changedEvents.add(eventId);
+        attendances.value = [...attendances.value.filter(a => a.eventId !== eventId), ...changed];
     });
 
     return attendances;

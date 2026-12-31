@@ -4,7 +4,7 @@ import { Address, Event, EventLocation, EventMeta, Organization, OrganizationEve
 import { EventTypeDefaults, PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { Country } from '@stamhoofd/types/Country';
 import { beforeEach, expect, test } from 'vitest';
-import type { Ref } from 'vue';
+import type { MaybeRef, Ref } from 'vue';
 import { effectScope, nextTick, ref } from 'vue';
 import { useFillEventTypeDefaults } from './useFillEventTypeDefaults';
 
@@ -29,7 +29,7 @@ beforeEach(() => {
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
-function setup({ typeId = rehearsal.id, organizationId = organization.id as string | null, loaded = organization as Organization | null, hasAttendance = true, hasEventTypes = true } = {}) {
+function setup({ typeId = rehearsal.id, organizationId = organization.id as string | null, loaded = organization as Organization | null, hasAttendance = true as MaybeRef<boolean>, hasEventTypes = true as MaybeRef<boolean> } = {}) {
     const event = Event.create({ organizationId, typeId });
     const { patched, addPatch } = usePatch(event);
     const eventOrganization = ref(loaded) as Ref<Organization | null>;
@@ -129,6 +129,19 @@ test('only fills in whether the organization shows who is coming when it has att
     const hidden = organization.patch({ meta: OrganizationMetaData.patch({ showAttendances: false }) });
     expect(setup({ loaded: hidden, hasAttendance: false }).showAttendances()).toBe(true);
     expect(setup({ loaded: hidden, hasEventTypes: false }).showAttendances()).toBe(false);
+});
+
+test('an organization without the features does not keep what was filled in for another one', async () => {
+    const hasFeatures = ref(true);
+    const { values, eventOrganization, addPatch } = setup({ hasAttendance: hasFeatures, hasEventTypes: hasFeatures });
+    expect(values()).toMatchObject({ attendanceEnabled: true, location: 'Zaal De Kring' });
+
+    const other = Organization.create({ name: 'Andere' });
+    addPatch({ organizationId: other.id });
+    eventOrganization.value = other;
+    hasFeatures.value = false;
+    await nextTick();
+    expect(values()).toMatchObject({ attendanceEnabled: false, location: null });
 });
 
 test('waits until the organization is loaded', async () => {

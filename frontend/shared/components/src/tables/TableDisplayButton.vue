@@ -4,7 +4,7 @@
         :label="$t('%1Zb')"
         icon="sliders"
         :active="!preferences.isDefaultGrouping.value"
-        :active-description="$t('%aOp')"
+        :active-description="preferences.grouping.value ? $t('%aOp') : $t('Niet gegroepeerd')"
         @click="show"
     />
 </template>

@@ -25,7 +25,7 @@ afterEach(() => {
 async function init() {
     const saved = { answer: Maybe as AttendanceAnswer | null, reason: 'Hangt af van mijn werk' as string | null };
     const getResponse = () => ({ data: MemberEventAttendance.create({ canAnswer: true, own: [OwnAttendance.create({ eventId: 'event', memberId: 'amira', firstName: 'Amira', ...saved })] }) });
-    const requests: { body: AttendanceAnswerRequest; succeed: () => void; fail: () => void }[] = [];
+    const requests: { body: AttendanceAnswerRequest; succeed: () => void; fail: () => void; loseResponse: () => void }[] = [];
     let get = () => Promise.resolve(getResponse());
     /** The next time everything is read, the response has what was saved then but arrives later. */
     const respondLate = () => {
@@ -50,12 +50,19 @@ async function init() {
     const request = ({ method, body }: { method: string; body: AttendanceAnswerRequest }) => method === 'GET'
         ? get()
         : new Promise((resolve, reject) => {
+                const save = () => {
+                    const { answer, reason } = body;
+                    Object.assign(saved, { answer, reason: answer === Present ? null : reason === undefined ? saved.reason : reason });
+                };
                 requests.push({
                     body,
                     succeed: () => {
-                        const { answer, reason } = body;
-                        Object.assign(saved, { answer, reason: answer === Present ? null : reason === undefined ? saved.reason : reason });
+                        save();
                         resolve(getResponse());
+                    },
+                    loseResponse: () => {
+                        save();
+                        reject(new SimpleError({ code: 'network_timeout', message: 'Timeout' }));
                     },
                     fail: () => reject(new SimpleError({ code: 'network_error', message: 'Network error' })),
                 });
@@ -115,6 +122,16 @@ test('goes back to the saved answer when several answers fail, and shows the err
 
     expect(own()).toEqual({ answer: Maybe, reason: 'Hangt af van mijn werk' });
     expect(Toast.prototype.show).toHaveBeenCalledTimes(2);
+});
+
+test('shows the answer that was saved after all when the response got lost', async () => {
+    const { requests, own, answer, waitForRequest } = await init();
+    const absent = answer(Absent);
+    await waitForRequest(1);
+    requests[0].loseResponse();
+    await absent;
+    expect(Toast.prototype.show).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(own().answer).toBe(Absent));
 });
 
 test('an error when saving a reason goes to its dialog, without a toast', async () => {

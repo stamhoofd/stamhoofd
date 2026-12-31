@@ -27,7 +27,7 @@
                 <STThumbnail v-else-if="selected?.image" :src="selected.image" :icon="selected.icon" :size="size === 'small' ? 'small' : 'medium'" />
                 <STThumbnail v-else-if="selected?.color && (selected.icon || selected.svg)" filled :icon="selected.icon" :svg="selected.svg" :color="selected.color" :size="size === 'small' ? 'small' : 'medium'" />
                 <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
-                <span v-if="!iconOnly || !selected?.icon" class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
+                <span v-if="!iconOnly || !(selected?.icon || selected?.svg)" class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
             </button>
             <!-- A browser can only fill in a select, and skips it when it is not displayed -->
             <select v-if="autocomplete" v-model="mappedValue" class="autofill" :autocomplete="autocomplete" :disabled="disabled" tabindex="-1" aria-hidden="true">

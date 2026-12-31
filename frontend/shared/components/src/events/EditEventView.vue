@@ -302,7 +302,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
-import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
+import { useExternalOrganization, useLoadOrganization } from '#groups/hooks/useExternalOrganization.ts';
 import AttendanceByMembersListItem from '#attendance/AttendanceByMembersListItem.vue';
 import AddressInput from '#inputs/AddressInput.vue';
 import AgeInput from '#inputs/AgeInput.vue';
@@ -336,6 +336,7 @@ import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
+import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
 import JumpToContainer from '../containers/JumpToContainer.vue';
 import { useErrors } from '../errors/useErrors';
@@ -384,6 +385,10 @@ const platform = usePlatform();
 const eventPermissions = useEventPermissions();
 const getFeatureFlag = useFeatureFlag();
 
+/** With the private settings, such as the feature flags. The admin app chooses an organization without them. */
+const fullOrganization = ref(null) as Ref<Organization | null>;
+const loadOrganization = useLoadOrganization();
+
 const { externalOrganization, choose: chooseOrganizer } = useExternalOrganization(
     computed({
         get: () => patched.value.organizationId,
@@ -391,7 +396,19 @@ const { externalOrganization, choose: chooseOrganizer } = useExternalOrganizatio
             organizationId,
         }),
     }),
+    fullOrganization,
 );
+
+watch(externalOrganization, async (chosen) => {
+    if (!chosen || organization.value || chosen.privateMeta || fullOrganization.value?.id === chosen.id) {
+        return;
+    }
+    try {
+        fullOrganization.value = await loadOrganization(chosen.id);
+    } catch (e) {
+        reportCaughtException('browser.components.edit_event_view')(e);
+    }
+}, { immediate: true });
 
 // In the admin app, the organization of the event is not the one of the context
 const hasAttendance = computed(() => hasAttendanceFeature({ platform: platform.value, organization: externalOrganization.value }));
@@ -466,24 +483,43 @@ function getDefaultTypeId() {
     return null;
 }
 
+/** What we replaced below, for when that type is available again: when the activity is no longer national for example. */
+let replaced: { typeId: string; startDate: Date; endDate: Date; correctedEndDate: Date } | null = null;
+
 // Auto correct invalid types
 watchEffect(() => {
+    const previous = replaced;
+    if (previous && eventTypes.value.some(e => e.id === previous.typeId)) {
+        replaced = null;
+        const { startDate, endDate } = patched.value;
+        const hasSameDates = startDate.getTime() === previous.startDate.getTime() && endDate.getTime() === previous.correctedEndDate.getTime();
+        addPatch({ typeId: previous.typeId, ...(hasSameDates ? { endDate: previous.endDate } : {}) });
+    }
+
     const t = type.value;
     if (!t) {
         const defaultTypeId = getDefaultTypeId();
         if (defaultTypeId) {
+            const { typeId, startDate, endDate } = patched.value;
+            if (typeId) {
+                replaced ??= { typeId, startDate, endDate, correctedEndDate: endDate };
+            }
             addPatch({ typeId: defaultTypeId });
         }
 
         return;
     }
 
+    const isCorrected = !!replaced && patched.value.endDate.getTime() === replaced.correctedEndDate.getTime();
     if (t.minimumDays !== null && t.minimumDays > 1 && !multipleDays.value) {
         multipleDays.value = true;
     }
 
     if (t.maximumDays === 1 && multipleDays.value) {
         multipleDays.value = false;
+    }
+    if (replaced && isCorrected) {
+        replaced.correctedEndDate = patched.value.endDate;
     }
 });
 
@@ -556,7 +592,10 @@ const maxAge = computed({
 
 const typeId = computed({
     get: () => patched.value.typeId,
-    set: typeId => addPatch({ typeId }),
+    set: (typeId) => {
+        replaced = null;
+        addPatch({ typeId });
+    },
 });
 
 const organizationTagIds = computed({

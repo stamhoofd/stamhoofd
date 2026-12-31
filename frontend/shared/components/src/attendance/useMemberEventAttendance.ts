@@ -14,6 +14,7 @@ import type { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.
 import { AttendanceAnswer, AttendanceAnswerRequest, MemberEventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { onMounted, reactive } from 'vue';
 import { changeAttendanceTimeout, getEventServer } from './useEventAttendances.ts';
+import type { OwnAttendancesChange } from './useOwnAttendances.ts';
 import { ownAttendancesChanged } from './useOwnAttendances.ts';
 
 /** What a member can answer and see for one event in the member portal. */
@@ -151,7 +152,15 @@ export class MemberEventAttendanceManager {
             }
         });
         this.queue = request.catch(() => {});
-        await request;
+        try {
+            await request;
+        } catch (error) {
+            if (Request.isNetworkError(error)) {
+                // The server can have saved it, without us getting the response
+                void this.reload();
+            }
+            throw error;
+        }
     }
 
     private setSaved(data: MemberEventAttendance) {
@@ -161,7 +170,8 @@ export class MemberEventAttendanceManager {
     private setData(data: MemberEventAttendance) {
         this.data = data;
         this.errorBox = null;
-        GlobalEventBus.sendEvent(ownAttendancesChanged, data.own).catch(console.error);
+        const change: OwnAttendancesChange = { eventId: this.event.id, attendances: data.own };
+        GlobalEventBus.sendEvent(ownAttendancesChanged, change).catch(console.error);
     }
 }
 

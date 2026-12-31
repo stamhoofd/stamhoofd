@@ -25,6 +25,7 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { usePop } from '@stamhoofd/browser-navigation';
+import { Request } from '@stamhoofd/common-networking';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceChange, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -90,15 +91,20 @@ async function save() {
         await pop({ force: true });
     } catch (error) {
         errors.errorBox = new ErrorBox(error);
+        if (Request.isNetworkError(error)) {
+            // The server can have saved it, without us getting the response
+            props.onSaved?.();
+        }
     }
     saving.value = false;
 }
 
 defineExpose({
-    shouldNavigateAway: async () => getValues() === original || await CenteredMessage.confirm({
+    // Closing cancels the request, and then nobody knows whether it was saved
+    shouldNavigateAway: async () => !saving.value && (getValues() === original || await CenteredMessage.confirm({
         title: $t('%A0'),
         confirmText: $t('%4X'),
-    }),
+    })),
 });
 </script>
 

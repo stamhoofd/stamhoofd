@@ -123,6 +123,14 @@ test('shows it with a tap too, and nothing for an empty cell', async () => {
     await vi.waitFor(() => expect(document.querySelector('.st-tooltip')).toBeNull());
 });
 
+test('hides it when the user taps something outside of the grid', async () => {
+    const { status } = await renderGrid();
+    status(1, 3)!.click();
+    await vi.waitFor(() => expect(document.querySelector('.st-tooltip')?.textContent).toContain('Repetitie 3'));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    await vi.waitFor(() => expect(document.querySelector('.st-tooltip')).toBeNull());
+});
+
 test('hides it when the arrow keys move to another status', async () => {
     const { status } = await renderGrid();
     const cell = status(1, 3)!.closest<HTMLElement>('.cell')!;

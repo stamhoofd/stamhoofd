@@ -130,6 +130,8 @@ export class TranslationService {
             'Input values are either plain strings or TipTap/ProseMirror JSON documents.',
             '- Plain strings: return the translated string. Keep placeholders like {{name}} or {firstName} exactly as they are.',
             '- TipTap documents: return a document with exactly the same structure, node types, attrs and marks. Only translate the "text" property of text nodes. Never add, remove or reorder nodes, and never translate attrs such as ids, hrefs or smart variable names.',
+            // Filled in by the app, so users can't translate it themselves
+            '- Exception: in the "rows" attr of an "infoTable" node, translate the "label", "value" and "description" of every row. Keep names and addresses.',
             'Preserve the tone and formatting of the original. Do not add explanations.',
             'Respond with a JSON object of the form {"translations": {...}} where "translations" has exactly the same keys as "inputs", each mapped to its translated value.',
         ];

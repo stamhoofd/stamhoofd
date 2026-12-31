@@ -2,6 +2,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { createInfoTable } from '#editor/EditorInfoTable.ts';
 import { createLinkButton } from '#editor/EditorLinkButton.ts';
 import type { RecipientChooseOneOption } from '#email/EmailView.vue';
+import { useOrganization } from '#hooks/useOrganization.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { getSelectionIdFilter } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
@@ -81,12 +83,17 @@ export function createInvitationContent(event: Event, link: string, senderName: 
 /** Emails members to ask if they come, or anything else to the members an administrator selected. */
 export function useAttendanceEmails() {
     const present = usePresent();
+    const organization = useOrganization();
+    const platform = usePlatform();
 
     async function open(properties: { recipientFilterOptions: RecipientChooseOneOption[]; defaultSubject?: string; defaultContent?: JSONContent }) {
         await present({
             components: [
                 new ComponentWithProperties(NavigationController, {
-                    root: AsyncComponent(() => import('#email/EmailView.vue'), properties),
+                    root: AsyncComponent(() => import('#email/EmailView.vue'), {
+                        ...properties,
+                        supportsTranslations: (organization.value ?? platform.value).language === null,
+                    }),
                 }),
             ],
             modalDisplayStyle: 'popup',

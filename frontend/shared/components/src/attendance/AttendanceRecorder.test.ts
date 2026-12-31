@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { AttendanceAnswer, AttendanceChange, AttendanceResult, EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { reactive } from 'vue';
@@ -127,10 +127,14 @@ test('saving waits for the request that is running, so leaving the view gives no
     expect(recorder.hasUnsavedChanges).toBe(false);
 });
 
-test('tries again when the server is restarting', async () => {
+test.each([
+    new SimpleError({ code: 'http_status_error', message: 'Bad gateway', statusCode: 502 }),
+    new SimpleErrors(new SimpleError({ code: 'SHUTDOWN', message: 'Shutting down' })),
+    new SimpleErrors(new SimpleError({ code: 'internal_error', message: 'Er ging iets mis' })),
+])('tries again when the server is restarting ($message)', async (error) => {
     const { recorder, requests, onError } = init();
     recorder.set(['amira'], true);
-    requests[0].reject(new SimpleError({ code: 'http_status_error', message: 'Bad gateway', statusCode: 502 }));
+    requests[0].reject(error);
     await vi.advanceTimersByTimeAsync(3000);
     expect(onError).not.toHaveBeenCalled();
     expect(requests).toHaveLength(2);

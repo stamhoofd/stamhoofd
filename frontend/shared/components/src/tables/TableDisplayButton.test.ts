@@ -2,6 +2,9 @@ import { Column } from '#tables/classes/Column';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { ref } from 'vue';
+import TableDisplayButton from './TableDisplayButton.vue';
 import { openTableDisplay } from '../../tests/helpers/openTableDisplay';
 
 afterEach(() => {
@@ -29,6 +32,17 @@ test.each([false, true])('names the display menu without a confirmation or back 
     // Escape only closes the menu, the table stays open
     await expect.element(trigger).toBeVisible();
     expect(page.getByText('Vorige pagina').query()).toBeNull();
+});
+
+test('says what is different when the default groups are turned off', async () => {
+    const status = new Column<string, string>({ id: 'status', name: 'Status', getValue: row => row });
+    const grouping = ref<object | null>(null);
+    const preferences = { mode: ref('list'), isDefaultGrouping: ref(false), grouping } as any;
+    render(TableDisplayButton as any, { props: { columns: [status], listFields: [], preferences, mobile: false, hasListRow: true, sortBy: status, sortDirection: SortItemDirection.ASC }, global: { config: { globalProperties: { $t: (globalThis as any).$t } as any } } });
+    const button = page.getByRole('button', { name: 'Weergave' });
+    await expect.element(button).toHaveAttribute('aria-description', $t('Niet gegroepeerd'));
+    grouping.value = { column: status };
+    await expect.element(button).toHaveAttribute('aria-description', $t('%aOp'));
 });
 
 test('returns focus after opening without focusing the display button', async () => {

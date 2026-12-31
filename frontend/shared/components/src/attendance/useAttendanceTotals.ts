@@ -18,9 +18,13 @@ export function useAttendanceTotals(memberIds: string[]) {
     const error = shallowRef<Error | null>(null);
 
     let loadedFilter: string | null = null;
+    /** The last started load: an older one no longer changes anything, also when it is cancelled while it waits to try again. */
+    let loading: object | null = null;
 
     async function load(filter: StamhoofdFilter | null) {
         Request.cancelAll(owner);
+        const current = {};
+        loading = current;
         const key = JSON.stringify(filter);
         if (key !== loadedFilter) {
             // The totals for the same filter stay visible until the new ones are loaded
@@ -29,9 +33,12 @@ export function useAttendanceTotals(memberIds: string[]) {
         }
         error.value = null;
         try {
-            totals.value = await request(filter, owner);
+            const loaded = await request(filter, owner);
+            if (loading === current) {
+                totals.value = loaded;
+            }
         } catch (e) {
-            if (!Request.isAbortError(e as Error)) {
+            if (loading === current && !Request.isAbortError(e as Error)) {
                 error.value = e as Error;
             }
         }

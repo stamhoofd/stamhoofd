@@ -55,7 +55,7 @@ import STStatusGrid from '@stamhoofd/ui/layout/STStatusGrid.vue';
 import STView from '@stamhoofd/ui/layout/STView.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { askReason } from './askAttendanceReason.ts';
 import { getMemberCountText, getResultOptions, getResultStatus } from './attendanceStatus.ts';
 import AttendanceThumbnail from './AttendanceThumbnail.vue';
@@ -105,7 +105,8 @@ watch([tab, () => JSON.stringify(filter.build())], load, { immediate: true });
 async function load() {
     const built = filter.build();
     const key = JSON.stringify(built);
-    if (loadedFilters.get(tab.value) === key) {
+    // Opening a tab again after an error tries again
+    if (loadedFilters.get(tab.value) === key && !errorBox.value) {
         return;
     }
     const isFirst = loadedFilters.size === 0;
@@ -129,6 +130,11 @@ async function refreshTotals() {
     }
 }
 
+let isClosed = false;
+onBeforeUnmount(() => {
+    isClosed = true;
+});
+
 const isExporting = ref(false);
 /** Everything with the current filter, also what the timeline did not load yet. */
 async function exportToExcel() {
@@ -145,7 +151,8 @@ async function exportToExcel() {
         ]);
         await exportAttendancesToExcel({ people: people.value, events, totals });
     } catch (e) {
-        if (!Request.isAbortError(e as Error)) {
+        // A request that waits to try again fails later, when the view is already closed
+        if (!isClosed && !Request.isAbortError(e as Error)) {
             Toast.fromError(e).show();
         }
     }

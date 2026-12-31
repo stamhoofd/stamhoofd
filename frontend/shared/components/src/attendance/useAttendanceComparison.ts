@@ -27,6 +27,8 @@ export function useAttendanceComparison(memberIds: string[]) {
     let needsMore = false;
     /** Changes are saved one by one, so the last choice for a member always wins. */
     let queue: Promise<unknown> = Promise.resolve();
+    /** Changes without an answer of the server, by event and member id: they can be saved, so what we show can be wrong. */
+    const unsure = new Set<string>();
 
     function enqueue<T>(task: () => Promise<T>): Promise<T> {
         const promise = queue.then(task);
@@ -66,7 +68,7 @@ export function useAttendanceComparison(memberIds: string[]) {
         }
     }
 
-    async function requestPage(page: LimitedFilteredRequest, owner: object): Promise<PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest>> {
+    async function requestPage(page: LimitedFilteredRequest, owner: object, options: { shouldRetry?: boolean; timeout?: number } = {}): Promise<PaginatedResponse<EventAttendanceResults[], LimitedFilteredRequest>> {
         const { data } = await context.value.authenticatedServer.request({
             method: 'POST',
             path: '/organization/members/attendances',
@@ -74,6 +76,7 @@ export function useAttendanceComparison(memberIds: string[]) {
             decoder: new PaginatedResponseDecoder(new ArrayDecoder(EventAttendanceResults as Decoder<EventAttendanceResults>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
             shouldRetry: true,
             owner,
+            ...options,
         });
         return data;
     }
@@ -119,10 +122,21 @@ export function useAttendanceComparison(memberIds: string[]) {
         }
     }
 
+    /** Shows what is really saved for one event. Only tries once, because the next change waits for it. */
+    async function refreshEvent(eventId: string) {
+        await enqueue(async () => {
+            const { results } = await requestPage(new LimitedFilteredRequest({ filter: { id: eventId }, limit: 1 }), owner, { shouldRetry: false, timeout: changeAttendanceTimeout });
+            events.value = events.value.map(event => results.find(r => r.id === event.id) ?? event);
+        }).catch(() => {
+            // Still no connection: the next choice is sent anyway
+        });
+    }
+
     /** Changes the result or reason of one member, and shows it once it is saved. False when they already had that result. */
     async function change(eventId: string, change: AttendanceChange): Promise<boolean> {
         return await enqueue(async () => {
-            if (change.result && events.value.find(e => e.id === eventId)?.results.get(change.memberId) === change.result) {
+            const key = `${eventId}-${change.memberId}`;
+            if (change.result && !unsure.has(key) && events.value.find(e => e.id === eventId)?.results.get(change.memberId) === change.result) {
                 return false;
             }
             const { data } = await context.value.authenticatedServer.request({
@@ -132,7 +146,14 @@ export function useAttendanceComparison(memberIds: string[]) {
                 timeout: changeAttendanceTimeout,
                 decoder: EventAttendanceList as Decoder<EventAttendanceList>,
                 shouldRetry: false,
+            }).catch((e) => {
+                if (Request.isNetworkError(e)) {
+                    unsure.add(key);
+                    void refreshEvent(eventId);
+                }
+                throw e;
             });
+            unsure.delete(key);
             if (!events.value.some(e => e.id === eventId)) {
                 // The filter changed in the meantime: what is loading now can be from before this change
                 void refresh();

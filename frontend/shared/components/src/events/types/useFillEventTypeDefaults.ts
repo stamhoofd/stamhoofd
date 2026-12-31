@@ -31,22 +31,26 @@ export function useFillEventTypeDefaults({ event, organization, hasAttendance, h
     addPatch: (patch: AutoEncoderPatchType<Event> | { meta: AutoEncoderPatchType<EventMeta> }) => void;
 }) {
     const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location } = event.value.meta;
-    const filled: DefaultValues = { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location };
+    const initial: DefaultValues = { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location };
+    const filled: DefaultValues = { ...initial };
+    let hasFilled = false;
     /** How many times we changed the location */
     const locationFillCount = ref(0);
 
-    watch([() => event.value.typeId, () => event.value.organizationId, () => organization.value?.id], () => {
+    watch([() => event.value.typeId, () => event.value.organizationId, () => organization.value?.id, () => unref(hasAttendance), () => unref(hasEventTypes)], () => {
         if (event.value.organizationId !== null && !organization.value) {
             return;
         }
-        if (!unref(hasAttendance) && !unref(hasEventTypes)) {
+        if (!unref(hasAttendance) && !unref(hasEventTypes) && !hasFilled) {
             return;
         }
+        hasFilled = true;
 
         const { meta, typeId, organizationId } = event.value;
         const eventOrganization = organizationId === null ? null : organization.value;
         const typeDefaults = getEventTypeDefaults(typeId, eventOrganization);
-        const defaults: DefaultValues = { ...filled };
+        // Not what we filled in before: another organization can have less features
+        const defaults: DefaultValues = { ...initial };
 
         if (unref(hasEventTypes)) {
             defaults.visible = typeDefaults.visible;

@@ -85,6 +85,29 @@ test('shows a change once it is saved, only for that member and event', async ()
     expect(get()).toEqual([[Excused, 'Op kamp', Absent, 'Ziek'], [Absent, undefined, Absent, 'Ziek']]);
 });
 
+test.each([true, false])('sends a choice again when nobody knows whether it was saved (loads again: %s)', async (canLoad) => {
+    const { get, setAmira } = await initChanges();
+    const timeout = new SimpleError({ code: 'network_timeout', message: 'Timeout' });
+    request.mockRejectedValueOnce(timeout);
+    const event = createEvent('a');
+    event.results.set('amira', Present);
+    if (canLoad) {
+        request.mockResolvedValueOnce({ data: { results: [event] } });
+    } else {
+        request.mockRejectedValueOnce(timeout);
+    }
+    await expect(setAmira(Present)).rejects.toThrow('Timeout');
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    expect(request.mock.calls[2][0]).toMatchObject({ shouldRetry: false, body: { page: { filter: { id: 'a' } } } });
+    await vi.waitFor(() => expect(get()[0][0]).toBe(canLoad ? Present : Absent));
+
+    request.mockResolvedValueOnce(saved({ id: 'amira', result: Absent }));
+    expect(await setAmira(Absent)).toBe(true);
+    expect(get()[0][0]).toBe(Absent);
+    // Known again, so nothing to save
+    expect(await setAmira(Absent)).toBe(false);
+});
+
 test.each([[[]], [[{ id: 'chris', result: Absent }]]])('shows the results of everyone when they were recorded again (others: %j)', async (others) => {
     const { get, setAmira } = await initChanges();
     const { data } = saved({ id: 'amira', result: Present }, ...others);

@@ -101,6 +101,10 @@ export class EventAttendances {
             decoder: EventAttendanceList as Decoder<EventAttendanceList>,
             shouldRetry: false,
             owner,
+        }).catch((error) => {
+            // Without a response, the changes can be saved anyway
+            this.loadedAt = 0;
+            throw error;
         });
         const { isEveryone } = response.data;
         if (isEveryone) {

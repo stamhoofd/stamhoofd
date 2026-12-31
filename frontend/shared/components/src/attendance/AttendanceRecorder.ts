@@ -8,7 +8,12 @@ type Results = Map<string, AttendanceResult | null>;
 
 /** Goes away by trying again: no connection, or a server that is restarting. */
 function isTemporaryError(error: unknown) {
-    return Request.isNetworkError(error) || ((isSimpleError(error) || isSimpleErrors(error)) && (error.statusCode ?? 0) >= 500);
+    if (Request.isNetworkError(error)) {
+        return true;
+    }
+    const errors = isSimpleErrors(error) ? error.errors : isSimpleError(error) ? [error] : [];
+    // An error of our own server has no status code
+    return errors.length > 0 && errors.every(e => (e.statusCode ?? 0) >= 500 || e.code === 'internal_error' || e.code === 'SHUTDOWN');
 }
 
 /**

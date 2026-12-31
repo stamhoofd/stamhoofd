@@ -6,6 +6,7 @@ import STListItem from '#layout/STListItem.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Event, EventLocation, EventMeta, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformEventType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
@@ -26,6 +27,7 @@ const concert = OrganizationEventType.create({ name: 'Concert', defaults: EventT
 const camp = PlatformEventType.create({ name: 'Kamp' });
 
 beforeEach(() => {
+    vi.restoreAllMocks();
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
@@ -45,7 +47,7 @@ function renderView(props: { event: Event; isNew: boolean; fillTypeDefaults?: bo
     });
 }
 
-function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null, showAttendances = true }: {
+function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null, showAttendances = true, platformTypes = [camp] }: {
     event?: Partial<Event>;
     props: { isNew: boolean; fillTypeDefaults?: boolean };
     flags?: string[];
@@ -53,6 +55,7 @@ function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, e
     globalPermissions?: Permissions | null;
     /** The default of the organization */
     showAttendances?: boolean;
+    platformTypes?: PlatformEventType[];
 }) {
     const organization = Organization.create({
         name: 'Demokoor',
@@ -60,7 +63,7 @@ function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, e
         privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flags }),
     });
     const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
-    const context = new SessionContext(organization, Platform.create({ config: PlatformConfig.create({ eventTypes: [camp] }) }));
+    const context = new SessionContext(organization, Platform.create({ config: PlatformConfig.create({ eventTypes: platformTypes }) }));
     context.user = UserWithMembers.create({
         email: 'dirigent@example.com',
         permissions: UserPermissions.create({ globalPermissions, organizationPermissions: new Map([[organization.id, permissions]]) }),
@@ -79,6 +82,19 @@ function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, e
             return props.isNew ? body.getPuts()[0].put : event.patch(body.getPatches()[0]);
         },
     };
+}
+
+function createAdminContext(flagsOf: string) {
+    const flags = [attendanceFeatureFlag, eventTypesFeatureFlag];
+    const organization = Organization.create({
+        name: 'Demokoor',
+        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert], showAttendances: false }),
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flagsOf === 'organization' ? flags : [] }),
+    });
+    const context = new SessionContext(null, Platform.create({ config: PlatformConfig.create({ featureFlags: flagsOf === 'platform' ? flags : [] }) }));
+    context.user = UserWithMembers.create({ email: 'beheerder@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
+    const request = vi.fn();
+    return { organization, context, request, server: { request } as unknown as SessionContext['authenticatedServer'] };
 }
 
 const typeDropdown = () => page.getByTestId('event-type');
@@ -185,22 +201,14 @@ test('an activity that hides who is coming still does when attendance is turned 
 
 test.each(['platform', 'organization'])('the admin app waits for the organization of an activity, and closes the form once it is saved (flags of the %s)', async (flagsOf) => {
     TestUtils.setEnvironment('userMode', 'platform');
-    const flags = [attendanceFeatureFlag, eventTypesFeatureFlag];
-    const organization = Organization.create({
-        name: 'Demokoor',
-        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert], showAttendances: false }),
-        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flagsOf === 'organization' ? flags : [] }),
-    });
-    const context = new SessionContext(null, Platform.create({ config: PlatformConfig.create({ featureFlags: flagsOf === 'platform' ? flags : [] }) }));
-    context.user = UserWithMembers.create({ email: 'beheerder@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
+    const { organization, context, server, request } = createAdminContext(flagsOf);
     let respondOrganization = (_: unknown) => {};
-    const request = vi.fn(({ path, body }: { path: string; body: any }) => {
+    request.mockImplementation(({ path, body }: { path: string; body: any }) => {
         if (path === '/organization') {
             return new Promise(resolve => respondOrganization = resolve);
         }
         return Promise.resolve({ data: body.getPuts().map(({ put }: { put: Event }) => put) });
     });
-    const server = { request } as unknown as SessionContext['authenticatedServer'];
     vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
     vi.spyOn(context, 'getOptionalAuthenticatedServerForOrganization').mockReturnValue(server);
     const callback = vi.fn();
@@ -218,6 +226,47 @@ test.each(['platform', 'organization'])('the admin app waits for the organizatio
 
     await page.getByTestId('save-button').click();
     await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+});
+
+test('the admin app fills in the defaults of an organization that was just chosen, with its own feature flags', async () => {
+    TestUtils.setEnvironment('userMode', 'platform');
+    const { organization, context, server, request } = createAdminContext('organization');
+    // Without a login, the results have no private settings
+    const result = organization.clone();
+    result.privateMeta = null;
+    vi.spyOn(NetworkManager, 'server', 'get').mockReturnValue({ request: vi.fn().mockResolvedValue({ data: [result] }) } as any);
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
+    vi.spyOn(context, 'getOptionalAuthenticatedServerForOrganization').mockReturnValue(server);
+    request.mockResolvedValue({ data: organization });
+    const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: null, typeId: concert.id });
+    renderView({ event, isNew: true, fillTypeDefaults: true }, context, 'admin');
+
+    await page.getByText($t('%7T'), { exact: true }).click();
+    await page.getByTestId('organization-search-input').fill('Demo');
+    await expect.element(page.getByTestId('organization-button')).toBeInTheDocument();
+    (page.getByTestId('organization-button').element() as HTMLElement).click();
+
+    await expect.element(typeDropdown()).toBeVisible();
+    await chooseType('Concert');
+    await expect.element(page.getByTestId('attendance-enabled').getByRole('checkbox')).toHaveProperty('checked', true);
+    await expect.element(page.getByTestId('attendance-by-members').getByRole('checkbox')).toHaveProperty('checked', false);
+});
+
+test('an activity that is no longer national after all keeps its own type and dates', async () => {
+    TestUtils.setEnvironment('userMode', 'platform');
+    const platformType = PlatformEventType.create({ name: 'Weekend', minimumDays: 2 });
+    const { saved } = setup({ props: { isNew: false }, event: { typeId: rehearsal.id }, platformTypes: [platformType], globalPermissions: Permissions.create({ level: PermissionLevel.Full }) });
+    const national = page.getByText($t('%7T'), { exact: true });
+    await expect.element(typeDropdown()).toHaveTextContent('Repetitie');
+    await national.click();
+    await expect.element(typeDropdown()).not.toBeInTheDocument();
+    await national.click();
+    await expect.element(typeDropdown()).toHaveTextContent('Repetitie');
+
+    await page.getByText($t('%7U')).click();
+    const event = await saved();
+    expect(event.typeId).toBe(rehearsal.id);
+    expect(event.endDate).toEqual(new Date(2027, 0, 12, 22));
 });
 
 test('a national activity only has the types of the platform, and no attendance', async () => {

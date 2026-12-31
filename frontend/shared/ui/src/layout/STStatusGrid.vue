@@ -49,7 +49,7 @@ import { useElementSize } from '#hooks/useElementSize.ts';
 import STTooltip from '#overlays/STTooltip.vue';
 import type { StatusVariant } from '#typography/StatusVariant.ts';
 import STStatusIcon from '#typography/STStatusIcon.vue';
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 /**
  * One status per row and column, such as who was present when. Scrolls in both directions below a fixed header and next to
@@ -205,7 +205,17 @@ function hideTooltip() {
     tooltip.value = null;
 }
 
+/** On a touch screen, nothing else tells that the user continues somewhere else: a filter for example. */
+function onDocumentPointerDown(event: PointerEvent) {
+    if (!scroller.value?.contains(event.target as Node)) {
+        hideTooltip();
+    }
+}
+
+onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown, { capture: true }));
+
 onBeforeUnmount(() => {
+    document.removeEventListener('pointerdown', onDocumentPointerDown, { capture: true });
     window.clearTimeout(hoverTimer);
     if (frame !== null) {
         cancelAnimationFrame(frame);
