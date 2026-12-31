@@ -87,8 +87,8 @@ test('someone who organizes events for a group can use every type', () => {
 });
 
 test('the list also contains the events of the types the user has access to', () => {
-    const filters = setup([EventTypes, 'rehearsal', Read], [EventTypes, 'concert', None, AccessRight.EventWrite], [EventTypes, 'meeting', None], [Events, 'event', Read]).eventResourceFilters();
-    expect(filters).toEqual([{ id: { $in: ['event'] } }, { typeId: { $in: ['rehearsal', 'concert'] } }]);
+    const filters = setup([EventTypes, 'rehearsal', Read], [EventTypes, 'concert', None, AccessRight.EventWrite], [EventTypes, 'meeting', None], [EventTypes, 'deleted', Read], [Events, 'event', Read]).eventResourceFilters();
+    expect(filters).toEqual([{ id: { $in: ['event'] } }, { typeId: { $in: ['rehearsal', 'concert'] } }, { typeId: { $in: ['deleted'] } }]);
 });
 
 test.each<[string, Grant[], string[] | null]>([

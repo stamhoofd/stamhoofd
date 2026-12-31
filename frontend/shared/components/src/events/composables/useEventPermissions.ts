@@ -67,8 +67,12 @@ export function useEventPermissions() {
             .filter(([_, resource]) => resource.hasAccess(PermissionLevel.Read) || resource.hasAccessRight(AccessRight.EventWrite))
             .map(([id]) => id);
 
-        if (typeIds.length > 0) {
-            filters.push({ typeId: { $in: typeIds } });
+        // Deleted types apart: the filter can't show their name, so it would not show the name of the others either
+        const knownIds = new Set(getEventTypes({ platform: platform.value, organization: organization.value }).map(t => t.id));
+        for (const group of [typeIds.filter(id => knownIds.has(id)), typeIds.filter(id => !knownIds.has(id))]) {
+            if (group.length > 0) {
+                filters.push({ typeId: { $in: group } });
+            }
         }
 
         return filters;

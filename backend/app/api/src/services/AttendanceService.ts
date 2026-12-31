@@ -595,9 +595,13 @@ export class AttendanceService {
             return;
         }
         // Another answer also changes the result of who is not present
-        const undecided = changes
-            .filter((c) => c.result === null || (c.result === undefined && c.answer !== undefined))
-            .map((c) => c.memberId);
+        const undecided = Formatter.uniqueArray(changes.map((c) => c.memberId)).filter((id) => {
+            const own = changes.filter((c) => c.memberId === id);
+            const result = own.findLast((c) => c.result !== undefined)?.result;
+            return (
+                result === null || (result === undefined && own.some((c) => c.answer !== undefined))
+            );
+        });
         if (undecided.length) {
             await this.updateNotPresent(event, user, undecided, notPresent);
         }

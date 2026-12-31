@@ -1440,6 +1440,19 @@ describe('AttendanceService', () => {
     });
 
     describe('Recording attendance', () => {
+        test('Several changes of the same member count as one', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Amira');
+            const event = await createEvent(organization, [group]);
+            const { attendances } = await change(event.id, admin, organization, [
+                AttendanceChange.create({ memberId: member.id, answer: AttendanceAnswer.Present }),
+                AttendanceChange.create({ memberId: member.id, result: AttendanceResult.Excused }),
+            ]);
+            expect(attendances).toMatchObject([
+                { answer: AttendanceAnswer.Present, result: AttendanceResult.Excused },
+            ]);
+        });
+
         test('Only shows groups with a default age group the event is meant for', async () => {
             const { organization, group, admin } = await init();
             const { member } = await createMember(organization, group, 'Lotte');
