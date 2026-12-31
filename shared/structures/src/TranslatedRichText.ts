@@ -7,12 +7,7 @@ import type {
     Patchable,
     PlainObject,
 } from '@stamhoofd/common-encoding';
-import {
-    EnumDecoder,
-    ObjectData,
-    patchObject,
-    PatchOrPutDecoder,
-} from '@stamhoofd/common-encoding';
+import { EnumDecoder, ObjectData } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Language } from '@stamhoofd/types/Language';
 import { RichText } from './RichText.js';
@@ -23,8 +18,20 @@ type RichTextLanguageMap = {
 };
 
 type RichTextLanguageMapPatch = {
-    [key in Language]?: RichText | AutoEncoderPatchType<RichText> | null;
+    [key in Language]?: RichText | null;
 };
+
+/**
+ * The html and text belong together, and without the other half there is no complete text to store
+ */
+function throwPartialChange(field?: string): never {
+    throw new SimpleError({
+        code: 'invalid_field',
+        message:
+            'Changing only a part of a rich text is not supported in this version, send the full rich text',
+        field,
+    });
+}
 
 /**
  * Changes individual languages of a TranslatedRichText, so concurrent edits of different languages
@@ -52,17 +59,7 @@ export class TranslatedRichTextPatch implements Encodeable, Patchable<Translated
             return new TranslatedRichTextPatch(this.changes.patch(patch)) as this;
         }
 
-        const changes = { ...this.changes };
-        for (const language of Object.keys(patch.changes) as Language[]) {
-            const current = changes[language];
-            const change = patch.changes[language];
-            if (current === undefined) {
-                changes[language] = change;
-                continue;
-            }
-            changes[language] = patchObject(current, change, { allowAutoDefaultValue: true });
-        }
-        return new TranslatedRichTextPatch(changes) as this;
+        return new TranslatedRichTextPatch({ ...this.changes, ...patch.changes }) as this;
     }
 
     encode(context: EncodeContext) {
@@ -109,13 +106,6 @@ export class TranslatedRichText implements Encodeable, Patchable<TranslatedRichT
         );
     }
 
-    /**
-     * Languages to try, in order, when a translation is requested
-     */
-    private static fallbackLanguages(language: Language): Language[] {
-        return [language, Language.English, Language.Dutch];
-    }
-
     getIfExists(language: Language): RichText | null {
         if (this.translations instanceof RichText) {
             return this.translations;
@@ -132,10 +122,7 @@ export class TranslatedRichText implements Encodeable, Patchable<TranslatedRichT
         }
 
         let empty: RichText | null = null;
-        for (const candidate of [
-            ...TranslatedRichText.fallbackLanguages(language),
-            ...this.languages,
-        ]) {
+        for (const candidate of [language, Language.English, Language.Dutch, ...this.languages]) {
             const value = this.translations[candidate];
             if (value === undefined) {
                 continue;
@@ -205,11 +192,7 @@ export class TranslatedRichText implements Encodeable, Patchable<TranslatedRichT
             if (value === null) {
                 delete translations[key];
             } else if (value !== undefined) {
-                // A partial change of a missing language continues from the text its readers see now
-                translations[key] = patchObject(
-                    this.getIfExists(key) ?? this.get(key),
-                    value,
-                ) as RichText;
+                translations[key] = value;
             }
         }
 
@@ -276,74 +259,44 @@ export class TranslatedRichText implements Encodeable, Patchable<TranslatedRichT
     /**
      * Use to change an existing RichText field into a TranslatedRichText field
      */
-    static field(options: {
-        version: number;
-        nullable?: boolean;
-        optional?: boolean;
-        defaultValue?: () => TranslatedRichText | null;
-    }) {
+    static field(options: { version: number }) {
         return {
             ...options,
             decoder: TranslatedRichTextDecoder,
-            upgrade: (
-                old: RichText | TranslatedRichText | null | undefined,
-            ): TranslatedRichText | null | undefined => {
-                if (old === null || old === undefined) {
-                    return old;
-                }
+            upgrade: (old: RichText | TranslatedRichText): TranslatedRichText => {
                 if (old instanceof TranslatedRichText) {
                     // The field was missing in the old data, so it already has the default value of the class
                     return old;
                 }
                 return new TranslatedRichText(old);
             },
-            downgrade: (
-                value: TranslatedRichText | null | undefined,
-            ): RichText | null | undefined => {
-                if (value === null || value === undefined) {
-                    return value;
-                }
-                return value.toRichText();
-            },
+            downgrade: (value: TranslatedRichText): RichText => value.toRichText(),
             upgradePatch: (
-                old: RichText | AutoEncoderPatchType<RichText> | null | undefined,
-            ): TranslatedRichTextPatch | null | undefined => {
-                if (old === null || old === undefined) {
-                    return old;
+                old: RichText | AutoEncoderPatchType<RichText> | undefined,
+            ): TranslatedRichTextPatch | undefined => {
+                if (old === undefined) {
+                    return undefined;
                 }
                 if (!(old instanceof RichText)) {
-                    // Without the other half and its language, there is no value to replace the current one with
-                    throw new SimpleError({
-                        code: 'invalid_field',
-                        message:
-                            'Changing only a part of a rich text is not supported in this version, send the full rich text',
-                    });
+                    throwPartialChange();
                 }
                 return new TranslatedRichTextPatch(new TranslatedRichText(old));
             },
             /**
-             * Only the patched languages are known here, so a patch that does not touch the languages
-             * an old client can display is sent as 'no change'. Old clients keep the previous text in that case.
+             * An old client shows one language, so it only gets a change of that language.
+             * It keeps the previous text when only other languages change.
              */
             downgradePatch: (
-                value: TranslatedRichTextPatch | TranslatedRichText | null | undefined,
-            ): RichText | AutoEncoderPatchType<RichText> | null | undefined => {
-                if (value === null || value === undefined) {
-                    return value;
+                value: TranslatedRichTextPatch | TranslatedRichText | undefined,
+            ): RichText | undefined => {
+                if (value === undefined) {
+                    return undefined;
                 }
-                if (value instanceof TranslatedRichText) {
-                    return value.toRichText();
+                const changes = value instanceof TranslatedRichText ? value : value.changes;
+                if (changes instanceof TranslatedRichText) {
+                    return changes.toRichText();
                 }
-                if (value.changes instanceof TranslatedRichText) {
-                    return value.changes.toRichText();
-                }
-                for (const language of TranslatedRichText.fallbackLanguages($getLanguage())) {
-                    const richText = value.changes[language];
-                    if (richText) {
-                        return richText;
-                    }
-                }
-                return undefined;
+                return changes[$getLanguage()] ?? undefined;
             },
         };
     }
@@ -359,10 +312,6 @@ export class TranslatedRichTextPatchDecoderStatic implements Decoder<TranslatedR
             });
         }
 
-        const richTextDecoder = new PatchOrPutDecoder(
-            RichText as Decoder<RichText>,
-            RichText.patchType() as Decoder<AutoEncoderPatchType<RichText>>,
-        );
         const translations: RichTextLanguageMapPatch = {};
         for (const key of Object.keys(data.value as object)) {
             if (key === '_isPatch') {
@@ -371,7 +320,11 @@ export class TranslatedRichTextPatchDecoderStatic implements Decoder<TranslatedR
             const language = new EnumDecoder(Language).decode(
                 new ObjectData(key, data.context, data.addToCurrentField(key)),
             );
-            translations[language] = data.field(key).nullable(richTextDecoder);
+            const field = data.field(key);
+            if (field.value !== null && field.optionalField('_isPatch')?.boolean) {
+                throwPartialChange(field.currentField);
+            }
+            translations[language] = field.nullable(RichText as Decoder<RichText>);
         }
         return new TranslatedRichTextPatch(translations);
     }
@@ -409,7 +362,7 @@ export class TranslatedRichTextDecoderStatic implements Decoder<TranslatedRichTe
             translations[language] = data.field(key).decode(RichText as Decoder<RichText>);
         }
         if (Object.keys(translations).length === 0) {
-            // Stored before patches normalised an emptied language map
+            // The default values of a RichText can be left out, so this is an empty text
             return new TranslatedRichText();
         }
         return new TranslatedRichText(translations);

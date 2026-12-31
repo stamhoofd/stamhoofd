@@ -14,16 +14,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return proto === Object.prototype || proto === null;
 }
 
-/**
- * A dictionary and a class instance do not have the same keys, so merging them gives a mix of both.
- */
-function canMerge(base: unknown, value: unknown) {
-    if (typeof base !== 'object' || base === null || typeof value !== 'object' || value === null) {
-        return true;
-    }
-    return isPlainObject(base) === isPlainObject(value);
-}
-
 /** Updates own data in place, synchronizing source references without traversing inherited values. */
 export function deepSet(base: unknown, object: unknown, options?: { replaceOnIdChange?: boolean }): unknown {
     if (object === base) {
@@ -60,6 +50,12 @@ export function deepSet(base: unknown, object: unknown, options?: { replaceOnIdC
             }
 
             // Override
+            return object;
+        }
+
+        // A dictionary and a class instance do not have the same keys, so merging them gives a mix of both.
+        // Not at the top level, where a class instance can be updated with a plain object with a part of its fields.
+        if (options?.replaceOnIdChange && isPlainObject(base) !== isPlainObject(object)) {
             return object;
         }
 
@@ -108,7 +104,7 @@ export function deepSet(base: unknown, object: unknown, options?: { replaceOnIdC
 
                 // Precent recursive updates
                 object[key] = baseValue;
-                const setValue = canMerge(baseValue, value) ? deepSet(baseValue, value, { replaceOnIdChange: true }) : value;
+                const setValue = deepSet(baseValue, value, { replaceOnIdChange: true });
                 if (setValue !== baseValue || !baseDescriptor) {
                     // Reference was not updated, set instead
                     if (targetDescriptor?.set) {

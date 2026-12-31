@@ -1,6 +1,7 @@
 import type { Decoder, Field } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, EnumDecoder, getOptionalId, isPatchMap, SymbolDecoder } from '@stamhoofd/common-encoding';
 import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, getAuditLogEnumDecoderObject, getAuditLogEnumType, TranslatedString, Version } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 
 export type PatchExplainer = {
@@ -362,7 +363,7 @@ function diffTranslatedString(oldValue: TranslatedString, value: TranslatedStrin
     return [...languages].flatMap(language => diffUnknown(
         oldValue.getIfExists(language),
         value.getIfExists(language),
-        getDiffKey(language).prepend(key),
+        (getDiffEnumValue(Language, language) ?? getDiffKey(language)).prepend(key),
     ));
 }
 

@@ -49,6 +49,21 @@ describe('DeepSet', () => {
         expect(base.value).toEqual({ nl: dog() });
     });
 
+    it('replaces an array item or map value that changes between a dictionary and a class instance', () => {
+        const dictionary = () => ({ id: 'dog', nl: 'Hond' });
+        const dog = () => Dog.create({ id: 'dog', name: 'Rex' });
+
+        const array: unknown[] = [dictionary()];
+        deepSet(array, [dog()]);
+        expect(array).toEqual([dog()]);
+        expect(array[0]).toBeInstanceOf(Dog);
+
+        const map = new Map<string, unknown>([['key', dog()]]);
+        deepSet(map, new Map([['key', dictionary()]]));
+        expect(map.get('key')).toEqual(dictionary());
+        expect(map.get('key')).not.toBeInstanceOf(Dog);
+    });
+
     it('still accepts a plain object with a part of the fields', () => {
         const dog = Dog.create({ id: 'dog', name: 'Rex' });
         dog.deepSet({ name: 'Fido' });

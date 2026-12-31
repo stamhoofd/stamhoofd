@@ -1,5 +1,6 @@
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent, RichText, TranslatedRichText, TranslatedString } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent, RichText, TranslatedString } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
 import { ObjectDiffer } from './ObjectDiffer.js';
 
@@ -270,6 +271,10 @@ describe('ObjectDiffer', () => {
                 ['description.nl', 'Hallo', 'Dag'],
                 ['description.en', null, 'Hi'],
             ]);
+
+            // With the name of the language
+            expect(ObjectDiffer.diff(create({ [Dutch]: 'Hallo' }), create({ [Dutch]: 'Dag' }), AuditLogReplacement.key('description'))[0].key.values.at(-1))
+                .toEqual(AuditLogReplacement.enum('Language', Dutch));
 
             // A language was removed
             expect(diff({ [Dutch]: 'Hallo', [French]: 'Bonjour' }, { [Dutch]: 'Hallo' })).toEqual([['description.fr', 'Bonjour', null]]);

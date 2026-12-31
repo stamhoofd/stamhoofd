@@ -210,10 +210,6 @@ class TestStruct extends AutoEncoder {
     @field({ decoder: RichText })
     @field(TranslatedRichText.field({ version: 426 }))
     description = TranslatedRichText.create();
-
-    @field({ decoder: RichText, nullable: true })
-    @field(TranslatedRichText.field({ version: 426, nullable: true }))
-    optionalDescription: TranslatedRichText | null = null;
 }
 
 describe('TranslatedRichText in merged patches', () => {
@@ -260,15 +256,20 @@ describe('TranslatedRichText in merged patches', () => {
     });
 
     it('gives the same result merged and one by one', () => {
-        const rewriteHtml = (html: string) =>
-            new TranslatedRichTextPatch({ [Language.Dutch]: RichText.patch({ html }) });
         const cases: [TranslatedRichText, TranslatedRichTextPatch, TranslatedRichTextPatch][] = [
             [
                 TranslatedRichText.create(dutch),
                 TranslatedRichText.createPatch(TranslatedRichText.create(dutch), onlyFrench),
                 new TranslatedRichTextPatch({ [Language.French]: null }),
             ],
-            [both, rewriteHtml('<p>1</p>'), rewriteHtml('<p>2</p>')],
+            [
+                both,
+                new TranslatedRichTextPatch({
+                    [Language.Dutch]: null,
+                    [Language.English]: english,
+                }),
+                new TranslatedRichTextPatch({ [Language.Dutch]: english }),
+            ],
         ];
         for (const [value, first, second] of cases) {
             const encode = (v: TranslatedRichText) => v.encode({ version: 426 });
@@ -291,29 +292,20 @@ describe('TranslatedRichText in merged patches', () => {
     it('decodes a full value in a patch as a replacement', () => {
         const encoded = TestStruct.patch({}).encode({ version: 426 }) as Record<string, unknown>;
         encoded.description = onlyFrench.encode({ version: 426 });
-        encoded.optionalDescription = onlyFrench.encode({ version: 426 });
         const decoded = new ObjectData(encoded, { version: 426 }).decode(TestStruct.patchType());
         const patched = TestStruct.create({ description: both }).patch(decoded);
         expect(patched.description.languages).toEqual([Language.French]);
-        expect(patched.optionalDescription).toBeInstanceOf(TranslatedRichText);
-        expect(patched.optionalDescription!.languages).toEqual([Language.French]);
     });
 
-    it('changes only the html or the text of a language', () => {
-        const html = (value: string) =>
-            new TranslatedRichTextPatch({ [Language.French]: RichText.patch({ html: value }) });
-        const text = new TranslatedRichTextPatch({
-            [Language.French]: RichText.patch({ text: 'Salut' }),
-        });
-
-        for (const patched of [
-            apply(html('<p>Salut</p>'), text),
-            apply(text, html('<p>Salut</p>')),
-        ]) {
-            expect(patched.get(Language.French).html).toBe('<p>Salut</p>');
-            expect(patched.get(Language.French).text).toBe('Salut');
-            expect(patched.get(Language.Dutch).text).toBe('Hallo');
-        }
+    it('refuses a change of only a part of a language', () => {
+        const encoded = TestStruct.patch({}).encode({ version: 426 }) as Record<string, unknown>;
+        encoded.description = {
+            _isPatch: true,
+            [Language.Dutch]: RichText.patch({ html: '<p>Dag</p>' }).encode({ version: 426 }),
+        };
+        expect(() =>
+            new ObjectData(encoded, { version: 426 }).decode(TestStruct.patchType()),
+        ).toThrow('send the full rich text');
     });
 });
 
@@ -332,7 +324,6 @@ describe('TranslatedRichText.field', () => {
         expect(decoded.description).toBeInstanceOf(TranslatedRichText);
         expect(decoded.description.isDefault).toBe(true);
         expect(decoded.description.html).toBe('<p>Hallo</p>');
-        expect(decoded.optionalDescription).toBeNull();
     });
 
     it.each([
@@ -357,7 +348,6 @@ describe('TranslatedRichText.field', () => {
         expect(new ObjectData(encoded.description, { version: 425 }).decode(RichText).text).toBe(
             'Hello',
         );
-        expect(encoded.optionalDescription).toBeNull();
     });
 
     describe('changes from an older client', () => {
@@ -404,13 +394,11 @@ describe('TranslatedRichText.field', () => {
 
         const fullPatch = TestStruct.patch({
             description: new TranslatedRichTextPatch(TranslatedRichText.create(french)),
-            optionalDescription: null,
         });
         const encodedFull = fullPatch.encode({ version: 425 }) as Record<string, unknown>;
         expect(
             new ObjectData(encodedFull.description, { version: 425 }).decode(RichText).text,
         ).toBe('Bonjour');
-        expect(encodedFull.optionalDescription).toBeNull();
     });
 
     it('downgrades a full value in a patch', () => {
@@ -436,10 +424,11 @@ describe('TranslatedRichText.field', () => {
         );
     });
 
-    it('downgrades a patch without a displayable language to no change', () => {
-        const patch = TestStruct.patch({
-            description: new TranslatedRichTextPatch({ [Language.Dutch]: null }),
-        });
+    it.each([
+        ['removes the language', { [Language.Dutch]: null }],
+        ['only changes another language', { [Language.English]: english }],
+    ])('does not send an old client a patch that %s', (_, changes) => {
+        const patch = TestStruct.patch({ description: new TranslatedRichTextPatch(changes) });
         const encoded = patch.encode({ version: 425 }) as Record<string, unknown>;
         expect(encoded.description).toBeUndefined();
     });
@@ -464,17 +453,6 @@ describe('TranslatedRichText with an empty language', () => {
         const value = TranslatedRichText.create({ [Language.Dutch]: cleared });
         expect(value.get(Language.Dutch)).toEqual(cleared);
         expect(value.get(Language.French).isEmpty).toBe(true);
-    });
-
-    it('does not mix another language into a partial patch of the empty language', () => {
-        const value = TranslatedRichText.create({
-            [Language.Dutch]: cleared,
-            [Language.French]: french,
-        });
-        const patched = value.patch(
-            new TranslatedRichTextPatch({ [Language.Dutch]: RichText.patch({ text: 'Hallo' }) }),
-        );
-        expect(patched.getIfExists(Language.Dutch)?.html).toBe('<p></p>');
     });
 });
 
