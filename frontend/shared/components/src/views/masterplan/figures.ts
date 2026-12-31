@@ -139,7 +139,7 @@ export function getSignColor(element: SeatingMasterplanElement, color: string) {
  */
 export function splitLayers(elements: SeatingMasterplanElement[]) {
     const lights = elements.filter(e => e.type === SeatingMasterplanElementType.ShowLights);
-    const others = lights.length ? elements.filter(e => !lights.includes(e)) : elements;
+    const others = elements.filter(e => e.type !== SeatingMasterplanElementType.ShowLights);
     const first = others.findIndex(e => e.type !== SeatingMasterplanElementType.Image || e.overlay);
     const count = first < 0 ? others.length : first;
     const figures = others.slice(count).filter(e => !e.overlay);

@@ -1,7 +1,8 @@
 import { SeatingMasterplanElement, SeatingMasterplanElementType } from '@stamhoofd/structures';
+import { Colors } from '@stamhoofd/utility';
 import { expect, test } from 'vitest';
 
-import { getBeamPath, getBeams } from './showLights.ts';
+import { getBeamColors, getBeamPath, getBeams, showLightsColor } from './showLights.ts';
 
 const createLights = (properties: Partial<SeatingMasterplanElement> = {}) => SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.ShowLights, width: 500, height: 300, ...properties });
 
@@ -32,4 +33,12 @@ test.each([[60, 300], [500, 300], [1500, 80]])('the beams of show lights of %i b
     }
     expect(furthest).toBeLessThanOrEqual(width / 2 + 0.001);
     expect(furthest).toBeGreaterThan(width / 2 * 0.98);
+});
+
+test('the light fades out, and stays visible on a light and a dark background', () => {
+    const getLightness = (color: string, dark: boolean) => Colors.hexToHSL(getBeamColors(color, dark)[0].color.slice(0, 7)).l;
+    expect(getBeamColors(showLightsColor, false).map(({ offset, color }) => [offset, color])).toEqual([[0, '#ffc94dbf'], [0.5, '#ffc94d73'], [1, '#ffc94d00']]);
+    expect(getLightness('#ffffff', false)).toBeCloseTo(78, 0);
+    expect(getLightness(showLightsColor, true)).toBeCloseTo(92, 0);
+    expect(getLightness('#000000', true)).toBeCloseTo(60, 0);
 });

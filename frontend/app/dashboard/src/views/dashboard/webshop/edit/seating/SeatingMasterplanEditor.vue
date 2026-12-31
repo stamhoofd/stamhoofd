@@ -80,6 +80,10 @@
                     <svg>
 
                         <g :transform="`translate(${size.width / 2} ${size.height / 2}) scale(${camera.scale}) translate(${-camera.x} ${-camera.y})`">
+                            <!-- Below everything else: selected show lights can be dragged from their whole box, while a click still selects what is in it -->
+                            <g v-if="isShowLights" data-item="element" :data-id="selectedElement!.id" :transform="`translate(${selectedElement!.x} ${selectedElement!.y}) rotate(${selectedElement!.rotation}) matrix(${getFigureMatrix(selectedElement!).join(' ')} 0 0)`">
+                                <path :d="getFigurePath(selectedElement!)" fill="transparent" />
+                            </g>
                             <g v-for="element of layers.background" :key="element.id" data-item="element" :opacity="element.onlyInEditor && !isSelected('element', element.id) ? 0.35 : 1" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
                                 <MasterplanFigure :element="element" :scale="camera.scale" :dark="dark" />
                             </g>
@@ -298,7 +302,7 @@ import type { Point } from '@stamhoofd/components/views/masterplan/camera.ts';
 import { rotate } from '@stamhoofd/components/views/masterplan/camera.ts';
 import type { Box } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import { curveAround, getCircleCenter, getCurve, getElementBox, getLocalSeats, getRotationToward, getSeatGrid, getSeatsOutline, getSideMiddle, getNormalScale, getUsualZoneSize, getZoneBox, getZoneMiddle, getZoneOutline, keepSeatSize, mirrorZone, placeZone, pullCurve, pullSkew, resizeZone, seatSize, setColumn, setCurve, setSkew, toDegrees, toPath, toRadians } from '@stamhoofd/components/views/masterplan/geometry.ts';
-import { addLinePoint, bendLine, canFill, cropElement, fitText, getLineMiddles, getLinePoints, hasFixedRatio, isFilled, isSign, mirrorElement, resizeElement, setLinePoints, splitLayers } from '@stamhoofd/components/views/masterplan/figures.ts';
+import { addLinePoint, bendLine, canFill, cropElement, fitText, getFigureMatrix, getFigurePath, getLineMiddles, getLinePoints, hasFixedRatio, isFilled, isSign, mirrorElement, resizeElement, setLinePoints, splitLayers } from '@stamhoofd/components/views/masterplan/figures.ts';
 import { showLightsColor } from '@stamhoofd/components/views/masterplan/showLights.ts';
 import { getOutlineColor, useDarkMode } from '@stamhoofd/components/views/masterplan/themeColor.ts';
 import MasterplanFigure from '@stamhoofd/components/views/masterplan/MasterplanFigure.vue';
@@ -755,13 +759,19 @@ function normalize(degrees: number) {
     return angle > 180 ? angle - 360 : angle;
 }
 
+/** Show lights always shine on all figures, so their place in the order does not matter */
+const orderedElements = computed(() => masterplan.value.elements.filter(e => e.type !== SeatingMasterplanElementType.ShowLights));
+
 /** 1 is one step to the front, Infinity all the way */
 function moveLayer(steps: number) {
-    const elements = [...masterplan.value.elements];
+    if (isShowLights.value) {
+        return;
+    }
+    const elements = [...orderedElements.value];
     const index = elements.findIndex(e => e.id === selection.value!.id);
     const [element] = elements.splice(index, 1);
     elements.splice(clamp(index + steps, 0, elements.length), 0, element);
-    commitMasterplan(SeatingMasterplan.create({ zones: masterplan.value.zones, elements }));
+    commitMasterplan(SeatingMasterplan.create({ zones: masterplan.value.zones, elements: [...elements, ...layers.value.lights] }));
 }
 
 function toggleLock() {
@@ -824,9 +834,8 @@ const arrangeGroups = computed<Command[][]>(() => {
         ]);
     }
     const element = selectedElement.value;
-    // Show lights always shine on all figures
-    if (element && !isFloatingText.value && !isShowLights.value && masterplan.value.elements.length > 1) {
-        const { elements } = masterplan.value;
+    if (element && !isFloatingText.value && !isShowLights.value && orderedElements.value.length > 1) {
+        const elements = orderedElements.value;
         const front = elements.at(-1)?.id === element.id;
         const back = elements[0]?.id === element.id;
         groups.push([

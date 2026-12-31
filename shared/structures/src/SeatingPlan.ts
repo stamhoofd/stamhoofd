@@ -451,7 +451,7 @@ export class SeatingMasterplanElement extends AutoEncoder {
     skew = 0;
 
     /**
-     * An image that is mirrored from left to right. Other elements change their own shape.
+     * An image, icon or show lights that are mirrored from left to right. Other elements change their own shape.
      */
     @field({ decoder: BooleanDecoder })
     mirrored = false;
@@ -465,6 +465,9 @@ export class SeatingMasterplanElement extends AutoEncoder {
     @field({ decoder: BooleanDecoder })
     filled = true;
 
+    /**
+     * Also decides how far the lamps of show lights are apart, because it is scaled together with the whole plan
+     */
     @field({ decoder: NumberDecoder })
     lineWidth = 6.2;
 

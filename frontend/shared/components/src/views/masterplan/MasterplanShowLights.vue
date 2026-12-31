@@ -1,7 +1,7 @@
 <template>
     <g ref="root" :transform="`translate(0 ${-element.height / 2})`">
         <linearGradient :id="gradientId" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" :y2="element.height">
-            <stop v-for="{ offset, color } of getBeamColors(element.color, dark)" :key="offset" :offset="offset" :stop-color="color" />
+            <stop v-for="{ offset, color } of colors" :key="offset" :offset="offset" :stop-color="color" />
         </linearGradient>
         <!-- Only the part at the lamps can be clicked, so the stage below the beams can be selected too -->
         <rect :x="-element.width / 2" :width="element.width" :height="element.height * 0.4" fill="transparent" />
@@ -26,6 +26,7 @@ const root = useTemplateRef<SVGGElement>('root');
 const gradientId = useId();
 const seconds = shallowRef(0);
 const path = computed(() => getBeamPath(props.element));
+const colors = computed(() => getBeamColors(props.element.color, props.dark));
 const beams = computed(() => getBeams(props.element, seconds.value));
 
 useShowLights(() => root.value?.ownerSVGElement, () => props.animated, value => seconds.value = value);

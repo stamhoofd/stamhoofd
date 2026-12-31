@@ -90,3 +90,20 @@ test('show lights stand still on a ticket', async () => {
     // First the plan moves to the seat
     await expect.poll(countFrames, { timeout: 15_000 }).toBe(0);
 });
+
+test('show lights stand still while they are not on the screen', async () => {
+    const { container, getLights } = renderBox(createMasterplan(stage, lights));
+    await expect.poll(() => isDrawn(getLights()!)).toBe(true);
+    await expect.poll(countFrames).toBeGreaterThan(0);
+    container.style.transform = 'translateX(-5000px)';
+    await expect.poll(countFrames, { timeout: 10_000 }).toBe(0);
+    container.style.transform = '';
+    await expect.poll(countFrames, { timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+test('show lights stand still while the plan shows another place', async () => {
+    const far = SeatingMasterplanElement.create({ ...lights, y: -5000 });
+    const { container } = renderBox(createMasterplan(stage, far));
+    await expect.poll(() => isDrawn(container.querySelectorAll('canvas')[2])).toBe(true);
+    await expect.poll(countFrames, { timeout: 10_000 }).toBe(0);
+});

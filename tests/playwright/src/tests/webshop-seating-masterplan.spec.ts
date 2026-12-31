@@ -172,6 +172,16 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await expect(page.getByTestId('masterplan-selection')).toBeVisible();
             // They have no name
             await expect(page.getByTestId('element-label-input')).toHaveCount(0);
+
+            // Dragging from the middle moves the lights, not the picture below them
+            const selection = page.getByTestId('masterplan-selection').locator('polygon');
+            const picture = page.getByTestId('masterplan-stage').locator('image');
+            const getPlaces = async () => ({ lights: (await selection.boundingBox())!.x, picture: (await picture.boundingBox())!.x });
+            const before = await getPlaces();
+            await drag(page, [450, 300], [510, 330]);
+            const after = await getPlaces();
+            expect(after.lights - before.lights).toBeGreaterThan(30);
+            expect(after.picture).toBeCloseTo(before.picture, 0);
         });
 
         await test.step('Save', async () => {
