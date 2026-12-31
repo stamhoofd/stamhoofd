@@ -18,8 +18,6 @@ function renderInput(modelValue: TranslatedRichText, onUpdate?: (value: Translat
             'onUpdate:modelValue': onUpdate,
         },
         global: {
-            provide: {
-            },
             config: {
                 globalProperties: {
                     $t: (globalThis as any).$t,

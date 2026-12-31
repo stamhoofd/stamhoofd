@@ -16,8 +16,8 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function enableMultipleLanguages() {
-    TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
+function setLanguages(languages = [Language.Dutch, Language.French, Language.English]) {
+    TestUtils.setEnvironment('locales', { BE: languages });
 }
 
 function renderButton(modelValue: TranslateableValue, options: { onUpdate?: (value: TranslateableValue) => void } = {}) {
@@ -76,8 +76,8 @@ const types = [
 ];
 
 describe.each(types)('the language menu of a $name', ({ name, create }) => {
-    async function choose(texts: Texts, item: () => string, confirmed = true) {
-        enableMultipleLanguages();
+    async function choose(texts: Texts, item: () => string, { confirmed = true, languages }: { confirmed?: boolean; languages?: Language[] } = {}) {
+        setLanguages(languages);
         const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(confirmed);
         const callsBefore = confirm.mock.calls.length;
         const updates: TranslateableValue[] = [];
@@ -113,6 +113,11 @@ describe.each(types)('the language menu of a $name', ({ name, create }) => {
         expect(await choose({ nl: 'Hallo', fr: '' }, french)).toMatchObject({ texts: { nl: 'Hallo' } });
     });
 
+    test('removes a language when it is not available', async () => {
+        const languages = [Language.Dutch];
+        expect(await choose({ nl: 'Hallo', fr: 'Bonjour' }, french, { languages })).toMatchObject({ texts: { nl: 'Hallo' } });
+    });
+
     test('keeps the text of the last language as untranslated', async () => {
         expect(await choose({ fr: 'Bonjour' }, french)).toEqual({ texts: 'Bonjour', confirmed: false });
     });
@@ -123,7 +128,7 @@ describe.each(types)('the language menu of a $name', ({ name, create }) => {
 
     test.runIf(isRichText)('changes nothing when the user does not confirm', async () => {
         for (const item of [french, noTranslation]) {
-            expect(await choose({ nl: 'Hallo', fr: 'Bonjour' }, item, false)).toEqual({ texts: undefined, confirmed: true });
+            expect(await choose({ nl: 'Hallo', fr: 'Bonjour' }, item, { confirmed: false })).toEqual({ texts: undefined, confirmed: true });
         }
     });
 });

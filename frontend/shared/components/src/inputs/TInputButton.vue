@@ -1,5 +1,5 @@
 <template>
-    <template v-if="hasLanguages">
+    <template v-if="hasLanguages || value.languages.length > 0">
         <button class="button icon translate small gray" type="button" @click="showMenu" />
     </template>
 </template>
@@ -8,11 +8,11 @@
 import { LanguageHelper, RichText, TranslatedString } from '@stamhoofd/structures';
 import { TranslatedRichText, TranslatedRichTextPatch } from '@stamhoofd/structures/TranslatedRichText.js';
 import type { Language } from '@stamhoofd/types/Language';
+import { getSelectableLanguages } from './hooks/useListedLanguages';
 import type { TranslateableValue } from './hooks/useListedLanguages';
 import { Formatter } from '@stamhoofd/utility';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
-import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
 
 const value = defineModel<T>({ required: true });
@@ -73,7 +73,7 @@ async function showMenu(event: MouseEvent) {
                 },
             }),
         ],
-        I18nController.shared.availableLanguages.map(lang => new ContextMenuItem({
+        getSelectableLanguages(value.value).map(lang => new ContextMenuItem({
             name: LanguageHelper.getName(lang),
             selected: value.value.languages.includes(lang),
             action: async () => {
