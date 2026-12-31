@@ -85,9 +85,10 @@ test('shows a change once it is saved, only for that member and event', async ()
     expect(get()).toEqual([[Excused, 'Op kamp', Absent, 'Ziek'], [Absent, undefined, Absent, 'Ziek']]);
 });
 
-test('shows the results of everyone when they were recorded again', async () => {
+test.each([[[]], [[{ id: 'chris', result: Absent }]]])('shows the results of everyone when they were recorded again (others: %j)', async (others) => {
     const { get, setAmira } = await initChanges();
-    request.mockResolvedValueOnce(saved({ id: 'amira', result: Present }, { id: 'chris', result: Absent }));
+    const { data } = saved({ id: 'amira', result: Present }, ...others);
+    request.mockResolvedValueOnce({ data: EventAttendanceList.create({ ...data, isEveryone: true }) });
     await setAmira(Present);
     expect(get()[0]).toEqual([Present, undefined, undefined, undefined]);
 });

@@ -46,6 +46,24 @@ test('adds everyone who was recorded together with a change', async () => {
     expect(results()).toEqual([['amira', Present], ['bram', AttendanceResult.Absent]]);
 });
 
+test.each([true, false])('removes who left once everyone is recorded again (while the list loads: %s)', async (isLoading) => {
+    const { attendances, requests, results } = init();
+    const old = list({ id: 'amira' }, { id: 'bram', result: AttendanceResult.Absent });
+    const first = attendances.load();
+    requests[0].respond(old);
+    await first;
+    const loading = isLoading ? attendances.load() : null;
+    const changing = attendances.change([AttendanceChange.create({ memberId: 'amira', result: Present })]);
+    requests.at(-1)!.respond(EventAttendanceList.create({ ...list({ id: 'amira', result: Present }), isTaken: true, isEveryone: true }));
+    await changing;
+    expect(results()).toEqual([['amira', Present]]);
+    if (loading) {
+        requests[1].respond(list({ id: 'amira' }, { id: 'bram', result: AttendanceResult.Absent }));
+        await loading;
+        expect(results()).toEqual([['amira', Present]]);
+    }
+});
+
 test('who is excused afterwards is no longer expected', () => {
     const { Absent, Excused } = AttendanceResult;
     const create = (answer: AttendanceAnswer, result: AttendanceResult) => createResultChange(EventAttendance.create({ id: 'amira', answer }), result);

@@ -82,6 +82,10 @@ export class EventAttendanceList extends AutoEncoder {
      */
     @field({ decoder: BooleanDecoder })
     isTaken = false;
+
+    /** Has everyone, instead of only the members who were changed. Who is not in it is no longer in the list. */
+    @field({ decoder: BooleanDecoder })
+    isEveryone = false;
 }
 
 /** Changes the attendance of one member. Undefined fields keep their value. */

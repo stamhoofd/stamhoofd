@@ -23,6 +23,8 @@ export class EventAttendances {
     /** Changed since the last request for the whole list started, which can have read them just before. */
     private readonly recentChanges = new Map<string, EventAttendance>();
     private recentIsTaken: boolean | null = null;
+    /** The recent changes have everyone, so who is not in it is no longer in the list. */
+    private hasRecentEveryone = false;
     /** The administrator can open the event, but none of its members. */
     isForbidden = false;
 
@@ -68,6 +70,7 @@ export class EventAttendances {
     private async request() {
         this.recentChanges.clear();
         this.recentIsTaken = null;
+        this.hasRecentEveryone = false;
         const response = await getEventServer(this.context, this.event).request({
             method: 'GET',
             path: `/organization/events/${this.event.id}/attendances`,
@@ -75,7 +78,9 @@ export class EventAttendances {
             shouldRetry: false,
         });
         const list = response.data;
-        list.attendances = list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
+        list.attendances = this.hasRecentEveryone
+            ? [...this.recentChanges.values()]
+            : list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
         list.isTaken = this.recentIsTaken ?? list.isTaken;
         this.list = list;
         this.loadedAt = Date.now();
@@ -97,6 +102,11 @@ export class EventAttendances {
             shouldRetry: false,
             owner,
         });
+        const { isEveryone } = response.data;
+        if (isEveryone) {
+            this.recentChanges.clear();
+            this.hasRecentEveryone = true;
+        }
         for (const attendance of response.data.attendances) {
             this.recentChanges.set(attendance.id, attendance);
         }
@@ -108,7 +118,7 @@ export class EventAttendances {
             const known = new Set(this.list.attendances.map(a => a.id));
             this.list.attendances = [
                 // Who is not in the response is no longer in the list
-                ...this.list.attendances.filter(a => !sent.has(a.id) || changed.has(a.id)).map(a => changed.get(a.id) ?? a),
+                ...this.list.attendances.filter(a => changed.has(a.id) || (!isEveryone && !sent.has(a.id))).map(a => changed.get(a.id) ?? a),
                 ...response.data.attendances.filter(a => !known.has(a.id)),
             ];
         }

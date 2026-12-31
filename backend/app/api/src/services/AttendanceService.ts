@@ -324,6 +324,7 @@ export class AttendanceService {
         const groups = await this.getGroupNamesByMember(event, members);
 
         return EventAttendanceList.create({
+            isEveryone: memberIds === undefined,
             isTaken: await this.isTaken(event),
             attendances: members.map((member) => {
                 const row = rows.get(member.id);

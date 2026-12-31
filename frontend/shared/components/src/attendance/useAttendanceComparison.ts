@@ -136,9 +136,8 @@ export function useAttendanceComparison(memberIds: string[]) {
     return { events, next, error, reset, loadMore, refresh, change, fetchAll };
 }
 
-function applyChanges(event: EventAttendanceResults, { attendances }: EventAttendanceList) {
+function applyChanges(event: EventAttendanceResults, { attendances, isEveryone }: EventAttendanceList) {
     // Everyone is recorded again when someone is present after nobody was: then who is not in the list has no result anymore
-    const isEveryone = attendances.length > 1;
     const results = new Map(isEveryone ? [] : event.results);
     const reasons = new Map(isEveryone ? [] : event.reasons);
     for (const { id, result, reason } of attendances) {

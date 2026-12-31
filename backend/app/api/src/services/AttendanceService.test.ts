@@ -1517,13 +1517,18 @@ describe('AttendanceService', () => {
                     AttendanceChange.create({ memberId: amira.member.id, result }),
                 ]);
             await mark(AttendanceResult.Present);
-            await mark(null);
+            expect((await mark(null)).isEveryone).toBe(false);
             bram.registration!.deactivatedAt = new Date();
             await bram.registration!.save();
 
-            await mark(AttendanceResult.Present);
-            const { attendances } = await getList(event.id, admin, organization);
-            expect(attendances.map((a) => a.id)).toEqual([amira.member.id]);
+            // So the app knows that Bram is no longer in the list
+            for (const { attendances, isEveryone } of [
+                await mark(AttendanceResult.Present),
+                await getList(event.id, admin, organization),
+            ]) {
+                expect(isEveryone).toBe(true);
+                expect(attendances.map((a) => a.id)).toEqual([amira.member.id]);
+            }
         });
 
         test('Recording the same member at the same time keeps one row', async () => {
