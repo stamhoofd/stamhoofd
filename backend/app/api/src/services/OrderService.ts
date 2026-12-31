@@ -19,7 +19,6 @@ import {
     WebshopStatus,
     WebshopTicketType,
 } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
 import { BalanceItemService } from './BalanceItemService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -259,9 +258,11 @@ export class OrderService {
                 (STAMHOOFD.domains.dashboard ?? 'stamhoofd.app') +
                 '/' +
                 i18n.locale +
+                '/beheerders/' +
+                organization.uri +
                 '/webshops/' +
-                Formatter.slug(webshop.meta.name) +
-                '/orders';
+                webshop.id +
+                '/bestellingen';
 
             // Send an email to all these notification emails
             for (const email of webshop.privateMeta.notificationEmails) {
