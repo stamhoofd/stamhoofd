@@ -16,6 +16,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
 import nock from 'nock';
+import { fodLoginEmail } from '../helpers/belcotax.js';
 import { WorkerData } from '../helpers/index.js';
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -47,7 +48,7 @@ function activePopup(page: Page) {
  * SSO server. Keycloak remembers a consent that was given, so the consent screen is optional.
  */
 async function loginAtFod(page: Page, email: string, consent: 'accept' | 'refuse') {
-    await page.locator('#username').fill(email);
+    await page.locator('#username').fill(fodLoginEmail(email));
     await page.locator('#password').fill(ssoUserPassword);
     await page.locator('#kc-login').click();
 
