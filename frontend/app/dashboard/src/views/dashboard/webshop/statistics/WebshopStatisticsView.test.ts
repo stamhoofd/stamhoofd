@@ -571,12 +571,15 @@ function daysAgo(days: number, hours = 0) {
 }
 
 /** Two webshops with orders of € 10, with the first one compared with the second one. */
-async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 'Vorig jaar'], comparison }: { names?: [string, string]; comparison?: string | null } = {}) {
+async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 'Vorig jaar'], comparison, trial }: { names?: [string, string]; comparison?: string | null; trial?: string } = {}) {
     const other = WebshopPreview.create({ id: crypto.randomUUID() });
     other.meta.name = names[1];
     other.createdAt = daysAgo(400);
     other.meta.ticketType = WebshopTicketType.SingleTicket;
-    const context = new SessionContext(Organization.create({ webshops: [other] }), Platform.create({}));
+    // A newer webshop without orders
+    const trialPreview = WebshopPreview.create({ id: crypto.randomUUID(), createdAt: daysAgo(100) });
+    trialPreview.meta.name = trial ?? '';
+    const context = new SessionContext(Organization.create({ webshops: trial ? [trialPreview, other] : [other] }), Platform.create({}));
     const manager = new WebshopManager(context, WebshopPreview.create({ id: crypto.randomUUID() }));
     manager.preview.meta.name = names[0];
     const webshop = PrivateWebshop.create({ meta: manager.preview.meta, products: [Product.create({ name: 'Toegang' })] });
@@ -595,6 +598,7 @@ async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 
         vi.restoreAllMocks();
         await manager.database.delete();
         await otherManager.database.delete();
+        await new WebshopManager(context, trialPreview).database.delete();
     });
     for (const [{ database, preview }, orderDates] of [[manager, dates], [otherManager, otherDates]] as const) {
         await new OrdersStore({ database }).putAll(orderDates.map((createdAt, index) => PrivateOrder.create({ id: `${preview.id}-${index}`, number: index + 1, webshopId: preview.id, createdAt, data: OrderData.create({ administrationFee: 10_0000 }) })));
@@ -603,7 +607,7 @@ async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 
         await Storage.keyValue.setItem('webshop-statistics-comparison-' + manager.preview.id, comparison ?? 'webshop:' + other.id);
     }
     result = renderStatistics(manager, context);
-    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(comparison && !comparison.startsWith('webshop:') ? 1 : 2);
+    await expect.poll(() => read.mock.settledResults.filter(({ type }) => type === 'fulfilled').length).toBe(comparison && !comparison.startsWith('webshop:') ? 1 : trial ? 3 : 2);
     return { manager, otherManager, download, downloadTickets, read, revenue: page.getByRole('tab', { name: 'Omzet' }) };
 }
 
@@ -676,6 +680,12 @@ test('does not compare with a similar webshop without orders', async () => {
     await expect.element(revenue).toHaveTextContent('€ 10');
     await expect.element(page.getByRole('button', { name: 'Vergelijken met: Niet vergelijken' })).toBeInTheDocument();
     await expect.element(revenue).not.toHaveTextContent('%');
+});
+
+test('compares with an older webshop when nothing was sold in the newest one', async () => {
+    const { revenue } = await openComparison([daysAgo(3), daysAgo(2)], [daysAgo(13)], { names: ['Toneel 2027', 'Toneel 2025'], comparison: null, trial: 'Toneel 2026' });
+    await expect.element(revenue).toHaveTextContent('100%');
+    await expect.element(page.getByRole('button', { name: 'Vergelijken met: vs Toneel 2025' })).toBeInTheDocument();
 });
 
 test('does not compare with a similar webshop when the user turned that off', async () => {
