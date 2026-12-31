@@ -1,16 +1,16 @@
 <template>
     <div class="st-view show-seats-view shade" :class="{ 'has-masterplan': !!masterplan }">
-        <STNavigationBar :disable-dismiss="!allowDismiss" :title="$t(`%kS`)" />
+        <STNavigationBar :disable-dismiss="!allowDismiss" :title="title" />
         <main>
-            <h1>{{ $t('%kS') }}</h1>
+            <h1>{{ title }}</h1>
 
             <STDefinitionList size="large" :aria-label="$t('%YI')">
                 <STDefinitionListColumns :items="seatDescription.map(part => ({ label: part.title, value: part.value }))" />
             </STDefinitionList>
 
-            <SeatingMasterplanBox v-if="seatingPlan && masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :highlight-seats="highlightSeats" />
+            <SeatingMasterplanBox v-if="seatingPlan && masterplan" :admin="admin" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :highlight-seats="highlightSeats" />
             <hr v-if="!masterplan">
-            <SeatSelectionBox v-if="!masterplan && seatingPlan && seatingPlanSection" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
+            <SeatSelectionBox v-if="!masterplan && seatingPlan && seatingPlanSection" :admin="admin" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
         </main>
     </div>
 </template>
@@ -30,10 +30,15 @@ const props = withDefaults(defineProps<{
     order?: Order | null;
     webshop: Webshop;
     allowDismiss?: boolean;
+    /** For someone who scans the ticket, instead of the customer */
+    admin?: boolean;
 }>(), {
     order: null,
     allowDismiss: true,
+    admin: false,
 });
+
+const title = computed(() => props.admin ? $t('%Ta') : $t('%kS'));
 
 const seatingPlan = computed(() => {
     const id = props.ticket.getSeatingPlanId();

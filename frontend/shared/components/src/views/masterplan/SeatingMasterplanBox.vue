@@ -1,6 +1,6 @@
 <template>
     <div class="seating-masterplan-box" data-testid="seating-masterplan">
-        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('%acW'), seats.length > 1 ? $t('%kS') : $t('%agY')]" :label="$t('%aiU')" @update:model-value="showPart" @reselect="showPart" />
+        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('%acW'), ownSeatsLabel]" :label="$t('%aiU')" @update:model-value="showPart" @reselect="showPart" />
         <STTabs v-else-if="scene.zones.length > 1" :model-value="activeZone" :items="zoneItems" :labels="zoneLabels" :label="$t('%aiU')" @update:model-value="showZone($event)" @reselect="showZone($event)">
             <template #suffix="{ item }">
                 <span v-if="item !== null" class="free-count">{{ freeCounts.get(item) }}</span>
@@ -107,6 +107,13 @@ const props = withDefaults(defineProps<{
     highlightSeats: () => [],
     setSeats: null,
     getExtraCost: (price: number) => price,
+});
+
+const ownSeatsLabel = computed(() => {
+    if (props.admin) {
+        return props.seats.length > 1 ? $t('%sB') : $t('%sA');
+    }
+    return props.seats.length > 1 ? $t('%kS') : $t('%agY');
 });
 
 /** Width of a seat on the screen, in pixels, from which its number is shown and it can be chosen */
