@@ -705,6 +705,53 @@ describe('AttendanceService', () => {
             }
         });
 
+        test('A reason of the member stays with what was recorded, also when they come after all', async () => {
+            const { organization, group, admin } = await init();
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const bram = await createMember(organization, group, 'Bram');
+            const event = await createEvent(
+                organization,
+                [group],
+                { attendanceDaysBefore: null },
+                { startDate: new Date(Date.now() - 1000), endDate: new Date(Date.now() + day) },
+            );
+            const respond = async (value: AttendanceAnswer, reason?: string) =>
+                (
+                    await answer(
+                        event.id,
+                        user,
+                        organization,
+                        AttendanceAnswerRequest.create({
+                            memberId: member.id,
+                            answer: value,
+                            reason,
+                        }),
+                    )
+                ).own[0];
+            await respond(AttendanceAnswer.Absent, 'Ziek');
+            await change(
+                event.id,
+                admin,
+                organization,
+                [
+                    AttendanceChange.create({
+                        memberId: bram.member.id,
+                        result: AttendanceResult.Present,
+                    }),
+                ],
+                { recordEveryone: true },
+            );
+
+            // Not next to “Je komt” in the member portal
+            expect((await respond(AttendanceAnswer.Present)).reason).toBeNull();
+            const { attendances } = await getList(event.id, admin, organization);
+            expect(attendances.find((a) => a.id === member.id)).toMatchObject({
+                answer: AttendanceAnswer.Present,
+                result: AttendanceResult.Excused,
+                reason: 'Ziek',
+            });
+        });
+
         test('Can not answer once the event started, or maybe when that is disabled', async () => {
             const { organization, group } = await init();
             const { user, member } = await createMember(organization, group, 'Amira');

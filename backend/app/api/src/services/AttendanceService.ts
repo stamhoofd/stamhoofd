@@ -804,8 +804,13 @@ export class AttendanceService {
                 !!member.details.showInAttendances?.value &&
                 member.details.pictureConsent === null,
             answer: row?.answer ?? null,
-            // What an administrator wrote is not meant for the member
-            reason: member.users.some((u) => u.id === row?.reasonBy) ? row!.reason : null,
+            // What an administrator wrote is not meant for the member. Who comes after all can still have a reason, of the
+            // result that was recorded before.
+            reason:
+                row?.answer !== AttendanceAnswer.Present &&
+                member.users.some((u) => u.id === row?.reasonBy)
+                    ? row!.reason
+                    : null,
             isSelf: this.isCurrentUser(member, family),
             needsRegistration: event.groupId !== null && !this.isRegisteredFor(event, member),
         });
@@ -862,7 +867,9 @@ export class AttendanceService {
                     memberId: member.id,
                     answer,
                     ...(!reason && hasHiddenReason ? {} : { reason }),
-                    keepReason: !reason && hasHiddenReason && !!row?.result,
+                    keepReason:
+                        !!row?.result &&
+                        ((!reason && hasHiddenReason) || answer === AttendanceAnswer.Present),
                 };
                 await this.save(event, user, [change], { keepResults: true });
             },
