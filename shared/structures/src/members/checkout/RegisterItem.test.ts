@@ -10,7 +10,9 @@ import { MemberDetails } from '../MemberDetails.js';
 import { MembersBlob, MemberWithRegistrationsBlob } from '../MemberWithRegistrationsBlob.js';
 import { PlatformFamily } from '../PlatformMember.js';
 import { Registration } from '../Registration.js';
+import { InvitationGroupData, MemberRegistrationInvitation } from '../RegistrationInvitation.js';
 import { RegisterItem } from './RegisterItem.js';
+import { RegistrationWithPlatformMember } from './RegistrationWithPlatformMember.js';
 
 describe('Unit.RegisterItem', () => {
     it('group without restrictions should be valid', () => {
@@ -384,7 +386,11 @@ describe('Unit.RegisterItem', () => {
     });
 
     describe('choices', () => {
-        function createItem(settings: { prices?: GroupPrice[]; optionMenus?: GroupOptionMenu[]; registrations?: Registration[] }) {
+        function createItem(settings: {
+            prices?: GroupPrice[];
+            optionMenus?: GroupOptionMenu[];
+            registrations?: Registration[];
+        }) {
             const blob = MembersBlob.create({
                 members: [
                     MemberWithRegistrationsBlob.create({
@@ -442,6 +448,12 @@ describe('Unit.RegisterItem', () => {
                 });
             }
 
+            function createRestrictedPrice() {
+                return GroupPrice.create({
+                    groups: [NamedObject.create({ id: 'required-group', name: 'Kapoenen' })],
+                });
+            }
+
             test.each([
                 ['null', null],
                 ['empty', []],
@@ -453,7 +465,9 @@ describe('Unit.RegisterItem', () => {
             });
 
             it('excludes a restricted price when the member has no matching registration', () => {
-                const restrictedPrice = GroupPrice.create({ groups: [NamedObject.create({ id: 'required-group' })] });
+                const restrictedPrice = GroupPrice.create({
+                    groups: [NamedObject.create({ id: 'required-group' })],
+                });
                 const unrestrictedPrice = GroupPrice.create({});
                 const item = createItem({ prices: [restrictedPrice, unrestrictedPrice] });
 
@@ -482,7 +496,9 @@ describe('Unit.RegisterItem', () => {
                 const item = createItem({ prices: [restrictedPrice] });
                 item.groupPrice = restrictedPrice;
 
-                expect(() => item.validate()).toThrow('GroupPrice is not available for this member');
+                expect(() => item.validate()).toThrow(
+                    'GroupPrice is not available for this member',
+                );
             });
 
             it('accepts a submitted restricted price when the member is registered in a required group', () => {
@@ -497,20 +513,198 @@ describe('Unit.RegisterItem', () => {
                 expect(() => item.validate()).not.toThrow();
             });
 
-            it('does not re-add a previously selected price that the member is not eligible for', () => {
-                const restrictedPrice = GroupPrice.create({ groups: [NamedObject.create({ id: 'required-group' })] });
-                const availablePrice = GroupPrice.create({});
-                const item = createItem({ prices: [availablePrice] });
-                item.groupPrice = restrictedPrice;
-
-                expect(item.getFilteredPrices()).toEqual([availablePrice]);
-            });
-
             it('returns no prices when every price requires a group the member is not registered in', () => {
-                const restrictedPrice = GroupPrice.create({ groups: [NamedObject.create({ id: 'required-group' })] });
-                const item = createItem({ prices: [restrictedPrice] });
+                const item = createItem({ prices: [createRestrictedPrice()] });
 
                 expect(item.getFilteredPrices()).toEqual([]);
+                expect(() => item.validate()).toThrow(
+                    'GroupPrice is not available for this member',
+                );
+            });
+
+            it('keeps a selected price visible after it became unavailable, so another one can be chosen', () => {
+                const restrictedPrice = createRestrictedPrice();
+                const availablePrice = GroupPrice.create({});
+                const item = createItem({ prices: [restrictedPrice, availablePrice] });
+                item.groupPrice = restrictedPrice;
+
+                expect(item.getFilteredPrices()).toEqual([restrictedPrice, availablePrice]);
+                expect(() => item.validate()).toThrow(
+                    'GroupPrice is not available for this member',
+                );
+            });
+
+            it.each([
+                { label: 'deactivated', data: { deactivatedAt: new Date() } },
+                { label: 'not yet registered', data: { registeredAt: null } },
+            ])('ignores a $label registration in a required group', ({ data }) => {
+                const item = createItem({
+                    prices: [createRestrictedPrice()],
+                    registrations: [registrationInGroup('required-group').patch(data)],
+                });
+
+                expect(item.getFilteredPrices()).toEqual([]);
+            });
+
+            it('warns admins when the registration in the required group will be replaced', () => {
+                const registration = registrationInGroup('required-group');
+                const restrictedPrice = createRestrictedPrice();
+                const item = createItem({
+                    prices: [restrictedPrice],
+                    registrations: [registration],
+                });
+                item.checkout.asOrganizationId = item.organization.id;
+                item.checkout.setDefaultOrganization(item.organization);
+                registration.memberId = item.member.id;
+                registration.group.organizationId = item.organization.id;
+                registration.group.periodId = item.group.periodId;
+                expect(item.validationWarning).toBeNull();
+
+                item.replaceRegistrations = [
+                    new RegistrationWithPlatformMember({ registration, member: item.member }),
+                ];
+                expect(item.validationError).toBeNull();
+                expect(item.getPriceGroupsError()).not.toBeNull();
+                expect(item.validationWarning).toBe(item.getPriceGroupsError());
+            });
+
+            it('allows a restricted price as long as a required group of the same member is in the cart', () => {
+                const restrictedPrice = createRestrictedPrice();
+                const item = createItem({ prices: [restrictedPrice] });
+                const requiredGroup = Group.create({
+                    id: 'required-group',
+                    organizationId: item.organization.id,
+                    periodId: item.group.periodId,
+                    settings: GroupSettings.create({ prices: [GroupPrice.create({})] }),
+                });
+                const cart = item.checkout.cart;
+                cart.items.push(
+                    RegisterItem.defaultFor(item.member, requiredGroup, item.organization),
+                );
+                item.groupPrice = restrictedPrice;
+
+                expect(item.getFilteredPrices()).toEqual([restrictedPrice]);
+                expect(() => item.validate()).not.toThrow();
+
+                cart.items.pop();
+                expect(() => item.validate()).toThrow(
+                    'GroupPrice is not available for this member',
+                );
+            });
+
+            it('allows admins to choose a restricted price, with a warning', () => {
+                const restrictedPrice = createRestrictedPrice();
+                const availablePrice = GroupPrice.create({});
+                const item = createItem({ prices: [availablePrice, restrictedPrice] });
+                item.checkout.asOrganizationId = item.organization.id;
+                item.checkout.setDefaultOrganization(item.organization);
+
+                expect(item.getFilteredPrices()).toEqual([availablePrice, restrictedPrice]);
+                expect(item.validationWarning).toBeNull();
+
+                item.groupPrice = restrictedPrice;
+                expect(item.validationError).toBeNull();
+                expect(item.validationWarning).not.toBeNull();
+            });
+
+            it('does not select a restricted price by default for admins', () => {
+                const restrictedPrice = createRestrictedPrice();
+                const availablePrice = GroupPrice.create({});
+                const { member, group, organization, checkout } = createItem({
+                    prices: [restrictedPrice, availablePrice],
+                });
+                checkout.asOrganizationId = organization.id;
+                checkout.setDefaultOrganization(organization);
+
+                const item = RegisterItem.defaultFor(member, group, organization);
+                expect(item.getFilteredPrices()).toEqual([restrictedPrice, availablePrice]);
+                expect(item.groupPrice).toEqual(availablePrice);
+            });
+
+            it.each([
+                { label: 'restricted', data: { groups: [NamedObject.create({ id: 'other' })] } },
+                { label: 'hidden', data: { hidden: true } },
+            ])(
+                'selects the only $label price once the checkout becomes an admin checkout',
+                ({ data }) => {
+                    const price = GroupPrice.create(data);
+                    const item = createItem({ prices: [price] });
+                    expect(item.groupPrice.id).toBe('');
+
+                    item.checkout.asOrganizationId = item.organization.id;
+                    item.checkout.setDefaultOrganization(item.organization);
+
+                    expect(item.validationError).toBeNull();
+                    expect(item.groupPrice).toEqual(price);
+                },
+            );
+
+            it('does not give invited members access to a restricted price', () => {
+                const restrictedPrice = createRestrictedPrice();
+                const item = createItem({ prices: [restrictedPrice, GroupPrice.create({})] });
+                item.member.member.registrationInvitations = [
+                    MemberRegistrationInvitation.create({
+                        group: InvitationGroupData.create({
+                            id: item.group.id,
+                            name: item.group.settings.name,
+                            type: item.group.type,
+                            periodId: item.group.periodId,
+                        }),
+                        organizationId: item.organization.id,
+                    }),
+                ];
+                expect(item.isInvited()).toBe(true);
+                expect(() => item.validate()).not.toThrow();
+
+                item.groupPrice = restrictedPrice;
+                expect(() => item.validate()).toThrow(
+                    'GroupPrice is not available for this member',
+                );
+
+                item.member.member.registrations = [registrationInGroup('required-group')];
+                expect(() => item.validate()).not.toThrow();
+
+                // Admins only get a warning
+                item.member.member.registrations = [];
+                item.checkout.asOrganizationId = item.organization.id;
+                item.checkout.setDefaultOrganization(item.organization);
+                expect(item.validationError).toBeNull();
+                expect(item.validationWarning).toBe(item.getPriceGroupsError());
+            });
+
+            it('does not offer the waiting list when the member can not choose any price', () => {
+                const item = createItem({ prices: [createRestrictedPrice()] });
+                item.group.waitingList = Group.create({
+                    organizationId: item.organization.id,
+                    periodId: item.group.periodId,
+                    type: GroupType.WaitingList,
+                    settings: GroupSettings.create({ prices: [GroupPrice.create({})] }),
+                });
+                expect(item.validationErrorForWaitingList).toBe(item.getPriceGroupsError());
+
+                item.member.member.registrations = [registrationInGroup('required-group')];
+                expect(item.validationErrorForWaitingList).toBeNull();
+            });
+
+            it('mentions that a member is already registered before the required groups', () => {
+                const registration = registrationInGroup('event');
+                const item = createItem({
+                    prices: [createRestrictedPrice()],
+                    registrations: [registration],
+                });
+                registration.group = item.group;
+
+                expect(() => item.validate()).toThrow('Already registered');
+            });
+
+            it('mentions the price in the description when the member can only choose one of the prices', () => {
+                const availablePrice = GroupPrice.create({
+                    name: new TranslatedString('Niet-leden'),
+                });
+                const item = createItem({ prices: [createRestrictedPrice(), availablePrice] });
+
+                expect(item.getFilteredPrices()).toEqual([availablePrice]);
+                expect(item.getDescription()).toContain('Niet-leden');
             });
         });
 

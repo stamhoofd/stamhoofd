@@ -83,7 +83,11 @@ export class GroupPrice extends AutoEncoder {
     @field({ decoder: DateDecoder, nullable: true, version: 378 })
     endDate: Date | null;
 
-    @field({ decoder: new ArrayDecoder(NamedObject), nullable: true })
+    /**
+     * Only members that are registered for at least one of these groups can choose this price.
+     * No restriction if null.
+     */
+    @field({ decoder: new ArrayDecoder(NamedObject), nullable: true, ...NextVersion })
     groups: NamedObject[] | null = null;
 
     getUsedStock(group: Group) {

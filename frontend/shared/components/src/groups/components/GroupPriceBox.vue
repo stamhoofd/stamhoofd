@@ -39,19 +39,23 @@
                 </div>
             </STListItem>
 
-            <STListItem v-if="group.type === GroupType.EventRegistration && !isSingle" :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox v-model="useGroupRestriction" />
+            <STCheckboxListItem
+                v-if="useGroupRestriction || (canChooseGroups && !isSingle)"
+                v-model="useGroupRestriction"
+                :title="$t('Beperk tot bepaalde groepen')"
+                :description="useGroupRestriction ? $t('Enkel leden die ingeschreven zijn bij één van deze leeftijdsgroepen kunnen dit tarief kiezen.') : undefined"
+                :disabled="!canChooseGroups"
+            >
+                <GroupsInput v-if="canChooseGroups" v-model="groupRestriction" :date="group.settings.startDate" />
+                <template v-else>
+                    <p class="style-description-small">
+                        {{ groupRestriction?.map(g => g.name).join(', ') }}
+                    </p>
+                    <p class="style-description-small">
+                        {{ $t('%7K') }}
+                    </p>
                 </template>
-
-                <h3 class="style-title-list">
-                    {{ $t('Beperk tot bepaalde groepen') }}
-                </h3>
-
-                <div v-if="useGroupRestriction" class="split-inputs option">
-                    <GroupsInput v-model="groupRestriction" :date="group.settings.startDate" />
-                </div>
-            </STListItem>
+            </STCheckboxListItem>
 
             <STListItem v-if="hasStartDate || !isSingle" :selectable="true" element-name="label">
                 <template #left>
@@ -147,15 +151,17 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import type { BundleDiscount, Group, GroupPriceDiscount, Organization, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
+import type { BundleDiscount, Group, GroupPriceDiscount, NamedObject, Organization, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { BundleDiscountGroupPriceSettings, GroupPrice, GroupType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import ReduceablePriceInput from '#groups/components/ReduceablePriceInput.vue';
 import { useErrors } from '../../errors/useErrors';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
+import { useOrganization } from '#hooks/useOrganization.ts';
 import NumberInputBox from '../../inputs/NumberInputBox.vue';
 import GroupsInput from '#inputs/GroupsInput.vue';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 
 const props = withDefaults(defineProps<{
     price: GroupPrice;
@@ -176,6 +182,7 @@ const emit = defineEmits(['patch:price', 'patch:period']);
 const { patched, addPatch } = useEmitPatch<GroupPrice>(props, emit, 'price');
 const { addPatch: addPeriodPatch } = useEmitPatch<OrganizationRegistrationPeriod>(props, emit, 'period');
 const present = usePresent();
+const organization = useOrganization();
 const errors = useErrors({ validator: props.validator });
 
 useValidation(errors.validator, () => {
@@ -183,6 +190,17 @@ useValidation(errors.validator, () => {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'start_date_after_end_date',
             message: $t('%1CQ'),
+        }));
+
+        return false;
+    }
+
+    if (patched.value.groups?.length === 0) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            message: 'Choose at least one group',
+            human: $t('%vR'),
+            field: 'groups',
         }));
 
         return false;
@@ -276,23 +294,25 @@ const hasEndDate = computed({
     },
 });
 
+// The groups can only be loaded for the organization that is currently signed in
+const canChooseGroups = computed(() => props.group.type === GroupType.EventRegistration && organization.value?.id === props.group.organizationId);
+
 const useGroupRestriction = computed({
     get: () => patched.value.groups !== null,
-    set: useGroupRestriction =>
-        addPatch({
-            groups: (useGroupRestriction ? (patched.value.groups ?? []) : null) as any,
-        }),
+    set: useGroupRestriction => setGroups(useGroupRestriction ? (patched.value.groups ?? []) : null),
 });
 
 const groupRestriction = computed({
     get: () => patched.value.groups,
-    set: (groups) => {
-        console.log('set group restriction');
-        console.log(groups);
-
-        addPatch({ groups: groups as any });
-    },
+    set: groups => setGroups(groups),
 });
+
+function setGroups(groups: NamedObject[] | null) {
+    addPatch({ groups: groups as any });
+
+    // Hide the error about missing groups
+    errors.errorBox = null;
+}
 
 function getBundleDiscountSelected(bundleDiscount: BundleDiscount) {
     return patched.value.bundleDiscounts.has(bundleDiscount.id);

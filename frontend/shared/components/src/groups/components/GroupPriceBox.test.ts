@@ -1,4 +1,4 @@
-import { Group, GroupPrice, GroupSettings, GroupType, NamedObject, OrganizationRegistrationPeriod, RegistrationPeriod } from '@stamhoofd/structures';
+import { Group, GroupPrice, GroupSettings, GroupType, NamedObject, Organization, OrganizationRegistrationPeriod, RegistrationPeriod } from '@stamhoofd/structures';
 import { shallowMount } from '@vue/test-utils';
 import { expect, test, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
@@ -6,13 +6,23 @@ import { Validator } from '../../errors/Validator';
 import GroupsInput from '#inputs/GroupsInput.vue';
 import GroupPriceBox from './GroupPriceBox.vue';
 
-function createGroup(type: GroupType, options: { priceCount?: number; groups?: NamedObject[] | null } = {}) {
+type Options = {
+    priceCount?: number;
+    groups?: NamedObject[] | null;
+    // The organization that is signed in, null in the administration portal
+    signedInOrganizationId?: string | null;
+};
+
+const organizationId = 'organizer';
+
+function createGroup(type: GroupType, options: Options = {}) {
     const price = GroupPrice.create({ groups: options.groups ?? null });
 
     return {
         price,
         group: Group.create({
             type,
+            organizationId,
             settings: GroupSettings.create({
                 prices: [
                     price,
@@ -23,9 +33,10 @@ function createGroup(type: GroupType, options: { priceCount?: number; groups?: N
     };
 }
 
-function mountPriceBox(type: GroupType, options: { priceCount?: number; groups?: NamedObject[] | null } = {}) {
+function mountPriceBox(type: GroupType, options: Options = {}) {
     const { group, price } = createGroup(type, options);
     const validator = new Validator();
+    const signedInOrganizationId = options.signedInOrganizationId === undefined ? organizationId : options.signedInOrganizationId;
     const wrapper = shallowMount(GroupPriceBox, {
         props: {
             price,
@@ -44,6 +55,9 @@ function mountPriceBox(type: GroupType, options: { priceCount?: number; groups?:
                 $t: (key: string) => key,
             },
             provide: {
+                $context: {
+                    organization: signedInOrganizationId ? Organization.create({ id: signedInOrganizationId }) : null,
+                },
                 reactive_navigation_present: ref(vi.fn()),
             },
             directives: {
@@ -61,6 +75,24 @@ function mountPriceBox(type: GroupType, options: { priceCount?: number; groups?:
                             checked: props.modelValue,
                             onChange: (event: Event) => emit('update:modelValue', (event.currentTarget as HTMLInputElement).checked),
                         });
+                    },
+                }),
+                STCheckboxListItem: defineComponent({
+                    props: {
+                        modelValue: Boolean,
+                        disabled: Boolean,
+                    },
+                    emits: ['update:modelValue'],
+                    setup(props, { emit, slots }) {
+                        return () => h('div', { class: 'checkbox-list-item' }, [
+                            h('input', {
+                                type: 'checkbox',
+                                checked: props.modelValue,
+                                disabled: props.disabled,
+                                onChange: (event: Event) => emit('update:modelValue', (event.currentTarget as HTMLInputElement).checked),
+                            }),
+                            ...(props.modelValue ? (slots.default?.() ?? []) : []),
+                        ]);
                     },
                 }),
                 STErrorsDefault: true,
@@ -89,11 +121,12 @@ function mountPriceBox(type: GroupType, options: { priceCount?: number; groups?:
         },
     });
 
-    return { wrapper, group, price };
+    return { wrapper, group, price, validator };
 }
 
 function restrictionRow(wrapper: ReturnType<typeof shallowMount>) {
-    return wrapper.findAll('.list-item').find(row => row.text().includes('Beperk tot bepaalde groepen'));
+    const row = wrapper.find('.checkbox-list-item');
+    return row.exists() ? row : undefined;
 }
 
 test('only displays the group restriction option for EventRegistration groups', () => {
@@ -155,4 +188,40 @@ test('keeps an enabled restriction visible when no groups are currently selected
     expect(wrapper.findComponent(GroupsInput).exists()).toBe(true);
 
     wrapper.unmount();
+});
+
+test('keeps an enabled restriction visible when only one price remains', () => {
+    const groups = [NamedObject.create({ id: 'required-group', name: 'Required group' })];
+    const { wrapper } = mountPriceBox(GroupType.EventRegistration, { priceCount: 1, groups });
+    expect(restrictionRow(wrapper)).toBeDefined();
+    wrapper.unmount();
+
+    const { wrapper: unrestricted } = mountPriceBox(GroupType.EventRegistration, { priceCount: 1 });
+    expect(restrictionRow(unrestricted)).toBeUndefined();
+    unrestricted.unmount();
+});
+
+test('requires at least one group when the restriction is enabled', async () => {
+    const { wrapper, price, validator } = mountPriceBox(GroupType.EventRegistration, { groups: [] });
+    expect(await validator.validate()).toBe(false);
+
+    await wrapper.setProps({ price: price.patch({ groups: [NamedObject.create({ id: 'required-group' })] as any }) });
+    expect(await validator.validate()).toBe(true);
+    wrapper.unmount();
+});
+
+test.each([
+    ['another organization', 'other-organization'],
+    ['no organization', null],
+])('only shows the names of the groups when signed in to %s', (_label, signedInOrganizationId) => {
+    const groups = [NamedObject.create({ id: 'required-group', name: 'Required group' })];
+    const { wrapper } = mountPriceBox(GroupType.EventRegistration, { groups, signedInOrganizationId });
+    expect(restrictionRow(wrapper)!.text()).toContain('Required group');
+    expect(restrictionRow(wrapper)!.find('input').element.disabled).toBe(true);
+    expect(wrapper.findComponent(GroupsInput).exists()).toBe(false);
+    wrapper.unmount();
+
+    const { wrapper: unrestricted } = mountPriceBox(GroupType.EventRegistration, { signedInOrganizationId });
+    expect(restrictionRow(unrestricted)).toBeUndefined();
+    unrestricted.unmount();
 });

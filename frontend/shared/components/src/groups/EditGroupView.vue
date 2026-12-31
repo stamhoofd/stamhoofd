@@ -266,8 +266,8 @@
                                 {{ $t('%U3', {stock: pluralText(price.getRemainingStock(patchedGroup) ?? 0, 'stuk', 'stuks')}) }}
                             </p>
 
-                            <p v-if="price.groups" class="style-description-small">
-                                {{ $t('Beperkt tot bepaalde groepen: {groups}', {groups: price.groups.map(g => g.name).join(', ')}) }}
+                            <p v-if="price.groups?.length" class="style-description-small">
+                                {{ $t('Beperkt tot bepaalde groepen: {groups}', {groups: price.groups.map(g => g.description ? `${g.name} (${g.description})` : g.name).join(', ')}) }}
                             </p>
 
                             <template #right>

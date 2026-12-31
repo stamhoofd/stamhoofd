@@ -317,50 +317,172 @@ describe('Endpoint.RegisterMembers', () => {
             defaultLinkMembersToUser = true;
         });
 
-        test('rejects a submitted price when the member is not registered in a required group', async () => {
-            const { organization, token, member } = await initData();
-            const requiredGroup = await new GroupFactory({ organization }).create();
-            const eventGroup = await new GroupFactory({
-                organization,
-                type: GroupType.EventRegistration,
-                price: 10_0000,
-            }).create();
+        describe('Prices that are restricted to groups', () => {
+            async function initRestrictedPrice() {
+                const { organization, token, member } = await initData();
+                const requiredGroup = await new GroupFactory({ organization }).create();
+                const eventGroup = await new GroupFactory({
+                    organization,
+                    type: GroupType.EventRegistration,
+                    price: 10_0000,
+                }).create();
+                await new EventFactory({ organization, group: eventGroup }).create();
 
-            await new EventFactory({ organization, group: eventGroup }).create();
+                const groupPrice = eventGroup.settings.prices[0];
+                groupPrice.groups = [
+                    NamedObject.create({
+                        id: requiredGroup.id,
+                        name: requiredGroup.settings.name.toString(),
+                    }),
+                ];
+                await eventGroup.save();
 
-            const groupPrice = eventGroup.settings.prices[0];
-            groupPrice.groups = [NamedObject.create({
-                id: requiredGroup.id,
-                name: requiredGroup.settings.name.toString(),
-            })];
-            await eventGroup.save();
-
-            const body = IDRegisterCheckout.create({
-                cart: IDRegisterCart.create({
-                    items: [
-                        IDRegisterItem.create({
-                            id: uuidv4(),
-                            replaceRegistrationIds: [],
-                            options: [],
-                            groupPrice,
-                            organizationId: organization.id,
-                            groupId: eventGroup.id,
-                            memberId: member.id,
+                const createBody = (
+                    options: {
+                        asOrganizationId?: string;
+                        replaceRegistrationIds?: string[];
+                        totalPrice?: number;
+                    } = {},
+                ) =>
+                    IDRegisterCheckout.create({
+                        cart: IDRegisterCart.create({
+                            items: [
+                                IDRegisterItem.create({
+                                    id: uuidv4(),
+                                    replaceRegistrationIds: options.replaceRegistrationIds ?? [],
+                                    options: [],
+                                    groupPrice,
+                                    organizationId: organization.id,
+                                    groupId: eventGroup.id,
+                                    memberId: member.id,
+                                }),
+                            ],
+                            balanceItems: [],
+                            deleteRegistrations: [],
                         }),
-                    ],
-                    balanceItems: [],
-                    deleteRegistrations: [],
-                }),
-                administrationFee: 0,
-                freeContribution: 0,
-                paymentMethod: PaymentMethod.PointOfSale,
-                totalPrice: groupPrice.price.price,
-                customer: null,
+                        administrationFee: 0,
+                        freeContribution: 0,
+                        paymentMethod: PaymentMethod.PointOfSale,
+                        totalPrice: options.totalPrice ?? groupPrice.price.price,
+                        asOrganizationId: options.asOrganizationId ?? null,
+                        customer: null,
+                    });
+
+                return {
+                    organization,
+                    token,
+                    member,
+                    requiredGroup,
+                    eventGroup,
+                    groupPrice,
+                    createBody,
+                };
+            }
+
+            test('Cannot use the price without a registration in a required group', async () => {
+                const { organization, token, createBody } = await initRestrictedPrice();
+
+                await expect(post(createBody(), organization, token)).rejects.toThrow(
+                    STExpect.errorWithCode('invalid_price'),
+                );
             });
 
-            await expect(post(body, organization, token)).rejects.toThrow(
-                STExpect.errorWithCode('invalid_price'),
-            );
+            test('Cannot use the price by leaving out its groups', async () => {
+                const { organization, token, createBody } = await initRestrictedPrice();
+                const body = createBody();
+                body.cart.items[0].groupPrice = body.cart.items[0].groupPrice.clone();
+                body.cart.items[0].groupPrice.groups = null;
+
+                await expect(post(body, organization, token)).rejects.toThrow(
+                    STExpect.errorWithCode('invalid_price'),
+                );
+            });
+
+            test('Cannot register without choosing a price', async () => {
+                // Admins would get a default price
+                defaultPermissionLevel = PermissionLevel.Full;
+                const { organization, token, createBody } = await initRestrictedPrice();
+                const body = createBody({ asOrganizationId: organization.id });
+                body.cart.items[0].groupPrice = GroupPrice.create({ id: '' });
+
+                await expect(post(body, organization, token)).rejects.toThrow(
+                    STExpect.simpleError({
+                        code: 'product_unavailable',
+                        message: 'Missing group price',
+                    }),
+                );
+            });
+
+            test('Can use the price when registering for a required group in the same cart', async () => {
+                const { organization, token, member, requiredGroup, groupPrice, createBody } =
+                    await initRestrictedPrice();
+                const requiredGroupPrice = requiredGroup.settings.prices[0];
+                const body = createBody({
+                    totalPrice: groupPrice.price.price + requiredGroupPrice.price.price,
+                });
+                body.cart.items.push(
+                    IDRegisterItem.create({
+                        id: uuidv4(),
+                        replaceRegistrationIds: [],
+                        options: [],
+                        groupPrice: requiredGroupPrice,
+                        organizationId: organization.id,
+                        groupId: requiredGroup.id,
+                        memberId: member.id,
+                    }),
+                );
+
+                const response = await post(body, organization, token);
+                expect(response.body.registrations).toHaveLength(2);
+            });
+
+            test('Can use the price with a registration in a required group', async () => {
+                const { organization, token, member, requiredGroup, eventGroup, createBody } =
+                    await initRestrictedPrice();
+                await new RegistrationFactory({ member, group: requiredGroup }).create();
+
+                const response = await post(createBody(), organization, token);
+                expect(response.body.registrations).toMatchObject([
+                    { memberId: member.id, groupId: eventGroup.id },
+                ]);
+            });
+
+            test('Cannot use the price after the member was unregistered from the required group', async () => {
+                const { organization, token, member, requiredGroup, createBody } =
+                    await initRestrictedPrice();
+                await new RegistrationFactory({
+                    member,
+                    group: requiredGroup,
+                    deactivatedAt: new Date(),
+                }).create();
+
+                await expect(post(createBody(), organization, token)).rejects.toThrow(
+                    STExpect.errorWithCode('invalid_price'),
+                );
+            });
+
+            test('Admins can use and edit the price without a registration in a required group', async () => {
+                defaultPermissionLevel = PermissionLevel.Full;
+                const { organization, token, createBody } = await initRestrictedPrice();
+
+                const response = await post(
+                    createBody({ asOrganizationId: organization.id }),
+                    organization,
+                    token,
+                );
+                expect(response.body.registrations).toHaveLength(1);
+
+                const edited = await post(
+                    createBody({
+                        asOrganizationId: organization.id,
+                        replaceRegistrationIds: [response.body.registrations[0].id],
+                        totalPrice: 0,
+                    }),
+                    organization,
+                    token,
+                );
+                expect(edited.body.registrations).toHaveLength(1);
+            });
         });
 
         test('Should fail if demo limit reached', async () => {

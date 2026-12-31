@@ -106,7 +106,7 @@ export * from './LoadedPermissions.js';
 export * from './UitpasClientCredentialsStatus.js';
 export * from './members/UitpasNumberDetails.js';
 export * from './getActivePeriods.js';
-export * from "./NamedObject.js";
+export * from './NamedObject.js';
 
 // UserPermissions
 export * from './Impersonation.js';
@@ -265,4 +265,3 @@ export * from './AuditLogReplacement.js';
 // Wire up circular dependencies
 import './circular-dependencies/AuditLogReplacementDependencies.js';
 import './circular-dependencies/ExampleReplacementsDependencies.js';
-

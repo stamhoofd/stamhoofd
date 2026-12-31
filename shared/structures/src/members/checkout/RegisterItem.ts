@@ -179,22 +179,9 @@ export class RegisterItem implements ObjectWithRecords {
         }
 
         if (!data.groupPrice) {
-            const prices = this.getFilteredPrices();
-            for (const price of prices) {
-                const stock = price.getRemainingStock(this);
-                if (stock !== 0) {
-                    this.groupPrice = price;
-                    break;
-                }
-            }
-
-            if (!this.groupPrice) {
-                // Probably all sold out
-                // Select the first one anyway
-                this.groupPrice =
-                    prices[0] ??
-                    GroupPrice.create({ name: TranslatedString.create($t('%15L')), id: '' });
-            }
+            this.groupPrice =
+                this.getDefaultPrice() ??
+                GroupPrice.create({ name: TranslatedString.create($t('%15L')), id: '' });
         } else {
             this.groupPrice = data.groupPrice;
         }
@@ -520,25 +507,67 @@ export class RegisterItem implements ObjectWithRecords {
         ];
     }
 
+    /**
+     * Prices this member can choose. Admins can choose every price.
+     *
+     * The current price is always included, even if it is no longer available, so it stays visible and can be changed.
+     */
     getFilteredPrices() {
-        const base = this.group.settings.getFilteredPrices({
+        const admin = this.checkout.isAdminFromSameOrganization;
+        const prices = this.getPricesForAllMembers().filter(
+            (price) => admin || this.doesMeetPriceGroups(price),
+        );
+
+        if (
+            this.groupPrice &&
+            this.groupPrice.id !== '' &&
+            !prices.some((p) => p.id === this.groupPrice.id)
+        ) {
+            return [this.groupPrice, ...prices];
+        }
+        return prices;
+    }
+
+    /**
+     * Selects a price if there was none to choose when this item was created,
+     * e.g. because the checkout wasn't an admin checkout yet.
+     */
+    selectDefaultPrice() {
+        if (this.groupPrice.id === '') {
+            this.groupPrice = this.getDefaultPrice() ?? this.groupPrice;
+        }
+    }
+
+    /**
+     * The price that is selected until another one is chosen: the first one that isn't sold out.
+     */
+    private getDefaultPrice(): GroupPrice | null {
+        const prices = this.getFilteredPrices();
+
+        // Admins can choose prices that are restricted to other groups, but shouldn't get those by default
+        const unrestricted = prices.filter((price) => this.doesMeetPriceGroups(price));
+        const candidates = unrestricted.length > 0 ? unrestricted : prices;
+
+        return (
+            candidates.find((price) => price.getRemainingStock(this) !== 0) ?? candidates[0] ?? null
+        );
+    }
+
+    /**
+     * Prices that are available now, including the ones that are restricted to groups this member is not registered for
+     */
+    private getPricesForAllMembers() {
+        return this.group.settings.getFilteredPrices({
             admin: this.checkout.isAdminFromSameOrganization,
             date: this.calculatedRegistrationDate,
         });
+    }
 
-        let result = base;
-
-        if (this.groupPrice && this.groupPrice.id !== '' && !base.some((b) => b.id === this.groupPrice.id)) {
-            result = [this.groupPrice, ...base];
+    private doesMeetPriceGroups(price: GroupPrice) {
+        if (!price.groups?.length) {
+            return true;
         }
-        
-        const memberRegistrationGroupIds = this.member.member.registrations.map(r => r.groupId);
-
-        return result.filter(p => 
-            p.groups === null 
-            || p.groups.length === 0 
-            || p.groups.some(g => memberRegistrationGroupIds.includes(g.id))
-        );
+        return this.isRegisteredForAnyGroup(price.groups.map((g) => g.id));
     }
 
     getFilteredOptionMenus() {
@@ -587,8 +616,12 @@ export class RegisterItem implements ObjectWithRecords {
                 }),
             );
         } else {
+            this.selectDefaultPrice();
+
             const groupPrice = this.group.settings.prices.find((p) => p.id === this.groupPrice.id);
-            if (!groupPrice) {
+            if (groupPrice) {
+                this.groupPrice = groupPrice;
+            } else if (!this.hasOnlyRestrictedPrices()) {
                 errors.addError(
                     new SimpleError({
                         code: 'product_unavailable',
@@ -599,8 +632,6 @@ export class RegisterItem implements ObjectWithRecords {
                         meta: { recoverable: true },
                     }),
                 );
-            } else {
-                this.groupPrice = groupPrice;
             }
         }
 
@@ -772,25 +803,85 @@ export class RegisterItem implements ObjectWithRecords {
         );
     }
 
-    getRequireGroupIdsError() {
-        if (this.group.settings.requireGroupIds.length > 0) {
-            const hasGroup = this.member.member.registrations.find((r) => {
-                return (
+    /**
+     * Whether the member is registered for one of these groups, or will be after this checkout.
+     */
+    private isRegisteredForAnyGroup(groupIds: string[]) {
+        return (
+            this.member.member.registrations.some(
+                (r) =>
                     !this.willReplace(r.id) &&
                     r.registeredAt !== null &&
                     r.deactivatedAt === null &&
-                    this.group.settings.requireGroupIds.includes(r.groupId)
-                );
-            });
+                    groupIds.includes(r.groupId),
+            ) ||
+            this.checkout.cart.items.some(
+                (item) => item.member.id === this.member.id && groupIds.includes(item.group.id),
+            )
+        );
+    }
 
-            if (
-                !hasGroup &&
-                !this.checkout.cart.items.find(
-                    (item) =>
-                        item.member.id === this.member.id &&
-                        this.group.settings.requireGroupIds.includes(item.group.id),
-                )
-            ) {
+    /**
+     * Whether there are prices, but this member can't choose any of them.
+     * validate() explains which groups are required.
+     */
+    private hasOnlyRestrictedPrices() {
+        return (
+            this.groupPrice.id === '' &&
+            this.getPricesForAllMembers().length > 0 &&
+            this.getFilteredPrices().length === 0
+        );
+    }
+
+    /**
+     * Error for when the member is not registered for the groups of the chosen price.
+     * This is only a warning for admins.
+     */
+    getPriceGroupsError() {
+        const firstName = this.member.patchedMember.details.firstName;
+
+        if (this.hasOnlyRestrictedPrices()) {
+            return $t('%1GO', {
+                firstName,
+                aOrB: this.joinPriceGroups(this.getPricesForAllMembers()),
+                group: this.group.settings.name.toString(),
+            });
+        }
+
+        if (this.doesMeetPriceGroups(this.groupPrice)) {
+            return null;
+        }
+
+        return $t(
+            '{firstName} moet ingeschreven zijn voor {aOrB} om het tarief {price} te kunnen kiezen',
+            {
+                firstName,
+                aOrB: this.joinPriceGroups([this.groupPrice]),
+                price: this.groupPrice.name.toString(),
+            },
+        );
+    }
+
+    private validatePriceGroups() {
+        const error = this.getPriceGroupsError();
+        if (error) {
+            throw new SimpleError({
+                code: 'invalid_price',
+                message: 'GroupPrice is not available for this member',
+                human: error,
+                meta: { recoverable: true },
+            });
+        }
+    }
+
+    private joinPriceGroups(prices: GroupPrice[]) {
+        const names = new Map(prices.flatMap((p) => p.groups ?? []).map((g) => [g.id, g.name]));
+        return Formatter.joinLast([...names.values()], ', ', ' ' + $t('%GT') + ' ');
+    }
+
+    getRequireGroupIdsError() {
+        if (this.group.settings.requireGroupIds.length > 0) {
+            if (!this.isRegisteredForAnyGroup(this.group.settings.requireGroupIds)) {
                 const requiredGroups = this.group.settings.requireGroupIds
                     .map((id) => this.organization.period.groups.find((g) => g.id === id))
                     .filter((g) => !!g)
@@ -1031,7 +1122,10 @@ export class RegisterItem implements ObjectWithRecords {
             }
         }
 
-        if (this.getFilteredPrices().length > 1 && excluded?.type !== 'price') {
+        // Also mention the price if this member can't choose another one, to explain differences between members
+        const hasMultiplePrices =
+            this.getFilteredPrices().length > 1 || this.getPricesForAllMembers().length > 1;
+        if (hasMultiplePrices && excluded?.type !== 'price') {
             descriptions.push(this.groupPrice.name.toString());
         }
 
@@ -1364,15 +1458,6 @@ export class RegisterItem implements ObjectWithRecords {
             this.trial = false;
         }
 
-        if (!this.getFilteredPrices().some((price) => price.id === this.groupPrice.id)) {
-            throw new SimpleError({
-                code: 'invalid_price',
-                message: 'GroupPrice is not available for this member',
-                human: $t('%1Ct'),
-                meta: { recoverable: true },
-            });
-        }
-
         if (!checkout.isAdminFromSameOrganization) {
             if (this.customStartDate) {
                 this.customStartDate = null;
@@ -1548,6 +1633,10 @@ export class RegisterItem implements ObjectWithRecords {
 
         // Check if we have an invite (doesn't matter if registrations are closed)
         if (this.isInvited()) {
+            if (!admin) {
+                // An invite doesn't give access to prices for other groups
+                this.validatePriceGroups();
+            }
             return;
         }
 
@@ -1662,6 +1751,8 @@ export class RegisterItem implements ObjectWithRecords {
                     human: $t('%143', { member: this.member.patchedMember.name }),
                 });
             }
+
+            this.validatePriceGroups();
 
             const existingMember = this.isExistingMemberOrFamily();
 

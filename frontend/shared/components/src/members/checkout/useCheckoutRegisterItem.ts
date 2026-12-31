@@ -83,15 +83,7 @@ export async function checkoutRegisterItem({ item: originalItem, admin, context,
         item.cartError = originalItem.cartError;
     }
 
-    if (item.groupPrice.bundleDiscounts.size > 0) {
-        // Load the full family first if there are bundle discounts
-        await loadFamilyIfNeeded({ member: item.member, context, owner: {} }, { shouldRetry: false });
-    }
-
     const member = item.member;
-
-    // Add it to the platform member
-    member.family.pendingRegisterItems = [item];
     member.family.checkout.defaultOrganization = item.organization;
 
     if (admin) {
@@ -102,6 +94,17 @@ export async function checkoutRegisterItem({ item: originalItem, admin, context,
             member.family.checkout.asOrganizationId = context.organization.id;
         }
     }
+
+    // Admins can choose more prices
+    item.selectDefaultPrice();
+
+    if (item.groupPrice.bundleDiscounts.size > 0) {
+        // Load the full family first if there are bundle discounts
+        await loadFamilyIfNeeded({ member, context, owner: {} }, { shouldRetry: false });
+    }
+
+    // Add it to the platform member
+    member.family.pendingRegisterItems = [item];
 
     // Check which steps need a review or are not complete
     const steps: EditMemberStep[] = [

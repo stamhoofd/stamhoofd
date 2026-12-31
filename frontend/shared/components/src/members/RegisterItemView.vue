@@ -96,6 +96,10 @@
                         {{ getPeriodString(price) }}
                     </p>
 
+                    <p v-if="admin && price.groups?.length" class="style-description-small">
+                        {{ $t('Beperkt tot bepaalde groepen: {groups}', {groups: price.groups.map(g => g.name).join(', ')}) }}
+                    </p>
+
                     <template #right>
                         <span class="style-price-base">{{ formatPrice(price.price.forMember(item.member)) }}</span>
                     </template>

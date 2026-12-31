@@ -491,6 +491,19 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             }
         }
 
+        for (const item of request.body.cart.items) {
+            // Never choose a price for the client: the default price depends on the stock, which can change before the checkout is validated again
+            if (item.groupPrice.id === '') {
+                throw new SimpleError({
+                    code: 'product_unavailable',
+                    message: 'Missing group price',
+                    human: $t('%14J', {
+                        group: groups.find((g) => g.id === item.groupId)?.settings.name ?? '',
+                    }),
+                });
+            }
+        }
+
         const isBulkUpdate = members.length > 5;
 
         for (const member of members) {

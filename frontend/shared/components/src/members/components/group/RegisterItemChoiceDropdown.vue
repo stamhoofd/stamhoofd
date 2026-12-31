@@ -10,6 +10,9 @@
                 {{ getOptionLabel(option) }}
             </option>
         </STDropdown>
+        <p v-if="priceWarning" class="style-description-small">
+            {{ priceWarning }}
+        </p>
     </div>
 </template>
 
@@ -48,6 +51,9 @@ const selectedOptionId = computed(() => {
     }
     return props.item.options.find(o => o.optionMenu.id === choice.menu.id)?.option.id ?? null;
 });
+
+// Members can't choose these prices and get an error instead
+const priceWarning = computed(() => props.item.checkout.isAdminFromSameOrganization ? props.item.getPriceGroupsError() : null);
 
 function canChooseSoldOut() {
     return props.item.checkout.isAdminFromSameOrganization;
