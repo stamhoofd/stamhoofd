@@ -78,8 +78,6 @@
 
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -94,29 +92,22 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
-import type { PrivateWebshop } from '@stamhoofd/structures';
-import { LimitedFilteredRequest, PrivateDiscountCode, SortItemDirection, WebshopTicketType } from '@stamhoofd/structures';
+import type { PrivateDiscountCode, PrivateWebshop } from '@stamhoofd/structures';
+import { CountFilteredRequest, DiscountCode, LimitedFilteredRequest, SeatCategoryReference, SortItemDirection, WebshopTicketType } from '@stamhoofd/structures';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import XLSX from 'xlsx';
 import { ImportError } from '../../../../../classes/import/ImportError';
-import { generateDiscountCode } from './discountCodeGenerator';
+import type { ParsedDiscountCodeRow } from './createImportPatch';
+import { createImportPatch } from './createImportPatch';
+import { saveDiscountCodes } from './saveDiscountCodes';
 
-type MappingField = 'code' | 'email' | 'description' | 'maximumUsage' | 'unlockedProducts';
+type MappingField = 'code' | 'email' | 'description' | 'maximumUsage' | 'unlockedProducts' | 'unlockedSeats';
 
 type ImportColumn = {
     key: string;
     index: number;
     name: string;
-};
-
-type ParsedDiscountCodeRow = {
-    row: number;
-    code: string | null;
-    email: string | null;
-    description?: string;
-    maximumUsage?: number | null;
-    unlockedProductIds?: string[];
 };
 
 const props = defineProps<{
@@ -125,6 +116,11 @@ const props = defineProps<{
 }>();
 
 const isTickets = props.webshop.meta.ticketType === WebshopTicketType.Tickets;
+
+const seatCategories = props.webshop.meta.seatingPlans.flatMap(plan => plan.categories.filter(category => category.adminOnly).map(category => ({
+    name: category.name,
+    reference: SeatCategoryReference.create({ seatingPlanId: plan.id, categoryId: category.id }),
+})));
 
 const fields: { id: MappingField; name: string; description: string }[] = [
     {
@@ -154,6 +150,13 @@ const fields: { id: MappingField; name: string; description: string }[] = [
                 description: isTickets ? $t('De namen van de tickets die zichtbaar worden met de code, gescheiden door een puntkomma.') : $t('De namen van de artikels die zichtbaar worden met de code, gescheiden door een puntkomma.'),
             }]
         : []),
+    ...(seatCategories.length > 0
+        ? [{
+                id: 'unlockedSeats' as const,
+                name: $t('Voorbehouden zetels'),
+                description: $t('De namen van de zetelcategorieën die bestelbaar worden met de code, gescheiden door een puntkomma.'),
+            }]
+        : []),
 ];
 
 const errors = useErrors();
@@ -166,12 +169,15 @@ const fileName = ref<string | null>(null);
 const sheet = ref<XLSX.WorkSheet | null>(null);
 const columns = ref<ImportColumn[]>([]);
 const importErrors = ref<ImportError[]>([]);
+/** The codes that were made up for the rows without a code */
+const generatedCodes = new Map<number, string>();
 const mapping = ref<Record<MappingField, string>>({
     code: '',
     email: '',
     description: '',
     maximumUsage: '',
     unlockedProducts: '',
+    unlockedSeats: '',
 });
 
 const rowCount = computed(() => {
@@ -187,6 +193,7 @@ function changedFile(event: Event) {
     if (!newFile) {
         return;
     }
+    generatedCodes.clear();
 
     const unreadableError = new SimpleError({
         code: 'invalid_file',
@@ -302,6 +309,7 @@ function inferMapping(columns: ImportColumn[]): Record<MappingField, string> {
         description: findColumn(columns, ['omschrijving', 'beschrijving', 'description']),
         maximumUsage: findColumn(columns, ['maximum', 'maximum gebruik', 'max gebruik', 'maximaal aantal']),
         unlockedProducts: fields.some(f => f.id === 'unlockedProducts') ? findColumn(columns, ['verborgen artikels', 'verborgen tickets']) : '',
+        unlockedSeats: fields.some(f => f.id === 'unlockedSeats') ? findColumn(columns, ['voorbehouden zetels', 'verborgen zetels', 'zetelcategorieën', 'zetelcategorie']) : '',
     };
 
     // A column can only feed one field
@@ -340,18 +348,20 @@ function parseMaximumUsage(value: string, row: number, column: number, rowErrors
 }
 
 /**
- * The products with these names. The names are separated by semicolons, because a name can contain a comma.
+ * Splits names that are separated by semicolons, because a name can contain a comma. Several items can have the same name.
  */
-function parseProducts(value: string, row: number, column: number, rowErrors: ImportError[]): string[] {
-    const ids: string[] = [];
+function parseNames<T extends { name: string }>(value: string, items: T[], getNotFoundMessage: (name: string) => string, row: number, column: number, rowErrors: ImportError[]): T[] {
+    const found = new Set<T>();
     for (const name of value.split(/[;\n]/).map(n => n.trim()).filter(n => n.length > 0)) {
-        const products = props.webshop.products.filter(p => p.name.trim().toLowerCase() === name.toLowerCase());
-        if (products.length === 0) {
-            rowErrors.push(new ImportError(row, column, isTickets ? $t('Er bestaat geen ticket met de naam {name}', { name }) : $t('Er bestaat geen artikel met de naam {name}', { name })));
+        const matches = items.filter(item => item.name.trim().toLowerCase() === name.toLowerCase());
+        if (matches.length === 0) {
+            rowErrors.push(new ImportError(row, column, getNotFoundMessage(name)));
         }
-        ids.push(...products.map(p => p.id));
+        for (const match of matches) {
+            found.add(match);
+        }
     }
-    return Formatter.uniqueArray(ids);
+    return [...found];
 }
 
 function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError[] } {
@@ -367,6 +377,7 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
         description: getMappedColumn('description'),
         maximumUsage: getMappedColumn('maximumUsage'),
         unlockedProducts: getMappedColumn('unlockedProducts'),
+        unlockedSeats: getMappedColumn('unlockedSeats'),
     };
     const selectedColumns = Object.values(mappedColumns).filter(column => column !== null);
     const nextErrors: ImportError[] = [];
@@ -402,12 +413,25 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
 
         const unlockedProductIds = mappedColumns.unlockedProducts === null
             ? undefined
-            : parseProducts(
+            : parseNames(
                     getCellString(currentSheet, row, mappedColumns.unlockedProducts),
+                    props.webshop.products,
+                    name => isTickets ? $t('Er bestaat geen ticket met de naam {name}', { name }) : $t('Er bestaat geen artikel met de naam {name}', { name }),
                     row,
                     mappedColumns.unlockedProducts,
                     nextErrors,
-                );
+                ).map(product => product.id);
+
+        const unlockedSeatCategories = mappedColumns.unlockedSeats === null
+            ? undefined
+            : parseNames(
+                    getCellString(currentSheet, row, mappedColumns.unlockedSeats),
+                    seatCategories,
+                    name => $t('Er bestaat geen voorbehouden zetelcategorie met de naam {name}', { name }),
+                    row,
+                    mappedColumns.unlockedSeats,
+                    nextErrors,
+                ).map(category => category.reference);
 
         const email = rawEmail.length > 0 ? rawEmail : null;
         if (email && !DataValidator.isEmailValid(email)) {
@@ -436,6 +460,7 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
             description,
             maximumUsage,
             unlockedProductIds,
+            unlockedSeatCategories,
         });
     }
 
@@ -453,31 +478,24 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
     };
 }
 
-function generateUniqueDiscountCode(usedCodes: Set<string>) {
-    let code = generateDiscountCode();
-    while (usedCodes.has(code)) {
-        code = generateDiscountCode();
-    }
-    usedCodes.add(code);
-    return code;
-}
-
 async function fetchExistingCodes(field: 'code' | 'email', values: string[]) {
     const result = new Map<string, PrivateDiscountCode>();
     const chunkSize = 100;
+    const parallelRequests = 4;
 
-    for (let start = 0; start < values.length; start += chunkSize) {
-        const discountCodes = await fetchAll(new LimitedFilteredRequest({
-            filter: {
-                [field]: {
-                    $in: values.slice(start, start + chunkSize),
-                },
+    const fetchChunk = async (start: number) => await fetchAll(new LimitedFilteredRequest({
+        filter: {
+            [field]: {
+                $in: values.slice(start, start + chunkSize),
             },
-            limit: chunkSize,
-            sort: [{ key: 'id', order: SortItemDirection.ASC }],
-        }), objectFetcher);
+        },
+        limit: chunkSize,
+        sort: [{ key: 'id', order: SortItemDirection.ASC }],
+    }), objectFetcher);
 
-        for (const discountCode of discountCodes) {
+    for (let start = 0; start < values.length; start += chunkSize * parallelRequests) {
+        const starts = Array.from({ length: parallelRequests }, (_, i) => start + i * chunkSize).filter(s => s < values.length);
+        for (const discountCode of (await Promise.all(starts.map(fetchChunk))).flat()) {
             // The database matches case-insensitively, the file values are normalized
             const value = discountCode[field]?.toLowerCase();
             if (value && !result.has(value)) {
@@ -506,50 +524,35 @@ async function save() {
         }
 
         const rows = parsed.rows;
-        const emails = Formatter.uniqueArray(rows.flatMap(row => row.email ? [row.email] : []));
-        const codes = rows.flatMap(row => row.code ? [row.code] : []);
-        const existingByEmail = await fetchExistingCodes('email', emails);
-        const existingByCode = await fetchExistingCodes('code', codes);
-        const usedCodes = new Set(codes);
-        const patch: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
-
         for (const row of rows) {
-            // Matching on code first keeps a re-import of a partially imported file idempotent
-            const existing = (row.code ? existingByCode.get(row.code.toLowerCase()) : undefined)
-                ?? (row.email ? existingByEmail.get(row.email) : undefined);
+            // Trying again after a part was saved finds those codes again
+            row.code ??= generatedCodes.get(row.row) ?? null;
+        }
+        const emails = rows.flatMap(row => row.email ? [row.email] : []);
+        const codes = rows.flatMap(row => row.code ? [row.code] : []);
+        // Searching thousands of codes takes a while: not needed for the first import
+        const count = await objectFetcher.fetchCount(new CountFilteredRequest({}));
+        const hasCodes = count > 0;
+        const existingByEmail = await fetchExistingCodes('email', hasCodes ? emails : []);
+        const existingByCode = await fetchExistingCodes('code', hasCodes ? codes : []);
+        const patch = createImportPatch({ rows, existingByCode, existingByEmail, generatedCodes });
 
-            if (existing) {
-                patch.addPatch(PrivateDiscountCode.patch({
-                    id: existing.id,
-                    code: row.code ?? existing.code,
-                    email: row.email ?? existing.email,
-                    description: row.description,
-                    maximumUsage: row.maximumUsage,
-                    unlockedProductIds: row.unlockedProductIds as any,
-                }));
-                continue;
-            }
-
-            const code = row.code ?? generateUniqueDiscountCode(usedCodes);
-            patch.addPut(PrivateDiscountCode.create({
-                code,
-                email: row.email,
-                description: row.description ?? '',
-                maximumUsage: row.maximumUsage ?? null,
-                unlockedProductIds: row.unlockedProductIds ?? [],
-            }));
+        // The codes are saved in parts: don't start when they don't all fit
+        if (count + patch.getPuts().length > DiscountCode.maxPerWebshop) {
+            throw new SimpleError({
+                code: 'too_many_discount_codes',
+                message: 'Too many discount codes',
+                human: $t('%1e4', { max: Formatter.integer(DiscountCode.maxPerWebshop) }),
+            });
         }
 
-        const response = await context.value.authenticatedServer.request({
-            method: 'PATCH',
-            path: `/webshop/${props.webshop.id}/discount-codes`,
-            body: patch,
-            shouldRetry: false,
+        await saveDiscountCodes({
+            context: context.value,
+            webshopId: props.webshop.id,
+            patch,
             owner: navigationActions,
-            decoder: new ArrayDecoder(PrivateDiscountCode as Decoder<PrivateDiscountCode>),
+            afterSave: props.afterImport,
         });
-
-        props.afterImport(response.data);
         new Toast(emails.length > 0 ? $t('%Zwt') : $t('%ZuK'), 'success green').show();
         pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {

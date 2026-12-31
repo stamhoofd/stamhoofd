@@ -1,6 +1,6 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
+import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { RecipientChooseOneOption } from '@stamhoofd/components/email/EmailView.vue';
@@ -19,6 +19,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { generateDiscountCode } from './discountCodeGenerator';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
+import { saveDiscountCodes } from './saveDiscountCodes';
 
 export class DiscountCodeActionBuilder {
     navigationActions: NavigationActions;
@@ -160,15 +161,13 @@ export class DiscountCodeActionBuilder {
     }
 
     private async patchDiscountCodes(patch: PatchableArrayAutoEncoder<PrivateDiscountCode>) {
-        const response = await this.$context.authenticatedServer.request({
-            method: 'PATCH',
-            path: `/webshop/${this.webshop.id}/discount-codes`,
-            body: patch,
-            shouldRetry: false,
+        await saveDiscountCodes({
+            context: this.$context,
+            webshopId: this.webshop.id,
+            patch,
             owner: this.navigationActions,
-            decoder: new ArrayDecoder(PrivateDiscountCode as Decoder<PrivateDiscountCode>),
+            afterSave: this.afterPatch,
         });
-        this.afterPatch(response.data, patch.getDeletes().map(id => ({ id })));
     }
 
     private patchDiscountCodesInBackground(patch: PatchableArrayAutoEncoder<PrivateDiscountCode>) {
@@ -258,7 +257,7 @@ export class DiscountCodeActionBuilder {
     async duplicateMultiple(discountCode: PrivateDiscountCode) {
         const remaining = DiscountCode.maxPerWebshop - await this.objectFetcher.fetchCount(new CountFilteredRequest({}));
         if (remaining <= 0) {
-            new Toast($t('%1e4', { max: DiscountCode.maxPerWebshop }), 'error red').show();
+            new Toast($t('%1e4', { max: Formatter.integer(DiscountCode.maxPerWebshop) }), 'error red').show();
             return;
         }
 
@@ -288,10 +287,20 @@ export class DiscountCodeActionBuilder {
     }
 
     async copySettingsTo(discountCode: PrivateDiscountCode) {
-        const discountCodes = await fetchAll(new LimitedFilteredRequest({
-            limit: 100,
-            sort: [{ key: 'id', order: SortItemDirection.ASC }],
-        }), this.objectFetcher);
+        const toast = new Toast($t('Kortingscodes laden...'), 'spinner').setHide(null).show();
+        let discountCodes: PrivateDiscountCode[];
+        try {
+            discountCodes = await fetchAll(new LimitedFilteredRequest({
+                limit: 100,
+                sort: [{ key: 'id', order: SortItemDirection.ASC }],
+            }), this.objectFetcher, {
+                onProgress: (count, total) => {
+                    toast.setProgress(total > 0 ? count / total : null);
+                },
+            });
+        } finally {
+            toast.hide();
+        }
 
         this.navigationActions.present({
             components: [
