@@ -34,7 +34,7 @@
     },
     "devDependencies": {
         "eslint-plugin-stamhoofd": "workspace:*",
-        "vite": "8.4.5",
+        "vite": "8.4.6",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0"
     }

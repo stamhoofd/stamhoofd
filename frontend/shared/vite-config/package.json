@@ -24,7 +24,7 @@
         "@vitejs/plugin-vue": "6.1.2",
         "@vitest/browser-playwright": "4.1.12",
         "postcss-discard-duplicates": "8.0.4",
-        "vite": "8.4.5",
+        "vite": "8.4.6",
         "vite-svg-2-webfont": "8.8.0",
         "vitest": "4.1.12"
     }
