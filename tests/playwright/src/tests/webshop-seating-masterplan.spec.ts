@@ -301,6 +301,25 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await expect(shop.getByTestId('seating-masterplan')).toBeVisible();
             await context.close();
         });
+
+        await test.step('The occupancy shows the hall, and a seat opens its order', async () => {
+            const dashboard = new DashboardPage(page);
+            await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+            await dashboard.openTab(DashboardTab.Webshops);
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+            await page.getByTestId('open-seating-button').click();
+            const view = page.locator('.webshop-seating-view');
+            await expect(view.getByTestId('seating-masterplan')).toBeVisible();
+            await expect(view.getByTestId('occupied-legend')).toBeVisible();
+
+            await view.getByTestId('seat-list-button').focus();
+            await page.keyboard.press('Enter');
+            // The orders can still be loading
+            await expect(async () => {
+                await view.getByRole('button', { name: 'Rij A, zetel 10' }).click();
+                await expect(page.getByTestId('order-view')).toBeVisible({ timeout: 2000 });
+            }).toPass();
+        });
     });
 
     test('A hall with tables and without a stage or rows is built, and a customer gets a ticket with only the table and the number', async ({ page, browser }) => {

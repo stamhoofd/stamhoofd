@@ -26,7 +26,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function renderBox(masterplan: SeatingMasterplan, props: { seats?: ReservedSeat[]; setSeats?: () => void } = { setSeats: () => {} }) {
+function renderBox(masterplan: SeatingMasterplan, props: { seats?: ReservedSeat[]; reservedSeats?: ReservedSeat[]; highlightSeats?: ReservedSeat[]; setSeats?: () => void; onClickSeat?: (seat: ReservedSeat) => void; onHoverSeat?: (seat: ReservedSeat) => void } = { setSeats: () => {} }) {
     const { container, rerender } = render(SeatingMasterplanBox, {
         props: { seatingPlan, masterplan, ...props },
         global: {
@@ -106,4 +106,40 @@ test('show lights stand still while the plan shows another place', async () => {
     const { container } = renderBox(createMasterplan(stage, far));
     await expect.poll(() => isDrawn(container.querySelectorAll('canvas')[2])).toBe(true);
     await expect.poll(countFrames, { timeout: 10_000 }).toBe(0);
+});
+
+test('every seat of the occupancy can be clicked, also when it is occupied', async () => {
+    const onClickSeat = vi.fn();
+    const onHoverSeat = vi.fn();
+    const middleSeat = ReservedSeat.create({ section: section.id, row: 'A', seat: '2' });
+    const { container } = renderBox(createMasterplan(), { reservedSeats: [middleSeat], onClickSeat, onHoverSeat });
+    const canvas = container.querySelector('canvas')!;
+    await expect.poll(() => isDrawn(canvas)).toBe(true);
+    expect(container.querySelector('[data-testid="occupied-legend"]')).not.toBeNull();
+
+    // The middle seat is in the middle of the hall
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const position = { clientX: left + width / 2, clientY: top + height / 2, pointerId: 1, pointerType: 'mouse', bubbles: true };
+    vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
+    canvas.dispatchEvent(new PointerEvent('pointermove', position));
+    canvas.dispatchEvent(new PointerEvent('pointermove', position));
+    expect(onHoverSeat).toHaveBeenCalledTimes(1);
+    canvas.dispatchEvent(new PointerEvent('pointerleave', position));
+    canvas.dispatchEvent(new PointerEvent('pointermove', position));
+    expect(onHoverSeat).toHaveBeenCalledTimes(2);
+    canvas.dispatchEvent(new PointerEvent('pointerdown', position));
+    canvas.dispatchEvent(new PointerEvent('pointerup', position));
+    expect(onClickSeat).toHaveBeenCalledTimes(1);
+    expect(onClickSeat.mock.calls[0][0]).toMatchObject({ section: section.id, row: 'A', seat: '2' });
+});
+
+test('a seat of the occupancy that is scanned later is drawn differently', async () => {
+    const middleSeat = ReservedSeat.create({ section: section.id, row: 'A', seat: '2' });
+    const { container, rerender } = renderBox(createMasterplan(), { reservedSeats: [middleSeat], onClickSeat: () => {} });
+    const canvas = container.querySelector('canvas')!;
+    await expect.poll(() => isDrawn(canvas)).toBe(true);
+    await expect.poll(countFrames, { timeout: 10_000 }).toBe(0);
+    const before = canvas.toDataURL();
+    await rerender({ highlightSeats: [middleSeat] });
+    await expect.poll(() => canvas.toDataURL()).not.toBe(before);
 });

@@ -1,6 +1,6 @@
 <template>
     <LoadingViewTransition>
-        <div v-if="!loading && webshop" class="st-view full-width webshop-seating-view">
+        <div v-if="!loading && webshop" class="st-view full-width webshop-seating-view" :class="{ 'has-masterplan': !!masterplan }">
             <STNavigationBar :title="$t('%aXs')">
                 <template v-if="hasFullPermissions && seatingPlan" #right>
                     <button class="icon edit button" type="button" :aria-label="$t('%a2B')" data-testid="edit-seating-plan-button" @click="editSeatingPlan" />
@@ -25,14 +25,18 @@
                     {{ $t('%Vi') }}: {{ duplicateSeats.map(s => s.getNameString(webshop!, selectedProduct!)).join(', ') }}
                 </p>
 
-                <div v-for="section of sections" :key="section.id" class="container">
-                    <hr>
-                    <h2>{{ section.name }}</h2>
+                <SeatingPlanChooser v-if="seatingPlan && masterplan" :key="planKey" :seating-plan="seatingPlan" :reserved-seats="reservedSeats" :seats="highlightedSeats" :highlight-seats="scannedSeats" :on-click-seat="onClickSeat" :on-hover-seat="onHoverSeat" admin />
 
-                    <div>
-                        <SeatSelectionBox v-if="seatingPlan && section" :seating-plan="seatingPlan" :seating-plan-section="section" :reserved-seats="reservedSeats" :seats="highlightedSeats" :highlight-seats="scannedSeats" :on-click-seat="onClickSeat" :on-hover-seat="onHoverSeat" :admin="true" />
+                <template v-else>
+                    <div v-for="section of sections" :key="section.id" class="container">
+                        <hr>
+                        <h2>{{ section.name }}</h2>
+
+                        <div>
+                            <SeatSelectionBox v-if="seatingPlan && section" :seating-plan="seatingPlan" :seating-plan-section="section" :reserved-seats="reservedSeats" :seats="highlightedSeats" :highlight-seats="scannedSeats" :on-click-seat="onClickSeat" :on-hover-seat="onHoverSeat" :admin="true" />
+                        </div>
                     </div>
-                </div>
+                </template>
             </main>
         </div>
     </LoadingViewTransition>
@@ -45,6 +49,7 @@ import { ComponentWithProperties, NavigationController, usePresent, useShow } fr
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
+import SeatingPlanChooser from '@stamhoofd/components/views/SeatingPlanChooser.vue';
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -53,7 +58,7 @@ import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import type { PrivateOrder, PrivateWebshop, Product, ReservedSeat } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { PrivateOrderWithTickets, Version } from '@stamhoofd/structures';
 
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { Ref } from 'vue';
@@ -186,6 +191,11 @@ const seatingPlan = computed(() => {
     return webshop.value?.meta.seatingPlans.find(p => p.id === selectedProduct.value?.seatingPlanId) ?? null;
 });
 
+const masterplan = computed(() => seatingPlan.value?.completeMasterplan ?? null);
+
+/** Draws the plan again after it was edited, but keeps the zoom when only the orders changed */
+const planKey = computed(() => JSON.stringify(seatingPlan.value?.encode({ version: Version })));
+
 const sections = computed(() => {
     const plan = seatingPlan.value;
     if (!plan) {
@@ -227,7 +237,7 @@ const scannedSeats = computed(() => {
         if (item.product.id !== selectedProduct.value?.id) {
             return [];
         }
-        return t.scannedAt ? [t.seat] : [];
+        return t.scannedAt && t.seat ? [t.seat] : [];
     }));
 });
 
@@ -467,3 +477,20 @@ function openOrder(order: PrivateOrderWithTickets) {
     }
 }
 </script>
+
+<style lang="scss">
+.webshop-seating-view.has-masterplan > main {
+    display: flex;
+    flex-direction: column;
+    // Up to the edge, or the tab bar on a phone
+    padding-bottom: var(--st-safe-area-bottom, 0px);
+
+    > .button {
+        align-self: flex-start;
+    }
+
+    > .seating-plan-chooser {
+        margin-top: 15px;
+    }
+}
+</style>
