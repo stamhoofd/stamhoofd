@@ -68,6 +68,7 @@ import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { PatchWebshopOrdersEndpoint } from '../dashboard/webshops/PatchWebshopOrdersEndpoint.js';
 import { GetOrderEndpoint } from './GetOrderEndpoint.js';
 import { customerOrderLimiter, PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 
 const address = Address.create({
     street: 'Demostraat',
@@ -814,6 +815,31 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             expect(orderModel.consumerLanguage).toEqual(Language.French);
         });
 
+        test('Falls back to the language of the organization in a multilingual webshop', async ({
+            onTestFinished,
+        }) => {
+            const { language } = organization;
+            onTestFinished(async () => {
+                organization.language = language;
+                await organization.save();
+            });
+            organization.language = Language.French;
+            await organization.save();
+            webshop.meta.defaultLanguage = Multilingual;
+            await webshop.save();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildFreeOrderData(),
+            );
+            const response = await testServer.test(endpoint, r);
+
+            const orderModel = (await Order.getByID(response.body.order.id))!;
+            expect(orderModel.consumerLanguage).toEqual(Language.French);
+        });
+
         test('runWithLocale overrides the global language used for $t evaluation', async () => {
             // Allow French to be a valid locale for this test (test env has no locales configured).
             TestUtils.setEnvironment('locales', {
@@ -868,6 +894,23 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
                 customer,
             });
         }
+
+        test('A customer of a multilingual webshop returns from the payment in the same language', async () => {
+            webshop.meta.defaultLanguage = Multilingual;
+            await webshop.save();
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData(),
+            );
+            r.headers['accept-language'] = 'en';
+            await testServer.test(endpoint, r);
+
+            expect(mollieMocker.getLastPayment().redirectUrl).toContain(
+                `/en/${webshop.uri}/payment?id=`,
+            );
+        });
 
         test('Placing an order via Mollie returns the checkout url and the order is validated once paid', async () => {
             const r = Request.buildJson(

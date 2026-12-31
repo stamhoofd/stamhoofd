@@ -37,6 +37,12 @@ export class I18nController {
     static skipUrlPrefixForLocale?: string;
 
     /**
+     * Start in the language of the browser instead of the language of the organization or platform
+     * -> use for multilingual webshops
+     */
+    static preferBrowserLanguage = false;
+
+    /**
      * Whether only one country is enabled for the whole domain
      * -> use for webshops and registration pages
      * -> affects the generated SEO meta tags
@@ -391,7 +397,7 @@ export class I18nController {
         }
 
         // 3. Caller-provided fallbacks
-        language = language || fallbackLanguage || undefined;
+        language = language || (this.preferBrowserLanguage ? undefined : fallbackLanguage) || undefined;
         country = country || fallbackCountry;
 
         // 5. Get country by referrer TLD
@@ -442,11 +448,14 @@ export class I18nController {
         if (!isPrerender) {
             if (!language && navigator.language && navigator.language.length >= 2) {
                 const l = navigator.language.substr(0, 2).toLowerCase();
-                if (this.isValidLanguage(l)) {
+                const offered = (this.manualLocales ?? STAMHOOFD.locales)?.[country ?? defaultCountry ?? Country.Belgium];
+                // Without a preference for the browser there is no better language left, so it is corrected later
+                const isOffered = !this.preferBrowserLanguage || !offered || offered.includes(l as Language);
+                if (this.isValidLanguage(l) && isOffered) {
                     language = l;
                     console.info('[I18n] Using browser language', l);
                 } else {
-                    console.warn('[I18n] Browser language ' + language + ' is not supported');
+                    console.warn('[I18n] Browser language ' + l + ' is not supported');
                 }
             }
 
@@ -461,6 +470,9 @@ export class I18nController {
                 }
             }
         }
+
+        // The fallback is only skipped above to give the browser language priority
+        language = language || fallbackLanguage || undefined;
 
         // Default language
         if (!language) {

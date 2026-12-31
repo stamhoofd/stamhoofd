@@ -7,6 +7,7 @@
 </template>
 
 <script lang="ts" setup>
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/common-errors';
 import type { PushOptions } from '@stamhoofd/browser-navigation';
@@ -34,7 +35,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { GoogleTranslateHelper, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { ref, watch } from 'vue';
 import { getWebshopRootView } from './getRootView';
-import { getWebshopPreviewLanguage, webshopPreviewParameter } from '@stamhoofd/components/webshops/webshopPreview.ts';
+import { webshopPreviewParameter, withWebshopPreviewLanguage } from '@stamhoofd/components/webshops/webshopPreview.ts';
 import { logger } from './logger';
 
 const owner = {};
@@ -88,7 +89,9 @@ const root = new ComponentWithProperties(PromiseView, {
                         // Redirect
                         const prefix = url.pathname.replace(/^\/+|\/+$/g, '');
                         // Remove starting and trailing slash
-                        const u = UrlHelper.initial.getFullHref({ host: url.hostname, removePrefix: true, appendPrefix: prefix });
+                        const language = UrlHelper.initial.getParts({ removeLocale: false })[0];
+                        const keepsLanguage = response.data.webshop.meta.getFixedLanguage(response.data.organization.language) === null && I18nController.isValidLanguage(language);
+                        const u = UrlHelper.initial.getFullHref({ host: url.hostname, removePrefix: true, appendPrefix: keepsLanguage ? [language, prefix].filter(Boolean).join('/') : prefix });
 
                         if (isPrerender) {
                             return AsyncComponent(() => import('./views/errors/PrerenderRedirectView.vue'), { location: u });
@@ -104,11 +107,15 @@ const root = new ComponentWithProperties(PromiseView, {
             }
 
             // A preview uses the language of the dashboard, which might not be saved yet
-            const savedLanguage = response.data.webshop?.meta.defaultLanguage ?? null;
-            const defaultLanguage = preview ? getWebshopPreviewLanguage(UrlHelper.initial.getSearchParams(), savedLanguage) : savedLanguage;
-            const webshopLanguage = defaultLanguage ?? response.data.organization.language ?? Language.Dutch;
+            const languageWebshop = preview && response.data.webshop ? withWebshopPreviewLanguage(response.data.webshop, UrlHelper.initial.getSearchParams()) : response.data.webshop;
+            const organizationLanguage = response.data.organization.language;
+            const fixedLanguage = languageWebshop ? languageWebshop.meta.getFixedLanguage(organizationLanguage) : organizationLanguage;
+            const webshopLanguage = fixedLanguage ?? organizationLanguage ?? Language.Dutch;
 
-            I18nController.skipUrlPrefixForLocale = webshopLanguage + '-' + response.data.organization.address.country;
+            const isMultilingual = languageWebshop?.meta.defaultLanguage === Multilingual;
+            I18nController.preferBrowserLanguage = isMultilingual;
+            // Without a language in the url, a multilingual webshop opens in the language of the browser
+            I18nController.skipUrlPrefixForLocale = isMultilingual ? undefined : webshopLanguage + '-' + response.data.organization.address.country;
 
             // The platform has to exist before the session does, so resolve it first (from cache,
             // or over the network). This is the seam that becomes a tenant/domain lookup later.
@@ -122,7 +129,7 @@ const root = new ComponentWithProperties(PromiseView, {
                 defaultCountry: response.data.organization.address.country,
                 defaultLanguage: webshopLanguage,
                 country: response.data.organization.address.country,
-                locales: (defaultLanguage ?? response.data.organization.language)
+                locales: fixedLanguage
                     ? {
                             // Always the default language of the webshop, or the language of the organization:
                             // the other languages of translated texts are not shown then

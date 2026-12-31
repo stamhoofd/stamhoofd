@@ -1,5 +1,6 @@
 import { Order, Organization, Webshop } from '@stamhoofd/models';
 import type { BalanceItemPaymentsHtmlTableItem, PaymentGeneral } from '@stamhoofd/structures';
+import { getWebshopUrlInLanguage } from '@stamhoofd/structures/webshops/getWebshopUrlInLanguage.js';
 import {
     BalanceItemRelationType,
     BalanceItemType,
@@ -124,16 +125,16 @@ export function getEmailReplacementsForPayment(
             if (webshop && organization) {
                 const webshopStruct = WebshopStruct.create(webshop);
 
-                orderUrlReplacement = Replacement.create({
-                    token: 'orderUrl',
-                    value:
-                        'https://' +
-                        webshopStruct.getUrl(organization) +
-                        '/order/' +
-                        singleOrder.id,
-                });
                 paymentUrl =
-                    'https://' + webshopStruct.getUrl(organization) + '/order/' + singleOrder.id;
+                    'https://' +
+                    getWebshopUrlInLanguage(
+                        webshopStruct,
+                        organization,
+                        singleOrder.consumerLanguage,
+                    ) +
+                    '/order/' +
+                    singleOrder.id;
+                orderUrlReplacement = Replacement.create({ token: 'orderUrl', value: paymentUrl });
             }
         } else {
             // Fallback (should not happen, but better than leaving {{orderUrl}} in place)

@@ -1,5 +1,5 @@
 <template>
-    <template v-if="hasLanguages || value.languages.length > 0">
+    <template v-if="(translatable && hasLanguages) || value.languages.length > 0">
         <button class="button icon translate small gray" type="button" :aria-label="$t('%14d')" @click="showMenu" />
     </template>
 </template>
@@ -14,6 +14,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { useContext } from '#hooks/useContext.ts';
+import { useTranslatable } from './hooks/useTranslatable';
 import { getTranslationSourceLanguage, getTranslationTargetLanguages } from './hooks/getTranslationSourceLanguage';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
 
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<{
 });
 const emit = defineEmits<{ translate: [] }>();
 const { hasLanguages } = useSwitchLanguage();
+const translatable = useTranslatable();
 const context = useContext();
 
 /**

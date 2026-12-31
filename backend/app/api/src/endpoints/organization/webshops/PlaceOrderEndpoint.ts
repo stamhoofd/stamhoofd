@@ -36,6 +36,7 @@ import {
     Webshop as WebshopStruct,
     WebshopTicketType,
 } from '@stamhoofd/structures';
+import { getWebshopUrlInLanguage } from '@stamhoofd/structures/webshops/getWebshopUrlInLanguage.js';
 import { Formatter } from '@stamhoofd/utility';
 
 import { BuckarooHelper } from '../../../helpers/BuckarooHelper.js';
@@ -249,8 +250,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 // language when it can't be determined from the request.
                 const consumerLanguage =
                     I18n.getLanguageFromRequest(request) ??
-                    webshop.meta.defaultLanguage ??
-                    organization.language ??
+                    webshop.meta.getMainLanguage(organization.language) ??
                     $getLanguage();
                 order.consumerLanguage = consumerLanguage;
 
@@ -388,17 +388,16 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     await balanceItem.save();
                     await payment.save();
                 } else {
-                    const cancelUrl =
-                        'https://' +
-                        webshop.getHost() +
-                        '/payment?id=' +
-                        encodeURIComponent(payment.id) +
-                        '&cancel=true';
                     const redirectUrl =
                         'https://' +
-                        webshop.getHost() +
+                        getWebshopUrlInLanguage(
+                            WebshopStruct.create(webshop),
+                            organization,
+                            order.consumerLanguage,
+                        ) +
                         '/payment?id=' +
                         encodeURIComponent(payment.id);
+                    const cancelUrl = redirectUrl + '&cancel=true';
                     const exchangeUrl =
                         'https://' +
                         organization.getApiHost() +

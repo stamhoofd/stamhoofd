@@ -313,7 +313,13 @@ export class OrderService {
 
         // Render all $t's (recipient replacements, order tables, template...) in the language
         // the customer used while placing the order, instead of the current request language.
-        const i18n = new I18n(order.consumerLanguage, order.webshop.organization.address.country);
+        // An email to the organization itself uses the language of the webshop or organization.
+        const organization = order.webshop.organization;
+        const organizationLanguage = order.webshop.meta.getMainLanguage(organization.language);
+        const i18n = new I18n(
+            (data.to && organizationLanguage) || order.consumerLanguage,
+            organization.address.country,
+        );
 
         await I18n.runWithLocale(i18n, async () => {
             let recipient = (await order.getStructure()).getRecipient(
@@ -325,7 +331,7 @@ export class OrderService {
                 // Clear first and last name
                 recipient.firstName = null;
                 recipient.lastName = null;
-                recipient.language = order.webshop.meta.defaultLanguage;
+                recipient.language = organizationLanguage;
                 recipient.replacements = recipient.replacements.filter(
                     (r) => !['firstName', 'lastName'].includes(r.token),
                 );

@@ -13,6 +13,7 @@ import {
     WebshopOrderMode,
     WebshopTimeSlot,
 } from './WebshopMetaData.js';
+import { Multilingual } from './Multilingual.js';
 
 const { Required, Optional, Disabled } = CustomerFieldRequirement;
 
@@ -38,6 +39,54 @@ function encodePatch(patch: ReturnType<typeof WebshopMetaData.patch>, version: n
 function decodePatch(data: Record<string, any>, version: number) {
     return WebshopMetaData.patchType().decode(new ObjectData(data, { version }));
 }
+
+describe('WebshopMetaData.getFixedLanguage', () => {
+    it.each([
+        [
+            'the language of the organization',
+            WebshopMetaData.create({}),
+            Language.Dutch,
+            Language.Dutch,
+        ],
+        [
+            'its own language',
+            WebshopMetaData.create({ defaultLanguage: Language.French }),
+            Language.Dutch,
+            Language.French,
+        ],
+        ['no language when the organization has none', WebshopMetaData.create({}), null, null],
+        [
+            'no language when it is multilingual',
+            WebshopMetaData.create({ defaultLanguage: Multilingual }),
+            Language.Dutch,
+            null,
+        ],
+    ])('is %s', (_, meta, organizationLanguage, expected) => {
+        expect(meta.getFixedLanguage(organizationLanguage)).toBe(expected);
+        expect(meta.getMainLanguage(organizationLanguage)).toBe(expected ?? organizationLanguage);
+    });
+});
+
+describe('WebshopMetaData.defaultLanguage', () => {
+    it('stores a multilingual webshop as a symbol', () => {
+        const data = encode(WebshopMetaData.create({ defaultLanguage: Multilingual }), Version);
+        expect(data.defaultLanguage).toEqual({ $symbol: 'multilingual' });
+        expect(decode(data, Version).defaultLanguage).toBe(Multilingual);
+    });
+
+    it('keeps the language of a webshop from before the symbol', () => {
+        for (const defaultLanguage of [null, Language.French]) {
+            const data = encode(WebshopMetaData.create({ defaultLanguage }), 434);
+            expect(decode(data, 434).defaultLanguage).toBe(defaultLanguage);
+        }
+    });
+
+    it('uses the language of the organization for older clients', () => {
+        const multilingual = { defaultLanguage: Multilingual } as const;
+        expect(encode(WebshopMetaData.create(multilingual), 434).defaultLanguage).toBe(null);
+        expect(encodePatch(WebshopMetaData.patch(multilingual), 434).defaultLanguage).toBe(null);
+    });
+});
 
 describe('WebshopMetaData.customerSettings 418 <-> 419', () => {
     it('does not ask the phone number in a new webshop', () => {

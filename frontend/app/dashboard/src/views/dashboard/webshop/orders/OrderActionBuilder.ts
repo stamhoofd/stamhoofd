@@ -359,7 +359,7 @@ export class OrderActionBuilder {
                 defaultSenderId: this.webshopManager.preview?.privateMeta.defaultEmailId,
                 // The language of each order is known, so the email can be translated
                 supportsTranslations: true,
-                defaultLanguage: this.webshopManager.preview.meta.defaultLanguage,
+                defaultLanguage: this.webshopManager.preview.meta.getFixedLanguage(null),
             }),
         });
         await this.present({
