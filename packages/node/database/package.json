@@ -1,6 +1,6 @@
 {
     "name": "@stamhoofd/node-database",
-    "version": "2.170.0",
+    "version": "2.171.0",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/stamhoofd/stamhoofd.git",
@@ -50,7 +50,7 @@
         "@opentelemetry/context-async-hooks": "3.2.0",
         "@opentelemetry/sdk-trace": "3.2.0",
         "oxlint-plugin-stamhoofd": "workspace:*",
-        "tsdown": "0.23.11",
+        "tsdown": "0.23.12",
         "eslint-plugin-stamhoofd": "workspace:*",
         "vitest": "4.1.12"
     },

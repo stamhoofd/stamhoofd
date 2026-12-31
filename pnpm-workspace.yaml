@@ -37,7 +37,9 @@ linkWorkspacePackages: true
 minimumReleaseAge: 10080
 # Security fixes released within minimumReleaseAge.
 minimumReleaseAgeExclude:
-    - minimatch@11.0.10
+    - minimatch@11.0.31
+    - tar@8.2.3
+    - '@isaacs/nonrecursive-glob-match@1.1.14'
     - css-what@8.1.0
     - node-forge@1.6.0
 strictDepBuilds: true
@@ -56,25 +58,25 @@ allowBuilds:
 
 overrides:
     '@types/node': '22.20.4'
-    axios: '1.22.0'
+    axios: '1.23.0'
     cookie: '2.0.2'
     node-forge: '1.6.0'
     nodemailer: '10.6.10'
     semver: '7.8.6'
     sharp: '0.35.6'
-    tar: '8.0.2'
+    tar: '8.2.3'
     vue: '3.5.48'
     # Keep older consumers patched without downgrading consumers of newer majors.
     'yargs@<18': '17.7.3'
-    'js-yaml@<5': '4.3.2'
+    'js-yaml@<5': '4.3.3'
     '@colors/colors': '1.6.1'
     # Docs-only transitive advisories (mcp-toolkit > @modelcontextprotocol/sdk, nitropack 2.13.6 > archiver 8 > readdir-glob 3).
     hono: '4.13.26'
     '@hono/node-server': '2.1.6'
-    'readdir-glob@>=3>minimatch': '11.0.10'
+    'readdir-glob@>=3>minimatch': '11.0.31'
     'xcode>uuid': '11.1.1'
-    'engine.io-client>ws': '8.23.0'
-    'socket.io-adapter>ws': '8.23.0'
+    # Only replaces vulnerable ws 8 versions; engine.io-client 6.6 declares ~8.21.0.
+    'ws@>=8.0.0 <8.23.4': '8.23.4'
     # docs > docus > @nuxtjs/i18n 10.6.0 declares ^11.4.8 for vue-i18n and @intlify packages; only replace vulnerable versions.
     'vue-i18n@>=11.1.10 <11.4.22': '11.4.24'
     '@intlify/core@>=11.1.10 <11.4.22': '11.4.24'
@@ -84,18 +86,18 @@ overrides:
     '@nuxt/content>zod': '4.6.7'
     'openai>zod': '4.6.7'
     '@anthropic-ai/sdk>zod': '4.6.7'
-    'minimatch@>=11.0.6 <11.0.10': '11.0.10'
-    '@eslint/config-array>minimatch': '11.0.10'
-    '@nuxt/content>minimatch': '11.0.10'
-    '@oclif/core>minimatch': '11.0.10'
-    '@typescript-eslint/typescript-estree>minimatch': '11.0.10'
-    'editorconfig>minimatch': '11.0.10'
-    'eslint>minimatch': '11.0.10'
-    'nodemon>minimatch': '11.0.10'
-    '@vercel/nft>glob': '14.0.6'
-    'archiver-utils>glob': '14.0.6'
-    'js-beautify>glob': '14.0.6'
-    'rimraf>glob': '14.0.6'
+    'minimatch@>=11.0.6 <11.0.31': '11.0.31'
+    '@eslint/config-array>minimatch': '11.0.31'
+    '@nuxt/content>minimatch': '11.0.31'
+    '@oclif/core>minimatch': '11.0.31'
+    '@typescript-eslint/typescript-estree>minimatch': '11.0.31'
+    'editorconfig>minimatch': '11.0.31'
+    'eslint>minimatch': '11.0.31'
+    'nodemon>minimatch': '11.0.31'
+    '@vercel/nft>glob': '14.0.9'
+    'archiver-utils>glob': '14.0.9'
+    'js-beautify>glob': '14.0.9'
+    'rimraf>glob': '14.0.9'
     # node-html-parser 5 (docs-migration, @capacitor/assets) > css-select 4 declares css-what ^6; 8.1.0 keeps the same API and is loaded through require(esm).
     'css-select>css-what': '8.1.0'
     # domutils <4.1.0 advisories: htmlparser2 10 (mailparser, html-to-text) and css-select 4 (node-html-parser) have no release on a patched domutils.

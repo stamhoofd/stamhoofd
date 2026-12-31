@@ -81,7 +81,7 @@
             </STButton>
             <!-- Not next to the seat, because it would cover the seats of the next row -->
             <STButton variant="text" size="small" icon="more" :disabled="!selectedSeats.length" data-testid="seat-menu-button" @click.stop="openContextMenu($event, selectedSeats[selectedSeats.length - 1])">
-                {{ selectedSeats.length > 1 ? $t('Zetels aanpassen') : $t('Zetel aanpassen') }}
+                {{ selectedSeats.length > 1 ? $t('%ad0') : $t('%ah6') }}
             </STButton>
         </div>
         <div v-if="marquee" class="seat-marquee" :style="marquee" />
@@ -320,7 +320,7 @@ function validate() {
             se.addError(new SimpleError({
                 code: 'invalid_row',
                 message: 'Row without a unique label',
-                human: $t('De {row}e rij van boven heeft geen letter of nummer, of een dat al bestaat.', { row: (index + 1).toString() }),
+                human: $t('%afe', { row: (index + 1).toString() }),
             }));
         } else {
             for (const [seatIndex, seat] of row.seats.entries()) {
@@ -328,7 +328,7 @@ function validate() {
                     se.addError(new SimpleError({
                         code: 'invalid_seat',
                         message: 'Seat without a unique label',
-                        human: $t('De {seat}e zetel van links in de {row}e rij van boven heeft geen nummer, of een dat al bestaat in die rij.', { row: (index + 1).toString(), seat: (seatIndex + 1).toString() }),
+                        human: $t('%aif', { row: (index + 1).toString(), seat: (seatIndex + 1).toString() }),
                     }));
                 }
             }
@@ -1467,7 +1467,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         if (!seat.isSpace && seat.label) {
             items.push([
                 new ContextMenuItem({
-                    name: $t('Rechts verder nummeren vanaf {seat}', { seat: seat.label }),
+                    name: $t('%aba', { seat: seat.label }),
                     icon: 'ol',
                     action: () => continueNumbers(row, seat),
                 }),
@@ -1554,9 +1554,9 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         }),
         ...(props.zone
             ? [new ContextMenuItem({
-                    name: $t('Toegankelijkheid'),
+                    name: $t('%adG'),
                     childMenu: new ContextMenu([[null, ...Object.values(SeatMarkings)].map(marking => new ContextMenuItem({
-                        name: marking ? getSeatMarkingName(marking) : $t('Gewone plaats'),
+                        name: marking ? getSeatMarkingName(marking) : $t('%ahJ'),
                         icon: marking ? seatMarkingIcons[marking] : 'seat',
                         selected: selectedSeats.value.every(s => (s.markings[0] ?? null) === marking),
                         action: () => setMarking(marking),
@@ -1580,7 +1580,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 })]),
         ...((props.zone ? selectedSeats.value.some(s => !s.isSpace) : props.seatingPlan.categories.length > 1)
             ? [new ContextMenuItem({
-                    name: props.zone ? $t('Prijscategorie') : $t('%M2'),
+                    name: props.zone ? $t('%aiX') : $t('%M2'),
                     childMenu: new ContextMenu([
                         props.seatingPlan.categories.map((category) => {
                             let allMatching = true;
@@ -1611,7 +1611,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 })]
             : []),
         new ContextMenuItem({
-            name: selectedSeats.value.every(s => s.isSpace) ? $t('Gang verwijderen') : (selectedSeats.value.length > 1 ? $t('Zetels verwijderen') : $t('%a94')),
+            name: selectedSeats.value.every(s => s.isSpace) ? $t('%afP') : (selectedSeats.value.length > 1 ? $t('%agB') : $t('%a94')),
             icon: 'trash',
             destructive: true,
             action: () => {

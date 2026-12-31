@@ -120,7 +120,7 @@ async function save() {
             code: 'invalid_field',
             field: 'name',
             message: 'Empty name',
-            human: $t('Geef deze categorie een naam.'),
+            human: $t('%abO'),
         }));
         return;
     }

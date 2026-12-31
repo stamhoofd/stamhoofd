@@ -90,12 +90,12 @@
             <template v-if="proFormaInvoice">
                 <STSeparator />
                 <STTitle :level="2">
-                    {{ $t('Pro forma factuur') }}
+                    {{ $t('%agx') }}
                 </STTitle>
-                <p>{{ $t('Je krijgt de factuur na je betaling. Betaal je op bestelbon? Vraag die aan met de pro forma. Het bestelbonnummer kan je later aanvullen bij Boekhouding, onder Facturen en betaalinstellingen.') }}</p>
+                <p>{{ $t('%aet') }}</p>
                 <STButtonBar>
                     <STButton icon="download" data-testid="download-pro-forma" @click="downloadProFormaInvoice(proFormaInvoice)">
-                        {{ $t('Pro forma factuur downloaden') }}
+                        {{ $t('%ahF') }}
                     </STButton>
                 </STButtonBar>
             </template>

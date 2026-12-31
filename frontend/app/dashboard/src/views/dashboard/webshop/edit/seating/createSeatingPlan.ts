@@ -71,7 +71,7 @@ export function withNewId(seatingPlan: SeatingPlan) {
  * The zones of an existing seating plan still have to be placed.
  */
 export function createMasterplan(seatingPlan: SeatingPlan, isNew: boolean): AutoEncoderPatchType<SeatingPlan> {
-    const stage = SeatingMasterplanElement.create({ width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('Podium'), landmark: true });
+    const stage = SeatingMasterplanElement.create({ width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true });
     const patch = SeatingPlan.patch({ masterplan: SeatingMasterplan.create({ elements: [stage] }) });
     // Only the example has a stage between its rows, not a small zone that was already on a masterplan
     const hasStageRow = seatingPlan.sections[0]?.rows.at(-1)?.seats[0]?.isSpace;

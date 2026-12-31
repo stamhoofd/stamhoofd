@@ -79,9 +79,7 @@ export class OrganizationCheckoutService {
                 code: 'unavailable',
                 message:
                     'Multi-purpose vouchers have a receipt, so they cannot be bought together with something else',
-                human: $t(
-                    'Je kan credits niet samen met openstaande bedragen betalen. Betaal ze apart.',
-                ),
+                human: $t('%ab2'),
             });
         }
 

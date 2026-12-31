@@ -80,8 +80,8 @@ const root = new ComponentWithProperties(PromiseView, {
                     if (UrlHelper.shared.getSearchParams().has('code')) {
                         // Returned in another browser or app than the one that started. Mollie already revoked an earlier connection.
                         new CenteredMessage(
-                            $t('Mollie is nog niet gekoppeld'),
-                            $t('We konden het koppelen niet afronden, omdat je na Mollie in een andere browser of app uitkwam dan waarin je begon. Was Mollie al gekoppeld, dan werkt die koppeling mogelijk niet meer. Koppel Mollie opnieuw via Instellingen > Betaalaccounts, bij voorkeur op een computer.'),
+                            $t('%adb'),
+                            $t('%aiM'),
                             'error',
                         ).addCloseButton().show();
                     }

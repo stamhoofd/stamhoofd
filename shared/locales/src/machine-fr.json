@@ -7203,10 +7203,6 @@
     "original": "Je kan dit later aanpassen en meerdere werkjaren aanmaken.",
     "translation": "Vous pourrez ajuster cela plus tard et créer plusieurs années associatives."
   },
-  "%1Wa": {
-    "original": "Dit is voor alle betalingen die via Stripe verlopen",
-    "translation": "Ceci concerne tous les paiements effectués via Stripe"
-  },
   "%1Wb": {
     "original": "transactiekosten",
     "translation": "frais de transaction"
@@ -7406,10 +7402,6 @@
   "%1Xg": {
     "original": "Jouw e-mailadres of wachtwoord is te kort. Kijk het even na.",
     "translation": "Votre adresse e-mail ou mot de passe est trop court. Veuillez vérifier."
-  },
-  "%1Xh": {
-    "original": "Dit is voor alle betalingen die niet via Stripe verlopen",
-    "translation": "Ceci concerne tous les paiements qui ne sont pas effectués via Stripe"
   },
   "%1Xi": {
     "original": "Verboden combinatie(s)",
@@ -8758,10 +8750,6 @@
   "%2": {
     "original": "Aansluiting/verzekering Stamhoofd*",
     "translation": "Affiliation/assurance Stamhoofd*"
-  },
-  "%21": {
-    "original": "Vouchers",
-    "translation": "Bons"
   },
   "%22": {
     "original": "Banner",
@@ -15435,10 +15423,6 @@
     "original": "Dubbele boekingen gedetecteerd voor plaatsen",
     "translation": "Doubles réservations détectées pour les places"
   },
-  "%Vj": {
-    "original": "Geannuleerde bestellingen of verwijderde bestellingen worden niet meegeteld in de statistieken.",
-    "translation": "Les commandes annulées ou supprimées ne sont pas prises en compte dans les statistiques."
-  },
   "%Vk": {
     "original": "Tickets scannen",
     "translation": "Scanner les tickets"
@@ -18062,10 +18046,6 @@
   "%Zie": {
     "original": "Laatste 12 maanden",
     "translation": "12 derniers mois"
-  },
-  "%Zif": {
-    "original": "Dit bedrag wordt maandelijks aangerekend via jouw gekoppelde bankkaart.",
-    "translation": "Ce montant est débité chaque mois via votre carte bancaire liée."
   },
   "%Zig": {
     "original": "Mislukte betalingen",
@@ -21463,10 +21443,6 @@
     "original": "Betaalherinnering naar verenigingen: functies",
     "translation": "Rappel de paiement vers les associations : fonctions"
   },
-  "%a0Y": {
-    "original": "Gescande tickets",
-    "translation": "Tickets scannés"
-  },
   "%a0Z": {
     "original": "Rechts",
     "translation": "Droite"
@@ -21562,10 +21538,6 @@
   "%a10": {
     "original": "De wachtlijst {{g}}{{if org \" (\" org \")\"}} werd aangemaakt",
     "translation": "La liste d’attente {{g}}{{if org \" (\" org \")\"}} a été créée"
-  },
-  "%a12": {
-    "original": "Afgelopen jaar",
-    "translation": "L’année associative précédente"
   },
   "%a13": {
     "original": "wachtlijst",
@@ -21951,10 +21923,6 @@
     "original": "achternaam",
     "translation": "nom de famille"
   },
-  "%a2t": {
-    "original": "Afgelopen maand",
-    "translation": "Le mois passé"
-  },
   "%a2u": {
     "original": "toestemming gegevensverwerking",
     "translation": "autorisation de traitement des données"
@@ -21974,6 +21942,10 @@
   "%a2z": {
     "original": "Voeg minstens één korting toe",
     "translation": "Ajoutez au moins une réduction"
+  },
+  "%a3": {
+    "original": "todo",
+    "translation": "à faire"
   },
   "%a30": {
     "original": "bedrag",
@@ -22259,10 +22231,6 @@
     "original": "Wijzigingen aan platforminstellingen",
     "translation": "Modifications des paramètres de la plateforme"
   },
-  "%a4P": {
-    "original": "Markeringen",
-    "translation": "Marqueurs"
-  },
   "%a4Q": {
     "original": "Stel een omslagfoto, logo, kleur en beschrijving in",
     "translation": "Définissez une photo de couverture, un logo, une couleur et une description"
@@ -22434,10 +22402,6 @@
   "%a5L": {
     "original": "Inschrijvingen en uitnodigingen",
     "translation": "Inscriptions et invitations"
-  },
-  "%a5M": {
-    "original": "Afgelopen 6 maanden",
-    "translation": "6 derniers mois"
   },
   "%a5N": {
     "original": "Verwijderde activiteiten",
@@ -22819,10 +22783,6 @@
     "original": "De webshop {{w}}{{if org \" (\" org \")\"}} werd aangemaakt",
     "translation": "La boutique en ligne {{w}}{{if org \" (\" org \")\"}} a été créée"
   },
-  "%a7L": {
-    "original": "Gescande vouchers",
-    "translation": "Bons scannés"
-  },
   "%a7M": {
     "original": "De gegevens van de webshop blijven daarna nog bereikbaar, maar de webshop wordt niet meer zo prominent in het menu weergegeven.",
     "translation": "Les données de la boutique en ligne resteront accessibles par la suite, mais la boutique ne s'affichera plus aussi en évidence dans le menu."
@@ -23118,10 +23078,6 @@
   "%a8o": {
     "original": "De webshop {{w}}{{if org \" (\" org \")\"}} werd verwijderd",
     "translation": "La boutique en ligne {{w}}{{if org \" (\" org \")\"}} a été supprimée"
-  },
-  "%a8q": {
-    "original": "Afgelopen 3 maanden",
-    "translation": "Les 3 derniers mois"
   },
   "%a8r": {
     "original": "De kampmelding {{n}}{{if org \" (\" org \")\"}} werd aangemaakt",
@@ -26187,10 +26143,6 @@
     "original": "volwassen leden",
     "translation": "membres adultes"
   },
-  "%aMQ": {
-    "original": "{count} gescand",
-    "translation": "{count} scannés"
-  },
   "%aMR": {
     "original": "Wat organiseer of verkoop je?",
     "translation": "Qu’organises-tu ou que vends-tu ?"
@@ -26438,10 +26390,6 @@
   "%aNV": {
     "original": "Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.",
     "translation": "Aucun destinataire ne dispose d'une adresse e-mail. Personne ne recevra ce message par e-mail."
-  },
-  "%aNW": {
-    "original": "{price} / bestelling",
-    "translation": "{price} / commande"
   },
   "%aNX": {
     "original": "onbekende functie",
@@ -27042,10 +26990,6 @@
   "%aQ5": {
     "original": "onbekend lid",
     "translation": "membre inconnu"
-  },
-  "%aQ6": {
-    "original": "Per productcombinatie",
-    "translation": "Par combinaison de produits"
   },
   "%aQ7": {
     "original": "Wacht tot de afbeelding geüpload is en probeer daarna opnieuw",
@@ -29491,37 +29435,1965 @@
     "original": "Openingsdatum",
     "translation": "Date d'ouverture"
   },
+  "%aaI": {
+    "original": "Vestiaire",
+    "translation": "Vestiaire"
+  },
+  "%aaJ": {
+    "original": "Je factuur is klaar",
+    "translation": "Ta facture est prête"
+  },
+  "%aaK": {
+    "original": "Er is niets gescand",
+    "translation": "Rien n’a été scanné"
+  },
+  "%aaL": {
+    "original": "Regie",
+    "translation": "Régie"
+  },
+  "%aaM": {
+    "original": "tickets, onthaal, controle",
+    "translation": "billets, accueil, contrôle"
+  },
+  "%aaN": {
+    "original": "Nooduitgang",
+    "translation": "Sortie de secours"
+  },
+  "%aaO": {
+    "original": "richting, weg, looproute",
+    "translation": "direction, chemin, itinéraire"
+  },
+  "%aaP": {
+    "original": "Start links",
+    "translation": "Commencer à gauche"
+  },
+  "%aaQ": {
+    "original": "Label, bv. Podium",
+    "translation": "Libellé, p. ex. Scène"
+  },
+  "%aaR": {
+    "original": "Credits",
+    "translation": "Crédits"
+  },
+  "%aaS": {
+    "original": "Niet vergelijken",
+    "translation": "Ne pas comparer"
+  },
+  "%aaT": {
+    "original": "Gekozen opties",
+    "translation": "Options choisies"
+  },
+  "%aaU": {
+    "original": "Bestellingen die nog niet betaald zijn, tellen ook mee. Geannuleerde en verwijderde bestellingen niet.",
+    "translation": "Les commandes qui n’ont pas encore été payées sont également prises en compte. Les commandes annulées ou supprimées ne le sont pas."
+  },
+  "%aaV": {
+    "original": "Sleep op het plan om het podium te tekenen",
+    "translation": "Fais glisser le curseur sur le plan pour dessiner la scène"
+  },
+  "%aaX": {
+    "original": "Scheef trekken, in graden",
+    "translation": "Inclinaison, en degrés"
+  },
+  "%aaY": {
+    "original": "Donkere modus tonen",
+    "translation": "Afficher le mode sombre"
+  },
+  "%aaZ": {
+    "original": "Lift",
+    "translation": "Ascenseur"
+  },
+  "%aab": {
+    "original": "Tickets ophalen...",
+    "translation": "Chargement des billets..."
+  },
+  "%aac": {
+    "original": "Verder werken",
+    "translation": "Continuer à travailler"
+  },
+  "%aad": {
+    "original": "Vul eerst je bestelbonnummer in.",
+    "translation": "Saisis d’abord ton numéro de bon de commande."
+  },
+  "%aae": {
+    "original": "Gebruikte credits",
+    "translation": "Crédits utilisés"
+  },
+  "%aaf": {
+    "original": "Opent op {date}",
+    "translation": "Ouverture le {date}"
+  },
+  "%aag": {
+    "original": "{remaining} van {total} beschikbaar",
+    "translation": "{remaining} sur {total} disponibles"
+  },
+  "%aah": {
+    "original": "De plattegrond verwijderen?",
+    "translation": "Supprimer le plan de la salle ?"
+  },
+  "%aai": {
+    "original": "De openstaande bedragen op deze pro forma factuur zijn ondertussen gewijzigd of betaald. Verwijder ze en vraag een nieuwe pro forma factuur aan.",
+    "translation": "Les montants dus sur cette facture pro forma ont entre-temps été modifiés ou réglés. Supprime-la et demande une nouvelle facture pro forma."
+  },
+  "%aaj": {
+    "original": "Zetels op rij {row}",
+    "translation": "Sièges de la rangée {row}"
+  },
+  "%aak": {
+    "original": "wc, sanitair",
+    "translation": "wc, sanitaires"
+  },
+  "%aal": {
+    "original": "Buig rond {name}",
+    "translation": "Courber autour de {name}"
+  },
+  "%aam": {
+    "original": "Klik op een zone of onderdeel om het aan te passen.",
+    "translation": "Clique sur une zone ou un élément pour le modifier."
+  },
+  "%aan": {
+    "original": "Kortere rijen",
+    "translation": "Rangées plus courtes"
+  },
+  "%aao": {
+    "original": "{count} beschikbaar",
+    "translation": "{count} disponibles"
+  },
+  "%aap": {
+    "original": "Nieuw label",
+    "translation": "Nouveau libellé"
+  },
+  "%aaq": {
+    "original": "Alle bestellingen met deze code, niet enkel de korting",
+    "translation": "Toutes les commandes utilisant ce code, pas seulement le montant de la réduction"
+  },
+  "%aar": {
+    "original": "Zones met dezelfde naam zijn voor bestellers één deel van de zaal.",
+    "translation": "Les zones portant le même nom apparaissent comme une seule partie de la salle pour les acheteurs."
+  },
+  "%aas": {
+    "original": "tickets",
+    "translation": "billets"
+  },
+  "%aat": {
+    "original": "Eén laag naar achteren",
+    "translation": "Reculer d’un niveau"
+  },
+  "%aau": {
+    "original": "Factuur downloaden",
+    "translation": "Télécharger la facture"
+  },
+  "%aav": {
+    "original": "Niet alle zones staan op de plattegrond. Bestellers zien voorlopig de gewone lijst met zones.",
+    "translation": "Toutes les zones ne figurent pas sur le plan de la salle. Pour l’instant, les acheteurs voient la liste habituelle des zones."
+  },
+  "%aaw": {
+    "original": "Tonen aan bestellers",
+    "translation": "Afficher aux acheteurs"
+  },
+  "%aax": {
+    "original": "Toilet",
+    "translation": "Toilettes"
+  },
+  "%aay": {
+    "original": "Nu open",
+    "translation": "Ouvert actuellement"
+  },
+  "%aaz": {
+    "original": "credits",
+    "translation": "crédits"
+  },
   "%ab": {
     "original": "Sjablonen",
     "translation": "Modèles"
+  },
+  "%ab0": {
+    "original": "Open pro forma {number} om ze te betalen. Betaal je op een andere manier, dan vervalt ze.",
+    "translation": "Ouvre la facture pro forma {number} pour la régler. Si tu paies autrement, elle ne sera plus valable."
+  },
+  "%ab1": {
+    "original": "B",
+    "translation": "B"
+  },
+  "%ab2": {
+    "original": "Je kan credits niet samen met openstaande bedragen betalen. Betaal ze apart.",
+    "translation": "Tu ne peux pas payer tes crédits en même temps que les montants dus. Règle-les séparément."
+  },
+  "%ab3": {
+    "original": "Wacht op bestelbonnummer of betaling",
+    "translation": "En attente du numéro de bon de commande ou du paiement"
+  },
+  "%ab6": {
+    "original": "Klik op het plan om het icoon te plaatsen: {name}",
+    "translation": "Clique sur le plan pour placer l’icône : {name}"
+  },
+  "%ab8": {
+    "original": "Wat je zelf hebt bijgestuurd, vervalt als je de zetels opnieuw plaatst.",
+    "translation": "Si tu replaces les sièges, les ajustements que tu as effectués manuellement seront perdus."
+  },
+  "%ab9": {
+    "original": "Bij gescande tickets tellen enkel tickets die al gemaakt zijn. Bij een overschrijving is dat pas na de betaling.",
+    "translation": "Pour le décompte des billets scannés, seuls les billets déjà générés sont pris en compte. En cas de virement, les billets ne sont générés qu’après réception du paiement."
+  },
+  "%abA": {
+    "original": "Je hebt nog {credits} credits. Vanaf {minimum} credits kan je dit pakket activeren zonder betaalmethode te koppelen.",
+    "translation": "Il te reste {credits} crédits. À partir de {minimum} crédits, tu peux activer ce forfait sans associer de moyen de paiement."
+  },
+  "%abB": {
+    "original": "Sleep om de rijen te buigen",
+    "translation": "Fais glisser le curseur pour courber les rangées"
+  },
+  "%abC": {
+    "original": "Bij veel bestellingen kan dit even duren. De volgende keer gaat het sneller.",
+    "translation": "Cela peut prendre un peu de temps s’il y a beaucoup de commandes. Ce sera plus rapide la prochaine fois."
+  },
+  "%abD": {
+    "original": "Credits bijna op",
+    "translation": "Crédits presque épuisés"
+  },
+  "%abF": {
+    "original": "Teken je zaal met het podium en de zones op hun plaats. Bestellers zien waar ze zitten en zoomen in op de zone die ze willen.",
+    "translation": "Dessine le plan de ta salle en plaçant la scène et les zones au bon endroit. Les acheteurs peuvent voir où ils seront assis et zoomer sur la zone de leur choix."
+  },
+  "%abG": {
+    "original": "Factuur aanmaken",
+    "translation": "Créer une facture"
+  },
+  "%abH": {
+    "original": "Deze kosten houden we meteen in van je uitbetaling via Stripe.",
+    "translation": "Nous déduisons directement ces frais du montant qui t’est versé via Stripe."
+  },
+  "%abI": {
+    "original": "Trap",
+    "translation": "Escalier"
+  },
+  "%abJ": {
+    "original": "Kies je plaatsen op de plattegrond",
+    "translation": "Choisis tes places sur le plan de la salle"
+  },
+  "%abK": {
+    "original": "Sleep op het plan om de cirkel te tekenen",
+    "translation": "Fais glisser le curseur sur le plan pour dessiner le cercle"
+  },
+  "%abL": {
+    "original": "Er zijn nog geen bestellingen",
+    "translation": "Il n’y a pas encore de commandes"
+  },
+  "%abM": {
+    "original": "Vanuit het midden, oneven rechts",
+    "translation": "À partir du centre, numéros impairs à droite"
+  },
+  "%abN": {
+    "original": "Ticketverkoop",
+    "translation": "Vente de billets"
+  },
+  "%abO": {
+    "original": "Geef deze categorie een naam.",
+    "translation": "Donne un nom à cette catégorie."
+  },
+  "%abP": {
+    "original": "Naar achtergrond",
+    "translation": "Mettre à l’arrière-plan"
+  },
+  "%abQ": {
+    "original": "Punten",
+    "translation": "Points"
+  },
+  "%abR": {
+    "original": "van {total}",
+    "translation": "sur {total}"
+  },
+  "%abS": {
+    "original": "Gestegen",
+    "translation": "En hausse"
+  },
+  "%abT": {
+    "original": "Je bestelbonnummer is ingevuld. Maak nu je factuur aan. Daarna betaal je ze via overschrijving of online.",
+    "translation": "Ton numéro de bon de commande a bien été saisi. Crée maintenant ta facture. Tu pourras ensuite la régler par virement ou en ligne."
+  },
+  "%abU": {
+    "original": "Breedte van de gangen, in zetels",
+    "translation": "Largeur des allées, en nombre de sièges"
+  },
+  "%abV": {
+    "original": "Er is niets gescand in deze periode",
+    "translation": "Rien n’a été scanné pendant cette période"
+  },
+  "%abW": {
+    "original": "Gangen",
+    "translation": "Allées"
+  },
+  "%abX": {
+    "original": "Draaien",
+    "translation": "Faire pivoter"
+  },
+  "%abY": {
+    "original": "Geef deze zone een naam.",
+    "translation": "Donne un nom à cette zone."
+  },
+  "%abZ": {
+    "original": "Bestelbonnummer opslaan",
+    "translation": "Enregistrer le numéro de bon de commande"
+  },
+  "%aba": {
+    "original": "Rechts verder nummeren vanaf {seat}",
+    "translation": "Poursuivre la numérotation vers la droite à partir de {seat}"
+  },
+  "%abb": {
+    "original": "Waarvoor kan je credits gebruiken?",
+    "translation": "À quoi peuvent servir tes crédits ?"
+  },
+  "%abc": {
+    "original": "Teken eerst een zone, daarna plaats je er de zetels in. Heb je een foto of tekening van de zaal? Voeg die eerst toe als afbeelding en teken erover.",
+    "translation": "Dessine d’abord une zone, puis places-y les sièges. Tu as une photo ou un dessin de la salle ? Ajoute d’abord cette image, puis dessine par-dessus."
+  },
+  "%abd": {
+    "original": "zetel",
+    "translation": "siège"
+  },
+  "%abe": {
+    "original": "Credits aankopen",
+    "translation": "Acheter des crédits"
+  },
+  "%abf": {
+    "original": "Je verwijdert ook de zetels in deze zone.",
+    "translation": "Tu supprimeras également les sièges de cette zone."
+  },
+  "%abg": {
+    "original": "Beschikbaar",
+    "translation": "Disponible"
+  },
+  "%abh": {
+    "original": "Zone",
+    "translation": "Zone"
+  },
+  "%abi": {
+    "original": "Betalen met credits",
+    "translation": "Payer avec des crédits"
+  },
+  "%abj": {
+    "original": "Gemaild naar",
+    "translation": "Envoyé par e-mail à"
+  },
+  "%abk": {
+    "original": "Dit komt op de pro forma en de factuur, zodat je aankoopdienst weet waarover het gaat. Je kan de credits altijd voor alles gebruiken.",
+    "translation": "Cette information figurera sur la facture pro forma et la facture définitive pour que votre service des achats sache de quoi il s’agit. Vous pourrez toujours utiliser vos crédits pour tout type d’achat."
+  },
+  "%abl": {
+    "original": "Start rechts",
+    "translation": "Commencer à droite"
+  },
+  "%abm": {
+    "original": "Deze kosten gaan later automatisch van je credits af.",
+    "translation": "Ces frais seront automatiquement déduits de vos crédits par la suite."
+  },
+  "%abn": {
+    "original": "onthaal, balie, vragen",
+    "translation": "accueil, guichet, questions"
+  },
+  "%abo": {
+    "original": "Overschrijving",
+    "translation": "Virement bancaire"
+  },
+  "%abp": {
+    "original": "Toch veranderen",
+    "translation": "Modifier quand même"
+  },
+  "%abr": {
+    "original": "Voucher voor meervoudig gebruik",
+    "translation": "Bon à usages multiples"
+  },
+  "%abs": {
+    "original": "Eten",
+    "translation": "Restauration"
+  },
+  "%abt": {
+    "original": "ticket",
+    "translation": "ticket"
+  },
+  "%abu": {
+    "original": "Cijfers",
+    "translation": "Chiffres"
+  },
+  "%abv": {
+    "original": "Niet voor transactiekosten van {provider}",
+    "translation": "Non valable pour les frais de transaction de {provider}"
+  },
+  "%abw": {
+    "original": "Zoals de ledenadministratie.",
+    "translation": "Comme la gestion des membres."
+  },
+  "%abx": {
+    "original": "Sleep op het plan om {name} te tekenen",
+    "translation": "Faites glisser le pointeur sur le plan pour dessiner {name}"
+  },
+  "%aby": {
+    "original": "Betaal Stamhoofd vooraf, ook met een bestelbon.",
+    "translation": "Payez Stamhoofd à l’avance, y compris avec un bon de commande."
+  },
+  "%abz": {
+    "original": "Toch stoppen",
+    "translation": "Arrêter quand même"
   },
   "%ac": {
     "original": "Voeg minstens één afzender toe, voor je berichten kan versturen.",
     "translation": "Ajoutez au moins un expéditeur avant de pouvoir envoyer des messages."
   },
+  "%ac0": {
+    "original": "Na {name}",
+    "translation": "Après {name}"
+  },
+  "%ac1": {
+    "original": "H",
+    "translation": "H"
+  },
+  "%ac2": {
+    "original": "Er zijn nog geen zetels",
+    "translation": "Il n’y a pas encore de sièges"
+  },
+  "%ac4": {
+    "original": "Eerste zetel",
+    "translation": "Premier siège"
+  },
+  "%ac7": {
+    "original": "Aanpassen aan donkere modus",
+    "translation": "Adapter au mode sombre"
+  },
+  "%ac8": {
+    "original": "Er wachten nog {price} credits op betaling. Je vindt de pro forma of factuur bij Facturen en betaalinstellingen.",
+    "translation": "Le paiement de {price} crédits est encore en attente. Vous trouverez la facture pro forma ou la facture définitive dans la rubrique Factures et paramètres de paiement."
+  },
+  "%ac9": {
+    "original": "Er zijn geen bestellingen met deze filters",
+    "translation": "Aucune commande ne correspond à ces filtres"
+  },
+  "%acB": {
+    "original": "Aan de rand tonen",
+    "translation": "Afficher sur le bord"
+  },
+  "%acC": {
+    "original": "Van buiten naar het midden, oneven rechts",
+    "translation": "De l’extérieur vers le centre, numéros impairs à droite"
+  },
+  "%acD": {
+    "original": "Eerste zetel per rij instellen",
+    "translation": "Définir le premier siège de chaque rangée"
+  },
+  "%acE": {
+    "original": "Wijkt er een rij af? Dat pas je in de laatste stap nog aan.",
+    "translation": "Une rangée est différente ? Vous pourrez encore l’ajuster à la dernière étape."
+  },
+  "%acF": {
+    "original": "Bestelbonnummer",
+    "translation": "Numéro du bon de commande"
+  },
+  "%acG": {
+    "original": "Knippen",
+    "translation": "Couper"
+  },
+  "%acH": {
+    "original": "{webshop} heeft de artikels uit je filter niet, dus je kan niet vergelijken. Enkel een gedupliceerde webshop heeft dezelfde artikels.",
+    "translation": "{webshop} ne propose pas les articles de votre filtre, la comparaison est donc impossible. Seule une copie de la boutique en ligne contient les mêmes articles."
+  },
+  "%acI": {
+    "original": "Plaats kiezen",
+    "translation": "Choisir une place"
+  },
+  "%acJ": {
+    "original": "Hoeveel zetels?",
+    "translation": "Combien de sièges ?"
+  },
+  "%acK": {
+    "original": "Bestelbon",
+    "translation": "Bon de commande"
+  },
+  "%acL": {
+    "original": "{percentage} van de omzet van {category}",
+    "translation": "{percentage} du chiffre d’affaires de {category}"
+  },
+  "%acM": {
+    "original": "Spiegelen",
+    "translation": "Retourner en miroir"
+  },
+  "%acN": {
+    "original": "Toon ook na vandaag",
+    "translation": "Afficher aussi les dates après aujourd’hui"
+  },
+  "%acO": {
+    "original": "Eén gang in het midden",
+    "translation": "Une allée centrale"
+  },
+  "%acP": {
+    "original": "Nog niet op de plattegrond",
+    "translation": "Pas encore sur le plan"
+  },
+  "%acQ": {
+    "original": "Die plaatsen staan daarna aan de andere kant van de zone.",
+    "translation": "Ces places se retrouveront alors de l’autre côté de la zone."
+  },
+  "%acR": {
+    "original": "Smaller naar achteren",
+    "translation": "Plus étroit à l’arrière"
+  },
+  "%acS": {
+    "original": "{count} combinaties",
+    "translation": "{count} combinaisons"
+  },
+  "%acT": {
+    "original": "De richting aanwijzen",
+    "translation": "Indiquer la direction"
+  },
+  "%acU": {
+    "original": "orkest, koor, dj",
+    "translation": "orchestre, chorale, DJ"
+  },
+  "%acV": {
+    "original": "Het label blijft altijd op zijn plaats. Anders schuift het opzij voor de zetels.",
+    "translation": "Le libellé reste toujours à sa place. Sinon, il se décale sur le côté pour laisser de la place aux sièges."
+  },
+  "%acW": {
+    "original": "Hele zaal",
+    "translation": "Salle entière"
+  },
+  "%acX": {
+    "original": "Letters overslaan",
+    "translation": "Ignorer certaines lettres"
+  },
+  "%acY": {
+    "original": "Legende verbergen",
+    "translation": "Masquer la légende"
+  },
+  "%acZ": {
+    "original": "Mollie is niet meer gekoppeld. Betalingen via Mollie mislukken tot je opnieuw koppelt.",
+    "translation": "Mollie n’est plus connecté. Les paiements via Mollie échoueront tant que vous n’aurez pas rétabli la connexion."
+  },
+  "%aca": {
+    "original": "Rij {row}, zetel {seat}",
+    "translation": "Rangée {row}, siège {seat}"
+  },
+  "%acb": {
+    "original": "Richt naar {name}",
+    "translation": "Orienter vers {name}"
+  },
+  "%acc": {
+    "original": "Kies een figuur",
+    "translation": "Choisissez une forme"
+  },
+  "%acd": {
+    "original": "Aangekocht met verlegde btw",
+    "translation": "Achat avec autoliquidation de la TVA"
+  },
+  "%ace": {
+    "original": "Naar voorgrond",
+    "translation": "Mettre au premier plan"
+  },
+  "%acf": {
+    "original": "Zetels, van links naar rechts",
+    "translation": "Sièges, de gauche à droite"
+  },
+  "%acg": {
+    "original": "Boven de zetels tonen",
+    "translation": "Afficher au-dessus des sièges"
+  },
+  "%aci": {
+    "original": "Toch anders betalen",
+    "translation": "Payer autrement quand même"
+  },
+  "%acj": {
+    "original": "Bar",
+    "translation": "Bar"
+  },
+  "%ack": {
+    "original": "Er zijn geen bestellingen in deze periode",
+    "translation": "Aucune commande pour cette période"
+  },
+  "%acl": {
+    "original": "Halve cirkel",
+    "translation": "Demi-cercle"
+  },
+  "%acm": {
+    "original": "Aankoop",
+    "translation": "Achat"
+  },
+  "%acn": {
+    "original": "Via Peppol",
+    "translation": "Via Peppol"
+  },
+  "%aco": {
+    "original": "Zones",
+    "translation": "Zones"
+  },
+  "%acp": {
+    "original": "Hoe nummer je de zetels?",
+    "translation": "Comment souhaitez-vous numéroter les sièges ?"
+  },
+  "%acq": {
+    "original": "Ruimte tussen de zetels, in procent van de breedte van een zetel",
+    "translation": "Espace entre les sièges, en pourcentage de la largeur d’un siège"
+  },
+  "%acr": {
+    "original": "foto, opname, pers",
+    "translation": "photo, enregistrement, presse"
+  },
+  "%acs": {
+    "original": "{percentage} van de omzet",
+    "translation": "{percentage} du chiffre d’affaires"
+  },
+  "%act": {
+    "original": "Deze zone verwijderen?",
+    "translation": "Supprimer cette zone ?"
+  },
+  "%acu": {
+    "original": "Er is niets te betalen, dus een pro forma factuur is niet nodig.",
+    "translation": "Il n’y a rien à payer, une facture pro forma n’est donc pas nécessaire."
+  },
+  "%acv": {
+    "original": "verdieping, omhoog",
+    "translation": "étage, monter"
+  },
+  "%acw": {
+    "original": "Opvullen",
+    "translation": "Remplir"
+  },
+  "%acx": {
+    "original": "Alles tonen",
+    "translation": "Tout afficher"
+  },
+  "%acy": {
+    "original": "Van buiten naar het midden, oneven links",
+    "translation": "De l’extérieur vers le centre, numéros impairs à gauche"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw vereniging moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre association doit d'abord ajouter un expéditeur que vous pourrez utiliser pour envoyer un message."
+  },
+  "%ad0": {
+    "original": "Zetels aanpassen",
+    "translation": "Modifier les sièges"
+  },
+  "%ad1": {
+    "original": "Volgende stap",
+    "translation": "Étape suivante"
+  },
+  "%ad3": {
+    "original": "Betaald met credits",
+    "translation": "Payé avec des crédits"
+  },
+  "%ad4": {
+    "original": "bezet",
+    "translation": "occupé"
+  },
+  "%ad5": {
+    "original": "Teruggekregen",
+    "translation": "Remboursé"
+  },
+  "%ad6": {
+    "original": "Dikte van de lijn",
+    "translation": "Épaisseur de la ligne"
+  },
+  "%ad7": {
+    "original": "Je kan geen credits aankopen met credits.",
+    "translation": "Vous ne pouvez pas acheter de crédits avec des crédits."
+  },
+  "%ad8": {
+    "original": "Sleep om de lijn te buigen",
+    "translation": "Faites glisser le pointeur pour courber la ligne"
+  },
+  "%adA": {
+    "original": "Of zonder plattegrond",
+    "translation": "Ou sans plan"
+  },
+  "%adB": {
+    "original": "Neem wat er het best op lijkt. In de laatste stap stuur je elke zetel nog zelf bij.",
+    "translation": "Choisissez ce qui s’en rapproche le plus. À la dernière étape, vous pourrez encore ajuster chaque siège individuellement."
+  },
+  "%adC": {
+    "original": "Naam van de zone",
+    "translation": "Nom de la zone"
+  },
+  "%adD": {
+    "original": "Dit nummer komt op de factuur.",
+    "translation": "Ce numéro figurera sur la facture."
+  },
+  "%adE": {
+    "original": "Nieuw zaalplan",
+    "translation": "Nouveau plan de salle"
+  },
+  "%adF": {
+    "original": "Onderdelen",
+    "translation": "Éléments"
+  },
+  "%adG": {
+    "original": "Toegankelijkheid",
+    "translation": "Accessibilité"
+  },
+  "%adI": {
+    "original": "Alleen even, start rechts",
+    "translation": "Numéros pairs uniquement, en commençant à droite"
+  },
+  "%adJ": {
+    "original": "Dit is een rolstoelplaats",
+    "translation": "Cette place est réservée aux personnes en fauteuil roulant"
+  },
+  "%adK": {
+    "original": "Kleiner kan niet, want dan raken de rijen elkaar.",
+    "translation": "Impossible de réduire davantage l’espacement, car les rangées se toucheraient."
+  },
+  "%adN": {
+    "original": "Lijn",
+    "translation": "Ligne"
+  },
+  "%adO": {
+    "original": "Plattegrond verwijderen",
+    "translation": "Supprimer le plan"
+  },
+  "%adP": {
+    "original": "Dit is geen factuur. Open deze pro forma in Stamhoofd om te betalen of om eerst een factuur te krijgen.",
+    "translation": "Ceci n’est pas une facture. Ouvrez cette facture pro forma dans Stamhoofd pour payer ou pour obtenir d’abord une facture."
+  },
+  "%adQ": {
+    "original": "drank, toog, foyer",
+    "translation": "boissons, bar, foyer"
+  },
+  "%adR": {
+    "original": "restaurant, keuken, catering",
+    "translation": "restaurant, cuisine, service traiteur"
+  },
+  "%adS": {
+    "original": "Op de pro forma",
+    "translation": "Sur la facture pro forma"
+  },
+  "%adT": {
+    "original": "Kleiner kan niet, de rijen raken elkaar",
+    "translation": "Impossible de réduire davantage, les rangées se touchent"
+  },
+  "%adU": {
+    "original": "Hiervoor heb je een computer of een grotere tablet nodig.",
+    "translation": "Vous avez besoin d’un ordinateur ou d’une tablette plus grande pour cela."
+  },
+  "%adV": {
+    "original": "Rijen buigen, in graden",
+    "translation": "Courbure des rangées, en degrés"
+  },
+  "%adW": {
+    "original": "Laat dit uit als je er alleen over tekent",
+    "translation": "Laissez cette option désactivée si vous souhaitez uniquement dessiner par-dessus"
+  },
+  "%adX": {
+    "original": "Voorbeeld voor bestellers",
+    "translation": "Aperçu pour les acheteurs"
+  },
+  "%adY": {
+    "original": "{percentage} bezet, nog {remaining} van {stock} beschikbaar",
+    "translation": "{percentage} occupés, encore {remaining} sur {stock} disponibles"
+  },
+  "%adZ": {
+    "original": "Alleen oneven, start links",
+    "translation": "Numéros impairs uniquement, en commençant à gauche"
+  },
+  "%ada": {
+    "original": "Dit is geen factuur. Betaal met de gegevens hieronder, dan ontvang je de factuur na je betaling.",
+    "translation": "Ceci n’est pas une facture. Effectuez le paiement à l’aide des données ci-dessous. Vous recevrez ensuite la facture."
+  },
+  "%adb": {
+    "original": "Mollie is nog niet gekoppeld",
+    "translation": "Mollie n’est pas encore connecté"
+  },
+  "%adc": {
+    "original": "Duid plaatsen voor een rolstoel of beperkte mobiliteit daarna opnieuw aan.",
+    "translation": "Indiquez ensuite à nouveau les places réservées aux personnes en fauteuil roulant ou à mobilité réduite."
+  },
+  "%add": {
+    "original": "ledenadministratie",
+    "translation": "gestion des membres"
+  },
+  "%ade": {
+    "original": "Je gebruikt {used} van je {credits} credits. Daarmee is alles betaald.",
+    "translation": "Vous utilisez {used} de vos {credits} crédits. L’intégralité du montant est ainsi réglée."
+  },
+  "%adf": {
+    "original": "Hernummeren",
+    "translation": "Renuméroter"
+  },
+  "%adg": {
+    "original": "geluid, licht, techniek",
+    "translation": "son, éclairage, technique"
+  },
+  "%adh": {
+    "original": "Zone tekenen",
+    "translation": "Dessiner une zone"
+  },
+  "%adi": {
+    "original": "Aantallen",
+    "translation": "Quantités"
+  },
+  "%adj": {
+    "original": "Klik op een zetel om het nummer of de rij aan te passen. Sleep om meerdere zetels tegelijk te kiezen.",
+    "translation": "Cliquez sur un siège pour modifier son numéro ou sa rangée. Cliquez et faites glisser pour sélectionner plusieurs sièges à la fois."
+  },
+  "%adk": {
+    "original": "Plattegrond voor zaalplannen",
+    "translation": "Fond de plan pour les plans de salle"
+  },
+  "%adl": {
+    "original": "{scanned} van {total}",
+    "translation": "{scanned} sur {total}"
+  },
+  "%adn": {
+    "original": "inkom, deur, toegang",
+    "translation": "entrée, porte, accès"
+  },
+  "%ado": {
+    "original": "zetels",
+    "translation": "sièges"
+  },
+  "%adp": {
+    "original": "Een pro forma factuur aanvragen kan enkel met een ondernemingsnummer. Vul het aan bij je facturatiegegevens.",
+    "translation": "Un numéro d’entreprise est indispensable pour demander une facture pro forma. Ajoutez-le à vos données de facturation."
+  },
+  "%adq": {
+    "original": "Klik op het plan om het label te plaatsen",
+    "translation": "Cliquez sur le plan pour placer le libellé"
+  },
+  "%adr": {
+    "original": "Online betaling bezig",
+    "translation": "Paiement en ligne en cours"
+  },
+  "%ads": {
+    "original": "Met genoeg credits houden we niets meer in van je uitbetalingen.",
+    "translation": "Si vous disposez de suffisamment de crédits, nous ne prélevons plus rien sur vos versements."
+  },
+  "%adt": {
+    "original": "{price} openstaand",
+    "translation": "{price} à payer"
+  },
+  "%adu": {
+    "original": "Bijgewerkt om {time}",
+    "translation": "Mis à jour à {time}"
+  },
+  "%adv": {
+    "original": "Voor de tickets en producten die je verkoopt, met elke betaalmethode.",
+    "translation": "Pour les billets et les produits que vous vendez, quel que soit le mode de paiement."
+  },
+  "%adw": {
+    "original": "Credits op",
+    "translation": "Crédits épuisés"
+  },
+  "%adx": {
+    "original": "Eerste zetel op rij {row}",
+    "translation": "Premier siège de la rangée {row}"
+  },
+  "%ady": {
+    "original": "Bedrag (incl. btw)",
+    "translation": "Montant (TVA comprise)"
+  },
+  "%adz": {
+    "original": "Achteraan",
+    "translation": "À l’arrière"
   },
   "%ae": {
     "original": "Regio",
     "translation": "Région"
   },
+  "%ae1": {
+    "original": "Pijl",
+    "translation": "Flèche"
+  },
+  "%ae2": {
+    "original": "Zaal tekenen op een plattegrond",
+    "translation": "Dessiner une salle sur un plan"
+  },
+  "%ae3": {
+    "original": "Sleep om de rijen scheef te trekken",
+    "translation": "Faites glisser pour incliner les rangées"
+  },
+  "%ae4": {
+    "original": "Eén laag naar voren",
+    "translation": "Avancer d’un niveau"
+  },
+  "%ae5": {
+    "original": "Voorbeeld van de zetels",
+    "translation": "Aperçu des sièges"
+  },
+  "%ae6": {
+    "original": "Je kan deze betaling met credits pas factureren als ook de rest van het bedrag betaald is.",
+    "translation": "Vous ne pourrez facturer ce paiement en crédits qu’une fois le solde également réglé."
+  },
+  "%ae7": {
+    "original": "Vergrendelen",
+    "translation": "Verrouiller"
+  },
+  "%ae8": {
+    "original": "{percentage} verkocht, nog {remaining} van {stock} beschikbaar",
+    "translation": "{percentage} vendus, encore {remaining} sur {stock} disponibles"
+  },
+  "%ae9": {
+    "original": "Punt verwijderen",
+    "translation": "Supprimer le point"
+  },
+  "%aeA": {
+    "original": "In rij {row} komt zetel {seat} twee keer voor.",
+    "translation": "Le siège {seat} apparaît deux fois dans la rangée {row}."
+  },
+  "%aeB": {
+    "original": "Koop credits aan voor minstens {price}. Je krijgt een e-mail zodra je betaling binnen is. Daarna kan je dit pakket activeren.",
+    "translation": "Achetez des crédits pour un montant minimum de {price}. Vous recevrez un e-mail dès réception de votre paiement. Vous pourrez ensuite activer ce forfait."
+  },
+  "%aeC": {
+    "original": "Betaald met credits die eerder aangekocht werden.",
+    "translation": "Payé avec des crédits achetés précédemment."
+  },
+  "%aeD": {
+    "original": "Transactiekosten van Stripe",
+    "translation": "Frais de transaction de Stripe"
+  },
+  "%aeE": {
+    "original": "Plattegrond bewerken",
+    "translation": "Modifier le plan"
+  },
+  "%aeF": {
+    "original": "Pro forma’s en openstaande facturen",
+    "translation": "Factures pro forma et factures en attente de paiement"
+  },
+  "%aeH": {
+    "original": "Verkochte zetels veranderen?",
+    "translation": "Modifier les sièges vendus ?"
+  },
+  "%aeI": {
+    "original": "Voorkant",
+    "translation": "Avant"
+  },
+  "%aeJ": {
+    "original": "1 artikel",
+    "translation": "1 article"
+  },
+  "%aeK": {
+    "original": "Kopie aan de andere kant van {name}",
+    "translation": "Copie de l’autre côté de {name}"
+  },
+  "%aeL": {
+    "original": "Download deze pro forma en bezorg ze aan wie je bestelbon maakt. Heb je het bestelbonnummer? Open de pro forma dan opnieuw via Meer, Boekhouding en Facturen en betaalinstellingen.",
+    "translation": "Téléchargez cette facture pro forma et transmettez-la à la personne qui établit votre bon de commande. Vous avez le numéro du bon de commande ? Rouvrez la facture pro forma via Plus, Comptabilité, puis Factures et paramètres de paiement."
+  },
+  "%aeM": {
+    "original": "Punten bewerken",
+    "translation": "Modifier les points"
+  },
+  "%aeN": {
+    "original": "Per kwartier",
+    "translation": "Par quart d’heure"
+  },
+  "%aeO": {
+    "original": "Punt toevoegen",
+    "translation": "Ajouter un point"
+  },
+  "%aeP": {
+    "original": "Vergelijken kan niet met een filter op betaalstatus: vroegere bestellingen zijn intussen vaker betaald.",
+    "translation": "La comparaison est impossible avec un filtre sur le statut de paiement : les commandes plus anciennes ont plus souvent déjà été réglées."
+  },
+  "%aeQ": {
+    "original": "Voucher voor meervoudig gebruik (Multi-Purpose Voucher) – niet onderworpen aan btw overeenkomstig artikel 22ter, § 2 van het Btw-Wetboek. Btw is verschuldigd bij inwisseling van de voucher.",
+    "translation": "Bon à usages multiples (Multi-Purpose Voucher) – non soumis à la TVA conformément à l’article 22ter, § 2 du Code de la TVA. La TVA est due lors de l’utilisation du bon."
+  },
+  "%aeR": {
+    "original": "Twee gangen, links en rechts",
+    "translation": "Deux allées, à gauche et à droite"
+  },
+  "%aeS": {
+    "original": "Resterende credits",
+    "translation": "Crédits restants"
+  },
+  "%aeT": {
+    "original": "Geen gang",
+    "translation": "Aucune allée"
+  },
+  "%aeU": {
+    "original": "Bv. IO, die lijken op 1 en 0",
+    "translation": "P. ex. IO, qui ressemblent à 1 et 0"
+  },
+  "%aeV": {
+    "original": "{count} artikels",
+    "translation": "{count} articles"
+  },
+  "%aeW": {
+    "original": "Bezorg deze factuur aan wie de betaling uitvoert. Alle betaalgegevens staan op de factuur.",
+    "translation": "Transmettez cette facture à la personne chargée du paiement. Toutes les informations nécessaires au paiement figurent sur la facture."
+  },
+  "%aeX": {
+    "original": "Vast op het plan",
+    "translation": "Fixé sur le plan"
+  },
+  "%aeY": {
+    "original": "Nog geen zetels",
+    "translation": "Pas encore de sièges"
+  },
+  "%aeZ": {
+    "original": "Deze afbeelding kan niet gelezen worden. Gebruik een PNG, JPG of SVG.",
+    "translation": "Impossible de lire cette image. Utilisez un fichier PNG, JPG ou SVG."
+  },
+  "%aea": {
+    "original": "Ingang",
+    "translation": "Entrée"
+  },
+  "%aeb": {
+    "original": "Factuur {number}",
+    "translation": "Facture {number}"
+  },
+  "%aec": {
+    "original": "Betaal meteen online in plaats van via overschrijving.",
+    "translation": "Payez directement en ligne plutôt que par virement bancaire."
+  },
+  "%aee": {
+    "original": "jassen, garderobe, kapstok",
+    "translation": "manteaux, vestiaire, portemanteau"
+  },
+  "%aef": {
+    "original": "Eerst de factuur, later betalen",
+    "translation": "Recevoir la facture d’abord, payer plus tard"
+  },
+  "%aeg": {
+    "original": "Nieuwe zone",
+    "translation": "Nouvelle zone"
+  },
+  "%aeh": {
+    "original": "Verticaal spiegelen",
+    "translation": "Retourner verticalement"
+  },
+  "%aei": {
+    "original": "Lichte modus tonen",
+    "translation": "Afficher le mode clair"
+  },
+  "%aej": {
+    "original": "Breedte van de gangen",
+    "translation": "Largeur des allées"
+  },
+  "%aek": {
+    "original": "De einddatum ligt voor de begindatum",
+    "translation": "La date de fin est antérieure à la date de début"
+  },
+  "%ael": {
+    "original": "Gedaald",
+    "translation": "En baisse"
+  },
+  "%aem": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je school. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Tu établis un bon de commande ? Mentionne le numéro de cette facture pro forma et transmets le numéro du bon de commande à l’administrateur de Stamhoofd de ton école. Il pourra l’ajouter via Plus, Comptabilité, puis Factures et paramètres de paiement. Le numéro figurera alors sur la facture."
+  },
+  "%aen": {
+    "original": "Wacht op betaling",
+    "translation": "En attente de paiement"
+  },
+  "%aeo": {
+    "original": "Waarvoor koop je credits aan?",
+    "translation": "Pour quoi souhaites-tu acheter des crédits ?"
+  },
+  "%aep": {
+    "original": "Eén zetel of rij een ander nummer geven kan in de laatste stap.",
+    "translation": "Tu peux modifier le numéro d’un siège ou d’une rangée à la dernière étape."
+  },
+  "%aer": {
+    "original": "Ongedaan maken",
+    "translation": "Annuler"
+  },
+  "%aes": {
+    "original": "Deze zetel is makkelijk bereikbaar. We houden ze vrij voor wie moeilijk stapt of geen trappen kan nemen.",
+    "translation": "Ce siège est facilement accessible. Nous le réservons aux personnes qui ont des difficultés à marcher ou qui ne peuvent pas emprunter les escaliers."
+  },
+  "%aet": {
+    "original": "Je krijgt de factuur na je betaling. Betaal je op bestelbon? Vraag die aan met de pro forma. Het bestelbonnummer kan je later aanvullen bij Boekhouding, onder Facturen en betaalinstellingen.",
+    "translation": "Tu recevras la facture après ton paiement. Tu paies sur bon de commande ? Utilise la facture pro forma pour en faire la demande. Tu pourras ajouter le numéro du bon de commande plus tard dans Comptabilité, sous Factures et paramètres de paiement."
+  },
+  "%aeu": {
+    "original": "Kies je plaatsen in een lijst",
+    "translation": "Choisis tes places dans une liste"
+  },
+  "%aew": {
+    "original": "Zetels per rij",
+    "translation": "Sièges par rangée"
+  },
+  "%aex": {
+    "original": "Bv. IO",
+    "translation": "Ex. IO"
+  },
+  "%aey": {
+    "original": "Dit is al betaald.",
+    "translation": "C’est déjà payé."
+  },
+  "%aez": {
+    "original": "Vorige periode",
+    "translation": "Période précédente"
+  },
   "%af": {
     "original": "Kies voor welke groepen deze activiteit zichtbaar is.",
     "translation": "Choisissez pour quels groupes cette activité est visible."
+  },
+  "%af0": {
+    "original": "Verkochte tickets",
+    "translation": "Tickets vendus"
+  },
+  "%af1": {
+    "original": "Niet voor transactiekosten van Mollie",
+    "translation": "Non utilisables pour les frais de transaction de Mollie"
+  },
+  "%af2": {
+    "original": "Label",
+    "translation": "Libellé"
+  },
+  "%af3": {
+    "original": "Aankoop teruggedraaid",
+    "translation": "Achat annulé"
+  },
+  "%af4": {
+    "original": "Functionaliteiten kan je niet rechtstreeks met een bestelbon betalen. Koop eerst credits aan met je bestelbon.",
+    "translation": "Tu ne peux pas payer directement les fonctionnalités avec un bon de commande. Achète d’abord des crédits avec ton bon de commande."
+  },
+  "%af5": {
+    "original": "De aankoop van deze credits heeft nog geen factuur. Factureer eerst die aankoop, of wacht tot ze betaald is.",
+    "translation": "L’achat de ces crédits n’a pas encore été facturé. Facture d’abord cet achat ou attends qu’il soit payé."
+  },
+  "%af6": {
+    "original": "Breedte van de gang",
+    "translation": "Largeur de l’allée"
+  },
+  "%af7": {
+    "original": "Zonder bestelbon. Je krijgt meteen de betaalgegevens en een pro forma factuur. De bevestiging van je betaling kan enkele dagen duren.",
+    "translation": "Sans bon de commande. Tu reçois immédiatement les informations de paiement et une facture pro forma. La confirmation de ton paiement peut prendre quelques jours."
+  },
+  "%af8": {
+    "original": "Je hebt {credits} credits. Nu gaat daar nog niets van af.",
+    "translation": "Tu disposes de {credits} crédits. Aucun crédit ne sera déduit pour le moment."
+  },
+  "%af9": {
+    "original": "Horizontaal spiegelen",
+    "translation": "Retourner horizontalement"
+  },
+  "%afC": {
+    "original": "Je gebruikt {used} van je {credits} credits. De resterende {remaining} betaal je hieronder.",
+    "translation": "Tu utilises {used} de tes {credits} crédits. Tu paies le solde de {remaining} ci-dessous."
+  },
+  "%afE": {
+    "original": "Offline",
+    "translation": "Hors ligne"
+  },
+  "%afF": {
+    "original": "{count} van {total}",
+    "translation": "{count} sur {total}"
+  },
+  "%afG": {
+    "original": "Dit bestelbonnummer is te lang.",
+    "translation": "Ce numéro de bon de commande est trop long."
+  },
+  "%afH": {
+    "original": "Begint vooraan",
+    "translation": "Commence à l’avant"
+  },
+  "%afI": {
+    "original": "Vrije vorm",
+    "translation": "Forme libre"
+  },
+  "%afJ": {
+    "original": "{percentage} gescand",
+    "translation": "{percentage} scannés"
+  },
+  "%afK": {
+    "original": "Kassa",
+    "translation": "Caisse"
+  },
+  "%afL": {
+    "original": "Klik op elke hoek. Dubbelklik om te stoppen, of klik op het eerste punt om de vorm te sluiten.",
+    "translation": "Clique sur chaque angle. Double-clique pour terminer ou clique sur le premier point pour fermer la forme."
+  },
+  "%afM": {
+    "original": "Webshop van {year}",
+    "translation": "Boutique en ligne de {year}"
+  },
+  "%afN": {
+    "original": "Vooraan",
+    "translation": "À l’avant"
+  },
+  "%afO": {
+    "original": "Zetels plaatsen",
+    "translation": "Placer des sièges"
+  },
+  "%afP": {
+    "original": "Gang verwijderen",
+    "translation": "Supprimer l’allée"
+  },
+  "%afQ": {
+    "original": "Plattegrond van de zaal",
+    "translation": "Plan de la salle"
+  },
+  "%afR": {
+    "original": "Schuin",
+    "translation": "En biais"
+  },
+  "%afS": {
+    "original": "{price} credits",
+    "translation": "{price} crédits"
+  },
+  "%afT": {
+    "original": "Eerste rij",
+    "translation": "Première rangée"
+  },
+  "%afU": {
+    "original": "Deze periode",
+    "translation": "Période actuelle"
+  },
+  "%afV": {
+    "original": "Er zijn al {count} zetels verkocht in deze zone.",
+    "translation": "{count} places ont déjà été vendues dans cette zone."
+  },
+  "%afY": {
+    "original": "Wie inzoomt, ziet een pijltje naar {name}. Nieuwe zones kijken ook die kant op.",
+    "translation": "En zoomant, les utilisateurs verront une flèche pointant vers {name}. Les nouvelles zones seront également orientées dans cette direction."
+  },
+  "%afZ": {
+    "original": "Heb je een bestelbon? Vul het nummer in en vraag je factuur aan. Zonder bestelbon kan je ook meteen betalen.",
+    "translation": "Tu as un bon de commande ? Saisis son numéro et demande ta facture. Sans bon de commande, tu peux aussi payer immédiatement."
+  },
+  "%afa": {
+    "original": "Rolstoelplaats",
+    "translation": "Emplacement pour fauteuil roulant"
+  },
+  "%afb": {
+    "original": "Je krijgt een pro forma en betaalt nog niets. Daarmee vraag je een bestelbon aan of betaal je later.",
+    "translation": "Tu reçois une facture pro forma et tu ne paies rien pour le moment. Tu peux l’utiliser pour demander un bon de commande ou payer plus tard."
+  },
+  "%afc": {
+    "original": "Dit is een plaats voor beperkte mobiliteit",
+    "translation": "Cette place est réservée aux personnes à mobilité réduite"
+  },
+  "%afd": {
+    "original": "Sleep op het plan om de rechthoek te tekenen",
+    "translation": "Clique et fais glisser sur le plan pour dessiner le rectangle"
+  },
+  "%afe": {
+    "original": "De {row}e rij van boven heeft geen letter of nummer, of een dat al bestaat.",
+    "translation": "La {row}e rangée en partant du haut n’a pas de lettre ou de numéro, ou sa lettre ou son numéro est déjà utilisé."
+  },
+  "%aff": {
+    "original": "Geef elke rij een letter of nummer.",
+    "translation": "Attribue une lettre ou un numéro à chaque rangée."
+  },
+  "%afg": {
+    "original": "{webshop} begon later met verkopen en had dus minder dagen. Daarom zie je geen verschil in procent.",
+    "translation": "Les ventes de {webshop} ont commencé plus tard et se sont donc étalées sur moins de jours. C’est pourquoi l’écart en pourcentage n’est pas affiché."
+  },
+  "%afh": {
+    "original": "vs {name}",
+    "translation": "vs {name}"
+  },
+  "%afj": {
+    "original": "Alleen even, start links",
+    "translation": "Numéros pairs uniquement, en commençant à gauche"
+  },
+  "%afk": {
+    "original": "Heb je al betaald? Verwijder ze dan niet, want dan kunnen we je betaling niet meer verwerken.",
+    "translation": "Tu as déjà payé ? Ne les supprime pas, sinon nous ne pourrons plus traiter ton paiement."
+  },
+  "%afl": {
+    "original": "Op deze tickets staat straks een zetel die ergens anders staat of niet meer bestaat: {seats}",
+    "translation": "Ces tickets indiqueront un siège qui aura été déplacé ou qui n’existera plus : {seats}"
+  },
+  "%afm": {
+    "original": "Teken een zaal met zones, het podium en andere onderdelen op hun plaats. Bestellers kiezen hun zetels op die plattegrond.",
+    "translation": "Dessine le plan de la salle en plaçant les zones, la scène et les autres éléments au bon endroit. Les acheteurs choisiront leurs sièges sur ce plan."
+  },
+  "%afn": {
+    "original": "Schikken",
+    "translation": "Disposer"
+  },
+  "%afo": {
+    "original": "Per week",
+    "translation": "Par semaine"
+  },
+  "%afp": {
+    "original": "Bestellers zien de plattegrond pas als deze zones erop staan.",
+    "translation": "Les acheteurs ne verront le plan qu’une fois ces zones ajoutées."
+  },
+  "%afr": {
+    "original": "Nu betalen, daarna de factuur",
+    "translation": "Payer maintenant, recevoir la facture ensuite"
+  },
+  "%afs": {
+    "original": "Recht",
+    "translation": "Droit"
+  },
+  "%aft": {
+    "original": "In het midden",
+    "translation": "Au milieu"
+  },
+  "%afu": {
+    "original": "Dit bedrag rekenen we later aan. We gebruiken eerst je credits, daarna je gekoppelde betaalmethode.",
+    "translation": "Ce montant te sera facturé plus tard. Nous utiliserons d’abord tes crédits, puis le moyen de paiement associé à ton compte."
+  },
+  "%afv": {
+    "original": "Je kiest ze hieronder.",
+    "translation": "Tu les choisis ci-dessous."
+  },
+  "%afw": {
+    "original": "Rechthoek",
+    "translation": "Rectangle"
+  },
+  "%afx": {
+    "original": "Vanuit het midden, oneven links",
+    "translation": "À partir du centre, numéros impairs à gauche"
+  },
+  "%afy": {
+    "original": "Verkochte artikels",
+    "translation": "Articles vendus"
+  },
+  "%afz": {
+    "original": "Plakken",
+    "translation": "Coller"
   },
   "%ag": {
     "original": "Wanneer",
     "translation": "Quand"
   },
+  "%ag0": {
+    "original": "Stuur zelf bij",
+    "translation": "Ajustez vous-même"
+  },
+  "%ag1": {
+    "original": "Teruggekregen credits",
+    "translation": "Crédits récupérés"
+  },
+  "%ag2": {
+    "original": "Vooraf betaald tegoed",
+    "translation": "Solde prépayé"
+  },
+  "%ag3": {
+    "original": "Aankoop credits",
+    "translation": "Achat de crédits"
+  },
+  "%ag4": {
+    "original": "Gelijk gebleven",
+    "translation": "Inchangé"
+  },
+  "%ag5": {
+    "original": "Afhalen en leveren",
+    "translation": "Retrait et livraison"
+  },
+  "%ag6": {
+    "original": "Via bestelbon of pro forma aanvragen",
+    "translation": "Passer par un bon de commande ou demander une facture pro forma"
+  },
+  "%ag8": {
+    "original": "Doornummeren",
+    "translation": "Poursuivre la numérotation"
+  },
+  "%ag9": {
+    "original": "rij {first} tot {last}",
+    "translation": "rangées {first} à {last}"
+  },
+  "%agA": {
+    "original": "Zone {number}",
+    "translation": "Zone {number}"
+  },
+  "%agB": {
+    "original": "Zetels verwijderen",
+    "translation": "Supprimer les sièges"
+  },
+  "%agC": {
+    "original": "De {seats} die er nu staan, worden vervangen.",
+    "translation": "Les {seats} actuellement en place seront remplacés."
+  },
+  "%agD": {
+    "original": "Je openstaand bedrag wordt automatisch met je credits betaald.",
+    "translation": "Le montant restant dû sera automatiquement réglé avec vos crédits."
+  },
+  "%agE": {
+    "original": "Voor deze openstaande bedragen kan geen factuur gemaakt worden, omdat het btw-tarief ontbreekt.",
+    "translation": "Impossible de créer une facture pour ces montants restant dus, car le taux de TVA n’est pas renseigné."
+  },
+  "%agF": {
+    "original": "Per maand",
+    "translation": "Par mois"
+  },
+  "%agG": {
+    "original": "7 dagen",
+    "translation": "7 jours"
+  },
+  "%agH": {
+    "original": "We gebruiken meteen {used} van je {credits} credits. De resterende {remaining} komt op de pro forma.",
+    "translation": "Nous utilisons immédiatement {used} de vos {credits} crédits. Le solde de {remaining} figurera sur la facture pro forma."
+  },
+  "%agI": {
+    "original": "3 maanden",
+    "translation": "3 mois"
+  },
+  "%agJ": {
+    "original": "Rij {row} komt twee keer voor in deze zone. Geef elke rij een andere letter.",
+    "translation": "La rangée {row} apparaît deux fois dans cette zone. Attribuez une lettre différente à chaque rangée."
+  },
+  "%agK": {
+    "original": "Meeschalen met het plan",
+    "translation": "Adapter la taille à l’échelle du plan"
+  },
+  "%agL": {
+    "original": "{count} vandaag",
+    "translation": "{count} aujourd’hui"
+  },
+  "%agM": {
+    "original": "Rij {row}, zetel {seat} bestaat ook in de andere zone \"{name}\". Geef de zones een andere naam of pas de rijen aan.",
+    "translation": "Le siège {seat} de la rangée {row} existe également dans l’autre zone \"{name}\". Donnez des noms différents aux zones ou modifiez les rangées."
+  },
+  "%agN": {
+    "original": "Zetels bewerken",
+    "translation": "Modifier les sièges"
+  },
+  "%agO": {
+    "original": "De gescande tickets konden niet geladen worden.",
+    "translation": "Impossible de charger les billets scannés."
+  },
+  "%agP": {
+    "original": "Je kan deze bedragen niet met credits betalen, omdat het btw-tarief ontbreekt.",
+    "translation": "Vous ne pouvez pas régler ces montants avec des crédits, car le taux de TVA n’est pas renseigné."
+  },
+  "%agQ": {
+    "original": "Vorig jaar",
+    "translation": "L’année dernière"
+  },
+  "%agR": {
+    "original": "Je koopt minstens voor {price} credits. Wat je niet meteen gebruikt, blijft staan voor later.",
+    "translation": "Vous achetez des crédits pour un montant minimum de {price}. Les crédits que vous n’utilisez pas immédiatement restent disponibles pour plus tard."
+  },
+  "%agS": {
+    "original": "Verstuurd",
+    "translation": "Envoyé"
+  },
+  "%agT": {
+    "original": "Plaats van links",
+    "translation": "Position à partir de la gauche"
+  },
+  "%agU": {
+    "original": "{count} niet gescand in deze periode",
+    "translation": "{count} non scannés pendant cette période"
+  },
+  "%agV": {
+    "original": "Alle zetels blijven staan en krijgen een nieuw nummer.",
+    "translation": "Tous les sièges restent en place et reçoivent un nouveau numéro."
+  },
+  "%agW": {
+    "original": "Nummers",
+    "translation": "Numéros"
+  },
+  "%agX": {
+    "original": "Toon alles",
+    "translation": "Tout afficher"
+  },
+  "%agY": {
+    "original": "Jouw plaats",
+    "translation": "Votre place"
+  },
+  "%agZ": {
+    "original": "Je hebt minstens {price} credits nodig om een pakket te activeren. Koop credits bij of kies een andere betaalmethode.",
+    "translation": "Il vous faut au moins {price} crédits pour activer un forfait. Achetez des crédits supplémentaires ou choisissez un autre mode de paiement."
+  },
+  "%aga": {
+    "original": "Is het icoon uit beeld, dan zie je aan de rand welke kant het op is.",
+    "translation": "Si l’icône est hors champ, un indicateur au bord de l’écran vous indique dans quelle direction elle se trouve."
+  },
+  "%agb": {
+    "original": "vluchtweg, evacuatie, brand, uitgang",
+    "translation": "voie d’évacuation, évacuation, incendie, sortie"
+  },
+  "%agc": {
+    "original": "{purchase}, zie {number} van {date}",
+    "translation": "{purchase}, voir {number} du {date}"
+  },
+  "%agd": {
+    "original": "Vooraf betaald tegoed voor {purposes}",
+    "translation": "Solde prépayé pour {purposes}"
+  },
+  "%age": {
+    "original": "Wie zo'n plaats kiest, krijgt één keer deze uitleg en kan dan doorgaan of annuleren.",
+    "translation": "Toute personne qui choisit une place de ce type voit cette explication une seule fois et peut ensuite continuer ou annuler."
+  },
+  "%agf": {
+    "original": "De statistieken konden niet geladen worden",
+    "translation": "Impossible de charger les statistiques"
+  },
+  "%agg": {
+    "original": "Van {webshop} tellen de bestellingen tot evenveel dagen na de eerste bestelling.",
+    "translation": "Pour {webshop}, les commandes sont comptabilisées sur le même nombre de jours à partir de la première commande."
+  },
+  "%agh": {
+    "original": "Je hebt nog {credits} credits.",
+    "translation": "Il vous reste {credits} crédits."
+  },
+  "%agi": {
+    "original": "Je koopt eerst credits aan met je bestelbon. Daarmee betaal je daarna dit pakket.",
+    "translation": "Vous achetez d’abord des crédits avec votre bon de commande. Vous utilisez ensuite ces crédits pour régler ce forfait."
+  },
+  "%agj": {
+    "original": "Deze kosten houden we niet in van je uitbetaling, maar rekenen we later aan.",
+    "translation": "Ces frais ne seront pas déduits de votre versement, mais vous seront facturés ultérieurement."
+  },
+  "%agk": {
+    "original": "Betalen met credits of een bestelbon is hier niet mogelijk.",
+    "translation": "Le paiement par crédits ou par bon de commande n’est pas possible ici."
+  },
+  "%agl": {
+    "original": "Alleen tonen bij inzoomen",
+    "translation": "Afficher uniquement lors d’un zoom avant"
+  },
+  "%agm": {
+    "original": "Sleep op het plan om de trap te tekenen",
+    "translation": "Faites glisser le curseur sur le plan pour dessiner l’escalier"
+  },
+  "%agn": {
+    "original": "Vergelijken met een andere webshop kan niet met deze filter.",
+    "translation": "Ce filtre ne permet pas de faire une comparaison avec une autre boutique en ligne."
+  },
+  "%ago": {
+    "original": "Zetels vooraan",
+    "translation": "Sièges à l’avant"
+  },
+  "%agp": {
+    "original": "Of betaal meteen",
+    "translation": "Ou payez immédiatement"
+  },
+  "%agq": {
+    "original": "Wit wordt donker en zwart wordt licht. Laat dit uit voor een foto.",
+    "translation": "Le blanc devient foncé et le noir devient clair. Laissez cette option désactivée pour une photo."
+  },
+  "%agr": {
+    "original": "{zone}, rij {row}, zetel {seats}",
+    "translation": "{zone}, rangée {row}, siège {seats}"
+  },
+  "%ags": {
+    "original": "Cirkel",
+    "translation": "Cercle"
+  },
+  "%agt": {
+    "original": "Met credits betaal je Stamhoofd vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.",
+    "translation": "Les crédits vous permettent de payer Stamhoofd à l’avance. Les nouveaux frais sont automatiquement réglés avec vos crédits, sans que vous ayez à effectuer un paiement ou à fournir un bon de commande à chaque fois."
+  },
+  "%agu": {
+    "original": "Andere betaalmethode",
+    "translation": "Autre mode de paiement"
+  },
+  "%agv": {
+    "original": "Figuur",
+    "translation": "Forme"
+  },
+  "%agw": {
+    "original": "Legende tonen",
+    "translation": "Afficher la légende"
+  },
+  "%agx": {
+    "original": "Pro forma factuur",
+    "translation": "Facture pro forma"
+  },
+  "%agy": {
+    "original": "{percentage} van de bestellingen",
+    "translation": "{percentage} des commandes"
+  },
+  "%agz": {
+    "original": "Gekleurde achtergrond",
+    "translation": "Arrière-plan coloré"
+  },
   "%ah": {
     "original": "Bekijk origineel",
     "translation": "Voir original"
   },
+  "%ah0": {
+    "original": "Je moet minstens voor {price} credits aankopen.",
+    "translation": "Vous devez acheter des crédits pour un montant minimum de {price}."
+  },
+  "%ah1": {
+    "original": "Kies hoe je factuur {number} betaalt.",
+    "translation": "Choisissez comment régler la facture {number}."
+  },
+  "%ah2": {
+    "original": "Credits betalen we niet terug. Koop dus niet meer aan dan je nodig hebt.",
+    "translation": "Les crédits ne sont pas remboursables. N’en achetez donc pas plus que nécessaire."
+  },
+  "%ah3": {
+    "original": "Opnieuw opbouwen",
+    "translation": "Reconstruire"
+  },
+  "%ah4": {
+    "original": "Pro forma aanvragen",
+    "translation": "Demander une facture pro forma"
+  },
+  "%ah5": {
+    "original": "Live",
+    "translation": "En direct"
+  },
+  "%ah6": {
+    "original": "Zetel aanpassen",
+    "translation": "Modifier le siège"
+  },
+  "%ah7": {
+    "original": "Dan zien bestellers de rijen gewoon onder elkaar.",
+    "translation": "Les personnes qui passent commande verront alors les rangées les unes en dessous des autres."
+  },
+  "%ah8": {
+    "original": "Bancontact Pay houdt die zelf in.",
+    "translation": "Bancontact Pay les prélève directement."
+  },
+  "%ah9": {
+    "original": "Begint achteraan",
+    "translation": "Commence à l’arrière"
+  },
+  "%ahC": {
+    "original": "Nog te plaatsen",
+    "translation": "Reste à placer"
+  },
+  "%ahD": {
+    "original": "Hier staat geen zetel, zodat er plaats is voor een rolstoel. Kies deze plaats alleen als je een rolstoel gebruikt.",
+    "translation": "Cet emplacement ne comporte pas de siège afin de laisser de la place pour un fauteuil roulant. Ne choisissez cette place que si vous utilisez un fauteuil roulant."
+  },
+  "%ahE": {
+    "original": "Je vorige online betaling is nog bezig. Rond die af, of probeer het later opnieuw.",
+    "translation": "Votre paiement en ligne précédent est toujours en cours. Finalisez-le ou réessayez plus tard."
+  },
+  "%ahF": {
+    "original": "Pro forma factuur downloaden",
+    "translation": "Télécharger la facture pro forma"
+  },
+  "%ahG": {
+    "original": "Plaats van boven",
+    "translation": "Position depuis le haut"
+  },
+  "%ahH": {
+    "original": "Er zijn niet genoeg credits meer over om dit te betalen.",
+    "translation": "Il ne vous reste pas assez de crédits pour effectuer ce paiement."
+  },
+  "%ahI": {
+    "original": "{price} credits (incl. btw)",
+    "translation": "{price} crédits (TVA comprise)"
+  },
+  "%ahJ": {
+    "original": "Gewone plaats",
+    "translation": "Place standard"
+  },
+  "%ahK": {
+    "original": "eerste hulp, rode kruis",
+    "translation": "premiers secours, Croix-Rouge"
+  },
+  "%ahM": {
+    "original": "Je krijgt de factuur zodra we je betaling ontvangen.",
+    "translation": "Vous recevrez la facture dès que nous aurons reçu votre paiement."
+  },
+  "%ahN": {
+    "original": "De nieuwste bestellingen van {webshop} konden niet geladen worden.",
+    "translation": "Impossible de charger les dernières commandes de {webshop}."
+  },
+  "%ahO": {
+    "original": "Bestelbonnummer invullen",
+    "translation": "Saisir le numéro du bon de commande"
+  },
+  "%ahP": {
+    "original": "Vergelijken met",
+    "translation": "Comparer avec"
+  },
+  "%ahQ": {
+    "original": "Open een pro forma om je bestelbonnummer aan te vullen, een factuur te krijgen of te betalen.",
+    "translation": "Ouvrez une facture pro forma pour ajouter votre numéro de bon de commande, obtenir une facture ou effectuer un paiement."
+  },
+  "%ahR": {
+    "original": "Pro forma downloaden",
+    "translation": "Télécharger la facture pro forma"
+  },
+  "%ahS": {
+    "original": "Schuinte",
+    "translation": "Inclinaison"
+  },
+  "%ahT": {
+    "original": "Hoogte",
+    "translation": "Hauteur"
+  },
+  "%ahU": {
+    "original": "Bestelbonnummer wijzigen",
+    "translation": "Modifier le numéro du bon de commande"
+  },
+  "%ahV": {
+    "original": "Verschillende prijscategorieën",
+    "translation": "Différentes catégories tarifaires"
+  },
+  "%ahX": {
+    "original": "Deze pro forma factuur bestaat niet meer.",
+    "translation": "Cette facture pro forma n’existe plus."
+  },
+  "%ahY": {
+    "original": "Gebogen rond het podium",
+    "translation": "En arc de cercle autour de la scène"
+  },
+  "%ahZ": {
+    "original": "Klik op elke hoek en daarna opnieuw op het eerste punt",
+    "translation": "Cliquez sur chaque coin, puis à nouveau sur le premier point"
+  },
+  "%ahc": {
+    "original": "Credits en bestelbonnen",
+    "translation": "Crédits et bons de commande"
+  },
+  "%ahd": {
+    "original": "Zone zonder naam",
+    "translation": "Zone sans nom"
+  },
+  "%ahe": {
+    "original": "Buiging",
+    "translation": "Courbure"
+  },
+  "%ahf": {
+    "original": "Een korting op de hele bestelling is afgetrokken van de omzet, maar niet van de bedragen per artikel.",
+    "translation": "Une réduction sur l’ensemble de la commande a été déduite du chiffre d’affaires, mais pas des montants par article."
+  },
+  "%ahg": {
+    "original": "Niet doornummeren",
+    "translation": "Ne pas poursuivre la numérotation"
+  },
+  "%ahh": {
+    "original": "Aangekocht met {percentage} btw",
+    "translation": "Acheté avec une TVA de {percentage}"
+  },
+  "%ahi": {
+    "original": "Elke rij apart instellen",
+    "translation": "Configurer chaque rangée séparément"
+  },
+  "%ahj": {
+    "original": "Opgeteld",
+    "translation": "Total cumulé"
+  },
+  "%ahk": {
+    "original": "Nummers toepassen",
+    "translation": "Appliquer la numérotation"
+  },
+  "%ahl": {
+    "original": "De zone is groter geworden, zodat alle zetels erin passen.",
+    "translation": "La zone a été agrandie pour accueillir tous les sièges."
+  },
+  "%ahm": {
+    "original": "In rij {row} staat een zetel zonder nummer.",
+    "translation": "Un siège de la rangée {row} n’a pas de numéro."
+  },
+  "%ahn": {
+    "original": "Voor deze pro forma factuur is al een factuur gemaakt.",
+    "translation": "Une facture a déjà été créée pour cette facture pro forma."
+  },
+  "%aho": {
+    "original": "Zetels in {name}",
+    "translation": "Sièges dans {name}"
+  },
+  "%ahp": {
+    "original": "Zetels ertussen",
+    "translation": "Sièges intermédiaires"
+  },
+  "%ahq": {
+    "original": "Niet alle zones staan op de plattegrond. Bestellers zien dit pas als je ze allemaal geplaatst hebt.",
+    "translation": "Toutes les zones ne figurent pas encore sur le plan. Les clients ne verront le plan qu’une fois toutes les zones placées."
+  },
+  "%ahr": {
+    "original": "Dit bedrag blijft openstaan tot het betaald is. Betaal je het op een andere manier, dan vervalt deze pro forma.",
+    "translation": "Ce montant reste dû jusqu’à son paiement. Si vous le réglez autrement, cette facture pro forma ne sera plus valable."
+  },
+  "%ahs": {
+    "original": "Deze zone spiegelen?",
+    "translation": "Inverser cette zone en miroir ?"
+  },
+  "%aht": {
+    "original": "Je zones en zetels blijven bestaan. Hun plaats in de zaal, de figuren en de labels ben je kwijt.",
+    "translation": "Vos zones et vos sièges seront conservés. Vous perdrez leur emplacement dans la salle, ainsi que les formes et les étiquettes."
+  },
+  "%ahu": {
+    "original": "en nog {count} andere",
+    "translation": "et {count} autres"
+  },
+  "%ahv": {
+    "original": "Zelf bijsturen",
+    "translation": "Ajuster manuellement"
+  },
+  "%ahw": {
+    "original": "Alleen oneven, start rechts",
+    "translation": "Numéros impairs uniquement, en commençant à droite"
+  },
+  "%ahx": {
+    "original": "Zetels",
+    "translation": "Sièges"
+  },
+  "%ahy": {
+    "original": "Plattegrond",
+    "translation": "Plan de la salle"
+  },
+  "%ahz": {
+    "original": "Nu betalen",
+    "translation": "Payer maintenant"
+  },
   "%ai": {
     "original": "Vul de gegevens hieronder aan voor je de kampmelding indient.",
     "translation": "Veuillez compléter les informations ci-dessous avant de soumettre la notification de camp."
+  },
+  "%ai0": {
+    "original": "1 jaar",
+    "translation": "1 an"
+  },
+  "%ai1": {
+    "original": "{name} heeft nog geen zetels",
+    "translation": "{name} ne comporte pas encore de sièges"
+  },
+  "%ai3": {
+    "original": "Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je organisatie. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.",
+    "translation": "Vous établissez un bon de commande ? Indiquez-y le numéro de cette facture pro forma et communiquez le numéro du bon de commande à l’administrateur de Stamhoofd de votre organisation. Celui-ci le saisira dans Plus > Comptabilité > Factures et paramètres de paiement. Le numéro figurera alors sur la facture."
+  },
+  "%ai4": {
+    "original": "Ronde hoeken",
+    "translation": "Coins arrondis"
+  },
+  "%ai5": {
+    "original": "Ruimte tussen de zetels",
+    "translation": "Espacement entre les sièges"
+  },
+  "%ai6": {
+    "original": "Per uur",
+    "translation": "Par heure"
+  },
+  "%ai7": {
+    "original": "Je hebt al een pro forma voor dit bedrag",
+    "translation": "Vous disposez déjà d’une facture pro forma pour ce montant"
+  },
+  "%ai8": {
+    "original": "toegankelijk, helling",
+    "translation": "accessible, rampe d’accès"
+  },
+  "%ai9": {
+    "original": "Bestellers kunnen er nog geen plaats kiezen. Je kan de zetels later nog plaatsen.",
+    "translation": "Les clients ne peuvent pas encore y choisir leur place. Vous pourrez placer les sièges plus tard."
+  },
+  "%aiA": {
+    "original": "Credits klaar voor gebruik",
+    "translation": "Crédits prêts à l’emploi"
+  },
+  "%aiB": {
+    "original": "Er is al 1 zetel verkocht in deze zone.",
+    "translation": "1 place a déjà été vendue dans cette zone."
+  },
+  "%aiC": {
+    "original": "Er zijn geen bestellingen in deze periode met deze filters",
+    "translation": "Aucune commande ne correspond à ces filtres pour cette période"
+  },
+  "%aiD": {
+    "original": "Verander de nummers liever niet meer, want ze staan op de tickets.",
+    "translation": "Évitez de modifier les numéros, car ils figurent sur les billets."
+  },
+  "%aiE": {
+    "original": "Credits betalen we niet terug.",
+    "translation": "Les crédits ne sont pas remboursables."
+  },
+  "%aiF": {
+    "original": "Uiterlijk",
+    "translation": "Apparence"
+  },
+  "%aiG": {
+    "original": "Bezet",
+    "translation": "Occupé"
+  },
+  "%aiI": {
+    "original": "Je kan er daarna geen factuur meer voor aanmaken. Je kan altijd een nieuwe pro forma factuur aanvragen.",
+    "translation": "Vous ne pourrez plus créer de facture à partir de celle-ci. Vous pourrez toujours demander une nouvelle facture pro forma."
+  },
+  "%aiJ": {
+    "original": "Een betaling is voor de hele bestelling. Betaalstatus en betaalmethode zijn daarom niet zichtbaar als je op artikels filtert.",
+    "translation": "Un paiement porte sur l’ensemble de la commande. Le statut et le mode de paiement ne sont donc pas visibles lorsque vous filtrez par article."
+  },
+  "%aiK": {
+    "original": "ticketverkoop",
+    "translation": "billetterie"
+  },
+  "%aiL": {
+    "original": "Blijft altijd even groot, hoe ver je ook in- of uitzoomt.",
+    "translation": "Conserve toujours la même taille, quel que soit le niveau de zoom."
+  },
+  "%aiM": {
+    "original": "We konden het koppelen niet afronden, omdat je na Mollie in een andere browser of app uitkwam dan waarin je begon. Was Mollie al gekoppeld, dan werkt die koppeling mogelijk niet meer. Koppel Mollie opnieuw via Instellingen > Betaalaccounts, bij voorkeur op een computer.",
+    "translation": "Nous n’avons pas pu finaliser la connexion, car après votre passage sur Mollie, vous avez été redirigé vers un autre navigateur ou une autre application que celui ou celle utilisé au départ. Si Mollie était déjà connecté, il se peut que cette connexion ne fonctionne plus. Reconnectez Mollie via Paramètres > Comptes de paiement, de préférence sur un ordinateur."
+  },
+  "%aiN": {
+    "original": "Mollie houdt die zelf in.",
+    "translation": "Mollie les prélève directement."
+  },
+  "%aiO": {
+    "original": "Je kiest een betaalmethode en krijgt de factuur zodra je betaald hebt.",
+    "translation": "Vous choisissez un mode de paiement et recevez la facture dès que vous avez effectué le paiement."
+  },
+  "%aiQ": {
+    "original": "Rijen scheef trekken, in graden",
+    "translation": "Inclinaison des rangées, en degrés"
+  },
+  "%aiR": {
+    "original": "Zelfde periode vorig jaar",
+    "translation": "Même période l’année dernière"
+  },
+  "%aiS": {
+    "original": "Stamhoofd vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon.",
+    "translation": "Payer Stamhoofd à l’avance avec des crédits et régler les montants dus à l’aide d’une facture pro forma et d’un bon de commande."
+  },
+  "%aiT": {
+    "original": "Rijen",
+    "translation": "Rangées"
+  },
+  "%aiU": {
+    "original": "Delen van de zaal",
+    "translation": "Sections de la salle"
+  },
+  "%aiV": {
+    "original": "Breder naar achteren",
+    "translation": "Plus large vers l’arrière"
+  },
+  "%aiW": {
+    "original": "Plaats voor beperkte mobiliteit",
+    "translation": "Place pour personne à mobilité réduite"
+  },
+  "%aiX": {
+    "original": "Prijscategorie",
+    "translation": "Catégorie tarifaire"
+  },
+  "%aiY": {
+    "original": "Geen prijscategorie",
+    "translation": "Aucune catégorie tarifaire"
+  },
+  "%aiZ": {
+    "original": "6 maanden",
+    "translation": "6 mois"
+  },
+  "%aia": {
+    "original": "Wordt groter als je inzoomt en kleiner als je uitzoomt.",
+    "translation": "S’agrandit lorsque tu zoomes et rétrécit lorsque tu dézoomes."
+  },
+  "%aib": {
+    "original": "1 maand",
+    "translation": "1 mois"
+  },
+  "%aic": {
+    "original": "Betalen via overschrijving is niet mogelijk voor dit bedrag.",
+    "translation": "Le paiement par virement n’est pas possible pour ce montant."
+  },
+  "%aid": {
+    "original": "Dit is vernieuwd! Feedback is steeds welkom via hallo@stamhoofd.be",
+    "translation": "Du nouveau ! Tes commentaires sont toujours les bienvenus à l’adresse hallo@stamhoofd.be"
+  },
+  "%aie": {
+    "original": "Deze pro forma factuur verwijderen?",
+    "translation": "Supprimer cette facture pro forma ?"
+  },
+  "%aif": {
+    "original": "De {seat}e zetel van links in de {row}e rij van boven heeft geen nummer, of een dat al bestaat in die rij.",
+    "translation": "Le {seat}e siège en partant de la gauche dans la {row}e rangée en partant du haut n’a pas de numéro ou porte un numéro déjà attribué dans cette rangée."
+  },
+  "%aig": {
+    "original": "De omzet bevat ook leverings- en administratiekosten, de bedragen per artikel niet.",
+    "translation": "Le chiffre d’affaires inclut également les frais de livraison et les frais administratifs, contrairement aux montants par article."
+  },
+  "%aih": {
+    "original": "Zodra de betaling binnen is, krijg je een e-mail en kan je de {credits} credits gebruiken. Kocht je ze voor een nieuw pakket? Activeer het daarna zelf bij Functionaliteiten activeren.",
+    "translation": "Dès réception du paiement, tu recevras un e-mail et tu pourras utiliser tes {credits} crédits. Tu les as achetés pour une nouvelle formule ? Active-la ensuite toi-même dans la rubrique Activer les fonctionnalités."
+  },
+  "%aii": {
+    "original": "Zetels achteraan",
+    "translation": "Sièges à l’arrière"
   },
   "%aj": {
     "original": "Nog niet ingevuld",

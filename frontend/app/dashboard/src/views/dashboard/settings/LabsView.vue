@@ -177,8 +177,8 @@
                 <STCheckboxListItem
                     v-if="!$isPlatform"
                     data-testid="credits-checkbox"
-                    :title="$t('Credits en bestelbonnen')"
-                    :description="$t('Stamhoofd vooraf betalen met credits, en openstaande bedragen betalen met een pro forma factuur en bestelbon.')"
+                    :title="$t('%ahc')"
+                    :description="$t('%aiS')"
                     :model-value="getFeatureFlag(CREDITS_FEATURE_FLAG)"
                     @update:model-value="setFeatureFlag(CREDITS_FEATURE_FLAG, $event)"
                 />
@@ -186,8 +186,8 @@
                 <STCheckboxListItem
                     v-if="!platform.config.featureFlags.includes(seatingMasterplanFeatureFlag)"
                     data-testid="seating-masterplan-checkbox"
-                    :title="$t('Plattegrond voor zaalplannen')"
-                    :description="$t('Teken een zaal met zones, het podium en andere onderdelen op hun plaats. Bestellers kiezen hun zetels op die plattegrond.')"
+                    :title="$t('%adk')"
+                    :description="$t('%afm')"
                     :model-value="getFeatureFlag(seatingMasterplanFeatureFlag)"
                     @update:model-value="setFeatureFlag(seatingMasterplanFeatureFlag, $event)"
                 />

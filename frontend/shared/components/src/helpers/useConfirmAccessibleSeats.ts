@@ -23,12 +23,12 @@ export function useConfirmAccessibleSeats(getSeatingPlan: () => SeatingPlan | un
         }
         CenteredMessage.confirm({
             title: {
-                [SeatMarkings.DisabledPerson]: $t('Dit is een rolstoelplaats'),
-                [SeatMarkings.LimitedMobility]: $t('Dit is een plaats voor beperkte mobiliteit'),
+                [SeatMarkings.DisabledPerson]: $t('%adJ'),
+                [SeatMarkings.LimitedMobility]: $t('%afc'),
             }[marking],
             icon: seatMarkingIcons[marking],
             description: getAccessibilityPolicy(seatingPlan, marking).trim() || getDefaultAccessibilityPolicy(marking),
-            confirmText: $t('Plaats kiezen'),
+            confirmText: $t('%acI'),
             destructive: false,
         }).then((accepted) => {
             if (accepted) {
@@ -46,7 +46,7 @@ export function getAccessibilityPolicy(seatingPlan: SeatingPlan, marking: SeatMa
 /** Without an own text for the hall */
 export function getDefaultAccessibilityPolicy(marking: SeatMarkings) {
     return {
-        [SeatMarkings.DisabledPerson]: $t('Hier staat geen zetel, zodat er plaats is voor een rolstoel. Kies deze plaats alleen als je een rolstoel gebruikt.'),
-        [SeatMarkings.LimitedMobility]: $t('Deze zetel is makkelijk bereikbaar. We houden ze vrij voor wie moeilijk stapt of geen trappen kan nemen.'),
+        [SeatMarkings.DisabledPerson]: $t('%ahD'),
+        [SeatMarkings.LimitedMobility]: $t('%aes'),
     }[marking];
 }

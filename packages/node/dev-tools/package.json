@@ -1,6 +1,6 @@
 {
     "name": "@stamhoofd/node-dev-tools",
-    "version": "2.170.0",
+    "version": "2.171.0",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/stamhoofd/stamhoofd.git",
@@ -28,7 +28,7 @@
     },
     "devDependencies": {
         "@nuxt/schema": "4.7.1",
-        "vite": "8.4.5"
+        "vite": "8.4.6"
     },
     "peerDependencies": {
         "@nuxt/schema": "^4.7.1",

@@ -1,7 +1,7 @@
 <template>
     <STView :title="$t('%Pa')" class="background webshop-statistics-view" data-testid="webshop-statistics-view">
         <template #navigation-right>
-            <STTag v-if="isReady && isStarted" v-tooltip="updatedText" icon="dot" :variant="isLive ? 'success' : undefined" :label="isLive ? $t('Live') : updatedText || $t('Offline')" :icon-label="isLive ? updatedText : $t('Offline')" data-testid="statistics-live" />
+            <STTag v-if="isReady && isStarted" v-tooltip="updatedText" icon="dot" :variant="isLive ? 'success' : undefined" :label="isLive ? $t('%ah5') : updatedText || $t('%afE')" :icon-label="isLive ? updatedText : $t('%afE')" data-testid="statistics-live" />
         </template>
         <template #title>
             <div class="statistics-header">
@@ -13,9 +13,9 @@
                         <STFilterButton ref="filterButton" @click="openFilter" />
                     </span>
                     <StatisticsDropdownButton v-model="period" :options="periodOptions" icon="calendar" :label="$t('%Ah')" :text="customRangeText" :range="customRange" :next="comparisonOptions.length > 1 ? comparisonChoice : undefined" />
-                    <StatisticsDropdownButton v-if="display" v-model="display" :options="displayOptions" icon="stats" :label="$t('Weergave')" />
-                    <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : comparisonName ? undefined : $t('Vergelijken met')" class="comparison">
-                        <StatisticsDropdownButton v-model="chosenComparison" :options="comparisonOptions" :icon="comparisonName ? undefined : 'sync'" :icon-only="!comparisonName" :label="$t('Vergelijken met')" :text="$t('vs {name}', { name: comparisonName ?? '' })" :searchable="comparisonOptions.length > 10" :disabled="comparisonOptions.length === 1" :loading="loadingComparison" :toggle="futureToggle" />
+                    <StatisticsDropdownButton v-if="display" v-model="display" :options="displayOptions" icon="stats" :label="$t('%1Zb')" />
+                    <span v-if="canCompare" v-tooltip="comparisonOptions.length === 1 ? blockedComparisonText : comparisonName ? undefined : $t('%ahP')" class="comparison">
+                        <StatisticsDropdownButton v-model="chosenComparison" :options="comparisonOptions" :icon="comparisonName ? undefined : 'sync'" :icon-only="!comparisonName" :label="$t('%ahP')" :text="$t('%afh', { name: comparisonName ?? '' })" :searchable="comparisonOptions.length > 10" :disabled="comparisonOptions.length === 1" :loading="loadingComparison" :toggle="futureToggle" />
                     </span>
                 </div>
             </div>
@@ -23,7 +23,7 @@
 
         <ListFilterPills class="active-filters" :filter="activeFilters" @add="editFilter" />
 
-        <STEmptyState v-if="failed && !orders" icon="stats" :title="$t('De statistieken konden niet geladen worden')" :description="errorText" data-testid="statistics-failed">
+        <STEmptyState v-if="failed && !orders" icon="stats" :title="$t('%agf')" :description="errorText" data-testid="statistics-failed">
             <template #actions>
                 <STButton variant="outline" size="small" @click="retry">
                     {{ $t('%1EU') }}
@@ -37,7 +37,7 @@
                     {{ blockedComparisonText }}
                 </STMessageBox>
                 <STMessageBox v-else-if="isReady && webshopWithoutArticles">
-                    {{ $t('{webshop} heeft de artikels uit je filter niet, dus je kan niet vergelijken. Enkel een gedupliceerde webshop heeft dezelfde artikels.', { webshop: webshopWithoutArticles }) }}
+                    {{ $t('%acH', { webshop: webshopWithoutArticles }) }}
                 </STMessageBox>
 
                 <StatisticsMetrics v-model="metric" :metrics="metrics" :loading="!isReady">
@@ -51,7 +51,7 @@
                                 {{ $t('%aFY') }}
                             </STButton>
                             <STButton v-else variant="outline" size="small" @click="period = StatisticsPeriod.All">
-                                {{ $t('Toon alles') }}
+                                {{ $t('%agX') }}
                             </STButton>
                         </template>
                     </STEmptyState>
@@ -74,7 +74,7 @@
                 <template v-for="category of categories" :key="category.id">
                     <StatisticsTitle :title="hasCategories ? category.name : showsScans ? $t('%V1') : $t('%Rv')" :filtered="canClearItems" :selectable="hasCategories && !canClearItems && category.selectable" data-testid="statistics-items-title" @clear="clearItemFilter" @select="selectArticles(category.articles)">
                         <template v-if="getCategoryTotal(category)">
-                            <STProgressPercentage v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('{percentage} gescand', { percentage: formatProgress(category.total.amount / category.total.maximum) })" />
+                            <STProgressPercentage v-if="category.total.maximum" :progress="category.total.amount / category.total.maximum" :label="$t('%afJ', { percentage: formatProgress(category.total.amount / category.total.maximum) })" />
                             <StatisticsOccupancy v-else-if="category.total.occupancy" :occupancy="category.total.occupancy" />
                         </template>
                     </StatisticsTitle>
@@ -93,7 +93,7 @@
 
                 <template v-if="moments.rows.length > 1">
                     <STTitle :level="2">
-                        {{ $t('Afhalen en leveren') }}
+                        {{ $t('%ag5') }}
                     </STTitle>
                     <STSecondaryText v-if="moments.day" :label="moments.day" class="subtitle" />
                     <StatisticsRows :rows="moments.rows" :format-amount="formatItems" :type="rowType" />
@@ -120,7 +120,7 @@
 
                 <template v-if="discountCodes.length">
                     <StatisticsTitle :title="$t('%QM')" :filtered="isFilteredOn(filters.discountCode)" @clear="selectOption(filters.discountCode, null)" />
-                    <STSecondaryText :label="$t('Alle bestellingen met deze code, niet enkel de korting')" class="subtitle" />
+                    <STSecondaryText :label="$t('%aaq')" class="subtitle" />
                     <StatisticsRows :rows="discountCodes" :format-amount="formatOrders" :type="rowType" selectable data-testid="statistics-discount-codes" @select="row => selectOption(filters.discountCode, row.id)" />
                     <STSeparator />
                 </template>
@@ -195,19 +195,19 @@ const { chart, display, displayOptions } = useStatisticsChart({ metric, metricNa
 const { rowType, showsScans, categories, hasCategories, canClearItems, highestProduct, getCategoryTotal, formatMissingScans, optionMenus, moments, answers, paymentStatuses, paymentMethods, discountCodes, footnote } = useStatisticsLists({ preview, webshop, orders, filtered, selected, scope, questions, periodRange, metric, ticketsLoaded, totals, onlyTickets, showsStock, comparison });
 
 const isReady = useStatisticsReveal(orders, computed(() => !!orders.value && ticketsFinished.value && comparison.isReady.value), animated);
-const updatedText = computed(() => updatedAt.value ? $t('Bijgewerkt om {time}', { time: Formatter.time(updatedAt.value) }) : '');
+const updatedText = computed(() => updatedAt.value ? $t('%adu', { time: Formatter.time(updatedAt.value) }) : '');
 
 const emptyText = computed(() => {
     if (metric.value === StatisticsMetric.Scans) {
-        return period.value === StatisticsPeriod.All ? $t('Er is niets gescand') : $t('Er is niets gescand in deze periode');
+        return period.value === StatisticsPeriod.All ? $t('%aaK') : $t('%abV');
     }
     if (!orders.value?.length) {
-        return $t('Er zijn nog geen bestellingen');
+        return $t('%abL');
     }
     if (activeFilterCount.value) {
-        return period.value === StatisticsPeriod.All ? $t('Er zijn geen bestellingen met deze filters') : $t('Er zijn geen bestellingen in deze periode met deze filters');
+        return period.value === StatisticsPeriod.All ? $t('%ac9') : $t('%aiC');
     }
-    return $t('Er zijn geen bestellingen in deze periode');
+    return $t('%ack');
 });
 
 onMounted(async () => {

@@ -33,7 +33,7 @@ const MAX_GREP_LINES = 50;
 /** nl.json source strings, relative to the repo root. */
 const LOCALE_RELATIVE_PATH = 'shared/locales/src/nl.json';
 
-/** Matches translation key references in source: $t('%AbC'), $t("%AbC") or $t(`%AbC`). */
+/** Matches translation key references in source: $t('%a3'), $t("%a3") or $t(`%a3`). */
 const TRANSLATION_KEY_PATTERN = /\$t\(\s*['"`](%[0-9A-Za-z]+)['"`]/g;
 
 /** Loads the translation system prompt: the editable repo file, or the built-in fallback. */

@@ -18,7 +18,7 @@ export function getWebshopStatusTag({ meta: { status, openAt, availableUntil } }
         return { label: $t('%1Ve', { date: Formatter.dateShort(availableUntil) }), icon: 'canceled', variant: 'error' };
     }
     if (openAt && openAt > now) {
-        return { label: $t('Opent op {date}', { date: Formatter.dateShort(openAt) }), icon: 'clock', variant: 'warning' };
+        return { label: $t('%aaf', { date: Formatter.dateShort(openAt) }), icon: 'clock', variant: 'warning' };
     }
     return { label: getWebshopStatusName(status), icon: 'success', variant: 'success' };
 }

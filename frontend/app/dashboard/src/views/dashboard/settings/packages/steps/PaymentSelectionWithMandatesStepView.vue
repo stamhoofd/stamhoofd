@@ -7,10 +7,10 @@
 
             <div v-if="canUseCredits" class="container categorized-box">
                 <STTitle :level="2">
-                    {{ $t('Credits') }}
+                    {{ $t('%aaR') }}
                 </STTitle>
                 <STList>
-                    <STCheckboxListItem v-model="useCredits" :title="$t('Betalen met credits')" :description="creditsDescription" data-testid="use-credits" />
+                    <STCheckboxListItem v-model="useCredits" :title="$t('%abi')" :description="creditsDescription" data-testid="use-credits" />
                 </STList>
             </div>
 
@@ -23,7 +23,7 @@
                 </p>
 
                 <STMessageBox v-if="needsMoreCredits" data-testid="needs-more-credits">
-                    {{ $t('Je hebt nog {credits} credits. Vanaf {minimum} credits kan je dit pakket activeren zonder betaalmethode te koppelen.', { credits: formatPrice(proFormaData?.creditsBalance ?? 0), minimum: formatPrice(MINIMUM_CREDITS_FOR_PACKAGE) }) }}
+                    {{ $t('%abA', { credits: formatPrice(proFormaData?.creditsBalance ?? 0), minimum: formatPrice(MINIMUM_CREDITS_FOR_PACKAGE) }) }}
                 </STMessageBox>
 
                 <template v-if="hasSavedMandates">
@@ -123,18 +123,18 @@
                     </STList>
                 </STInputBox>
                 <p class="style-description-small">
-                    {{ payWithCredits ? $t('Deze kosten gaan later automatisch van je credits af.') : $t('%1Qw') }}
+                    {{ payWithCredits ? $t('%abm') : $t('%1Qw') }}
                 </p>
             </div>
 
             <div v-if="proFormaData?.invoice && (proFormaData.invoice.totalWithVAT !== 0 || proFormaData.invoice.items.find(p => p.unitPrice < 0))" class="container categorized-box">
-                <h2>{{ requestsProForma || creditsBreakdown ? $t('Overzicht') : $t('%10c') }}</h2>
+                <h2>{{ requestsProForma || creditsBreakdown ? $t('%YI') : $t('%10c') }}</h2>
                 <InvoiceItemsBox :invoice="proFormaData.invoice" />
                 <PriceBreakdownBox v-if="creditsBreakdown" :price-breakdown="creditsBreakdown" data-testid="credits-breakdown" />
             </div>
 
             <div v-else-if="proFormaData?.payment && (proFormaData.payment.price !== 0 || proFormaData.payment.balanceItemPayments.find(p => p.price < 0))" class="container categorized-box">
-                <h2>{{ requestsProForma || creditsBreakdown ? $t('Overzicht') : $t('%10c') }}</h2>
+                <h2>{{ requestsProForma || creditsBreakdown ? $t('%YI') : $t('%10c') }}</h2>
                 <PaymentItemsBox :payment="proFormaData.payment" />
                 <PriceBreakdownBox v-if="creditsBreakdown" :price-breakdown="creditsBreakdown" data-testid="credits-breakdown" />
             </div>
@@ -229,8 +229,8 @@ const creditsDescription = computed(() => {
     const balance = proFormaData.value?.creditsBalance ?? 0;
     if (creditsPrice.value === 0) {
         return totalPrice.value === 0
-            ? $t('Je hebt {credits} credits. Nu gaat daar nog niets van af.', { credits: Formatter.price(balance) })
-            : $t('Je hebt nog {credits} credits.', { credits: Formatter.price(balance) });
+            ? $t('%af8', { credits: Formatter.price(balance) })
+            : $t('%agh', { credits: Formatter.price(balance) });
     }
     const replacements = {
         used: Formatter.price(creditsPrice.value),
@@ -238,18 +238,18 @@ const creditsDescription = computed(() => {
         remaining: Formatter.price(remainingPrice.value),
     };
     if (remainingPrice.value === 0) {
-        return $t('Je gebruikt {used} van je {credits} credits. Daarmee is alles betaald.', replacements);
+        return $t('%ade', replacements);
     }
     if (requestsProForma.value) {
-        return $t('We gebruiken meteen {used} van je {credits} credits. De resterende {remaining} komt op de pro forma.', replacements);
+        return $t('%agH', replacements);
     }
-    return $t('Je gebruikt {used} van je {credits} credits. De resterende {remaining} betaal je hieronder.', replacements);
+    return $t('%afC', replacements);
 });
 const creditsBreakdown = computed<PriceBreakdown | null>(() => creditsPrice.value === 0
     ? null
     : [
-            { name: $t('Betaald met credits'), price: -creditsPrice.value },
-            { name: requestsProForma.value ? $t('Op de pro forma') : $t('Nog te betalen'), price: remainingPrice.value },
+            { name: $t('%ad3'), price: -creditsPrice.value },
+            { name: requestsProForma.value ? $t('%adS') : $t('%1Ps'), price: remainingPrice.value },
         ]);
 const { createProFormaInvoice } = useProFormaInvoices();
 const canRequestProForma = computed(() => canRequestProFormaInvoice(props.model.sellingOrganization, props.model.checkout.customer)
@@ -280,10 +280,10 @@ const listedPaymentMethod = computed({
 });
 /** Every transfer that can be invoiced gets a pro forma invoice */
 const transferDescription = computed(() => areProFormaInvoicesEnabled(props.model.sellingOrganization) && proFormaData.value?.invoice
-    ? $t('Zonder bestelbon. Je krijgt meteen de betaalgegevens en een pro forma factuur. De bevestiging van je betaling kan enkele dagen duren.')
+    ? $t('%af7')
     : null);
 const action = computed<ViewAction>(() => requestsProForma.value
-    ? { type: 'finish', text: $t('Pro forma aanvragen'), icon: 'success' }
+    ? { type: 'finish', text: $t('%ah4'), icon: 'success' }
     : proFormaData.value?.payment?.price === 0 || payWithCredits.value
         ? { type: 'finish', text: $t('%X9'), icon: 'success' }
         : { type: 'finish', text: $t('%eX'), icon: 'card' });

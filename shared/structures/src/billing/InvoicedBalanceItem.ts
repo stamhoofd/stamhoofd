@@ -231,7 +231,7 @@ export class InvoicedBalanceItem extends AutoEncoder {
         const item = InvoicedBalanceItem.create({
             type: BalanceItemType.CreditUsage,
             balanceItemId: usage.balanceItemId,
-            name: usage.amount > 0 ? $t('Gebruikte credits') : $t('Teruggekregen credits'),
+            name: usage.amount > 0 ? $t('%aae') : $t('%ag1'),
             description: usage.description,
             balanceInvoicedAmount: -usage.amount,
             quantity: usage.amount > 0 ? -1_00_00 : 1_00_00,

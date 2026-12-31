@@ -77,8 +77,8 @@ export function getOccupancy(capacity: Capacity | null, onlyTickets: boolean): O
         ...capacity,
         share,
         text: onlyTickets
-            ? $t('{percentage} bezet, nog {remaining} van {stock} beschikbaar', replacements)
-            : $t('{percentage} verkocht, nog {remaining} van {stock} beschikbaar', replacements),
+            ? $t('%adY', replacements)
+            : $t('%ae8', replacements),
     };
 }
 

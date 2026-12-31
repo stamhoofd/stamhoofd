@@ -60,6 +60,6 @@ export class OrganizationInvoiceSettings extends AutoEncoder {
      * Sell credits as multi-purpose vouchers: without VAT and with a receipt instead of an invoice. The VAT is due when
      * they are used. By default, the VAT is due when they are bought.
      */
-    @field({ decoder: BooleanDecoder, defaultValue: () => false, ...NextVersion })
+    @field({ decoder: BooleanDecoder, defaultValue: () => false, version: 434 })
     multiPurposeCredits: boolean;
 }

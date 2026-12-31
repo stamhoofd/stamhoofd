@@ -31,7 +31,7 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
     showsStock: Readonly<Ref<boolean>>;
     comparison: Pick<ReturnType<typeof useStatisticsComparison>, 'comparedOrders' | 'comparedTotals' | 'isWithWebshop' | 'isWithLater' | 'isOutdated'>;
 }) {
-    const formatMissingScans = (amount: number) => periodRange.value ? $t('{count} niet gescand in deze periode', { count: Formatter.integer(amount) }) : $t('{count} niet gescand', { count: Formatter.integer(amount) });
+    const formatMissingScans = (amount: number) => periodRange.value ? $t('%agU', { count: Formatter.integer(amount) }) : $t('{count} niet gescand', { count: Formatter.integer(amount) });
 
     const rowType = computed(() => metric.value === StatisticsMetric.Revenue || metric.value === StatisticsMetric.Average ? 'price' : 'amount');
     const scanCategories = computed(() => metric.value === StatisticsMetric.Scans ? getScansByCategory(filtered.value, scope.value, webshop.value, periodRange.value) : []);
@@ -61,12 +61,12 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
         // The total of a single category or article is already above the chart or in the row itself
         const isRepeated = categories.value.length === 1 || rows.length === 1;
         if (total.maximum !== undefined) {
-            return isRepeated ? '' : $t('{scanned} van {total}', { scanned: Formatter.integer(total.amount), total: format(total.maximum) });
+            return isRepeated ? '' : $t('%adl', { scanned: Formatter.integer(total.amount), total: format(total.maximum) });
         }
         const showsRemaining = total.occupancy && (categories.value.length > 1 || comparedTotals.value || (!onlyTickets.value && totals.value.ticketItems > 0));
         return [
             isRepeated ? '' : format(total.amount),
-            showsRemaining ? $t('{remaining} van {total} beschikbaar', { remaining: Formatter.integer(total.occupancy!.remaining), total: Formatter.integer(total.occupancy!.total) }) : '',
+            showsRemaining ? $t('%aag', { remaining: Formatter.integer(total.occupancy!.remaining), total: Formatter.integer(total.occupancy!.total) }) : '',
             isRepeated ? '' : Formatter.price(total.price),
         ].filter(Boolean).join(' · ');
     }
@@ -87,16 +87,16 @@ export function useStatisticsLists({ preview, webshop, orders, filtered, selecte
     const footnote = computed(() => {
         const data = scope.value || showsScans.value ? [] : selected.value.map(order => order.data);
         return [
-            $t('Bestellingen die nog niet betaald zijn, tellen ook mee. Geannuleerde en verwijderde bestellingen niet.'),
+            $t('%aaU'),
             // Why the payments disappear with such a filter
-            scope.value ? $t('Een betaling is voor de hele bestelling. Betaalstatus en betaalmethode zijn daarom niet zichtbaar als je op artikels filtert.') : '',
-            showsScans.value ? $t('Bij gescande tickets tellen enkel tickets die al gemaakt zijn. Bij een overschrijving is dat pas na de betaling.') : '',
-            isWithLater.value ? $t('{webshop} begon later met verkopen en had dus minder dagen. Daarom zie je geen verschil in procent.', { webshop: comparedOrders.value!.name }) : '',
-            isWithWebshop.value && comparedOrders.value && !isWithLater.value ? $t('Van {webshop} tellen de bestellingen tot evenveel dagen na de eerste bestelling.', { webshop: comparedOrders.value.name }) : '',
-            comparedOrders.value && isOutdated.value ? $t('De nieuwste bestellingen van {webshop} konden niet geladen worden.', { webshop: comparedOrders.value.name }) : '',
+            scope.value ? $t('%aiJ') : '',
+            showsScans.value ? $t('%ab9') : '',
+            isWithLater.value ? $t('%afg', { webshop: comparedOrders.value!.name }) : '',
+            isWithWebshop.value && comparedOrders.value && !isWithLater.value ? $t('%agg', { webshop: comparedOrders.value.name }) : '',
+            comparedOrders.value && isOutdated.value ? $t('%ahN', { webshop: comparedOrders.value.name }) : '',
             // Why the articles do not add up to the revenue
-            data.some(order => order.deliveryPrice || order.administrationFee) ? $t('De omzet bevat ook leverings- en administratiekosten, de bedragen per artikel niet.') : '',
-            data.some(order => order.appliedPercentageDiscount || order.fixedDiscount) ? $t('Een korting op de hele bestelling is afgetrokken van de omzet, maar niet van de bedragen per artikel.') : '',
+            data.some(order => order.deliveryPrice || order.administrationFee) ? $t('%aig') : '',
+            data.some(order => order.appliedPercentageDiscount || order.fixedDiscount) ? $t('%ahf') : '',
         ].filter(Boolean).join(' ');
     });
 

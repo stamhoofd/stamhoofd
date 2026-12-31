@@ -70,7 +70,7 @@ export function getVATExcemptReasonName(reason: VATExcemptReason): string {
         case VATExcemptReason.IntraCommunityServices:
             return $t('%1XO');
         case VATExcemptReason.MultiPurposeVoucher:
-            return $t('Voucher voor meervoudig gebruik');
+            return $t('%abr');
     }
 }
 
@@ -81,9 +81,7 @@ export function getVATExcemptInvoiceNote(reason: VATExcemptReason): string {
         case VATExcemptReason.IntraCommunityServices:
             return $t('%1b3');
         case VATExcemptReason.MultiPurposeVoucher:
-            return $t(
-                'Voucher voor meervoudig gebruik (Multi-Purpose Voucher) – niet onderworpen aan btw overeenkomstig artikel 22ter, § 2 van het Btw-Wetboek. Btw is verschuldigd bij inwisseling van de voucher.',
-            );
+            return $t('%aeQ');
     }
 }
 
@@ -193,9 +191,9 @@ export function getBalanceItemTypeName(type: BalanceItemType): string {
         case BalanceItemType.ReferralDiscount:
             return $t('%1Uz');
         case BalanceItemType.CreditPurchase:
-            return $t('Aankoop credits');
+            return $t('%ag3');
         case BalanceItemType.CreditUsage:
-            return $t('Gebruikte credits');
+            return $t('%aae');
     }
 }
 
@@ -1023,7 +1021,7 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1VM');
             case BalanceItemType.CreditPurchase:
             case BalanceItemType.CreditUsage:
-                return $t('Credits');
+                return $t('%aaR');
         }
     }
 
@@ -1077,7 +1075,7 @@ export class BalanceItem extends AutoEncoder {
                 return $t('%1VM');
             case BalanceItemType.CreditPurchase:
             case BalanceItemType.CreditUsage:
-                return $t('Credits');
+                return $t('%aaR');
         }
     }
 

@@ -29,24 +29,24 @@ export function hasValidSizes({ masterplan, sections }: SeatingPlan) {
 export function getZoneProblem(section: SeatingPlanSection, seatingPlan: SeatingPlan): string | null {
     // A single zone is the whole hall
     if (!section.name.trim() && seatingPlan.sections.length > 1) {
-        return $t('Geef deze zone een naam.');
+        return $t('%abY');
     }
     const rows = section.rows.filter(r => getSeats(r).length);
     if (rows.some(r => !Formatter.slug(r.label))) {
-        return $t('Geef elke rij een letter of nummer.');
+        return $t('%aff');
     }
     const row = findDuplicate(section.rows.map(r => r.label).filter(l => !!l));
     if (row !== undefined) {
-        return $t('Rij {row} komt twee keer voor in deze zone. Geef elke rij een andere letter.', { row });
+        return $t('%agJ', { row });
     }
     for (const r of rows) {
         const labels = getSeats(r).map(s => s.label);
         if (labels.some(l => !Formatter.slug(l))) {
-            return $t('In rij {row} staat een zetel zonder nummer.', { row: r.label });
+            return $t('%ahm', { row: r.label });
         }
         const seat = findDuplicate(labels);
         if (seat !== undefined) {
-            return $t('In rij {row} komt zetel {seat} twee keer voor.', { row: r.label, seat });
+            return $t('%aeA', { row: r.label, seat });
         }
     }
 
@@ -56,7 +56,7 @@ export function getZoneProblem(section: SeatingPlanSection, seatingPlan: Seating
             const taken = other.rows.filter(o => Formatter.slug(o.label) === Formatter.slug(r.label)).flatMap(o => getSeats(o).map(s => Formatter.slug(s.label)));
             const seat = getSeats(r).find(s => taken.includes(Formatter.slug(s.label)));
             if (seat) {
-                return $t('Rij {row}, zetel {seat} bestaat ook in de andere zone "{name}". Geef de zones een andere naam of pas de rijen aan.', { row: r.label, seat: seat.label, name: section.name });
+                return $t('%agM', { row: r.label, seat: seat.label, name: section.name });
             }
         }
     }
@@ -75,12 +75,12 @@ export function findMasterplanProblem(seatingPlan: SeatingPlan, sectionIds: stri
 }
 
 export function formatSeatCount(count: number) {
-    return Formatter.pluralText(count, $t('zetel'), $t('zetels'));
+    return Formatter.pluralText(count, $t('%abd'), $t('%ado'));
 }
 
 /** Above the seats of a zone, or in a question before changing it */
 export function describeSoldSeats(count: number) {
-    return count === 1 ? $t('Er is al 1 zetel verkocht in deze zone.') : $t('Er zijn al {count} zetels verkocht in deze zone.', { count: count.toString() });
+    return count === 1 ? $t('%aiB') : $t('%afV', { count: count.toString() });
 }
 
 type PlacedSection = { section: SeatingPlanSection; zone: SeatingMasterplanZone };

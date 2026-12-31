@@ -33,13 +33,13 @@ export class PackagePurchases extends AutoEncoder {
     /**
      * Price of the credits to buy, including VAT
      */
-    @field({ decoder: IntegerDecoder, ...NextVersion })
+    @field({ decoder: IntegerDecoder, version: 434 })
     credits = 0;
 
     /**
      * Mentioned on the invoice of the credits
      */
-    @field({ decoder: new ArrayDecoder(new EnumDecoder(CreditPurpose)), ...NextVersion })
+    @field({ decoder: new ArrayDecoder(new EnumDecoder(CreditPurpose)), version: 434 })
     creditPurposes: CreditPurpose[] = [];
 
     get empty() {
@@ -137,6 +137,6 @@ export class OrganizationCheckout extends Checkoutable<PackagePurchases> {
      * The part of the price that is paid with credits. The payment method or mandate pays the remaining part. Zero when
      * credits pay everything: use PaymentMethod.Credits for that.
      */
-    @field({ decoder: IntegerDecoder, ...NextVersion })
+    @field({ decoder: IntegerDecoder, version: 434 })
     creditsPrice = 0;
 }

@@ -53,6 +53,12 @@ export function deepSet(base: unknown, object: unknown, options?: { replaceOnIdC
             return object;
         }
 
+        // A dictionary and a class instance do not have the same keys, so merging them gives a mix of both.
+        // Not at the top level, where a class instance can be updated with a plain object with a part of its fields.
+        if (options?.replaceOnIdChange && isPlainObject(base) !== isPlainObject(object)) {
+            return object;
+        }
+
         // Check if base has an id
         // It is possible that the id of a deeper object has changed, that should not mean that the
         // object should change everywhere, so we don't set.

@@ -283,23 +283,17 @@ export class InvoicePdfService {
             isRefundReceipt,
             proForma: isProForma
                 ? {
-                      title: $t('Pro forma factuur'),
-                      note: showTransferMessage
-                          ? $t(
-                                'Dit is geen factuur. Betaal met de gegevens hieronder, dan ontvang je de factuur na je betaling.',
-                            )
-                          : $t(
-                                'Dit is geen factuur. Open deze pro forma in Stamhoofd om te betalen of om eerst een factuur te krijgen.',
-                            ),
+                      title: $t('%agx'),
+                      note: showTransferMessage ? $t('%ada') : $t('%adP'),
                       purchaseOrderNote,
                       creditsNote: invoicedItems.some(
                           (item) => item.type === BalanceItemType.CreditPurchase,
                       )
-                          ? $t('Credits betalen we niet terug.')
+                          ? $t('%aiE')
                           : null,
                   }
                 : null,
-            purchaseOrderLabel: $t('Bestelbon'),
+            purchaseOrderLabel: $t('%acK'),
             paymentLines,
             showDueDate,
             dueDate,
@@ -326,13 +320,7 @@ export class InvoicePdfService {
         const payingOrganization = payingOrganizationId
             ? await Organization.getByID(payingOrganizationId)
             : null;
-        return payingOrganization?.meta.type === OrganizationType.School
-            ? $t(
-                  'Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je school. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.',
-              )
-            : $t(
-                  'Maak je een bestelbon? Vermeld dan het nummer van deze pro forma en bezorg het bestelbonnummer aan de beheerder van Stamhoofd in je organisatie. Die vult het aan via Meer, Boekhouding en Facturen en betaalinstellingen. Het nummer komt dan op de factuur.',
-              );
+        return payingOrganization?.meta.type === OrganizationType.School ? $t('%aem') : $t('%ai3');
     }
 
     @instrument('invoice.upload', { tracer })

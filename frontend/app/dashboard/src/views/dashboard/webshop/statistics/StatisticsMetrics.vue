@@ -1,7 +1,7 @@
 <template>
     <STCard size="small" smartphone-layout="edge">
         <div class="statistics-panel">
-            <STMetricTabs v-model="model" :label="$t('Cijfers')" :loading="loading">
+            <STMetricTabs v-model="model" :label="$t('%abu')" :loading="loading">
                 <STMetricTab
                     v-for="{ id, testId, comparison, progress, ...metric } of metrics"
                     :key="id"
@@ -56,7 +56,7 @@ defineSlots<{
 
 const model = defineModel<StatisticsMetric>({ required: true });
 
-const trendLabels = { up: $t('Gestegen'), down: $t('Gedaald'), same: $t('Gelijk gebleven') };
+const trendLabels = { up: $t('%abS'), down: $t('%ael'), same: $t('%ag4') };
 
 /** The arrow already shows whether it is more or less. */
 function getChangeText(comparison: StatisticsMetricTab['comparison']) {

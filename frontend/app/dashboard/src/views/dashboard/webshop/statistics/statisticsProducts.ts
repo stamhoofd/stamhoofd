@@ -245,7 +245,7 @@ export function getOptionMenus(orders: PrivateOrderWithTickets[], scope: ItemSco
     return menus.map(({ id, names, choices }) => ({
         id,
         // Names such as “First piece, second piece” say nothing about the choices they have in common
-        name: (names.size > 1 && isOnlyCombined ? '' : [...names].join(' / ')) || $t('Gekozen opties'),
+        name: (names.size > 1 && isOnlyCombined ? '' : [...names].join(' / ')) || $t('%aaT'),
         rows: group(choices, ({ name, amount }) => ({ id: normalizeName(name), name, amount })),
     }));
 }

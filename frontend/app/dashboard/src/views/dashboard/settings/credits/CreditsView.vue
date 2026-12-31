@@ -1,21 +1,21 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
         <STView v-if="credits" :title="title">
-            <p>{{ $t('Met credits betaal je Stamhoofd vooraf. Nieuwe aanrekeningen worden er automatisch mee betaald, zonder dat je telkens een betaling of bestelbon nodig hebt.') }}</p>
+            <p>{{ $t('%agt') }}</p>
 
             <STMessageBox v-if="credits.pendingBalance > 0" data-testid="pending-credits">
-                {{ $t('Er wachten nog {price} credits op betaling. Je vindt de pro forma of factuur bij Facturen en betaalinstellingen.', { price: formatPrice(credits.pendingBalance) }) }}
+                {{ $t('%ac8', { price: formatPrice(credits.pendingBalance) }) }}
             </STMessageBox>
 
             <STDefinitionList>
-                <STDefinitionListItem :label="$t('Beschikbaar')" data-testid="credits-balance">
+                <STDefinitionListItem :label="$t('%abg')" data-testid="credits-balance">
                     <STPrice :label="formatPrice(credits.balance)" :variant="credits.balance < 0 ? 'negative' : 'primary'" size="large" />
                 </STDefinitionListItem>
             </STDefinitionList>
 
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Waarvoor kan je credits gebruiken?') }}
+                {{ $t('%abb') }}
             </STTitle>
             <STList data-testid="credits-usage">
                 <STListItem v-for="usage of usages" :key="usage.title" left-align="center">
@@ -30,7 +30,7 @@
             <template v-if="credits.mutations.length > 0">
                 <STSeparator />
                 <STTitle :level="2">
-                    {{ $t('Geschiedenis') }}
+                    {{ $t('%1bZ') }}
                 </STTitle>
 
                 <STList>
@@ -52,7 +52,7 @@
 
             <template #toolbar-right>
                 <STButton variant="primary" :loading="loading" data-testid="buy-credits" @click="buyCredits">
-                    {{ $t('Credits aankopen') }}
+                    {{ $t('%abe') }}
                 </STButton>
             </template>
         </STView>
@@ -96,36 +96,36 @@ const props = defineProps<{
     item: DetailedPayableBalance;
 }>();
 
-const title = $t('Credits');
+const title = $t('%aaR');
 /** Mollie and Bancontact Pay withhold their costs themselves, so those never become an amount to pay */
 const usages: { title: string; description: string; icon?: string; logo?: string; logoFit?: 'contain' | 'cover'; supported: boolean }[] = [
     {
-        title: $t('Pakketten'),
-        description: $t('Zoals de ledenadministratie.'),
+        title: $t('%1Qj'),
+        description: $t('%abw'),
         icon: 'box',
         supported: true,
     },
     {
-        title: $t('Servicekosten'),
-        description: $t('Voor de tickets en producten die je verkoopt, met elke betaalmethode.'),
+        title: $t('%1UX'),
+        description: $t('%adv'),
         icon: 'calculator',
         supported: true,
     },
     {
-        title: $t('Transactiekosten van Stripe'),
-        description: $t('Met genoeg credits houden we niets meer in van je uitbetalingen.'),
+        title: $t('%aeD'),
+        description: $t('%ads'),
         logo: stripeLogo,
         supported: true,
     },
     {
-        title: $t('Niet voor transactiekosten van Mollie'),
-        description: $t('Mollie houdt die zelf in.'),
+        title: $t('%af1'),
+        description: $t('%aiN'),
         logo: mollieLogo,
         supported: false,
     },
     {
-        title: $t('Niet voor transactiekosten van {provider}', { provider: getPaymentProviderName(PaymentProvider.Payconiq) }),
-        description: $t('Bancontact Pay houdt die zelf in.'),
+        title: $t('%abv', { provider: getPaymentProviderName(PaymentProvider.Payconiq) }),
+        description: $t('%ah8'),
         logo: bancontactPayLogo,
         logoFit: 'contain',
         supported: false,
@@ -154,9 +154,9 @@ async function tryLoadCredits() {
 
 function getMutationTitle(mutation: CreditMutation) {
     if (mutation.type === CreditMutationType.Purchase) {
-        return mutation.amount >= 0 ? $t('Aankoop') : $t('Aankoop teruggedraaid');
+        return mutation.amount >= 0 ? $t('%acm') : $t('%af3');
     }
-    return mutation.amount <= 0 ? $t('Gebruikt') : $t('Teruggekregen');
+    return mutation.amount <= 0 ? $t('%Zw6') : $t('%ad5');
 }
 
 async function buyCredits() {

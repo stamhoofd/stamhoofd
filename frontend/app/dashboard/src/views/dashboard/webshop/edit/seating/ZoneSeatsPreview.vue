@@ -1,5 +1,5 @@
 <template>
-    <svg class="zone-seats-preview" :viewBox="viewBox" role="img" :aria-label="$t('Voorbeeld van de zetels')">
+    <svg class="zone-seats-preview" :viewBox="viewBox" role="img" :aria-label="$t('%ae5')">
         <template v-if="!small">
             <text v-for="(label, index) of rowLabels" :key="'row-' + index" :x="label.x" :y="label.y" class="row" :style="{ fontSize: rowFontSize + 'px' }">{{ label.text }}</text>
         </template>

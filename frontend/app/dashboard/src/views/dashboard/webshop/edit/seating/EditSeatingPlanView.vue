@@ -33,19 +33,19 @@
         <template v-if="canUseMasterplan">
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Plattegrond') }}
+                {{ $t('%ahy') }}
             </STTitle>
-            <p>{{ $t('Teken je zaal met het podium en de zones op hun plaats. Bestellers zien waar ze zitten en zoomen in op de zone die ze willen.') }}</p>
+            <p>{{ $t('%abF') }}</p>
             <STMessageBox v-if="unplaced.length" variant="warning" data-testid="unplaced-warning">
-                {{ $t('Niet alle zones staan op de plattegrond. Bestellers zien voorlopig de gewone lijst met zones.') }}
+                {{ $t('%aav') }}
             </STMessageBox>
             <STList>
                 <STListItem :selectable="!isSmallScreen" :element-name="isSmallScreen ? 'div' : 'button'" data-testid="open-masterplan-button" @click="openMasterplan(null)">
                     <template #left>
                         <STIcon name="map" />
                     </template>
-                    <STListItemTitle :title="patchedSeatingPlan.masterplan ? $t('Plattegrond bewerken') : $t('Zaal tekenen op een plattegrond')" />
-                    <STSecondaryText v-if="isSmallScreen" :label="$t('Hiervoor heb je een computer of een grotere tablet nodig.')" />
+                    <STListItemTitle :title="patchedSeatingPlan.masterplan ? $t('%aeE') : $t('%ae2')" />
+                    <STSecondaryText v-if="isSmallScreen" :label="$t('%adU')" />
                     <template #right>
                         <STListItemArrow />
                     </template>
@@ -55,8 +55,8 @@
                         <template #left>
                             <STIcon name="seat" />
                         </template>
-                        <STListItemTitle :title="section.name || $t('Zone zonder naam')" />
-                        <STSecondaryText :label="unplaced.includes(section) ? $t('Nog niet op de plattegrond') : (section.seatCount ? formatSeatCount(section.seatCount) : $t('Nog geen zetels'))" />
+                        <STListItemTitle :title="section.name || $t('%ahd')" />
+                        <STSecondaryText :label="unplaced.includes(section) ? $t('%acP') : (section.seatCount ? formatSeatCount(section.seatCount) : $t('%aeY'))" />
                     </STListItem>
                 </template>
             </STList>
@@ -86,9 +86,9 @@
         <template v-if="patchedSeatingPlan.masterplan && patchedSeatingPlan.accessibility.length">
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Toegankelijkheid') }}
+                {{ $t('%adG') }}
             </STTitle>
-            <p>{{ $t(`Wie zo'n plaats kiest, krijgt één keer deze uitleg en kan dan doorgaan of annuleren.`) }}</p>
+            <p>{{ $t(`%age`) }}</p>
             <STInputBox v-for="marking of patchedSeatingPlan.accessibility" :key="marking" :title="getSeatMarkingName(marking)" error-fields="accessibility" :error-box="errors.errorBox" class="max">
                 <STTextarea :model-value="getAccessibilityPolicy(patchedSeatingPlan, marking)" :label="getSeatMarkingName(marking)" size="small" :placeholder="getDefaultAccessibilityPolicy(marking)" :data-testid="'accessibility-policy-' + marking" @update:model-value="setPolicy(marking, $event ?? '')" />
             </STInputBox>
@@ -97,9 +97,9 @@
         <template v-if="canUseMasterplan && !patchedSeatingPlan.masterplan && isNew">
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Of zonder plattegrond') }}
+                {{ $t('%adA') }}
             </STTitle>
-            <p>{{ $t('Dan zien bestellers de rijen gewoon onder elkaar.') }}</p>
+            <p>{{ $t('%ah7') }}</p>
         </template>
 
         <div v-for="section of patchedSeatingPlan.masterplan ? [] : patchedSeatingPlan.sections" :key="section.id" class="container">
@@ -198,7 +198,7 @@ const getFeatureFlag = useFeatureFlag();
 /** A plan that already has a masterplan can always be changed, also when the feature is turned off later */
 const canUseMasterplan = computed(() => getFeatureFlag(seatingMasterplanFeatureFlag) || !!patchedSeatingPlan.value.masterplan || !!props.seatingPlan.masterplan);
 
-const title = props.isNew ? (canUseMasterplan.value ? $t('Nieuw zaalplan') : $t('%a6u')) : $t('%a2B');
+const title = props.isNew ? (canUseMasterplan.value ? $t('%adE') : $t('%a6u')) : $t('%a2B');
 
 const name = computed({
     get: () => patchedSeatingPlan.value.name,
@@ -335,7 +335,7 @@ function addSection() {
 
 async function deleteSection(section: SeatingPlanSection) {
     if (!(await CenteredMessage.confirm({
-        title: section.name ? $t('%Zn2', { name: section.name }) : $t('Deze zone verwijderen?'),
+        title: section.name ? $t('%Zn2', { name: section.name }) : $t('%act'),
         confirmText: $t('%CJ'),
         description: $t('%Zn7'),
         availabilityDelay: 2_000,
@@ -360,9 +360,9 @@ const isSmallScreen = computed(() => deviceWidth.value < 900);
 
 async function removeMasterplan() {
     if (await CenteredMessage.confirm({
-        title: $t('De plattegrond verwijderen?'),
+        title: $t('%aah'),
         confirmText: $t('%CJ'),
-        description: $t('Je zones en zetels blijven bestaan. Hun plaats in de zaal, de figuren en de labels ben je kwijt.'),
+        description: $t('%aht'),
     })) {
         const { masterplan, sections } = patchedSeatingPlan.value;
         const stage = masterplan!.elements.find(e => e.landmark && e.label)?.label;
@@ -417,7 +417,7 @@ const downloadingSettings = ref(false);
 
 const actions = computed<SecondaryViewAction[]>(() => [
     { name: $t('%Ud'), icon: 'download', loading: downloadingSettings.value, enabled: !props.isNew, action: downloadSettings },
-    ...(canUseMasterplan.value ? [{ name: $t('Plattegrond verwijderen'), icon: 'trash', enabled: !!patchedSeatingPlan.value.masterplan, action: removeMasterplan }] : []),
+    ...(canUseMasterplan.value ? [{ name: $t('%adO'), icon: 'trash', enabled: !!patchedSeatingPlan.value.masterplan, action: removeMasterplan }] : []),
 ]);
 
 async function downloadSettings() {

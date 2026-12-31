@@ -201,9 +201,9 @@ function toReservedSeat(row: SeatingPlanRow, seat: SeatingPlanSeat) {
 function getSeatName(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     const category = props.seatingPlan.categories.length > 1 && props.seatingPlan.categories.find(c => c.id === seat.category)?.name;
     return [
-        $t('Rij {row}, zetel {seat}', { row: row.label, seat: seat.label }),
+        $t('%aca', { row: row.label, seat: seat.label }),
         ...(seat.accessibility ? [props.seatingPlan.masterplan ? getSeatMarkingName(seat.accessibility) : $t('%a8l')] : []),
-        ...(isOccupied(row, seat) && !isSelected(row, seat) ? [$t('bezet')] : []),
+        ...(isOccupied(row, seat) && !isSelected(row, seat) ? [$t('%ad4')] : []),
         ...(category ? [category] : []),
     ].join(', ');
 }

@@ -121,9 +121,7 @@ export class CreditUsageService {
         return new SimpleError({
             code: 'credits_not_invoiced',
             message: 'The purchase of these credits has no invoice yet',
-            human: $t(
-                'De aankoop van deze credits heeft nog geen factuur. Factureer eerst die aankoop, of wacht tot ze betaald is.',
-            ),
+            human: $t('%af5'),
         });
     }
 
@@ -142,9 +140,7 @@ export class CreditUsageService {
             throw new SimpleError({
                 code: 'pending_credits',
                 message: 'You cannot invoice credits that are still reserved',
-                human: $t(
-                    'Je kan deze betaling met credits pas factureren als ook de rest van het bedrag betaald is.',
-                ),
+                human: $t('%ae6'),
             });
         }
 

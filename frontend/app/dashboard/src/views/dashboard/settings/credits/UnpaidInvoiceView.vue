@@ -1,31 +1,31 @@
 <template>
     <STView :title="title" :disable-pop="created" data-testid="unpaid-invoice-view">
-        <p>{{ $t('Bezorg deze factuur aan wie de betaling uitvoert. Alle betaalgegevens staan op de factuur.') }}</p>
+        <p>{{ $t('%aeW') }}</p>
 
         <STMessageBox v-if="proForma.credits > 0" variant="info">
-            {{ $t('Zodra de betaling binnen is, krijg je een e-mail en kan je de {credits} credits gebruiken. Kocht je ze voor een nieuw pakket? Activeer het daarna zelf bij Functionaliteiten activeren.', { credits: formatPrice(proForma.credits) }) }}
+            {{ $t('%aih', { credits: formatPrice(proForma.credits) }) }}
         </STMessageBox>
 
         <STDefinitionList>
-            <STDefinitionListItem :label="$t('Factuurnummer')" :value="invoice.number" copyable />
-            <STDefinitionListItem v-if="invoice.reference" :label="$t('Bestelbonnummer')" :value="invoice.reference" />
-            <STDefinitionListItem :label="$t('Te betalen')">
+            <STDefinitionListItem :label="$t('%1YZ')" :value="invoice.number" copyable />
+            <STDefinitionListItem v-if="invoice.reference" :label="$t('%acF')" :value="invoice.reference" />
+            <STDefinitionListItem :label="$t('%m0')">
                 <STPrice :label="formatPrice(invoice.totalWithVAT)" />
             </STDefinitionListItem>
-            <STDefinitionListItem v-if="invoice.didSendPeppol" :label="$t('Verstuurd')" :value="$t('Via Peppol')" />
-            <STDefinitionListItem v-else-if="invoice.customer.email" :label="$t('Gemaild naar')" :value="invoice.customer.email" />
+            <STDefinitionListItem v-if="invoice.didSendPeppol" :label="$t('%agS')" :value="$t('%acn')" />
+            <STDefinitionListItem v-else-if="invoice.customer.email" :label="$t('%abj')" :value="invoice.customer.email" />
         </STDefinitionList>
 
         <template v-if="payment?.transferSettings?.iban">
             <STSeparator />
             <STTitle :level="2">
-                {{ $t('Overschrijving') }}
+                {{ $t('%abo') }}
             </STTitle>
 
             <STDefinitionList>
-                <STDefinitionListItem :label="$t('Begunstigde')" :value="payment.transferSettings.creditor ?? invoice.seller.name" copyable />
-                <STDefinitionListItem :label="$t('Rekeningnummer')" :value="Formatter.iban(payment.transferSettings.iban)" copyable />
-                <STDefinitionListItem :label="$t('Mededeling')" :value="payment.transferDescription" copyable />
+                <STDefinitionListItem :label="$t('%J5')" :value="payment.transferSettings.creditor ?? invoice.seller.name" copyable />
+                <STDefinitionListItem :label="$t('%kc')" :value="Formatter.iban(payment.transferSettings.iban)" copyable />
+                <STDefinitionListItem :label="$t('%J8')" :value="payment.transferDescription" copyable />
             </STDefinitionList>
         </template>
 
@@ -35,8 +35,8 @@
                 <template #left>
                     <STThumbnail size="large" icon="card" />
                 </template>
-                <STListItemTitle :title="$t('Nu betalen')" />
-                <STSecondaryText :label="$t('Betaal meteen online in plaats van via overschrijving.')" />
+                <STListItemTitle :title="$t('%ahz')" />
+                <STSecondaryText :label="$t('%aec')" />
                 <template #right>
                     <STListItemArrow />
                 </template>
@@ -45,10 +45,10 @@
 
         <template #toolbar-right>
             <STButton icon="download" data-testid="download-invoice" @click="downloadInvoicePdf(invoice)">
-                {{ $t('Factuur downloaden') }}
+                {{ $t('%aau') }}
             </STButton>
             <STButton variant="primary" data-testid="done" @click="dismiss({ force: true })">
-                {{ $t('Klaar') }}
+                {{ $t('%K8') }}
             </STButton>
         </template>
     </STView>
@@ -90,7 +90,7 @@ const props = withDefaults(defineProps<{
 
 const invoice = computed(() => props.proForma.createdInvoice ?? Invoice.create({ ...props.proForma.invoice }));
 const payment = computed(() => props.proForma.invoice.payments.find(p => p.method === PaymentMethod.Transfer) ?? null);
-const title = props.created ? $t('Je factuur is klaar') : $t('Factuur {number}', { number: invoice.value.number ?? '' });
+const title = props.created ? $t('%aaJ') : $t('%aeb', { number: invoice.value.number ?? '' });
 const { downloadInvoicePdf } = useDownloadInvoice();
 const show = useShow();
 const dismiss = useDismiss();

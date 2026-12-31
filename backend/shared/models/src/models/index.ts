@@ -4,6 +4,7 @@ export { MergedMember } from './MergedMember.js';
 export { Organization } from './Organization.js';
 export { Payment } from './Payment.js';
 export { Registration } from './Registration.js';
+export { SequenceCounter } from './SequenceCounter.js';
 export { User } from './User.js';
 
 export * from './EmailVerificationCode.js';

@@ -36,7 +36,7 @@ export function useGetWebshopUIFilterBuilders() {
                             key: 'name',
                         }),
                         new MultipleChoiceFilterBuilder({
-                            name: $t('Nu open'),
+                            name: $t('%aay'),
                             icon: 'clock',
                             options: [
                                 new MultipleChoiceUIFilterOption($t('%wo'), 1),

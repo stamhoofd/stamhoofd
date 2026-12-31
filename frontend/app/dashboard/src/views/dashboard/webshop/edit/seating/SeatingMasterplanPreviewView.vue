@@ -2,14 +2,14 @@
     <div class="st-view webshop-full-preview-view seating-masterplan-preview-view" data-testid="seating-masterplan-preview">
         <WebshopDevicePreview v-model:device="device">
             <STMessageBox v-if="!seatingPlan.completeMasterplan" variant="warning">
-                {{ $t('Niet alle zones staan op de plattegrond. Bestellers zien dit pas als je ze allemaal geplaatst hebt.') }}
+                {{ $t('%ahq') }}
             </STMessageBox>
             <!-- Looks like the other previews of the webshop -->
             <div class="webshop-preview-frame" :class="device">
                 <SeatingMasterplanBox :key="device" :seating-plan="seatingPlan" :masterplan="seatingPlan.masterplan!" :amount="4" :seats="seats" :set-seats="(s) => seats = s" />
             </div>
             <template #right>
-                <STButton v-tooltip="dark ? $t('Lichte modus tonen') : $t('Donkere modus tonen')" variant="icon" :icon="dark ? 'sun' : 'moon'" :label="dark ? $t('Lichte modus tonen') : $t('Donkere modus tonen')" data-testid="preview-theme-button" @click="showTheme(dark ? 'light' : 'dark')" />
+                <STButton v-tooltip="dark ? $t('%aei') : $t('%aaY')" variant="icon" :icon="dark ? 'sun' : 'moon'" :label="dark ? $t('%aei') : $t('%aaY')" data-testid="preview-theme-button" @click="showTheme(dark ? 'light' : 'dark')" />
                 <STButton variant="icon" icon="close" :label="$t('%9b')" data-testid="close-button" @click="dismiss()" />
             </template>
         </WebshopDevicePreview>

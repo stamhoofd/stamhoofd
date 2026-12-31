@@ -2,7 +2,7 @@
     <div class="seating-plan-chooser" :class="{ 'on-masterplan': !!masterplan }">
         <!-- The masterplan is a drawing, so with a keyboard or screen reader you choose from the list. Only visible when it has the focus. -->
         <STButton v-if="seatingPlan.completeMasterplan" variant="text" class="seat-list-button" :class="{ active: showList }" data-testid="seat-list-button" @click="showList = !showList">
-            {{ showList ? $t('Kies je plaatsen op de plattegrond') : $t('Kies je plaatsen in een lijst') }}
+            {{ showList ? $t('%abJ') : $t('%aeu') }}
         </STButton>
 
         <SeatingMasterplanBox v-if="masterplan" :seating-plan="seatingPlan" :masterplan="masterplan" :seats="seats" :amount="amount" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" :set-seats="setSeats" :admin="admin" :get-extra-cost="getExtraCost" />
