@@ -2,7 +2,7 @@
     <!-- The masterplan behind the seats of one zone, at the same scale and turned so the rows are horizontal. (0, 0) is the middle of the front edge. -->
     <svg class="masterplan-zone-background" :class="{ 'upside-down': upsideDown }" width="1" height="1" aria-hidden="true">
         <g :transform="`rotate(${-rotation}) translate(${-zone.x} ${-zone.y})`">
-            <g v-for="element of masterplan.elements" :key="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`" :opacity="element.type === SeatingMasterplanElementType.Image ? 0.3 : 0.75">
+            <g v-for="element of elements" :key="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`" :opacity="element.type === SeatingMasterplanElementType.Image ? 0.3 : 0.75">
                 <MasterplanFigure :element="element" :dark="dark" :view-rotation="-rotation" zoomed-in />
             </g>
             <g v-for="other of others" :key="other.zone.sectionId" :transform="`translate(${other.zone.x} ${other.zone.y}) rotate(${other.zone.rotation})`" opacity="0.18">
@@ -11,6 +11,9 @@
         </g>
 
         <path class="area" :transform="upsideDown ? 'rotate(180)' : undefined" :d="toPath(getZoneOutline(zone), 10)" />
+        <g v-if="section" :transform="upsideDown ? 'rotate(180)' : undefined">
+            <MasterplanTables :section="section" :zone="zone" />
+        </g>
         <text v-for="label of labels" :key="label.id" class="label" :x="label.x" :y="label.y">{{ label.text }}</text>
 
         <g v-for="arrow of arrows" :key="arrow.id" :transform="`translate(${arrow.x} ${arrow.y})`" class="arrow">
@@ -28,9 +31,11 @@ import { SeatingMasterplanElementType } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
 import { rotate } from './camera.ts';
+import { splitLayers } from './figures.ts';
 import { getEdgePoint, getZoneExtent, getZoneOutline, toDegrees, toPath, toRadians } from './geometry.ts';
 import MasterplanFigure from './MasterplanFigure.vue';
 import MasterplanSeats from './MasterplanSeats.vue';
+import MasterplanTables from './MasterplanTables.vue';
 import { useDarkMode } from './themeColor.ts';
 
 const props = defineProps<{
@@ -42,6 +47,11 @@ const props = defineProps<{
 }>();
 
 const dark = useDarkMode();
+const section = computed(() => props.seatingPlan.sections.find(s => s.id === props.zone.sectionId));
+const elements = computed(() => {
+    const { background, figures, lights, signs, overlay } = splitLayers(props.masterplan.elements);
+    return [...background, ...figures, ...lights, ...signs, ...overlay];
+});
 const others = computed(() => props.masterplan.zones
     .filter(z => z.sectionId !== props.zone.sectionId)
     .flatMap((zone) => {

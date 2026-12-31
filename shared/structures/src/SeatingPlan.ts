@@ -377,6 +377,25 @@ export class SeatingMasterplanZone extends AutoEncoder {
      */
     @field({ decoder: NumberDecoder })
     seatGap = 12;
+
+    /**
+     * Shows a table: in the middle of the circle when one row goes around it, otherwise between every two rows, which then look at
+     * each other instead of both to the front.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    hasTable = false;
+
+    /**
+     * The rows go around the whole circle, so the last seat of a row stands next to the first one
+     */
+    get isFullCircle() {
+        return isFullCircle(this);
+    }
+}
+
+export function isFullCircle({ width, radius }: { width: number; radius: number | null }) {
+    // Not exactly, because the numbers are rounded
+    return radius !== null && width / radius > 2 * Math.PI - 0.01;
 }
 
 export enum SeatingMasterplanElementType {
@@ -387,6 +406,11 @@ export enum SeatingMasterplanElementType {
     Stairs = 'stairs',
     Text = 'text',
     Icon = 'icon',
+
+    /**
+     * Moving beams of light, that shine from the top of the element to the bottom. Its width decides how many there are.
+     */
+    ShowLights = 'lights',
 }
 
 export enum SeatingMasterplanLabelVisibility {
@@ -446,7 +470,7 @@ export class SeatingMasterplanElement extends AutoEncoder {
     skew = 0;
 
     /**
-     * An image that is mirrored from left to right. Other elements change their own shape.
+     * An image, icon or show lights that are mirrored from left to right. Other elements change their own shape.
      */
     @field({ decoder: BooleanDecoder })
     mirrored = false;
@@ -460,6 +484,9 @@ export class SeatingMasterplanElement extends AutoEncoder {
     @field({ decoder: BooleanDecoder })
     filled = true;
 
+    /**
+     * Also decides how far the lamps of show lights are apart, because it is scaled together with the whole plan
+     */
     @field({ decoder: NumberDecoder })
     lineWidth = 6.2;
 
@@ -555,6 +582,13 @@ export class SeatingMasterplan extends AutoEncoder {
      * From back to front
      */
     @field({ decoder: new ArrayDecoder(SeatingMasterplanElement) })
+    @field({
+        decoder: new ArrayDecoder(SeatingMasterplanElement),
+        ...NextVersion,
+        // Older versions can not read this type
+        downgrade: (elements: SeatingMasterplanElement[]) =>
+            elements.filter((e) => e.type !== SeatingMasterplanElementType.ShowLights),
+    })
     elements: SeatingMasterplanElement[] = [];
 }
 
@@ -808,25 +842,47 @@ export class SeatingPlan extends AutoEncoder {
         let adjustedSeats = [...selectedSeats];
         let didChange = false;
 
+        const toReservedSeat = (
+            section: SeatingPlanSection,
+            row: SeatingPlanRow,
+            seat: SeatingPlanSeat,
+        ) => ReservedSeat.create({ section: section.id, row: row.label, seat: seat.label });
+        // Never moved: another seat would not be suited for this person
+        const isSelected = (seat: SeatingPlanSeat, rSeat: ReservedSeat) =>
+            !seat.accessibility && selectedSeats.some((s) => s.equals(rSeat));
+        const isTaken = (seat: SeatingPlanSeat, rSeat: ReservedSeat) =>
+            !seat.isValidSeat ||
+            !!seat.accessibility ||
+            (reservedSeats.some((s) => s.equals(rSeat)) &&
+                !allowedSeats.some((s) => s.equals(rSeat))) ||
+            (!asAdmin && this.isAdminSeat(rSeat));
+
         for (const section of this.sections) {
+            const isCircle = !!this.completeMasterplan?.zones.find(
+                (z) => z.sectionId === section.id,
+            )?.isFullCircle;
             for (const row of section.rows) {
+                const seats = isCircle
+                    ? openCircle(row.seats, (seat) => {
+                          const rSeat = toReservedSeat(section, row, seat);
+                          if (isSelected(seat, rSeat)) {
+                              return 'selected';
+                          }
+                          return isTaken(seat, rSeat) ? 'taken' : 'empty';
+                      })
+                    : row.seats;
                 let emptySeatStack: ReservedSeat[] = [];
                 let selectedSeatStack: ReservedSeat[] = [];
                 let leftSwapSeat: ReservedSeat | null = null;
                 let allowRightSwap = false; // Only allow to move seats to the right if the left seat is adjacent to a empty seat, not a reserved seat or hallway
 
                 for (const seat of [
-                    ...row.seats,
+                    ...seats,
                     SeatingPlanSeat.create({ label: '', type: SeatType.Space }),
                 ]) {
-                    const rSeat = ReservedSeat.create({
-                        section: section.id,
-                        row: row.label,
-                        seat: seat.label,
-                    });
+                    const rSeat = toReservedSeat(section, row, seat);
 
-                    // Never moved: another seat would not be suited for this person
-                    if (!seat.accessibility && selectedSeats.find((s) => s.equals(rSeat))) {
+                    if (isSelected(seat, rSeat)) {
                         if (emptySeatStack.length >= 1) {
                             allowRightSwap = true;
                         }
@@ -836,13 +892,7 @@ export class SeatingPlan extends AutoEncoder {
                         }
                         emptySeatStack = [];
                         selectedSeatStack.push(rSeat);
-                    } else if (
-                        !seat.isValidSeat ||
-                        seat.accessibility ||
-                        (reservedSeats.find((s) => s.equals(rSeat)) &&
-                            !allowedSeats.find((s) => s.equals(rSeat))) ||
-                        (!asAdmin && this.isAdminSeat(rSeat))
-                    ) {
+                    } else if (isTaken(seat, rSeat)) {
                         if (
                             allowRightSwap &&
                             emptySeatStack.length === 1 &&
@@ -899,6 +949,32 @@ export class SeatingPlan extends AutoEncoder {
     }
 }
 
+/**
+ * The seats of a row around a whole circle, from a place where the order does not matter: after a seat that is taken, or before at
+ * least two empty seats. These come back at the end, because the last seat stands next to them. Without such a place no seat can
+ * be moved to a better one.
+ */
+function openCircle(
+    seats: SeatingPlanSeat[],
+    getState: (seat: SeatingPlanSeat) => 'selected' | 'taken' | 'empty',
+): SeatingPlanSeat[] {
+    const states = seats.map(getState);
+    const startAt = (index: number) => [...seats.slice(index), ...seats.slice(0, index)];
+    const taken = states.indexOf('taken');
+    if (taken !== -1) {
+        return startAt(taken + 1);
+    }
+    const at = (index: number) => states[(index + states.length) % states.length];
+    const start = states.findIndex(
+        (state, i) => state === 'empty' && at(i - 1) === 'selected' && at(i + 1) === 'empty',
+    );
+    if (start === -1) {
+        return [];
+    }
+    const opened = startAt(start);
+    return [...opened, ...opened.slice(0, 2)];
+}
+
 function isNumeric(str: string) {
     return /^\d+$/.test(str);
 }
@@ -949,14 +1025,13 @@ export class ReservedSeat extends AutoEncoder {
         const section = seatingPlan.sections.find((s) => s.id === this.section);
         const categoryName = seatingPlan.getCategoryName(this);
         const suffix = categoryName ? [{ title: $t('%M2'), value: categoryName }] : [];
+        // Seats around a table can have no row
+        const row = this.row ? [{ title: $t('%UT'), value: this.row }] : [];
 
         if (seatingPlan.sections.length === 1 || !section || section.name.length === 0) {
             // Don't mention the section
             return [
-                {
-                    title: $t('%UT'),
-                    value: this.row,
-                },
+                ...row,
                 {
                     title: $t('%nH'),
                     value: this.seat,
@@ -970,10 +1045,7 @@ export class ReservedSeat extends AutoEncoder {
                 title: $t('%1V'),
                 value: section.name,
             },
-            {
-                title: $t('%UT'),
-                value: this.row,
-            },
+            ...row,
             {
                 title: $t('%nH'),
                 value: this.seat,
@@ -994,7 +1066,7 @@ export class ReservedSeat extends AutoEncoder {
         const section = seatingPlan.sections.find((s) => s.id === this.section);
 
         if (seatingPlan.sections.length === 1 || !section) {
-            if (isNumeric(this.row) !== isNumeric(this.seat)) {
+            if (this.row && isNumeric(this.row) !== isNumeric(this.seat)) {
                 // Clean string
                 return this.row + this.seat;
             }
@@ -1004,7 +1076,7 @@ export class ReservedSeat extends AutoEncoder {
                 .join(', ');
         }
 
-        if (isNumeric(this.row) !== isNumeric(this.seat)) {
+        if (this.row && isNumeric(this.row) !== isNumeric(this.seat)) {
             // Clean string
             return section.name + ' ' + this.row + this.seat;
         }
@@ -1017,6 +1089,10 @@ export class ReservedSeat extends AutoEncoder {
     getShortName(product: Product) {
         if (!product.seatingPlanId) {
             return '';
+        }
+
+        if (!this.row) {
+            return this.seat;
         }
 
         if (

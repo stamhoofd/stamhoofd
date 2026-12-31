@@ -150,7 +150,7 @@
             <hr>
             <h2>{{ $t('%14T') }}</h2>
             <STInputBox error-fields="meta.defaultLanguage" :error-box="errors.errorBox">
-                <Dropdown v-model="defaultLanguage">
+                <Dropdown v-model="languageSetting">
                     <option :value="null">
                         {{
                             $organization.language
@@ -158,11 +158,15 @@
                                 : $t('%Zns')
                         }}
                     </option>
+                    <option v-if="$organization.language && (hasLanguages || webshop.meta.defaultLanguage === Multilingual)" :value="Multilingual">
+                        {{ $t('%Zno') }}
+                    </option>
                     <option v-for="language in languages" :key="language" :value="language">
                         {{ LanguageHelper.getNativeName(language) }}
                     </option>
                 </Dropdown>
             </STInputBox>
+            <STSecondaryText v-if="languageSetting === Multilingual" :label="$t('Bezoekers kiezen zelf hun taal. Vertaal je teksten via het vertaalicoon naast een tekstveld.')" />
 
             <template v-if="STAMHOOFD.platformName === 'stamhoofd'">
                 <hr>
@@ -198,6 +202,8 @@
 </template>
 
 <script lang="ts" setup>
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { coverPhotoFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
@@ -227,6 +233,7 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
+import { useSwitchLanguage } from '@stamhoofd/components/views/hooks/useSwitchLanguage.ts';
 import LogoEditor from '@stamhoofd/components/views/LogoEditor.vue';
 import type { DarkMode, Image, SponsorConfig } from '@stamhoofd/structures';
 import { Cart, CartItem, CartReservedSeat, LanguageHelper, Policy, PrivateWebshop, ProductType, ResolutionRequest, TicketPublic, WebshopCrowdfunding, WebshopLayout, WebshopMetaData, WebshopOrderMode, WebshopType } from '@stamhoofd/structures';
@@ -476,11 +483,16 @@ const defaultOrderTitle = computed(() => {
 
 const languages = Object.values(Language);
 
-const defaultLanguage = computed({
-    get: () => webshop.value.meta.defaultLanguage,
-    set: (defaultLanguage: Language) => {
-        const patch = WebshopMetaData.patch({ defaultLanguage });
-        addPatch(PrivateWebshop.patch({ meta: patch }));
+const { hasLanguages } = useSwitchLanguage();
+
+const languageSetting = computed({
+    get: () => {
+        const { defaultLanguage } = webshop.value.meta;
+        // The default is multilingual too when the organization has no fixed language
+        return defaultLanguage === Multilingual && !organization.value?.language ? null : defaultLanguage;
+    },
+    set: (defaultLanguage: Language | typeof Multilingual | null) => {
+        addPatch(PrivateWebshop.patch({ meta: WebshopMetaData.patch({ defaultLanguage }) }));
     },
 });
 
@@ -553,7 +565,7 @@ function previewTicket() {
 
     const seatingPlan = product.seatingPlanId ? webshop.value.meta.seatingPlans.find(s => s.id === product.seatingPlanId) : null;
     const section = seatingPlan ? seatingPlan.sections[0] : null;
-    const row = section ? section.rows.filter(r => r.label && r.seatCount > 0)[Math.floor(section.rows.filter(r => r.label && r.seatCount > 0).length / 2)] : null;
+    const row = section ? section.rows.filter(r => r.seatCount > 0)[Math.floor(section.rows.filter(r => r.seatCount > 0).length / 2)] : null;
     const seat = row ? row.seats.filter(s => s.isValidSeat)[Math.floor(row.seats.filter(s => s.isValidSeat).length / 2)] : null;
 
     const reservedSeat = seat

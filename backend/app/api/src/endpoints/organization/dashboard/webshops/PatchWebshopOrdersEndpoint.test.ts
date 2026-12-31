@@ -32,6 +32,7 @@ import {
     WebshopMetaData,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 import { Language } from '@stamhoofd/types/Language';
 import { v4 as uuidv4 } from 'uuid';
 import { OrderDeletionService } from '../../../../services/OrderDeletionService.js';
@@ -48,8 +49,21 @@ describe('Endpoint.PatchWebshopOrders', () => {
         TestUtils.setEnvironment('userMode', 'platform');
     });
 
-    test('Manually created orders use the webshop default language', async () => {
+    test.each([
+        {
+            name: 'the default language of the webshop',
+            language: null,
+            defaultLanguage: Language.French,
+        },
+        {
+            name: 'the language of the organization in a multilingual webshop',
+            language: Language.French,
+            defaultLanguage: Multilingual,
+        },
+    ] as const)('Manually created orders use $name', async ({ language, defaultLanguage }) => {
         const organization = await new OrganizationFactory({}).create();
+        organization.language = language;
+        await organization.save();
         const user = await new UserFactory({
             organization,
             permissions: Permissions.create({
@@ -63,7 +77,7 @@ describe('Endpoint.PatchWebshopOrders', () => {
 
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
-            meta: WebshopMetaData.patch({ defaultLanguage: Language.French }),
+            meta: WebshopMetaData.patch({ defaultLanguage }),
             products: [product],
         }).create();
 

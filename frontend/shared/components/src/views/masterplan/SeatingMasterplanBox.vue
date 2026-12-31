@@ -1,6 +1,6 @@
 <template>
     <div class="seating-masterplan-box" data-testid="seating-masterplan">
-        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('%acW'), seats.length > 1 ? $t('%kS') : $t('%agY')]" :label="$t('%aiU')" @update:model-value="showPart" @reselect="showPart" />
+        <STTabs v-if="readonly" :model-value="atOwnSeats" :items="[false, true]" :labels="[$t('%acW'), ownSeatsLabel]" :label="$t('%aiU')" @update:model-value="showPart" @reselect="showPart" />
         <STTabs v-else-if="scene.zones.length > 1" :model-value="activeZone" :items="zoneItems" :labels="zoneLabels" :label="$t('%aiU')" @update:model-value="showZone($event)" @reselect="showZone($event)">
             <template #suffix="{ item }">
                 <span v-if="item !== null" class="free-count">{{ freeCounts.get(item) }}</span>
@@ -8,6 +8,11 @@
         </STTabs>
 
         <div ref="view" class="view" :class="{ dragging, pointing: !!hovered || hoveredZone !== null }">
+            <!-- The show lights shine on the figures and stay below the seats and texts, that are not drawn again for every movement of the light -->
+            <template v-if="hasLights">
+                <canvas ref="figures-canvas" aria-hidden="true" />
+                <canvas ref="lights-canvas" aria-hidden="true" data-testid="show-lights" />
+            </template>
             <!-- A tap already chose a seat on pointerup. Without prevent the browser also sends a click, that lands on a dialog that just opened. -->
             <canvas
                 ref="canvas"
@@ -39,7 +44,7 @@
             <div v-if="!readonly" ref="legend" class="legend" :class="{ closed: !showLegend }">
                 <div class="legend-box">
                     <div class="legend-content" :inert="!showLegend">
-                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
+                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :show-scanned="hasScannedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
                         <STButton v-tooltip="$t('%acY')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('%acY')" data-testid="close-legend-button" @click="toggleLegend(false)" />
                     </div>
                     <STButton v-tooltip="$t('%agw')" variant="icon" icon="info-circle" class="open-legend" :label="$t('%agw')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
@@ -73,18 +78,21 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import type { Camera, Point } from './camera.ts';
 import { addRoundedRect } from './addRoundedRect.ts';
 import { closestAngle, ease, interpolateCamera, rotate } from './camera.ts';
-import { getFigureMatrix, getFigurePath, getFontSize, getIconShare, getLinePoints, getLineWidth, getSignColor, getSignScale, getUprightAngle, isFilled, isSign, splitBackground } from './figures.ts';
+import { getFigureMatrix, getFigurePath, getFontSize, getIconShare, getLinePoints, getLineWidth, getSignColor, getSignScale, getUprightAngle, isFilled, isSign, splitLayers } from './figures.ts';
 import SeatCategoryLegend from '../SeatCategoryLegend.vue';
-import { getCorners, getElementBox, getNumberScale, getSeatCorners, toDegrees, toRadians } from './geometry.ts';
+import { getCorners, getElementBox, getNumberScale, getSeatCorners, toDegrees, toPath, toRadians } from './geometry.ts';
 import { getSvgIconUrl } from './getSvgIconUrl.ts';
 import { placeAtEdge } from './placeAtEdge.ts';
 import type { MasterplanLabel, PlacedLabel, Rect } from './placeLabels.ts';
-import { getBoundingRect, placeLabels, placeZoneNames } from './placeLabels.ts';
+import { getBoundingRect, overlaps, placeLabels, placeZoneNames } from './placeLabels.ts';
+import { getSeatLabel } from '../../helpers/seatSelectionText.ts';
 import { getSeatMarkingName, seatMarkingDrawings } from './masterplanIcons.ts';
-import type { SceneRow, SceneSeat } from './scene.ts';
+import type { SceneRow, SceneSeat, SceneZone } from './scene.ts';
 import { getBackgroundColor, invertImage } from './invertImage.ts';
-import { getElementColor, getOutlineColor, useDarkMode } from './themeColor.ts';
+import { getElementColor, getOutlineColor, getThemeColor, tableColor, useDarkMode } from './themeColor.ts';
 import { buildScene, seatKey } from './scene.ts';
+import { getBeamColors, getBeamPath, getBeams } from './showLights.ts';
+import { useShowLights } from './useShowLights.ts';
 
 const props = withDefaults(defineProps<{
     admin?: boolean;
@@ -93,10 +101,13 @@ const props = withDefaults(defineProps<{
     amount?: number | null;
     seats?: ReservedSeat[];
     reservedSeats?: ReservedSeat[];
-    /** Taken by the customer in another item of the cart */
+    /** Taken by the customer in another item of the cart, or scanned in the occupancy */
     highlightSeats?: ReservedSeat[];
-    /** Without it, the plan only shows where `seats` are, such as for a ticket */
+    /** Without it and without `onClickSeat`, the plan only shows where `seats` are, such as for a ticket */
     setSeats?: ((seats: ReservedSeat[]) => void) | null;
+    /** For the occupancy: every seat can be clicked, also when it is occupied, and nothing is chosen */
+    onClickSeat?: ((seat: ReservedSeat) => void) | null;
+    onHoverSeat?: ((seat: ReservedSeat) => void) | null;
     /** What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0. */
     getExtraCost?: (price: number) => number;
 }>(), {
@@ -106,7 +117,16 @@ const props = withDefaults(defineProps<{
     reservedSeats: () => [],
     highlightSeats: () => [],
     setSeats: null,
+    onClickSeat: null,
+    onHoverSeat: null,
     getExtraCost: (price: number) => price,
+});
+
+const ownSeatsLabel = computed(() => {
+    if (props.admin) {
+        return props.seats.length > 1 ? $t('%sB') : $t('%sA');
+    }
+    return props.seats.length > 1 ? $t('%kS') : $t('%agY');
 });
 
 /** Width of a seat on the screen, in pixels, from which its number is shown and it can be chosen */
@@ -120,12 +140,15 @@ const font = 'Metropolis, sans-serif';
 
 const view = useTemplateRef<HTMLDivElement>('view');
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
+/** Only with show lights */
+const figuresCanvas = useTemplateRef<HTMLCanvasElement>('figures-canvas');
+const lightsCanvas = useTemplateRef<HTMLCanvasElement>('lights-canvas');
 const arrows = useTemplateRef<HTMLButtonElement[]>('arrows');
 const probes = useTemplateRef<HTMLSpanElement[]>('probes');
 const categoryProbes = useTemplateRef<HTMLSpanElement[]>('category-probes');
 const legend = useTemplateRef<HTMLDivElement>('legend');
 const zoomButtons = useTemplateRef<HTMLDivElement>('zoom-buttons');
-const readonly = computed(() => !props.setSeats);
+const readonly = computed(() => !props.setSeats && !props.onClickSeat);
 
 const scene = computed(() => buildScene(props.seatingPlan, props.masterplan));
 /** The size of most seats, because every zone can have its own */
@@ -136,7 +159,11 @@ const seatSize = computed(() => {
 const selectedKeys = computed(() => new Set(props.seats.map(s => seatKey(s.section, s.row, s.seat))));
 const reservedKeys = computed(() => new Set(props.reservedSeats.map(s => seatKey(s.section, s.row, s.seat))));
 const highlightedKeys = computed(() => new Set(props.highlightSeats.map(s => seatKey(s.section, s.row, s.seat))));
-const elements = computed(() => props.masterplan.elements.filter(e => !e.onlyInEditor));
+const visibleElements = computed(() => props.masterplan.elements.filter(e => !e.onlyInEditor));
+const layers = computed(() => splitLayers(visibleElements.value));
+const hasLights = computed(() => layers.value.lights.length > 0);
+/** Without the show lights: these are only a decoration, so nothing makes room for them */
+const elements = computed(() => visibleElements.value.filter(e => e.type !== SeatingMasterplanElementType.ShowLights));
 /** The ones that move away from the seats. A fixed text is a part of the drawing. */
 const allLabels = computed(() => elements.value.filter(e => e.label && (!e.fixed || e.landmark)).map((e): MasterplanLabel => {
     const zoomedIn = e.labelVisibility === SeatingMasterplanLabelVisibility.ZoomedIn;
@@ -151,6 +178,7 @@ function isOccupied(seat: SceneSeat) {
 
 /** Also seats that only administrators can choose */
 const hasOccupiedSeats = computed(() => scene.value.seats.some(isOccupied));
+const hasScannedSeats = computed(() => !!props.onClickSeat && scene.value.seats.some(s => isOccupied(s) && highlightedKeys.value.has(s.key)));
 
 // -- Zones
 
@@ -530,11 +558,13 @@ let lastMove = 0;
 let fingerTurn = 0;
 let isTurning = false;
 const dragging = ref(false);
+let hoveredKey: string | null = null;
 const hovered = shallowRef<(Point & { text: string; below: boolean }) | null>(null);
 /** In the overview, where a click goes to that zone */
 const hoveredZone = ref<string | null>(null);
 
 function stopHover() {
+    hoveredKey = null;
     hovered.value = null;
     hoveredZone.value = null;
     requestDraw();
@@ -761,6 +791,10 @@ function onTap(point: Point) {
         showZone(zone.name, seat);
         return;
     }
+    if (props.onClickSeat) {
+        props.onClickSeat(toReservedSeat(seat));
+        return;
+    }
     toggleSeat(seat);
 }
 
@@ -815,14 +849,18 @@ function updateHover(point: Point) {
         requestDraw();
     }
     const seat = canSelect() && !covered ? findSeat(point, seatSize.value * camera.scale * 0.65) : null;
-    if (!seat || isOccupied(seat)) {
+    if (seat && seat.key !== hoveredKey) {
+        props.onHoverSeat?.(toReservedSeat(seat));
+    }
+    hoveredKey = seat?.key ?? null;
+    if (!seat || (isOccupied(seat) && !props.onClickSeat)) {
         hovered.value = null;
         return;
     }
     const category = props.seatingPlan.categories.length > 1 ? props.seatingPlan.categories.find(c => c.id === seat.seat.category)?.name : undefined;
     clearTimeout(tooltipTimeout);
     // The tab already shows the name of the zone
-    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, $t('%aca', { row: seat.row.label, seat: seat.seat.label }), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
+    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, getSeatLabel(seat.row.label, seat.seat.label), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
 }
 
 // -- Drawing
@@ -948,6 +986,11 @@ function draw(still: boolean, elapsed: number): boolean {
     overviewScale = getOverview().scale;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, size.width, size.height);
+    const figuresContext = figuresCanvas.value?.getContext('2d') ?? context;
+    if (figuresContext !== context) {
+        figuresContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+        figuresContext.clearRect(0, 0, size.width, size.height);
+    }
 
     // Far away a seat is a dot in the color of its category, close by it looks like the seats of other seating plans
     const seat = seatSize.value * scale;
@@ -967,9 +1010,9 @@ function draw(still: boolean, elapsed: number): boolean {
     const closeUpTarget = isCloseUp() ? 1 : 0;
     closeUp = Math.abs(closeUpTarget - closeUp) < 0.01 ? closeUpTarget : closeUp + (closeUpTarget - closeUp) * (1 - Math.exp(-elapsed / 80));
     fading ||= closeUp !== closeUpTarget;
-    const { background, figures } = splitBackground(elements.value);
+    const { background, figures, signs, overlay } = layers.value;
     rowLabelRects = [];
-    drawElements(context, ratio, still, background);
+    drawElements(figuresContext, ratio, still, background);
     for (const zone of scene.value.zones) {
         const target = activeZone.value === null || activeZone.value === zone.name ? 1 : 0.28;
         const current = focus.get(zone.name) ?? 1;
@@ -977,10 +1020,13 @@ function draw(still: boolean, elapsed: number): boolean {
         focus.set(zone.name, zoneOpacity);
         fading ||= zoneOpacity !== target;
     }
-    drawElements(context, ratio, still, figures.filter(e => !e.overlay));
+    drawElements(figuresContext, ratio, still, figures);
+    drawLights();
+    drawElements(context, ratio, still, signs);
 
     for (const zone of scene.value.zones) {
         const zoneOpacity = focus.get(zone.name)!;
+        drawTables(context, zone, { ratio, opacity: zoneOpacity, nameOpacity: zoneOpacity * detail * (1 - tagOpacity) });
         for (const block of zone.blocks) {
             const angle = rotation + block.rotation;
             const cos = Math.cos(angle) * ratio;
@@ -1010,7 +1056,7 @@ function draw(still: boolean, elapsed: number): boolean {
     }
 
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawElements(context, ratio, still, figures.filter(e => e.overlay));
+    drawElements(context, ratio, still, overlay);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     fading = drawPulse(context) || fading;
     // Only in the overview, not while the plan moves from one zone to another
@@ -1027,8 +1073,46 @@ function draw(still: boolean, elapsed: number): boolean {
     return drawLabels(context, elapsed) || fading;
 }
 
+const tables = computed(() => new Map(scene.value.zones.map(zone => [zone, zone.blocks.flatMap(b => b.tables).map(corners => ({
+    path: new Path2D(toPath(corners, corners.length > 4 ? 2 : 6)),
+    corners,
+    middle: { x: corners.reduce((sum, p) => sum + p.x, 0) / corners.length, y: corners.reduce((sum, p) => sum + p.y, 0) / corners.length },
+}))])));
+
+/** With the name of the zone on it, once the names next to the zones are gone */
+function drawTables(context: CanvasRenderingContext2D, zone: SceneZone, { ratio, opacity, nameOpacity }: { ratio: number; opacity: number; nameOpacity: number }) {
+    for (const { path, corners, middle } of tables.value.get(zone)!) {
+        const origin = toScreen({ x: 0, y: 0 });
+        const cos = Math.cos(camera.rotation) * camera.scale * ratio;
+        const sin = Math.sin(camera.rotation) * camera.scale * ratio;
+        context.setTransform(cos, sin, -sin, cos, origin.x * ratio, origin.y * ratio);
+        context.globalAlpha = opacity;
+        context.fillStyle = getThemeColor(tableColor, dark.value);
+        context.fill(path);
+
+        if (nameOpacity > 0 && scene.value.zones.length > 1) {
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            const { left, right, top, bottom } = getBoundingRect(corners.map(toScreen));
+            context.font = `600 13px ${font}`;
+            // A bit smaller when that is enough to fit on the table
+            const fontSize = Math.min(13, 13 * (right - left - 6) / context.measureText(zone.name).width);
+            if (bottom - top > 18 && fontSize >= 10) {
+                context.font = `600 ${fontSize}px ${font}`;
+                const p = toScreen(middle);
+                context.globalAlpha = nameOpacity;
+                context.fillStyle = colors.text;
+                context.fillText(zone.name, p.x, p.y + 1);
+            }
+        }
+        context.globalAlpha = 1;
+    }
+}
+
 /** A row that is wider than the view keeps its letter at the edge, unless the plan is turned */
 function drawRowLabels(context: CanvasRenderingContext2D, row: SceneRow, horizontal: boolean) {
+    if (!row.label) {
+        return;
+    }
     const points = row.points.map(toScreen);
     // The letters do not become smaller with the seats, so they keep the same distance on the screen
     const distance = Math.max(13, 16 * camera.scale);
@@ -1076,19 +1160,23 @@ function drawRowLabels(context: CanvasRenderingContext2D, row: SceneRow, horizon
     }
 }
 
+/** From here everything is drawn around the middle of the element, at the scale of the plan */
+function moveToElement(context: CanvasRenderingContext2D, ratio: number, element: SeatingMasterplanElement) {
+    const p = toScreen(element);
+    const angle = camera.rotation + element.rotation / 180 * Math.PI;
+    const cos = Math.cos(angle) * camera.scale * ratio;
+    const sin = Math.sin(angle) * camera.scale * ratio;
+    context.setTransform(cos, sin, -sin, cos, p.x * ratio, p.y * ratio);
+    context.transform(...getFigureMatrix(element), 0, 0);
+}
+
 function drawElements(context: CanvasRenderingContext2D, ratio: number, still: boolean, elements: SeatingMasterplanElement[]) {
     for (const element of elements) {
         if ((element.type === SeatingMasterplanElementType.Text && !element.fixed) || directions.get(element.id)?.opacity) {
             continue;
         }
         const { width, height } = element;
-        const p = toScreen(element);
-        const angle = camera.rotation + element.rotation / 180 * Math.PI;
-        const cos = Math.cos(angle) * camera.scale * ratio;
-        const sin = Math.sin(angle) * camera.scale * ratio;
-        context.setTransform(cos, sin, -sin, cos, p.x * ratio, p.y * ratio);
-
-        context.transform(...getFigureMatrix(element), 0, 0);
+        moveToElement(context, ratio, element);
 
         if (element.type === SeatingMasterplanElementType.Image) {
             const loaded = images.get(element.id);
@@ -1132,6 +1220,51 @@ function drawElements(context: CanvasRenderingContext2D, ratio: number, still: b
         }
     }
 }
+
+const beamPaths = computed(() => new Map(layers.value.lights.map(e => [e.id, new Path2D(getBeamPath(e))])));
+/** Whether a part of the show lights is in the view, otherwise they do not have to move */
+const lightsInView = ref(false);
+let lightSeconds = 0;
+
+function drawLights() {
+    const context = lightsCanvas.value?.getContext('2d');
+    if (!context || !size.width) {
+        return;
+    }
+    const ratio = lightsCanvas.value!.width / size.width;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, size.width, size.height);
+    // Two beams on the same place give more light. Less light around a chosen zone, like the picture.
+    context.globalCompositeOperation = 'lighter';
+    context.globalAlpha = pictureOpacity;
+
+    const inView = layers.value.lights.filter(e => overlaps(getScreenRect(e), { left: 0, top: 0, right: size.width, bottom: size.height }));
+    lightsInView.value = inView.length > 0;
+    for (const element of inView) {
+        moveToElement(context, ratio, element);
+        context.translate(0, -element.height / 2);
+        const gradient = context.createLinearGradient(0, 0, 0, element.height);
+        for (const { offset, color } of getBeamColors(element.color, dark.value)) {
+            gradient.addColorStop(offset, color);
+        }
+        context.fillStyle = gradient;
+        const path = beamPaths.value.get(element.id)!;
+        for (const { x, slope } of getBeams(element, lightSeconds)) {
+            context.save();
+            context.transform(1, 0, slope, 1, x, 0);
+            context.fill(path);
+            context.restore();
+        }
+    }
+}
+
+useShowLights(() => canvas.value, () => hasLights.value && lightsInView.value && !readonly.value, (seconds) => {
+    lightSeconds = seconds;
+    // Otherwise the whole plan is drawn in this frame
+    if (!frame) {
+        drawLights();
+    }
+});
 
 /** In the middle of the current position */
 function drawIcon(context: CanvasRenderingContext2D, element: SeatingMasterplanElement, iconSize: number) {
@@ -1329,7 +1462,7 @@ function placeNames(context: CanvasRenderingContext2D): PlacedZoneName[] {
     const padding = readonly.value ? 16 : 36;
     const names = zones.map((zone) => {
         const text = shorten(zone.name, Math.min(240, size.width - 12 - padding), t => measure(t, `600 13px ${font}`));
-        return { name: zone.name, text, width: measure(text, `600 13px ${font}`) + padding, height: 28, seats: zone.seats.map(toScreen) };
+        return { name: zone.name, text, width: measure(text, `600 13px ${font}`) + padding, height: 28, seats: zone.seats.map(toScreen), hasTable: zone.blocks.length === 1 && zone.blocks[0].tables.length > 0 };
     });
     // Not on the stage, which has its own name, on other texts or behind the legend and the zoom buttons
     const taken = [
@@ -1710,6 +1843,22 @@ function measureControls() {
     controlRects = [legendRect, zoomRect].filter(r => !!r);
 }
 
+function resizeCanvases() {
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    for (const element of [canvas.value, figuresCanvas.value]) {
+        if (element) {
+            element.width = Math.round(size.width * ratio);
+            element.height = Math.round(size.height * ratio);
+        }
+    }
+    if (lightsCanvas.value) {
+        // Soft light does not need all pixels of a phone, and is drawn for every frame
+        const lightsRatio = Math.min(1.5, ratio);
+        lightsCanvas.value.width = Math.round(size.width * lightsRatio);
+        lightsCanvas.value.height = Math.round(size.height * lightsRatio);
+    }
+}
+
 let observer: ResizeObserver | null = null;
 
 onMounted(() => {
@@ -1734,9 +1883,7 @@ onMounted(() => {
         const follows = first || (isAtUsualCamera() && (activeZone.value === null || atOwnSeats.value));
         size = { width: view.value!.clientWidth, height: view.value!.clientHeight };
         measureControls();
-        const ratio = Math.min(3, window.devicePixelRatio || 1);
-        element.width = Math.round(size.width * ratio);
-        element.height = Math.round(size.height * ratio);
+        resizeCanvases();
         if (follows && animation && atOwnSeats.value) {
             showOwnSeats();
         } else if (follows) {
@@ -1761,7 +1908,24 @@ onBeforeUnmount(() => {
     clearTimeout(ownSeatsTimeout);
 });
 
-watch([scene, selectedKeys, reservedKeys], requestDraw);
+watch([scene, selectedKeys, reservedKeys, highlightedKeys], requestDraw);
+// The orders can load after the plan is visible, and then the legend becomes larger
+watch([hasOccupiedSeats, hasScannedSeats], () => {
+    if (!size.width) {
+        return;
+    }
+    // Not while somebody clicks, because then another seat would be under the pointer
+    const canMove = !pointers.size && isAtUsualCamera();
+    measureControls();
+    if (canMove && !isAtUsualCamera()) {
+        stopHover();
+        moveTo(getUsualCamera());
+    }
+}, { flush: 'post' });
+watch(hasLights, () => {
+    resizeCanvases();
+    requestDraw();
+}, { flush: 'post' });
 watch(categoryColors, () => {
     readColors();
     requestDraw();

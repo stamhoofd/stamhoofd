@@ -137,6 +137,8 @@ const auditLogWords: Record<string, () => string> = {
     recordAnswers: () => $t('%a9d'),
     recordAnswer: () => $t('%a8m'),
     nationalRegisterNumberOptOut: () => $t('%a8g'),
+    defaultLanguage: () => $t('%Znr'),
+    multilingual: () => $t('%Zno'),
     unchecked: () => $t('%17Z'),
     checked: () => $t('%17Y'),
     groupId: () => $t('%14Z'),

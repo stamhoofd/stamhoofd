@@ -1,4 +1,5 @@
 <template>
+    <MasterplanTables :section="section" :zone="zone" />
     <path v-for="[color, path] of paths" :key="color" :d="path" :fill="color || 'currentColor'" :class="{ 'default-seat': !color }" />
     <path v-for="(seat, index) of accessible" :key="index" :d="seatMarkingDrawings[seat.seat.accessibility!].path" :transform="`translate(${seat.x} ${seat.y}) rotate(${-zone.rotation}) scale(${seat.height * 0.86 / 24}) translate(-12 -12)`" class="seat-marking" />
 </template>
@@ -9,6 +10,7 @@ import { computed } from 'vue';
 
 import { getLocalSeats, getSeatPath } from './geometry.ts';
 import { seatMarkingDrawings } from './masterplanIcons.ts';
+import MasterplanTables from './MasterplanTables.vue';
 
 // The seats of a zone around the middle of its front row. One path per color: hundreds of elements are slow to move.
 const props = defineProps<{

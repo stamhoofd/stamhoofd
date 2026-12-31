@@ -21,7 +21,7 @@
                 </p>
 
                 <div
-                    class="seating-plan-seats" :class="{ curved: !!curve, 'upside-down': upsideDown }" :style="{
+                    class="seating-plan-seats" :class="{ curved: !!curve, 'upside-down': upsideDown, 'full-circle': isCircle, 'without-labels': isCircle && withoutRowLabels }" :style="{
                         '--sw': (curve ? curve.width : size.width) + 'px',
                         '--sh': height + 'px',
                         '--front': (curve ? curve.front : 0) + 'px',
@@ -31,12 +31,13 @@
                 >
                     <MasterplanZoneBackground v-if="zone && seatingPlan.masterplan" :seating-plan="seatingPlan" :masterplan="seatingPlan.masterplan" :zone="zone" :upside-down="upsideDown" />
                     <div
-                        v-for="row of rows" :key="row.uuid" :ref="'row-' + row.uuid" class="seating-plan-row" :style="{
+                        v-for="(row, index) of rows" :key="row.uuid" :ref="'row-' + row.uuid" class="seating-plan-row" :style="{
                             '--rw': row.width + 'px',
                             '--rh': row.height + 'px',
                             '--rx': row.x + 'px',
                             '--ry': row.y + 'px',
                             ...getRowEnds(row),
+                            ...(zone && looksBack(clonedSeatingPlanSection, zone, index) ? { '--corners': cornersOfFacingRow } : {}),
                         }"
                     >
                         <input v-model="row.label" class="row-label left" :tabindex="zone ? -1 : undefined" :class="{error: isRowInvalid(row)}" @click.prevent="selectInput" @keydown.enter.prevent.stop="blurInput" @input="emitChange({ step: 'row ' + row.uuid })"><input v-model="row.label" class="row-label right" :tabindex="zone ? -1 : undefined" :class="{error: isRowInvalid(row)}" @click.prevent="selectInput" @keydown.enter.prevent.stop="blurInput" @input="emitChange({ step: 'row ' + row.uuid })"><button v-if="isRowSelected(row) || row.seats.length === 0" class="left add-seat-button button icon add gray hover-show" type="button" @click.prevent="addLeftSeat(row)" />
@@ -84,7 +85,10 @@
                 {{ selectedSeats.length > 1 ? $t('%ad0') : $t('%ah6') }}
             </STButton>
         </div>
-        <div v-if="marquee" class="seat-marquee" :style="marquee" />
+        <!-- Inside a view, a fixed position starts at the corner of the view instead of the screen -->
+        <Teleport to="body">
+            <div v-if="marquee" class="seat-marquee" :style="marquee" data-testid="seat-selection-rectangle" />
+        </Teleport>
         <p v-if="!zone && !isMobile" class="style-description-small">
             {{ $t('%UV') }} <template v-if="$isMac || $isIOS">
                 {{ $t('%2P') }}
@@ -105,19 +109,21 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import { useIsIOS } from '@stamhoofd/components/hooks/useIsIOS.ts';
+import { useIsMac } from '@stamhoofd/components/hooks/useIsMac.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import { useValidation } from '@stamhoofd/components/errors/useValidation.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
-import { getNumberScale, getPlace, getRowEnds as getEndsOfRows, getSeatCorners, getSeatGrid, getZoneExtent, isUpsideDown } from '@stamhoofd/components/views/masterplan/geometry.ts';
+import { getNumberScale, getPlace, getRowEnds as getEndsOfRows, getSeatCorners, getSeatGrid, getZoneExtent, isUpsideDown, looksBack } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import { getSeatMarkingName, seatMarkingIcons } from '@stamhoofd/components/views/masterplan/masterplanIcons.ts';
 import MasterplanZoneBackground from '@stamhoofd/components/views/masterplan/MasterplanZoneBackground.vue';
 import type { SeatingMasterplanZone } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import { SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatingSizeConfiguration, SeatMarkings, SeatType } from '@stamhoofd/structures';
+import { isFullCircle, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatingSizeConfiguration, SeatMarkings, SeatType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 
-import { getInvalidSeats } from './numbering.ts';
+import { getFirstFreeSeat, getInvalidSeats, getSeatRows, hasNoRowLabels, moveNumbers } from './numbering.ts';
 
 const props = defineProps<{
     seatingPlan: SeatingPlan;
@@ -157,7 +163,9 @@ const selectedSeats = ref<SeatingPlanSeat[]>([]);
 
 const historyStack: SeatingPlanSection[] = [];
 let redoHistoryStack: SeatingPlanSection[] = [];
-let metaPressed = false;
+/** On macOS, a click with Control opens the context menu */
+const multiSelectKey = useIsMac() || useIsIOS() ? 'Meta' : 'Control';
+let multiSelectPressed = false;
 let shiftPressed = false;
 let hasFocus = false;
 
@@ -358,7 +366,7 @@ const onDocumentClick = (event: MouseEvent) => {
         return;
     }
 
-    if (metaPressed) {
+    if (multiSelectPressed) {
         // Click inside: ignore
         return;
     }
@@ -386,14 +394,14 @@ const onDocumentClick = (event: MouseEvent) => {
 };
 
 const onVisibilityChange = () => {
-    metaPressed = false;
+    multiSelectPressed = false;
     shiftPressed = false;
 };
 
 const onKeyUp = (event: KeyboardEvent) => {
-    // If lifting meta key
-    if (event.key === 'Meta') {
-        metaPressed = false;
+    // If lifting the key
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = false;
     }
     if (event.key === 'Shift') {
         shiftPressed = false;
@@ -401,8 +409,8 @@ const onKeyUp = (event: KeyboardEvent) => {
 };
 
 const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Meta') {
-        metaPressed = true;
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = true;
     }
     if (event.key === 'Shift') {
         shiftPressed = true;
@@ -424,8 +432,8 @@ const onKeyDown = (event: KeyboardEvent) => {
 };
 
 const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Meta') {
-        metaPressed = true;
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = true;
     }
     if (event.key === 'Shift') {
         shiftPressed = true;
@@ -435,7 +443,7 @@ const onKey = (event: KeyboardEvent) => {
         return;
     }
 
-    if (event.key === 'a' && metaPressed && hasFocus) {
+    if (event.key === 'a' && multiSelectPressed && hasFocus) {
         // Select all
         selectedSeats.value = rows.value.flatMap(r => r.seats);
         event.preventDefault();
@@ -446,6 +454,7 @@ const onKey = (event: KeyboardEvent) => {
         // Delete the seats
         if (selectedSeats.value.length > 1) {
             const allowedEmptyRows = rows.value.filter(r => r.seats.length === 0);
+            const seatRows = getSeatRows(clonedSeatingPlanSection.value);
 
             const changedRows = new Set<SeatingPlanRow>();
             for (const row of rows.value) {
@@ -456,7 +465,7 @@ const onKey = (event: KeyboardEvent) => {
             }
 
             // Delete all rows that have been emptied completely
-            const isEmptied = (row: SeatingPlanRow) => !row.seats.length || (!!props.zone && !!row.label && changedRows.has(row) && row.seats.every(s => s.isSpace));
+            const isEmptied = (row: SeatingPlanRow) => !row.seats.length || (!!props.zone && seatRows.includes(row) && changedRows.has(row) && row.seats.every(s => s.isSpace));
             clonedSeatingPlanSection.value.rows = rows.value.filter(r => !isEmptied(r) || allowedEmptyRows.includes(r));
             selectedSeats.value = [];
             emitChange();
@@ -773,14 +782,20 @@ const curve = computed(() => {
         return null;
     }
     const { left, right, top } = getZoneExtent(zone);
-    return { zone, width: Math.max(size.value.width, 2 * Math.max(-left, right)), front: Math.max(0, -top) };
+    return { zone, width: Math.max(isCircle.value ? 0 : size.value.width, 2 * Math.max(-left, right)), front: Math.max(0, -top) };
 });
 
 /** Seats on the masterplan are round at the back, the side away from the stage */
-const corners = computed(() => {
+const corners = computed(() => !props.zone ? undefined : getCorners(upsideDown.value));
+/** At a table this row looks at the row behind it */
+const cornersOfFacingRow = computed(() => getCorners(!upsideDown.value));
+
+function getCorners(isTurned: boolean) {
     const [front, , back] = getSeatCorners(sizeConfig.value.seatWidth, sizeConfig.value.seatHeight);
-    return !props.zone ? undefined : (upsideDown.value ? [back, back, front, front] : [front, front, back, back]).map(c => c + 'px').join(' ');
-});
+    return (isTurned ? [back, back, front, front] : [front, front, back, back]).map(c => c + 'px').join(' ');
+}
+
+const isCircle = computed(() => !!props.zone && isFullCircle(props.zone));
 
 /** On both sides of a zone, for the letters of its rows */
 const labelRoom = 70;
@@ -816,6 +831,14 @@ function getRowEnds(row: SeatingPlanRow) {
         return {};
     }
     const middle = size.value.width / 2;
+    if (isCircle.value) {
+        // There is no room next to the last seat, only in the middle of the circle
+        const radius = props.zone!.radius!;
+        const y = (upsideDown.value ? height.value + radius : -radius) - row.height / 2;
+        const at = (name: string, x: number) => ({ [`--${name}x`]: curve.value!.width / 2 + x + 'px', [`--${name}y`]: y + 'px' });
+        const top = getCurvedPlace(middle + Math.PI * (radius + row.y + row.height / 2), row.y);
+        return { '--label-left-x': top.x + 'px', '--label-left-y': top.y + 'px', ...at('add-left-', -14), ...at('add-right-', 14) };
+    }
     const ends = rowEnds.value?.get(row);
     const at = (name: string, x: number) => {
         const p = getCurvedPlace(x, row.y);
@@ -824,30 +847,55 @@ function getRowEnds(row: SeatingPlanRow) {
     return { ...at('label-left-', ends ? middle + ends.left.x - 46 : row.x - 46), ...at('label-right-', ends ? middle + ends.right.x + 46 : row.x + row.width + 46), ...at('add-left-', row.x - 18), ...at('add-right-', row.x + row.width + 18) };
 }
 
+const withoutRowLabels = computed(() => hasNoRowLabels(rows.value));
+
+/** Without row labels a copied row can not have the same numbers */
+function copySeats(row: SeatingPlanRow | undefined) {
+    const copy = SeatingPlanRow.create({ seats: (row?.seats ?? []).map(s => s.clone()) });
+    if (withoutRowLabels.value) {
+        moveNumbers([copy], getFirstFreeSeat([...otherSections.value, clonedSeatingPlanSection.value]));
+    }
+    return copy.seats;
+}
+
+/** Follows the seats before it, unless another row or zone already has that number and there are no row labels */
+function getNextNumber(previousIds: string[]) {
+    const label = getNextPattern(previousIds);
+    const slug = Formatter.slug(label);
+    if (takenNumbers.value && (takenNumbers.value.has(slug) || rows.value.some(r => r.seats.some(s => !s.isSpace && Formatter.slug(s.label) === slug)))) {
+        return getFirstFreeSeat([...otherSections.value, clonedSeatingPlanSection.value]).toString();
+    }
+    return label;
+}
+
+function getLastRows() {
+    return withoutRowLabels.value ? getSeatRows(clonedSeatingPlanSection.value) : clonedSeatingPlanSection.value.rows.filter(r => !!r.label);
+}
+
 function addRow(_event: Event, isSpace: boolean) {
-    const lastRows = clonedSeatingPlanSection.value.rows.filter(r => !!r.label).reverse();
+    const lastRows = getLastRows().reverse();
     const lastIds = lastRows.map(r => r.label);
-    const label = isSpace ? '' : getNextPattern(lastIds);
+    const label = isSpace || withoutRowLabels.value ? '' : getNextPattern(lastIds);
 
     const row = SeatingPlanRow.create({
         label,
-        seats: isSpace ? [SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 })] : (lastRows[lastRows.length - 1]?.seats ?? []).map(s => s.clone()),
+        seats: isSpace ? [SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 })] : copySeats(lastRows[lastRows.length - 1]),
     });
     clonedSeatingPlanSection.value.rows.unshift(row);
     emitChange();
 }
 
 function addRowBottom(isSpace: boolean) {
-    const lastRows = clonedSeatingPlanSection.value.rows.filter(r => !!r.label);
+    const lastRows = getLastRows();
     const lastIds = lastRows.map(r => r.label);
     const next = getNextPattern(lastIds);
     // C, B, A has nothing after it: then the first letter that is not used yet
     const highest = [...lastIds].sort((a, b) => stringToNumber(b) - stringToNumber(a))[0];
-    const label = isSpace ? '' : (next && !lastIds.includes(next) ? next : incrementString(highest ?? ''));
+    const label = isSpace || withoutRowLabels.value ? '' : (next && !lastIds.includes(next) ? next : incrementString(highest ?? ''));
 
     const row = SeatingPlanRow.create({
         label,
-        seats: isSpace ? [SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 })] : (lastRows[lastRows.length - 1]?.seats ?? []).map(s => s.clone()),
+        seats: isSpace ? [SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 }), SeatingPlanSeat.create({ type: SeatType.Space, grow: 1 })] : copySeats(lastRows[lastRows.length - 1]),
     });
     clonedSeatingPlanSection.value.rows.push(row);
     emitChange();
@@ -889,15 +937,20 @@ function takeSpace(row: SeatingPlanRow, index: number) {
     }
 }
 
+/** A row for a horizontal aisle, or without anything yet */
+function isAisle(row: SeatingPlanRow) {
+    return !row.label && row.seats.every(s => s.isSpace);
+}
+
 function addRightSeat(row: SeatingPlanRow) {
     const lastIds = row.seats.map(s => s.label);
-    const label = row.label.length === 0 ? '' : getNextPattern(lastIds);
+    const label = isAisle(row) ? '' : getNextNumber(lastIds);
 
     const seat = SeatingPlanSeat.create({
         label,
         category: props.seatingPlan.categories[0]?.id ?? null,
-        type: row.label.length === 0 ? SeatType.Space : SeatType.Seat,
-        grow: row.label.length === 0 ? 1 : 0,
+        type: isAisle(row) ? SeatType.Space : SeatType.Seat,
+        grow: isAisle(row) ? 1 : 0,
     });
     takeSpace(row, row.seats.length - 1);
     row.seats.push(seat);
@@ -912,13 +965,13 @@ function addRightSeat(row: SeatingPlanRow) {
 
 function addLeftSeat(row: SeatingPlanRow) {
     const lastIds = row.seats.map(s => s.label).reverse();
-    const label = row.label.length === 0 ? '' : getNextPattern(lastIds);
+    const label = isAisle(row) ? '' : getNextNumber(lastIds);
 
     const seat = SeatingPlanSeat.create({
         label,
         category: props.seatingPlan.categories[0]?.id ?? null,
-        type: row.label.length === 0 ? SeatType.Space : SeatType.Seat,
-        grow: row.label.length === 0 ? 1 : 0,
+        type: isAisle(row) ? SeatType.Space : SeatType.Seat,
+        grow: isAisle(row) ? 1 : 0,
     });
     takeSpace(row, 0);
     row.seats.unshift(seat);
@@ -1034,11 +1087,13 @@ function selectSeat(seat: SeatingPlanSeat, event: Event) {
             // Start at the first seat (seat by seat and row by row), and loop all seats until the last seat
             let seatIndex = firstSeatIndex;
             let rowIndex = firstSeatRowIndex;
+            seats = [];
 
             while (rowIndex < lastSeatRowIndex || (rowIndex === lastSeatRowIndex && seatIndex <= lastSeatIndex)) {
                 const row = rows.value[rowIndex];
-                const seat = row.seats[seatIndex];
-                seats.push(seat);
+                if (row.seats.length) {
+                    seats.push(row.seats[seatIndex]);
+                }
 
                 if (seatIndex >= row.seats.length - 1) {
                     rowIndex++;
@@ -1050,13 +1105,13 @@ function selectSeat(seat: SeatingPlanSeat, event: Event) {
 
             // Make sure we keep pervious lastSelectedSeat at the end of the array (consistent behaviour when choosing a different seat)
             seats = seats.filter(s => s !== lastSelectedSeat);
-            if (!metaPressed) {
+            if (!multiSelectPressed) {
                 seats.push(lastSelectedSeat);
             }
         }
     }
 
-    if (metaPressed) {
+    if (multiSelectPressed) {
         // Only select it without focus
         for (const oneSeat of seats) {
             if (selectedSeats.value.includes(oneSeat)) {
@@ -1118,8 +1173,8 @@ function blurInput(event: Event) {
 
 function isRowInvalid(row: SeatingPlanRow) {
     if (!row.label) {
-        // Should have no non-space seats
-        return !!row.seats.find(s => !s.isSpace);
+        // Seats need a row, unless no row of this zone has a label
+        return !withoutRowLabels.value && !!row.seats.find(s => !s.isSpace);
     }
 
     // Should not have a row with the same label
@@ -1128,7 +1183,9 @@ function isRowInvalid(row: SeatingPlanRow) {
 }
 
 /** Every seat looks this up on every render: too slow in a large zone when it searches its whole row */
-const invalidSeats = computed(() => getInvalidSeats(rows.value));
+const invalidSeats = computed(() => getInvalidSeats(rows.value, takenNumbers.value));
+const otherSections = computed(() => props.seatingPlan.sections.filter(s => s.id !== props.seatingPlanSection.id));
+const takenNumbers = computed(() => withoutRowLabels.value ? new Set(otherSections.value.filter(s => hasNoRowLabels(s.rows)).flatMap(s => s.rows).flatMap(r => r.seats).filter(s => !s.isSpace).map(s => Formatter.slug(s.label))) : undefined);
 
 function isSeatInvalid(seat: SeatingPlanSeat) {
     return invalidSeats.value.has(seat.uuid);
@@ -1149,7 +1206,7 @@ function insertSeat(row: SeatingPlanRow, seat: SeatingPlanSeat | null, event: Ke
     if (seat === null || index >= 0) {
         // To the right of this seat on the screen
         const previousIds = upsideDown.value ? row.seats.slice(index).map(s => s.label).reverse() : row.seats.slice(0, index + 1).map(s => s.label);
-        const label = getNextPattern(previousIds);
+        const label = getNextNumber(previousIds);
 
         const newSeat = SeatingPlanSeat.create({
             label,
@@ -1277,7 +1334,7 @@ function getInsertMenu(row: SeatingPlanRow, seatIndex: number) {
                             // next ids, reversed
                             previousIds = row.seats.slice(seatIndex).map(s => s.label).reverse();
                         }
-                        const label = getNextPattern(previousIds);
+                        const label = getNextNumber(previousIds);
                         row.seats.splice(seatIndex, 0, SeatingPlanSeat.create({
                             label,
                             category: props.seatingPlan.categories[0]?.id ?? null,
@@ -1397,7 +1454,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         // Single row menu
         items.push([
             new ContextMenuItem({
-                name: 'Rij',
+                name: $t('%UT'),
                 childMenu: new ContextMenu([
                     [
                         new ContextMenuItem({
@@ -1407,8 +1464,8 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                                 const clonedRow = row.clone();
 
                                 const previousIds = clonedSeatingPlanSection.value.rows.slice(clonedSeatingPlanSection.value.rows.indexOf(row)).map(r => r.label).reverse();
-                                const label = getNextPattern(previousIds);
-                                clonedRow.label = label;
+                                clonedRow.label = withoutRowLabels.value ? '' : getNextPattern(previousIds);
+                                clonedRow.seats = copySeats(row);
                                 const index = clonedSeatingPlanSection.value.rows.indexOf(row);
                                 if (index >= 0) {
                                     clonedSeatingPlanSection.value.rows.splice(index, 0, clonedRow);
@@ -1615,6 +1672,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
             icon: 'trash',
             destructive: true,
             action: () => {
+                const seatRows = getSeatRows(clonedSeatingPlanSection.value);
                 // Selecting a range can add the same seat twice
                 for (const seat of new Set(selectedSeats.value)) {
                     const rowIndex = clonedSeatingPlanSection.value.rows.findIndex(r => r.seats.includes(seat));
@@ -1624,7 +1682,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                     const row = clonedSeatingPlanSection.value.rows[rowIndex];
                     removeSeat(row, seat);
                     // Became empty?
-                    if (row.seats.length === 0 || (props.zone && row.label && row.seats.every(s => s.isSpace))) {
+                    if (row.seats.length === 0 || (props.zone && seatRows.includes(row) && row.seats.every(s => s.isSpace))) {
                         clonedSeatingPlanSection.value.rows.splice(rowIndex, 1);
                     }
                 }
@@ -1712,6 +1770,12 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         box-shadow: none;
         margin-bottom: 0;
         user-select: none;
+    }
+
+    // The last seat stands next to the first one
+    .full-circle .row-label.right,
+    .without-labels .row-label:not(:focus) {
+        display: none;
     }
 
     &.on-masterplan .seating-plan-seats.curved {

@@ -1,11 +1,20 @@
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, OrganizationEventType, Parent, RichText, TranslatedString } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, OrganizationEventType, Parent, RichText, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
 import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 import { Language } from '@stamhoofd/types/Language';
 import { ObjectDiffer } from './ObjectDiffer.js';
 
 describe('ObjectDiffer', () => {
+    test('Changing an enum to a symbol', () => {
+        const a = WebshopMetaData.create({ defaultLanguage: Language.French });
+        const [item] = ObjectDiffer.diff(a, a.patch({ defaultLanguage: Multilingual }));
+
+        expect(item.oldValue).toEqual(AuditLogReplacement.enum('Language', Language.French));
+        expect(item.value).toEqual(AuditLogReplacement.key('multilingual'));
+    });
+
     test('Changing a string field', () => {
         const a = MemberDetails.create({
             firstName: 'Simon',

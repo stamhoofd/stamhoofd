@@ -22,6 +22,7 @@ describe('session localization', () => {
     afterEach(async () => {
         await loadSessionLocale(null);
         I18nController.manualLocales = undefined;
+        I18nController.preferBrowserLanguage = false;
         UrlHelper.initial.url.href = originalUrl;
         vi.restoreAllMocks();
     });
@@ -55,6 +56,33 @@ describe('session localization', () => {
         session.organization!.address.country = Country.Netherlands;
         await loadSessionLocale(session, { locales });
         expect(I18nController.shared.locale).toBe('nl-NL');
+    });
+
+    test('the browser language precedes the organization language when it is preferred', async () => {
+        vi.mocked(I18nController.getLocaleFromStorage).mockResolvedValue({});
+        vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-BE');
+        UrlHelper.initial.url.pathname = '/';
+        const session = createSession();
+        session.user = null;
+        session.organization!.language = Language.Dutch;
+        I18nController.preferBrowserLanguage = true;
+        await loadSessionLocale(session, { country: Country.Belgium, locales });
+        expect(I18nController.shared.language).toBe(Language.French);
+    });
+
+    test.each([
+        { browser: 'de-DE', available: [Language.Dutch, Language.French, Language.English] },
+        { browser: 'en-GB', available: [Language.Dutch, Language.French] },
+    ])('the organization language is used when the browser language $browser is not available', async ({ browser, available }) => {
+        vi.mocked(I18nController.getLocaleFromStorage).mockResolvedValue({});
+        vi.spyOn(navigator, 'language', 'get').mockReturnValue(browser);
+        UrlHelper.initial.url.pathname = '/';
+        const session = createSession();
+        session.user = null;
+        session.organization!.language = Language.French;
+        I18nController.preferBrowserLanguage = true;
+        await loadSessionLocale(session, { country: Country.Belgium, defaultLanguage: Language.Dutch, locales: { [Country.Belgium]: available } });
+        expect(I18nController.shared.language).toBe(Language.French);
     });
 
     test('the platform language is used without a user or organization', async () => {

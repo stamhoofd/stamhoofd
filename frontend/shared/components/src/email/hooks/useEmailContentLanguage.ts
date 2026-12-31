@@ -1,17 +1,28 @@
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { encodeObject, PatchMap } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { EmailContent, LanguageHelper } from '@stamhoofd/structures';
 import { isTipTapDocument, TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { TranslatableValue } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { Language } from '@stamhoofd/types/Language';
-import type { Editor, JSONContent } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
+import { Editor } from '@tiptap/core';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { EmailStyler } from '../../editor/EmailStyler';
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Translator } from '#hooks/useTranslator.ts';
+
+function invalidTranslationError(message: string) {
+    return new SimpleError({
+        code: 'translation_invalid_output',
+        message,
+        human: $t('%Znh'),
+    });
+}
 
 /**
  * The fields shared by the Email and EmailTemplate structures that make up the translatable content.
@@ -147,6 +158,7 @@ export function useEmailContentLanguage(options: {
      * (TipTap emits one on setContent) is not written back to the patch.
      */
     let suppressUpdate = false;
+    let translating = false;
 
     /**
      * The translation that was last seeded as a copy of another language. When the user leaves it
@@ -375,25 +387,33 @@ export function useEmailContentLanguage(options: {
     }
 
     /**
-     * Derive the html/text of content that is not loaded in the editor by loading it temporarily.
-     * The caller restores the editor afterwards (loadEditor).
+     * Derive the html/text of content that is not loaded in the editor, with a temporary editor: the user can
+     * keep typing in the visible one.
+     *
+     * Throws for a document that the editor can't load. By default it would show an empty editor instead.
      */
     async function deriveContent(subject: string, json: any): Promise<EmailContent> {
-        const editor = options.editor();
-        if (!editor) {
+        const extensions = options.editor()?.options.extensions;
+        if (!extensions || !isTipTapDocument(json)) {
             return EmailContent.create({ subject, json });
         }
-        suppressUpdate = true;
+        const editor = new Editor({ extensions });
         try {
+            // Not the stricter errorOnInvalidContent: the editor itself can make e.g. an empty button
+            editor.schema.nodeFromJSON(json);
             editor.commands.setContent(json as JSONContent);
+            return EmailContent.create({
+                subject,
+                // The editor can write the same document in another way, which would count as a change later
+                json: editor.getJSON(),
+                ...await EmailStyler.format(editor.getHTML(), subject),
+            });
+        } catch (e) {
+            reportBrowserException('browser.components.email_translation', e);
+            throw invalidTranslationError('The editor can not load the translated document');
         } finally {
-            suppressUpdate = false;
+            editor.destroy();
         }
-        return EmailContent.create({
-            subject,
-            json,
-            ...await EmailStyler.format(editor.getHTML(), subject),
-        });
     }
 
     /**
@@ -422,6 +442,7 @@ export function useEmailContentLanguage(options: {
         }
 
         switching.value = true;
+        translating = true;
         const toast = new Toast($t('%Znw'), 'spinner').setHide(null).show();
         try {
             await flush();
@@ -444,27 +465,41 @@ export function useEmailContentLanguage(options: {
                 targetLanguages,
             }));
 
+            const patch: EmailContentPatch = { translations: new PatchMap<Language, EmailContent>() };
             for (const language of targetLanguages) {
                 const translated = response.translations.get(language);
-                if (!translated) {
-                    continue;
+                const subject = translated?.get('subject');
+                const json = translated?.get('body');
+                if ((inputs.has('subject') && subject === undefined) || (inputs.has('body') && json === undefined)) {
+                    throw invalidTranslationError(`Missing translation for ${language}`);
                 }
-                const subject = translated.get('subject');
-                const json = translated.get('body');
                 const translatedContent = await deriveContent(
-                    typeof subject === 'string' ? subject : content.subject,
+                    // Without a subject to translate, the language keeps its own
+                    typeof subject === 'string' ? subject : contentFor(language).subject,
                     json ?? content.json,
                 );
-                options.addPatch({ translations: new PatchMap([[language, translatedContent]]) });
+                if (language === options.patched().language) {
+                    const { subject, html, text, json } = translatedContent;
+                    Object.assign(patch, { subject, html, text, json });
+                } else {
+                    patch.translations!.set(language, translatedContent);
+                }
             }
 
+            // All at once, so nothing is overwritten when one of the languages is invalid
+            options.addPatch(patch);
             seeded = null;
             Toast.success($t('%Znk', { languages: targetLanguages.map(l => LanguageHelper.getName(l)).join(', ') })).show();
+            // Not the stored json: the database returns it with another order of the keys
+            const currentJson: unknown = options.editor()?.getJSON() ?? contentFor(source).json;
+            if (contentFor(source).subject !== content.subject || JSON.stringify(currentJson) !== JSON.stringify(content.json)) {
+                new Toast($t('Je hebt de tekst gewijzigd tijdens het vertalen. Kijk na of de vertaling nog klopt.'), 'info').show();
+            }
         } catch (e) {
             Toast.fromError(e).show();
         } finally {
-            loadEditor(source);
             toast.hide();
+            translating = false;
             switching.value = false;
         }
     }
@@ -476,7 +511,8 @@ export function useEmailContentLanguage(options: {
      */
     function onEditorUpdate() {
         const editor = options.editor();
-        if (!editor || switching.value || suppressUpdate) {
+        // The editor keeps showing the same language during a translation
+        if (!editor || (switching.value && !translating) || suppressUpdate) {
             return;
         }
         applyContentPatch(currentLanguage.value, { json: editor.getJSON() });

@@ -1,0 +1,103 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/base.js';
+setup();
+
+// other imports
+import type { Browser, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import type { Organization } from '@stamhoofd/models';
+import { OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
+import { Permissions, RichText, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { Language } from '@stamhoofd/types/Language';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
+import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
+
+function richText(text: string) {
+    return RichText.create({ html: `<p>${text}</p>`, text });
+}
+
+test.describe('Multilingual webshop', () => {
+    let organization: Organization;
+    let webshop: Webshop;
+
+    test.beforeEach(async () => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+        TestUtils.setPermanentEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+        organization = await new OrganizationFactory({ packages: [STPackageBundle.Webshops] }).create();
+        organization.language = Language.Dutch;
+        await organization.save();
+        await STPackageService.updateOrganizationPackages(organization.id);
+        webshop = (await TestWebshops.create({ organization })).webshop;
+        webshop.meta.description = TranslatedRichText.create({
+            [Language.Dutch]: richText('Welkom'),
+            [Language.French]: richText('Bienvenue'),
+        });
+        await webshop.save();
+    });
+
+    test.afterEach(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    async function openPageSettings(page: Page) {
+        const user = await new UserFactory({ organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
+        const token = JSON.stringify(new TokenStruct(await SessionService.createSession(user)).encode({ version: Version }));
+        await page.addInitScript(({ id, token }) => window.localStorage.setItem('token-' + id, token), { id: organization.id, token });
+
+        const dashboard = new DashboardPage(page);
+        await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
+        await dashboard.openTab(DashboardTab.Webshops);
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
+        await page.getByRole('heading', { name: 'Omslagfoto, beschrijving, kleur, en externe links', exact: true }).click();
+    }
+
+    async function visit(browser: Browser, locale: string) {
+        const context = await browser.newContext({ locale });
+        const page = await context.newPage();
+        await page.goto(`${WorkerData.urls.webshop}/${webshop.uri}`);
+        return page;
+    }
+
+    test('visitors only choose their language when the webshop is multilingual', async ({ page, browser }) => {
+        const before = await visit(browser, 'fr-BE');
+        await expect(before.getByText('Welkom', { exact: true })).toBeVisible();
+        await expect(before.getByRole('button', { name: 'Nederlands' })).toHaveCount(0);
+
+        await openPageSettings(page);
+        await page.locator('select').filter({ hasText: 'Meertalig' }).selectOption({ label: 'Meertalig' });
+        await page.getByTestId('save-view').getByTestId('save-button').click();
+        await expect(page.getByTestId('save-view')).toHaveCount(0);
+        expect((await Webshop.getByID(webshop.id))!.meta.defaultLanguage).toBe(Multilingual);
+
+        // Starts in the language of the browser, and not in the one of the organization
+        const visitor = await visit(browser, 'fr-BE');
+        await expect(visitor.getByText('Bienvenue', { exact: true })).toBeVisible();
+
+        // A link with a language keeps it, also after a reload
+        const linked = await (await browser.newContext({ locale: 'fr-BE' })).newPage();
+        await linked.goto(`${WorkerData.urls.webshop}/nl/${webshop.uri}`);
+        await expect(linked.getByText('Welkom', { exact: true })).toBeVisible();
+        await linked.reload();
+        await expect(linked.getByText('Welkom', { exact: true })).toBeVisible();
+
+        // Also when the webshop moved to its own domain
+        const { webshop: moved } = await TestWebshops.create({ organization, name: 'Verhuisd', customDomainPrefix: 'multilingual' });
+        moved.meta.defaultLanguage = Multilingual;
+        moved.meta.description = webshop.meta.description;
+        await moved.save();
+        await linked.goto(`${WorkerData.urls.webshop}/nl/${moved.uri}`);
+        await linked.waitForURL(url => url.hostname === moved.domain);
+        await expect(linked.getByText('Welkom', { exact: true })).toBeVisible();
+
+        await visitor.getByRole('button', { name: 'Français' }).click();
+        await visitor.getByTestId('context-menu-item').filter({ hasText: 'Nederlands' }).click();
+        await expect(visitor.getByText('Welkom', { exact: true })).toBeVisible();
+        await expect(visitor.getByText('Bienvenue', { exact: true })).toHaveCount(0);
+    });
+});

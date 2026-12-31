@@ -105,7 +105,6 @@ import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Group } from '@stamhoofd/structures';
 import { EmailTemplate, EmailTemplateType } from '@stamhoofd/structures';
@@ -203,6 +202,10 @@ const editableList = computed(() => {
         && (!orgId || t.organizationId === orgId),
     );
 
+    const webshop = organization.value?.webshops.find(w => w.id === props.webshopId);
+    const organizationLanguage = organization.value ? organization.value.language : platform.value.language;
+    const fixedLanguage = webshop ? webshop.meta.getFixedLanguage(organizationLanguage) : organizationLanguage;
+
     // Create missing ones
     for (const type of props.types) {
         if (EmailTemplate.isSavedEmail(type)) {
@@ -224,7 +227,7 @@ const editableList = computed(() => {
                 // and add translations explicitly in the editor.
                 const seeded = EmailTemplate.create({});
                 if (defaultTemplate) {
-                    if (organization.value ? (organization.value.language === null) : (platform.value.language === null)) {
+                    if (fixedLanguage === null) {
                         // Multi lingual
                         seeded.subject = defaultTemplate.subject;
                         seeded.html = defaultTemplate.html;
@@ -234,7 +237,7 @@ const editableList = computed(() => {
                         seeded.language = defaultTemplate.language;
                     } else {
                         // Single language: use the right language
-                        const content = defaultTemplate.getContentForLanguage(organization.value?.language ?? platform.value.language ?? I18nController.shared.language);
+                        const content = defaultTemplate.getContentForLanguage(fixedLanguage);
                         seeded.subject = content.subject;
                         seeded.html = content.html;
                         seeded.text = content.text;

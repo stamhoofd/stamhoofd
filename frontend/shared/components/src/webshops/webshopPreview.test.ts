@@ -1,7 +1,9 @@
 import { PrivateWebshop, WebshopMetaData, WebshopPrivateMetaData, WebshopStatus } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { describe, expect, test } from 'vitest';
 
-import { createWebshopPreviewReadyMessage, createWebshopPreviewUpdateMessage, decodeWebshopPreviewUpdateMessage, forceWebshopOpenForPreview, isWebshopPreviewReadyMessage } from './webshopPreview.ts';
+import { createWebshopPreviewReadyMessage, createWebshopPreviewUpdateMessage, decodeWebshopPreviewUpdateMessage, forceWebshopOpenForPreview, getWebshopPreviewUrl, isWebshopPreviewReadyMessage, withWebshopPreviewLanguage } from './webshopPreview.ts';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 
 function createWebshop() {
     return PrivateWebshop.create({
@@ -17,6 +19,19 @@ describe('webshopPreview', () => {
 
         expect(decoded?.id).toBe(webshop.id);
         expect(decoded?.meta.title).toBe('Nog niet opgeslagen');
+    });
+
+    test.each([
+        ['the language of the organization', WebshopMetaData.create({})],
+        ['another language', WebshopMetaData.create({ defaultLanguage: Language.French })],
+        ['every language', WebshopMetaData.create({ defaultLanguage: Multilingual })],
+    ])('Opens the preview in %s before it is saved', (_, meta) => {
+        const url = getWebshopPreviewUrl('shop.example.com', PrivateWebshop.create({ meta }));
+
+        for (const saved of [WebshopMetaData.create({}), WebshopMetaData.create({ defaultLanguage: Language.English }), WebshopMetaData.create({ defaultLanguage: Multilingual })]) {
+            const webshop = withWebshopPreviewLanguage(PrivateWebshop.create({ meta: saved }), new URL(url).searchParams);
+            expect(webshop.meta.defaultLanguage).toBe(meta.defaultLanguage);
+        }
     });
 
     test('Leaves out the private settings of the webshop', () => {
