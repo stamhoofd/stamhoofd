@@ -102,8 +102,11 @@ const props = withDefaults(defineProps<{
     reservedSeats?: ReservedSeat[];
     /** Taken by the customer in another item of the cart */
     highlightSeats?: ReservedSeat[];
-    /** Without it, the plan only shows where `seats` are, such as for a ticket */
+    /** Without it and without `onClickSeat`, the plan only shows where `seats` are, such as for a ticket */
     setSeats?: ((seats: ReservedSeat[]) => void) | null;
+    /** For the occupancy: every seat can be clicked, also when it is occupied, and nothing is chosen */
+    onClickSeat?: ((seat: ReservedSeat) => void) | null;
+    onHoverSeat?: ((seat: ReservedSeat) => void) | null;
     /** What is charged for a category with the given extra price, when that is not the full price. No price is shown for 0. */
     getExtraCost?: (price: number) => number;
 }>(), {
@@ -113,6 +116,8 @@ const props = withDefaults(defineProps<{
     reservedSeats: () => [],
     highlightSeats: () => [],
     setSeats: null,
+    onClickSeat: null,
+    onHoverSeat: null,
     getExtraCost: (price: number) => price,
 });
 
@@ -142,7 +147,7 @@ const probes = useTemplateRef<HTMLSpanElement[]>('probes');
 const categoryProbes = useTemplateRef<HTMLSpanElement[]>('category-probes');
 const legend = useTemplateRef<HTMLDivElement>('legend');
 const zoomButtons = useTemplateRef<HTMLDivElement>('zoom-buttons');
-const readonly = computed(() => !props.setSeats);
+const readonly = computed(() => !props.setSeats && !props.onClickSeat);
 
 const scene = computed(() => buildScene(props.seatingPlan, props.masterplan));
 /** The size of most seats, because every zone can have its own */
@@ -551,11 +556,13 @@ let lastMove = 0;
 let fingerTurn = 0;
 let isTurning = false;
 const dragging = ref(false);
+let hoveredKey: string | null = null;
 const hovered = shallowRef<(Point & { text: string; below: boolean }) | null>(null);
 /** In the overview, where a click goes to that zone */
 const hoveredZone = ref<string | null>(null);
 
 function stopHover() {
+    hoveredKey = null;
     hovered.value = null;
     hoveredZone.value = null;
     requestDraw();
@@ -782,6 +789,10 @@ function onTap(point: Point) {
         showZone(zone.name, seat);
         return;
     }
+    if (props.onClickSeat) {
+        props.onClickSeat(toReservedSeat(seat));
+        return;
+    }
     toggleSeat(seat);
 }
 
@@ -836,7 +847,11 @@ function updateHover(point: Point) {
         requestDraw();
     }
     const seat = canSelect() && !covered ? findSeat(point, seatSize.value * camera.scale * 0.65) : null;
-    if (!seat || isOccupied(seat)) {
+    if (seat && seat.key !== hoveredKey) {
+        props.onHoverSeat?.(toReservedSeat(seat));
+    }
+    hoveredKey = seat?.key ?? null;
+    if (!seat || (isOccupied(seat) && !props.onClickSeat)) {
         hovered.value = null;
         return;
     }
@@ -1852,7 +1867,7 @@ onBeforeUnmount(() => {
     clearTimeout(ownSeatsTimeout);
 });
 
-watch([scene, selectedKeys, reservedKeys], requestDraw);
+watch([scene, selectedKeys, reservedKeys, highlightedKeys], requestDraw);
 watch(hasLights, () => {
     resizeCanvases();
     requestDraw();
