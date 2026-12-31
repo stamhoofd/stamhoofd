@@ -9,10 +9,12 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { EmailMocker } from '@stamhoofd/email';
 import type { Member, Organization, User } from '@stamhoofd/models';
-import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, Platform, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { Event, EventFactory, GroupFactory, Member as MemberModel, MemberFactory, OrganizationFactory, Platform, Registration, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
+import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
 import { appToUri, BooleanStatus, EventMeta, File, Image, MemberDetails, NamedObject, OrganizationEmail, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { AttendanceAnswer, AttendanceResult } from '@stamhoofd/structures/attendance/Attendance.js';
+import { MemberTrustStatus } from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
@@ -343,6 +345,46 @@ test.describe('Attendance', () => {
         await openMember('lotte', 'Lotte Peeters');
         await expect(page.getByRole('heading', { name: 'Lotte' }).last()).toBeVisible();
         await expect(box).toHaveCount(0);
+    });
+
+    test('an administrator confirms, declines or unsubscribes members who registered online', async ({ page }) => {
+        for (const member of [lotte, mats]) {
+            const registration = await Registration.select().where('memberId', member.id).first(true);
+            registration.registeredAt = new Date();
+            await registration.save();
+        }
+        const getTrust = async (member: Member) => (await MemberTrust.select().where('memberId', member.id).first(false))?.status ?? null;
+        await signIn(page, admin);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
+        const notice = page.getByTestId('new-member-notice');
+
+        await page.getByRole('button', { name: 'Open Lotte Peeters' }).click();
+        await expect(notice).toContainText('Lotte werd online ingeschreven');
+        await notice.getByTestId('confirm-member').click();
+        await expect(notice).toHaveCount(0);
+        expect(await getTrust(lotte)).toBe(MemberTrustStatus.Trusted);
+        await page.keyboard.press('Escape');
+
+        await page.getByRole('button', { name: 'Open Mats Peeters' }).click();
+        await expect(notice).toContainText('Mats werd online ingeschreven');
+        await notice.getByTestId('decline-member').click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Uitschrijven' }).click();
+        const checkout = page.getByTestId('save-view');
+        await expect(checkout).toContainText('Mats');
+        // Nothing changes until it is confirmed
+        await page.keyboard.press('Escape');
+        await expect(checkout).toHaveCount(0);
+        expect(await getTrust(mats)).toBeNull();
+
+        await notice.getByTestId('decline-member').click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Nog niet vertrouwen' }).click();
+        await expect(notice).toHaveCount(0);
+        expect(await getTrust(mats)).toBe(MemberTrustStatus.Declined);
+
+        // Can still be changed
+        await page.locator('.popup .button.icon.more:visible').first().click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Vertrouwen' }).click();
+        await expect.poll(() => getTrust(mats)).toBe(MemberTrustStatus.Trusted);
     });
 
     test('an administrator compares the attendance of the members in a table', async ({ page }) => {

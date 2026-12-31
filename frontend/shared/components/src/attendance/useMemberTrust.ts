@@ -1,6 +1,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
@@ -17,8 +18,10 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
     const owner = useRequestOwner();
     const details = ref(null) as Ref<MemberTrustDetails | null>;
     const saving = ref(false);
+    let lastRequest = 0;
 
     async function request(method: 'GET' | 'POST', memberId: string, body?: MemberTrustRequest) {
+        const id = ++lastRequest;
         const response = await context.value.authenticatedServer.request({
             method,
             path: `/organization/members/${memberId}/trust`,
@@ -27,26 +30,33 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
             shouldRetry: false,
             owner,
         });
-        // The view can already show another member
-        if (memberId === member.value.id) {
+        // The view can already show another member, or something newer
+        if (memberId === member.value.id && id === lastRequest) {
             details.value = response.data;
         }
     }
 
-    watch([() => member.value.id, isEnabled], async ([id, enabled]) => {
-        details.value = null;
-        if (!enabled) {
+    async function load() {
+        if (!isEnabled.value) {
             return;
         }
         try {
-            await request('GET', id);
+            await request('GET', member.value.id);
         } catch (error) {
             // The view works without it
             if (!Request.isNetworkError(error)) {
                 reportBrowserException('browser.attendance.trust', error);
             }
         }
+    }
+
+    watch([() => member.value.id, isEnabled], async () => {
+        details.value = null;
+        await load();
     }, { immediate: true });
+    // An administrator who registers a member also trusts them
+    useGlobalEventListener('members-added', load);
+    useGlobalEventListener('registrations-deleted', load);
 
     async function decide(trusted: boolean) {
         if (saving.value) {

@@ -449,6 +449,8 @@ const eventTypes = computed(() => {
     return allEventTypes.value.filter(({ id }) => allRoles.value.some(role => role.resources.get(PermissionsResourceType.EventTypes)?.has(id)));
 });
 
+const hasEventTypeAccess = computed(() => isOrganizationRole.value && allRoles.value.some(role => !!role.resources.get(PermissionsResourceType.EventTypes)?.size));
+
 const eventResources = computed(() => grantedResources(PermissionsResourceType.Events));
 
 const currentPeriodGroupIds = computed(() => new Set(organization.value?.period.groups.map(g => g.id)));
@@ -544,7 +546,7 @@ const showGroupsBox = computed(() => organization.value?.meta?.packages.useMembe
 
 const showCategoriesBox = computed(() => organization.value?.meta?.packages.useMembers || categoryResources.value.length > 0);
 
-const showEventsBox = computed(() => app === 'admin' || !!(organization.value?.meta.packages.useMembers && organization.value.meta.enableCalendar !== false) || eventResources.value.length > 0);
+const showEventsBox = computed(() => app === 'admin' || !!(organization.value?.meta.packages.useMembers && organization.value.meta.enableCalendar !== false) || eventResources.value.length > 0 || hasEventTypeAccess.value);
 
 const canAddEvents = computed(() => canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod));
 

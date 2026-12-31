@@ -135,10 +135,11 @@ test.each([
     { featureFlags: [eventTypesFeatureFlag], expected: ['Kamp', 'Repetitie'] },
     // Access that was given before can still be taken away
     { featureFlags: [attendanceFeatureFlag], expected: ['Kamp'] },
-])('shows the access to types of events with $featureFlags', ({ featureFlags, expected }) => {
+    { featureFlags: [attendanceFeatureFlag], enableCalendar: false, expected: ['Kamp'] },
+])('shows the access to types of events with $featureFlags (calendar: $enableCalendar)', ({ featureFlags, enableCalendar = true, expected }) => {
     TestUtils.setEnvironment('userMode', 'organization');
     const [camp, rehearsal] = ['Kamp', 'Repetitie'].map(name => OrganizationEventType.create({ name }));
-    const organization = createOrganization().patch({ meta: OrganizationMetaData.patch({ eventTypes: [camp, rehearsal] as any }) });
+    const organization = createOrganization().patch({ meta: OrganizationMetaData.patch({ enableCalendar, eventTypes: [camp, rehearsal] as any }) });
     const access = new Map([[PermissionsResourceType.EventTypes, new Map([[camp.id, ResourcePermissions.create({ level: PermissionLevel.Write })]])]]);
     renderView({ organization, featureFlags, role: PermissionRoleDetailed.create({ name: 'Leiding', resources: access }) });
 

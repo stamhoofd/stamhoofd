@@ -18,7 +18,7 @@
                 <EditNicknameButton v-if="hasWrite" :member="member" />
             </h1>
 
-            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="getBuilder().deleteRegistration([member])" />
+            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="unsubscribe" />
 
             <!-- Every tab gets the member through the attributes of SegmentedView -->
             <SegmentedView :initial-tab="initialTab" :tabs="tabs" v-bind="{ member }" @change="currentItem = $event" />
@@ -134,22 +134,31 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
-const canTrust = computed(() => !!organization.value
-    && showAttendance.value
+/** Someone is a member until the period of their group ended, or the organization started a new one: the same as in MemberTrustService. */
+const currentGroups = computed(() => !organization.value
+    ? []
+    : member.value.filterGroups({ types: [GroupType.Membership], organizationId: organization.value.id })
+            .filter(({ periodId, settings: { period } }) => periodId === organization.value!.period.period.id || !period || period.endDate >= new Date()));
+const canTrust = computed(() => showAttendance.value
     && auth.canAccessMemberOfOrganization(member.value, PermissionLevel.Write)
-    && member.value.filterRegistrations({ types: [GroupType.Membership], organizationId: organization.value.id }).length > 0);
+    && currentGroups.value.length > 0);
 const trust = useMemberTrust(member, canTrust);
 const attendances = useMemberAttendances();
 const picture = useTemplateRef('picture');
 const buildActions = useMemberActions();
 const { hasNickname, nickname, editText: nicknameText, edit: editNickname } = useMemberNickname(() => member.value);
 
-function getBuilder() {
+function getBuilder(groups = member.value.filterGroups({ currentPeriod: true, includePending: false })) {
     return buildActions({
         organizations: member.value.organizations,
-        groups: member.value.filterGroups({ currentPeriod: true, includePending: false }),
+        groups,
         forceWriteAccess: hasWrite.value,
     });
+}
+
+/** Only from this organization: a checkout can't change the registrations of more than one. */
+async function unsubscribe() {
+    await getBuilder(currentGroups.value).deleteRegistration([member.value]);
 }
 
 const objectFetcher = useMembersObjectFetcher();

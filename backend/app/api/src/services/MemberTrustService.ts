@@ -383,12 +383,14 @@ export class MemberTrustService {
             const other = find(otherId);
             if (!base || !other) {
                 const row = (base ?? other)!;
+                const withoutRow = members.filter((m) => m.id !== row.memberId);
                 if (
                     row.status === MemberTrustStatus.Unsubscribed &&
-                    current.has(base ? otherId : baseId) &&
-                    !current.has(row.memberId)
+                    (current.has(row.memberId)
+                        ? (await this.getTrusted(withoutRow, organizationId)).size > 0
+                        : withoutRow.some((m) => current.has(m.id)))
                 ) {
-                    // Only the double was unsubscribed
+                    // Only the double was unsubscribed. When the double registered again, the other one has to be trusted
                     await row.delete();
                 } else if (other) {
                     other.memberId = baseId;

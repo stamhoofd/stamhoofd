@@ -2422,8 +2422,11 @@ describe('AttendanceService', () => {
             [3, null, 'base', 3],
             [null, 3, 'other', 3],
             // Registered again after it
-            [3, null, 'both', 3],
-            [null, 3, 'both', 3],
+            [3, null, 'both recently', 3],
+            [null, 3, 'both recently', 3],
+            // Except when the other one is trusted already
+            [3, null, 'both', null],
+            [null, 3, 'both', null],
             // The last time counts
             [2, 3, 'nobody', 2],
             [3, 2, 'nobody', 2],
@@ -2434,15 +2437,19 @@ describe('AttendanceService', () => {
             'Merging keeps the right unsubscribe (%s and %s days ago, registered: %s)',
             async (baseDaysAgo, otherDaysAgo, registered, expected) => {
                 const { organization, group } = await init();
+                const isBoth = registered.startsWith('both');
+                const options = { registeredDaysAgo: registered === 'both recently' ? 30 : 100 };
                 const base = await createMember(
                     organization,
-                    ['base', 'both'].includes(registered) ? group : null,
+                    isBoth || registered === 'base' ? group : null,
                     'Amira',
+                    options,
                 );
                 const other = await createMember(
                     organization,
-                    ['other', 'both'].includes(registered) ? group : null,
+                    isBoth || registered === 'other' ? group : null,
                     'Amira',
+                    options,
                 );
                 for (const [{ member }, daysAgo] of [
                     [base, baseDaysAgo],
