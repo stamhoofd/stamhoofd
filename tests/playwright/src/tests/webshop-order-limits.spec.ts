@@ -14,6 +14,7 @@ import { OrderLimit, OrderLimitSelection } from '@stamhoofd/structures/webshops/
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
+import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 async function loginAs(page: Page, user: User) {
@@ -72,8 +73,7 @@ test.describe('Webshop order limits @webshop-order-limits', () => {
 
         // A new maximum for certain tickets needs at least one ticket
         await products.click();
-        await page.getByTestId('view-actions-more').last().click();
-        await page.getByTestId('context-menu-item-title').filter({ hasText: 'Maximum over tickets heen' }).click();
+        await chooseViewAction(page, 'Maximum over tickets heen');
         await page.getByTestId('order-limit-selection').click();
         await save.click();
         await expect(page.getByText('Duid minstens één ticket aan')).toBeVisible();

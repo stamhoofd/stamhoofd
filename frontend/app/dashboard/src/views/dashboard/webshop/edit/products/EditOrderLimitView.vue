@@ -3,8 +3,7 @@
         <STTitle :level="1">
             {{ title }}
         </STTitle>
-        <p>{{ simplerSetting }}</p>
-        <p>{{ description }}</p>
+        <p>{{ description }} {{ simplerSetting }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -95,8 +94,8 @@ const perPerson = props.webshop.meta.authType === WebshopAuthType.Required;
 const isTickets = props.webshop.meta.ticketType === WebshopTicketType.Tickets;
 const title = getOrderLimitTitle(props.webshop);
 const simplerSetting = isTickets
-    ? $t('Gebruik dit enkel als het maximum telt voor verschillende tickets samen. Wil je één ticket beperken? Doe dat dan bij de instellingen van dat ticket.')
-    : $t('Gebruik dit enkel als het maximum telt voor verschillende artikels samen. Wil je één artikel beperken? Doe dat dan bij de instellingen van dat artikel.');
+    ? $t('Geldt je maximum voor één ticket, en enkel per bestelling? Stel het dan in bij dat ticket zelf.')
+    : $t('Geldt je maximum voor één artikel, en enkel per bestelling? Stel het dan in bij dat artikel zelf.');
 const description = perPerson
     ? $t('Alle bestellingen van dezelfde persoon tellen samen.')
     // Most organizations don't have the setting to require a login
