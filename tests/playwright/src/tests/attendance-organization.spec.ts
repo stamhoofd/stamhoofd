@@ -216,10 +216,14 @@ test.describe('Attendance', () => {
         await expect.poll(async () => await getVisibility(mats)).toBe(false);
         await expect(question).toHaveCount(0);
 
-        await page.getByTestId('who-is-coming').getByRole('button').click();
-        await expect(page.getByText('1 anoniem lid')).toBeVisible();
-        await expect(page.getByText('Otter', { exact: true })).toBeVisible();
-        await page.goBack();
+        // The list has what was loaded when it opens, and that can still be from before the last choice
+        await expect(async () => {
+            await page.getByTestId('who-is-coming').getByRole('button').click();
+            await expect(page.getByText('Otter', { exact: true })).toBeVisible();
+            const isAnonymous = await page.getByText('1 anoniem lid').isVisible();
+            await page.goBack();
+            expect(isAnonymous).toBe(true);
+        }).toPass();
         await rows.filter({ hasText: 'Lotte' }).getByRole('radio', { name: 'Komt niet' }).check({ force: true });
         await page.getByRole('button', { name: 'Geen reden' }).click();
         await expect(page.getByRole('button', { name: 'Geen reden' })).toHaveCount(0);

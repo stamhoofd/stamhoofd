@@ -143,7 +143,8 @@
                 <STList>
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.CurrentPeriod, name: $t('%Zsg'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.All)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.All, name: $t('%ZsM'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
-                    <template v-if="hasEventTypes">
+                    <!-- National events are not managed through their type -->
+                    <template v-if="isOrganizationRole">
                         <ResourcePermissionRow v-for="eventType in eventTypes" :key="eventType.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: eventType.id, name: eventType.name, description: $t('Alle activiteiten van dit type'), type: PermissionsResourceType.EventTypes }" type="resource" @patch:role="addPatch" />
                         <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.EventTypes, patched, eventTypes)" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{...resource, description: $t('Alle activiteiten van dit type')}" type="resource" :unlisted="true" @patch:role="addPatch" />
                     </template>
@@ -275,7 +276,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { getGroupTypeName, getPermissionLevelName, getPermissionLevelNumber, getUnlistedResources, GroupType, hasJudicialRecordFeature, maximumPermissionlevel, PermissionRoleForResponsibility, PermissionsResourceKey, ResourcePermissions } from '@stamhoofd/structures';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
@@ -439,9 +440,14 @@ const groupResources = computed(() => grantedResources(PermissionsResourceType.G
 
 const categoryResources = computed(() => grantedResources(PermissionsResourceType.GroupCategories));
 
-const eventTypes = useEventTypes();
-// National events are not managed through their type
-const hasEventTypes = computed(() => isOrganizationRole.value && $feature(attendanceFeatureFlag));
+const allEventTypes = useEventTypes();
+const eventTypes = computed(() => {
+    if ($feature(eventTypesFeatureFlag)) {
+        return allEventTypes.value;
+    }
+    // Access that was given before keeps working, so it can still be taken away
+    return allEventTypes.value.filter(({ id }) => allRoles.value.some(role => role.resources.get(PermissionsResourceType.EventTypes)?.has(id)));
+});
 
 const eventResources = computed(() => grantedResources(PermissionsResourceType.Events));
 

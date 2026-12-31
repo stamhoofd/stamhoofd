@@ -40,9 +40,11 @@
         <p>{{ $t('Dit vullen we al in bij een nieuwe activiteit van dit type. Je kan het daar nog aanpassen.') }}</p>
         <STList>
             <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
-            <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
-            <AttendanceByMembersListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" v-model:days-before="attendanceDaysBefore" />
-            <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
+            <template v-if="hasAttendance">
+                <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
+                <AttendanceByMembersListItem v-if="attendanceEnabled && visible" v-model="attendanceByMembers" v-model:days-before="attendanceDaysBefore" />
+                <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
+            </template>
         </STList>
 
         <JumpToContainer :visible="!!location">
@@ -84,6 +86,7 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useValidation } from '#errors/useValidation.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useRequiredOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import AddressInput from '#inputs/AddressInput.vue';
@@ -99,6 +102,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { OrganizationEventType } from '@stamhoofd/structures';
 import { EventLocation, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import { EventTypeDefaults, PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -132,6 +136,7 @@ const present = usePresent();
 const errors = useErrors();
 const saving = ref(false);
 const deleting = ref(false);
+const hasAttendance = useFeatureFlag()(attendanceFeatureFlag);
 const { patch, patched, addPatch, hasChanges } = usePatch(props.type);
 
 const title = props.isBuiltIn ? props.type.name : (props.isNew ? $t('Nieuw type') : $t('Type bewerken'));
@@ -224,7 +229,9 @@ function openAccess() {
     present({
         components: [
             AsyncComponent(() => import('#admins/EditResourceRolesView.vue'), {
-                description: $t('Kies hier welke beheerdersrollen activiteiten van het type ‘{type}’ kunnen aanmaken, zien en bewerken. Om aanwezigheden op te nemen, heeft een beheerdersrol ook toegang tot de leden nodig.', { type: props.type.name }),
+                description: hasAttendance
+                    ? $t('Kies hier welke beheerdersrollen activiteiten van het type ‘{type}’ kunnen aanmaken, zien en bewerken. Om aanwezigheden op te nemen, heeft een beheerdersrol ook toegang tot de leden nodig.', { type: props.type.name })
+                    : $t('Kies hier welke beheerdersrollen activiteiten van het type ‘{type}’ kunnen aanmaken, zien en bewerken.', { type: props.type.name }),
                 resource: {
                     id: props.type.id,
                     name: props.type.name,

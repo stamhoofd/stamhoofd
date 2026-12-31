@@ -9,6 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { appToUri, OrganizationEventType, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { FakeFileStorage } from '../helpers/FakeFileStorage.js';
@@ -33,7 +34,7 @@ test.describe('Icon of an event type', () => {
         await STPackageService.updateOrganizationPackages(id);
         // With the packages in its meta
         const organization = (await Organization.getByID(id))!;
-        organization.privateMeta.featureFlags = [attendanceFeatureFlag];
+        organization.privateMeta.featureFlags = [eventTypesFeatureFlag];
         organization.meta.eventTypes = [OrganizationEventType.create({ name: 'Repetitie' })];
         await organization.save();
         const admin = await new UserFactory({ organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
@@ -47,9 +48,12 @@ test.describe('Icon of an event type', () => {
         const row = page.getByTestId('event-type-row');
         const picker = page.getByTestId('icon-picker');
 
-        const openTypes = async () => {
+        const openSettings = async () => {
             await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/instellingen`);
             await page.getByText('Ledenadministratie').first().click();
+        };
+        const openTypes = async () => {
+            await openSettings();
             await page.getByTestId('event-types-button').click();
         };
 
@@ -77,5 +81,19 @@ test.describe('Icon of an event type', () => {
         const { icon } = await getType();
         expect(icon).toMatchObject({ name: null, svg: null });
         expect(icon!.image!.resolutions).toHaveLength(1);
+
+        // Attendance has its own feature flag
+        const typesButton = page.getByTestId('event-types-button');
+        const attendanceButton = page.getByTestId('attendance-settings-button');
+        await openSettings();
+        await expect(typesButton).toBeVisible();
+        await expect(attendanceButton).toHaveCount(0);
+
+        await organization.refresh();
+        organization.privateMeta.featureFlags = [attendanceFeatureFlag];
+        await organization.save();
+        await openSettings();
+        await expect(attendanceButton).toBeVisible();
+        await expect(typesButton).toHaveCount(0);
     });
 });

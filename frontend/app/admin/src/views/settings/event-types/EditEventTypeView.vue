@@ -65,11 +65,11 @@ import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { PlatformEventType } from '@stamhoofd/structures';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { computed, ref } from 'vue';
 
 const errors = useErrors();
-const hasIcons = useFeatureFlag()(attendanceFeatureFlag);
+const hasIcons = useFeatureFlag()(eventTypesFeatureFlag);
 const saving = ref(false);
 const deleting = ref(false);
 

@@ -2,8 +2,8 @@ import type { Organization } from '../Organization.js';
 import type { Platform } from '../Platform.js';
 
 /**
- * Hides attendance and the settings of event types while they are being built: the platform turns it on for itself, or
- * an organization turns it on for itself. Members can't read the flags of an organization, only `hasAttendance`.
+ * Hides attendance while it is being built: the platform turns it on for itself, or an organization turns it on for
+ * itself. Members can't read the flags of an organization, only `hasAttendance`.
  */
 export const attendanceFeatureFlag = 'attendance';
 

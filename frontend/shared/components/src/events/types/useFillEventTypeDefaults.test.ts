@@ -29,11 +29,11 @@ beforeEach(() => {
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
-function setup({ typeId = rehearsal.id, organizationId = organization.id as string | null, loaded = organization as Organization | null } = {}) {
+function setup({ typeId = rehearsal.id, organizationId = organization.id as string | null, loaded = organization as Organization | null, hasAttendance = true, hasEventTypes = true } = {}) {
     const event = Event.create({ organizationId, typeId });
     const { patched, addPatch } = usePatch(event);
     const eventOrganization = ref(loaded) as Ref<Organization | null>;
-    const { locationFillCount, isUntouched } = effectScope().run(() => useFillEventTypeDefaults({ event: patched, organization: eventOrganization, addPatch }))!;
+    const { locationFillCount, isUntouched } = effectScope().run(() => useFillEventTypeDefaults({ event: patched, organization: eventOrganization, hasAttendance, hasEventTypes, addPatch }))!;
 
     return {
         eventOrganization,
@@ -123,6 +123,12 @@ test('starts with whether the organization shows who is coming', () => {
     expect(setup().showAttendances()).toBe(true);
     const hidden = organization.patch({ meta: OrganizationMetaData.patch({ showAttendances: false }) });
     expect(setup({ loaded: hidden }).showAttendances()).toBe(false);
+});
+
+test('only fills in whether the organization shows who is coming when it has attendance', () => {
+    const hidden = organization.patch({ meta: OrganizationMetaData.patch({ showAttendances: false }) });
+    expect(setup({ loaded: hidden, hasAttendance: false }).showAttendances()).toBe(true);
+    expect(setup({ loaded: hidden, hasEventTypes: false }).showAttendances()).toBe(false);
 });
 
 test('waits until the organization is loaded', async () => {

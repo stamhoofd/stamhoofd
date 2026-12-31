@@ -10,6 +10,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { Event, EventLocation, EventMeta, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformEventType, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -28,17 +29,17 @@ beforeEach(() => {
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
-function setup({ event: eventData = {}, props, flag = true, permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null }: {
+function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null }: {
     event?: Partial<Event>;
     props: { isNew: boolean; fillTypeDefaults?: boolean };
-    flag?: boolean;
+    flags?: string[];
     permissions?: Permissions;
     globalPermissions?: Permissions | null;
 }) {
     const organization = Organization.create({
         name: 'Demokoor',
         meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert] }),
-        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flag ? [attendanceFeatureFlag] : [] }),
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flags }),
     });
     const event = Event.create({ name: 'Voorjaarsconcert', organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
     const context = new SessionContext(organization, Platform.create({ config: PlatformConfig.create({ eventTypes: [camp] }) }));
@@ -126,12 +127,27 @@ test('an existing activity keeps its deleted type and its values', async () => {
     expect(valuesOf(await saved())).toEqual({ typeId: 'deleted', attendanceEnabled: false, attendanceByMembers: true, visible: false, location: null });
 });
 
-test('without the feature flag nothing is filled in', async () => {
-    setup({ props: newActivity, flag: false });
+test('without the feature flags nothing is filled in', async () => {
+    setup({ props: newActivity, flags: [] });
     await expect.element(page.getByRole('combobox')).toHaveValue(rehearsal.id);
     expect(page.getByTestId('event-type').elements()).toHaveLength(0);
     expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
     expect(page.getByText($t('%8a'), { exact: true }).elements()).toHaveLength(0);
+});
+
+test('with only types of activities, the other defaults of a type are filled in without attendance', async () => {
+    const { saved } = setup({ props: newActivity, flags: [eventTypesFeatureFlag] });
+    await expect.element(typeDropdown()).toHaveTextContent('Repetitie');
+    expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
+    expect(valuesOf(await saved())).toEqual({ typeId: rehearsal.id, attendanceEnabled: false, attendanceByMembers: true, visible: false, location: 'Zaal De Kring' });
+});
+
+test('with only attendance, the defaults of a type are not filled in', async () => {
+    const { saved } = setup({ props: newActivity, flags: [attendanceFeatureFlag] });
+    await expect.element(page.getByRole('combobox')).toHaveValue(rehearsal.id);
+    expect(typeDropdown().elements()).toHaveLength(0);
+    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    expect(valuesOf(await saved())).toEqual({ typeId: rehearsal.id, attendanceEnabled: true, attendanceByMembers: true, visible: true, location: null });
 });
 
 test('a national activity only has the types of the platform, and no attendance', async () => {

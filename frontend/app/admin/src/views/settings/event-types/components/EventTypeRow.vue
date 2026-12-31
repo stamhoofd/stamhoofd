@@ -25,11 +25,11 @@
 import EventTypeThumbnail from '@stamhoofd/components/events/types/EventTypeThumbnail.vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import type { PlatformEventType } from '@stamhoofd/structures';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 
 defineProps<{
     type: PlatformEventType;
 }>();
 
-const hasIcons = useFeatureFlag()(attendanceFeatureFlag);
+const hasIcons = useFeatureFlag()(eventTypesFeatureFlag);
 </script>

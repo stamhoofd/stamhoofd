@@ -50,6 +50,7 @@ import InfiniteObjectFetcherEnd from '@stamhoofd/components/tables/InfiniteObjec
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Event, isEqualFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, ref, watchEffect } from 'vue';
@@ -158,11 +159,13 @@ watchEffect(() => {
 });
 
 function getRequiredFilter(): StamhoofdFilter | null {
+    const hasAttendance = hasAttendanceFeature({ platform: platform.value })
+        || organizations.value.some(organization => hasAttendanceFeature({ platform: platform.value, organization }));
     const filter: StamhoofdFilter = {
         '$or': [
             { startDate: { $gt: new Date() } },
             // Members can still answer
-            { 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null },
+            ...(hasAttendance ? [{ 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
         ],
         'meta.visible': true,
     };

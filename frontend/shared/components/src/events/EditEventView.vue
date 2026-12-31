@@ -15,7 +15,7 @@
             </STInputBox>
 
             <STInputBox v-if="eventTypes.length > 1" error-fields="type" :error-box="errors.errorBox" :title="$t(`%1B`)">
-                <STDropdown v-if="hasAttendance" v-model="typeId" width="full" :options="typeOptions" :label="$t(`%1B`)" data-testid="event-type" />
+                <STDropdown v-if="hasEventTypes" v-model="typeId" width="full" :options="typeOptions" :label="$t(`%1B`)" data-testid="event-type" />
                 <Dropdown v-else v-model="typeId">
                     <option v-for="t of eventTypes" :key="t.id" :value="t.id">
                         {{ t.name }}
@@ -327,6 +327,7 @@ import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { Organization } from '@stamhoofd/structures';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Event, EventLocation, EventMeta, getEventTypes, PlatformEventType, ResolutionRequest } from '@stamhoofd/structures';
@@ -382,7 +383,9 @@ const organization = useOrganization();
 const present = usePresent();
 const platform = usePlatform();
 const eventPermissions = useEventPermissions();
-const hasAttendance = useFeatureFlag()(attendanceFeatureFlag);
+const getFeatureFlag = useFeatureFlag();
+const hasAttendance = getFeatureFlag(attendanceFeatureFlag);
+const hasEventTypes = getFeatureFlag(eventTypesFeatureFlag);
 
 const { externalOrganization, choose: chooseOrganizer } = useExternalOrganization(
     computed({
@@ -483,8 +486,8 @@ watchEffect(() => {
     }
 });
 
-const { locationFillCount, isUntouched } = props.fillTypeDefaults && hasAttendance
-    ? useFillEventTypeDefaults({ event: patched, organization: externalOrganization, addPatch })
+const { locationFillCount, isUntouched } = props.fillTypeDefaults && (hasAttendance || hasEventTypes)
+    ? useFillEventTypeDefaults({ event: patched, organization: externalOrganization, hasAttendance, hasEventTypes, addPatch })
     : { locationFillCount: 0, isUntouched: () => false };
 
 const name = computed({

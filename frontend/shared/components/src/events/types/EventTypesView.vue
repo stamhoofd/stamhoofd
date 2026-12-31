@@ -37,10 +37,12 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useRequiredOrganization } from '#hooks/useOrganization.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { getEventTypeDefaults, getEventTypes, OrganizationEventType } from '@stamhoofd/structures';
 import type { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
@@ -57,6 +59,7 @@ const isPlatform = STAMHOOFD.userMode === 'platform';
 const organization = useRequiredOrganization();
 const platform = usePlatform();
 const present = usePresent();
+const hasAttendance = useFeatureFlag()(attendanceFeatureFlag);
 
 const groups = computed(() => {
     const ownTypes = organization.value.meta.eventTypes;
@@ -91,7 +94,7 @@ const groups = computed(() => {
 
 function getDefaultsText({ attendanceEnabled, visible, location }: EventTypeDefaults) {
     return [
-        attendanceEnabled ? $t('Aanwezigheden') : '',
+        hasAttendance && attendanceEnabled ? $t('Aanwezigheden') : '',
         location ? (location.name || location.address?.shortString()) : '',
         visible ? '' : $t('Niet zichtbaar in de kalender'),
     ].filter(text => !!text).join(' · ') || $t('Niets vooraf ingevuld');

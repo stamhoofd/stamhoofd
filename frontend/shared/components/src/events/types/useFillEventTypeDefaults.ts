@@ -21,10 +21,13 @@ function isSameEvent(a: Event, b: Event) {
  * Fills in the defaults of the type and the organization in a new event, again every time those change. A value that differs from
  * what we filled in was changed by the user, so it stays.
  */
-export function useFillEventTypeDefaults({ event, organization, addPatch }: {
+export function useFillEventTypeDefaults({ event, organization, hasAttendance, hasEventTypes, addPatch }: {
     event: Ref<Event>;
     /** The organization of the event. Null while it is loading and for national events. */
     organization: Ref<Organization | null>;
+    /** Without attendance or types of events, we don't fill in the values that belong to it. */
+    hasAttendance: boolean;
+    hasEventTypes: boolean;
     addPatch: (patch: AutoEncoderPatchType<Event> | { meta: AutoEncoderPatchType<EventMeta> }) => void;
 }) {
     const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location } = event.value.meta;
@@ -39,13 +42,29 @@ export function useFillEventTypeDefaults({ event, organization, addPatch }: {
 
         const { meta, typeId, organizationId } = event.value;
         const eventOrganization = organizationId === null ? null : organization.value;
-        const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, visible, location } = getEventTypeDefaults(typeId, eventOrganization);
-        const defaults: DefaultValues = { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, visible, location, showAttendances: eventOrganization?.meta.showAttendances ?? true };
+        const typeDefaults = getEventTypeDefaults(typeId, eventOrganization);
+        const defaults: DefaultValues = { ...filled };
+
+        if (hasEventTypes) {
+            defaults.visible = typeDefaults.visible;
+            defaults.location = typeDefaults.location;
+        }
+
+        if (hasEventTypes && hasAttendance) {
+            defaults.attendanceEnabled = typeDefaults.attendanceEnabled;
+            defaults.attendanceByMembers = typeDefaults.attendanceByMembers;
+            defaults.attendanceDaysBefore = typeDefaults.attendanceDaysBefore;
+        }
+
+        if (hasAttendance) {
+            defaults.showAttendances = eventOrganization?.meta.showAttendances ?? true;
+        }
+
         const patch = EventMeta.patch({});
 
         if (meta.attendanceDaysBefore === filled.attendanceDaysBefore) {
-            patch.attendanceDaysBefore = attendanceDaysBefore;
-            filled.attendanceDaysBefore = attendanceDaysBefore;
+            patch.attendanceDaysBefore = defaults.attendanceDaysBefore;
+            filled.attendanceDaysBefore = defaults.attendanceDaysBefore;
         }
 
         for (const key of ['attendanceEnabled', 'attendanceByMembers', 'showAttendances', 'visible'] as const) {

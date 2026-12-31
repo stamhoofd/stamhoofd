@@ -1,8 +1,9 @@
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { Organization, OrganizationEventType, OrganizationMetaData, Platform } from '@stamhoofd/structures';
+import { Organization, OrganizationEventType, OrganizationMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
 import { EventTypeDefaults, PlatformEventTypeSettings } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -19,7 +20,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?: boolean }, meta: Partial<OrganizationMetaData> = {}) {
+function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?: boolean }, meta: Partial<OrganizationMetaData> = {}, featureFlags = [attendanceFeatureFlag]) {
     const organization = Organization.create({ name: 'Demokoor', meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert], ...meta }) });
     const request = vi.fn(({ body }: { body: Organization }) => Promise.resolve({ data: organization.patch(body) }));
     const pop = vi.fn().mockResolvedValue(undefined);
@@ -30,7 +31,7 @@ function setup(props: { type: OrganizationEventType; isNew?: boolean; isBuiltIn?
         props: { isNew: false, isBuiltIn: false, ...props },
         global: {
             provide: {
-                $context: { organization, platform: Platform.create({}), authenticatedServer: { request }, updateOrganization: vi.fn(), fetchOrganization },
+                $context: { organization, platform: Platform.create({ config: PlatformConfig.create({ featureFlags }) }), authenticatedServer: { request }, updateOrganization: vi.fn(), fetchOrganization },
                 reactive_navigation_pop: pop,
                 reactive_navigation_dismiss: vi.fn(),
                 reactive_navigation_present: present,
@@ -170,4 +171,13 @@ test('keeps what another administrator changed on a built-in type in the meantim
     const { platformEventTypes } = await saved();
     expect(platformEventTypes).toHaveLength(1);
     expect(platformEventTypes[0]).toMatchObject({ color: '#ff0000', defaults: { attendanceEnabled: true } });
+});
+
+test('without attendance a type has no defaults for it, but keeps the ones that were saved', async () => {
+    const type = OrganizationEventType.create({ name: 'Kamp', defaults: EventTypeDefaults.create({ attendanceEnabled: true }) });
+    const { save, saved } = setup({ type }, { eventTypes: [type] }, []);
+    expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
+    await page.getByTestId('visible').click();
+    await save();
+    expect((await saved()).eventTypes[0].defaults).toMatchObject({ visible: false, attendanceEnabled: true });
 });
