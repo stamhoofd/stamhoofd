@@ -11,6 +11,7 @@ import { Webshop, WebshopDiscountCode } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DiscountCode, PrivateDiscountCode } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 
 import { Context } from '../../../../helpers/Context.js';
 
@@ -58,7 +59,6 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
         const discountCodes: WebshopDiscountCode[] = [];
         const puts = request.body.getPuts();
 
-        // Updating discoutn codes should happen in the stock queue (because they are also edited when placing orders)
         const patchDiscountCodes = async () => {
             if (puts.length > 0) {
                 const existingDiscountCodes = await WebshopDiscountCode.select()
@@ -69,7 +69,7 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
                     throw new SimpleError({
                         code: 'too_many_discount_codes',
                         message: 'Too many discount codes',
-                        human: $t('%1e4', { max: DiscountCode.maxPerWebshop }),
+                        human: $t('%1e4', { max: Formatter.integer(DiscountCode.maxPerWebshop) }),
                     });
                 }
 
@@ -79,9 +79,16 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
                 if (codes.some((code) => code.length === 0)) {
                     throw emptyCodeError();
                 }
-                const lowercased = codes.map((code) => code.toLowerCase());
+                const seen = new Set<string>();
                 const duplicate =
-                    codes.find((_, index) => lowercased.indexOf(lowercased[index]) !== index) ??
+                    codes.find((code) => {
+                        const lowercased = code.toLowerCase();
+                        if (seen.has(lowercased)) {
+                            return true;
+                        }
+                        seen.add(lowercased);
+                        return false;
+                    }) ??
                     (
                         await WebshopDiscountCode.where({
                             webshopId: webshop.id,
@@ -184,8 +191,10 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
                 await model.delete();
             }
         };
+        // Not in the stock queue: orders would wait for an import. Placing an order only changes the usageCount, in one query,
+        // and here only the changed columns are saved.
         await QueueHandler.schedule({
-            queue: 'webshop-stock',
+            queue: 'webshop-discount-codes',
             id: request.params.id,
             handler: patchDiscountCodes,
         });

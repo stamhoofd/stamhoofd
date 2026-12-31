@@ -20,7 +20,7 @@
                 </h3>
             </STListItem>
 
-            <STListItem v-for="code of filteredCandidates" :key="code.id" class="left-center" :selectable="true" element-name="label">
+            <STListItem v-for="code of filteredCandidates.slice(0, maxVisible)" :key="code.id" class="left-center" :selectable="true" element-name="label">
                 <template #left>
                     <Checkbox :model-value="selectedIds.has(code.id)" @update:model-value="(value: boolean) => toggle(code.id, value)" />
                 </template>
@@ -33,11 +33,14 @@
                 </p>
             </STListItem>
         </STList>
+        <p v-if="filteredCandidates.length > maxVisible" class="info-box">
+            {{ $t('Je ziet de eerste {visible} van {total} kortingscodes. Zoek om andere te vinden.', { visible: maxVisible.toString(), total: Formatter.integer(filteredCandidates.length) }) }}
+        </p>
 
-        <p v-else-if="candidates.length === 0" class="info-box">
+        <p v-if="candidates.length === 0" class="info-box">
             {{ $t('%1ed') }}
         </p>
-        <p v-else class="info-box">
+        <p v-else-if="filteredCandidates.length === 0" class="info-box">
             {{ $t('%1eF') }}
         </p>
     </SaveView>
@@ -54,6 +57,7 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Discount } from '@stamhoofd/structures';
 import { PrivateDiscountCode } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { computed, ref } from 'vue';
 
@@ -62,6 +66,9 @@ const props = defineProps<{
     discountCodes: PrivateDiscountCode[];
     saveHandler: (patch: PatchableArrayAutoEncoder<PrivateDiscountCode>) => void;
 }>();
+
+// Thousands of rows would freeze the page
+const maxVisible = 100;
 
 const pop = usePop();
 const selectedIds = ref<Set<string>>(new Set());
@@ -107,7 +114,8 @@ function toggleAll(value: boolean) {
 }
 
 function save() {
-    const arr: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+    // Not with addPatch: that searches all earlier changes, which freezes the page for thousands of codes
+    const changes: PatchableArrayAutoEncoder<PrivateDiscountCode>['changes'] = [];
 
     for (const target of candidates.value) {
         if (!selectedIds.value.has(target.id)) {
@@ -125,17 +133,17 @@ function save() {
             discounts.addPut(cloned);
         }
 
-        arr.addPatch(PrivateDiscountCode.patch({
+        changes.push({ patch: PrivateDiscountCode.patch({
             id: target.id,
             description: props.discountCode.description,
             maximumUsage: props.discountCode.maximumUsage,
             discounts,
             unlockedProductIds: [...props.discountCode.unlockedProductIds] as any,
             unlockedSeatCategories: props.discountCode.unlockedSeatCategories,
-        }));
+        }) });
     }
 
-    props.saveHandler(arr);
+    props.saveHandler(new PatchableArray(changes));
     pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 </script>

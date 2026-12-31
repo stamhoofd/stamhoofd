@@ -23,7 +23,10 @@ export class SeatCategoryReference extends AutoEncoder {
 }
 
 export class DiscountCode extends AutoEncoder {
-    static readonly maxPerWebshop = 1000;
+    /**
+     * Enough for an own code for every student of a large school
+     */
+    static readonly maxPerWebshop = 100_000;
 
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;

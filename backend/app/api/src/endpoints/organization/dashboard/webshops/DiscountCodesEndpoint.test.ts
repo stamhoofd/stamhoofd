@@ -20,6 +20,7 @@ import {
     SeatCategoryReference,
     SortItemDirection,
 } from '@stamhoofd/structures';
+import { QueueHandler } from '@stamhoofd/queues';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -410,8 +411,31 @@ describe('Endpoint.WebshopDiscountCodes', () => {
         expect(await patchCode({ unlockedSeatCategories: [] })).toEqual([]);
     });
 
-    test('rejects PUTs that would push a webshop past the discount code cap, while allowing patches', async () => {
-        await createManyDiscountCodes(DiscountCode.maxPerWebshop);
+    test('does not use the queue of the orders, so they never wait for an import', async () => {
+        const body: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+        body.addPut(PrivateDiscountCode.create({ code: 'NO-QUEUE' }));
+
+        let finishOrder!: () => void;
+        const order = QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: webshop.id,
+            handler: () => new Promise<void>((resolve) => (finishOrder = resolve)),
+        });
+        expect((await patch(body)).body[0].code).toBe('NO-QUEUE');
+        finishOrder();
+        await order;
+    });
+
+    test('rejects PUTs that would push a webshop past the discount code cap, while allowing patches', async ({
+        onTestFinished,
+    }) => {
+        const limited = DiscountCode as { maxPerWebshop: number };
+        const { maxPerWebshop } = limited;
+        limited.maxPerWebshop = 5;
+        onTestFinished(() => {
+            limited.maxPerWebshop = maxPerWebshop;
+        });
+        await createManyDiscountCodes(limited.maxPerWebshop);
         const existing = (await WebshopDiscountCode.where({ webshopId: webshop.id }))[0];
 
         const patchOnlyBody: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();

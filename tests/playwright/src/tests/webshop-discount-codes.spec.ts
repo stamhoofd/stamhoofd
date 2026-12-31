@@ -516,34 +516,40 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         expect(await page.evaluate(id => (JSON.parse(localStorage.getItem(id + '-checkout')!).data.cart.items as unknown[]).length, webshop.id)).toBe(0);
     });
 
-    test('imports which hidden tickets a code shows', async ({ page }) => {
+    test('imports which hidden tickets and reserved seats a code unlocks', async ({ page }) => {
         const organization = await createWebshopOrganization('ImportUnlocks');
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Import unlocks ${WorkerData.id}`,
             ticketType: WebshopTicketType.Tickets,
+            withSeatingPlan: true,
             buildProducts: () => [
                 Product.create({ name: 'Openbaar', type: ProductType.Ticket }),
                 Product.create({ name: 'Rondleiding eerste jaar', type: ProductType.Ticket, hidden: true }),
                 Product.create({ name: 'Stagebeurs derde jaar', type: ProductType.Ticket, hidden: true }),
             ],
         });
+        const plan = webshop.meta.seatingPlans[0];
+        plan.categories = [SeatingPlanCategory.create({ id: '1', name: 'Gewone plaatsen' }), SeatingPlanCategory.create({ id: '2', name: 'Rolstoelgebruikers', adminOnly: true })];
+        await webshop.save();
         await loginAs({ page, user: await createAdmin(organization) });
         await openDiscountCodes(page, organization, webshop.meta.name);
         await new TableHelper(page).clickAction('Importeren');
         const importView = page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Kortingscodes importeren' }) });
         const upload = async (rows: string[]) => {
-            await importView.locator('input[type="file"]').setInputFiles({ name: 'codes.csv', mimeType: 'text/csv', buffer: Buffer.from(['Code,Verborgen tickets', ...rows].join('\n') + '\n', 'utf-8') });
+            await importView.locator('input[type="file"]').setInputFiles({ name: 'codes.csv', mimeType: 'text/csv', buffer: Buffer.from(['Code,Verborgen tickets,Voorbehouden zetels', ...rows].join('\n') + '\n', 'utf-8') });
             await importView.getByTestId('save-button').first().click();
         };
-        await upload(['A,Rondleiding zesde jaar']);
+        await upload(['A,Rondleiding zesde jaar,Gewone plaatsen']);
         await expect(importView).toContainText('Er bestaat geen ticket met de naam Rondleiding zesde jaar');
+        await expect(importView).toContainText('Er bestaat geen voorbehouden zetelcategorie met de naam Gewone plaatsen');
         expect(await WebshopDiscountCode.where({ webshopId: webshop.id })).toHaveLength(0);
 
-        await upload(['A,"Rondleiding eerste jaar; stagebeurs derde jaar"', 'B,']);
+        await upload(['A,"Rondleiding eerste jaar; stagebeurs derde jaar",', 'B,,Rolstoelgebruikers']);
         await expect(importView).not.toBeVisible();
         const codes = await WebshopDiscountCode.where({ webshopId: webshop.id });
-        expect(new Map(codes.map(c => [c.code, c.unlockedProductIds]))).toEqual(new Map([['A', [webshop.products[1].id, webshop.products[2].id]], ['B', []]]));
+        const imported = codes.map(c => [c.code, c.unlockedProductIds, c.unlockedSeatCategories?.map(r => r.categoryId)] as const).sort((a, b) => a[0].localeCompare(b[0]));
+        expect(imported).toEqual([['A', [webshop.products[1].id, webshop.products[2].id], []], ['B', [], ['2']]]);
     });
 
     test('a code makes reserved seats available', async ({ page, browser }) => {
