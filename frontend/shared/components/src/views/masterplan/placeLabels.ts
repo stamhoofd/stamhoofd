@@ -158,7 +158,7 @@ export function separateBoxes(boxes: (Point & { width: number; height: number })
     }
 }
 
-export type ZoneName = { width: number; height: number; seats: Point[] };
+export type ZoneName = { width: number; height: number; seats: Point[]; /** The seats stand around a table, so the name belongs in the middle, even when it covers some of them */ hasTable?: boolean };
 
 /** Not with Math.hypot, which is a lot slower */
 function getLength(x: number, y: number) {
@@ -243,9 +243,17 @@ export function placeZoneNames(names: ZoneName[], seatRadius: number, taken: Rec
             return { left: x - name.width / 2, right: x + name.width / 2, top: y - name.height / 2, bottom: y + name.height / 2 };
         };
 
+        // Tables stand close together and look the same
+        const clearance = name.hasTable ? 12 : 2;
+
         // A wall or a few seats behind a name are less confusing than a name far away from its zone
         let best: { rect: Rect; cost: number; covered: number } | null = null;
-        for (let i = 0; i < 24; i++) {
+        const onTable = getRect(0, 0);
+        // Around a small table it would hide most of the seats
+        if (name.hasTable && countWithin(onTable, seats, 1) <= name.seats.length / 3 && !occupied.some(o => overlaps(o, onTable))) {
+            best = { rect: onTable, cost: 0, covered: countWithin(onTable, seats, margin) };
+        }
+        for (let i = 0; i < 24 && best?.cost !== 0; i++) {
             // Further away it only becomes worse
             for (let distance = 0; distance <= furthest && (!best || 0.15 * distance < best.cost); distance += 4) {
                 const rect = getRect(i / 12 * Math.PI, distance);
@@ -263,7 +271,7 @@ export function placeZoneNames(names: ZoneName[], seatRadius: number, taken: Rec
                 const other = getNearestDistance(rect, others);
                 const crossesWall = countWithin(rect, wallClusters, 5) > 0;
                 // Closer to another zone it looks like the name of that one
-                const cost = minimumCost + (other < own + 2 ? 90 + 6 * (own + 2 - other) : 0) + (crossesWall ? 40 : 0) + coveredOwn * 70 + coveredOthers * 150;
+                const cost = minimumCost + (other < own + clearance ? 90 + 6 * (own + clearance - other) : 0) + (crossesWall ? 40 : 0) + coveredOwn * 70 + coveredOthers * 150;
                 if (!best || cost < best.cost) {
                     best = { rect, cost, covered };
                 }

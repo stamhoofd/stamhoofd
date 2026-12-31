@@ -554,7 +554,7 @@ function previewTicket() {
 
     const seatingPlan = product.seatingPlanId ? webshop.value.meta.seatingPlans.find(s => s.id === product.seatingPlanId) : null;
     const section = seatingPlan ? seatingPlan.sections[0] : null;
-    const row = section ? section.rows.filter(r => r.label && r.seatCount > 0)[Math.floor(section.rows.filter(r => r.label && r.seatCount > 0).length / 2)] : null;
+    const row = section ? section.rows.filter(r => r.seatCount > 0)[Math.floor(section.rows.filter(r => r.seatCount > 0).length / 2)] : null;
     const seat = row ? row.seats.filter(s => s.isValidSeat)[Math.floor(row.seats.filter(s => s.isValidSeat).length / 2)] : null;
 
     const reservedSeat = seat

@@ -1,10 +1,13 @@
 <template>
     <svg class="zone-seats-preview" :viewBox="viewBox" role="img" :aria-label="$t('%ae5')">
-        <template v-if="!small">
+        <g :transform="upsideDown ? 'rotate(180)' : undefined">
+            <MasterplanTables :section="section" :zone="enlarged" />
+        </g>
+        <template v-if="!small && !isFullCircle(zone)">
             <text v-for="(label, index) of rowLabels" :key="'row-' + index" :x="label.x" :y="label.y" class="row" :style="{ fontSize: rowFontSize + 'px' }">{{ label.text }}</text>
         </template>
         <g v-for="(seat, index) of seats" :key="index">
-            <path :d="getSeatPath(seat)" />
+            <path :d="getSeatPath(seat)" class="preview-seat" />
             <text v-if="numbers" :x="seat.x" :y="seat.y + 1" :style="{ fontSize: numberFontSize * getNumberScale(seat.seat.label) + 'px' }">{{ seat.seat.label }}</text>
         </g>
     </svg>
@@ -12,7 +15,9 @@
 
 <script lang="ts" setup>
 import { getLocalSeats, getNormalScale, getNumberScale, getPlace, getRowEnds, getSeatPath, scaleZone } from '@stamhoofd/components/views/masterplan/geometry.ts';
+import MasterplanTables from '@stamhoofd/components/views/masterplan/MasterplanTables.vue';
 import type { SeatingMasterplanZone, SeatingPlanSection } from '@stamhoofd/structures';
+import { isFullCircle } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -60,7 +65,7 @@ const viewBox = computed(() => {
     width: 100%;
     height: 100%;
 
-    path {
+    .preview-seat {
         fill: $color-background;
         stroke: $color-border;
         stroke-width: 1;

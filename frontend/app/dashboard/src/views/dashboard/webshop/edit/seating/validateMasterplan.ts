@@ -3,6 +3,8 @@ import type { ReservedSeat, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, 
 import { SeatingMasterplanElementType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
+import { hasNoRowLabels } from './numbering.ts';
+
 function getSeats(row: SeatingPlanRow) {
     return row.seats.filter(s => !s.isSpace);
 }
@@ -19,10 +21,30 @@ export function hasValidSizes({ masterplan, sections }: SeatingPlan) {
     }
     const { zones, elements } = masterplan ?? { zones: [], elements: [] };
     // The rows never go around more than one circle
-    const isValidCurve = (radius: number | null, width: number) => radius === null || (radius > 0 && width / radius <= 2 * Math.PI);
+    const isValidCurve = (radius: number | null, width: number) => radius === null || (radius > 0 && width / radius <= 2 * Math.PI + 1e-6);
     return zones.every(z => z.width > 0 && z.height > 0 && isValidCurve(z.radius, z.width) && z.seatGap >= 0 && z.seatGap <= 100 && Math.abs(z.skew) < 90)
         // A straight line has no width or no height
         && elements.every(e => (e.type === SeatingMasterplanElementType.Line ? e.points.length > 1 : e.width > 0 && e.height > 0) && Math.abs(e.skew) < 90);
+}
+
+/** Without a row the number is the only name of a seat, so it can exist only once in all zones without rows */
+function getProblemWithoutRowLabels(section: SeatingPlanSection, seatingPlan: SeatingPlan): string | null {
+    const labels = section.rows.flatMap(getSeats).map(s => s.label);
+    if (labels.some(l => !Formatter.slug(l))) {
+        return $t('Er staat een zetel zonder nummer in deze zone.');
+    }
+    const duplicate = findDuplicate(labels);
+    if (duplicate !== undefined) {
+        return $t('Zetel {seat} komt twee keer voor in deze zone. Zonder rijen heeft elke zetel een ander nummer nodig.', { seat: duplicate });
+    }
+    const slugs = new Set(labels.map(l => Formatter.slug(l)));
+    for (const other of seatingPlan.sections.filter(s => s.id !== section.id && hasNoRowLabels(s.rows))) {
+        const seat = other.rows.flatMap(getSeats).find(s => slugs.has(Formatter.slug(s.label)));
+        if (seat) {
+            return $t('Zetel {seat} bestaat ook in de zone "{name}". Zonder rijen heeft elke zetel in de zaal een ander nummer nodig.', { seat: seat.label, name: other.name });
+        }
+    }
+    return null;
 }
 
 /** Why customers could not choose a seat in this zone without mistakes */
@@ -31,9 +53,12 @@ export function getZoneProblem(section: SeatingPlanSection, seatingPlan: Seating
     if (!section.name.trim() && seatingPlan.sections.length > 1) {
         return $t('%abY');
     }
+    if (hasNoRowLabels(section.rows)) {
+        return getProblemWithoutRowLabels(section, seatingPlan);
+    }
     const rows = section.rows.filter(r => getSeats(r).length);
     if (rows.some(r => !Formatter.slug(r.label))) {
-        return $t('%aff');
+        return $t('Geef elke rij een letter of nummer, of laat ze allemaal leeg.');
     }
     const row = findDuplicate(section.rows.map(r => r.label).filter(l => !!l));
     if (row !== undefined) {

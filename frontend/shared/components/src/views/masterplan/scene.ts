@@ -1,10 +1,11 @@
 import type { SeatingMasterplan, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
+import { isFullCircle } from '@stamhoofd/structures';
 import { toRaw } from 'vue';
 
 import type { Point } from './camera.ts';
 import { rotate } from './camera.ts';
 import type { LocalSeat } from './geometry.ts';
-import { getLocalSeats, getPlace, getRowEnds } from './geometry.ts';
+import { getLocalSeats, getPlace, getRowEnds, getTableOutlines } from './geometry.ts';
 
 export type SceneSeat = Point & {
     /** Turned towards the stage in a curved row, on top of the rotation of its block (in radians) */
@@ -33,6 +34,8 @@ export type SceneRow = {
 export type SceneBlock = {
     /** In radians */
     rotation: number;
+    /** The corners of every table */
+    tables: Point[][];
     seats: SceneSeat[];
     rows: SceneRow[];
 };
@@ -67,7 +70,7 @@ export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Sc
             return { x: placement.x + p.x, y: placement.y + p.y };
         };
 
-        const block: SceneBlock = { rotation, seats: [], rows: [] };
+        const block: SceneBlock = { rotation, tables: getTableOutlines(section, placement).map(table => table.map(toWorld)), seats: [], rows: [] };
         const rows = new Map<SeatingPlanRow, LocalSeat[]>();
         for (const local of getLocalSeats(section, placement)) {
             const { row, seat, width, height, angle } = local;
@@ -86,7 +89,7 @@ export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Sc
                 const p = toWorld(getPlace({ x, y }, placement));
                 const next = toWorld(getPlace({ x: x + side, y }, placement));
                 const length = Math.hypot(next.x - p.x, next.y - p.y);
-                return { ...p, direction: { x: (next.x - p.x) / length, y: (next.y - p.y) / length }, hasRoom: true };
+                return { ...p, direction: { x: (next.x - p.x) / length, y: (next.y - p.y) / length }, hasRoom: !isFullCircle(placement) };
             };
             const { left, right } = rowEnds.get(row)!;
             block.rows.push({ label: row.label, ends: [getEnd(left, -1), getEnd(right, 1)], curved: placement.radius !== null, points: seats.map(toWorld) });
@@ -104,7 +107,7 @@ export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Sc
         const others = blocks.filter(b => b !== block).flatMap(b => b.seats);
         for (const end of block.rows.flatMap(r => r.ends)) {
             const p = { x: end.x + end.direction.x * 16, y: end.y + end.direction.y * 16 };
-            end.hasRoom = !others.some(s => Math.hypot(s.x - p.x, s.y - p.y) < s.width / 2 + 7);
+            end.hasRoom &&= !others.some(s => Math.hypot(s.x - p.x, s.y - p.y) < s.width / 2 + 7);
         }
     }
     for (const zone of list) {
@@ -116,7 +119,7 @@ export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Sc
             x: zone.seats.reduce((sum, s) => sum + s.x, 0) / zone.seats.length,
             y: zone.seats.reduce((sum, s) => sum + s.y, 0) / zone.seats.length,
         };
-        if (zone.blocks.length === 1 && largest.rows.some(r => r.curved)) {
+        if (zone.blocks.length === 1 && !largest.tables.length && largest.rows.some(r => r.curved)) {
             // The average of a wide curve is in front of its rows
             const { center } = zone;
             const { x, y } = zone.seats.reduce((a, b) => Math.hypot(b.x - center.x, b.y - center.y) < Math.hypot(a.x - center.x, a.y - center.y) ? b : a);

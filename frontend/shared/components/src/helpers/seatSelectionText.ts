@@ -23,6 +23,11 @@ export function getSeatSelectionDescription(amount: number): string {
     return $t('%12Z') + ' ' + formatSeats(amount) + ' ' + $t('%12a');
 }
 
+/** Seats around a table can have no row */
+export function getSeatLabel(row: string, seat: string): string {
+    return row ? $t('%aca', { row, seat }) : $t('Zetel {seat}', { seat });
+}
+
 /** Which seats are chosen, e.g. 'Balkon, rij A, zetel 1, 2' */
 export function describeSeats(seatingPlan: SeatingPlan, seats: ReservedSeat[]): string {
     const rows = new Map<string, ReservedSeat[]>();
@@ -34,6 +39,9 @@ export function describeSeats(seatingPlan: SeatingPlan, seats: ReservedSeat[]): 
         const { section, row } = inRow[0];
         const zone = seatingPlan.sections.length > 1 ? seatingPlan.sections.find(s => s.id === section)?.name : undefined;
         const numbers = inRow.map(s => s.seat).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ');
+        if (!row) {
+            return zone ? $t('{zone}, zetel {seats}', { zone, seats: numbers }) : getSeatLabel(row, numbers);
+        }
         return zone ? $t('%agr', { zone, row, seats: numbers }) : $t('Rij {row}, zetel {seats}', { row, seats: numbers });
     }).join(' • ');
 }

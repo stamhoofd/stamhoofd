@@ -1,12 +1,16 @@
-import { fitCurve, fitCurvedSeats, getCapacity, getCurve, getNormalHeight, getSeatGrid, getZoneBox, placeZone, resizeZone, scaleMasterplan, scaleZone, setColumn, toDegrees, toRadians, usualColumn } from '@stamhoofd/components/views/masterplan/geometry.ts';
+import { fitCurve, fitCurvedSeats, getCapacity, getCurve, getNormalHeight, getNormalScale, getSeatGrid, getZoneBox, placeZone, resizeZone, scaleMasterplan, scaleZone, seatSize, setNormalSize, toDegrees, toRadians, usualColumn } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import type { SeatingMasterplanZone, SeatingPlan } from '@stamhoofd/structures';
-import { SeatingMasterplan, SeatingMasterplanElementType, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import { isFullCircle, SeatingMasterplan, SeatingMasterplanElementType, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
 
 import type { RowNumbering, SeatNumbering } from './numbering.ts';
 import { applyRowNumbering, applySeatNumbering, getSeatRows } from './numbering.ts';
 
 /** The shapes most halls are made of */
-export type ZoneFigure = 'rectangle' | 'wider' | 'narrower' | 'curved' | 'slanted';
+export type ZoneFigure = 'rectangle' | 'wider' | 'narrower' | 'curved' | 'slanted' | 'table' | 'round-table';
+
+export function isTable(figure: ZoneFigure) {
+    return figure === 'table' || figure === 'round-table';
+}
 
 export type SeatLayout = {
     figure: ZoneFigure;
@@ -31,6 +35,11 @@ export type SeatLayout = {
 /** Room for two seats */
 const minimumRowWidth = 2 * usualColumn;
 
+/** From one side of a table to the other, with the table in between */
+const usualTableDistance = 78;
+/** More seats fit in a large zone, but then it does not look like a table anymore */
+const maximumRoundTable = 12;
+
 /** The zone is not curved like this yet, so it still has to be placed in the box that was drawn */
 function isNewCurve(zone: SeatingMasterplanZone, { figure, curve }: Pick<SeatLayout, 'figure' | 'curve'>) {
     return figure === 'curved' && (getFigure(zone) !== 'curved' || Math.round(getCurve(zone)) !== Math.round(curve));
@@ -42,6 +51,19 @@ export function shapeZone(original: SeatingMasterplanZone, { figure, curve, skew
     const getShift = (degrees: number) => zone.height * Math.abs(Math.tan(toRadians(degrees)));
     // The box as it was drawn, along the rows
     const box = { ...getZoneBox(zone), rotation: zone.rotation };
+    zone.hasTable = isTable(figure);
+    if (figure === 'round-table') {
+        if (getFigure(original) !== 'round-table') {
+            const outside = Math.min(box.width, box.height) / 2;
+            zone.skew = 0;
+            zone.radius = Math.max(outside - seatSize, outside / 2);
+            zone.width = 2 * Math.PI * zone.radius;
+            zone.height = outside - zone.radius;
+            // The first seat is at the top
+            placeZone(zone, { ...box, rotation: 0 });
+        }
+        return zone;
+    }
     if (zone.skew) {
         Object.assign(box, { width: zone.width + getShift(zone.skew), height: zone.height });
     }
@@ -61,22 +83,28 @@ export function shapeZone(original: SeatingMasterplanZone, { figure, curve, skew
 }
 
 /** What fits in the zone as it is drawn, with the distance between the rows of the other zones */
-export function getDefaultLayout(zone: SeatingMasterplanZone, figure: ZoneFigure, rowDistance?: number): SeatLayout {
-    const shape = { figure, curve: zone.radius === null ? 40 : Math.round(zone.width / zone.radius / Math.PI * 180), skew: zone.skew ? Math.round(zone.skew) : Math.min(20, Math.round(toDegrees(Math.atan2(zone.width / 2, zone.height)))) };
-    const capacity = getCapacity(shapeZone(zone, shape), rowDistance).filter(seats => seats > 0);
+export function getDefaultLayout(zone: SeatingMasterplanZone, figure: ZoneFigure, rowDistance?: number, curve?: number): SeatLayout {
+    const shape = { figure, curve: curve ?? (zone.radius === null || zone.hasTable ? 40 : Math.round(zone.width / zone.radius / Math.PI * 180)), skew: zone.skew ? Math.round(zone.skew) : Math.min(20, Math.round(toDegrees(Math.atan2(zone.width / 2, zone.height)))) };
+    const shaped = shapeZone(zone, shape);
     const available = (seats: number | undefined) => Math.max(2, seats ?? 10);
+    const other = { counts: null, aisles: 0, aisleWidth: 1, middle: null, align: 'middle' } as const;
+    if (figure === 'round-table') {
+        const seats = Math.min(maximumRoundTable, available(Math.round(Math.PI / Math.atan(usualColumn / 2 / shaped.radius!))));
+        return { ...shape, ...other, rows: 1, first: seats, last: seats };
+    }
+    const capacity = getCapacity(shaped, rowDistance).filter(seats => seats > 0);
+    if (figure === 'table') {
+        const seats = available(capacity[0]);
+        return { ...shape, ...other, rows: 2, first: seats, last: seats };
+    }
     const first = available(capacity[0]);
     const last = available(capacity[capacity.length - 1]);
     return {
         ...shape,
+        ...other,
         rows: capacity.length || 5,
         first: figure === 'wider' ? Math.max(2, Math.round(first / 3)) : first,
         last: figure === 'narrower' ? Math.max(2, Math.round(last / 3)) : last,
-        counts: null,
-        aisles: 0,
-        aisleWidth: 1,
-        middle: null,
-        align: 'middle',
     };
 }
 
@@ -138,6 +166,9 @@ function getMiddleSeats(section: SeatingPlanSection) {
 
 /** The figure that a zone already looks like on the plan */
 export function getFigure(zone: SeatingMasterplanZone): ZoneFigure {
+    if (zone.hasTable) {
+        return isFullCircle(zone) ? 'round-table' : 'table';
+    }
     return zone.radius !== null ? 'curved' : (zone.skew ? 'slanted' : 'rectangle');
 }
 
@@ -173,7 +204,7 @@ export function isTraced(seatingPlan: SeatingPlan) {
 export function getRowDistance(seatingPlan: SeatingPlan, sectionId: string) {
     for (const zone of seatingPlan.masterplan?.zones ?? []) {
         const section = seatingPlan.sections.find(s => s.id === zone.sectionId);
-        if (section && zone.sectionId !== sectionId && section.rows.length > 1) {
+        if (section && zone.sectionId !== sectionId && !zone.hasTable && section.rows.length > 1) {
             return getSeatGrid(section, zone).row;
         }
     }
@@ -187,11 +218,11 @@ export function getRowDistance(seatingPlan: SeatingPlan, sectionId: string) {
 export function fitZone(seatingPlan: SeatingPlan, section: SeatingPlanSection, original: SeatingMasterplanZone): { zone: SeatingMasterplanZone; masterplan: SeatingMasterplan } {
     const masterplan = seatingPlan.masterplan ?? SeatingMasterplan.create({});
     const isFirst = !seatingPlan.sections.some(s => s.id !== section.id && s.seatCount && masterplan.zones.some(z => z.sectionId === s.id));
-    const scale = isTraced(seatingPlan) && isFirst ? usualColumn / getSeatGrid(section, original).column : 1;
+    const scale = isTraced(seatingPlan) && isFirst ? getNormalScale(section, original) : 1;
     const zone = scaleZone(original, scale);
     const box = getZoneBox(zone);
     if (!isTraced(seatingPlan)) {
-        setColumn(zone, section, usualColumn);
+        setNormalSize(zone, section);
         zone.height = getNormalHeight(section, zone.height);
         placeZone(zone, box);
     } else {
@@ -233,7 +264,12 @@ export function generateSeats(seatingPlan: SeatingPlan, original: SeatingMasterp
     });
 
     const shaped = shapeZone(original, layout);
-    if (isTraced(seatingPlan) && isNewCurve(original, layout)) {
+    if (layout.figure === 'table' && getFigure(original) !== 'table' && !isTraced(seatingPlan)) {
+        const box = getZoneBox(shaped);
+        shaped.height = seatSize + usualTableDistance;
+        placeZone(shaped, box);
+    }
+    if (isTraced(seatingPlan) && (isNewCurve(original, layout) || (layout.figure === 'round-table' && getFigure(original) !== 'round-table'))) {
         // Before the seats have a number, they are seats too
         fitCurvedSeats(shaped, section, { ...getZoneBox(original), rotation: original.rotation });
     }

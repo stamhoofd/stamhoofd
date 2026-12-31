@@ -21,7 +21,10 @@
             </STList>
             <div v-else class="settings">
                 <template v-if="step === 1">
-                    <div class="pair">
+                    <STInputBox v-if="isTable(layout.figure) && !layout.counts" :label="layout.figure === 'table' ? $t('Zetels aan elke kant') : $t('Zetels rond de tafel')" width="full">
+                        <STNumberInput :model-value="layout.first" :label="$t('Aantal zetels')" :min="1" :max="200" :fraction-digits="0" data-testid="table-count-input" @update:model-value="value => setFirst(value ?? 1)" />
+                    </STInputBox>
+                    <div v-if="!isTable(layout.figure)" class="pair">
                         <STInputBox :label="$t('%aiT')" width="full">
                             <STNumberInput :model-value="layout.rows" :label="$t('%aiT')" :min="1" :max="80" :fraction-digits="0" data-testid="rows-input" @update:model-value="value => setRows(value ?? 1)" />
                         </STInputBox>
@@ -29,7 +32,7 @@
                             <STNumberInput :model-value="layout.first" :label="$t('%aew')" :min="1" :max="200" :fraction-digits="0" data-testid="first-count-input" @update:model-value="value => setFirst(value ?? 1)" />
                         </STInputBox>
                         <STInputBox v-if="layout.figure === 'curved'" :label="$t('%ahe')" width="full">
-                            <STNumberInput :model-value="layout.curve" :label="$t('%ahe')" :min="5" :max="180" :fraction-digits="0" suffix="°" data-testid="curve-input" @update:model-value="value => layout.curve = value ?? 0" />
+                            <STNumberInput :model-value="layout.curve" :label="$t('%ahe')" :min="5" :max="360" :fraction-digits="0" suffix="°" data-testid="curve-input" @update:model-value="value => setCurve(value ?? 0)" />
                         </STInputBox>
                         <STInputBox v-if="layout.figure === 'slanted'" :label="$t('%ahS')" width="full">
                             <STNumberInput :model-value="layout.skew" :label="$t('%ahS')" :min="-50" :max="50" :fraction-digits="0" suffix="°" data-testid="skew-input" @update:model-value="value => layout.skew = value ?? 0" />
@@ -44,10 +47,10 @@
                             <STNumberInput :model-value="layout.first" :label="$t('%ago')" :min="1" :max="200" :fraction-digits="0" data-testid="first-count-input" @update:model-value="value => setFirst(value ?? 1)" />
                         </STInputBox>
                         <STInputBox :label="$t('%aii')" width="full">
-                            <STNumberInput :model-value="layout.last" :label="$t('%aii')" :min="1" :max="200" :fraction-digits="0" data-testid="last-count-input" @update:model-value="value => layout.last = value ?? 1" />
+                            <STNumberInput :model-value="layout.last" :label="$t('%aii')" :min="1" :max="200" :fraction-digits="0" data-testid="last-count-input" @update:model-value="value => setLast(value ?? 1)" />
                         </STInputBox>
                     </div>
-                    <STInputBox :label="$t('%abW')" width="full">
+                    <STInputBox v-if="!isTable(layout.figure)" :label="$t('%abW')" width="full">
                         <template #default="{ id }">
                             <STDropdown :id="id" v-model="layout.aisles" :label="$t('%abW')" :options="aisleOptions" width="full" data-testid="aisle-dropdown" />
                         </template>
@@ -60,10 +63,10 @@
                             <STNumberInput :model-value="middle" :label="$t('%ahp')" :min="1" :max="200" :fraction-digits="0" data-testid="middle-count-input" @update:model-value="value => layout.middle = value ?? 1" />
                         </STInputBox>
                     </div>
-                    <STList>
-                        <STCheckboxListItem :model-value="!!layout.counts" :title="$t('%ahi')" data-testid="separate-rows-checkbox" @update:model-value="layout.counts = $event ? getCounts(layout) : null">
+                    <STList v-if="!isTable(layout.figure) || layout.counts">
+                        <STCheckboxListItem :model-value="!!layout.counts" :title="$t('%ahi')" data-testid="separate-rows-checkbox" @update:model-value="setSeparateRows($event)">
                             <!-- With the letters of the hall, so every number goes to the right row. They come back in the next step. -->
-                            <div v-if="layout.counts" class="pair">
+                            <div v-if="layout.counts && hasRowLabels" class="pair">
                                 <STInputBox :label="$t('%afT')" width="full">
                                     <STInput :label="$t('%afT')" :model-value="firstRowText ?? rowNumbering.first" autocomplete="off" @update:model-value="setFirstRow" @blur="firstRowText = null" />
                                 </STInputBox>
@@ -72,7 +75,7 @@
                                 </STInputBox>
                             </div>
                             <div v-if="layout.counts" class="row-counts" data-testid="row-counts">
-                                <InspectorField v-for="(count, index) of getCounts(layout)" :key="index" mark-left :prefix="result.section.rows[index]?.label" :label="$t('%aaj', { row: result.section.rows[index]?.label ?? '' })" :model-value="count" :min="1" :max="200" @update:model-value="setCount(index, $event)" />
+                                <InspectorField v-for="(count, index) of getCounts(layout)" :key="index" mark-left :prefix="getRowName(index)" :label="$t('%aaj', { row: getRowName(index) })" :model-value="count" :min="1" :max="200" @update:model-value="setCount(index, $event)" />
                             </div>
                         </STCheckboxListItem>
                     </STList>
@@ -85,13 +88,13 @@
                 </template>
 
                 <template v-else>
-                    <div class="pair wide-left">
+                    <div :class="{ 'pair wide-left': hasRowLabels }">
                         <STInputBox :label="$t('%aiT')" width="full">
                             <template #default="{ id }">
                                 <STDropdown :id="id" :label="$t('%aiT')" :model-value="rowOption" :options="rowOptions" width="full" data-testid="row-order-dropdown" @update:model-value="setRowOption" />
                             </template>
                         </STInputBox>
-                        <STInputBox :label="$t('%afT')" width="full">
+                        <STInputBox v-if="hasRowLabels" :label="$t('%afT')" width="full">
                             <template #default="{ id }">
                                 <STInput :id="id" :model-value="firstRowText ?? rowNumbering.first" autocomplete="off" data-testid="first-row-input" @update:model-value="setFirstRow" @blur="firstRowText = null" />
                             </template>
@@ -103,23 +106,23 @@
                         </template>
                     </STInputBox>
                     <div class="pair wide-left">
-                        <STInputBox :label="$t('%acf')" width="full">
+                        <STInputBox :label="isCircle ? $t('Volgorde') : $t('%acf')" width="full">
                             <template #default="{ id }">
-                                <STDropdown :id="id" :label="$t('%acf')" :model-value="seatOption" :options="seatOptions" width="full" data-testid="seat-order-dropdown" @update:model-value="setSeatOption" />
+                                <STDropdown :id="id" :label="isCircle ? $t('Volgorde') : $t('%acf')" :model-value="seatOption" :options="seatOptions" width="full" data-testid="seat-order-dropdown" @update:model-value="setSeatOption" />
                             </template>
                         </STInputBox>
                         <STInputBox v-if="seatNumbering.order !== 'middle' && !seatNumbering.afterSectionId && !seatNumbering.starts" :label="$t('%ac4')" width="full">
                             <STNumberInput :model-value="seatNumbering.start" :label="$t('%ac4')" :min="1" :max="9999" :fraction-digits="0" data-testid="first-seat-input" @update:model-value="value => seatNumbering.start = value ?? 1" />
                         </STInputBox>
                     </div>
-                    <STList v-if="seatNumbering.order !== 'middle' && !seatNumbering.afterSectionId">
+                    <STList v-if="hasRowLabels && seatNumbering.order !== 'middle' && !seatNumbering.afterSectionId">
                         <STCheckboxListItem :model-value="!!seatNumbering.starts" :title="$t('%acD')" data-testid="separate-starts-checkbox" @update:model-value="seatNumbering.starts = $event ? rowLabels.map(() => seatNumbering.start) : null">
                             <div v-if="seatNumbering.starts" class="row-counts" data-testid="row-starts">
                                 <InspectorField v-for="(row, index) of rowLabels" :key="index" mark-left :prefix="row" :label="$t('%adx', { row })" :model-value="seatNumbering.starts[index] ?? seatNumbering.start" :min="1" :max="9999" @update:model-value="setStart(index, $event)" />
                             </div>
                         </STCheckboxListItem>
                     </STList>
-                    <STInputBox v-if="continueOptions.length > 1 && seatNumbering.order !== 'middle'" :label="$t('%ag8')" width="full">
+                    <STInputBox v-if="hasRowLabels && continueOptions.length > 1 && seatNumbering.order !== 'middle'" :label="$t('%ag8')" width="full">
                         <template #default="{ id }">
                             <STDropdown :id="id" :label="$t('%ag8')" :model-value="seatNumbering.afterSectionId" :options="continueOptions" width="full" data-testid="continue-dropdown" @update:model-value="setContinue" />
                         </template>
@@ -128,7 +131,7 @@
             </div>
 
             <div class="preview" :class="{ 'upside-down': upsideDown }" data-testid="wizard-preview">
-                <span class="front">{{ stageName }}</span>
+                <span v-if="stageName" class="front" data-testid="wizard-front">{{ stageName }}</span>
                 <ZoneSeatsPreview :section="result.section" :zone="result.zone" :upside-down="upsideDown" :numbers="step === 2" />
             </div>
         </div>
@@ -152,10 +155,10 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import { computed, reactive, ref } from 'vue';
 
 import type { SeatLayout, ZoneFigure } from './generateSeats.ts';
-import { generateSeats, getCounts, getCurrentLayout, getDefaultLayout, getFigure, getMiddle, getRowDistance, getZoneCategory } from './generateSeats.ts';
+import { generateSeats, getCounts, getCurrentLayout, getDefaultLayout, getFigure, getMiddle, getRowDistance, getZoneCategory, isTable, shapeZone } from './generateSeats.ts';
 import InspectorField from './InspectorField.vue';
 import type { RowNumbering, SeatNumbering } from './numbering.ts';
-import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getNeighbours, getSeatRows, isLetter, isRowLabel } from './numbering.ts';
+import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getFirstFreeSeat, getNeighbours, getSeatRows, hasNoRowLabels, isLetter, isRowLabel } from './numbering.ts';
 import { describeSoldSeats, formatSeatCount } from './validateMasterplan.ts';
 import ZoneSeatsPreview from './ZoneSeatsPreview.vue';
 
@@ -178,29 +181,34 @@ const zone = props.seatingPlan.masterplan!.zones.find(z => z.sectionId === props
 const existing = section.seatCount;
 /** In percents of the width of a seat */
 const seatGap = ref(zone.seatGap);
-const upsideDown = isUpsideDown(zone);
-const stageName = props.seatingPlan.masterplan!.elements.find(e => e.landmark && e.label)?.label ?? $t('%aeI');
+const landmark = props.seatingPlan.masterplan!.elements.find(e => e.landmark && e.label);
 const step = defineModel<number>('step', { required: true });
 
 // -- Figure and number of seats
 
 const rowDistance = getRowDistance(props.seatingPlan, props.sectionId);
 const layout = reactive<SeatLayout>(existing && !props.onlyNumbering ? getCurrentLayout(section, zone) : getDefaultLayout(zone, getFigure(zone), rowDistance));
+/** A new round table is not turned to the stage */
+const upsideDown = computed(() => isUpsideDown(props.onlyNumbering ? zone : shapeZone(zone, layout)));
+/** The seats go all the way around, so there is no left and right */
+const isCircle = computed(() => layout.figure === 'round-table' || (layout.figure === 'curved' && layout.curve >= 360));
+/** A table or circle has no front */
+const stageName = computed(() => isTable(layout.figure) || isCircle.value ? null : landmark?.label ?? $t('%aeI'));
 
 /** Every row has the same length, so there is nothing to align */
 const isEven = computed(() => new Set(getCounts(layout)).size === 1);
 const opposite = { left: 'right', middle: 'middle', right: 'left' } as const;
 /** Left and right are the sides on the screen */
 const align = computed({
-    get: () => upsideDown ? opposite[layout.align] : layout.align,
-    set: side => layout.align = upsideDown ? opposite[side] : side,
+    get: () => upsideDown.value ? opposite[layout.align] : layout.align,
+    set: side => layout.align = upsideDown.value ? opposite[side] : side,
 });
 const alignOptions: DropdownOption<SeatLayout['align']>[] = [
     { value: 'middle', label: $t('%aft') },
     { value: 'left', label: $t('%a7e') },
     { value: 'right', label: $t('%a0Z') },
 ];
-const sameLength = computed(() => layout.figure === 'rectangle' || layout.figure === 'slanted');
+const sameLength = computed(() => layout.figure === 'rectangle' || layout.figure === 'slanted' || isTable(layout.figure));
 
 const defaultRows: RowNumbering = { first: 'A', fromBack: false, skipLetters: '' };
 const figures = ([
@@ -209,16 +217,40 @@ const figures = ([
     ['wider', $t('%aiV')],
     ['narrower', $t('%acR')],
     ['slanted', $t('%afR')],
+    ['round-table', $t('Ronde tafel')],
+    ['table', $t('Rechte tafel')],
 ] as [ZoneFigure, string][]).map(([id, name]) => {
     // A small zone, drawn with the same code
     const small = SeatingMasterplanZone.create({ sectionId: '', width: 340, height: 230 });
-    return { id, name, ...generateSeats(SeatingPlan.create({}), small, { ...getDefaultLayout(small, id), curve: 60 }, defaultRows, defaultSeatNumbering) };
+    return { id, name, ...generateSeats(SeatingPlan.create({}), small, { ...getDefaultLayout(small, id), curve: 60, ...(isTable(id) ? { first: 6, last: 6 } : {}) }, defaultRows, defaultSeatNumbering) };
 });
+
+/** Chosen by hand, so another curve does not change them */
+let hasOwnCounts = !!existing;
+
+/** A longer curve has room for other rows */
+function setCurve(curve: number) {
+    layout.curve = curve;
+    if (!hasOwnCounts) {
+        const { rows, first, last } = getDefaultLayout(zone, 'curved', rowDistance, Math.max(1, curve));
+        Object.assign(layout, { rows, first, last });
+    }
+}
 
 const hasAccessibleSeats = section.rows.some(r => r.seats.some(s => s.accessibility));
 
 function chooseFigure(figure: ZoneFigure) {
+    hasOwnCounts = false;
+    const wasTable = isTable(layout.figure);
+    const wasRound = layout.figure === 'round-table';
     Object.assign(layout, getDefaultLayout(zone, figure, rowDistance));
+    if (!hasOwnRows.value && wasTable !== isTable(figure)) {
+        changeRows(isTable(figure) ? 'none' : 'letters');
+    }
+    if (wasRound !== (figure === 'round-table')) {
+        // Clockwise around a table, and otherwise from the left side of the screen
+        seatNumbering.fromRight = figure === 'round-table' || upsideDown.value;
+    }
 }
 
 const middle = computed(() => {
@@ -227,19 +259,31 @@ const middle = computed(() => {
 });
 
 function setFirst(count: number) {
+    hasOwnCounts = true;
     layout.first = count;
     if (sameLength.value) {
         layout.last = count;
     }
 }
 
+function setLast(count: number) {
+    hasOwnCounts = true;
+    layout.last = count;
+}
+
 function setRows(rows: number) {
+    hasOwnCounts = true;
     layout.rows = rows;
     if (layout.counts) {
         // Halfway typing 12 there is one row: the other numbers are kept
         const last = layout.counts[layout.counts.length - 1];
         layout.counts = Array.from({ length: Math.max(rows, layout.counts.length) }, (_, i) => layout.counts![i] ?? last);
     }
+}
+
+function setSeparateRows(isSeparate: boolean) {
+    hasOwnCounts = true;
+    layout.counts = isSeparate ? getCounts(layout) : null;
 }
 
 function setCount(index: number, count: number) {
@@ -256,27 +300,56 @@ const aisleOptions: DropdownOption<0 | 1 | 2>[] = [
 
 const rowNumbering = reactive<RowNumbering>(existing ? detectRowNumbering(section) ?? defaultRows : { ...defaultRows, first: getFirstFreeRow(props.seatingPlan, section) });
 /** Starts at the left side of the screen */
-const newSeatNumbering: SeatNumbering = { ...defaultSeatNumbering, fromRight: upsideDown };
-const seatNumbering = reactive<SeatNumbering>({ ...(existing ? detectSeatNumbering(section, zone, props.seatingPlan) ?? newSeatNumbering : newSeatNumbering) });
+const newSeatNumbering: SeatNumbering = { ...defaultSeatNumbering, fromRight: layout.figure === 'round-table' || upsideDown.value };
+const currentSeatNumbering = existing ? detectSeatNumbering(section, zone, props.seatingPlan) : null;
+const seatNumbering = reactive<SeatNumbering>({ ...(currentSeatNumbering ?? newSeatNumbering) });
+const firstFreeSeat = getFirstFreeSeat(props.seatingPlan.sections.filter(s => s.id !== props.sectionId));
+if (!rowNumbering.first && !seatNumbering.continueRows) {
+    if (currentSeatNumbering && !currentSeatNumbering.starts && getSeatRows(section).length === 1) {
+        // A single row has no next row yet. It keeps its numbers, which can already be on tickets.
+        seatNumbering.continueRows = true;
+    } else {
+        removeRowLabels();
+    }
+}
 
 const rowOptions: DropdownOption<string>[] = [
     { value: 'letters', label: 'A, B, C', description: $t('%afH') },
     { value: 'letters-back', label: 'C, B, A', description: $t('%ah9') },
     { value: 'numbers', label: '1, 2, 3', description: $t('%afH') },
     { value: 'numbers-back', label: '3, 2, 1', description: $t('%ah9') },
+    { value: 'none', label: $t('Geen rijen'), description: $t('Elke zetel heeft een ander nummer, bv. aan een tafel') },
 ];
-const rowOption = computed(() => (isLetter(rowNumbering.first) ? 'letters' : 'numbers') + (rowNumbering.fromBack ? '-back' : ''));
+const hasRowLabels = computed(() => !!rowNumbering.first);
+const rowOption = computed(() => !hasRowLabels.value ? 'none' : (isLetter(rowNumbering.first) ? 'letters' : 'numbers') + (rowNumbering.fromBack ? '-back' : ''));
 
 /** Chosen by hand, so continuing the numbers of another zone does not change them */
 const hasOwnRows = ref(false);
 
 function setRowOption(option: string) {
     hasOwnRows.value = true;
+    changeRows(option);
+}
+
+function changeRows(option: string) {
+    if (option === 'none') {
+        Object.assign(rowNumbering, defaultRows, { first: '' });
+        removeRowLabels();
+        return;
+    }
+    if (!hasRowLabels.value) {
+        Object.assign(seatNumbering, { start: 1, continueRows: false });
+    }
     const letters = option.startsWith('letters');
-    if (letters !== isLetter(rowNumbering.first)) {
+    if (!hasRowLabels.value || letters !== isLetter(rowNumbering.first)) {
         rowNumbering.first = letters ? getFirstFreeRow(props.seatingPlan, section) : '1';
     }
     rowNumbering.fromBack = option.endsWith('-back');
+}
+
+/** Without rows no other seat of the hall can have the same number */
+function removeRowLabels() {
+    Object.assign(seatNumbering, { order: seatNumbering.order === 'middle' ? 'all' : seatNumbering.order, start: firstFreeSeat, starts: null, afterSectionId: null, continueRows: true });
 }
 
 function setSkipLetters(text: string) {
@@ -296,7 +369,7 @@ function setFirstRow(text: string) {
     }
 }
 
-const seatOptions: DropdownOption<string>[] = [
+const allSeatOptions: DropdownOption<string>[] = [
     { value: 'all', label: '1, 2, 3, 4', description: $t('%aaP') },
     { value: 'all-right', label: '4, 3, 2, 1', description: $t('%abl') },
     { value: 'middle', label: '5, 3, 1, 2, 4, 6', description: $t('%afx') },
@@ -308,18 +381,25 @@ const seatOptions: DropdownOption<string>[] = [
     { value: 'even', label: '2, 4, 6, 8', description: $t('%afj') },
     { value: 'even-right', label: '8, 6, 4, 2', description: $t('%adI') },
 ];
+/** The right of the screen is clockwise, unless the table is turned */
+const roundOptions = computed<DropdownOption<string>[]>(() => [
+    { value: upsideDown.value ? 'all' : 'all-right', label: $t('Met de klok mee') },
+    { value: upsideDown.value ? 'all-right' : 'all', label: $t('Tegen de klok in') },
+]);
+/** From the middle every row starts with the same numbers */
+const seatOptions = computed(() => isCircle.value ? [...roundOptions.value, ...allSeatOptions.filter(o => !o.value.startsWith('all') && !o.value.startsWith('middle'))] : allSeatOptions.filter(o => hasRowLabels.value || !o.value.startsWith('middle')));
 /** Left and right are the sides on the screen */
-const seatOption = computed(() => seatNumbering.order + (seatNumbering.fromRight !== upsideDown ? '-right' : ''));
+const seatOption = computed(() => seatNumbering.order + (seatNumbering.fromRight !== upsideDown.value ? '-right' : ''));
 
 function setSeatOption(option: string) {
     const [order, right] = option.split('-') as [SeatNumbering['order'], string?];
     // Even numbers start at 2, but back to all numbers the first seat is 1 again
     const start = seatNumbering.start <= 2 || order === 'middle' ? 1 : seatNumbering.start;
-    Object.assign(seatNumbering, { order, fromRight: !!right !== upsideDown, start, starts: order === 'middle' ? null : seatNumbering.starts, afterSectionId: order === 'middle' ? null : seatNumbering.afterSectionId });
+    Object.assign(seatNumbering, { order, fromRight: !!right !== upsideDown.value, start, starts: order === 'middle' ? null : seatNumbering.starts, afterSectionId: order === 'middle' ? null : seatNumbering.afterSectionId });
 }
 
 const continueOptions = computed<DropdownOption<string | null>[]>(() => {
-    const others = props.onlyNumbering ? getNeighbours(props.seatingPlan, section) : props.seatingPlan.sections.filter(s => s.id !== props.sectionId && s.seatCount);
+    const others = (props.onlyNumbering ? getNeighbours(props.seatingPlan, section) : props.seatingPlan.sections.filter(s => s.id !== props.sectionId && s.seatCount)).filter(s => !hasNoRowLabels(s.rows));
     return [
         { value: null, label: $t('%ahg') },
         ...others.map(s => ({ value: s.id, label: $t('%ac0', { name: s.name || $t('%ahd') }), description: $t('Elke rij telt verder na dezelfde rij in die zone') })),
@@ -369,6 +449,11 @@ const result = computed(() => {
 
 const rowLabels = computed(() => getSeatRows(result.value.section).map(r => r.label));
 
+/** Without a label it is the first, second... row */
+function getRowName(index: number) {
+    return result.value.section.rows[index]?.label || (index + 1).toString();
+}
+
 const summary = computed(() => formatSeatCount(result.value.section.seatCount));
 
 /** Changes when something else is chosen */
@@ -387,13 +472,13 @@ defineExpose({ result, summary, settings });
         width: 56px;
         height: 38px;
 
-        path {
+        .preview-seat {
             fill: $color-gray-3;
             stroke: none;
         }
     }
 
-    .figures .st-list-item:has(input:checked) .zone-seats-preview path {
+    .figures .st-list-item:has(input:checked) .zone-seats-preview .preview-seat {
         fill: $color-primary;
     }
 
