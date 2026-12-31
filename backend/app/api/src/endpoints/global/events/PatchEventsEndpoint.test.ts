@@ -1168,8 +1168,6 @@ describe('Endpoint.PatchEventsEndpoint', () => {
     });
 
     describe('description html', () => {
-        const maliciousHtml =
-            '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
         const sanitizedHtml = '<p>Welkom</p><p>klik</p>';
 
         test('The description of a new event is stored sanitized', async () => {

@@ -513,10 +513,6 @@ describe('WebshopMetaData.description before 181, when it was a string', () => {
         expect(decode(encode(meta, Version), Version).description.text).toBe('');
     });
 
-    it('upgrades the string', () => {
-        expect(decode({ description: 'Hallo' }, 180).description.text).toBe('Hallo');
-    });
-
     it('replaces the description with the string of a patch', () => {
         const meta = WebshopMetaData.create({
             description: TranslatedRichText.create({

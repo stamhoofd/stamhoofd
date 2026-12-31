@@ -70,9 +70,11 @@ test.describe('Translated webshop description', () => {
         const editors = page.locator('.t-wysiwyg-text-input .ProseMirror');
         const openDescription = () => page.getByRole('heading', { name: 'Omslagfoto, beschrijving, kleur, en externe links', exact: true }).click();
         async function chooseLanguages(...names: string[]) {
-            await page.locator('.st-input-box').filter({ has: editors }).locator('button.translate').click();
+            // The menu closes after every choice
             for (const name of names) {
+                await page.locator('.st-input-box').filter({ has: editors }).locator('button.translate').click();
                 await page.getByTestId('context-menu-item').filter({ hasText: name }).click();
+                await expect(page.getByTestId('context-menu-item')).toHaveCount(0);
             }
         }
 
@@ -80,7 +82,6 @@ test.describe('Translated webshop description', () => {
         await openDescription();
         await expect(editors).toHaveText(['Welkom']);
         await chooseLanguages('Nederlands', 'Frans');
-        await page.keyboard.press('Escape');
         await expect(editors).toHaveCount(2);
         await editors.nth(1).fill('Bienvenue');
         await save(page);
