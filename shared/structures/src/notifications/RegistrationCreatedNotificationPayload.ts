@@ -8,7 +8,7 @@ import {
     VersionBoxDecoder,
 } from '@stamhoofd/common-encoding';
 import { reportException } from '@stamhoofd/common-errors';
-import { NamedObject } from '../Event.js';
+import { NamedObject } from '../NamedObject.js';
 import { Version } from '../Version.js';
 
 const logger = logs.getLogger('@stamhoofd/structures');

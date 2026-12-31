@@ -39,6 +39,20 @@
                 </div>
             </STListItem>
 
+            <STListItem v-if="group.type === GroupType.EventRegistration && !isSingle" :selectable="true" element-name="label">
+                <template #left>
+                    <Checkbox v-model="useGroupRestriction" />
+                </template>
+
+                <h3 class="style-title-list">
+                    {{ $t('Beperk tot bepaalde groepen') }}
+                </h3>
+
+                <div v-if="useGroupRestriction" class="split-inputs option">
+                    <GroupsInput v-model="groupRestriction" :date="group.settings.startDate" />
+                </div>
+            </STListItem>
+
             <STListItem v-if="hasStartDate || !isSingle" :selectable="true" element-name="label">
                 <template #left>
                     <Checkbox v-model="hasStartDate" />
@@ -131,16 +145,17 @@ import STInputBox from '#inputs/STInputBox.vue';
 import TimeInput from '#inputs/TimeInput.vue';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
+import { usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { BundleDiscount, Group, GroupPriceDiscount, Organization, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
-import { BundleDiscountGroupPriceSettings, GroupPrice } from '@stamhoofd/structures';
+import { BundleDiscountGroupPriceSettings, GroupPrice, GroupType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import ReduceablePriceInput from '#groups/components/ReduceablePriceInput.vue';
 import { useErrors } from '../../errors/useErrors';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import NumberInputBox from '../../inputs/NumberInputBox.vue';
+import GroupsInput from '#inputs/GroupsInput.vue';
 
 const props = withDefaults(defineProps<{
     price: GroupPrice;
@@ -258,6 +273,24 @@ const hasEndDate = computed({
         } else {
             addPatch({ endDate: null });
         }
+    },
+});
+
+const useGroupRestriction = computed({
+    get: () => patched.value.groups !== null,
+    set: useGroupRestriction =>
+        addPatch({
+            groups: (useGroupRestriction ? (patched.value.groups ?? []) : null) as any,
+        }),
+});
+
+const groupRestriction = computed({
+    get: () => patched.value.groups,
+    set: (groups) => {
+        console.log('set group restriction');
+        console.log(groups);
+
+        addPatch({ groups: groups as any });
     },
 });
 

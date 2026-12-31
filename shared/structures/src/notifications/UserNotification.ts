@@ -7,7 +7,7 @@ import {
     IntegerDecoder,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
-import { NamedObject } from '../Event.js';
+import { NamedObject } from '../NamedObject.js';
 import type { NotificationSubjectType } from './NotificationSubjectType.js';
 import type { NotificationType } from './NotificationType.js';
 

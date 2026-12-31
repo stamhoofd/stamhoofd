@@ -12,7 +12,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 
-import { NamedObject } from './Event.js';
+import { NamedObject } from './NamedObject.js';
 import {
     baseInMemoryFilterCompilers,
     compileToInMemoryFilter,

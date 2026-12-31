@@ -526,10 +526,19 @@ export class RegisterItem implements ObjectWithRecords {
             date: this.calculatedRegistrationDate,
         });
 
-        if (this.groupPrice && !base.some((b) => b.id === this.groupPrice.id)) {
-            return [this.groupPrice, ...base];
+        let result = base;
+
+        if (this.groupPrice && this.groupPrice.id !== '' && !base.some((b) => b.id === this.groupPrice.id)) {
+            result = [this.groupPrice, ...base];
         }
-        return base;
+        
+        const memberRegistrationGroupIds = this.member.member.registrations.map(r => r.groupId);
+
+        return result.filter(p => 
+            p.groups === null 
+            || p.groups.length === 0 
+            || p.groups.some(g => memberRegistrationGroupIds.includes(g.id))
+        );
     }
 
     getFilteredOptionMenus() {
@@ -1353,6 +1362,15 @@ export class RegisterItem implements ObjectWithRecords {
 
         if (this.trial && !this.canHaveTrial) {
             this.trial = false;
+        }
+
+        if (!this.getFilteredPrices().some((price) => price.id === this.groupPrice.id)) {
+            throw new SimpleError({
+                code: 'invalid_price',
+                message: 'GroupPrice is not available for this member',
+                human: $t('%1Ct'),
+                meta: { recoverable: true },
+            });
         }
 
         if (!checkout.isAdminFromSameOrganization) {

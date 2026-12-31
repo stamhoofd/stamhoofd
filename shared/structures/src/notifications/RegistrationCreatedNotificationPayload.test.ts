@@ -1,4 +1,4 @@
-import { NamedObject } from '../Event.js';
+import { NamedObject } from '../NamedObject.js';
 import { RegistrationCreatedNotificationPayload } from './RegistrationCreatedNotificationPayload.js';
 
 describe('Unit.RegistrationCreatedNotificationPayload', () => {
