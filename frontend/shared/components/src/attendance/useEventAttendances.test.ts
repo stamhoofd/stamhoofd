@@ -64,6 +64,20 @@ test.each([true, false])('removes who left once everyone is recorded again (whil
     }
 });
 
+test('nobody moves when a second change is saved while the list loads', async () => {
+    const { attendances, requests, results } = init();
+    const loading = attendances.load();
+    const everyone = attendances.change([AttendanceChange.create({ memberId: 'bram', result: Present })]);
+    requests[1].respond(EventAttendanceList.create({ ...list({ id: 'amira', result: AttendanceResult.Absent }, { id: 'bram', result: Present }), isTaken: true, isEveryone: true }));
+    await everyone;
+    const second = attendances.change([AttendanceChange.create({ memberId: 'amira', result: Present })]);
+    requests[2].respond(EventAttendanceList.create({ ...list({ id: 'amira', result: Present }), isTaken: true }));
+    await second;
+    requests[0].respond(list({ id: 'amira' }, { id: 'bram' }));
+    await loading;
+    expect(results()).toEqual([['amira', Present], ['bram', Present]]);
+});
+
 test('loads again when someone else started recording in the meantime', async () => {
     const { attendances, requests, results } = init();
     const first = attendances.load();

@@ -123,6 +123,9 @@ async function hide() {
     hiding.value = false;
 }
 
+// Closing cancels the request, and then nobody knows whether it was saved
+defineExpose({ shouldNavigateAway: () => !hiding.value });
+
 onMounted(load);
 
 async function load() {

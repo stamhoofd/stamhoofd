@@ -72,6 +72,10 @@ test.describe('Attendance', () => {
     });
 
     test.afterEach(async () => {
+        // Resetting the database keeps the platform
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== profilePictureFeatureFlag);
+        await platform.save();
         await WorkerData.resetDatabase();
     });
 
@@ -133,7 +137,7 @@ test.describe('Attendance', () => {
 
     test('a parent sets a nickname and hides the picture, and an administrator makes the member anonymous', async ({ page, browser }) => {
         const platform = await Platform.getForEditing();
-        platform.config.featureFlags = [profilePictureFeatureFlag];
+        platform.config.featureFlags = [...platform.config.featureFlags, profilePictureFeatureFlag];
         await platform.save();
         lotte.details.showInAttendances = BooleanStatus.create({ value: true });
         lotte.details.profilePicture = Image.create({ source: new File({ id: 'new', server: 'https://example.com', path: 'new.png', size: 1 }) });

@@ -649,7 +649,12 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
      * event they just added, or gave another type.
      */
     private async grantAccessToAuthor(event: Event, user: User) {
-        if (!event.organizationId || (await Context.auth.canAccessEvent(event))) {
+        // Signed in as someone else: the user is not who lacks the access
+        if (
+            !event.organizationId ||
+            Context.isImpersonating ||
+            (await Context.auth.canAccessEvent(event))
+        ) {
             return;
         }
         const permissions = user.permissions?.organizationPermissions.get(event.organizationId);

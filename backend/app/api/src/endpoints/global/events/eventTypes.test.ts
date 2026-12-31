@@ -1,6 +1,6 @@
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Organization, User } from '@stamhoofd/models';
+import type { Organization } from '@stamhoofd/models';
 import {
     EventFactory,
     GroupFactory,
@@ -11,6 +11,7 @@ import {
     PlatformEventTypeFactory,
     RegistrationPeriod,
     RegistrationPeriodFactory,
+    User,
     UserFactory,
 } from '@stamhoofd/models';
 import { Attendance } from '@stamhoofd/models/models/Attendance.js';
@@ -366,6 +367,35 @@ describe('Event types of an organization', () => {
         await expect(
             edit(Event.patch({ id: event.id, typeId: eventTypes[1].id }), user, organization),
         ).rejects.toThrow();
+    });
+
+    test('Adding an event while signed in as someone else gives the administrator no access to it', async () => {
+        const { organization, eventTypes } = await init();
+        const colleague = await createAdmin(organization, eventTypes[0], PermissionLevel.None, [
+            AccessRight.EventWrite,
+        ]);
+        const admin = await fullAdmin(organization);
+        const session = await SessionService.createImpersonationSession(admin, colleague);
+        const body: PatchableArrayAutoEncoder<Event> = new PatchableArray();
+        body.addPut(
+            Event.create({
+                organizationId: organization.id,
+                name: new TranslatedString('Repetitie'),
+                typeId: eventTypes[0].id,
+                startDate: new Date(Date.now() + day),
+                endDate: new Date(Date.now() + 2 * day),
+            }),
+        );
+        const request = Request.patch({
+            path: '/events',
+            host: organization.getApiHost(),
+            headers: { authorization: 'Bearer ' + session.accessToken },
+            body,
+        });
+        const response = await testServer.test(new PatchEventsEndpoint(), request);
+        expect(response.body).toHaveLength(1);
+        const { permissions } = (await User.getByID(admin.id))!;
+        expect(permissions!.organizationPermissions.get(organization.id)!.resources.size).toBe(0);
     });
 
     test('Who gives an event a type they can only create, can still edit that event', async () => {

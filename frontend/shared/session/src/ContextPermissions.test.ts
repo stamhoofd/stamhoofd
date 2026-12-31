@@ -443,3 +443,48 @@ describe('ContextPermissions.canReviewJudicialRecords', () => {
         expect(setup(organizationRole).inOrganization.canReviewJudicialRecords()).toBe(true);
     });
 });
+
+describe('ContextPermissions.canAccessMemberOfOrganization', () => {
+    const { Read, Write, Full } = PermissionLevel;
+
+    function setup(level: PermissionLevel, { type = GroupType.Membership, registeredElsewhere = false, isAdminApp = false } = {}) {
+        const period = RegistrationPeriod.create({ startDate: new Date(2025, 8, 1), endDate: new Date(2026, 7, 31) });
+        const createOrganization = () => {
+            const id = crypto.randomUUID();
+            const group = Group.create({ organizationId: id, periodId: period.id, type });
+            return { group, organization: Organization.create({ id, name: 'Test', uri: id, period: OrganizationRegistrationPeriod.create({ period, groups: [group] }) }) };
+        };
+        const own = createOrganization();
+        const other = createOrganization();
+        const { group, organization } = registeredElsewhere ? other : own;
+        const platform = Platform.create({});
+        const member = new PlatformMember({
+            member: MemberWithRegistrationsBlob.create({
+                details: MemberDetails.create({ firstName: 'Amira' }),
+                users: [],
+                registrations: [Registration.create({ group, groupPrice: GroupPrice.create({}), organizationId: organization.id, registeredAt: new Date(), memberId: '' })],
+            }),
+            family: new PlatformFamily({ platform }),
+        });
+        member.family.insertOrganization(own.organization);
+        member.family.insertOrganization(other.organization);
+        // Access to both organizations, so only where the member is registered makes the difference
+        const permissions = (id: string) => Permissions.create({ resources: new Map([[PermissionsResourceType.Groups, new Map([[id, ResourcePermissions.create({ level })]])]]) });
+        const user = UserWithMembers.create({
+            email: 'test@example.com',
+            permissions: UserPermissions.create({ organizationPermissions: new Map([own, other].map(o => [o.organization.id, permissions(o.group.id)])) }),
+        });
+        return { auth: new ContextPermissions(user, isAdminApp ? null : own.organization, platform), member };
+    }
+
+    test.each([
+        ['a group with read access', setup(Read), Read, true],
+        ['a group with read access, to change something', setup(Read), Write, false],
+        ['a group with full access, to change something', setup(Full), Write, true],
+        ['only an event', setup(Full, { type: GroupType.EventRegistration }), Read, false],
+        ['only another organization', setup(Full, { registeredElsewhere: true }), Read, false],
+        ['a group, in the admin app', setup(Full, { isAdminApp: true }), Read, false],
+    ])('registered for %s', (_, { auth, member }, level, expected) => {
+        expect(auth.canAccessMemberOfOrganization(member, level)).toBe(expected);
+    });
+});

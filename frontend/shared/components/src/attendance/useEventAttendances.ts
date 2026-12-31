@@ -114,10 +114,12 @@ export class EventAttendances {
             this.recentChanges.clear();
             this.hasRecentEveryone = true;
         }
-        for (const { memberId } of changes) {
+        const stillInList = new Set(response.data.attendances.map(a => a.id));
+        for (const { memberId } of changes.filter(c => !stillInList.has(c.memberId))) {
             this.recentChanges.delete(memberId);
             this.recentlyRemoved.add(memberId);
         }
+        // Who is known already keeps their place
         for (const attendance of response.data.attendances) {
             this.recentChanges.set(attendance.id, attendance);
             this.recentlyRemoved.delete(attendance.id);

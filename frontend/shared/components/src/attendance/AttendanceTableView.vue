@@ -35,6 +35,7 @@ import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { useShow } from '@stamhoofd/browser-navigation';
+import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
@@ -176,7 +177,7 @@ const actions: TableAction<EventAttendance>[] = [
         needsSelection: false,
         enabled: () => props.canWrite,
         handler: async () => {
-            if (!await confirmTakeAttendance(props.attendances.event)) {
+            if (!await confirmTakeAttendance(props.attendances)) {
                 return;
             }
             await show({
@@ -218,6 +219,10 @@ async function changeAll(attendances: EventAttendance[], value: AttendanceAnswer
         ));
         fetcher.reset(true, true);
     } catch (error) {
+        if (Request.isNetworkError(error)) {
+            // The server can have saved it, without us getting the response
+            fetcher.reset(true, true);
+        }
         Toast.fromError(error).show();
     }
 }

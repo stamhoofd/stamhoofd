@@ -1,12 +1,12 @@
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import type { Event } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import type { EventAttendances } from './useEventAttendances.ts';
 
 const hour = 60 * 60 * 1000;
 
 /** Asks for confirmation long before the event: one tap makes everyone else absent. */
-export async function confirmTakeAttendance(event: Event): Promise<boolean> {
-    if (event.startDate.getTime() - Date.now() < 12 * hour) {
+export async function confirmTakeAttendance({ event, isTaken }: Pick<EventAttendances, 'event' | 'isTaken'>): Promise<boolean> {
+    if (isTaken || event.startDate.getTime() - Date.now() < 12 * hour) {
         return true;
     }
     return await CenteredMessage.confirm({

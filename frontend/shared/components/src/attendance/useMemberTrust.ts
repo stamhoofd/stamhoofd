@@ -28,11 +28,17 @@ export function useMemberTrust(member: ComputedRef<PlatformMember>, isEnabled: C
             body,
             decoder: MemberTrustDetails as Decoder<MemberTrustDetails>,
             shouldRetry: false,
-            owner,
+            // A decision is also saved when the view closes
+            owner: method === 'GET' ? owner : undefined,
         });
         // The view can already show another member, or something newer
-        if (memberId === member.value.id && id === lastRequest) {
-            details.value = response.data;
+        if (memberId === member.value.id) {
+            if (id === lastRequest) {
+                details.value = response.data;
+            } else if (method === 'POST') {
+                // What was loaded in the meantime can be from before this decision
+                await load();
+            }
         }
     }
 

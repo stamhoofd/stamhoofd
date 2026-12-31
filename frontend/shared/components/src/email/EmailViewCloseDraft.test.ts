@@ -47,6 +47,7 @@ function renderView({ editEmail = null, json = EMPTY_DOCUMENT, subject = '', rec
             return () => h(EmailView, {
                 ref: view,
                 editEmail,
+                defaultContent: json,
                 recipientFilterOptions: [{
                     type: 'ChooseOne' as const,
                     options: [{ id: 'members', name: 'Alle leden', value: [] }],
@@ -115,18 +116,18 @@ function typeSubject(input: HTMLInputElement, value: string) {
 }
 
 // The editor may not normalize it, because the draft would then look changed
-const INVITATION_DOCUMENT = createInvitationContent(
+const createInvitation = () => createInvitationContent(
     EventStruct.create({ name: TranslatedString.create('Repetitie'), typeId: '', startDate: new Date('2027-01-12T18:30:00Z'), endDate: new Date('2027-01-12T21:00:00Z') }),
     'https://example.com/activiteit',
     'Demokoor',
 );
 
 test.each([
-    ['filled from a default template', TEMPLATE_DOCUMENT],
-    ['without a default template', {}],
-    ['filled with an invitation for an event', INVITATION_DOCUMENT],
-])('closing a new message that was never changed deletes its draft (%s)', async (_, json) => {
-    const { view, deleteRequests } = renderView({ json });
+    ['filled from a default template', () => TEMPLATE_DOCUMENT],
+    ['without a default template', () => ({})],
+    ['filled with an invitation for an event', createInvitation],
+])('closing a new message that was never changed deletes its draft (%s)', async (_, createJson) => {
+    const { view, deleteRequests } = renderView({ json: createJson() });
     await subjectInput();
 
     await expect(view.value!.shouldNavigateAway()).resolves.toBe(true);
@@ -220,12 +221,14 @@ test('closing an existing draft that was reopened keeps it', async () => {
 });
 
 test('sending an invitation that nobody changed stores its text, with a link to unsubscribe', async () => {
-    const { saveRequests } = renderView({
-        json: INVITATION_DOCUMENT,
+    const json = createInvitation();
+    const { request, saveRequests } = renderView({
+        json,
         subject: 'Kom je?',
         recipientFilter: EmailRecipientFilter.create({ filters: [EmailRecipientSubfilter.create({})] }),
     });
     const input = await subjectInput();
+    expect(request.mock.calls[0][0].body).toMatchObject({ json });
     input.closest('form')!.requestSubmit();
     await expect.poll(() => saveRequests().length, { timeout: 5_000 }).toBe(1);
 

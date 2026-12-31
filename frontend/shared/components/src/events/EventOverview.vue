@@ -467,7 +467,7 @@ const hasAttendance = computed(() => props.event.organizationId !== null && prop
     organization: eventOrganization.value ?? (props.event.organizationId === organization.value?.id ? organization.value : null),
 }));
 async function takeAttendance() {
-    if (await confirmTakeAttendance(props.event)) {
+    if (await confirmTakeAttendance(attendances)) {
         await $navigate(Routes.TakeAttendance);
     }
 }
