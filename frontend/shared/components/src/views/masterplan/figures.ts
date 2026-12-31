@@ -133,11 +133,24 @@ export function getSignColor(element: SeatingMasterplanElement, color: string) {
     return isFilled(element) ? Colors.getContrastColor(color) : color;
 }
 
-/** Pictures at the back, such as a floor plan, are below the areas of the zones. Everything drawn on them is above these areas. */
-export function splitBackground(elements: SeatingMasterplanElement[]) {
-    const first = elements.findIndex(e => e.type !== SeatingMasterplanElementType.Image || e.overlay);
-    const count = first < 0 ? elements.length : first;
-    return { background: elements.slice(0, count), figures: elements.slice(count) };
+/**
+ * From back to front. Pictures at the back, such as a floor plan, are below the areas of the zones, everything drawn on them is above these areas.
+ * Show lights shine on the figures, but texts and icons stay readable above the light.
+ */
+export function splitLayers(elements: SeatingMasterplanElement[]) {
+    const lights = elements.filter(e => e.type === SeatingMasterplanElementType.ShowLights);
+    const others = lights.length ? elements.filter(e => !lights.includes(e)) : elements;
+    const first = others.findIndex(e => e.type !== SeatingMasterplanElementType.Image || e.overlay);
+    const count = first < 0 ? others.length : first;
+    const figures = others.slice(count).filter(e => !e.overlay);
+    const isAboveLights = (e: SeatingMasterplanElement) => lights.length > 0 && isSign(e);
+    return {
+        background: others.slice(0, count),
+        figures: figures.filter(e => !isAboveLights(e)),
+        lights,
+        signs: figures.filter(isAboveLights),
+        overlay: others.slice(count).filter(e => e.overlay),
+    };
 }
 
 /** Thin lines stay visible when the plan is zoomed out */
@@ -251,7 +264,7 @@ export function cropElement(element: SeatingMasterplanElement, from: ImageCrop, 
 /** Mirrors the element in its own place */
 export function mirrorElement(element: SeatingMasterplanElement, direction: 'horizontal' | 'vertical') {
     element.skew = -element.skew;
-    if (element.type === SeatingMasterplanElementType.Image || element.type === SeatingMasterplanElementType.Icon) {
+    if ([SeatingMasterplanElementType.Image, SeatingMasterplanElementType.Icon, SeatingMasterplanElementType.ShowLights].includes(element.type)) {
         element.mirrored = !element.mirrored;
         element.rotation = direction === 'horizontal' ? -element.rotation : 180 - element.rotation;
         return;

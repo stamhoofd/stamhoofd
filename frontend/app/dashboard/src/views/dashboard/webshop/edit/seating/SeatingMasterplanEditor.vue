@@ -87,15 +87,15 @@
                             <g v-for="{ zone, seatCount, outline } of zones" :key="zone.sectionId" data-item="zone" :data-id="zone.sectionId" :transform="`translate(${zone.x} ${zone.y}) rotate(${zone.rotation})`" class="zone" :class="{ empty: !seatCount }">
                                 <path :d="outline" class="area" />
                             </g>
-                            <g v-for="element of layers.figures.filter(e => !e.overlay)" :key="element.id" data-item="element" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
-                                <MasterplanFigure :element="element" :scale="camera.scale" :dark="dark" />
+                            <g v-for="element of [...layers.figures, ...layers.lights, ...layers.signs]" :key="element.id" data-item="element" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
+                                <MasterplanFigure :element="element" :scale="camera.scale" :dark="dark" :animated="isFocused" />
                             </g>
                             <!-- Above the areas of all zones, which overlap when the zones stand around the stage -->
                             <g v-for="{ zone, section } of zones" :key="'seats-' + zone.sectionId" :transform="`translate(${zone.x} ${zone.y}) rotate(${zone.rotation})`" class="zone-seats" :class="{ traced: traced && isSelected('zone', zone.sectionId) }">
                                 <MasterplanSeats :seating-plan="patched" :section="section" :zone="zone" />
                             </g>
 
-                            <g v-for="element of layers.figures.filter(e => e.overlay)" :key="element.id" data-item="element" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
+                            <g v-for="element of layers.overlay" :key="element.id" data-item="element" :data-id="element.id" :transform="`translate(${element.x} ${element.y}) rotate(${element.rotation})`">
                                 <MasterplanFigure :element="element" :scale="camera.scale" :dark="dark" />
                             </g>
                         </g>
@@ -189,7 +189,7 @@
                         </template>
                     </STTitle>
 
-                    <div class="name-field">
+                    <div v-if="!isShowLights" class="name-field">
                         <STInput v-if="selectedZone" v-model="zoneName" class="name" :label="$t('%adC')" :placeholder="$t('%adC')" autocomplete="off" data-testid="zone-name-input" />
                         <STInput v-else v-model="elementLabel" class="name" :label="$t('%af2')" :placeholder="$t('%aaQ')" autocomplete="off" data-testid="element-label-input" />
                         <STSecondaryText v-if="sameName" :label="$t('%aar')" />
@@ -265,7 +265,7 @@
                             <InspectorField v-if="hasLineWidth" icon="line-width" :label="$t('%ad6')" :model-value="lineWidth" :min="1" :max="100" data-testid="line-width-input" @update:model-value="lineWidth = $event" />
                             <InspectorField v-if="hasRoundness" icon="corner" :label="$t('%ai4')" :model-value="selectedElement!.roundness" :min="0" :max="100" suffix="%" data-testid="roundness-input" @update:model-value="percentage => updateElement(e => e.roundness = percentage)" />
                         </div>
-                        <STList v-if="selectedElement">
+                        <STList v-if="selectedElement && !isShowLights">
                             <STCheckboxListItem v-if="canFill(selectedElement)" :model-value="selectedElement.filled" :title="isSign(selectedElement) ? $t('%agz') : $t('%acw')" data-testid="filled-checkbox" @update:model-value="setFilled" />
                             <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="!selectedElement.onlyInEditor" :title="$t('%aaw')" :description="$t('%adW')" data-testid="image-visible-checkbox" @update:model-value="updateElement(e => e.onlyInEditor = !$event)" />
                             <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Image" :model-value="selectedElement.invertInDarkMode" :title="$t('%ac7')" :description="$t('%agq')" data-testid="invert-image-checkbox" @update:model-value="updateElement(e => e.invertInDarkMode = $event)" />
@@ -298,7 +298,8 @@ import type { Point } from '@stamhoofd/components/views/masterplan/camera.ts';
 import { rotate } from '@stamhoofd/components/views/masterplan/camera.ts';
 import type { Box } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import { curveAround, getCircleCenter, getCurve, getElementBox, getLocalSeats, getRotationToward, getSeatGrid, getSeatsOutline, getSideMiddle, getNormalScale, getUsualZoneSize, getZoneBox, getZoneMiddle, getZoneOutline, keepSeatSize, mirrorZone, placeZone, pullCurve, pullSkew, resizeZone, seatSize, setColumn, setCurve, setSkew, toDegrees, toPath, toRadians } from '@stamhoofd/components/views/masterplan/geometry.ts';
-import { addLinePoint, bendLine, canFill, cropElement, fitText, getLineMiddles, getLinePoints, hasFixedRatio, isFilled, isSign, mirrorElement, resizeElement, setLinePoints, splitBackground } from '@stamhoofd/components/views/masterplan/figures.ts';
+import { addLinePoint, bendLine, canFill, cropElement, fitText, getLineMiddles, getLinePoints, hasFixedRatio, isFilled, isSign, mirrorElement, resizeElement, setLinePoints, splitLayers } from '@stamhoofd/components/views/masterplan/figures.ts';
+import { showLightsColor } from '@stamhoofd/components/views/masterplan/showLights.ts';
 import { getOutlineColor, useDarkMode } from '@stamhoofd/components/views/masterplan/themeColor.ts';
 import MasterplanFigure from '@stamhoofd/components/views/masterplan/MasterplanFigure.vue';
 import MasterplanSeats from '@stamhoofd/components/views/masterplan/MasterplanSeats.vue';
@@ -463,7 +464,7 @@ function updateZone(change: (zone: SeatingMasterplanZone) => void) {
 
 const selection = ref<{ kind: Kind; id: string } | null>(props.selectedSectionId ? { kind: 'zone', id: props.selectedSectionId } : null);
 
-const layers = computed(() => splitBackground(masterplan.value.elements));
+const layers = computed(() => splitLayers(masterplan.value.elements));
 /** Counted again after a change, not for every movement of a drag */
 const seatCounts = computed(() => new Map(patched.value.sections.map(s => [s.id, s.seatCount])));
 const zones = computed(() => masterplan.value.zones.flatMap((zone) => {
@@ -501,6 +502,7 @@ const selectedSection = computed(() => selectedZone.value ? patched.value.sectio
 const selectedSeatCount = computed(() => seatCounts.value.get(selectedSection.value?.id ?? '') ?? 0);
 const selectedElement = computed(() => selection.value?.kind === 'element' ? masterplan.value.elements.find(e => e.id === selection.value!.id) ?? null : null);
 const selectedLocked = computed(() => selectedElement.value?.locked ?? false);
+const isShowLights = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.ShowLights);
 const isLine = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.Line);
 /** A label that is not a part of the drawing always has the same size */
 const isFloatingText = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.Text && !selectedElement.value.fixed);
@@ -509,7 +511,7 @@ const canResize = computed(() => !!selection.value && !isFloatingText.value);
 const editingPoints = ref(false);
 const showPoints = computed(() => isLine.value && (editingPoints.value || selectedElement.value!.points.length === 2));
 const hasColor = computed(() => !!selectedElement.value && selectedElement.value.type !== SeatingMasterplanElementType.Image && !isFloatingText.value);
-const hasLineWidth = computed(() => hasColor.value && !isFilled(selectedElement.value!) && !isSign(selectedElement.value!));
+const hasLineWidth = computed(() => hasColor.value && !isShowLights.value && !isFilled(selectedElement.value!) && !isSign(selectedElement.value!));
 const hasRoundness = computed(() => !!selectedElement.value && (selectedElement.value.type === SeatingMasterplanElementType.Rectangle || (isSign(selectedElement.value) && isFilled(selectedElement.value))));
 const sameName = computed(() => zones.value.filter(z => z.section.name === selectedSection.value?.name).length > 1);
 const firstLandmark = computed(() => masterplan.value.elements.find(e => e.landmark && e.label));
@@ -535,7 +537,7 @@ function select(kind: Kind, id: string) {
 }
 
 function getElementIcon(element: SeatingMasterplanElement) {
-    return element.landmark ? 'flag' : { image: 'image', rectangle: 'square', ellipse: 'circle', line: 'pencil', stairs: 'stairs', text: 'label', icon: element.icon || 'image' }[element.type];
+    return element.landmark ? 'flag' : { image: 'image', rectangle: 'square', ellipse: 'circle', line: 'pencil', stairs: 'stairs', text: 'label', icon: element.icon || 'image', lights: 'flashlight' }[element.type];
 }
 
 function getElementName(element: SeatingMasterplanElement) {
@@ -546,7 +548,7 @@ function getElementType(element: SeatingMasterplanElement) {
     if (element.landmark && (element.type === SeatingMasterplanElementType.Rectangle || element.type === SeatingMasterplanElementType.Ellipse)) {
         return $t('%a4K');
     }
-    return { image: $t('%la'), rectangle: $t('%afw'), ellipse: $t('%ags'), line: $t('%adN'), stairs: $t('%abI'), text: $t('%af2'), icon: $t('%aVp') }[element.type];
+    return { image: $t('%la'), rectangle: $t('%afw'), ellipse: $t('%ags'), line: $t('%adN'), stairs: $t('%abI'), text: $t('%af2'), icon: $t('%aVp'), lights: $t('Showlichten') }[element.type];
 }
 
 watch(() => selection.value?.id, () => editingPoints.value = false);
@@ -822,7 +824,8 @@ const arrangeGroups = computed<Command[][]>(() => {
         ]);
     }
     const element = selectedElement.value;
-    if (element && !isFloatingText.value && masterplan.value.elements.length > 1) {
+    // Show lights always shine on all figures
+    if (element && !isFloatingText.value && !isShowLights.value && masterplan.value.elements.length > 1) {
         const { elements } = masterplan.value;
         const front = elements.at(-1)?.id === element.id;
         const back = elements[0]?.id === element.id;
@@ -1157,6 +1160,7 @@ const drawnBox = shallowRef<Box | null>(null);
 const tools = computed(() => [
     { id: 'zone', name: $t('%abh'), icon: 'seat', action: chooseZone },
     { id: 'stage', name: $t('%a4K'), icon: 'flag', action: () => drawElement('stage', $t('%aaV'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true }) },
+    { id: 'show-lights', name: $t('Showlichten'), icon: 'flashlight', action: () => drawElement('show-lights', $t('Sleep op het plan om de showlichten te tekenen'), { type: SeatingMasterplanElementType.ShowLights, width: 8 * seatingGridSize, height: 5 * seatingGridSize, color: showLightsColor }) },
     { id: 'figure', name: $t('%agv'), icon: 'square', action: chooseFigure },
     { id: 'line', name: $t('%adN'), icon: 'pencil', action: drawLine },
     { id: 'stairs', name: $t('%abI'), icon: 'stairs', action: () => drawElement('stairs', $t('%agm'), { type: SeatingMasterplanElementType.Stairs, width: 1.2 * seatingGridSize, height: 3 * seatingGridSize, color: lineColor, lineWidth: 0.03 * seatingGridSize }) },

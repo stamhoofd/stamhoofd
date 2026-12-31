@@ -387,6 +387,11 @@ export enum SeatingMasterplanElementType {
     Stairs = 'stairs',
     Text = 'text',
     Icon = 'icon',
+
+    /**
+     * Moving beams of light, that shine from the top of the element to the bottom. Its width decides how many there are.
+     */
+    ShowLights = 'lights',
 }
 
 export enum SeatingMasterplanLabelVisibility {
@@ -555,6 +560,13 @@ export class SeatingMasterplan extends AutoEncoder {
      * From back to front
      */
     @field({ decoder: new ArrayDecoder(SeatingMasterplanElement) })
+    @field({
+        decoder: new ArrayDecoder(SeatingMasterplanElement),
+        ...NextVersion,
+        // Older versions can not read this type
+        downgrade: (elements: SeatingMasterplanElement[]) =>
+            elements.filter((e) => e.type !== SeatingMasterplanElementType.ShowLights),
+    })
     elements: SeatingMasterplanElement[] = [];
 }
 
