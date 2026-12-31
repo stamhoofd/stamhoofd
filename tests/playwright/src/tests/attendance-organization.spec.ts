@@ -355,8 +355,9 @@ test.describe('Attendance', () => {
                 Object.assign(attendance, { eventId: event.id, memberId: member.id, result });
                 await attendance.save();
             }
+            return event;
         };
-        await createPast('Stemvorming', 2, [[lotte, AttendanceResult.Present], [mats, AttendanceResult.Absent]]);
+        const event = await createPast('Stemvorming', 2, [[lotte, AttendanceResult.Present], [mats, AttendanceResult.Absent]]);
         await createPast('Concert', 1, [[lotte, AttendanceResult.Present], [mats, AttendanceResult.Excused]]);
 
         await signIn(page, admin);
@@ -382,7 +383,6 @@ test.describe('Attendance', () => {
         await page.getByRole('button', { name: 'Opslaan' }).click();
         await expect(reason).toHaveCount(0);
         await expect.poll(() => getStatuses('Mats')).toEqual(['Verontschuldigd', 'Verontschuldigd']);
-        const event = (await Event.select().where('name', 'Stemvorming').first(true));
         expect(await Attendance.select().where('eventId', event.id).where('memberId', mats.id).first(true)).toMatchObject({ result: AttendanceResult.Excused, reason: 'Op kamp' });
 
         // And see the reason again
