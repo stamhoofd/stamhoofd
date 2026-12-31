@@ -164,44 +164,63 @@ describe('Endpoint.Translate', () => {
     });
 
     test('removes text that is empty in the translation, because the editor can not load it', async () => {
-        const bold = [{ type: 'bold' }];
-        const getDocument = (...texts: [string, string, string]) => ({
-            type: 'doc',
-            content: [
-                {
-                    type: 'paragraph',
-                    content: [
-                        { type: 'text', text: texts[0] },
-                        { type: 'text', text: texts[1], marks: bold },
-                        { type: 'text', text: texts[2] },
-                    ],
-                },
-            ],
+        const text = (text: string, type?: string) => ({
+            type: 'text',
+            text,
+            ...(type ? { marks: [{ type }] } : {}),
         });
+        const paragraph = (...content: unknown[]) => ({ type: 'paragraph', content });
+        const doc = (...content: unknown[]) => ({ type: 'doc', content });
         mocker.respondWith(() => ({
-            translations: { body: getDocument('Inscrivez-vous ', 'maintenant', '') },
+            translations: {
+                body: doc(
+                    paragraph(text('Inscrivez-vous '), text('maintenant', 'bold'), text('')),
+                    paragraph(text('Un '), text('', 'bold'), text('deux')),
+                    {
+                        type: 'bulletList',
+                        content: [{ type: 'listItem', content: [paragraph(text(''))] }],
+                    },
+                ),
+            },
         }));
 
         const response = await translate(
             TranslateRequest.create({
-                inputs: new Map([['body', getDocument('Schrijf je ', 'nu', ' in')]]),
+                inputs: new Map([['body', doc(paragraph(text('Schrijf je nu in')))]]),
                 targetLanguages: [Language.French],
             }),
         );
 
-        expect(response.body.translations.get(Language.French)!.get('body')).toEqual({
-            type: 'doc',
-            content: [
-                {
-                    type: 'paragraph',
-                    content: [
-                        { type: 'text', text: 'Inscrivez-vous ' },
-                        { type: 'text', text: 'maintenant', marks: bold },
-                    ],
-                },
-            ],
-        });
+        expect(response.body.translations.get(Language.French)!.get('body')).toEqual(
+            doc(
+                paragraph(text('Inscrivez-vous '), text('maintenant', 'bold')),
+                paragraph(text('Un '), text('deux')),
+                { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph()] }] },
+            ),
+        );
     });
+
+    test.each(['smartButton', 'smartButtonInline'])(
+        'fails when the text of a %s is empty in the translation',
+        async (type) => {
+            const getDocument = (text: string) => ({
+                type: 'doc',
+                content: [
+                    { type, attrs: { id: 'unsubscribeUrl' }, content: [{ type: 'text', text }] },
+                ],
+            });
+            mocker.respondWith(() => ({ translations: { body: getDocument('') } }));
+
+            await expect(
+                translate(
+                    TranslateRequest.create({
+                        inputs: new Map([['body', getDocument('Uitschrijven')]]),
+                        targetLanguages: [Language.French],
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('translation_invalid_output'));
+        },
+    );
 
     test('fails when the model output does not match the inputs', async () => {
         mocker.respondWith(() => ({ translations: { name: { type: 'doc' } } }));

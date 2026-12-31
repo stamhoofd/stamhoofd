@@ -171,20 +171,25 @@ export class TranslationService {
         if (!isTipTapDocument(translated) || translated.type !== original.type) {
             throw this.invalidOutputError(`Missing or invalid document translation for "${key}"`);
         }
-        return this.removeEmptyTexts(translated);
+        return this.removeEmptyTexts(key, translated);
     }
 
     /**
      * A text can become empty when the target language doesn't need it. The editor can't load a document
-     * with an empty text node, and would show nothing at all.
+     * with an empty text node, and would show nothing at all. A button without a text is not usable.
      */
-    private static removeEmptyTexts(node: TipTapDocument): TipTapDocument {
+    private static removeEmptyTexts(key: string, node: TipTapDocument): TipTapDocument {
         if (!Array.isArray(node.content)) {
             return node;
         }
         const content = (node.content as TipTapDocument[])
             .filter((child) => !(child?.type === 'text' && child.text === ''))
-            .map((child) => (isTipTapDocument(child) ? this.removeEmptyTexts(child) : child));
+            .map((child) => (isTipTapDocument(child) ? this.removeEmptyTexts(key, child) : child));
+        if (content.length === 0 && node.type.startsWith('smartButton')) {
+            throw this.invalidOutputError(
+                `Missing text of a button in the translation for "${key}"`,
+            );
+        }
         return { ...node, content };
     }
 

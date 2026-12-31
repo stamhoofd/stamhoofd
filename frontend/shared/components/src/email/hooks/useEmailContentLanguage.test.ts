@@ -2,7 +2,10 @@ import { Email, EmailContent } from '@stamhoofd/structures';
 import { TranslateResponse } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Language } from '@stamhoofd/types/Language';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
 import { describe, expect, test, vi } from 'vitest';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { shallowRef } from 'vue';
@@ -370,10 +373,10 @@ describe('EmailContentPatch on the Email structure', () => {
 });
 
 describe('useEmailContentLanguage translateToOtherLanguages', () => {
-    function createHook(initial: Email, translate: (request: TranslateRequest) => Promise<TranslateResponse>) {
+    function createHook(initial: Email, translate: (request: TranslateRequest) => Promise<TranslateResponse>, editor: Editor | null = null) {
         const email = shallowRef(initial);
         const hook = useEmailContentLanguage({
-            editor: () => null,
+            editor: () => editor,
             patched: () => email.value,
             addPatch: (patch: EmailContentPatch) => {
                 email.value = email.value.patch(Email.patch(patch));
@@ -414,6 +417,53 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         expect(email.value.translations.get(Language.English)!.subject).toBe('en: Onderwerp');
         expect(hook.currentLanguage.value).toBe(Language.Dutch);
         expect(hook.languages.value).toEqual([Language.Dutch, Language.French, Language.English]);
+    });
+
+    function createEditorHook(getBody: (language: Language) => unknown) {
+        TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
+        const editor = new Editor({ extensions: [StarterKit] });
+        const json = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hallo' }] }] };
+        const { email, hook } = createHook(Email.create({ subject: 'Onderwerp', json, language: Language.Dutch }), request => Promise.resolve(TranslateResponse.create({
+            translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([
+                ['subject', `${language}: Onderwerp`],
+                ['body', getBody(language)],
+            ])])),
+        })), editor);
+        return { email, hook, editor };
+    }
+
+    test('stores a translation like the editor writes it', async () => {
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language }, { type: 'text', text: ' tekst' }] }, { type: 'paragraph', content: [] }],
+        }));
+        await hook.translateToOtherLanguages();
+
+        const french = email.value.translations.get(Language.French)!;
+        expect(french.text).toContain('fr tekst');
+        expect(french.json.content).toEqual([
+            { type: 'paragraph', content: [{ type: 'text', text: 'fr tekst' }] },
+            { type: 'paragraph' },
+        ]);
+        expect(editor.getText()).toBe('Hallo');
+        editor.destroy();
+    });
+
+    test('changes nothing when the editor can not load one of the translations', async () => {
+        const error = vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const success = vi.spyOn(Toast, 'success');
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language === Language.French ? 'Bonjour' : '' }] }],
+        }));
+        await hook.translateToOtherLanguages();
+
+        expect(error).toHaveBeenCalledOnce();
+        expect(success).not.toHaveBeenCalled();
+        expect(email.value.translations.size).toBe(0);
+        expect(editor.getText()).toBe('Hallo');
+        vi.restoreAllMocks();
+        editor.destroy();
     });
 
     function createTranslatedHook(translate: (request: TranslateRequest) => Promise<TranslateResponse>) {

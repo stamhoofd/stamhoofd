@@ -1,5 +1,6 @@
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { encodeObject, PatchMap } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { EmailContent, LanguageHelper } from '@stamhoofd/structures';
 import { isTipTapDocument, TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
@@ -377,21 +378,32 @@ export function useEmailContentLanguage(options: {
     /**
      * Derive the html/text of content that is not loaded in the editor by loading it temporarily.
      * The caller restores the editor afterwards (loadEditor).
+     *
+     * Throws for a document that the editor can't load. By default it would show an empty editor instead.
      */
     async function deriveContent(subject: string, json: any): Promise<EmailContent> {
         const editor = options.editor();
         if (!editor) {
             return EmailContent.create({ subject, json });
         }
+        const isDocument = isTipTapDocument(json);
         suppressUpdate = true;
         try {
-            editor.commands.setContent(json as JSONContent);
+            editor.commands.setContent(json as JSONContent, { errorOnInvalidContent: isDocument });
+        } catch (e) {
+            console.error('Invalid document in a translation', e);
+            throw new SimpleError({
+                code: 'translation_invalid_output',
+                message: 'The editor can not load the translated document',
+                human: $t('%Znh'),
+            });
         } finally {
             suppressUpdate = false;
         }
         return EmailContent.create({
             subject,
-            json,
+            // The editor can write the same document in another way, which would count as a change later
+            json: isDocument ? editor.getJSON() : json,
             ...await EmailStyler.format(editor.getHTML(), subject),
         });
     }
@@ -444,6 +456,7 @@ export function useEmailContentLanguage(options: {
                 targetLanguages,
             }));
 
+            const translations = new PatchMap<Language, EmailContent>();
             for (const language of targetLanguages) {
                 const translated = response.translations.get(language);
                 if (!translated) {
@@ -455,9 +468,11 @@ export function useEmailContentLanguage(options: {
                     typeof subject === 'string' ? subject : content.subject,
                     json ?? content.json,
                 );
-                options.addPatch({ translations: new PatchMap([[language, translatedContent]]) });
+                translations.set(language, translatedContent);
             }
 
+            // All at once, so nothing is overwritten when one of the languages is invalid
+            options.addPatch({ translations });
             seeded = null;
             Toast.success($t('%Znk', { languages: targetLanguages.map(l => LanguageHelper.getName(l)).join(', ') })).show();
         } catch (e) {
