@@ -3,6 +3,8 @@ import { ObjectData } from '@stamhoofd/common-encoding';
 import {
     ReservedSeat,
     SeatingMasterplan,
+    SeatingMasterplanElement,
+    SeatingMasterplanElementType,
     SeatingMasterplanZone,
     SeatingPlan,
     SeatingPlanCategory,
@@ -367,5 +369,23 @@ describe('SeatingPlan', () => {
         const encode = (version: number) => seat.encode({ version }) as { m?: string[] };
         expect(encode(433).m ?? []).toEqual([]);
         expect(encode(434).m).toEqual(['lm']);
+    });
+
+    test('Older versions do not get show lights, which they can not read', () => {
+        const masterplan = SeatingMasterplan.create({
+            elements: [
+                SeatingMasterplanElement.create({ id: 'stage' }),
+                SeatingMasterplanElement.create({
+                    id: 'lights',
+                    type: SeatingMasterplanElementType.ShowLights,
+                }),
+            ],
+        });
+        const getIds = (version: number) =>
+            SeatingMasterplan.decode(
+                new ObjectData(masterplan.encode({ version }), { version }),
+            ).elements.map((e) => e.id);
+        expect(getIds(434)).toEqual(['stage']);
+        expect(getIds(Version)).toEqual(['stage', 'lights']);
     });
 });
