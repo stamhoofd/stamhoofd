@@ -612,8 +612,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       mailparser:
-        specifier: 3.15.7
-        version: 3.15.7
+        specifier: 3.15.9
+        version: 3.15.9
       mockdate:
         specifier: 3.0.5
         version: 3.0.5
@@ -12656,8 +12656,8 @@ packages:
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
 
-  mailparser@3.15.7:
-    resolution: {integrity: sha512-qWU/h9NAMTICSW5RICE+tRNUrCwJOW8PzdJiGJcK8otaP8KEQGxZN4ZNcAjZChyO2ZdZY4wWJBaHgFUxJmXW3g==}
+  mailparser@3.15.9:
+    resolution: {integrity: sha512-XbzTSwignX8vTfWoRLMxpTAwyMzM8Sr+cwhfYnXyvCcj6Qi6Snbm7Qu7OA74qE7CksxFLkT/5e9GjoDlXzu14Q==}
     engines: {node: '>=20.0.0'}
 
   make-dir@4.0.0:
@@ -21243,7 +21243,7 @@ snapshots:
 
   '@types/mailparser@3.10.0':
     dependencies:
-      mailparser: 3.15.7
+      mailparser: 3.15.9
 
   '@types/mdast@4.0.4':
     dependencies:
@@ -25636,7 +25636,7 @@ snapshots:
       '@babel/types': 7.29.11
       source-map-js: 1.2.2
 
-  mailparser@3.15.7:
+  mailparser@3.15.9:
     dependencies:
       '@zone-eu/mailsplit': 5.4.32
       he: 1.2.0
