@@ -55,7 +55,7 @@
         <template v-if="showPreview" #preview>
             <!-- Only next to the content (wide) the ordering part gets a title: below the content it follows the title of the webshop -->
             <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" :title="previewWide ? (webshop.meta.orderTitle || embeddedCartItem.product.name) : ''" />
-            <WebshopProducts v-else-if="!waitsForCodes" ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
+            <WebshopProducts v-else ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
             <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
             <WebshopPlatformFooter />
             <OrderHint v-if="showColumnOrderHint" :text="orderHintText" :target="orderHintTarget" :whole-target="true" :get-form-start="getFormStart" />
@@ -473,11 +473,21 @@ const orderHintText = computed(() => embeddedForm.value?.orderButtonText ?? prod
 const chosenProductId = orderMode.value === WebshopOrderMode.Single ? cart.value.items[0]?.product.id : undefined;
 
 function isChoiceAvailable() {
-    if (!chosenProductId || products.value.some(p => p.id === chosenProductId)) {
-        return true;
+    return !chosenProductId || products.value.some(p => p.id === chosenProductId);
+}
+
+/**
+ * Single: call this before the chosen product is dropped from the cart or replaced by the only one that is left. Otherwise the
+ * customer could order that one without noticing, e.g. when a code can no longer be used.
+ */
+function warnWhenChoiceIsGone() {
+    if (webshopManager.preview || closed.value || orderMode.value !== WebshopOrderMode.Single) {
+        return;
     }
-    Toast.warning($t('Wat je gekozen had, is niet meer beschikbaar.')).show();
-    return false;
+    if (cart.value.items.some(i => !products.value.some(p => p.id === i.product.id))) {
+        // The cart can also be left over from an order that used the code
+        Toast.warning($t('Wat je gekozen had, kan je niet meer bestellen. Heb je al besteld? Kijk dan in je e-mails.')).show();
+    }
 }
 
 const embeddedCartItem = ref(null) as Ref<CartItem | null>;
@@ -495,7 +505,12 @@ watch([embeddedProduct, checkout, isActive, openingCheckout], ([product]) => {
     if (!isActive.value || openingCheckout.value) {
         return;
     }
-    embeddedCartItem.value = product ? getLiveCartItem(product) : null;
+    if (!product) {
+        embeddedCartItem.value = null;
+        return;
+    }
+    warnWhenChoiceIsGone();
+    embeddedCartItem.value = getLiveCartItem(product);
 }, { immediate: true });
 const categories = computed(() => getVisibleCategories(webshop.value));
 
@@ -550,6 +565,7 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 }
 
 function validateCart() {
+    warnWhenChoiceIsGone();
     try {
         if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
@@ -716,13 +732,9 @@ onMounted(() => {
         });
     } else if (path.length === 1 && path[0] === 'cart' && cartEnabled.value) {
         openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
-    } else if (path.length === 0 || path[0] === 'code' || path[0] === CheckoutStepsManager.productUrl) {
+    } else if (path.length === 1 && path[0] === CheckoutStepsManager.productUrl) {
         whenReady(() => {
-            // Also when no step opens: the form on the page can be of another product now
-            if (closed.value || !isChoiceAvailable()) {
-                return;
-            }
-            if (path[0] === CheckoutStepsManager.productUrl && stepProduct.value) {
+            if (stepProduct.value && !closed.value && isChoiceAvailable()) {
                 openSingleProduct(stepProduct.value, false);
             }
         });

@@ -8,9 +8,9 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User, Webshop } from '@stamhoofd/models';
-import { Order, Organization, OrganizationFactory, UserFactory, WebshopDiscountCode } from '@stamhoofd/models';
+import { Order, OrderFactory, Organization, OrganizationFactory, Payment, UserFactory, WebshopDiscountCode } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Discount, PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Customer, Discount, OrderData, PaymentMethod, PaymentStatus, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { readFile } from 'node:fs/promises';
 import XLSX from 'xlsx';
@@ -420,7 +420,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         await expect(customer.or(payment)).toHaveCount(0);
 
         // Used up before the page loads again: the page tells that the choice is gone
-        const unavailable = toast.filter({ hasText: 'Wat je gekozen had, is niet meer beschikbaar.' });
+        const unavailable = toast.filter({ hasText: 'Wat je gekozen had, kan je niet meer bestellen.' });
         await setUsedUp(false);
         await choose();
         await page.getByTestId('single-order-button').click();
@@ -446,6 +446,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         // Used up on the payment step: the order is refused, instead of ordering the public ticket
         await setUsedUp(true);
         await flow.confirmPayment();
+        await expect(unavailable).toBeVisible({ timeout: 15000 });
         await expect(payment).toHaveCount(0);
         expect(await Order.select().where('webshopId', webshop.id).count()).toBe(0);
 
@@ -457,6 +458,26 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         await page.reload();
         await expect(unavailable).toBeVisible({ timeout: 15000 });
         await expect(payment).toHaveCount(0);
+
+        // Used up by the order of a payment that has no result yet, when trying again
+        await setUsedUp(false);
+        await openPayment();
+        const order = await new OrderFactory({ webshop: webshop as any, data: OrderData.create({ customer: Customer.create({ firstName: 'Noor', lastName: 'Peeters', email: student.email }) }) }).create();
+        const pendingPayment = new Payment();
+        pendingPayment.organizationId = organization.id;
+        // The only method with a button to try again
+        pendingPayment.method = PaymentMethod.Payconiq;
+        pendingPayment.status = PaymentStatus.Created;
+        pendingPayment.price = 5_0000;
+        await pendingPayment.save();
+        order.paymentId = pendingPayment.id;
+        await order.save();
+        await setUsedUp(true);
+        await page.goto(url + '/payment?id=' + pendingPayment.id);
+        await page.locator('.st-toolbar').last().getByRole('button').click();
+        await expect(unavailable).toHaveCount(0);
+        await page.locator('.centered-message button').first().click();
+        await expect(unavailable).toBeVisible({ timeout: 15000 });
     });
 
     test('imports which hidden tickets a code shows', async ({ page }) => {
