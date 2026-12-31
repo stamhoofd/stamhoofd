@@ -1,4 +1,4 @@
-import type { PrivateWebshop, WebshopPreview } from '@stamhoofd/structures';
+import type { PrivateWebshop, StamhoofdFilter, WebshopPreview } from '@stamhoofd/structures';
 import { CheckoutMethodType, CheckoutMethodTypeHelper, FilterWrapperMarker, OrderStatus, Webshop } from '@stamhoofd/structures';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import { Formatter } from '@stamhoofd/utility';
@@ -176,8 +176,10 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         }),
     );
 
-    const timeCount = Formatter.uniqueArray(preview.meta.checkoutMethods.flatMap(method => method.timeSlots.timeSlots).map(t => t.timeRangeString())).length;
-    const dateCount = Formatter.uniqueArray(preview.meta.checkoutMethods.flatMap(method => method.timeSlots.timeSlots).map(t => t.dateString())).length;
+    const timeSlots = preview.meta.checkoutMethods.flatMap(method => method.timeSlots.timeSlots);
+    // The same hours can be available on multiple days or for multiple methods
+    const times = [...new Map(timeSlots.map(timeSlot => [timeSlot.timeIndex, timeSlot])).values()].sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
+    const dateCount = Formatter.uniqueArray(timeSlots.map(t => t.dateString())).length;
 
     const hasDelivery = preview.meta.checkoutMethods.some(method => method.type === CheckoutMethodType.Delivery);
 
@@ -193,7 +195,20 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
             }));
     }
 
-    if (timeCount > 1) {
+    if (times.length > 1) {
+        const checkoutTypes = new Set(preview.meta.checkoutMethods.map(method => method.type));
+        builders.push(
+            simpleMultipleChoiceFilterFactory({
+                name: checkoutTypes.size > 1 || checkoutTypes.has(CheckoutMethodType.OnSite) ? $t('%1GD') : (hasDelivery ? $t('%Up') : $t('%Uo')),
+                icon: 'clock',
+                filterMode: MultipleChoiceUIFilterMode.Or,
+                options: times.map((timeSlot) => {
+                    // With $and, so a stored filter on hours that no longer exist is read as a filter on the start and one on the end
+                    const filter: StamhoofdFilter = { $and: [{ timeSlotStartTime: timeSlot.startTime }, { timeSlotEndTime: timeSlot.endTime }] };
+                    return { name: timeSlot.timeRangeString(), value: timeSlot.timeIndex, filter };
+                }),
+            }));
+
         // todo: change sort of timeSlotTime => should take start time into account => composite key or generated index maybe?
         // todo: maybe group
         builders.push(
