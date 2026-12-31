@@ -28,7 +28,7 @@
                 {{ $t('%II') }}
             </p>
 
-            <TWYSIWYGTextInput v-model="richText" :title="$t(`%IM`)" :placeholder="$t(`%IN`)" error-fields="richText" :error-box="errors.errorBox" class="max" />
+            <TWYSIWYGTextInput v-model="richText" :title="$t(`%IM`)" :placeholder="$t(`%IN`)" error-fields="richText" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
             <p class="style-description-small">
                 {{ $t('%IJ') }}
             </p>
@@ -72,6 +72,7 @@ const save = async () => {
         return;
     }
     saving.value = true;
+    errors.errorBox = null;
     try {
         if (name.value.length === 0) {
             throw new SimpleError({
@@ -79,6 +80,11 @@ const save = async () => {
                 message: $t('%56'),
                 field: 'name',
             });
+        }
+
+        if (!await errors.validator.validate()) {
+            saving.value = false;
+            return;
         }
 
         await props.saveHandler(patch.value);

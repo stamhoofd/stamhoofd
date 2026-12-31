@@ -20,13 +20,17 @@ function setLanguages(languages = [Language.Dutch, Language.French, Language.Eng
     TestUtils.setEnvironment('locales', { BE: languages });
 }
 
-function renderButton(modelValue: TranslateableValue, options: { onUpdate?: (value: TranslateableValue) => void } = {}) {
+function renderButton(modelValue: TranslateableValue, options: { platformAdmin?: boolean; onTranslate?: () => void; onUpdate?: (value: TranslateableValue) => void } = {}) {
     return render(TInputButton, {
         props: {
             modelValue,
+            'onTranslate': options.onTranslate,
             'onUpdate:modelValue': options.onUpdate,
         },
         global: {
+            provide: {
+                $context: { auth: { hasPlatformFullAccess: () => options.platformAdmin ?? false } },
+            },
             config: { globalProperties: { $t } as any },
         },
     });
@@ -61,6 +65,66 @@ test('the button has an accessible name', () => {
     setLanguages();
     const result = renderButton(new TranslatedString('Hallo'));
     expect(result.getByRole('button', { name: $t('%14d') }).query()).toBe(queryButton());
+});
+
+const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
+
+function findTranslateItem(items: ContextMenuItem[]) {
+    return items.find(item => item.icon === 'wand');
+}
+
+test('offers AI translation of a rich text to a platform admin', async () => {
+    setLanguages();
+    renderButton(TranslatedRichText.create({ [Language.Dutch]: dutch }), { platformAdmin: true });
+    expect(findTranslateItem(await openMenu())).toBeDefined();
+});
+
+test('hides AI translation for users without full platform access', async () => {
+    setLanguages();
+    renderButton(TranslatedRichText.create({ [Language.Dutch]: dutch }));
+    expect(findTranslateItem(await openMenu())).toBeUndefined();
+});
+
+test('explains that AI translation first needs the language of an untranslated rich text', async () => {
+    setLanguages();
+    renderButton(TranslatedRichText.create(dutch), { platformAdmin: true });
+    const item = findTranslateItem(await openMenu());
+    expect(item?.disabled).toBe(true);
+    expect(item?.description).toBeTruthy();
+});
+
+test('offers AI translation of a text in a language that is not available', async () => {
+    setLanguages([Language.Dutch, Language.French]);
+    renderButton(TranslatedRichText.create({ [Language.English]: dutch }), { platformAdmin: true });
+    expect(findTranslateItem(await openMenu())?.disabled).toBe(false);
+});
+
+test('hides AI translation when there is no other language', async () => {
+    setLanguages([Language.Dutch]);
+    renderButton(TranslatedRichText.create({ [Language.Dutch]: dutch }), { platformAdmin: true });
+    expect(findTranslateItem(await openMenu())).toBeUndefined();
+});
+
+test('hides AI translation while there is no text to translate', async () => {
+    setLanguages();
+    renderButton(TranslatedRichText.create(), { platformAdmin: true });
+    expect(findTranslateItem(await openMenu())).toBeUndefined();
+});
+
+test('hides AI translation for a translated string', async () => {
+    setLanguages();
+    renderButton(new TranslatedString({ [Language.Dutch]: 'Hallo' }), { platformAdmin: true });
+    expect(findTranslateItem(await openMenu())).toBeUndefined();
+});
+
+test('the AI translation item emits translate', async () => {
+    setLanguages();
+    const emitted: string[] = [];
+    renderButton(TranslatedRichText.create({ [Language.Dutch]: dutch }), { platformAdmin: true, onTranslate: () => emitted.push('translate') });
+
+    findTranslateItem(await openMenu())!.action!();
+
+    expect(emitted).toEqual(['translate']);
 });
 
 type Texts = string | { [key in Language]?: string };

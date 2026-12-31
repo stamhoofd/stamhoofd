@@ -39,30 +39,17 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { RichText } from '@stamhoofd/structures';
 import { DataValidator } from '@stamhoofd/utility';
-import Placeholder from '@tiptap/extension-placeholder';
-import Typography from '@tiptap/extension-typography';
-import StarterKit from '@tiptap/starter-kit';
 import { Editor, EditorContent } from '@tiptap/vue-3';
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { Ref } from 'vue';
 
 import { ColorHelper } from '../ColorHelper';
-import { RichTextLink } from '../editor/EditorRichTextLink';
-import { WarningBox } from '../editor/EditorWarningBox';
 import { keepCaretVisible } from '../editor/keepCaretVisible';
+import { buildRichTextExtensions, getEditorContent } from '../editor/richTextEditor';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-
-function escapeHtml(unsafe: string): string {
-    return unsafe
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
 
 const model = defineModel<RichText>({ required: true });
 
@@ -93,7 +80,7 @@ watch(() => ({ html: model.value.html, text: model.value.text }), (value) => {
         return;
     }
     shownValue = value;
-    editor.value.commands.setContent(getContent(), { emitUpdate: false });
+    editor.value.commands.setContent(getEditorContent(model.value), { emitUpdate: false });
 });
 
 const rootEl = useTemplateRef<HTMLElement>('rootEl');
@@ -127,31 +114,13 @@ onBeforeUnmount(() => {
     editor.value?.destroy();
 });
 
-function getContent() {
-    if (model.value.html || !model.value.text) {
-        return model.value.html;
-    }
-    // Special conversion operation
-    return model.value.text.split('\n').map(line => `<p>${escapeHtml(line)}</p>`).join('');
-}
-
 function buildEditor() {
     return new Editor({
-        content: getContent(),
-        extensions: [
-            StarterKit.configure({
-                heading: {
-                    levels: [props.headingStartLevel as any, props.headingStartLevel + 1 as any],
-                },
-                link: false,
-            }),
-            RichTextLink,
-            Placeholder.configure({
-                placeholder: props.placeholder,
-            }),
-            WarningBox.configure({}),
-            Typography.configure({}),
-        ],
+        content: getEditorContent(model.value),
+        extensions: buildRichTextExtensions({
+            headingStartLevel: props.headingStartLevel,
+            placeholder: props.placeholder,
+        }),
         onSelectionUpdate: ({ editor: e }) => {
             if (showLinkEditor.value) {
                 if (e.isActive('link')) {

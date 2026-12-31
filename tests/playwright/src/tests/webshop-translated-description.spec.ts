@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { OpenAIMocker } from '@stamhoofd/backend/tests/helpers/OpenAIMocker';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
 import { Permissions, RichText, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
@@ -56,23 +57,40 @@ test.describe('Translated webshop description', () => {
         await expect(page.getByTestId('save-view')).toHaveCount(0);
     }
 
-    test('keeps every language when the description is edited again after a save', async ({ page }) => {
-        await storeDescription(TranslatedRichText.create(richText('Welkom')));
-        const user = await new UserFactory({ organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
+    function getEditors(page: Page) {
+        return page.locator('.t-wysiwyg-text-input .ProseMirror');
+    }
+
+    async function openLanguageMenu(page: Page) {
+        await page.locator('.st-input-box').filter({ has: getEditors(page) }).locator('button.translate').click();
+    }
+
+    async function openDescriptionOf(page: Page) {
+        await page.getByRole('heading', { name: 'Omslagfoto, beschrijving, kleur, en externe links', exact: true }).click();
+    }
+
+    async function openWebshop(page: Page, options: { platformAdmin?: boolean } = {}) {
+        const permissions = Permissions.create({ level: PermissionLevel.Full });
+        const user = await new UserFactory(options.platformAdmin ? { globalPermissions: permissions } : { organization, permissions }).create();
         const token = JSON.stringify(new TokenStruct(await SessionService.createSession(user)).encode({ version: Version }));
-        await page.addInitScript(({ id, token }) => window.localStorage.setItem('token-' + id, token), { id: organization.id, token });
+        await page.addInitScript(({ id, token }) => window.localStorage.setItem('token-' + id, token), { id: options.platformAdmin ? 'platform' : organization.id, token });
 
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    }
 
-        const editors = page.locator('.t-wysiwyg-text-input .ProseMirror');
-        const openDescription = () => page.getByRole('heading', { name: 'Omslagfoto, beschrijving, kleur, en externe links', exact: true }).click();
+    test('keeps every language when the description is edited again after a save', async ({ page }) => {
+        await storeDescription(TranslatedRichText.create(richText('Welkom')));
+        await openWebshop(page);
+
+        const editors = getEditors(page);
+        const openDescription = () => openDescriptionOf(page);
         async function chooseLanguages(...names: string[]) {
             // The menu closes after every choice
             for (const name of names) {
-                await page.locator('.st-input-box').filter({ has: editors }).locator('button.translate').click();
+                await openLanguageMenu(page);
                 await page.getByTestId('context-menu-item').filter({ hasText: name }).click();
                 await expect(page.getByTestId('context-menu-item')).toHaveCount(0);
             }
@@ -104,6 +122,50 @@ test.describe('Translated webshop description', () => {
         await editors.nth(0).fill('Tot straks');
         await save(page);
         expect(await getStoredTexts()).toBe('Tot straks');
+    });
+
+    test('a platform admin translates the description automatically', async ({ page }) => {
+        const mocker = new OpenAIMocker();
+        mocker.start();
+        try {
+            await storeDescription(TranslatedRichText.create({ [Language.Dutch]: richText('Welkom') }));
+            await openWebshop(page, { platformAdmin: true });
+            await openDescriptionOf(page);
+
+            let release = () => {};
+            const released = new Promise<void>(resolve => release = resolve);
+            await page.route('**/translate', async (route) => {
+                await released;
+                await route.continue();
+            });
+            const editors = getEditors(page);
+            await editors.nth(0).fill('Dag iedereen');
+            await openLanguageMenu(page);
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Automatisch vertalen naar alle talen' }).click();
+
+            // Not saved while the translation is running
+            await page.getByTestId('save-view').getByTestId('save-button').click();
+            await expect(page.getByText('Wacht tot de automatische vertaling klaar is')).toBeVisible();
+            await expect(page.getByTestId('save-view')).toBeVisible();
+            release();
+
+            // The translation can be changed before it is saved
+            await expect(editors).toHaveText(['Dag iedereen', '[French] Dag iedereen']);
+            await editors.nth(1).fill('Bienvenue');
+            await save(page);
+            expect(await getStoredTexts()).toEqual({ nl: 'Dag iedereen', fr: 'Bienvenue' });
+        } finally {
+            mocker.stop();
+        }
+    });
+
+    test('an admin of the organization can not translate automatically', async ({ page }) => {
+        await storeDescription(TranslatedRichText.create({ [Language.Dutch]: richText('Welkom') }));
+        await openWebshop(page);
+        await openDescriptionOf(page);
+        await openLanguageMenu(page);
+        await expect(page.getByTestId('context-menu-item').filter({ hasText: 'Frans' })).toBeVisible();
+        await expect(page.getByTestId('context-menu-item').filter({ hasText: 'Automatisch vertalen' })).toHaveCount(0);
     });
 
     test('shows visitors the description in their language', async ({ page }) => {
