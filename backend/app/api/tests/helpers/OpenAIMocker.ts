@@ -3,8 +3,7 @@ import { resetNock } from './resetNock.js';
 
 export type OpenAIRequest = {
     model: string;
-    instructions: string;
-    input: string;
+    input: { role: string; content: string }[];
     text: { format: { type: string } };
 };
 
@@ -38,8 +37,16 @@ export class OpenAIMocker {
         this.#forceFailure = true;
     }
 
+    static getMessage(request: OpenAIRequest, role: 'system' | 'user'): string {
+        const message = request.input.find((m) => m.role === role);
+        if (!message) {
+            throw new Error(`No ${role} message in the OpenAI request`);
+        }
+        return message.content;
+    }
+
     static defaultResponder(request: OpenAIRequest): unknown {
-        const body = JSON.parse(request.input) as {
+        const body = JSON.parse(OpenAIMocker.getMessage(request, 'user')) as {
             targetLanguage: string;
             inputs: Record<string, unknown>;
         };
@@ -85,6 +92,25 @@ export class OpenAIMocker {
                     typeof requestBody === 'string' ? JSON.parse(requestBody) : requestBody
                 ) as OpenAIRequest;
                 this.requests.push(request);
+
+                // OpenAI ignores the instructions for this check
+                if (
+                    request.text.format.type === 'json_object' &&
+                    !/json/i.test(JSON.stringify(request.input))
+                ) {
+                    return [
+                        400,
+                        {
+                            error: {
+                                message:
+                                    "Response input messages must contain the word 'json' in some form to use 'text.format' of type 'json_object'.",
+                                type: 'invalid_request_error',
+                                param: 'input',
+                                code: null,
+                            },
+                        },
+                    ];
+                }
 
                 const output = (this.#responder ?? OpenAIMocker.defaultResponder)(request);
                 return [

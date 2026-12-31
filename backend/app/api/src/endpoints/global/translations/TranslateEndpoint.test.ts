@@ -6,7 +6,7 @@ import { Permissions } from '@stamhoofd/structures';
 import { TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
-import type { OpenAIMocker } from '../../../../tests/helpers/OpenAIMocker.js';
+import { OpenAIMocker } from '../../../../tests/helpers/OpenAIMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initOpenAIApi } from '../../../../tests/init/initOpenAIApi.js';
 import { initPlatformAdmin } from '../../../../tests/init/initPlatformAdmin.js';
@@ -89,9 +89,9 @@ describe('Endpoint.Translate', () => {
         for (const request of mocker.requests) {
             expect(request.model).toBe(TRANSLATION_MODEL);
             expect(request.text.format.type).toBe('json_object');
-            const userMessage = JSON.parse(request.input);
+            const userMessage = JSON.parse(OpenAIMocker.getMessage(request, 'user'));
             expect(Object.keys(userMessage.inputs)).toEqual(['name', 'description']);
-            expect(request.instructions).toContain('written in Dutch');
+            expect(OpenAIMocker.getMessage(request, 'system')).toContain('written in Dutch');
         }
     });
 
@@ -104,7 +104,7 @@ describe('Endpoint.Translate', () => {
             }),
         );
 
-        const system = mocker.lastRequest!.instructions;
+        const system = OpenAIMocker.getMessage(mocker.lastRequest!, 'system');
         expect(system).toContain('Use informal language (tutoyer).');
         expect(system).toContain('Detect the source language');
     });

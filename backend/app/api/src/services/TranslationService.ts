@@ -79,11 +79,17 @@ export class TranslationService {
                 model: TRANSLATION_MODEL,
                 store: false,
                 text: { format: { type: 'json_object' } },
-                instructions: this.buildSystemPrompt(request, targetLanguage),
-                input: JSON.stringify({
-                    targetLanguage: LANGUAGE_NAMES[targetLanguage],
-                    inputs,
-                }),
+                // Not in `instructions`: json_object requires the word "JSON" in the input messages
+                input: [
+                    { role: 'system', content: this.buildSystemPrompt(request, targetLanguage) },
+                    {
+                        role: 'user',
+                        content: JSON.stringify({
+                            targetLanguage: LANGUAGE_NAMES[targetLanguage],
+                            inputs,
+                        }),
+                    },
+                ],
             });
         } catch (e) {
             void reportException({
