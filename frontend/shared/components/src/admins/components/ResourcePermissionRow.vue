@@ -117,7 +117,11 @@ const lockedMinimumLevel = computed(() => {
 });
 
 const lockedAccessRights = computed(() => {
-    return [...new Set(getWildcardPermissions(role.value).flatMap(p => p.accessRights))];
+    const inherited = props.inheritedRoles.flatMap(role => [
+        ...getWildcardPermissions(role),
+        role.resources.get(props.resource.type)?.get(props.resource.id),
+    ]);
+    return [...new Set([...getWildcardPermissions(role.value), ...inherited].flatMap(p => p?.accessRights ?? []))];
 });
 
 const permissionLevel = computed({

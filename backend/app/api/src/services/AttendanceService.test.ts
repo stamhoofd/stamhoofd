@@ -1261,8 +1261,10 @@ describe('AttendanceService', () => {
 
         test.each([
             { name: 'long after being unsubscribed', isTrusted: false },
+            { name: 'long after being unsubscribed, before we stored that', hasRow: false },
+            { name: 'just after registering in another group', withOther: true },
             { name: 'after being trusted again in the meantime', isTrusted: true },
-        ])('Registering again $name: trusted $isTrusted', async ({ isTrusted }) => {
+        ])('Registering again $name', async ({ isTrusted, hasRow = true, withOther }) => {
             const { organization, group, admin, event } = await initNewMember();
             const { user, member, registration } = await createMember(organization, group, 'Old', {
                 registeredDaysAgo: 300,
@@ -1275,6 +1277,9 @@ describe('AttendanceService', () => {
             await registration!.refresh();
             registration!.deactivatedAt = row.changedAt;
             await registration!.save();
+            if (!hasRow) {
+                await row.delete();
+            }
             if (isTrusted) {
                 // In another group, until its period ended
                 const period = await new RegistrationPeriodFactory({
@@ -1299,6 +1304,12 @@ describe('AttendanceService', () => {
             group.settings.prices[0].price.price = 0;
             await group.save();
 
+            if (withOther) {
+                const other = await createGroup(organization, 'Andere');
+                other.settings.prices[0].price.price = 0;
+                await other.save();
+                await checkout(user, organization, { memberId, group: other, asAdmin: false });
+            }
             const [again] = await checkout(user, organization, { memberId, group, asAdmin: false });
             expect(again.id).toBe(registration!.id);
             const { status, registeredAt } = await getTrust(memberId, admin, organization);
@@ -2601,6 +2612,34 @@ describe('AttendanceService', () => {
                     reason: MemberTrustReason.Admin,
                 }),
             ]);
+        });
+
+        test('A reason of an administrator stays when the member only changes their answer', async () => {
+            const { organization, group, admin } = await init();
+            const event = await createEvent(organization, [group]);
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const respond = async (answered: AttendanceAnswer, reason?: string) =>
+                await answer(
+                    event.id,
+                    user,
+                    organization,
+                    AttendanceAnswerRequest.create({
+                        memberId: member.id,
+                        answer: answered,
+                        reason,
+                    }),
+                );
+            const getReason = async () =>
+                (await Attendance.select().where('memberId', member.id).first(true)).reason;
+            await respond(AttendanceAnswer.Absent, 'Ziek');
+            await respond(AttendanceAnswer.Maybe);
+            expect(await getReason()).toBe('Ziek');
+
+            await change(event.id, admin, organization, [
+                AttendanceChange.create({ memberId: member.id, reason: 'Blessure' }),
+            ]);
+            await respond(AttendanceAnswer.Absent);
+            expect(await getReason()).toBe('Blessure');
         });
 
         test('Merging with a new registration does not bring back the trust of before an unsubscribe', async () => {

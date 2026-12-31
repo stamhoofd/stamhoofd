@@ -29,6 +29,22 @@ beforeEach(() => {
     TestUtils.setEnvironment('userMode', 'organization');
 });
 
+function renderView(props: { event: Event; isNew: boolean; fillTypeDefaults?: boolean; callback?: () => void }, context: SessionContext, app: 'dashboard' | 'admin') {
+    render(inNavigation(() => h(EditEventView, props)), {
+        global: {
+            components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STInputBox, STList, STListItem },
+            provide: {
+                $context: context,
+                $organizationManager: { loadPeriods: () => new Promise(() => {}) },
+                stamhoofd_app: app,
+            },
+            stubs: { WYSIWYGTextInput: true, DateSelection: true, TimeInput: true },
+            config: { globalProperties: { $t: (globalThis as any).$t, STAMHOOFD: (globalThis as any).STAMHOOFD, $isMobile: false } as any },
+            directives: { tooltip: {} },
+        },
+    });
+}
+
 function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, eventTypesFeatureFlag], permissions = Permissions.create({ level: PermissionLevel.Full }), globalPermissions = null, showAttendances = true }: {
     event?: Partial<Event>;
     props: { isNew: boolean; fillTypeDefaults?: boolean };
@@ -54,19 +70,7 @@ function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, e
     vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
     vi.spyOn(context, 'getAuthenticatedServerForOrganization').mockReturnValue(server);
 
-    render(inNavigation(() => h(EditEventView, { event, ...props })), {
-        global: {
-            components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STInputBox, STList, STListItem },
-            provide: {
-                $context: context,
-                $organizationManager: { loadPeriods: () => new Promise(() => {}) },
-                stamhoofd_app: 'dashboard',
-            },
-            stubs: { WYSIWYGTextInput: true, DateSelection: true, TimeInput: true },
-            config: { globalProperties: { $t: (globalThis as any).$t, STAMHOOFD: (globalThis as any).STAMHOOFD, $isMobile: false } as any },
-            directives: { tooltip: {} },
-        },
-    });
+    renderView({ event, ...props }, context, 'dashboard');
 
     return {
         async saved(): Promise<Event> {
@@ -177,6 +181,35 @@ test('an activity that hides who is coming still does when attendance is turned 
     await page.getByText($t('Aanwezigheden bijhouden')).click();
     const { attendanceEnabled, showAttendances } = (await saved()).meta;
     expect({ attendanceEnabled, showAttendances }).toEqual({ attendanceEnabled: true, showAttendances: false });
+});
+
+test('the admin app waits for the organization of an activity, and closes the form once it is saved', async () => {
+    TestUtils.setEnvironment('userMode', 'platform');
+    const organization = Organization.create({ name: 'Demokoor', meta: OrganizationMetaData.create({ eventTypes: [rehearsal], showAttendances: false }) });
+    const context = new SessionContext(null, Platform.create({ config: PlatformConfig.create({ featureFlags: [attendanceFeatureFlag] }) }));
+    context.user = UserWithMembers.create({ email: 'beheerder@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
+    let respondOrganization = (_: unknown) => {};
+    const request = vi.fn(({ path, body }: { path: string; body: any }) => {
+        if (path === '/organization') {
+            return new Promise(resolve => respondOrganization = resolve);
+        }
+        return Promise.resolve({ data: body.getPuts().map(({ put }: { put: Event }) => put) });
+    });
+    const server = { request } as unknown as SessionContext['authenticatedServer'];
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
+    vi.spyOn(context, 'getOptionalAuthenticatedServerForOrganization').mockReturnValue(server);
+    const callback = vi.fn();
+    const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, typeId: rehearsal.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22) });
+    renderView({ event, isNew: true, callback }, context, 'admin');
+
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
+    respondOrganization({ data: organization });
+    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    await expect.element(page.getByTestId('show-attendances').getByRole('checkbox')).toHaveProperty('checked', false);
+
+    await page.getByTestId('save-button').click();
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
 });
 
 test('a national activity only has the types of the platform, and no attendance', async () => {

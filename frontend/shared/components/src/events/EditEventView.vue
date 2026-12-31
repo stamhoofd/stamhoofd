@@ -94,7 +94,8 @@
             </STListItem>
         </STList>
 
-        <template v-if="hasAttendance && !isNationalActivity">
+        <!-- The default of the organization decides who sees who is coming -->
+        <template v-if="hasAttendance && !isNationalActivity && !isLoadingOrganization">
             <STSeparator />
             <STTitle :level="2">
                 {{ $t('Aanwezigheden') }}
@@ -896,7 +897,7 @@ async function save() {
         // Make sure original event is patched
         deepSetArray([props.event], response.data);
 
-        if (usesCreateAccess && !context.value.auth.canWriteEventForCurrentOrganization(props.event)) {
+        if (usesCreateAccess && !isLoadingOrganization.value && !context.value.auth.canWriteEventForOrganization(props.event, externalOrganization.value)) {
             // The server gave the author access to the event
             await context.value.fetchUser().catch(reportCaughtException('browser.components.edit_event_view'));
         }

@@ -110,7 +110,7 @@ export class MemberEventAttendanceManager {
         attendance.answer = answer;
         attendance.reason = reason;
         try {
-            await this.save(attendance.memberId, answer, reason);
+            await this.save(attendance.memberId, answer);
         } catch (error) {
             if (attendance.answer === answer) {
                 Object.assign(attendance, this.saved.get(attendance.memberId));
@@ -125,7 +125,7 @@ export class MemberEventAttendanceManager {
         await this.save(memberId, answer, reason.trim() || null);
     }
 
-    private async save(memberId: string, answer: AttendanceAnswer, reason: string | null) {
+    private async save(memberId: string, answer: AttendanceAnswer, reason?: string | null) {
         this.waiting++;
         this.sent++;
         const request = this.queue.then(async () => {

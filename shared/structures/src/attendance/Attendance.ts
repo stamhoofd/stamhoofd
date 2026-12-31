@@ -125,8 +125,9 @@ export class AttendanceAnswerRequest extends AutoEncoder {
     @field({ decoder: new EnumDecoder(AttendanceAnswer) })
     answer: AttendanceAnswer;
 
-    @field({ decoder: StringDecoder, nullable: true })
-    reason: string | null = null;
+    /** Undefined keeps the reason, unless the member comes. An administrator can have changed it in the meantime. */
+    @field({ decoder: StringDecoder, nullable: true, optional: true })
+    reason?: string | null;
 }
 
 /** Someone who answered and agreed to be visible, as other members see them. Never contains a last name, group, reason or member id. */

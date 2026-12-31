@@ -14,6 +14,16 @@ import { v4 as uuidv4 } from 'uuid';
 type Members = MemberWithUsersRegistrationsAndGroups[];
 
 const trustedAfterMonths = 3;
+/** The last time a member was registered without interruption, in milliseconds. Zero without a registration. */
+type RegistrationHistory = {
+    start: number;
+    end: number;
+    /** An administrator ended it */
+    isUnsubscribed: boolean;
+    /** Registered for three months without interruption, now or an earlier time that still counts */
+    isLongRegistered: boolean;
+};
+
 /** Between two registrations, for example when a member moves to another group */
 const maximumGap = 24 * 60 * 60 * 1000;
 
@@ -83,20 +93,21 @@ export class MemberTrustService {
     }
 
     /**
-     * The members who were once registered for three months without interruption. Also counts registrations that ended, and
+     * Whether members were once registered for three months without interruption, and since when they are registered. Also counts registrations that ended, and
      * those of groups that were deleted afterwards. Starts again when an administrator ended the last registration: a period
      * that ends, or a move to another group, doesn't do that.
      *
      * @param countFrom from when registrations count, by member id. All of them for a member who is not in it.
      */
-    private static async getLongRegistered(
+    private static async getHistories(
         memberIds: string[],
         organizationId: string,
         now: Date,
         countFrom: Map<string, Date>,
-    ): Promise<string[]> {
+    ): Promise<Map<string, RegistrationHistory>> {
+        const histories = new Map<string, RegistrationHistory>();
         if (memberIds.length === 0) {
-            return [];
+            return histories;
         }
         const registrations = await Registration.select()
             .where('memberId', memberIds)
@@ -136,7 +147,7 @@ export class MemberTrustService {
             .filter((span) => span.isMembership && span.end > span.start)
             .sort((a, b) => a.start - b.start);
 
-        return memberIds.filter((memberId) => {
+        for (const memberId of memberIds) {
             let start = 0;
             let end = 0;
             let isUnsubscribed = false;
@@ -160,8 +171,9 @@ export class MemberTrustService {
                     isLongRegistered = true;
                 }
             }
-            return isLongRegistered;
-        });
+            histories.set(memberId, { start, end, isUnsubscribed, isLongRegistered });
+        }
+        return histories;
     }
 
     /**
@@ -201,13 +213,11 @@ export class MemberTrustService {
             }
         }
 
-        for (const id of await this.getLongRegistered(
-            undecided,
-            organizationId,
-            now,
-            unsubscribedAt,
-        )) {
-            trusted.add(id);
+        const histories = await this.getHistories(undecided, organizationId, now, unsubscribedAt);
+        for (const [id, { isLongRegistered }] of histories) {
+            if (isLongRegistered) {
+                trusted.add(id);
+            }
         }
 
         return trusted;
@@ -282,41 +292,59 @@ export class MemberTrustService {
     }
 
     /**
-     * Run before a registration that ended is used again. It keeps the date of the first time, so for someone an administrator
-     * unsubscribed, the time they were gone would count too. Not for who is still registered, or who became trusted since then.
+     * Run before a registration that ended is used again. It keeps the date of the first time, so the time the member was gone
+     * would count too. From then on, only the time since they are registered again counts.
      */
     static async onRegisterAgain({
         memberId,
         organizationId,
+        groupId,
         registeredAt,
         deactivatedAt,
-    }: Pick<Registration, 'memberId' | 'organizationId' | 'registeredAt' | 'deactivatedAt'>) {
+    }: Pick<
+        Registration,
+        'memberId' | 'organizationId' | 'groupId' | 'registeredAt' | 'deactivatedAt'
+    >) {
         const now = new Date();
         now.setMilliseconds(0);
-        if (
-            !registeredAt ||
-            !deactivatedAt ||
-            now.getTime() - deactivatedAt.getTime() <= maximumGap
-        ) {
+        const wasGone = (end: number) => now.getTime() - end > maximumGap;
+        if (!registeredAt || !deactivatedAt || !wasGone(deactivatedAt.getTime())) {
             return;
         }
-        const row = await MemberTrust.select()
+        if ((await Group.getByID(groupId))?.type !== GroupType.Membership) {
+            return;
+        }
+        let row = await MemberTrust.select()
             .where('organizationId', organizationId)
             .where('memberId', memberId)
-            .where('status', MemberTrustStatus.Unsubscribed)
             .first(false);
+        if (row && row.status !== MemberTrustStatus.Unsubscribed) {
+            // Decided by an administrator
+            return;
+        }
+        const countFrom = new Map(row ? [[memberId, row.changedAt]] : []);
+        const history = (await this.getHistories([memberId], organizationId, now, countFrom)).get(
+            memberId,
+        )!;
+        const isGone = wasGone(history.end);
+        if (history.isLongRegistered && !(isGone && history.isUnsubscribed)) {
+            // Trusted already
+            return;
+        }
+        // They can be registered in another group
+        const start = isGone ? now : new Date(history.start);
+        if (start <= (row?.changedAt ?? registeredAt)) {
+            return;
+        }
         if (!row) {
-            return;
+            // Unsubscribed before we stored it
+            row = new MemberTrust();
+            row.organizationId = organizationId;
+            row.memberId = memberId;
+            row.status = MemberTrustStatus.Unsubscribed;
+            row.reason = MemberTrustReason.Admin;
         }
-        const members = await Member.getBlobByIds(memberId);
-        if ((await this.getCurrentMembers(members, organizationId, now)).size > 0) {
-            return;
-        }
-        const countFrom = new Map([[memberId, row.changedAt]]);
-        if ((await this.getLongRegistered([memberId], organizationId, now, countFrom)).length > 0) {
-            return;
-        }
-        row.changedAt = now;
+        row.changedAt = start;
         await row.save();
     }
 

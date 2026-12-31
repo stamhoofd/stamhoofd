@@ -145,6 +145,7 @@ export function useAttendanceComparison(memberIds: string[]) {
     return { events, next, error, reset, loadMore, refresh, change, fetchAll };
 }
 
+/** An event where nobody is present anymore stays until everything loads again, so a wrong click can be corrected. */
 function applyChanges(event: EventAttendanceResults, { attendances, isEveryone }: EventAttendanceList) {
     // Everyone is recorded again when someone is present after nobody was: then who is not in the list has no result anymore
     const results = new Map(isEveryone ? [] : event.results);

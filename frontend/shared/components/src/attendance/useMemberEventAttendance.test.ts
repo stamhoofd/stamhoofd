@@ -53,7 +53,8 @@ async function init() {
                 requests.push({
                     body,
                     succeed: () => {
-                        Object.assign(saved, { answer: body.answer, reason: body.reason });
+                        const { answer, reason } = body;
+                        Object.assign(saved, { answer, reason: answer === Present ? null : reason === undefined ? saved.reason : reason });
                         resolve(getResponse());
                     },
                     fail: () => reject(new SimpleError({ code: 'network_error', message: 'Network error' })),
@@ -79,7 +80,8 @@ test('shows an answer before it is saved, and clears the reason once the member 
     const present = answer(Present);
     expect(own()).toEqual({ answer: Present, reason: null });
     await waitForRequest(2);
-    expect(requests[1].body).toMatchObject({ memberId: 'amira', answer: Present, reason: null });
+    // The server decides what happens with the reason: an administrator can have changed it
+    expect(requests[1].body).toMatchObject({ memberId: 'amira', answer: Present, reason: undefined });
     requests[1].succeed();
     await present;
     expect(own()).toEqual({ answer: Present, reason: null });

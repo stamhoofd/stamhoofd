@@ -73,11 +73,12 @@ export function useEventPermissions() {
         return filters;
     }
 
+    /** Every group of now, so also events that are not limited to some groups */
     function canWriteAllGroupEvents() {
         if (!permissions) {
             return false;
         }
-        return permissions.hasAccessRightForAllResourcesOfType(PermissionsResourceType.Groups, AccessRight.EventWrite);
+        return permissions.hasResourceAccessRight(PermissionsResourceType.Groups, PermissionsResourceKey.CurrentPeriod, AccessRight.EventWrite);
     }
 
     /**
@@ -128,11 +129,7 @@ export function useEventPermissions() {
     }
 
     function groupsToFilterEventsOn(): string[] | null {
-        if (permissions?.hasResourceAccessRight(PermissionsResourceType.Groups, PermissionsResourceKey.CurrentPeriod, AccessRight.EventWrite)) {
-            // Every group of now
-            return null;
-        }
-        return filterEventsOn(PermissionsResourceType.Groups);
+        return canWriteAllGroupEvents() ? null : filterEventsOn(PermissionsResourceType.Groups);
     }
 
     function tagsToFilterEventsOn(): string[] | null {

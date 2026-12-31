@@ -94,6 +94,8 @@ test.each<[string, Grant[], string[] | null]>([
     ['one group', [[Groups, 'group', None, AccessRight.EventWrite]], ['group']],
     ['all groups', [[Groups, PermissionsResourceKey.All, Full]], null],
     ['all groups of the current period', [[Groups, PermissionsResourceKey.CurrentPeriod, Full]], null],
-])('groupsToFilterEventsOn with %s', (_, grants, expected) => {
-    expect(setup(...grants).groupsToFilterEventsOn()).toEqual(expected);
+])('groupsToFilterEventsOn and canWriteAllGroupEvents with %s', (_, grants, expected) => {
+    const permissions = setup(...grants);
+    expect(permissions.groupsToFilterEventsOn()).toEqual(expected);
+    expect(permissions.canWriteAllGroupEvents()).toBe(expected === null);
 });

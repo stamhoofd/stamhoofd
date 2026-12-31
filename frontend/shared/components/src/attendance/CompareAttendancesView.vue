@@ -75,19 +75,20 @@ const props = defineProps<{
 }>();
 
 const showPictures = useFeatureFlagComputed(profilePictureFeatureFlag);
-const people = props.members.map(({ id, patchedMember: { details } }) => ({
+/** Changes after editing a member */
+const people = computed(() => props.members.map(({ id, patchedMember: { details } }) => ({
     id,
     firstName: details.firstName,
     lastName: details.lastName,
     title: details.firstName,
     description: details.lastName,
     picture: showPictures.value ? details.profilePicture : null,
-})).sort((a, b) => a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName));
+})).sort((a, b) => a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName)));
 
 const present = usePresent();
 const { filter, addFilter } = useAttendanceFilter();
 const tab = ref(Tab.Timeline);
-const memberIds = people.map(p => p.id);
+const memberIds = props.members.map(m => m.id);
 const { events, next, error: timelineError, reset, loadMore, refresh: refreshTimeline, change, fetchAll } = useAttendanceComparison(memberIds);
 const { totals, error: totalsError, load: loadTotals, fetchTotals } = useAttendanceTotals(memberIds);
 const errorBox = computed(() => {
@@ -142,7 +143,7 @@ async function exportToExcel() {
             fetchAll(built),
             fetchTotals(built),
         ]);
-        await exportAttendancesToExcel({ people, events, totals });
+        await exportAttendancesToExcel({ people: people.value, events, totals });
     } catch (e) {
         if (!Request.isAbortError(e as Error)) {
             Toast.fromError(e).show();
@@ -169,7 +170,7 @@ const columns = computed(() => events.value.map((event, index) => {
 /** In a popup above the comparison. The arrows go through the members in the same order. */
 async function openMember(id: string) {
     const getRelative = (current: PlatformMember, offset: number) => {
-        const other = people[people.findIndex(p => p.id === current.id) + offset];
+        const other = people.value[people.value.findIndex(p => p.id === current.id) + offset];
         return other ? getMember(other.id) : null;
     };
     await present({
@@ -193,7 +194,7 @@ function getMember(id: string) {
     return props.members.find(m => m.id === id)!;
 }
 
-type Person = typeof people[number];
+type Person = typeof people.value[number];
 type Column = typeof columns.value[number];
 
 function getStatus(person: Person, { event }: Column) {

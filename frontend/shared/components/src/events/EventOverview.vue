@@ -239,6 +239,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ExternalOrganizationContainer from '../containers/ExternalOrganizationContainer.vue';
+import { useLoadOrganization } from '#groups/hooks/useExternalOrganization.ts';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
@@ -494,14 +495,24 @@ async function invite(button: HTMLElement) {
     }
 }
 
+const loadOrganization = useLoadOrganization();
+
+/** After opening the url of the attendance, the organization can still be loading. */
+async function getEventOrganization(): Promise<Organization> {
+    eventOrganization.value ??= props.event.organizationId === organization.value?.id
+        ? organization.value!
+        : await loadOrganization(props.event.organizationId!);
+    return eventOrganization.value;
+}
+
 defineRoute({
     url: Routes.Attendances,
     component: async () => (await import('../attendance/AttendancesView.vue')).default,
     defaultProperties: async () => {
-        await attendances.load({ maxAge: 10_000 });
+        const [{ meta }] = await Promise.all([getEventOrganization(), attendances.load({ maxAge: 10_000 })]);
         return {
             attendances,
-            allowMaybe: eventOrganization.value?.meta.attendanceMaybe ?? true,
+            allowMaybe: meta.attendanceMaybe,
             canWrite: canWriteEvent.value,
             onEmail: canEmailMembers.value ? emailAttendances : undefined,
         };
@@ -511,7 +522,7 @@ defineRoute({
 defineRoute({
     url: Routes.TakeAttendance,
     component: async () => (await import('../attendance/TakeAttendanceView.vue')).default,
-    defaultProperties: () => ({ attendances, allowMaybe: eventOrganization.value?.meta.attendanceMaybe ?? true }),
+    defaultProperties: async () => ({ attendances, allowMaybe: (await getEventOrganization()).meta.attendanceMaybe }),
 });
 
 const { getRequiredRegistrationsFilter } = useRequiredRegistrationsFilter();
