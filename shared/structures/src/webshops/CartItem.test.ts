@@ -831,4 +831,79 @@ describe('Structure.CartItem', () => {
             expect(item.product.allowMultiple).toBe(false);
         });
     });
+
+    describe('getTicketAnswers', () => {
+        const createRecord = (name: string, options: { sensitive?: boolean } = {}) =>
+            RecordSettings.create({
+                name: TranslatedString.create(name),
+                type: RecordType.Text,
+                ...options,
+            });
+        const number = createRecord('Student number');
+        const diet = createRecord('Diet');
+        const empty = createRecord('Empty');
+        const medical = createRecord('Medical', { sensitive: true });
+
+        const createItem = () => {
+            const product = Product.create({
+                name: 'Ticket',
+                type: ProductType.Ticket,
+                enableCustomer: true,
+                customerSettings: CustomerSettings.create({
+                    recordCategory: RecordCategory.create({
+                        records: [number, diet, empty, medical],
+                    }),
+                }),
+            });
+            const item = CartItem.create({
+                product: product.clone(),
+                productPrice: product.prices[0],
+                recordAnswers: new Map(
+                    [number, diet, empty, medical].map((settings) => [
+                        settings.id,
+                        RecordTextAnswer.create({
+                            settings,
+                            value: settings === empty ? null : 'Answer ' + settings.name,
+                        }),
+                    ]),
+                ),
+            });
+            return { item, product, webshop: Webshop.create({ products: [product] }) };
+        };
+
+        const answerTo = (settings: RecordSettings) => ({
+            id: settings.id,
+            name: settings.name.toString(),
+            value: 'Answer ' + settings.name,
+        });
+
+        it('has all answers, except empty and sensitive ones', () => {
+            const { item, webshop } = createItem();
+            expect(item.getTicketAnswers(webshop)).toEqual([answerTo(number), answerTo(diet)]);
+            // The webshop is not loaded yet: the product as it was ordered
+            expect(item.getTicketAnswers(null)).toEqual([answerTo(number), answerTo(diet)]);
+        });
+
+        it('hides an answer when the question became sensitive', () => {
+            const { item, product, webshop } = createItem();
+            const category = product.customerSettings!.recordCategory!;
+            category.records = category.records.map((r) =>
+                r.id === diet.id ? r.patch({ sensitive: true }) : r,
+            );
+            expect(item.getTicketAnswers(webshop)).toEqual([answerTo(number)]);
+        });
+
+        it('never shows an answer to a question that was sensitive when it was answered', () => {
+            const { item, product, webshop } = createItem();
+            const question = product.customerSettings!.recordCategory!.records.find(
+                (r) => r.id === medical.id,
+            )!;
+            product.customerSettings!.recordCategory!.records = [
+                question.patch({ sensitive: false }),
+            ];
+
+            expect(product.ticketRecords).toHaveLength(1);
+            expect(item.getTicketAnswers(webshop)).toEqual([]);
+        });
+    });
 });

@@ -8,7 +8,8 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Webshop } from '@stamhoofd/models';
 import { Organization, OrderFactory, OrganizationFactory, TicketFactory } from '@stamhoofd/models';
-import { Cart, CartItem, Customer, OrderData, STPackageBundle, WebshopTicketType } from '@stamhoofd/structures';
+import { Cart, CartItem, Customer, OrderData, RecordCategory, RecordSettings, RecordTextAnswer, RecordType, STPackageBundle, TranslatedString, WebshopTicketType } from '@stamhoofd/structures';
+import { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WorkerData } from '../helpers/index.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -77,13 +78,13 @@ test.describe('Webshop ticket link @webshop-ticket-link', () => {
         expect(pageErrors).toEqual([]);
     });
 
-    async function createTicket(webshop: Webshop) {
+    async function createTicket(webshop: Webshop, recordAnswers: CartItem['recordAnswers'] = new Map()) {
         const product = webshop.products[0];
         const order = await new OrderFactory({
             webshop,
             data: OrderData.create({
                 customer: Customer.create({ firstName: 'Ticket', lastName: 'Holder', email: 'ticket.holder@example.com' }),
-                cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1 })] }),
+                cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1, recordAnswers })] }),
             }),
         }).create();
         return await new TicketFactory({ order }).create();
@@ -123,7 +124,11 @@ test.describe('Webshop ticket link @webshop-ticket-link', () => {
 
     test('A link to an existing ticket opens the ticket', async ({ page }) => {
         const webshop = await createWebshop('TicketLinkValid');
-        const ticket = await createTicket(webshop);
+        const record = RecordSettings.create({ name: TranslatedString.create('Studentennummer'), type: RecordType.Text });
+        webshop.products[0].enableCustomer = true;
+        webshop.products[0].customerSettings = CustomerSettings.create({ recordCategory: RecordCategory.create({ records: [record] }) });
+        await webshop.save();
+        const ticket = await createTicket(webshop, new Map([[record.id, RecordTextAnswer.create({ settings: record, value: 'r0912345' })]]));
 
         const pageErrors: Error[] = [];
         page.on('pageerror', error => pageErrors.push(error));
@@ -131,6 +136,9 @@ test.describe('Webshop ticket link @webshop-ticket-link', () => {
         await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/tickets/' + ticket.secret);
 
         await expect(page.getByTestId('detailed-ticket-view')).toBeVisible();
+        // The answers of the participant, to check them at the entrance
+        await expect(page.getByTestId('ticket-answer')).toContainText('Studentennummer');
+        await expect(page.getByTestId('ticket-answer')).toContainText('r0912345');
         await expect(page.getByTestId('centered-message')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
     });

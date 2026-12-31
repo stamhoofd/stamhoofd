@@ -155,6 +155,8 @@
             </div>
 
             <STDefinitionList :aria-label="$t('%YI')">
+                <STDefinitionListItem v-if="item.customer" :label="$t('%1Os')" :value="item.customer.name" />
+                <STDefinitionListItem v-for="answer of item.getTicketAnswers(webshop)" :key="answer.id" :label="answer.name" :value="answer.value" data-testid="ticket-answer" />
                 <STDefinitionListItem v-if="item.product.dateRange" :label="$t('%ag')" :value="formatDateRange(item.product.dateRange)" />
                 <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))">
                     <template v-if="hasSeatOnPlan" #footer>

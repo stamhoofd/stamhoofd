@@ -15,6 +15,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { Address } from '../addresses/Address.js';
 import { UitpasEventResponse } from '../endpoints/UitpasEventsResponse.js';
 import { Image } from '../files/Image.js';
+import type { RecordSettings } from '../members/records/RecordSettings.js';
+import { RecordType } from '../members/records/RecordSettings.js';
 import { RichText } from '../RichText.js';
 import { ReservedSeat } from '../SeatingPlan.js';
 import type { Webshop } from './Webshop.js';
@@ -362,6 +364,19 @@ export class Product extends AutoEncoder {
      */
     @field({ decoder: CustomerSettings, nullable: true, version: 425 })
     customerSettings: CustomerSettings | null = null;
+
+    /**
+     * The participant questions with an answer on the ticket. A ticket is visible to everyone who has its link, so never the
+     * sensitive ones.
+     */
+    get ticketRecords(): RecordSettings[] {
+        if (!this.enableCustomer) {
+            return [];
+        }
+        return (this.resolvedCustomerSettings.recordCategory?.getAllRecords() ?? []).filter(
+            (r) => !r.sensitive && r.type !== RecordType.File && r.type !== RecordType.Image,
+        );
+    }
 
     get resolvedCustomerSettings(): CustomerSettings {
         return this.customerSettings ?? CustomerSettings.create({});

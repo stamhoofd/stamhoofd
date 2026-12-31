@@ -38,6 +38,7 @@
             </p>
 
             <STDefinitionList size="large" :aria-label="$t('%YI')">
+                <STDefinitionListItem v-for="answer of answers" :key="answer.key" :label="answer.name" :value="answer.value" :description="answer.customer" data-testid="ticket-answer" />
                 <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name ? cartItem.product.location.address?.toString() : null" />
                 <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))">
                     <template #footer>
@@ -104,6 +105,12 @@ const visibleSponsor = ref(0);
 
 // TODO: multiple item support needed!
 const cartItem = computed(() => props.ticket.items[0]);
+// One ticket per order can be for several participants
+const answers = computed(() => props.ticket.items.flatMap(item => item.getTicketAnswers(props.webshop).map(answer => ({
+    ...answer,
+    key: item.id + answer.id,
+    customer: props.ticket.items.length > 1 ? item.customer?.name : undefined,
+}))));
 const indexDescription = computed(() => props.ticket.getIndexDescription(props.webshop));
 const changedSeatString = computed(() => props.ticket.getChangedSeatString(props.webshop, true));
 const sponsors = computed(() => (props.webshop.meta.sponsors?.sponsors ?? []).filter(s => s.onTickets && (s.banner || s.logo)));

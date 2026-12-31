@@ -30,6 +30,18 @@ const PAGE_MARGIN = 16 * MM;
 const END_MAX_Y = 567; // End of page line for last page
 const MAX_Y = PAGE_HEIGHT - 24 * MM;
 
+/**
+ * A ticket has to fit on one page: long answers are shortened, and left out when that is not enough (e.g. one ticket for a
+ * large group). The digital ticket always shows all of them.
+ */
+const MAX_ANSWER_LENGTHS = [200, 50, 0];
+const MAX_QUESTION_LENGTH = 60;
+
+function shorten(text: string, maxLength: number) {
+    const line = text.replace(/\s+/g, ' ').trim();
+    return line.length > maxLength ? line.substring(0, maxLength - 1).trimEnd() + '…' : line;
+}
+
 export class TicketBuilder {
     tickets: TicketPublic[];
 
@@ -117,7 +129,15 @@ export class TicketBuilder {
                 continue;
             }
             const remainingHeight = PAGE_HEIGHT - this.document.y - PAGE_MARGIN;
-            const neededHeight = (await this.drawItem(ticket, true)) + (!isFirst ? 15 * MM : 0);
+            let itemHeight = 0;
+            let maxAnswerLength = 0;
+            for (maxAnswerLength of MAX_ANSWER_LENGTHS) {
+                itemHeight = await this.drawItem(ticket, true, maxAnswerLength);
+                if (itemHeight <= PAGE_HEIGHT - PAGE_MARGIN * 2) {
+                    break;
+                }
+            }
+            const neededHeight = itemHeight + (!isFirst ? 15 * MM : 0);
 
             if (neededHeight > remainingHeight) {
                 this.document.addPage();
@@ -144,7 +164,7 @@ export class TicketBuilder {
                 this.document.y += 5 * MM;
             }
             isFirst = false;
-            this.document.y = this.document.y + await this.drawItem(ticket, false);
+            this.document.y = this.document.y + await this.drawItem(ticket, false, maxAnswerLength);
         }
     }
 
@@ -171,7 +191,7 @@ export class TicketBuilder {
         }
     }
 
-    async drawItem(ticket: TicketPublic, dryRun: boolean) {
+    async drawItem(ticket: TicketPublic, dryRun: boolean, maxAnswerLength: number) {
         const QR_WIDTH = 50 * MM;
         const QR_MARGIN = 5 * MM;
         const QR_COLUMN_WIDTH = QR_WIDTH + QR_MARGIN;
@@ -354,7 +374,11 @@ export class TicketBuilder {
         MAX_COLUMN_HEIGHT = height - initialColumnHeight;
 
         // SECOND COLUMN
-        let description = ticket.items.map(item => (ticket.isSingle ? '' : item.amount + 'x ' + item.product.name) + (item.descriptionWithoutDate ? ((!ticket.isSingle ? '\n' : '') + item.descriptionWithoutDate) : '')).join('\n');
+        let description = ticket.items.flatMap(item => [
+            ticket.isSingle ? '' : item.amount + 'x ' + item.product.name,
+            item.descriptionWithoutDate,
+            ...(maxAnswerLength > 0 ? item.getTicketAnswers(this.webshop).map(answer => shorten(answer.name, MAX_QUESTION_LENGTH) + ': ' + shorten(answer.value, maxAnswerLength)) : []),
+        ]).filter(line => !!line).join('\n');
 
         // Index description
         const indexDescription = ticket.getIndexDescription(this.webshop);
